@@ -3719,6 +3719,89 @@ foreach ($inputs['cases'] as $case) {
                 if ($had) { $GLOBALS['post_type_meta_caps'] = $saved; } else { unset($GLOBALS['post_type_meta_caps']); }
             }
         })(),
+        'update_post_cache' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_filter'] = [];
+            $probe = array_map('intval', $in['probe']);
+            try {
+                foreach ($in['precache'] as $p) {
+                    wp_cache_set((int) $p['id'], (object) ['ID' => (int) $p['id'], 'post_title' => hex2bin($p['title']), 'filter' => 'raw'], 'posts');
+                }
+                $posts = array_map('wprs_post_arg', $in['objs']);
+                update_post_cache($posts);
+                $out = [];
+                foreach ($probe as $id) {
+                    $got = wp_cache_get($id, 'posts');
+                    $out[] = [$id, is_object($got) ? wprs_url_transport((array) $got) : wprs_url_transport($got)];
+                }
+                return $out;
+            } finally {
+                foreach ($probe as $id) { wp_cache_delete($id, 'posts'); }
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'clean_attachment_cache' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_filter'] = [];
+            $saved_prev = wp_cache_get('last_changed', 'terms');
+            $saved_susp = $GLOBALS['_wp_suspend_cache_invalidation'] ?? false;
+            $prime = array_map('intval', $in['prime']);
+            try {
+                foreach ($prime as $id) {
+                    wp_cache_set($id, (object) ['ID' => $id], 'posts');
+                    wp_cache_set($id, ['k' => ['v']], 'post_meta');
+                }
+                wp_cache_set('last_changed', 'prev-value', 'terms');
+                $fired = null;
+                add_action('clean_attachment_cache', function (...$a) use (&$fired) { $fired = wprs_url_transport($a); }, 10, 2);
+                $GLOBALS['_wp_suspend_cache_invalidation'] = !empty($in['suspend']);
+                clean_attachment_cache(wprs_value_in($in['id']), (bool) $in['clean_terms']);
+                $posts = []; $metas = [];
+                foreach ($prime as $id) {
+                    $posts[] = false !== wp_cache_get($id, 'posts');
+                    $metas[] = false !== wp_cache_get($id, 'post_meta');
+                }
+                return ['posts' => $posts, 'meta' => $metas, 'fired' => $fired,
+                    'last_changed_updated' => wp_cache_get('last_changed', 'terms') !== 'prev-value'];
+            } finally {
+                foreach ($prime as $id) { wp_cache_delete($id, 'posts'); wp_cache_delete($id, 'post_meta'); }
+                $GLOBALS['_wp_suspend_cache_invalidation'] = $saved_susp;
+                if (false === $saved_prev) { wp_cache_delete('last_changed', 'terms'); } else { wp_cache_set('last_changed', $saved_prev, 'terms'); }
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'update_postmeta_cache' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_filter'] = [];
+            $touched = array_map('intval', $in['touched']);
+            try {
+                foreach ($in['primed'] as $p) {
+                    wp_cache_set((int) $p['id'], [hex2bin($p['key']) => [hex2bin($p['value'])]], 'post_meta');
+                }
+                $res = update_postmeta_cache(wprs_value_in($in['ids']));
+                $after = [];
+                foreach ($touched as $id) { $after[] = [$id, wprs_url_transport(wp_cache_get($id, 'post_meta'))]; }
+                return ['result' => wprs_url_transport($res), 'after' => $after];
+            } finally {
+                foreach ($touched as $id) { wp_cache_delete($id, 'post_meta'); }
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
+        'wp_create_initial_post_meta' => (static function () use ($in) {
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            try {
+                if (!empty($in['pre'])) {
+                    register_post_meta('wp_block', 'wp_pattern_sync_status', ['type' => 'integer', 'description' => 'old']);
+                }
+                wp_create_initial_post_meta();
+                return wprs_url_transport(get_registered_meta_keys('post', 'wp_block'));
+            } finally {
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
         'taxonomy_exists' => taxonomy_exists(wprs_value_in($in['taxonomy'])),
         'is_taxonomy_hierarchical' => is_taxonomy_hierarchical(wprs_value_in($in['taxonomy'])),
         'is_taxonomy_viewable' => (static function () use ($in) {
@@ -4272,6 +4355,7 @@ $post_fns = [
     'get_attached_file', 'wp_get_attachment_caption', 'wp_get_attachment_metadata', 'wp_attachment_is',
     'get_post_custom_keys', 'get_post_custom_values', 'get_enclosed', 'get_pung', 'is_post_publicly_viewable',
     'wp_transition_post_status', 'get_page_uri', 'get_post_ancestors', 'get_to_ping',
+    'update_post_cache', 'clean_attachment_cache', 'update_postmeta_cache', 'wp_create_initial_post_meta',
 ];
 $taxonomy_fns = [
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',

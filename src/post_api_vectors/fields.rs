@@ -13,6 +13,7 @@ use wprs_model::post_attachments::{
     AttachmentContext, get_attached_file, wp_attachment_is, wp_get_attachment_caption,
     wp_get_attachment_metadata,
 };
+use wprs_model::post_cache::{clean_attachment_cache, update_post_cache};
 use wprs_model::post_read::{
     PostApiContext, get_enclosed, get_page_uri, get_post_ancestors, get_post_custom_keys,
     get_post_custom_values, get_post_field, get_post_mime_type, get_post_status, get_post_type,
@@ -382,6 +383,147 @@ pub(super) fn replay(function: &str, input: &Json) -> Result<Json, String> {
         "get_enclosed" => {
             let post_id = value_in(input.get("post_id").ok_or("missing post_id")?)?;
             get_enclosed(&mut ctx, &post_id)
+        }
+        "update_post_cache" => {
+            let posts: Vec<Value> = input
+                .get("objs")
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+                .map(post_arg)
+                .collect::<Result<_, _>>()?;
+            let mut cache = wprs_cache::ObjectCache::new(false, 1);
+            for pre in input
+                .get("precache")
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let id = pre.get("id").and_then(Json::as_i64).ok_or("missing id")?;
+                let mut props = PhpArray::new();
+                props.insert(Key::from_bytes(b"ID".to_vec()), Value::Int(id));
+                props.insert(
+                    Key::from_bytes(b"post_title".to_vec()),
+                    Value::String(hex_bytes(pre.get("title").ok_or("missing title")?)?),
+                );
+                props.insert(
+                    Key::from_bytes(b"filter".to_vec()),
+                    Value::String(b"raw".to_vec()),
+                );
+                let _ = cache.set(
+                    &Value::Int(id),
+                    Value::Object {
+                        class: "stdClass".to_owned(),
+                        properties: props,
+                    },
+                    b"posts",
+                    0,
+                );
+            }
+            update_post_cache(&mut ctx, &mut cache, &posts).map_err(|e| e.to_string())?;
+            let mut out = Vec::new();
+            for id in input
+                .get("probe")
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Json::as_i64)
+            {
+                let got = match cache.get(&Value::Int(id), b"posts", false) {
+                    Ok(l) if l.found => match l.value {
+                        Value::Object { properties, .. } => Value::Array(properties),
+                        other => other,
+                    },
+                    _ => Value::Bool(false),
+                };
+                out.push(json!([id, transport(&got)]));
+            }
+            return Ok(Json::Array(out));
+        }
+        "clean_attachment_cache" => {
+            let mut cache = wprs_cache::ObjectCache::new(false, 1);
+            let prime: Vec<i64> = input
+                .get("prime")
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Json::as_i64)
+                .collect();
+            for id in &prime {
+                let mut props = PhpArray::new();
+                props.insert(Key::from_bytes(b"ID".to_vec()), Value::Int(*id));
+                let _ = cache.set(
+                    &Value::Int(*id),
+                    Value::Object {
+                        class: "stdClass".to_owned(),
+                        properties: props,
+                    },
+                    b"posts",
+                    0,
+                );
+                let mut meta = PhpArray::new();
+                let mut values = PhpArray::new();
+                values.insert(Key::Int(0), Value::String(b"v".to_vec()));
+                meta.insert(Key::from_bytes(b"k".to_vec()), Value::Array(values));
+                let _ = cache.set(&Value::Int(*id), Value::Array(meta), b"post_meta", 0);
+            }
+            let last_key = Value::String(b"last_changed".to_vec());
+            let prev = b"prev-value".to_vec();
+            let _ = cache.set(&last_key, Value::String(prev.clone()), b"terms", 0);
+            ctx.hooks.add(
+                "clean_attachment_cache",
+                "obs",
+                10,
+                Callback {
+                    function: Arc::new(|ctx: &mut FieldCtx, args| {
+                        ctx.calls.push(transport(&Value::Array({
+                            let mut list = PhpArray::new();
+                            for (i, a) in args.iter().enumerate() {
+                                list.insert(Key::Int(i as i64), a.clone());
+                            }
+                            list
+                        })));
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let id = value_in(input.get("id").ok_or("missing id")?)?;
+            let suspend = input
+                .get("suspend")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            let clean_terms = input
+                .get("clean_terms")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            clean_attachment_cache(
+                &mut ctx,
+                &mut cache,
+                &wprs_model::taxonomy_api::TaxonomyRegistry::with_core_defaults(),
+                suspend,
+                &id,
+                clean_terms,
+                b"0.50000000 1700000001".to_vec(),
+            );
+            let present = |cache: &mut wprs_cache::ObjectCache, group: &[u8]| -> Vec<bool> {
+                prime
+                    .iter()
+                    .map(|id| matches!(cache.get(&Value::Int(*id), group, false), Ok(l) if l.found))
+                    .collect()
+            };
+            let posts = present(&mut cache, b"posts");
+            let metas = present(&mut cache, b"post_meta");
+            let last = match cache.get(&last_key, b"terms", false) {
+                Ok(l) if l.found => l.value.to_string_bytes(),
+                _ => Vec::new(),
+            };
+            return Ok(json!({
+                "posts": posts,
+                "meta": metas,
+                "fired": ctx.calls.last().cloned().unwrap_or(Json::Null),
+                "last_changed_updated": last != prev,
+            }));
         }
         "get_page_uri" => {
             let arg = post_arg(input.get("arg").ok_or("missing arg")?)?;

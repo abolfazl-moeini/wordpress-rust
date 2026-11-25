@@ -147,6 +147,7 @@ COUNTS = {
     'get_post_custom_keys': 48, 'get_post_custom_values': 64, 'get_enclosed': 48, 'get_pung': 64,
     'is_post_publicly_viewable': 96, 'wp_transition_post_status': 96,
     'get_page_uri': 96, 'get_post_ancestors': 96, 'get_to_ping': 64,
+    'update_post_cache': 64, 'clean_attachment_cache': 48, 'update_postmeta_cache': 48, 'wp_create_initial_post_meta': 2,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -209,6 +210,7 @@ POST = {
     'get_attached_file', 'wp_get_attachment_caption', 'wp_get_attachment_metadata', 'wp_attachment_is',
     'get_post_custom_keys', 'get_post_custom_values', 'get_enclosed', 'get_pung', 'is_post_publicly_viewable',
     'wp_transition_post_status', 'get_page_uri', 'get_post_ancestors', 'get_to_ping',
+    'update_post_cache', 'clean_attachment_cache', 'update_postmeta_cache', 'wp_create_initial_post_meta',
 }
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
@@ -2810,6 +2812,35 @@ def programs(function):
         elif function in ('get_page_uri', 'get_post_ancestors', 'get_to_ping'):
             posts, ids = page_set(rng)
             item = {'posts': posts, 'arg': post_arg(rng, ids), 'global': post_object(rng, ids) if rng.random() < .25 else None}
+        elif function == 'update_post_cache':
+            n = rng.randint(0, 4)
+            posts, ids = [], []
+            for _ in range(n):
+                pid = rng.choice([9100001, 9100002, 9100003, hx('9100004'), 9100001])
+                flt = rng.choice([None, 'raw', 'display', ''])
+                props = [('ID', pid), ('post_title', hx(rng.choice(POST_TEXT))), ('post_parent', rng.choice([0, hx('5'), 7])),
+                         ('post_status', hx('publish'))]
+                if flt is not None:
+                    props.append(('filter', hx(flt)))
+                posts.append({'obj': {'class': rng.choice(['WP_Post', 'stdClass']), 'props': tarr(props)}})
+                ids.append(int(pid['hex'] and bytes.fromhex(pid['hex']).decode()) if isinstance(pid, dict) else pid)
+            pre = [{'id': i, 'title': 'OLD'.encode().hex()} for i in rng.sample([9100001, 9100002, 9100003], rng.randint(0, 2))]
+            probe = sorted(set(ids + [p['id'] for p in pre] + [9100003]))
+            item = {'objs': posts, 'precache': pre, 'probe': probe}
+        elif function == 'clean_attachment_cache':
+            prime = rng.sample([9100001, 9100002, 9100003], rng.randint(1, 3))
+            item = {'prime': prime, 'id': rng.choice([rng.choice(prime), hx(str(prime[0])), 9100009, 0, -9100001, None, True]),
+                    'clean_terms': rng.random() < .5, 'suspend': rng.random() < .25}
+        elif function == 'update_postmeta_cache':
+            primed = [{'id': i, 'key': 'color'.encode().hex(), 'value': 'red'.encode().hex()}
+                      for i in rng.sample([9100001, 9100002], rng.randint(0, 2))]
+            ids = rng.choice([
+                {'array': [[0, 9100001], [1, 9100002], [2, 9100003]]}, {'array': [[0, hx('9100003')], [1, 9100001]]},
+                {'array': [[0, 9100003], [1, 9100003]]}, tarr([]), hx('9100001,9100002'), 9100003, None, False,
+                {'array': [[0, 0], [1, -5]]}])
+            item = {'ids': ids, 'primed': primed, 'touched': [9100001, 9100002, 9100003]}
+        elif function == 'wp_create_initial_post_meta':
+            item = {'pre': len(out) == 1}
         elif function in ('taxonomy_exists', 'is_taxonomy_hierarchical'):
             vals = [
                 {'hex': b'category'.hex()}, {'hex': b'post_tag'.hex()},
