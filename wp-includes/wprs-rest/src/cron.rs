@@ -412,13 +412,18 @@ fn check_do_pings<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
             return unsupported("do_all_pings for posts whose content has links");
         }
     }
-    if !ctx
-        .query_column(&format!(
-            "SELECT pm.meta_id FROM {prefix}postmeta AS pm INNER JOIN {prefix}postmeta AS e ON e.post_id = pm.post_id WHERE pm.meta_key IN ('_pingme', '_encloseme') AND e.meta_key = 'enclosure' LIMIT 1"
-        ))?
-        .is_empty()
-    {
-        return unsupported("do_all_enclosures for posts with stored enclosures");
+    // do_enclose() on a link-free post only drops stored enclosures the
+    // content no longer names (no fetch); get_enclosed() explodes each value,
+    // which a serialized (array) value would make fatal.
+    for value in ctx.query_column(&format!(
+        "SELECT e.meta_value FROM {prefix}postmeta AS pm INNER JOIN {prefix}posts AS p ON p.ID = pm.post_id INNER JOIN {prefix}postmeta AS e ON e.post_id = pm.post_id WHERE pm.meta_key = '_encloseme' AND p.post_status = 'publish' AND e.meta_key = 'enclosure'"
+    ))? {
+        if wprs_php::storage::is_serialized(&value, true) {
+            return unsupported("do_enclose with serialized enclosure meta");
+        }
+        if std::str::from_utf8(&value).is_err() {
+            return unsupported("do_enclose with non-UTF-8 enclosure meta");
+        }
     }
     match wprs_options::get(ctx, "ping_sites", None)? {
         Value::Null | Value::Bool(false) => {}
@@ -446,13 +451,75 @@ fn do_all_pingbacks_and_enclosures<C: RestContext>(ctx: &mut C) -> Result<(), Re
     ] {
         crate::require_unhooked(ctx, hook)?;
     }
+    for hook in ["get_enclosed", "enclosure_links"] {
+        crate::require_unhooked(ctx, hook)?;
+    }
     let prefix = ctx.table_prefix();
+    let enclose: Vec<Vec<u8>> = ctx.query_column(&format!(
+        "SELECT DISTINCT pm.post_id FROM {prefix}postmeta AS pm INNER JOIN {prefix}posts AS p ON p.ID = pm.post_id WHERE pm.meta_key = '_encloseme' AND p.post_status = 'publish' ORDER BY pm.post_id"
+    ))?;
     for key in ["_pingme", "_encloseme"] {
         ctx.query_column(&format!(
             "DELETE pm FROM {prefix}postmeta AS pm INNER JOIN {prefix}posts AS p ON p.ID = pm.post_id WHERE pm.meta_key = '{key}' AND p.post_status = 'publish'"
         ))?;
     }
+    for id in enclose {
+        let id = String::from_utf8_lossy(&id).into_owned();
+        do_enclose_unlinked(ctx, &prefix, &id)?;
+    }
     Ok(())
+}
+
+/// do_enclose(null, $post) for a post check_do_pings has cleared: every
+/// enclosure whose URL (get_enclosed: trimmed first line) is not among
+/// wp_extract_urls(content) loses its meta rows (`meta_value LIKE url%`).
+/// Additions would need wp_get_http_headers on an absolute URL, which the
+/// content cannot hold here.
+fn do_enclose_unlinked<C: RestContext>(ctx: &mut C, prefix: &str, id: &str) -> Result<(), RestError> {
+    let content = ctx
+        .query_column(&format!("SELECT post_content FROM {prefix}posts WHERE ID = {id}"))?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    let links = wprs_formatting::query_arg::wp_extract_urls(&content);
+    let pung: Vec<Vec<u8>> = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'enclosure' ORDER BY meta_id"
+        ))?
+        .into_iter()
+        .map(|value| {
+            let first = value.split(|&b| b == b'\n').next().unwrap_or_default();
+            php_trim(first).to_vec()
+        })
+        .collect();
+    for link in pung {
+        if links.contains(&link) {
+            continue;
+        }
+        let mut like = Vec::with_capacity(link.len() + 1);
+        for &c in &link {
+            if matches!(c, b'_' | b'%' | b'\\') {
+                like.push(b'\\');
+            }
+            like.push(c);
+        }
+        like.push(b'%');
+        let Ok(like) = String::from_utf8(wprs_db::esc_sql(&like)) else {
+            return unsupported("do_enclose with non-UTF-8 enclosure meta");
+        };
+        ctx.query_column(&format!(
+            "DELETE FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = 'enclosure' AND meta_value LIKE '{like}'"
+        ))?;
+    }
+    Ok(())
+}
+
+/// PHP trim() with its default character list.
+fn php_trim(bytes: &[u8]) -> &[u8] {
+    let ws = |c: &u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+    let start = bytes.iter().position(|c| !ws(c)).unwrap_or(bytes.len());
+    let end = bytes.iter().rposition(|c| !ws(c)).map_or(start, |i| i + 1);
+    &bytes[start..end]
 }
 
 /// Refuses, before anything is written, every due event whose callbacks the
