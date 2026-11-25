@@ -119,3 +119,65 @@ pub fn wp_link_pages<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError
     echo(ctx, &html);
     Ok(html)
 }
+
+/// `the_meta()`: the global post's unprotected custom fields as a list.
+pub fn the_meta<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    wprs_hooks::deprecated_function(ctx, b"the_meta", b"6.0.2", b"get_post_meta()", false);
+    let id = global(ctx).map_or(0, |row| wprs_query::wp_query::post_id(&row));
+    let entries = wprs_query::cache::get_meta_all(ctx, wprs_query::cache::MetaGroup::Post, id)?;
+    // get_post_custom_keys(): the keys in first-seen order.
+    let mut keys: Vec<Vec<u8>> = Vec::new();
+    for (key, _) in &entries {
+        if !keys.contains(key) {
+            keys.push(key.clone());
+        }
+    }
+    let mut li_html = Vec::new();
+    for key in keys {
+        let trimmed = wprs_php::functions::trim_default(&key).to_vec();
+        let protected = trimmed.first() == Some(&b'_');
+        let protected = wprs_hooks::apply_filters(
+            ctx,
+            "is_protected_meta",
+            Value::Bool(protected),
+            &[
+                Value::String(trimmed.clone()),
+                Value::String(b"post".to_vec()),
+            ],
+        );
+        take_hook_error(ctx)?;
+        if protected.to_bool() {
+            continue;
+        }
+        let values: Vec<Vec<u8>> = entries
+            .iter()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, v)| wprs_php::functions::trim_default(&tpl::php_raw(v)).to_vec())
+            .collect();
+        let value = values.join(&b", "[..]);
+        let escaped = super::general::esc_html(ctx, &value)?;
+        let html = [
+            b"<li><span class='post-meta-key'>".as_slice(),
+            &key,
+            b":</span> ",
+            &escaped,
+            b"</li>\n",
+        ]
+        .concat();
+        let html = wprs_hooks::apply_filters(
+            ctx,
+            "the_meta_key",
+            Value::String(html),
+            &[Value::String(key.clone()), Value::String(value)],
+        );
+        take_hook_error(ctx)?;
+        li_html.extend(html.to_string_bytes());
+    }
+    if !li_html.is_empty() {
+        echo(
+            ctx,
+            [b"<ul class='post-meta'>\n".as_slice(), &li_html, b"</ul>\n"].concat(),
+        );
+    }
+    Ok(())
+}

@@ -119,6 +119,10 @@ fn call(
                 args.first().cloned().unwrap_or(Json::String(String::new())),
             ),
         )?),
+        "the_meta" => {
+            classic::post_template::the_meta(ctx)?;
+            Json::Null
+        }
         "the_ID" => {
             classic::post_template::the_id(ctx)?;
             Json::Null

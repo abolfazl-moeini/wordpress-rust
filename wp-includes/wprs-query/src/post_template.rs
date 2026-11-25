@@ -140,13 +140,25 @@ pub fn post_custom<C: QueryContext>(
     let values = cache::get_meta_values(ctx, wprs_cache::MetaGroup::Post, id, key)?;
     Ok(match values.len() {
         0 => Value::Bool(false),
-        1 => Value::String(values[0].clone()),
+        1 => Value::String(php_raw(&values[0])),
         _ => {
             let mut list = PhpArray::new();
             for (i, v) in values.into_iter().enumerate() {
-                list.insert(Key::Int(i as i64), Value::String(v));
+                list.insert(Key::Int(i as i64), Value::String(php_raw(&v)));
             }
             Value::Array(list)
         }
     })
+}
+
+/// A stored meta value as PHP's raw column holds it: arrays and objects are
+/// stored as JSON here and serialized in PHP, and a string that looks like
+/// JSON is stored quoted.
+pub fn php_raw(stored: &[u8]) -> Vec<u8> {
+    match wprs_php::decode_stored(stored) {
+        value @ (Value::Array(_) | Value::Object { .. }) => {
+            wprs_php::storage::php_serialize(&value).unwrap_or_else(|_| stored.to_vec())
+        }
+        other => other.to_string_bytes(),
+    }
 }

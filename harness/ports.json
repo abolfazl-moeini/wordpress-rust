@@ -36347,5 +36347,17 @@
     "cases": [
       "theme:tags-post-content"
     ]
+  },
+  "function:wp-includes/post-template.php:the_meta": {
+    "rust": "wprs_theme::classic::post_template::the_meta",
+    "cases": [
+      "theme:tags-post-template"
+    ]
+  },
+  "hook:wp-includes/post-template.php:the_meta_key": {
+    "rust": "wprs_theme::classic::post_template::the_meta (dispatches the_meta_key)",
+    "cases": [
+      "theme:tags-post-template"
+    ]
   }
 }
