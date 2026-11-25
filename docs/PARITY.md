@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 2 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
-| class | 824 | 11 |
+| class | 824 | 12 |
 | cli-command | 415 | 0 |
 | function | 4383 | 180 |
 | hook | 3110 | 0 |
-| method | 7528 | 216 |
+| method | 7528 | 240 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -771,7 +771,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Block_Parser | wp-includes/class-wp-block-parser.php | implemented | wprs-blocks::Parser (3 ported method(s)); suite:parse_blocks |
 | class | WP_Block_Pattern_Categories_Registry | wp-includes/class-wp-block-pattern-categories-registry.php | implemented | wprs-rest::registries::pattern_categories; http:rest-pattern-categories-anonymous |
 | class | WP_Block_Patterns_Registry | wp-includes/class-wp-block-patterns-registry.php | implemented | wprs-theme::patterns; theme:patterns |
-| class | WP_Block_Processor | wp-includes/class-wp-block-processor.php | not started |  |
+| class | WP_Block_Processor | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor; suite:WP_Block_Processor::next_token |
 | class | WP_Block_Styles_Registry | wp-includes/class-wp-block-styles-registry.php | not started |  |
 | class | WP_Block_Supports | wp-includes/class-wp-block-supports.php | not started |  |
 | class | WP_Block_Template | wp-includes/class-wp-block-template.php | implemented | wprs-theme::block_templates::BlockTemplate; theme:block-template-api |
@@ -11894,30 +11894,30 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Block_Patterns_Registry::is_registered | wp-includes/class-wp-block-patterns-registry.php | not started |  |
 | method | WP_Block_Patterns_Registry::register | wp-includes/class-wp-block-patterns-registry.php | not started |  |
 | method | WP_Block_Patterns_Registry::unregister | wp-includes/class-wp-block-patterns-registry.php | not started |  |
-| method | WP_Block_Processor::__construct | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::allocate_and_return_parsed_attributes | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::are_equal_block_types | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::extract_full_block_and_advance | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::find_html_comment_end | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::get_attributes | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::get_block_type | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::get_breadcrumbs | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::get_delimiter_type | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::get_depth | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::get_html_content | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::get_last_error | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::get_last_json_error | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::get_printable_block_type | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::get_span | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::has_closing_flag | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::is_block_type | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::is_html | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::is_non_whitespace_html | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::next_block | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::next_delimiter | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::next_token | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::normalize_block_type | wp-includes/class-wp-block-processor.php | not started |  |
-| method | WP_Block_Processor::opens_block | wp-includes/class-wp-block-processor.php | not started |  |
+| method | WP_Block_Processor::__construct | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::__construct; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::allocate_and_return_parsed_attributes | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::allocate_and_return_parsed_attributes; suite:WP_Block_Processor::allocate_and_return_parsed_attributes, suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::are_equal_block_types | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::are_equal_block_types; suite:WP_Block_Processor::are_equal_block_types, suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::extract_full_block_and_advance | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::extract_full_block_and_advance; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::find_html_comment_end | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::find_html_comment_end; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::get_attributes | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::get_attributes; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::get_block_type | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::get_block_type; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::get_breadcrumbs | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::get_breadcrumbs; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::get_delimiter_type | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::get_delimiter_type; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::get_depth | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::get_depth; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::get_html_content | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::get_html_content; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::get_last_error | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::get_last_error; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::get_last_json_error | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::get_last_json_error; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::get_printable_block_type | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::get_printable_block_type; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::get_span | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::get_span; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::has_closing_flag | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::has_closing_flag; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::is_block_type | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::is_block_type; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::is_html | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::is_html; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::is_non_whitespace_html | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::is_non_whitespace_html; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::next_block | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::next_block; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::next_delimiter | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::next_delimiter; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::next_token | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::next_token; suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::normalize_block_type | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::normalize_block_type; suite:WP_Block_Processor::normalize_block_type, suite:WP_Block_Processor::next_token |
+| method | WP_Block_Processor::opens_block | wp-includes/class-wp-block-processor.php | verified | wprs-blocks::block_processor::BlockProcessor::opens_block; suite:WP_Block_Processor::next_token |
 | method | WP_Block_Styles_Registry::get_all_registered | wp-includes/class-wp-block-styles-registry.php | not started |  |
 | method | WP_Block_Styles_Registry::get_instance | wp-includes/class-wp-block-styles-registry.php | not started |  |
 | method | WP_Block_Styles_Registry::get_registered | wp-includes/class-wp-block-styles-registry.php | not started |  |
