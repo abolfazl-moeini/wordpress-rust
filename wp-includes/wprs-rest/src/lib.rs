@@ -24,6 +24,11 @@ mod comment_note_meta;
 mod comment_writes;
 mod comments;
 mod cron;
+pub mod request;
+pub mod response;
+pub mod rest_misc;
+pub mod schema;
+pub mod server_registry;
 pub use cron::wp_cron;
 pub use cron::{
     clear_hook as cron_clear_hook, scheduled_events as cron_scheduled_events,

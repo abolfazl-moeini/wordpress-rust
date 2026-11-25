@@ -2,6 +2,8 @@
 //! Content and user data model (wp-includes/meta.php, user.php, class-wp-user.php).
 //! Only the paths the fresh installer needs are ported; each entry point
 //! documents its scope and unported branches fail explicitly.
+pub mod comment_api;
+pub mod comment_object;
 pub mod meta;
 pub mod meta_api;
 pub mod meta_lazyloader;
@@ -11,8 +13,12 @@ pub mod post_cache;
 pub mod post_read;
 pub mod post_types;
 pub mod registry;
+pub mod rest_schema;
 pub mod taxonomy_api;
 pub mod user;
+pub mod widget_class;
+pub mod widget_factory;
+pub mod widgets_api;
 
 use std::fmt;
 pub use wprs_db::Field;

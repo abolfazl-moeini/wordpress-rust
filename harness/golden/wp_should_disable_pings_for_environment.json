@@ -1,0 +1,15 @@
+{"reference_version":"7.1.4","function":"wp_should_disable_pings_for_environment","reference":"wp-includes/comment.php::wp_should_disable_pings_for_environment",
+"cases":[
+{"id":"golden:wp_should_disable_pings_for_environment:0000","input":{"filter":null},"expected":{"result":false,"calls":[]}},
+{"id":"golden:wp_should_disable_pings_for_environment:0001","input":{"filter":{"ret":false}},"expected":{"result":false,"calls":[[false,{"bytes":"70726f64756374696f6e"}]]}},
+{"id":"golden:wp_should_disable_pings_for_environment:0002","input":{"filter":{"ret":1}},"expected":{"result":1,"calls":[[false,{"bytes":"70726f64756374696f6e"}]]}},
+{"id":"golden:wp_should_disable_pings_for_environment:0003","input":{"filter":{"pass":true}},"expected":{"result":false,"calls":[[false,{"bytes":"70726f64756374696f6e"}]]}},
+{"id":"golden:wp_should_disable_pings_for_environment:0004","input":{"filter":null},"expected":{"result":false,"calls":[]}},
+{"id":"golden:wp_should_disable_pings_for_environment:0005","input":{"filter":{"pass":true}},"expected":{"result":false,"calls":[[false,{"bytes":"70726f64756374696f6e"}]]}},
+{"id":"golden:wp_should_disable_pings_for_environment:0006","input":{"filter":null},"expected":{"result":false,"calls":[]}},
+{"id":"golden:wp_should_disable_pings_for_environment:0007","input":{"filter":{"ret":true}},"expected":{"result":true,"calls":[[false,{"bytes":"70726f64756374696f6e"}]]}},
+{"id":"golden:wp_should_disable_pings_for_environment:0008","input":{"filter":{"ret":null}},"expected":{"result":null,"calls":[[false,{"bytes":"70726f64756374696f6e"}]]}},
+{"id":"golden:wp_should_disable_pings_for_environment:0009","input":{"filter":null},"expected":{"result":false,"calls":[]}},
+{"id":"golden:wp_should_disable_pings_for_environment:0010","input":{"filter":{"ret":true}},"expected":{"result":true,"calls":[[false,{"bytes":"70726f64756374696f6e"}]]}},
+{"id":"golden:wp_should_disable_pings_for_environment:0011","input":{"filter":{"ret":null}},"expected":{"result":null,"calls":[[false,{"bytes":"70726f64756374696f6e"}]]}}
+]}

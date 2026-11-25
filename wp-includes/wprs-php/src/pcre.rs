@@ -89,12 +89,20 @@ pub fn compile(pattern: &[u8]) -> Result<Arc<Regex>, PcreError> {
             }
         }
     }
-    // PCRE2 patterns are compiled from bytes; keep non-UTF-8 bytes as \x escapes.
-    for &b in body {
-        if b.is_ascii() {
-            source.push(char::from(b));
-        } else {
-            source.push_str(&format!("\\x{{{b:02x}}}"));
+    if pattern[end + 1..].contains(&b'u') {
+        // In UTF mode the pattern text is code points: literal UTF-8 passes
+        // through, and malformed UTF-8 fails to compile as it does in PHP.
+        let text = std::str::from_utf8(body)
+            .map_err(|_| PcreError::Pattern("UTF-8 error in pattern".into()))?;
+        source.push_str(text);
+    } else {
+        // PCRE2 patterns are compiled from bytes; keep non-UTF-8 bytes as \x escapes.
+        for &b in body {
+            if b.is_ascii() {
+                source.push(char::from(b));
+            } else {
+                source.push_str(&format!("\\x{{{b:02x}}}"));
+            }
         }
     }
     let regex = Arc::new(
