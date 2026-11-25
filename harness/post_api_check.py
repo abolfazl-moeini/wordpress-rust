@@ -583,6 +583,8 @@ def query_cases(rng):
                   {'fn': 'is_main_query', 'args': []}]
         out.append({'vars': vars_, 'main': True, 'calls': calls})
     out.append({'vars': {'p': 1}, 'main': False, 'calls': [{'fn': 'is_main_query', 'args': []}, {'fn': 'is_single', 'args': []}]})
+    for flt in ({'post_search_columns': ['post_title']}, {'post_search_columns': ['post_excerpt', 'nope']}, {'post_search_columns': []}, {'post_search_columns': 'post_content'}):
+        out.append({'vars': {'s': 'alpha', 'post_type': 'post'}, 'main': False, 'filters': flt, 'calls': [{'fn': 'query_post_ids', 'args': []}, {'fn': 'query_found_posts', 'args': []}]})
     feed_calls = [{'fn': 'have_comments', 'args': []}, {'fn': 'the_comment', 'args': []}, {'fn': 'have_comments', 'args': []}, {'fn': 'the_comment', 'args': []}]
     for flt in ({'comment_feed_limits': 'LIMIT 1'}, {'comment_feed_orderby': 'comment_ID ASC'}, {'comment_feed_where': "WHERE comment_approved = '1'"},
                 {'comment_feed_join': ''}, {'comment_feed_groupby': 'comment_ID'}):
@@ -601,7 +603,7 @@ def query_cases(rng):
                                    'fields': 'wp_posts.*', 'groupby': '', 'distinct': ''}},
                 {'posts_clauses_request': {'where': " AND wp_posts.ID = 100001", 'fields': 'wp_posts.*'}}, {'posts_selection': 1},
                 {'posts_request_ids': 'SELECT wp_posts.ID FROM wp_posts WHERE wp_posts.ID IN (100020, 100001) ORDER BY wp_posts.ID'},
-                {'found_posts_query': 'SELECT 42'}, {'posts_results': []}, {'posts_pre_query': None}):
+                {'found_posts_query': 'SELECT 42'}, {'posts_results': []}, {'posts_pre_query': None}, {'the_posts': []}):
         out.append({'vars': base, 'main': False, 'filters': flt, 'calls': clause_calls})
         out.append({'vars': dict(base, suppress_filters=True), 'main': False, 'filters': flt, 'calls': clause_calls})
     for vars_ in ({'feed': 'comments-rss2'}, {'p': 1, 'feed': 'comments-rss2'}, {'feed': 'comments-rss2', 'posts_per_page': 2}, {'p': 9999, 'feed': 'comments-rss2'}):

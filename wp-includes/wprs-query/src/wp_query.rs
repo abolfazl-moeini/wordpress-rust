@@ -2230,7 +2230,15 @@ impl WpQuery {
             }
         }
         if !suppress && ctx.hooks().has("the_posts", None, None).to_bool() {
-            return Err(QueryError::Unsupported("the_posts filter adapters"));
+            let mut list = PhpArray::new();
+            for (i, post) in self.posts.iter().enumerate() {
+                list.insert(
+                    Key::Int(i as i64),
+                    crate::post_functions::wp_post_value(post),
+                );
+            }
+            let filtered = apply_filters(ctx, "the_posts", Value::Array(list), &[]);
+            self.posts = rows_from_posts(&filtered)?;
         }
         // update_post_caches(): prime 'posts' and 'post_meta' caches when
         // cache_results is enabled (default true).
@@ -2340,9 +2348,35 @@ impl WpQuery {
             columns = defaults.to_vec();
         }
         if ctx.hooks().has("post_search_columns", None, None).to_bool() {
-            return Err(QueryError::Unsupported(
-                "post_search_columns filter adapters",
-            ));
+            let mut list = PhpArray::new();
+            for (i, c) in columns.iter().enumerate() {
+                list.insert(Key::Int(i as i64), text(c.as_bytes()));
+            }
+            let search_term = get(q, "s").cloned().unwrap_or(Value::Null);
+            let filtered = apply_filters(
+                ctx,
+                "post_search_columns",
+                Value::Array(list),
+                &[search_term],
+            );
+            let items: Vec<Value> = match filtered {
+                Value::Array(items) => items.iter().map(|(_, v)| v.clone()).collect(),
+                Value::Null => Vec::new(),
+                other => vec![other],
+            };
+            // array_intersect() with the supported columns, in the filtered order.
+            columns = Vec::new();
+            for item in &items {
+                let name = item.to_string_bytes();
+                if let Some(column) = defaults.iter().find(|d| d.as_bytes() == name.as_slice())
+                    && !columns.contains(column)
+                {
+                    columns.push(column);
+                }
+            }
+            if columns.is_empty() {
+                columns = defaults.to_vec();
+            }
         }
         let prefix_value = apply_filters(ctx, "wp_query_search_exclusion_prefix", text(b"-"), &[]);
         let exclusion = php_string(Some(&prefix_value))?;
