@@ -177,6 +177,21 @@ DB_OPS = [
 ]
 
 
+LIST_ARGS = [
+    {}, {'style': 'ol'}, {'style': 'div'}, {'format': 'xhtml'}, {'format': 'xhtml', 'style': 'div'}, {'format': 'html5', 'style': 'div'},
+    {'avatar_size': 0}, {'avatar_size': 48, 'style': 'ol', 'short_ping': True}, {'short_ping': True, 'format': 'xhtml'},
+    {'type': 'comment'}, {'type': 'pings'}, {'type': 'pingback', 'short_ping': True}, {'type': 'trackback'}, {'type': 'none'},
+    {'max_depth': 1}, {'max_depth': 2}, {'max_depth': 3, 'format': 'xhtml'}, {'max_depth': 0}, {'max_depth': -1}, {'max_depth': '4'},
+    {'page': 1, 'per_page': 2}, {'page': 2, 'per_page': 2}, {'page': 3, 'per_page': 3}, {'page': 9, 'per_page': 2},
+    {'per_page': 4}, {'per_page': 0}, {'page': 2}, {'reverse_top_level': True}, {'reverse_top_level': False},
+    {'reverse_children': True}, {'reverse_top_level': True, 'page': 2, 'per_page': 3}, {'max_depth': -1, 'page': 2, 'per_page': 3},
+    {'max_depth': -1, 'reverse_top_level': True, 'per_page': 4, 'page': 1}, {'echo': False}, {'echo': False, 'style': 'ol'},
+    {'echo': 0, 'format': 'xhtml'}, {'style': 'ol', 'max_depth': 2, 'reverse_children': 1},
+]
+LIST_OPS = [_op('wprs_list_comments', args, post) for post in (1, 5) for args in LIST_ARGS] + [
+    _op('wprs_list_comments', {}, 11), _op('wprs_list_comments', {}, 14), _op('wprs_list_comments', {'type': 'pings'}, 5)]
+
+
 def cases(native, root, local, binary, config, selected):
     out = []
     for suite, (ops, the_post) in SUITES.items():
@@ -186,6 +201,9 @@ def cases(native, root, local, binary, config, selected):
     if selected is None or selected == 'theme:tags-comment-db':
         out.append(_run(native, root, local, binary, config, 'theme:tags-comment-db', DB_OPS, False,
                         [{'path': '/', 'ops': DB_OPS, 'the_post': False}]))
+    if selected is None or selected == 'theme:tags-list-comments':
+        items = [{'path': path, 'ops': LIST_OPS, 'the_post': False} for path in ('/', '/?p=1', '/?p=5&cpage=2')]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-list-comments', LIST_OPS, False, items))
     if selected is None or selected == 'theme:tags-comments':
         items = [{'path': path, 'ops': COMMENT_OPS, 'the_post': False, 'comment': cid}
                  for path in ('/', '/?p=5', '/?p=5&replytocom=3') for cid in COMMENT_IDS]
@@ -226,10 +244,53 @@ SEED_ROWS = {
 _COUNTERS = {}
 
 
+# Extra comments on post 1 for the comment walker: a six-deep thread, pings, an
+# empty comment type, a pending reply and an orphan, in both databases; deleted
+# again afterwards.
+COMMENT_SEED = [
+    (9001, 0, '1', 'comment', 'Walker One', 'http://walker.example/', 'Top <b>one</b> comment.'),
+    (9002, 9001, '1', 'comment', 'Walker Two', '', 'Reply depth two.'),
+    (9003, 9002, '1', 'comment', 'Walker Three', '', 'Reply depth three.'),
+    (9004, 9003, '1', 'comment', 'Walker Four', '', 'Reply depth four.'),
+    (9005, 9004, '1', 'comment', 'Walker Five', '', 'Reply depth five.'),
+    (9006, 9005, '1', 'comment', 'Walker Six', '', 'Reply depth six.'),
+    (9007, 0, '1', 'pingback', 'Ping Site', 'http://ping.example/post', '[&#8230;] a pingback [&#8230;]'),
+    (9008, 0, '1', 'trackback', 'Track Site', 'http://track.example/', 'A trackback excerpt.'),
+    (9009, 0, '1', '', 'Typeless', '', 'Comment with an empty type.'),
+    (9010, 9001, '0', 'comment', 'Pending', '', 'Pending reply.'),
+    (9011, 0, '1', 'comment', 'Walker Seven', 'https://other.example/x', 'Second <em>top</em> comment.'),
+    (9012, 777, '1', 'comment', 'Orphan', '', 'Parent is missing.'),
+    (9013, 9011, '1', 'comment', 'Walker Eight', '', 'Reply to seven.'),
+]
+
+
+def _seed_comments(insert):
+    import db_seed
+    import instance
+    import runner
+    for database in (instance.REFERENCE_DB, instance.TARGET_DB):
+        if insert:
+            _COUNTERS[database + ':comments'] = db_seed.auto_increment(runner.native, database, 'wp_comments')
+        runner.native.sql(f"DELETE FROM `{database}`.wp_comments WHERE comment_ID BETWEEN 9001 AND 9099")
+        if insert:
+            for i, (cid, parent, approved, kind, author, url, content) in enumerate(COMMENT_SEED):
+                date = f'2024-04-01 {i:02d}:00:00'
+                runner.native.sql(
+                    f"INSERT INTO `{database}`.wp_comments (comment_ID, comment_post_ID, comment_author, comment_author_email, "
+                    f"comment_author_url, comment_author_IP, comment_date, comment_date_gmt, comment_content, comment_karma, "
+                    f"comment_approved, comment_agent, comment_type, comment_parent, user_id) VALUES ({cid}, 1, '{author}', "
+                    f"'w{cid}@example.org', '{url}', '127.0.0.1', '{date}', '{date}', '{content}', 0, '{approved}', 'agent', "
+                    f"'{kind}', {parent}, 0)")
+        else:
+            db_seed.restore_auto_increment(runner.native, database, 'wp_comments', _COUNTERS[database + ':comments'])
+
+
 def _seed(suite, insert):
     import db_seed
     import instance
     import runner
+    if suite == 'theme:tags-list-comments':
+        _seed_comments(insert)
     rows = SEED_ROWS['theme:tags-logo'] if suite.startswith('theme:tags-logo') else []
     for database in (instance.REFERENCE_DB, instance.TARGET_DB):
         if rows and insert:

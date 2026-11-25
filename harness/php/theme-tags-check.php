@@ -4,6 +4,10 @@
 // function with the given arguments. Output echoed by the function is captured
 // next to its return value. Compared with `wprs query-check --tags`.
 $items = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
+/** wp_list_comments( $args ) over a post's approved comments. */
+function wprs_list_comments($list_args, $post_id) {
+    return wp_list_comments($list_args, get_approved_comments($post_id));
+}
 $booted = $GLOBALS['wp'];
 $site_parts = parse_url((string) get_option('siteurl'));
 $site_host = ($site_parts['host'] ?? '') . (isset($site_parts['port']) ? ':' . $site_parts['port'] : '');

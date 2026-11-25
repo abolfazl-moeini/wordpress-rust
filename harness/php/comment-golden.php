@@ -632,6 +632,36 @@ function wprs_rest_route_program(array $in) {
     }
 }
 
+
+/** One WP_Comment_Query program over the hermetic methods. */
+function wprs_comment_query_program(array $in) {
+    $calls = [];
+    $r = wprs_comment_run([], null, null, 1, [], static function () use ($in, &$calls) {
+        unset($GLOBALS['wp_filter']['parse_comment_query']);
+        add_action('parse_comment_query', static function ($q) use (&$calls) {
+            $calls[] = ['parse_comment_query', [wprs_url_transport(wprs_sconv($q))]];
+        });
+        $q = new WP_Comment_Query();
+        $out = [['defaults' => $q->query_var_defaults, 'vars' => $q->query_vars]];
+        foreach ($in['ops'] as $op) {
+            $name = array_shift($op);
+            $a = array_map('wprs_value_in', $op);
+            switch ($name) {
+                case 'parse_query': $q->parse_query($a[0]); $out[] = $q->query_vars; break;
+                case 'parse_order':
+                    $m = new ReflectionMethod($q, 'parse_order');
+                    $m->setAccessible(true);
+                    $out[] = $m->invoke($q, $a[0]);
+                    break;
+                case '__call': $out[] = $q->{$a[0]}(); break;
+            }
+        }
+        return $out;
+    });
+    $r['calls'] = $calls;
+    return $r;
+}
+
 /** One WP_REST_Response program. */
 function wprs_response_program(array $in) {
     return wprs_comment_run([], $in['curie_filter'] ?? null, 'rest_response_link_curies', 1, [], static function () use ($in) {
@@ -1087,7 +1117,7 @@ foreach ($inputs['cases'] as $case) {
         'rest_filter_response_by_context' => wprs_url_transport(rest_filter_response_by_context(wprs_value_in($in['data']), wprs_value_in($in['schema']), hex2bin($in['context']['hex']))),
         'rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post', 'rest_get_route_for_term' => wprs_route_program($function, $in),
         '_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor' => wprs_widget_misc($function, $in),
-        default => in_array($function, ['register_rest_route', 'rest_handle_options_request', 'wp_is_rest_endpoint', 'WP_REST_Server::check_authentication'], true) ? wprs_rest_route_program($in) : (in_array($function, ['register_widget', 'unregister_widget', 'the_widget', 'dynamic_sidebar'], true) ? wprs_widget_runtime_program($in) : (str_starts_with($function, 'WP_Widget_Factory::') ? wprs_widget_factory_program($in) : (str_starts_with($function, 'WP_Widget::') ? wprs_widget_class_program($in) : (str_starts_with($function, 'WP_Comment::') ? wprs_wpcomment_program($in) : (str_starts_with($function, 'WP_REST_Server::') ? wprs_server_program($in) : ((str_starts_with($function, 'WP_REST_Response::') || str_starts_with($function, 'WP_HTTP_Response::')) ? wprs_response_program($in) : (str_starts_with($function, 'WP_REST_Request::') ? wprs_request_program($in) : (in_array($function, ['register_sidebar', 'register_sidebars', 'unregister_sidebar', 'is_registered_sidebar', 'wp_get_widget_defaults', '_get_widget_id_base', 'wp_parse_widget_id', 'wp_widget_description', 'wp_register_sidebar_widget', 'wp_unregister_sidebar_widget', 'wp_register_widget_control', 'wp_unregister_widget_control', '_register_widget_update_callback', '_register_widget_form_callback', 'wp_get_sidebars_widgets', 'wp_set_sidebars_widgets', 'wp_assign_widget_to_sidebar', 'is_dynamic_sidebar', 'is_active_sidebar', 'is_active_widget', 'wp_convert_widget_settings', 'wp_sidebar_description'], true) ? wprs_widget_program($in) : throw new RuntimeException('Unknown comment-golden function ' . $function))))))))),
+        default => str_starts_with($function, 'WP_Comment_Query::') ? wprs_comment_query_program($in) : (in_array($function, ['register_rest_route', 'rest_handle_options_request', 'wp_is_rest_endpoint', 'WP_REST_Server::check_authentication'], true) ? wprs_rest_route_program($in) : (in_array($function, ['register_widget', 'unregister_widget', 'the_widget', 'dynamic_sidebar'], true) ? wprs_widget_runtime_program($in) : (str_starts_with($function, 'WP_Widget_Factory::') ? wprs_widget_factory_program($in) : (str_starts_with($function, 'WP_Widget::') ? wprs_widget_class_program($in) : (str_starts_with($function, 'WP_Comment::') ? wprs_wpcomment_program($in) : (str_starts_with($function, 'WP_REST_Server::') ? wprs_server_program($in) : ((str_starts_with($function, 'WP_REST_Response::') || str_starts_with($function, 'WP_HTTP_Response::')) ? wprs_response_program($in) : (str_starts_with($function, 'WP_REST_Request::') ? wprs_request_program($in) : (in_array($function, ['register_sidebar', 'register_sidebars', 'unregister_sidebar', 'is_registered_sidebar', 'wp_get_widget_defaults', '_get_widget_id_base', 'wp_parse_widget_id', 'wp_widget_description', 'wp_register_sidebar_widget', 'wp_unregister_sidebar_widget', 'wp_register_widget_control', 'wp_unregister_widget_control', '_register_widget_update_callback', '_register_widget_form_callback', 'wp_get_sidebars_widgets', 'wp_set_sidebars_widgets', 'wp_assign_widget_to_sidebar', 'is_dynamic_sidebar', 'is_active_sidebar', 'is_active_widget', 'wp_convert_widget_settings', 'wp_sidebar_description'], true) ? wprs_widget_program($in) : throw new RuntimeException('Unknown comment-golden function ' . $function)))))))))),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
 }

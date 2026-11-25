@@ -123,6 +123,9 @@ SOURCES.update({name: WIDGETS for name in WRUNTIME_FUNCS})
 RROUTE_FUNCS = ['register_rest_route', 'rest_handle_options_request', 'wp_is_rest_endpoint', 'WP_REST_Server::check_authentication']
 COUNTS.update({name: 64 for name in RROUTE_FUNCS})
 SOURCES.update({name: (SERVER if name.startswith('WP_REST_Server') else REST) for name in RROUTE_FUNCS})
+WCQ_FUNCS = ['WP_Comment_Query::' + m for m in ['__construct', 'parse_query', 'parse_order', '__call']]
+COUNTS.update({name: 48 for name in WCQ_FUNCS})
+SOURCES.update({name: 'wp-includes/class-wp-comment-query.php' for name in WCQ_FUNCS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -1180,6 +1183,23 @@ def rroute_program(rng, function):
     return {'ops': ops, 'init': rng.random() < .7, 'filter_hook': hook if spec else None, 'filter': spec}
 
 
+def wcq_program(rng, function):
+    focus = function.split('::')[1]
+    queries = [arr([]), hx(''), None, hx('number=5&order=ASC'), arr([('post_id', 5), ('status', 'approve')]),
+               arr([('orderby', 'comment_date_gmt'), ('extra', 1), ('order', hx('asc'))]), hx('0'), 0, hx('type=pings&paged=2'),
+               arr([('date_query', arr([('after', '2020-01-01')])), ('count', True)])]
+    orders = [hx('ASC'), hx('asc'), hx('Asc'), hx('DESC'), hx(''), hx('0'), None, 5, arr([]), hx(' asc'), hx('ascending'), True]
+    ops = []
+    if focus in ('parse_query', '__construct'):
+        for _ in range(rng.choice([1, 2, 3])):
+            ops.append(['parse_query', rng.choice(queries)])
+    elif focus == 'parse_order':
+        ops += [['parse_order', rng.choice(orders)] for _ in range(rng.choice([1, 2, 4]))]
+    else:
+        ops += [['__call', hx(rng.choice(['foo', 'get_comments_sql', 'parse_orderby', 'xyz']))] for _ in range(rng.choice([1, 2]))]
+    return {'ops': ops}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -1432,6 +1452,8 @@ def programs(function):
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
+        elif function in WCQ_FUNCS:
+            item = wcq_program(rng, function)
         elif function in RROUTE_FUNCS:
             item = rroute_program(rng, function)
         elif function in WRUNTIME_FUNCS:

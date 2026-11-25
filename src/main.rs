@@ -12,6 +12,7 @@ mod comment_api_vectors;
 mod comment_notify;
 mod comment_object_vectors;
 mod comment_post;
+mod comment_query_vectors;
 pub mod config;
 mod cron;
 mod ctx;

@@ -175,177 +175,6 @@ pub(crate) fn comment_author_link<C: ThemeContext>(
     )
 }
 
-/// get_comment_time( $format ) for a comment (local time).
-fn comment_time<C: ThemeContext>(
-    ctx: &mut C,
-    comment: &Row,
-    format: &str,
-) -> Result<Vec<u8>, ThemeError> {
-    let pattern = if format.is_empty() {
-        match wprs_options::get(ctx, "time_format", None)? {
-            Value::String(s) => String::from_utf8_lossy(&s).into_owned(),
-            _ => return unsupported("non-string time_format"),
-        }
-    } else {
-        format.to_owned()
-    };
-    let date = crate::date::post_datetime(ctx, &c::field(comment, "comment_date"))?;
-    let formatted = crate::date::format(ctx, &date, &pattern)?;
-    let filtered = c::filter(
-        ctx,
-        "get_comment_time",
-        Value::String(formatted.into_bytes()),
-        &[
-            c::text(format.as_bytes()),
-            Value::Bool(false),
-            Value::Bool(true),
-            c::comment_value(comment),
-        ],
-    )?;
-    c::string(filtered, "get_comment_time")
-}
-
-struct ListArgs {
-    avatar_size: i64,
-    short_ping: bool,
-    max_depth: i64,
-}
-
-/// Walker_Comment::html5_comment().
-fn html5_comment<C: ThemeContext>(
-    ctx: &mut C,
-    comment: &Row,
-    depth: i64,
-    has_children: bool,
-    args: &ListArgs,
-) -> Result<(), ThemeError> {
-    let commenter = c::current_commenter(ctx)?;
-    let show_pending_links = !commenter.author.is_empty() && commenter.author != b"0";
-    let moderation_note: &[u8] = if commenter.email.is_empty() || commenter.email == b"0" {
-        b"Your comment is awaiting moderation. This is a preview; your comment will be visible after it has been approved."
-    } else {
-        b"Your comment is awaiting moderation."
-    };
-    let id = c::field(comment, "comment_ID");
-    let classes = c::comment_classes(
-        ctx,
-        comment,
-        if has_children {
-            Some(b"parent".as_slice())
-        } else {
-            None
-        },
-    )?;
-    echo(
-        ctx,
-        [
-            b"\t\t<li id=\"comment-".as_slice(),
-            &id,
-            b"\" class=\"",
-            &classes.join(&b' '),
-            b"\">\n\t\t\t<article id=\"div-comment-",
-            &id,
-            b"\" class=\"comment-body\">\n\t\t\t\t<footer class=\"comment-meta\">\n\t\t\t\t\t<div class=\"comment-author vcard\">\n\t\t\t\t\t\t",
-        ]
-        .concat(),
-    );
-    if args.avatar_size != 0 {
-        let avatar = c::get_avatar(ctx, comment, args.avatar_size, b"", b"")?;
-        echo(ctx, avatar);
-    }
-    let pending = c::field(comment, "comment_approved") == b"0";
-    let author = if pending && !show_pending_links {
-        c::comment_author(ctx, comment)?
-    } else {
-        comment_author_link(ctx, comment)?
-    };
-    echo(
-        ctx,
-        [
-            b"\t\t\t\t\t\t<b class=\"fn\">".as_slice(),
-            &author,
-            b"</b> <span class=\"says\">says:</span>\t\t\t\t\t</div><!-- .comment-author -->\n\n\t\t\t\t\t<div class=\"comment-metadata\">\n\t\t\t\t\t\t",
-        ]
-        .concat(),
-    );
-    let link = c::comment_link(ctx, comment)?;
-    let link = content::esc_url(ctx, &link)?;
-    let datetime = comment_time(ctx, comment, "c")?;
-    let date = c::comment_date(ctx, "", comment)?;
-    let time = comment_time(ctx, comment, "")?;
-    echo(
-        ctx,
-        [
-            b"<a href=\"".as_slice(),
-            &link,
-            b"\"><time datetime=\"",
-            &datetime,
-            b"\">",
-            &date,
-            b" at ",
-            &time,
-            b"</time></a>",
-        ]
-        .concat(),
-    );
-    edit_comment_link(
-        ctx,
-        comment,
-        b"Edit",
-        b" <span class=\"edit-link\">",
-        b"</span>",
-    )?;
-    echo(
-        ctx,
-        "\t\t\t\t\t</div><!-- .comment-metadata -->\n\n\t\t\t\t\t",
-    );
-    if pending {
-        echo(
-            ctx,
-            [
-                b"<em class=\"comment-awaiting-moderation\">".as_slice(),
-                moderation_note,
-                b"</em>\n\t\t\t\t\t",
-            ]
-            .concat(),
-        );
-    }
-    echo(
-        ctx,
-        "</footer><!-- .comment-meta -->\n\n\t\t\t\t<div class=\"comment-content\">\n\t\t\t\t\t",
-    );
-    // comment_text(): get_comment_text, then the comment_text filters.
-    let value = c::comment_value(comment);
-    let raw = c::filter(
-        ctx,
-        "get_comment_text",
-        c::text(&c::field(comment, "comment_content")),
-        &[value.clone(), Value::Array(PhpArray::new())],
-    )?;
-    let raw = c::string(raw, "get_comment_text")?;
-    let mut rendered = content::comment_text(ctx, &raw, value)?;
-    if pending && !show_pending_links {
-        rendered = c::kses_strip(ctx, &rendered)?;
-    }
-    echo(ctx, rendered);
-    echo(ctx, "\t\t\t\t</div><!-- .comment-content -->\n\n\t\t\t\t");
-    if (c::field(comment, "comment_approved") == b"1" || show_pending_links)
-        && let Some(reply) = c::reply_link_with(
-            ctx,
-            comment,
-            depth,
-            args.max_depth,
-            b"div-comment",
-            b"<div class=\"reply\">",
-            b"</div>",
-        )?
-    {
-        echo(ctx, reply);
-    }
-    echo(ctx, "\t\t\t</article><!-- .comment-body -->\n\t\t");
-    Ok(())
-}
-
 /// edit_comment_link( $text, $before, $after ) for a comment.
 pub fn edit_comment_link<C: ThemeContext>(
     ctx: &mut C,
@@ -394,74 +223,6 @@ pub fn edit_comment_link<C: ThemeContext>(
     Ok(())
 }
 
-/// Walker_Comment::ping().
-fn ping<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<(), ThemeError> {
-    let id = c::field(comment, "comment_ID");
-    let classes = c::comment_classes(ctx, comment, None)?;
-    let author = comment_author_link(ctx, comment)?;
-    echo(
-        ctx,
-        [
-            b"\t\t<li id=\"comment-".as_slice(),
-            &id,
-            b"\" class=\"",
-            &classes.join(&b' '),
-            b"\">\n\t\t\t<div class=\"comment-body\">\n\t\t\t\tPingback: ",
-            &author,
-            b" ",
-        ]
-        .concat(),
-    );
-    edit_comment_link(
-        ctx,
-        comment,
-        b"Edit",
-        b"<span class=\"edit-link\">",
-        b"</span>",
-    )?;
-    echo(ctx, "\t\t\t</div>\n\t\t");
-    Ok(())
-}
-
-/// Walker::display_element() / Walker_Comment::display_element() for one
-/// comment and its children.
-fn display<C: ThemeContext>(
-    ctx: &mut C,
-    thread: &Thread,
-    depth: i64,
-    args: &ListArgs,
-) -> Result<(), ThemeError> {
-    let has_children = !thread.children.is_empty();
-    // start_el(): $GLOBALS['comment_depth'] = $depth + 1.
-    ctx.theme_state().comments.depth = depth + 1;
-    let kind = c::field(&thread.comment, "comment_type");
-    if matches!(kind.as_slice(), b"pingback" | b"trackback") && args.short_ping {
-        ping(ctx, &thread.comment)?;
-    } else {
-        html5_comment(ctx, &thread.comment, depth + 1, has_children, args)?;
-    }
-    if has_children && (args.max_depth == 0 || args.max_depth > depth + 1) {
-        // start_lvl(): $GLOBALS['comment_depth'] = $depth + 1.
-        ctx.theme_state().comments.depth = depth + 1;
-        echo(ctx, "<ol class=\"children\">\n");
-        for child in &thread.children {
-            display(ctx, child, depth + 1, args)?;
-        }
-        // end_lvl(): $GLOBALS['comment_depth'] = $depth + 1.
-        ctx.theme_state().comments.depth = depth + 1;
-        echo(ctx, "</ol><!-- .children -->\n");
-    }
-    // end_el().
-    echo(ctx, "</li><!-- #comment-## -->\n");
-    // At the maximum depth the children are displayed at this level.
-    if has_children && args.max_depth != 0 && args.max_depth <= depth + 1 {
-        for child in &thread.children {
-            display(ctx, child, depth, args)?;
-        }
-    }
-    Ok(())
-}
-
 /// wp_list_comments( array( 'avatar_size' => ..., 'style' => 'ol',
 /// 'short_ping' => ... ) ) over the comments comments_template() loaded.
 pub fn wp_list_comments<C: ThemeContext>(
@@ -469,71 +230,21 @@ pub fn wp_list_comments<C: ThemeContext>(
     avatar_size: i64,
     short_ping: bool,
 ) -> Result<(), ThemeError> {
-    c::require_unhooked(ctx, &["wp_list_comments_args"])?;
-    let Some(threads) = ctx.theme_state().classic.comments.threads.take() else {
-        return Ok(());
-    };
-    let result = (|| {
-        if threads.is_empty() {
-            return Ok(());
-        }
-        let threaded = c::option(ctx, "thread_comments")?.to_bool();
-        let max_depth = if threaded {
-            c::option(ctx, "thread_comments_depth")?.to_int()
-        } else {
-            -1
-        };
-        // With max_num_comment_pages set, comments_template() loaded one
-        // page and the walk covers it whole (page and per_page 0). Without
-        // it, a paged walk over a single page shows every comment.
-        if c::option(ctx, "page_comments")?.to_bool()
-            && ctx.theme_state().classic.comments.max_pages == 0
-        {
-            let per_page = c::option(ctx, "comments_per_page")?.to_int();
-            let roots = if max_depth == -1 {
-                count(&threads)
-            } else {
-                threads.len()
-            };
-            if per_page > 0 && roots as i64 > per_page {
-                return unsupported("paged comment walks over several pages");
-            }
-        }
-        let args = ListArgs {
-            avatar_size,
-            short_ping,
-            max_depth,
-        };
-        // Walker::walk(): a flat walk (max_depth -1) lists every comment at
-        // the top level.
-        ctx.theme_state().comments = Default::default();
-        ctx.theme_state().comments.in_loop = true;
-        if max_depth == -1 {
-            fn flatten<'a>(threads: &'a [Thread], out: &mut Vec<&'a Thread>) {
-                for t in threads {
-                    out.push(t);
-                    flatten(&t.children, out);
-                }
-            }
-            let mut flat = Vec::new();
-            flatten(&threads, &mut flat);
-            for thread in flat {
-                let single = Thread {
-                    comment: thread.comment.clone(),
-                    children: Vec::new(),
-                };
-                display(ctx, &single, 0, &args)?;
-            }
-        } else {
-            for thread in &threads {
-                display(ctx, thread, 0, &args)?;
-            }
-        }
-        Ok(())
-    })();
-    ctx.theme_state().comments.in_loop = false;
-    ctx.theme_state().classic.comments.threads = Some(threads);
-    result
+    let mut args = PhpArray::new();
+    args.insert(
+        Key::from_bytes(b"avatar_size".to_vec()),
+        Value::Int(avatar_size),
+    );
+    args.insert(
+        Key::from_bytes(b"style".to_vec()),
+        Value::String(b"ol".to_vec()),
+    );
+    args.insert(
+        Key::from_bytes(b"short_ping".to_vec()),
+        Value::Bool(short_ping),
+    );
+    super::comment_walker::wp_list_comments_args(ctx, &Value::Array(args), None)?;
+    Ok(())
 }
 
 /// the_comments_pagination( $args ) with `mid_size`, `prev_text`,
