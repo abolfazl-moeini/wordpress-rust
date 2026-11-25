@@ -227,7 +227,8 @@ def write_setup(rng):
              (210, 'Dup', 'dup-slug', 'trash', 'page'), (211, 'Dup', 'dup-slug', 'publish', 'post'),
              (212, 'Dup', 'dup-slug', 'trash', 'attachment'), (213, 'Done', 'gone__trashed', 'trash', 'post'),
              (214, 'Pic', 'pic', 'inherit', 'attachment', 'image/jpeg'), (215, 'Pdf', 'pdf', 'inherit', 'attachment', 'application/pdf'),
-             (216, 'Fut', 'fut', 'future', 'post'), (217, 'Ping', 'ping', 'draft', 'post'), (218, 'Guid', 'guid-empty', 'draft', 'post')]
+             (216, 'Fut', 'fut', 'future', 'post'), (217, 'Ping', 'ping', 'draft', 'post'), (218, 'Guid', 'guid-empty', 'draft', 'post'),
+             (219, 'Talk', 'talk', 'publish', 'post'), (220, 'Talk2', 'talk-2', 'draft', 'post'), (221, 'Talk3', 'talk-3', 'publish', 'page'), (222, 'Keep', 'keep', 'publish', 'post')]
     values = ','.join(
         f"({B + pid},1,'2022-01-01 00:00:00','2022-01-01 00:00:00','',{esc(title)},'',{esc(status)},'open','open','',"
         f"{esc(name)},'','','2022-01-02 00:00:00','2022-01-02 00:00:00','',0,{esc('http://example.test/?p=%d' % (B + pid))},0,"
@@ -242,7 +243,7 @@ def write_setup(rng):
     setup.append("INSERT INTO {prefix}postmeta (post_id,meta_key,meta_value) VALUES (%d,'_wp_page_template','templates/wide.php'),(%d,'_wp_page_template','default'),"
                  "(%d,'extra','one'),(%d,'extra','two'),(%d,'Mixed','c')" % (B + 215, B + 214, B + 215, B + 215, B + 214))
     comments = [(1, 200, '1'), (2, 200, '0'), (3, 200, 'spam'), (4, 201, '1'), (5, 201, 'trash'), (6, 202, 'post-trashed'),
-                (7, 202, '1'), (8, 203, '0')]
+                (7, 202, '1'), (8, 203, '0'), (9, 219, '1'), (10, 219, '0'), (11, 219, 'spam'), (12, 220, '1'), (13, 221, '1'), (14, 221, 'trash')]
     setup.append('INSERT INTO {prefix}comments (comment_ID,comment_post_ID,comment_author,comment_author_email,'
                  'comment_author_url,comment_author_IP,comment_date,comment_date_gmt,comment_content,comment_karma,'
                  'comment_approved,comment_agent,comment_type,comment_parent,user_id) VALUES ' + ','.join(
@@ -395,6 +396,18 @@ def write_calls(rng, info):
         call('wp_trash_post_comments', B + pid if pid < B else pid, ids=[pid] if pid < 999999 else [])
     for pid in (200, 201, 202, 203):
         call('wp_untrash_post_comments', B + pid, ids=[pid])
+    # The trash/delete flows with comments and their short-circuit filters.
+    call('wp_trash_post', B + 222, ids=[222], filters={'pre_trash_post': False})
+    call('wp_delete_post', B + 222, True, ids=[222], filters={'pre_delete_post': False})
+    call('wp_delete_post', B + 222, True, ids=[222], filters={'pre_delete_post': True})
+    for pid in (219, 221):
+        call('wp_trash_post', B + pid, ids=[pid])
+        call('wp_untrash_post', B + pid, ids=[pid], filters={'pre_untrash_post': False})
+        call('wp_untrash_post', B + pid, ids=[pid])
+        call('wp_trash_post', B + pid, ids=[pid])
+        call('wp_delete_post', B + pid, False, ids=[pid])
+    call('wp_delete_post', B + 220, False, ids=[220])
+    call('wp_delete_post', B + 220, True, ids=[220])
     for pid in (206, 207, 208, 208, 212, 213, 211):
         call('wp_add_trashed_suffix_to_post_name_for_post', B + pid, ids=[pid])
     for name, skip in (('dup-slug', 209), ('dup-slug', 0), ('none-slug', 0), ('dup-slug', 999999), ('post-%d' % (B + 1), 0)):
@@ -427,6 +440,37 @@ def write_calls(rng, info):
         call('wp_check_post_hierarchy_for_loops', parent, pid, ids=[i - B for i in loop_ids])
     call('wp_set_post_tags', 0, 'x', ids=[])
     call('wp_set_post_categories', 999999, [], ids=[])
+    for start in ([], [5, 7, '7', 9], 'notarray', [3, 3]):
+        call('set_option', 'sticky_posts', start)
+        for op, pid in (('stick', 5), ('stick', 8), ('stick', '8'), ('unstick', 7), ('unstick', 99), ('stick', 0), ('unstick', 5), ('unstick', 3), ('stick', 3)):
+            call('sticky_op', op, pid)
+    # wp_insert_post() for a draft page, with the insert filters (new IDs follow the fixed posts).
+    nid = 223
+    for title, content, flt in (('Fresh page', 'Body', {}), ('Parented', 'Body', {'wp_insert_post_parent': B + 1}), ('', '', {}),
+                                ('Blocked', 'x', {'wp_insert_post_empty_content': True}), ('Kept', 'y', {'wp_insert_post_empty_content': False}),
+                                ('Loop', 'z', {'wp_insert_post_parent': B + 14})):
+        call('insert_draft_page', 1, title, content, ids=[nid], filters=flt or None)
+        if not flt.get('wp_insert_post_empty_content'):
+            nid += 1
+    nid = 228
+    for title, content, excerpt, mime, guid, parent, file in (('Photo', 'Desc', 'Cap', 'image/jpeg', 'http://site.test/a.jpg', None, '2026/11/a.jpg'),
+                                                              ('Photo', None, None, 'image/jpeg', 'http://site.test/b.jpg', B + 1, '2026/11/b.jpg'),
+                                                              ('img-60', None, None, 'image/png', '', None, ''), ('', None, None, 'application/pdf', 'g', None, 'doc.pdf'),
+                                                              ('Feed', None, None, 'text/plain', '', None, 'feed.txt'), ('Über Bild', None, None, 'image/gif', '', 0, 'u.gif')):
+        call('insert_attachment', title, content, excerpt, mime, guid, parent, file, ids=[nid])
+        nid += 1
+    slugs = ['post-21', 'post-22', 'POST-21', 'about', 'team', 'bio', 'img-60', 'img-61', 'book-85', 'feed', 'rss2', 'embed', 'atom', '123', '2', '13', '32',
+             'page2', 'page', 'fresh', 'trash-page__trashed', '%c3%bcn%c3%af-c%c3%b6d%c3%a9', 'x' * 199, 'x' * 205, 'post-21-2', 'cmt-200', '']
+    for slug in slugs:
+        for pid, status, ptype, parent in ((0, 'publish', 'post', 0), (B + 21, 'publish', 'post', 0), (0, 'publish', 'page', 0), (0, 'publish', 'page', B + 1),
+                                          (0, 'publish', 'page', B + 4), (0, 'inherit', 'attachment', 0), (B + 60, 'inherit', 'attachment', B + 1),
+                                          (0, 'publish', 'book', 0), (0, 'draft', 'post', 0), (0, 'inherit', 'revision', 0), (0, 'publish', 'nav_menu_item', 0),
+                                          (0, 'private', 'post', 0), (0, 'future', 'page', 0), (0, 'publish', 'user_request', 0)):
+            call('wp_unique_post_slug', slug, pid, status, ptype, parent)
+    for flt in ({'pre_wp_unique_post_slug': 'forced'}, {'wp_unique_post_slug': 'final'}, {'wp_unique_post_slug_is_bad_flat_slug': True},
+                {'wp_unique_post_slug_is_bad_hierarchical_slug': True}, {'wp_unique_post_slug_is_bad_attachment_slug': True}):
+        for slug, ptype in (('fresh', 'post'), ('fresh', 'page'), ('fresh', 'attachment'), ('post-21', 'post')):
+            call('wp_unique_post_slug', slug, 0, 'publish' if ptype != 'attachment' else 'inherit', ptype, 0, filters=flt)
     # WP_Post magic accessors over posts with terms, parents and meta.
     call('wp_set_post_categories', B + 217, [1], False, ids=[217])
     for pid in [217, 1, 2, 4, 5, 6, 9, 14, 20, 21, 22, 30, 60, 61, 80, 85, 200, 214, 215, 999999, 0]:
@@ -676,7 +720,8 @@ def user_calls(rng):
         call('seed_app_passwords', uid, items)
         for on in (1, 0, 1):
             call('set_option', 'using_application_passwords', on)
-            for flt in ({}, api, avail, dict(avail, wp_is_application_passwords_available_for_user=False)):
+            for flt in ({}, api, avail, dict(avail, wp_is_application_passwords_available_for_user=False),
+                        dict(avail, application_password_failed_authentication=1, application_password_did_authenticate=1)):
                 for who in (None, {'user': U + 3}, {'error': [['e', 'm']]}):
                     for name, pw in ((login, 'abcd EFGH 1234 ijkl MNOP 5678'), ('nobody', 'x'), ('nobody@example.test', 'x'),
                                      (login + '@example.test', 'qrstUVWX9012yzabCDEF3456'), (login, 'wrong'),
