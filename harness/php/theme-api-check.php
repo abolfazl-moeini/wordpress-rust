@@ -300,6 +300,9 @@ function wprs_theme_header_program(array $program): array {
             case 'get_editor_stylesheets': $r = get_editor_stylesheets(); break;
             case 'the_custom_header_markup': ob_start(); the_custom_header_markup(); $r = ob_get_clean(); break;
             case 'require_if_theme_supports': $r = require_if_theme_supports('x-never-supported', '/dev/null'); break;
+            case 'wp_get_custom_css': $r = wp_get_custom_css($c['stylesheet']); break;
+            case 'wp_get_custom_css_post': $p = wp_get_custom_css_post($c['stylesheet']); $r = $p ? [$p->ID, $p->post_status] : null; break;
+            case 'wp_custom_css_cb': ob_start(); wp_custom_css_cb(); $r = ob_get_clean(); break;
             case '_custom_background_cb': ob_start(); _custom_background_cb(); $r = ob_get_clean(); break;
             case '_custom_logo_header_styles': ob_start(); _custom_logo_header_styles(); $r = ob_get_clean(); break;
             default: $r = '__skip__';
@@ -308,7 +311,7 @@ function wprs_theme_header_program(array $program): array {
     }
     return $results;
 }
-if ('theme-api:header' === $suite) {
+if ('theme-api:header' === $suite || 'theme-api:custom-css' === $suite) {
     $features = $GLOBALS['_wp_theme_features'];
     foreach ($programs as $program) { $out[] = wprs_theme_header_program($program); }
     $GLOBALS['_wp_theme_features'] = $features;

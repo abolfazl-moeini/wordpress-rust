@@ -218,6 +218,50 @@ fn header_op(ctx: &mut Ctx, op: &Json) -> Json {
         Some("require_if_theme_supports") => {
             flag(t::require_if_theme_supports(ctx, "x-never-supported"))
         }
+        Some("wp_get_custom_css" | "wp_get_custom_css_post" | "wp_custom_css_cb") => {
+            let requested = op["stylesheet"].as_str().unwrap_or("").to_string();
+            let active = match t::get_stylesheet(ctx) {
+                Ok(s) => String::from_utf8_lossy(&s).into_owned(),
+                Err(e) => return json!({"error": e}),
+            };
+            let stylesheet = if requested.is_empty() {
+                active.clone()
+            } else {
+                requested
+            };
+            let current = stylesheet == active;
+            let theme_error = |e: wprs_theme::ThemeError| json!({"error": e.to_string()});
+            match op["op"].as_str() {
+                Some("wp_get_custom_css") => {
+                    match wprs_theme::classic::head::wp_get_custom_css(ctx, &stylesheet, current) {
+                        Ok(css) => text(css),
+                        Err(e) => theme_error(e),
+                    }
+                }
+                Some("wp_get_custom_css_post") => {
+                    match wprs_theme::classic::head::wp_get_custom_css_post(
+                        ctx,
+                        &stylesheet,
+                        current,
+                    ) {
+                        Ok(Some(post)) => json!([
+                            wprs_query::wp_query::post_id(&post),
+                            String::from_utf8_lossy(&wprs_feeds::content::field(
+                                &post,
+                                "post_status"
+                            ))
+                        ]),
+                        Ok(None) => Json::Null,
+                        Err(e) => theme_error(e),
+                    }
+                }
+                // wp_custom_css_cb() always reads the active stylesheet.
+                _ => match wprs_theme::classic::head::wp_custom_css_cb_markup(ctx, &active) {
+                    Ok(markup) => text(markup.unwrap_or_default()),
+                    Err(e) => theme_error(e),
+                },
+            }
+        }
         Some("_custom_background_cb") => echoed(t::custom_background_cb(ctx)),
         Some("_custom_logo_header_styles") => echoed(t::custom_logo_header_styles(ctx)),
         _ => mods_op(ctx, op),
@@ -767,7 +811,10 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
                 .collect(),
         );
     }
-    if input["suite"].as_str() == Some("theme-api:header") {
+    if matches!(
+        input["suite"].as_str(),
+        Some("theme-api:header" | "theme-api:custom-css")
+    ) {
         wprs_hooks::do_action(ctx, "wp_loaded", &[]);
         let saved = ctx.theme_state().classic.supports.clone();
         let out = programs

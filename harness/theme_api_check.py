@@ -361,6 +361,58 @@ def header_programs():
     return out
 
 
+CUSTOM_CSS_POSTS = [
+    # (ID, post_name, post_status, post_date, post_content)
+    (900001, 'twentytwentyfive', 'publish', '2024-01-01 00:00:00', 'body { color: red; }'),
+    (900004, 'twentytwentyfive', 'publish', '2025-01-01 00:00:00', 'a{}</style><b>x</b>'),
+    (900002, 'other-theme', 'draft', '2024-02-02 00:00:00', 'x{y:z}'),
+    (900003, 'twentytwentyfour', 'trash', '2024-03-03 00:00:00', ''),
+    (900005, 'twentytwentythree', 'publish', '2024-04-04 00:00:00', '0'),
+]
+CSS_OPS = ['wp_get_custom_css', 'wp_get_custom_css_post', 'wp_custom_css_cb']
+CSS_STYLESHEETS = ['', 'twentytwentyfive', 'other-theme', 'twentytwentyfour', 'twentytwentythree', 'nope']
+
+
+def custom_css_programs():
+    rng = random.Random(20261207)
+    out = []
+    for _ in range(60):
+        ops = []
+        if rng.random() < 0.7:
+            ops.append({'op': 'set', 'name': 'custom_css_post_id',
+                        'value': rng.choice([-1, 900001, 900004, 900002, 900003, 999, 0, '900001', 'x', False])})
+        for _ in range(rng.randrange(2, 6)):
+            ops.append({'op': rng.choice(CSS_OPS), 'stylesheet': rng.choice(CSS_STYLESHEETS)})
+        out.append({'ops': ops})
+    return out
+
+
+def seed_custom_css(native, insert):
+    import instance
+    for database in (instance.REFERENCE_DB, instance.TARGET_DB):
+        native.sql(f"DELETE FROM `{database}`.wp_posts WHERE ID BETWEEN 900001 AND 900005")
+        if not insert:
+            continue
+        for post_id, name, status, date, content in CUSTOM_CSS_POSTS:
+            native.sql(
+                f"INSERT INTO `{database}`.wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt,"
+                f" post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt,"
+                f" post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES"
+                f" ({post_id}, 1, '{date}', '{date}', '{content}', '{name}', '', '{status}', 'closed', 'closed', '', '{name}', '', '',"
+                f" '{date}', '{date}', '', 0, '', 0, 'custom_css', '', 0)")
+
+
+def custom_css_suite(native, root, local, binary, config, selected):
+    if selected is not None and selected != 'theme-api:custom-css':
+        return []
+    seed_custom_css(native, True)
+    try:
+        return run_suite(native, root, local, binary, config, selected, 'theme-api:custom-css', custom_css_programs(), key='ops',
+                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
+    finally:
+        seed_custom_css(native, False)
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'theme-api:paths', programs())
             + run_suite(native, root, local, binary, config, selected, 'theme-api:supports', support_programs(),
@@ -373,6 +425,7 @@ def cases(native, root, local, binary, config, selected):
             + run_suite(native, root, local, binary, config, selected, 'theme-api:theme', theme_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:active', active_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'general-template:funcs', general_programs(), key='ops')
+            + custom_css_suite(native, root, local, binary, config, selected)
             + run_suite(native, root, local, binary, config, selected, 'theme-api:header', header_programs(), key='ops',
                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
             + run_suite(native, root, local, binary, config, selected, 'theme-api:features', feature_programs(),

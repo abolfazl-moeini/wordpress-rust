@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 11 |
 | cli-command | 415 | 0 |
-| function | 4383 | 163 |
+| function | 4383 | 164 |
 | hook | 3110 | 0 |
 | method | 7528 | 214 |
 | rest-route | 257 | 0 |
@@ -5906,11 +5906,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | validate_current_theme | wp-includes/theme.php | verified | src/theme_functions.rs::validate_current_theme (valid themes; an invalid theme that would switch themes is Unsupported); theme-api:active |
 | function | validate_theme_requirements | wp-includes/theme.php | verified | src/wp_theme.rs::validate_theme_requirements; theme-api:active |
 | function | wp_clean_themes_cache | wp-includes/theme.php | verified | src/theme_functions.rs::wp_clean_themes_cache; theme-api:active |
-| function | wp_custom_css_cb | wp-includes/theme.php | implemented | wp-includes/wprs-theme/src/customize_preview.rs (custom_css_tag); admin:core-writes |
+| function | wp_custom_css_cb | wp-includes/theme.php | implemented | wprs-theme::classic::head::wp_custom_css_cb_markup; customize_preview::custom_css_tag; theme-api:custom-css, admin:core-writes |
 | function | wp_customize_support_script | wp-includes/theme.php | implemented | src/admin/page.rs (CUSTOMIZE_SUPPORT_SCRIPT); admin:core |
 | function | wp_customize_url | wp-includes/theme.php | implemented | src/admin/themes.rs (render_theme_action_links); admin:core |
-| function | wp_get_custom_css | wp-includes/theme.php | not started |  |
-| function | wp_get_custom_css_post | wp-includes/theme.php | implemented | src/admin/customize.rs (custom_css_content); admin:core, admin:core-writes |
+| function | wp_get_custom_css | wp-includes/theme.php | verified | wprs-theme::classic::head::wp_get_custom_css; theme-api:custom-css |
+| function | wp_get_custom_css_post | wp-includes/theme.php | implemented | wprs-theme::classic::head::wp_get_custom_css_post; src/admin/customize.rs (custom_css_content); theme-api:custom-css, admin:core, admin:core-writes |
 | function | wp_get_theme | wp-includes/theme.php | implemented | wp-includes/wprs-rest/src/themes.rs::requested_stylesheet; http:rest-themes-all, http:rest-themes-active-item, theme-api:theme |
 | function | wp_get_themes | wp-includes/theme.php | verified | src/wp_theme.rs::wp_get_themes; theme-api:active |
 | function | wp_is_block_theme | wp-includes/theme.php | verified | src/wp_theme.rs::wp_is_block_theme; theme-api:active |
