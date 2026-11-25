@@ -31044,5 +31044,11 @@
       "suite:WP_REST_Request::get_parameter_order",
       "suite:WP_REST_Request::get_param"
     ]
+  },
+  "function:wp-includes/rest-api.php:rest_filter_response_by_context": {
+    "rust": "wprs_rest::schema::rest_filter_response_by_context (array data)",
+    "cases": [
+      "suite:rest_filter_response_by_context"
+    ]
   }
 }

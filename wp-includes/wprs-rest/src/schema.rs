@@ -293,6 +293,17 @@ pub fn rest_find_one_matching_schema<C: EscapeContext + UrlContext>(
     args: &PhpArray,
     param: &[u8],
 ) -> Result<PhpArray, WpError> {
+    rest_find_one_matching_schema_with(ctx, value, args, param, false)
+}
+
+/// rest_find_one_matching_schema( $value, $args, $param, $stop_after_first_match ).
+pub fn rest_find_one_matching_schema_with<C: EscapeContext + UrlContext>(
+    ctx: &mut C,
+    value: &Value,
+    args: &PhpArray,
+    param: &[u8],
+    stop_after_first_match: bool,
+) -> Result<PhpArray, WpError> {
     let mut matching: Vec<(PhpArray, Value)> = Vec::new();
     let mut errors = Vec::new();
     let candidates = match get(args, "oneOf") {
@@ -307,6 +318,7 @@ pub fn rest_find_one_matching_schema<C: EscapeContext + UrlContext>(
             schema.insert(key("type"), t.clone());
         }
         match rest_validate_value_from_schema(ctx, value, &schema, param) {
+            Ok(()) if stop_after_first_match => return Ok(schema),
             Ok(()) => matching.push((schema, index_value(index))),
             Err(error) => errors.push(Failure {
                 error,
@@ -1035,4 +1047,117 @@ pub fn rest_sanitize_value_from_schema<C: EscapeContext + UrlContext>(
         return Value::String(value.to_string_bytes());
     }
     value
+}
+
+/// rest_filter_response_by_context( $response_data, $schema, $context ) for array data.
+pub fn rest_filter_response_by_context<C: EscapeContext + UrlContext>(
+    ctx: &mut C,
+    response_data: &Value,
+    schema: &PhpArray,
+    context: &[u8],
+) -> Value {
+    let mut schema = schema.clone();
+    let mut data = response_data.clone();
+    if isset(&schema, "anyOf")
+        && let Ok(matching) = rest_find_any_matching_schema(ctx, &data, &schema, b"")
+    {
+        if !isset(&schema, "type") {
+            schema.insert(
+                key("type"),
+                get(&matching, "type").cloned().unwrap_or(Value::Null),
+            );
+        }
+        data = rest_filter_response_by_context(ctx, &data, &matching, context);
+    }
+    if isset(&schema, "oneOf")
+        && let Ok(matching) = rest_find_one_matching_schema_with(ctx, &data, &schema, b"", true)
+    {
+        if !isset(&schema, "type") {
+            schema.insert(
+                key("type"),
+                get(&matching, "type").cloned().unwrap_or(Value::Null),
+            );
+        }
+        data = rest_filter_response_by_context(ctx, &data, &matching, context);
+    }
+    let Value::Array(entries) = data.clone() else {
+        return data;
+    };
+    let kind = if isset(&schema, "type") {
+        get(&schema, "type").cloned().unwrap_or(Value::Null)
+    } else if isset(&schema, "properties") {
+        bytes_value("object")
+    } else {
+        return data;
+    };
+    let has = |name: &str| match &kind {
+        Value::String(t) => t == name.as_bytes(),
+        Value::Array(a) => a
+            .iter()
+            .any(|(_, v)| matches!(v, Value::String(t) if t == name.as_bytes())),
+        _ => false,
+    };
+    let (mut is_array, mut is_object) = (has("array"), has("object"));
+    if is_array && is_object {
+        if rest_is_array(&data) {
+            is_object = false;
+        } else {
+            is_array = false;
+        }
+    }
+    let additional = if is_object {
+        match get(&schema, "additionalProperties") {
+            Some(Value::Array(a)) => Some(a.clone()),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    let mut out = entries.clone();
+    for (k, value) in entries.iter() {
+        let mut check = PhpArray::new();
+        if is_array {
+            if let Some(Value::Array(items)) = get(&schema, "items") {
+                check = items.clone();
+            }
+        } else if is_object {
+            let property = match get(&schema, "properties") {
+                Some(Value::Array(p)) => p.get(k).filter(|v| !matches!(v, Value::Null)).cloned(),
+                _ => None,
+            };
+            if let Some(Value::Array(p)) = property {
+                check = p;
+            } else if let Some(Value::Array(pattern)) =
+                rest_find_matching_pattern_property_schema(&php_str(&index_value(k)), &schema)
+            {
+                check = pattern;
+            } else if let Some(extra) = &additional {
+                check = extra.clone();
+            }
+        }
+        let Some(allowed) = get(&check, "context").filter(|v| !matches!(v, Value::Null)) else {
+            continue;
+        };
+        let in_context = match allowed {
+            Value::Array(a) => a
+                .iter()
+                .any(|(_, v)| matches!(v, Value::String(c) if c == context)),
+            _ => false,
+        };
+        if !in_context {
+            if is_array {
+                out = PhpArray::new();
+                break;
+            }
+            out.remove(k);
+        } else if let Value::Array(_) = value {
+            let filtered = rest_filter_response_by_context(ctx, value, &check, context);
+            out.insert(k.clone(), filtered);
+        }
+    }
+    Value::Array(out)
+}
+
+fn bytes_value(s: &str) -> Value {
+    Value::String(s.as_bytes().to_vec())
 }

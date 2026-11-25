@@ -642,6 +642,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("rest_get_endpoint_args_for_schema", rest_schema),
     ("rest_convert_error_to_response", rest_schema),
     ("rest_ensure_request", rest_schema),
+    ("rest_filter_response_by_context", rest_schema),
     ("rest_get_route_for_post_type_items", rest_schema),
     ("rest_get_route_for_taxonomy_items", rest_schema),
     ("rest_get_route_for_post", rest_schema),

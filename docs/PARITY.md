@@ -5329,7 +5329,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_do_request | wp-includes/rest-api.php | not started |  |
 | function | rest_ensure_request | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_ensure_request; suite:rest_ensure_request |
 | function | rest_ensure_response | wp-includes/rest-api.php | not started |  |
-| function | rest_filter_response_by_context | wp-includes/rest-api.php | not started |  |
+| function | rest_filter_response_by_context | wp-includes/rest-api.php | verified | wprs_rest::schema::rest_filter_response_by_context (array data); suite:rest_filter_response_by_context |
 | function | rest_filter_response_fields | wp-includes/rest-api.php | verified | wprs-rest::params::filter_fields; http:rest-posts-fields, http:rest-post-fields-links |
 | function | rest_find_any_matching_schema | wp-includes/rest-api.php | verified | wprs_rest::schema::rest_find_any_matching_schema; suite:rest_find_any_matching_schema |
 | function | rest_find_matching_pattern_property_schema | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_find_matching_pattern_property_schema; suite:rest_find_matching_pattern_property_schema |

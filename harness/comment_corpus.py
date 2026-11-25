@@ -66,13 +66,15 @@ WIDGET2_METHODS = ['wp_register_sidebar_widget', 'wp_unregister_sidebar_widget',
 COUNTS.update({name: 48 for name in WIDGET_METHODS})
 WIDGET3_METHODS = ['_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor']
 COUNTS.update({name: 48 for name in WIDGET2_METHODS})
+FILTER_CTX = ['rest_filter_response_by_context']
 ROUTE_METHODS = ['rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post',
                  'rest_get_route_for_term']
 COUNTS.update({name: 64 for name in ROUTE_METHODS})
+COUNTS.update({'rest_filter_response_by_context': 160})
 COUNTS.update({name: 96 for name in WIDGET3_METHODS})
 SOURCES = {name: (REQ if name.startswith('WP_REST_Request::') else REST) for name in REST_COUNTS}
 SOURCES.update({name: WIDGETS for name in WIDGET_METHODS + WIDGET2_METHODS + WIDGET3_METHODS})
-SOURCES.update({name: REST for name in ROUTE_METHODS})
+SOURCES.update({name: REST for name in ROUTE_METHODS + FILTER_CTX})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -589,6 +591,51 @@ def route_program(rng, function):
     return item
 
 
+CONTEXTS = [['view'], ['edit'], ['view', 'edit'], ['view', 'edit', 'embed'], ['embed'], []]
+
+
+def ctx_schema(rng, kind, depth=0):
+    pairs = [('type', hx(kind))]
+    if rng.random() < .8:
+        pairs.append(('context', {'array': [[i, hx(c)] for i, c in enumerate(rng.choice(CONTEXTS))]}))
+    if kind == 'object' and depth < 2:
+        names = rng.sample(['a', 'b', 'c', 'xk'], rng.choice([1, 2, 3]))
+        pairs.append(('properties', {'array': [[hx(n), ctx_schema(rng, rng.choice(['string', 'object', 'array', 'integer']), depth + 1)] for n in names]}))
+        if rng.random() < .3:
+            pairs.append(('patternProperties', {'array': [[hx('^x'), ctx_schema(rng, 'string', depth + 1)]]}))
+        if rng.random() < .3:
+            pairs.append(('additionalProperties', ctx_schema(rng, rng.choice(['string', 'object']), depth + 1)))
+    if kind == 'array' and depth < 2 and rng.random() < .8:
+        pairs.append(('items', ctx_schema(rng, rng.choice(['object', 'string']), depth + 1)))
+    return {'array': [[hx(k), v] for k, v in pairs]}
+
+
+def ctx_value(rng, kind, depth=0):
+    if kind == 'string':
+        return hx(rng.choice(['s', 'x', '']))
+    if kind == 'integer':
+        return rng.choice([1, 2, 0])
+    if kind == 'object':
+        if depth >= 2:
+            return {'array': []}
+        keys = rng.sample(['a', 'b', 'c', 'xk', 'xz', 'other'], rng.choice([0, 1, 2, 3, 4]))
+        return {'array': [[hx(k), ctx_value(rng, rng.choice(['string', 'object', 'array', 'integer']), depth + 1)] for k in keys]}
+    n = rng.choice([0, 1, 2])
+    return {'array': [[i, ctx_value(rng, rng.choice(['object', 'string']), depth + 1)] for i in range(n)]}
+
+
+def filter_context_program(rng):
+    kind = rng.choice(['object', 'object', 'array'])
+    schema = ctx_schema(rng, kind)
+    if rng.random() < .15:
+        schema = {'array': [[hx('anyOf'), {'array': [[0, ctx_schema(rng, 'object')], [1, ctx_schema(rng, 'array')]]}]]}
+    elif rng.random() < .1:
+        schema = {'array': [[hx('oneOf'), {'array': [[0, ctx_schema(rng, 'object')], [1, ctx_schema(rng, 'string')]]}]]}
+    elif rng.random() < .1:
+        schema['array'] = [p for p in schema['array'] if p[0]['hex'] != b'type'.hex()]
+    return {'data': ctx_value(rng, kind), 'schema': schema, 'context': hx(rng.choice(['view', 'edit', 'embed', 'other']))}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -823,6 +870,8 @@ def programs(function):
             item = widget_program(rng, function)
         elif function in WIDGET2_METHODS:
             item = widget2_program(rng, function)
+        elif function == 'rest_filter_response_by_context':
+            item = filter_context_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
         elif function in WIDGET3_METHODS:

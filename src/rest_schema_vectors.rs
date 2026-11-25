@@ -27,8 +27,8 @@ use wprs_rest::rest_misc::{
     rest_get_endpoint_args_for_schema, rest_is_field_included,
 };
 use wprs_rest::schema::{
-    WpError, rest_find_any_matching_schema, rest_find_one_matching_schema,
-    rest_handle_multi_type_schema, rest_sanitize_value_from_schema,
+    WpError, rest_filter_response_by_context, rest_find_any_matching_schema,
+    rest_find_one_matching_schema, rest_handle_multi_type_schema, rest_sanitize_value_from_schema,
     rest_validate_array_value_from_schema, rest_validate_enum,
     rest_validate_integer_value_from_schema, rest_validate_number_value_from_schema,
     rest_validate_object_value_from_schema, rest_validate_string_value_from_schema,
@@ -524,6 +524,15 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 _ => item(&mut ctx, false),
             };
             Ok(observed(&result, &calls))
+        }
+        "rest_filter_response_by_context" => {
+            let mut ctx = CommentVecCtx::default();
+            Ok(transport(&rest_filter_response_by_context(
+                &mut ctx,
+                &value_in(field(input, "data")?)?,
+                &array_in(field(input, "schema")?)?,
+                &hex_bytes(field(input, "context")?)?,
+            )))
         }
         _ => Err(format!("unknown rest_schema vector {function}")),
     }
