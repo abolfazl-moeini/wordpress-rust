@@ -544,6 +544,8 @@ def cases(native, root, local, binary, config, selected):
             + custom_css_suite(native, root, local, binary, config, selected)
             + wpdb_suite(native, root, local, binary, config, selected)
             + category_template_suite(native, root, local, binary, config, selected)
+            + run_suite(native, root, local, binary, config, selected, 'theme-api:vars',
+                        __import__('vars_programs').programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:header', header_programs(), key='ops',
                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
             + run_suite(native, root, local, binary, config, selected, 'theme-api:features', feature_programs(),

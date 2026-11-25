@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 14 |
 | cli-command | 415 | 0 |
-| function | 4383 | 228 |
+| function | 4383 | 234 |
 | hook | 3110 | 0 |
 | method | 7528 | 346 |
 | rest-route | 257 | 0 |
@@ -4241,12 +4241,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | the_time | wp-includes/general-template.php | verified | wprs-theme::classic::datetime::the_time; theme:tags-datetime |
 | function | the_weekday | wp-includes/general-template.php | verified | wprs-theme::classic::datetime::the_weekday; theme:tags-datetime |
 | function | the_weekday_date | wp-includes/general-template.php | verified | wprs-theme::classic::datetime::the_weekday_date; theme:tags-datetime2 |
-| function | user_can_richedit | wp-includes/general-template.php | not started |  |
+| function | user_can_richedit | wp-includes/general-template.php | verified | src/vars.rs::user_can_richedit; theme-api:vars |
 | function | wp_admin_css | wp-includes/general-template.php | not started |  |
 | function | wp_admin_css_color | wp-includes/general-template.php | verified | src/general_template.rs::wp_admin_css_color; general-template:funcs |
 | function | wp_admin_css_uri | wp-includes/general-template.php | verified | src/general_template.rs::wp_admin_css_uri; theme:tags-logo, theme:tags-logo-post, theme:tags-logo-page, theme:tags-logo-paged |
 | function | wp_body_open | wp-includes/general-template.php | verified | wprs-theme::classic::head::wp_body_open; http:home |
-| function | wp_default_editor | wp-includes/general-template.php | not started |  |
+| function | wp_default_editor | wp-includes/general-template.php | verified | src/vars.rs::wp_default_editor; theme-api:vars |
 | function | wp_dependencies_unique_hosts | wp-includes/general-template.php | verified | src/general_template.rs::wp_dependencies_unique_hosts; general-template:funcs |
 | function | wp_editor | wp-includes/general-template.php | not started |  |
 | function | wp_enqueue_code_editor | wp-includes/general-template.php | not started |  |
@@ -4266,7 +4266,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_loginout | wp-includes/general-template.php | implemented | wp-includes/wprs-theme/src/loginout.rs::wp_loginout; theme:dynamic-blocks |
 | function | wp_logout_url | wp-includes/general-template.php | implemented | src/login.rs wp_logout_url; http:login-logout-no-nonce, http:login-logout-bad-nonce |
 | function | wp_lostpassword_url | wp-includes/general-template.php | implemented | src/login.rs wp_lostpassword_url (no redirect); http:login, http:login-loggedout, http:login-interim, http:login-registration-disabled, http:login-redirect-to, http:login-unknown-action |
-| function | wp_meta | wp-includes/general-template.php | not started |  |
+| function | wp_meta | wp-includes/general-template.php | verified | src/vars.rs::wp_meta; theme-api:vars |
 | function | wp_preload_resources | wp-includes/general-template.php | verified | src/general_template.rs::wp_preload_resources; general-template:funcs |
 | function | wp_readonly | wp-includes/general-template.php | verified | src/general_template.rs::wp_readonly; general-template:funcs |
 | function | wp_register | wp-includes/general-template.php | verified | wprs-theme::classic::site::wp_register (anonymous visitors); theme:tags-site |
@@ -5828,7 +5828,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_enqueue_block_template_skip_link | wp-includes/theme-templates.php | not started |  |
 | function | wp_filter_wp_template_unique_post_slug | wp-includes/theme-templates.php | not started |  |
 | function | wp_set_unique_slug_on_create_template_part | wp-includes/theme-templates.php | not started |  |
-| function | _add_default_theme_supports | wp-includes/theme.php | not started |  |
+| function | _add_default_theme_supports | wp-includes/theme.php | verified | src/vars.rs::add_default_theme_supports; theme-api:vars |
 | function | _custom_background_cb | wp-includes/theme.php | verified | src/theme_functions.rs::custom_background_cb; theme-api:header |
 | function | _custom_header_background_just_in_time | wp-includes/theme.php | verified | wprs-theme::classic::head::custom_header_background_just_in_time (default wp-head callbacks; a theme callback is Unsupported); theme-api:header |
 | function | _custom_logo_header_styles | wp-includes/theme.php | verified | src/theme_functions.rs::custom_logo_header_styles; theme-api:header |
@@ -5837,7 +5837,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _remove_theme_support | wp-includes/theme.php | verified | wprs-theme::classic::supports::_remove_theme_support; theme-api:supports |
 | function | _wp_customize_changeset_filter_insert_post_data | wp-includes/theme.php | verified | wprs-theme::customize_preview::changeset_filter_insert_post_data; suite:_wp_customize_changeset_filter_insert_post_data |
 | function | _wp_customize_include | wp-includes/theme.php | implemented | src/front.rs (customize_preview_init), src/admin/customize.rs (serve); admin:core, admin_customize_ajax_check |
-| function | _wp_customize_loader_settings | wp-includes/theme.php | not started |  |
+| function | _wp_customize_loader_settings | wp-includes/theme.php | verified | src/vars.rs::wp_customize_loader_settings; theme-api:vars |
 | function | _wp_customize_publish_changeset | wp-includes/theme.php | implemented | src/admin/customize_ajax.rs (publish_changeset_values, trash_changeset_post); admin:core-writes |
 | function | _wp_keep_alive_customize_changeset_dependent_auto_drafts | wp-includes/theme.php | not started |  |
 | function | add_editor_style | wp-includes/theme.php | verified | wprs-theme::classic::add_editor_style; theme-api:header |
@@ -6010,7 +6010,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_has_noncharacters | wp-includes/utf8.php | implemented | wprs-formatting::utf8::wp_has_noncharacters; suite:wp_has_noncharacters |
 | function | wp_is_valid_utf8 | wp-includes/utf8.php | implemented | wprs-formatting::utf8::wp_is_valid_utf8; suite:wp_is_valid_utf8 |
 | function | wp_scrub_utf8 | wp-includes/utf8.php | implemented | wprs-formatting::utf8::wp_scrub_utf8; suite:wp_scrub_utf8 |
-| function | wp_is_mobile | wp-includes/vars.php | not started |  |
+| function | wp_is_mobile | wp-includes/vars.php | verified | src/vars.rs::wp_is_mobile (with vars.php::detect for the request globals); theme-api:vars |
 | function | _wp_get_default_posttype_form | wp-includes/view-config.php | not started |  |
 | function | _wp_get_entity_view_config_posttype_page | wp-includes/view-config.php | not started |  |
 | function | _wp_get_entity_view_config_posttype_wp_block | wp-includes/view-config.php | not started |  |

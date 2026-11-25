@@ -181,6 +181,78 @@ function wprs_general_program(array $program): array {
                 $r = [get_theme_support('custom-header'), get_theme_support('custom-background'), has_action('wp_head', '_custom_background_cb')];
                 remove_action('wp_head', '_custom_background_cb');
                 break;
+            case 'vars':
+                // vars.php's request block, run from the pinned file for this $_SERVER.
+                static $vars_code = null;
+                if (null === $vars_code) {
+                    $file = file_get_contents(ABSPATH . WPINC . '/vars.php');
+                    $from = strpos($file, '// On which page are we?');
+                    $head = substr($file, 0, strpos($file, 'function wp_is_mobile'));
+                    $to = strrpos($head, '/**');
+                    $vars_code = 'global $pagenow, $is_lynx, $is_gecko, $is_winIE, $is_macIE, $is_opera, $is_NS4, $is_safari, $is_chrome, $is_iphone, $is_IE, $is_edge, $is_apache, $is_IIS, $is_iis7, $is_nginx, $is_caddy; '
+                        . substr($file, $from, $to - $from);
+                }
+                $saved_server = $_SERVER;
+                $saved_cookie = $_COOKIE;
+                foreach (['PHP_SELF' => 'php_self', 'HTTP_USER_AGENT' => 'ua', 'SERVER_SOFTWARE' => 'software', 'HTTP_SEC_CH_UA_MOBILE' => 'mobile_hint'] as $k => $f) {
+                    if (null === $c[$f]) { unset($_SERVER[$k]); } else { $_SERVER[$k] = $c[$f]; }
+                }
+                $_COOKIE = $c['cookies'];
+                if ($c['area']) {
+                    $GLOBALS['current_screen'] = new class($c['area']) {
+                        public $area;
+                        public function __construct($area) { $this->area = $area; }
+                        public function in_admin($admin = null) { return empty($admin) ? true : ($admin === $this->area); }
+                    };
+                } else {
+                    unset($GLOBALS['current_screen']);
+                }
+                $saved_user = get_current_user_id();
+                wp_set_current_user($c['user']);
+                unset($GLOBALS['_updated_user_settings'], $GLOBALS['wp_rich_edit']);
+                (static function () use ($vars_code) { eval($vars_code); })();
+                $globals = [];
+                foreach (['pagenow', 'is_lynx', 'is_gecko', 'is_winIE', 'is_macIE', 'is_opera', 'is_NS4', 'is_safari', 'is_chrome', 'is_iphone', 'is_IE', 'is_edge', 'is_apache', 'is_IIS', 'is_iis7', 'is_nginx', 'is_caddy'] as $g) {
+                    $globals[$g] = $GLOBALS[$g];
+                }
+                unset($GLOBALS['current_screen']);
+                $mobile = wp_is_mobile();
+                $rich = user_can_richedit();
+                unset($GLOBALS['wp_rich_edit']);
+                $editor = wp_default_editor();
+                ob_start();
+                wp_meta();
+                $meta = ob_get_clean();
+                $saved_filter = $GLOBALS['wp_filter']['wp_default_scripts'] ?? null;
+                unset($GLOBALS['wp_filter']['wp_default_scripts']);
+                $saved_scripts = $GLOBALS['wp_scripts'] ?? null;
+                $GLOBALS['wp_scripts'] = new WP_Scripts();
+                $GLOBALS['wp_scripts']->add('customize-loader', '/wp-includes/js/customize-loader.js');
+                if (null !== $c['loader_data']) { $GLOBALS['wp_scripts']->add_data('customize-loader', 'data', $c['loader_data']); }
+                _wp_customize_loader_settings();
+                $loader = $GLOBALS['wp_scripts']->get_data('customize-loader', 'data');
+                $GLOBALS['wp_scripts'] = $saved_scripts;
+                if (null !== $saved_filter) { $GLOBALS['wp_filter']['wp_default_scripts'] = $saved_filter; }
+                wp_set_current_user($saved_user);
+                $_SERVER = $saved_server;
+                $_COOKIE = $saved_cookie;
+                unset($GLOBALS['_updated_user_settings'], $GLOBALS['wp_rich_edit']);
+                $r = [$globals, $mobile, $rich, $editor, $meta, $loader];
+                break;
+            case 'default_supports':
+                // Start from no support: the boot already ran it once.
+                foreach (['post-thumbnails', 'responsive-embeds', 'editor-styles', 'html5', 'automatic-feed-links'] as $f) {
+                    remove_theme_support($f);
+                }
+                _add_default_theme_supports();
+                $r = [];
+                foreach (['post-thumbnails', 'responsive-embeds', 'editor-styles', 'html5', 'automatic-feed-links'] as $f) {
+                    $r[$f] = get_theme_support($f);
+                }
+                foreach (['should_load_separate_core_block_assets', 'should_load_block_assets_on_demand'] as $h) {
+                    $r[$h] = has_filter($h, '__return_true');
+                }
+                break;
             case 'cattpl':
                 $plain = static function ($v) use (&$plain) {
                     if (is_wp_error($v)) { return ['error', $v->get_error_code()]; }
@@ -489,7 +561,7 @@ function wprs_general_program(array $program): array {
     return $results;
 }
 $out = [];
-if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules', 'theme-api:cron', 'theme-api:wpdb', 'theme-api:category-template'], true)) {
+if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules', 'theme-api:cron', 'theme-api:wpdb', 'theme-api:category-template', 'theme-api:vars'], true)) {
     foreach ($programs as $program) { $out[] = wprs_general_program($program); }
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     return;
