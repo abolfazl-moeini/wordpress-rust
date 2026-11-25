@@ -46,7 +46,7 @@ fn title_of(instance: &Value) -> Vec<u8> {
 }
 
 /// The `Wprs_Test_Widget` of the oracle.
-struct TestBehavior;
+pub(crate) struct TestBehavior;
 
 impl WidgetBehavior for TestBehavior {
     fn widget(&self, widget: &WpWidget, args: &Value, instance: &Value) -> Vec<u8> {

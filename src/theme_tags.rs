@@ -58,6 +58,7 @@ fn call(
     current: Option<&wprs_query::Row>,
 ) -> std::result::Result<Json, wprs_theme::ThemeError> {
     Ok(match name {
+        "wprs_list_comments" => list_comments(ctx, args)?,
         _ if matches!(
             name,
             "get_comment_count" | "get_approved_comments" | "get_lastcommentmodified"
@@ -584,6 +585,50 @@ fn comment_tag(
         }
         other => return Err(unsupported(&format!("tag {other}"))),
     })
+}
+
+fn json_php(value: &Json) -> wprs_php::Value {
+    use wprs_php::Value;
+    match value {
+        Json::Null => Value::Null,
+        Json::Bool(b) => Value::Bool(*b),
+        Json::Number(n) => n
+            .as_i64()
+            .map_or(Value::Float(n.as_f64().unwrap_or(0.0)), Value::Int),
+        Json::String(s) => Value::String(s.as_bytes().to_vec()),
+        Json::Array(items) => {
+            let mut out = wprs_php::PhpArray::new();
+            for (i, v) in items.iter().enumerate() {
+                out.insert(wprs_php::Key::Int(i as i64), json_php(v));
+            }
+            Value::Array(out)
+        }
+        Json::Object(map) => {
+            let mut out = wprs_php::PhpArray::new();
+            for (k, v) in map {
+                out.insert(
+                    wprs_php::Key::from_bytes(k.as_bytes().to_vec()),
+                    json_php(v),
+                );
+            }
+            Value::Array(out)
+        }
+    }
+}
+
+/// The oracle's `wprs_list_comments( $args, $post_id )`:
+/// `wp_list_comments( $args, get_approved_comments( $post_id ) )`.
+fn list_comments(
+    ctx: &mut Ctx,
+    args: &[Json],
+) -> std::result::Result<Json, wprs_theme::ThemeError> {
+    let list_args = json_php(args.first().unwrap_or(&Json::Null));
+    let post = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+    let rows =
+        wprs_theme::comment_tags::get_approved_comments(ctx, post, &wprs_php::PhpArray::new())?;
+    let out =
+        wprs_theme::classic::comment_walker::wp_list_comments_args(ctx, &list_args, Some(rows))?;
+    Ok(out.map_or(Json::Null, text_json))
 }
 
 /// comment.php functions that read the comments table.
