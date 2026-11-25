@@ -22,6 +22,8 @@ COUNTS = {
     '_close_comments_for_old_posts': 96,
     'get_comment_pages_count': 160,
     'wp_maybe_disable_outgoing_pings_for_environment': 12,
+    'wp_defer_comment_counting': 64,
+    'wp_update_comment_count': 96,
 }
 SOURCES = {}
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
@@ -214,6 +216,15 @@ def programs(function):
             item['query_comments'] = [val(c) for c in item['query_comments']]
         elif function == 'wp_maybe_disable_outgoing_pings_for_environment':
             item = {'filter': filter_spec(rng, [True, False, None, 1, 0, hx('')])}
+        elif function in ('wp_defer_comment_counting', 'wp_update_comment_count'):
+            steps = []
+            for _ in range(rng.choice([1, 2, 3, 5, 7])):
+                if rng.random() < .4:
+                    steps.append(['defer', rng.choice([True, False, None, None])])
+                else:
+                    steps.append(['update', rng.choice([None, 0, 990001, 990001, 990002, 990003, 5000000]),
+                                  rng.random() < .3])
+            item = {'steps': steps}
         else:
             raise ValueError(function)
         out.append(item)

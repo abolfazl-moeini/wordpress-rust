@@ -567,3 +567,60 @@ pub fn wp_maybe_disable_outgoing_pings_for_environment<C: HookContext>(
         }
     }
 }
+
+/// The static state of `wp_defer_comment_counting()` and `wp_update_comment_count()`.
+#[derive(Clone, Debug, Default)]
+pub struct CommentCounting {
+    defer: bool,
+    deferred: Vec<Value>,
+}
+
+/// wp-includes/comment.php::wp_defer_comment_counting( $defer ): `None` is a
+/// non-boolean argument. `update_now` is `wp_update_comment_count_now()`.
+pub fn wp_defer_comment_counting(
+    state: &mut CommentCounting,
+    defer: Option<bool>,
+    update_now: &mut dyn FnMut(&Value) -> bool,
+) -> bool {
+    if let Some(defer) = defer {
+        state.defer = defer;
+        if !defer {
+            wp_update_comment_count(state, &Value::Null, true, update_now);
+        }
+    }
+    state.defer
+}
+
+/// wp-includes/comment.php::wp_update_comment_count( $post_id, $do_deferred ).
+pub fn wp_update_comment_count(
+    state: &mut CommentCounting,
+    post_id: &Value,
+    do_deferred: bool,
+    update_now: &mut dyn FnMut(&Value) -> bool,
+) -> Value {
+    if !post_id.to_bool() && !do_deferred {
+        return Value::Bool(false);
+    }
+    if do_deferred {
+        let mut unique: Vec<Value> = Vec::new();
+        for id in std::mem::take(&mut state.deferred) {
+            if !unique
+                .iter()
+                .any(|u| u.to_string_bytes() == id.to_string_bytes())
+            {
+                unique.push(id);
+            }
+        }
+        for id in unique {
+            update_now(&id);
+        }
+    }
+    if state.defer {
+        state.deferred.push(post_id.clone());
+        Value::Bool(true)
+    } else if post_id.to_bool() {
+        Value::Bool(update_now(post_id))
+    } else {
+        Value::Null
+    }
+}

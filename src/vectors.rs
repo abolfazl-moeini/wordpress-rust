@@ -577,6 +577,8 @@ const VECTORS: &[(&str, Replay)] = &[
     ("_close_comments_for_old_post", comment_api),
     ("_close_comments_for_old_posts", comment_api),
     ("get_comment_pages_count", comment_api),
+    ("wp_defer_comment_counting", comment_api),
+    ("wp_update_comment_count", comment_api),
     (
         "wp_maybe_disable_outgoing_pings_for_environment",
         comment_api,

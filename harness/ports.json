@@ -29543,11 +29543,12 @@
     ]
   },
   "function:wp-includes/comment.php:wp_update_comment_count": {
-    "rust": "wprs_rest::comment_deletes::update_comment_count",
+    "rust": "wprs_rest::comment_deletes::update_comment_count; wprs_model::comment_api::wp_update_comment_count (deferral)",
     "cases": [
       "cli:comment:status",
       "cli:comment:create",
-      "comment:submission"
+      "comment:submission",
+      "suite:wp_update_comment_count"
     ]
   },
   "function:wp-includes/comment.php:wp_update_comment_count_now": {
@@ -30111,6 +30112,24 @@
     "rust": "wprs_model::comment_api::wp_maybe_disable_outgoing_pings_for_environment",
     "cases": [
       "suite:wp_maybe_disable_outgoing_pings_for_environment"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_defer_comment_counting": {
+    "rust": "wprs_model::comment_api::wp_defer_comment_counting",
+    "cases": [
+      "suite:wp_defer_comment_counting"
+    ]
+  },
+  "function:wp-includes/comment.php:get_comment_count": {
+    "rust": "wprs-theme::comment_tags::get_comment_count",
+    "cases": [
+      "theme:tags-comment-db"
+    ]
+  },
+  "function:wp-includes/comment.php:get_approved_comments": {
+    "rust": "wprs-theme::comment_tags::get_approved_comments (order, number, offset arguments)",
+    "cases": [
+      "theme:tags-comment-db"
     ]
   }
 }

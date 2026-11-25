@@ -260,6 +260,32 @@ foreach ($inputs['cases'] as $case) {
                     ['do_all_pingbacks', 'do_all_enclosures', 'do_all_trackbacks', 'generic_ping']);
             }
         ),
+        'wp_defer_comment_counting', 'wp_update_comment_count' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $ids = [990001, 990002];
+            foreach ($ids as $id) {
+                wp_cache_set($id, (object) ['ID' => $id, 'post_type' => 'post', 'comment_count' => '0', 'filter' => 'raw'], 'posts');
+            }
+            wp_defer_comment_counting(false);
+            $calls = [];
+            try {
+                add_action('wp_update_comment_count', static function ($post_id) use (&$calls) { $calls[] = $post_id; }, 10, 1);
+                $out = [];
+                foreach ($in['steps'] as $step) {
+                    if ('defer' === $step[0]) {
+                        $out[] = wp_defer_comment_counting($step[1]);
+                    } else {
+                        $out[] = wprs_url_transport(wp_update_comment_count($step[1], $step[2]));
+                    }
+                }
+                wp_defer_comment_counting(false);
+                return ['results' => $out, 'calls' => $calls];
+            } finally {
+                wp_defer_comment_counting(false);
+                $GLOBALS['wp_filter'] = $saved_filters;
+                foreach ($ids as $id) { wp_cache_delete($id, 'posts'); }
+            }
+        })(),
         default => throw new RuntimeException('Unknown comment-golden function ' . $function),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

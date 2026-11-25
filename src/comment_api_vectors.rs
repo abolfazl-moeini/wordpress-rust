@@ -9,14 +9,15 @@ use wprs_cache::ObjectCache;
 use wprs_hooks::{Callback, HookContext, Hooks};
 use wprs_model::{
     comment_api::{
-        CloseCheckPost, CommentPagesInput, DisallowedListSubject, close_comments_for_old_post,
-        close_comments_for_old_posts, get_comment_pages_count, get_comment_statuses,
-        get_default_comment_status, modified_cache_keys_to_clear, privacy_ping_filter,
-        separate_comments, wp_cache_set_comments_last_changed, wp_check_comment_data_max_lengths,
-        wp_check_comment_disallowed_list, wp_get_comment_fields_max_lengths,
-        wp_lazyload_comment_meta, wp_maybe_disable_outgoing_pings_for_environment,
+        CloseCheckPost, CommentCounting, CommentPagesInput, DisallowedListSubject,
+        close_comments_for_old_post, close_comments_for_old_posts, get_comment_pages_count,
+        get_comment_statuses, get_default_comment_status, modified_cache_keys_to_clear,
+        privacy_ping_filter, separate_comments, wp_cache_set_comments_last_changed,
+        wp_check_comment_data_max_lengths, wp_check_comment_disallowed_list,
+        wp_defer_comment_counting, wp_get_comment_fields_max_lengths, wp_lazyload_comment_meta,
+        wp_maybe_disable_outgoing_pings_for_environment,
         wp_maybe_disable_xmlrpc_pingback_for_environment, wp_should_disable_pings_for_environment,
-        wp_throttle_comment_flood, wp_transition_comment_status,
+        wp_throttle_comment_flood, wp_transition_comment_status, wp_update_comment_count,
     },
     meta_api::{MetaApiContext, MetaRegistry, MetaRow},
     meta_lazyloader::{LazyloaderContext, MetadataLazyloader},
@@ -691,6 +692,46 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 list.insert(Key::Int(i as i64), v);
             }
             Ok(observed(&Value::Array(list), &calls))
+        }
+        "wp_defer_comment_counting" | "wp_update_comment_count" => {
+            let mut state = CommentCounting::default();
+            let log: Arc<Mutex<Vec<i64>>> = Arc::default();
+            let sink = Arc::clone(&log);
+            // clean_post_cache() drops the cached post, so a second update finds none.
+            let mut live = vec![990001i64, 990002];
+            let mut update_now = move |id: &Value| {
+                let id = id.to_int();
+                match live.iter().position(|p| *p == id) {
+                    Some(at) => {
+                        live.remove(at);
+                        sink.lock().expect("log").push(id);
+                        true
+                    }
+                    None => false,
+                }
+            };
+            let mut results = Vec::new();
+            for step in field(input, "steps")?.as_array().ok_or("steps")? {
+                let step = step.as_array().ok_or("step")?;
+                if step[0].as_str() == Some("defer") {
+                    results.push(json!(wp_defer_comment_counting(
+                        &mut state,
+                        step[1].as_bool(),
+                        &mut update_now,
+                    )));
+                } else {
+                    let result = wp_update_comment_count(
+                        &mut state,
+                        &value_in(&step[1])?,
+                        step[2].as_bool().unwrap_or(false),
+                        &mut update_now,
+                    );
+                    results.push(transport(&result));
+                }
+            }
+            wp_defer_comment_counting(&mut state, Some(false), &mut update_now);
+            let calls = log.lock().expect("log").clone();
+            Ok(json!({"results": results, "calls": calls}))
         }
         _ => Err(format!("unknown comment_api vector {function}")),
     }

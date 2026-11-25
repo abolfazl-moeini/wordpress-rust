@@ -129,12 +129,25 @@ COMMENT_OPS = [
 ]
 
 
+DB_OPS = [
+    *[_op('get_comment_count', post) for post in (0, 1, 5, 11, 14, 999999)],
+    *[_op('get_approved_comments', post) for post in (0, 1, 5, 11, 14, 999999)],
+    _op('get_approved_comments', 5, {'order': 'DESC'}), _op('get_approved_comments', 5, {'number': 2}),
+    _op('get_approved_comments', 5, {'number': 2, 'offset': 1, 'order': 'desc'}),
+    *[_op('get_lastcommentmodified', tz) for tz in ('server', 'gmt', 'blog', 'GMT', 'Blog', 'bogus', '')],
+    _op('get_lastcommentmodified'),
+]
+
+
 def cases(native, root, local, binary, config, selected):
     out = []
     for suite, (ops, the_post) in SUITES.items():
         if selected is not None and selected != suite:
             continue
         out.append(_run(native, root, local, binary, config, suite, ops, the_post))
+    if selected is None or selected == 'theme:tags-comment-db':
+        out.append(_run(native, root, local, binary, config, 'theme:tags-comment-db', DB_OPS, False,
+                        [{'path': '/', 'ops': DB_OPS, 'the_post': False}]))
     if selected is None or selected == 'theme:tags-comments':
         items = [{'path': path, 'ops': COMMENT_OPS, 'the_post': False, 'comment': cid}
                  for path in ('/', '/?p=5', '/?p=5&replytocom=3') for cid in COMMENT_IDS]

@@ -3359,9 +3359,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | do_all_trackbacks | wp-includes/comment.php | not started |  |
 | function | do_trackbacks | wp-includes/comment.php | not started |  |
 | function | generic_ping | wp-includes/comment.php | not started |  |
-| function | get_approved_comments | wp-includes/comment.php | not started |  |
+| function | get_approved_comments | wp-includes/comment.php | verified | wprs-theme::comment_tags::get_approved_comments (order, number, offset arguments); theme:tags-comment-db |
 | function | get_comment | wp-includes/comment.php | verified | wprs_query::cache::get_comment; wprs-theme::comments::get_comment; theme:comment-blocks, http:rest-comment, http:rest-comment-reply |
-| function | get_comment_count | wp-includes/comment.php | not started |  |
+| function | get_comment_count | wp-includes/comment.php | verified | wprs-theme::comment_tags::get_comment_count; theme:tags-comment-db |
 | function | get_comment_meta | wp-includes/comment.php | verified | src/admin/comments_list.rs::trash_meta_status; admin:edit-comments, admin:comment-moderation |
 | function | get_comment_pages_count | wp-includes/comment.php | verified | wprs_model::comment_api::get_comment_pages_count; suite:get_comment_pages_count |
 | function | get_comment_statuses | wp-includes/comment.php | verified | wprs_model::comment_api::get_comment_statuses; suite:get_comment_statuses |
@@ -3388,7 +3388,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_comments_personal_data_exporter | wp-includes/comment.php | verified | src/admin/privacy_export.rs (comments_exporter); admin:privacy-requests |
 | function | wp_count_comments | wp-includes/comment.php | verified | src/admin/dashboard.rs::comment_counts; admin:core, admin:core-writes |
 | function | wp_create_initial_comment_meta | wp-includes/comment.php | not started |  |
-| function | wp_defer_comment_counting | wp-includes/comment.php | not started |  |
+| function | wp_defer_comment_counting | wp-includes/comment.php | verified | wprs_model::comment_api::wp_defer_comment_counting; suite:wp_defer_comment_counting |
 | function | wp_delete_comment | wp-includes/comment.php | verified | wprs-rest::comment_deletes::delete_comment (force deletion, including reply reparenting during attachment deletion); media:upload, admin:comment-moderation |
 | function | wp_filter_comment | wp-includes/comment.php | verified | src/comment_post.rs::filter_comment; comment:submission |
 | function | wp_get_comment_fields_max_lengths | wp-includes/comment.php | verified | wprs_model::comment_api::wp_get_comment_fields_max_lengths; suite:wp_get_comment_fields_max_lengths |
@@ -3421,7 +3421,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_unspam_comment | wp-includes/comment.php | verified | wprs_rest::comment_deletes::unspam_comment; cli:comment:status |
 | function | wp_untrash_comment | wp-includes/comment.php | verified | wprs_rest::comment_deletes::untrash_comment; cli:comment:status |
 | function | wp_update_comment | wp-includes/comment.php | verified | wprs_rest::comment_writes::update; src/comment_post.rs::{update_rest_comment, update_admin_comment}; src/cli/comment_write.rs (Comment_Command::update); http:rest-comment-update-content, cli:comment:update, admin:comment-moderation |
-| function | wp_update_comment_count | wp-includes/comment.php | verified | wprs_rest::comment_deletes::update_comment_count; cli:comment:status, cli:comment:create, comment:submission |
+| function | wp_update_comment_count | wp-includes/comment.php | verified | wprs_rest::comment_deletes::update_comment_count; cli:comment:status, cli:comment:create, comment:submission, suite:wp_update_comment_count |
 | function | wp_update_comment_count_now | wp-includes/comment.php | verified | wprs_rest::comment_deletes::update_comment_count_now; src/comment_post.rs::update_comment_count; cli:comment:status, http:rest-comment-delete-force, comment:submission |
 | function | xmlrpc_pingback_error | wp-includes/comment.php | not started |  |
 | function | _wp_has_noncharacters_fallback | wp-includes/compat-utf8.php | verified | wprs-formatting::utf8::wp_has_noncharacters_fallback; suite:_wp_has_noncharacters_fallback |

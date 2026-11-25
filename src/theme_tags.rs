@@ -58,6 +58,13 @@ fn call(
     current: Option<&wprs_query::Row>,
 ) -> std::result::Result<Json, wprs_theme::ThemeError> {
     Ok(match name {
+        _ if matches!(
+            name,
+            "get_comment_count" | "get_approved_comments" | "get_lastcommentmodified"
+        ) =>
+        {
+            comment_db_tag(ctx, name, args)?
+        }
         _ if name.contains("comment")
             || name.contains("trackback")
             || name.ends_with("reply_link")
@@ -493,6 +500,66 @@ fn comment_tag(
             Json::Null
         }
         other => return Err(unsupported(&format!("tag {other}"))),
+    })
+}
+
+/// comment.php functions that read the comments table.
+fn comment_db_tag(
+    ctx: &mut Ctx,
+    name: &str,
+    args: &[Json],
+) -> std::result::Result<Json, wprs_theme::ThemeError> {
+    use wprs_theme::comment_tags as t;
+    Ok(match name {
+        "get_comment_count" => {
+            let counts =
+                t::get_comment_count(ctx, args.first().and_then(Json::as_i64).unwrap_or(0))?;
+            Json::Object(
+                counts
+                    .into_iter()
+                    .map(|(k, v)| (k.to_owned(), json!(v)))
+                    .collect(),
+            )
+        }
+        "get_approved_comments" => {
+            let mut array = wprs_php::PhpArray::new();
+            if let Some(Json::Object(map)) = args.get(1) {
+                for (key, value) in map {
+                    let value = match value {
+                        Json::Number(n) => wprs_php::Value::Int(n.as_i64().unwrap_or(0)),
+                        other => wprs_php::Value::String(
+                            other.as_str().unwrap_or("").as_bytes().to_vec(),
+                        ),
+                    };
+                    array.insert(wprs_php::Key::from_bytes(key.as_bytes().to_vec()), value);
+                }
+            }
+            let rows = t::get_approved_comments(
+                ctx,
+                args.first().and_then(Json::as_i64).unwrap_or(0),
+                &array,
+            )?;
+            Json::Array(
+                rows.into_iter()
+                    .map(|row| {
+                        Json::Object(
+                            row.into_iter()
+                                .map(|(k, v)| (k, v.map_or(Json::Null, text_json)))
+                                .collect(),
+                        )
+                    })
+                    .collect(),
+            )
+        }
+        "get_lastcommentmodified" => {
+            match t::get_lastcommentmodified(ctx, arg_str(args, 0, "server").as_bytes())? {
+                Some(date) => text_json(date),
+                None => json!(false),
+            }
+        }
+        other => {
+            return Err(wprs_theme::ThemeError::Unsupported(format!("tag {other}")));
+        }
     })
 }
 

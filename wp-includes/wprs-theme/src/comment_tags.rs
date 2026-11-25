@@ -810,3 +810,138 @@ pub fn comments_popup_link<C: ThemeContext>(
     );
     Ok(())
 }
+
+const COMMENT_QUERY_HOOKS: [&str; 7] = [
+    "get_comment",
+    "pre_get_comments",
+    "comments_pre_query",
+    "comments_clauses",
+    "the_comments",
+    "found_comments_query",
+    "parse_comment_query",
+];
+
+/// get_comment_count( $post_id ): the approved, awaiting_moderation, spam,
+/// trash, post-trashed, all and total_comments counts. The 'note' comment
+/// type is left out, as WP_Comment_Query does.
+pub fn get_comment_count<C: ThemeContext>(
+    ctx: &mut C,
+    post_id: i64,
+) -> Result<Vec<(&'static str, i64)>, ThemeError> {
+    c::require_unhooked(ctx, &COMMENT_QUERY_HOOKS)?;
+    let prefix = ctx.table_prefix();
+    let post = if post_id > 0 {
+        format!(" AND comment_post_ID = {post_id}")
+    } else {
+        String::new()
+    };
+    let rows = ctx.query_rows(&format!(
+        "SELECT comment_approved, COUNT(*) FROM {prefix}comments WHERE comment_type NOT IN ('note'){post} GROUP BY comment_approved"
+    ))?;
+    let (mut approved, mut hold, mut spam, mut trash, mut post_trashed) = (0, 0, 0, 0, 0);
+    for row in rows {
+        let mut cols = row.into_iter().map(|(_, v)| v.unwrap_or_default());
+        let status = cols.next().unwrap_or_default();
+        let total = Value::String(cols.next().unwrap_or_default()).to_int();
+        match status.as_slice() {
+            b"1" => approved += total,
+            b"0" => hold += total,
+            b"spam" => spam += total,
+            b"trash" => trash += total,
+            b"post-trashed" => post_trashed += total,
+            _ => {}
+        }
+    }
+    let all = approved + hold;
+    Ok(vec![
+        ("approved", approved),
+        ("awaiting_moderation", hold),
+        ("spam", spam),
+        ("trash", trash),
+        ("post-trashed", post_trashed),
+        ("all", all),
+        ("total_comments", all + spam),
+    ])
+}
+
+/// get_approved_comments( $post_id, $args ) with the `order` (ASC or DESC),
+/// `number` and `offset` arguments; other WP_Comment_Query arguments refuse.
+pub fn get_approved_comments<C: ThemeContext>(
+    ctx: &mut C,
+    post_id: i64,
+    args: &wprs_php::PhpArray,
+) -> Result<Vec<Row>, ThemeError> {
+    if post_id == 0 {
+        return Ok(Vec::new());
+    }
+    let mut order = "ASC";
+    let (mut number, mut offset) = (0i64, 0i64);
+    for (key, value) in args.iter() {
+        match (key, value) {
+            (wprs_php::Key::String(k), Value::String(v)) if k == b"order" => {
+                order = match v.to_ascii_uppercase().as_slice() {
+                    b"ASC" => "ASC",
+                    b"DESC" => "DESC",
+                    _ => return Err(ThemeError::Unsupported("comment query order".into())),
+                };
+            }
+            (wprs_php::Key::String(k), v) if k == b"number" => number = v.to_int().max(0),
+            (wprs_php::Key::String(k), v) if k == b"offset" => offset = v.to_int().max(0),
+            _ => {
+                return Err(ThemeError::Unsupported(
+                    "get_approved_comments query arguments".into(),
+                ));
+            }
+        }
+    }
+    c::require_unhooked(ctx, &COMMENT_QUERY_HOOKS)?;
+    let prefix = ctx.table_prefix();
+    let mut sql = format!(
+        "SELECT * FROM {prefix}comments WHERE comment_approved = '1' AND comment_post_ID = {post_id} AND comment_type NOT IN ('note') ORDER BY {prefix}comments.comment_date_gmt {order}"
+    );
+    if number > 0 {
+        sql.push_str(&format!(" LIMIT {offset},{number}"));
+    }
+    Ok(wprs_query::cache::cached_comment_rows(
+        ctx,
+        &format!("get_approved_comments:{sql}"),
+        &sql,
+    )?)
+}
+
+/// get_lastcommentmodified( $timezone ): `None` is PHP `false`.
+pub fn get_lastcommentmodified<C: ThemeContext>(
+    ctx: &mut C,
+    timezone: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let timezone = timezone.to_ascii_lowercase();
+    let key = Value::String([b"lastcommentmodified:".as_slice(), &timezone].concat());
+    if let Ok(found) = ctx.cache().get(&key, b"timeinfo", false)
+        && found.found
+    {
+        return Ok(Some(found.value.to_string_bytes()));
+    }
+    let prefix = ctx.table_prefix();
+    let sql = match &timezone[..] {
+        b"gmt" => format!(
+            "SELECT comment_date_gmt FROM {prefix}comments WHERE comment_approved = '1' ORDER BY comment_date_gmt DESC LIMIT 1"
+        ),
+        b"blog" => format!(
+            "SELECT comment_date FROM {prefix}comments WHERE comment_approved = '1' ORDER BY comment_date_gmt DESC LIMIT 1"
+        ),
+        b"server" => format!(
+            "SELECT DATE_ADD(comment_date_gmt, INTERVAL '0' SECOND) FROM {prefix}comments WHERE comment_approved = '1' ORDER BY comment_date_gmt DESC LIMIT 1"
+        ),
+        _ => return Ok(None),
+    };
+    let date = ctx.query_column(&sql)?.into_iter().next();
+    match date {
+        Some(date) if !empty(&date) => {
+            let _ = ctx
+                .cache()
+                .set(&key, Value::String(date.clone()), b"timeinfo", 0);
+            Ok(Some(date))
+        }
+        _ => Ok(None),
+    }
+}
