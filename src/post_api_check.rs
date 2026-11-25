@@ -884,6 +884,30 @@ fn write_call(
         )
         .map_err(rest)?
         .map_or(Value::Bool(false), Value::Int),
+        "insert_attachment" => {
+            let opt = |i: usize| match args.get(i) {
+                Some(Json::String(text)) => Some(text.as_bytes().to_vec()),
+                _ => None,
+            };
+            let fields = wprs_rest::media_writes::AttachmentFields {
+                title: opt(0),
+                content: opt(1),
+                excerpt: opt(2),
+                parent: args.get(5).and_then(Json::as_i64),
+            };
+            let file = String::from_utf8_lossy(&bytes_arg(args, 6, "")).into_owned();
+            Value::Int(
+                wprs_rest::media_writes::insert_attachment_post(
+                    ctx,
+                    &fields,
+                    &String::from_utf8_lossy(&bytes_arg(args, 3, "")),
+                    &bytes_arg(args, 4, ""),
+                    std::path::Path::new(&file),
+                    std::path::Path::new("/srv/uploads"),
+                )
+                .map_err(rest)?,
+            )
+        }
         "wp_post_isset" => {
             if wprs_query::cache::get_post(ctx, id)?.is_none() {
                 return Ok(Value::Null);

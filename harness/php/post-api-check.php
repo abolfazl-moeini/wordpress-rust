@@ -325,6 +325,11 @@ foreach ($input['calls'] as $call) {
                 $r = wp_insert_post(['post_author' => $a[0], 'post_content' => $a[2], 'post_status' => 'draft', 'post_title' => $a[1], 'post_type' => 'page'], true);
                 return is_wp_error($r) ? false : (int) $r;
             })(),
+            'insert_attachment' => (function () use ($a) {
+                $args = array_filter(['post_title' => $a[0], 'post_content' => $a[1], 'post_excerpt' => $a[2], 'post_mime_type' => $a[3], 'guid' => $a[4], 'post_parent' => $a[5]], static fn($v) => null !== $v);
+                $r = wp_insert_attachment($args, $a[6], 0, true, false);
+                return is_wp_error($r) ? false : (int) $r;
+            })(),
             'wp_post_isset' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__isset($a[1]) : null; })(),
             'wp_post_get' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__get($a[1]) : null; })(),
             'wp_post_to_array' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->to_array() : null; })(),

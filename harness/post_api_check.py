@@ -452,6 +452,13 @@ def write_calls(rng, info):
         call('insert_draft_page', 1, title, content, ids=[nid], filters=flt or None)
         if not flt.get('wp_insert_post_empty_content'):
             nid += 1
+    nid = 228
+    for title, content, excerpt, mime, guid, parent, file in (('Photo', 'Desc', 'Cap', 'image/jpeg', 'http://site.test/a.jpg', None, '2026/11/a.jpg'),
+                                                              ('Photo', None, None, 'image/jpeg', 'http://site.test/b.jpg', B + 1, '2026/11/b.jpg'),
+                                                              ('img-60', None, None, 'image/png', '', None, ''), ('', None, None, 'application/pdf', 'g', None, 'doc.pdf'),
+                                                              ('Feed', None, None, 'text/plain', '', None, 'feed.txt'), ('Über Bild', None, None, 'image/gif', '', 0, 'u.gif')):
+        call('insert_attachment', title, content, excerpt, mime, guid, parent, file, ids=[nid])
+        nid += 1
     slugs = ['post-21', 'post-22', 'POST-21', 'about', 'team', 'bio', 'img-60', 'img-61', 'book-85', 'feed', 'rss2', 'embed', 'atom', '123', '2', '13', '32',
              'page2', 'page', 'fresh', 'trash-page__trashed', '%c3%bcn%c3%af-c%c3%b6d%c3%a9', 'x' * 199, 'x' * 205, 'post-21-2', 'cmt-200', '']
     for slug in slugs:

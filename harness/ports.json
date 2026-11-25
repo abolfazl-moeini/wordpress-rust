@@ -35210,5 +35210,12 @@
       "http:rest-create-draft",
       "http:rest-publish-create"
     ]
+  },
+  "function:wp-includes/post.php:wp_insert_attachment": {
+    "rust": "wprs_rest::media_writes::insert_attachment_post (new attachments: title/content/excerpt/parent, mime, GUID, attached file)",
+    "cases": [
+      "post-api:writes",
+      "http:rest-media"
+    ]
   }
 }

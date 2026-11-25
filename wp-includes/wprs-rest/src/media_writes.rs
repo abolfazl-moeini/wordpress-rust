@@ -980,6 +980,22 @@ fn insert_attachment_post_with_status<C: RestContext>(
     basedir: &Path,
 ) -> Result<i64, RestError> {
     let now = wprs_auth::cookie::AuthContext::now(ctx);
+    // sanitize_post( 'db' ): the pre_post_guid filters esc_url_raw() and kses.
+    let guid = if guid.is_empty() {
+        Vec::new()
+    } else {
+        let cleaned =
+            wprs_formatting::url::esc_url_raw(ctx, Value::String(guid.to_vec()), Value::Null)
+                .map_err(|_| RestError::Unsupported("esc_url_raw of an attachment GUID".into()))?
+                .to_string_bytes();
+        if cleaned
+            .iter()
+            .any(|b| matches!(b, b'<' | b'>' | b'&' | b'\\' | 0))
+        {
+            return unsupported("attachment GUIDs that kses would change");
+        }
+        cleaned
+    };
     let title = sanitize_saved_text("title", fields.title.as_deref().unwrap_or_default());
     let content = sanitize_saved_text("content", fields.content.as_deref().unwrap_or_default());
     let excerpt = sanitize_saved_text("excerpt", fields.excerpt.as_deref().unwrap_or_default());
@@ -1030,9 +1046,20 @@ fn insert_attachment_post_with_status<C: RestContext>(
         ("post_parent", Field::Int(parent)),
         ("menu_order", Field::Int(0)),
         ("post_mime_type", Field::text(mime)),
-        ("guid", Field::Text(guid.to_vec())),
+        ("guid", Field::Text(guid.clone())),
     ];
     let id = ctx.insert_row("posts", &row).map_err(model_error)? as i64;
+    if guid.is_empty() {
+        // wp_insert_post: a new post without a GUID gets its permalink.
+        let post = crate::posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+        let link = wprs_feeds::content::get_permalink(ctx, &post)?;
+        ctx.update_rows(
+            "posts",
+            &[("guid", Field::Text(link))],
+            &[("ID", Field::Int(id))],
+        )
+        .map_err(model_error)?;
+    }
     if slug.is_empty() {
         // wp_insert_post: an empty slug becomes the sanitized ID.
         let slug = title_slug(ctx, &title, id.to_string().as_bytes())?;
