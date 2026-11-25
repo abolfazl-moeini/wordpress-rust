@@ -45,6 +45,7 @@ mod taxonomy_api_vectors;
 mod texturize_vectors;
 mod theme_api_check;
 mod theme_functions;
+mod theme_pure_vectors;
 mod theme_tags;
 mod tooling;
 mod transient_vectors;

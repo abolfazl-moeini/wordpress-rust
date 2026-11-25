@@ -31427,5 +31427,11 @@
     "cases": [
       "theme-api:header"
     ]
+  },
+  "function:wp-includes/theme.php:_wp_customize_changeset_filter_insert_post_data": {
+    "rust": "wprs-theme::customize_preview::changeset_filter_insert_post_data",
+    "cases": [
+      "suite:_wp_customize_changeset_filter_insert_post_data"
+    ]
   }
 }

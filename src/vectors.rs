@@ -208,6 +208,15 @@ const VECTORS: &[(&str, Replay)] = &[
             input,
         )?)
     }),
+    (
+        "_wp_customize_changeset_filter_insert_post_data",
+        |_, input| {
+            Ok(crate::theme_pure_vectors::replay(
+                "_wp_customize_changeset_filter_insert_post_data",
+                input,
+            )?)
+        },
+    ),
     ("wp_js_dataset_name", |_, input| {
         Ok(crate::scripts_pure_vectors::replay(
             "wp_js_dataset_name",
