@@ -7593,7 +7593,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_is_comment_flood | wp-includes/comment.php | not started |  |
 | hook | wp_set_comment_status | wp-includes/comment.php | not started |  |
 | hook | wp_should_disable_pings_for_environment | wp-includes/comment.php | verified | wprs_model::comment_api::wp_should_disable_pings_for_environment; suite:wp_should_disable_pings_for_environment |
-| hook | wp_update_comment_count | wp-includes/comment.php | not started |  |
+| hook | wp_update_comment_count | wp-includes/comment.php | verified | wprs_model::comment_api::wp_update_comment_count; suite:wp_update_comment_count |
 | hook | wp_update_comment_data | wp-includes/comment.php | not started |  |
 | hook | wp_update_comment_type_batch_size | wp-includes/comment.php | not started |  |
 | hook | wp_connectors_init | wp-includes/connectors.php | not started |  |
@@ -9062,7 +9062,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | sidebars_widgets | wp-includes/widgets.php | verified | wprs_model::widgets_api; suite:wp_register_sidebar_widget, suite:wp_unregister_sidebar_widget, suite:wp_get_sidebars_widgets, suite:is_active_sidebar |
 | hook | the_widget | wp-includes/widgets.php | verified | wprs_model::widget_runtime::the_widget; suite:the_widget |
 | hook | use_widgets_block_editor | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_use_widgets_block_editor; suite:wp_use_widgets_block_editor |
-| hook | widget_display_callback | wp-includes/widgets.php | not started |  |
+| hook | widget_display_callback | wp-includes/widgets.php | verified | wprs_model::widget_runtime::the_widget; suite:the_widget |
 | hook | widgets_init | wp-includes/widgets.php | not started |  |
 | hook | wp_register_sidebar_widget | wp-includes/widgets.php | verified | wprs_model::widgets_api; suite:wp_register_sidebar_widget, suite:wp_unregister_sidebar_widget, suite:wp_get_sidebars_widgets, suite:is_active_sidebar |
 | hook | wp_unregister_sidebar_widget | wp-includes/widgets.php | verified | wprs_model::widgets_api; suite:wp_register_sidebar_widget, suite:wp_unregister_sidebar_widget, suite:wp_get_sidebars_widgets, suite:is_active_sidebar |
@@ -16613,11 +16613,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Archives::update | wp-includes/widgets/class-wp-widget-archives.php | verified | wprs_rest::widget_update::update; theme:tags-core-widgets |
 | method | WP_Widget_Archives::widget | wp-includes/widgets/class-wp-widget-archives.php | verified | wprs_theme::classic::legacy_widgets::widget; theme:tags-core-widgets |
 | method | WP_Widget_Block::__construct | wp-includes/widgets/class-wp-widget-block.php | verified | wprs_model::core_widgets::core_widget; suite:WP_Widget_Block::__construct |
-| method | WP_Widget_Block::form | wp-includes/widgets/class-wp-widget-block.php | not started |  |
+| method | WP_Widget_Block::form | wp-includes/widgets/class-wp-widget-block.php | verified | wprs_theme::classic::widgets; theme:tags-core-widgets |
 | method | WP_Widget_Block::get_dynamic_classname | wp-includes/widgets/class-wp-widget-block.php | not started |  |
 | method | WP_Widget_Block::set_is_wide_widget_in_customizer | wp-includes/widgets/class-wp-widget-block.php | not started |  |
 | method | WP_Widget_Block::update | wp-includes/widgets/class-wp-widget-block.php | not started |  |
-| method | WP_Widget_Block::widget | wp-includes/widgets/class-wp-widget-block.php | not started |  |
+| method | WP_Widget_Block::widget | wp-includes/widgets/class-wp-widget-block.php | verified | wprs_theme::classic::widgets; theme:tags-core-widgets |
 | method | WP_Widget_Calendar::__construct | wp-includes/widgets/class-wp-widget-calendar.php | verified | wprs_model::core_widgets::core_widget; suite:WP_Widget_Calendar::__construct |
 | method | WP_Widget_Calendar::form | wp-includes/widgets/class-wp-widget-calendar.php | verified | wprs_theme::classic::widget_forms::form; theme:tags-core-widgets |
 | method | WP_Widget_Calendar::update | wp-includes/widgets/class-wp-widget-calendar.php | verified | wprs_rest::widget_update::update; theme:tags-core-widgets |

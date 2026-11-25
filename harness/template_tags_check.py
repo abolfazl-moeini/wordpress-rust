@@ -222,6 +222,19 @@ WIDGET_UPDATES = [
     ({'title': 'T', 'text': '<p>Hi <script>x</script></p>', 'filter': 'content', 'visual': '1'}, {}),
     ({'title': 'C', 'content': '<b>bold</b><script>x</script>'}, {}),
 ]
+# Block widget content updates (wp_kses_post) and media rendering refuse in wprs.
+MEDIA_OPS = [
+    _op('wprs_the_widget', 'WP_Widget_Block', {'content': '<!-- wp:paragraph --><p>Block <b>text</b></p><!-- /wp:paragraph -->'}),
+    _op('wprs_the_widget', 'WP_Widget_Block', {}),
+    _op('wprs_the_widget', 'WP_Widget_Block', {'content': '<p>raw</p>'}),
+    _op('wprs_widget_form', 'block', 3, {'content': '<p>a & "b"</p>'}), _op('wprs_widget_form', 'block', 4, {}),
+    _op('wprs_the_widget', 'WP_Widget_Media_Image', {}),
+    _op('wprs_the_widget', 'WP_Widget_Media_Gallery', {'ids': [], 'title': 'G'}),
+    _op('wprs_widget_update', 'media_image', {'url': 'http://example.org/a.png', 'size': 'medium', 'title': 'T <b>x</b>', 'link_type': 'custom'}, {}),
+    _op('wprs_widget_update', 'media_audio', {'url': 'javascript:alert(1)', 'loop': '1'}, {}),
+    _op('wprs_widget_update', 'media_video', {'url': 'http://example.org/v.mp4', 'preload': 'auto'}, {}),
+    _op('wprs_widget_update', 'media_gallery', {'ids': '1,2', 'columns': '4', 'title': 'G'}, {}),
+]
 WIDGET_OPS = (
     [_op('wprs_the_widget', WIDGET_CLASSES[base], inst) for base, insts in WIDGET_INSTANCES.items() for inst in insts]
     # The text widget's form and update and custom_html's update (rich editing,
@@ -244,8 +257,8 @@ def cases(native, root, local, binary, config, selected):
                         [{'path': '/', 'ops': DB_OPS, 'the_post': False}]))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
-        items = [{'path': '/', 'ops': WIDGET_OPS, 'the_post': False}]
-        out.append(_run(native, root, local, binary, config, 'theme:tags-core-widgets', WIDGET_OPS, False, items))
+        items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-widgets', WIDGET_OPS + MEDIA_OPS, False, items))
     if selected is None or selected == 'theme:tags-list-comments':
         items = [{'path': path, 'ops': LIST_OPS, 'the_post': False} for path in ('/', '/?p=1', '/?p=5&cpage=2')]
         out.append(_run(native, root, local, binary, config, 'theme:tags-list-comments', LIST_OPS, False, items))

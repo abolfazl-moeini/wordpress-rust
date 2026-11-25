@@ -661,6 +661,11 @@ fn core_widget(
         ("pages", "WP_Widget_Pages"),
         ("text", "WP_Widget_Text"),
         ("custom_html", "WP_Widget_Custom_HTML"),
+        ("block", "WP_Widget_Block"),
+        ("media_image", "WP_Widget_Media_Image"),
+        ("media_audio", "WP_Widget_Media_Audio"),
+        ("media_video", "WP_Widget_Media_Video"),
+        ("media_gallery", "WP_Widget_Media_Gallery"),
     ];
     let array = |i: usize| match json_php(args.get(i).unwrap_or(&Json::Null)) {
         wprs_php::Value::Array(a) => a,
