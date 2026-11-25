@@ -222,8 +222,10 @@ WIDGET_UPDATES = [
     ({'title': 'T', 'text': '<p>Hi <script>x</script></p>', 'filter': 'content', 'visual': '1'}, {}),
     ({'title': 'C', 'content': '<b>bold</b><script>x</script>'}, {}),
 ]
-# Block widget content updates (wp_kses_post) and media rendering refuse in wprs.
+# Media rendering refuses in wprs.
 MEDIA_OPS = [
+    _op('wprs_widget_update', 'block', {'content': '<p>x</p><script>y</script>'}, {}),
+    _op('wprs_widget_update', 'block', {'content': ''}, {'content': 'old', 'other': 1}),
     _op('wprs_the_widget', 'WP_Widget_Block', {'content': '<!-- wp:paragraph --><p>Block <b>text</b></p><!-- /wp:paragraph -->'}),
     _op('wprs_the_widget', 'WP_Widget_Block', {}),
     _op('wprs_the_widget', 'WP_Widget_Block', {'content': '<p>raw</p>'}),
@@ -237,12 +239,13 @@ MEDIA_OPS = [
 ]
 WIDGET_OPS = (
     [_op('wprs_the_widget', WIDGET_CLASSES[base], inst) for base, insts in WIDGET_INSTANCES.items() for inst in insts]
-    # The text widget's form and update and custom_html's update (rich editing,
-    # wp_kses_post) refuse in wprs.
+    # The text widget's form (rich editing) refuses in wprs.
     + [_op('wprs_widget_form', base, number, inst) for base, insts in WIDGET_INSTANCES.items() if base != 'text'
        for inst in insts[:2] for number in (2, 5)]
-    + [_op('wprs_widget_update', base, new, old) for base in WIDGET_CLASSES if base not in ('text', 'custom_html')
+    + [_op('wprs_widget_update', base, new, old) for base in WIDGET_CLASSES if base != 'custom_html'
        for new, old in WIDGET_UPDATES]
+    + [_op('wprs_widget_update', 'custom_html', {'title': t, 'content': c}, old)
+       for t, c, old in ((' A <b>b</b> ', '<p>x</p>', {}), ('x', '<script>y</script><em onclick="z">e</em>', {'keep': 1}), ('', '', {'title': 'o'}))]
 )
 
 

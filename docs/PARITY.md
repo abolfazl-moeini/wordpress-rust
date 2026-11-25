@@ -16616,7 +16616,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Block::form | wp-includes/widgets/class-wp-widget-block.php | verified | wprs_theme::classic::widgets; theme:tags-core-widgets |
 | method | WP_Widget_Block::get_dynamic_classname | wp-includes/widgets/class-wp-widget-block.php | not started |  |
 | method | WP_Widget_Block::set_is_wide_widget_in_customizer | wp-includes/widgets/class-wp-widget-block.php | not started |  |
-| method | WP_Widget_Block::update | wp-includes/widgets/class-wp-widget-block.php | not started |  |
+| method | WP_Widget_Block::update | wp-includes/widgets/class-wp-widget-block.php | verified | wprs_rest::widget_update::update; theme:tags-core-widgets |
 | method | WP_Widget_Block::widget | wp-includes/widgets/class-wp-widget-block.php | verified | wprs_theme::classic::widgets; theme:tags-core-widgets |
 | method | WP_Widget_Calendar::__construct | wp-includes/widgets/class-wp-widget-calendar.php | verified | wprs_model::core_widgets::core_widget; suite:WP_Widget_Calendar::__construct |
 | method | WP_Widget_Calendar::form | wp-includes/widgets/class-wp-widget-calendar.php | verified | wprs_theme::classic::widget_forms::form; theme:tags-core-widgets |
