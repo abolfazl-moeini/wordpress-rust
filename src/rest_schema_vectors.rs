@@ -18,6 +18,10 @@ use wprs_model::rest_schema::{
 };
 use wprs_php::{Key, PhpArray, Value};
 use wprs_rest::request::{RequestError, WpRestRequest};
+use wprs_rest::rest_misc::{
+    ErrorEntry, rest_convert_error_to_response, rest_ensure_request, rest_get_avatar_sizes,
+    rest_get_endpoint_args_for_schema, rest_is_field_included,
+};
 use wprs_rest::schema::{
     WpError, rest_find_any_matching_schema, rest_find_one_matching_schema,
     rest_handle_multi_type_schema, rest_sanitize_value_from_schema,
@@ -409,6 +413,57 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         "rest_handle_multi_type_schema" => Ok(transport(&Value::String(
             rest_handle_multi_type_schema(&value()?, &array_in(field(input, "schema")?)?),
         ))),
+        "rest_is_field_included" => {
+            let fields: Vec<Vec<u8>> = field(input, "fields")?
+                .as_array()
+                .ok_or("fields")?
+                .iter()
+                .map(hex_bytes)
+                .collect::<Result<_, _>>()?;
+            Ok(json!(rest_is_field_included(
+                &hex_bytes(field(input, "field")?)?,
+                &fields
+            )))
+        }
+        "rest_get_avatar_sizes" => {
+            let calls: Calls = Arc::default();
+            let mut ctx = CommentVecCtx::default();
+            install_filter(
+                &mut ctx,
+                "rest_avatar_sizes",
+                field(input, "filter")?,
+                1,
+                &calls,
+            )?;
+            let result = rest_get_avatar_sizes(&mut ctx);
+            Ok(observed(&result, &calls))
+        }
+        "rest_get_endpoint_args_for_schema" => {
+            Ok(transport(&Value::Array(rest_get_endpoint_args_for_schema(
+                &array_in(field(input, "schema")?)?,
+                hex_bytes(field(input, "method")?)? == b"POST",
+            ))))
+        }
+        "rest_convert_error_to_response" => {
+            let mut entries = Vec::new();
+            for entry in field(input, "entries")?.as_array().ok_or("entries")? {
+                entries.push(ErrorEntry {
+                    code: hex_bytes(field(entry, "code")?)?,
+                    message: hex_bytes(field(entry, "message")?)?,
+                    data: value_in(field(entry, "data")?)?,
+                });
+            }
+            let (status, data) = rest_convert_error_to_response(&entries);
+            Ok(transport(&list_value(vec![Value::Int(status), data])))
+        }
+        "rest_ensure_request" => {
+            let request = rest_ensure_request(&value()?);
+            Ok(transport(&list_value(vec![
+                Value::String(request.get_method().to_vec()),
+                request.get_route().clone(),
+                request.get_attributes().clone(),
+            ])))
+        }
         _ => Err(format!("unknown rest_schema vector {function}")),
     }
 }

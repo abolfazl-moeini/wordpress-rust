@@ -30748,5 +30748,43 @@
       "suite:WP_REST_Request::sanitize_params",
       "suite:WP_REST_Request::has_valid_params"
     ]
+  },
+  "function:wp-includes/rest-api.php:rest_is_field_included": {
+    "rust": "wprs_rest::rest_misc::rest_is_field_included",
+    "cases": [
+      "suite:rest_is_field_included"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_get_avatar_sizes": {
+    "rust": "wprs_rest::rest_misc::rest_get_avatar_sizes",
+    "cases": [
+      "suite:rest_get_avatar_sizes"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_get_endpoint_args_for_schema": {
+    "rust": "wprs_rest::rest_misc::rest_get_endpoint_args_for_schema",
+    "cases": [
+      "suite:rest_get_endpoint_args_for_schema"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_convert_error_to_response": {
+    "rust": "wprs_rest::rest_misc::rest_convert_error_to_response",
+    "cases": [
+      "suite:rest_convert_error_to_response"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_ensure_request": {
+    "rust": "wprs_rest::rest_misc::rest_ensure_request",
+    "cases": [
+      "suite:rest_ensure_request"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_url": {
+    "rust": "wprs-rest::url::rest_url (plain permalinks over HTTP)",
+    "cases": [
+      "http:rest-users",
+      "http:rest-post",
+      "http:rest-posts"
+    ]
   }
 }

@@ -412,6 +412,21 @@ foreach ($inputs['cases'] as $case) {
         'rest_handle_multi_type_schema' => wprs_url_transport(rest_handle_multi_type_schema(
             wprs_value_in($in['value']), wprs_value_in($in['schema']), hex2bin($in['param']['hex'])
         )),
+        'rest_is_field_included' => rest_is_field_included(hex2bin($in['field']['hex']), array_map(static fn($f) => hex2bin($f['hex']), $in['fields'])),
+        'rest_get_avatar_sizes' => wprs_comment_run([], $in['filter'], 'rest_avatar_sizes', 1, [], static fn() => rest_get_avatar_sizes()),
+        'rest_get_endpoint_args_for_schema' => wprs_url_transport(rest_get_endpoint_args_for_schema(wprs_value_in($in['schema']), hex2bin($in['method']['hex']))),
+        'rest_convert_error_to_response' => (static function () use ($in) {
+            $e = new WP_Error();
+            foreach ($in['entries'] as $entry) {
+                $e->add(hex2bin($entry['code']['hex']), hex2bin($entry['message']['hex']), wprs_value_in($entry['data']));
+            }
+            $r = rest_convert_error_to_response($e);
+            return wprs_url_transport([$r->get_status(), $r->get_data()]);
+        })(),
+        'rest_ensure_request' => (static function () use ($in) {
+            $r = rest_ensure_request(wprs_value_in($in['value']));
+            return wprs_url_transport([$r->get_method(), $r->get_route(), $r->get_attributes()]);
+        })(),
         default => str_starts_with($function, 'WP_REST_Request::') ? wprs_request_program($in) : throw new RuntimeException('Unknown comment-golden function ' . $function),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

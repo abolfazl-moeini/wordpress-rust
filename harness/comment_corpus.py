@@ -36,6 +36,8 @@ REST_COUNTS = {
     'rest_validate_boolean_value_from_schema': 48,
 }
 REST_COUNTS.update({
+    'rest_is_field_included': 64, 'rest_get_avatar_sizes': 8, 'rest_get_endpoint_args_for_schema': 96,
+    'rest_convert_error_to_response': 96, 'rest_ensure_request': 16,
     'rest_validate_value_from_schema': 400, 'rest_sanitize_value_from_schema': 320, 'rest_validate_enum': 96,
     'rest_validate_string_value_from_schema': 96, 'rest_validate_integer_value_from_schema': 96,
     'rest_validate_number_value_from_schema': 128, 'rest_validate_array_value_from_schema': 128,
@@ -606,6 +608,40 @@ def programs(function):
             keyword = 'anyOf' if 'any' in function else 'oneOf'
             item = {'value': vval(rng, rng.choice(['string', 'integer', 'number', 'boolean', 'array'])),
                     'schema': combo_schema(rng, keyword), 'param': hx(rng.choice(['p', 'q']))}
+        elif function == 'rest_is_field_included':
+            pool = ['a', 'a.b', 'a.b.c', 'b', 'ab', 'a.', '', 'c.d', 'a.bc', 'b.a']
+            item = {'field': hx(rng.choice(pool)), 'fields': [hx(x) for x in rng.sample(pool, rng.choice([0, 1, 2, 3]))]}
+        elif function == 'rest_get_avatar_sizes':
+            item = {'filter': filter_spec(rng, [arr([(0, 16), (1, 32)]), arr([]), None, hx('x')])}
+        elif function == 'rest_get_endpoint_args_for_schema':
+            props = []
+            for name in rng.sample(['id', 'title', 'status', 'meta', 'slug'], rng.choice([0, 1, 2, 3])):
+                pairs = [('type', hx(rng.choice(['string', 'integer', 'array'])))]
+                if rng.random() < .4:
+                    pairs.append(('default', rng.choice([hx('x'), 5, True])))
+                if rng.random() < .4:
+                    pairs.append(('required', rng.choice([True, False])))
+                if rng.random() < .25:
+                    pairs.append(('readonly', rng.choice([True, False])))
+                if rng.random() < .4:
+                    pairs.append(('enum', {'array': [[0, hx('a')], [1, hx('b')]]}))
+                if rng.random() < .3:
+                    pairs.append(('arg_options', {'array': [[hx(k), v] for k, v in rng.sample(
+                        [('required', True), ('default', hx('d')), ('sanitize_callback', hx('absint')), ('type', hx('string'))], rng.choice([1, 2]))]}))
+                if rng.random() < .3:
+                    pairs.append(('description', hx('d')))
+                props.append([hx(name), {'array': [[hx(k), v] for k, v in pairs]}])
+            schema_ = {'array': ([[hx('properties'), {'array': props}]] if rng.random() < .9 else [])}
+            item = {'schema': schema_, 'method': hx(rng.choice(['POST', 'PUT', 'GET', 'PATCH']))}
+        elif function == 'rest_convert_error_to_response':
+            entries = []
+            for _ in range(rng.choice([1, 1, 2, 3, 4])):
+                data = rng.choice([None, hx(''), 0, hx('x'), arr([('status', 404)]), arr([('status', hx('403'))]),
+                                   arr([('status', hx('abc'))]), arr([('params', 'p')]), arr([('status', 400), ('extra', 1)])])
+                entries.append({'code': hx(rng.choice(['a', 'b', 'rest_x'])), 'message': hx(rng.choice(['m1', 'm2', 'é'])), 'data': data})
+            item = {'entries': entries}
+        elif function == 'rest_ensure_request':
+            item = {'value': rng.choice([hx('/wp/v2/posts'), hx(''), arr([('args', arr([]))]), {'array': []}, arr([('a', 1)])])}
         elif function.startswith('WP_REST_Request::'):
             item = req_program(rng, function)
         else:

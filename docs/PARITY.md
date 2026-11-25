@@ -5322,12 +5322,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_application_password_collect_status | wp-includes/rest-api.php | not started |  |
 | function | rest_are_values_equal | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_are_values_equal; suite:rest_are_values_equal |
 | function | rest_authorization_required_code | wp-includes/rest-api.php | verified | wprs-rest::auth_required_code; http:rest-me |
-| function | rest_convert_error_to_response | wp-includes/rest-api.php | not started |  |
+| function | rest_convert_error_to_response | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_convert_error_to_response; suite:rest_convert_error_to_response |
 | function | rest_cookie_check_errors | wp-includes/rest-api.php | verified | wprs-rest::serve cookie/nonce check; http:rest-cookie-no-nonce, http:rest-cookie-bad-nonce, http:rest-cookie-bad-hash, http:rest-anon-nonce, http:rest-anon-bad-nonce |
 | function | rest_cookie_collect_status | wp-includes/rest-api.php | not started |  |
 | function | rest_default_additional_properties_to_false | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_default_additional_properties_to_false; suite:rest_default_additional_properties_to_false |
 | function | rest_do_request | wp-includes/rest-api.php | not started |  |
-| function | rest_ensure_request | wp-includes/rest-api.php | not started |  |
+| function | rest_ensure_request | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_ensure_request; suite:rest_ensure_request |
 | function | rest_ensure_response | wp-includes/rest-api.php | not started |  |
 | function | rest_filter_response_by_context | wp-includes/rest-api.php | not started |  |
 | function | rest_filter_response_fields | wp-includes/rest-api.php | verified | wprs-rest::params::filter_fields; http:rest-posts-fields, http:rest-post-fields-links |
@@ -5337,12 +5337,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_format_combining_operation_error | wp-includes/rest-api.php | verified | wprs_rest::schema (format_combining_error / combining_error); suite:rest_find_any_matching_schema, suite:rest_find_one_matching_schema |
 | function | rest_get_allowed_schema_keywords | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_get_allowed_schema_keywords; suite:rest_get_allowed_schema_keywords |
 | function | rest_get_authenticated_app_password | wp-includes/rest-api.php | not started |  |
-| function | rest_get_avatar_sizes | wp-includes/rest-api.php | not started |  |
+| function | rest_get_avatar_sizes | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_get_avatar_sizes; suite:rest_get_avatar_sizes |
 | function | rest_get_avatar_urls | wp-includes/rest-api.php | verified | wprs-rest::users::avatar_urls (default sizes); http:rest-users |
 | function | rest_get_best_type_for_value | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_get_best_type_for_value; suite:rest_get_best_type_for_value |
 | function | rest_get_combining_operation_error | wp-includes/rest-api.php | verified | wprs_rest::schema (format_combining_error / combining_error); suite:rest_find_any_matching_schema, suite:rest_find_one_matching_schema |
 | function | rest_get_date_with_gmt | wp-includes/rest-api.php | verified | wp-includes/wprs-rest/src/post_save.rs::rest_date; http:rest-create-draft, http:rest-publish-create |
-| function | rest_get_endpoint_args_for_schema | wp-includes/rest-api.php | not started |  |
+| function | rest_get_endpoint_args_for_schema | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_get_endpoint_args_for_schema; suite:rest_get_endpoint_args_for_schema |
 | function | rest_get_queried_resource_route | wp-includes/rest-api.php | verified | wprs-theme::page::resource_route; http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | rest_get_route_for_post | wp-includes/rest-api.php | not started |  |
 | function | rest_get_route_for_post_type_items | wp-includes/rest-api.php | not started |  |
@@ -5357,7 +5357,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_handle_options_request | wp-includes/rest-api.php | not started |  |
 | function | rest_is_array | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_is_array; suite:rest_is_array |
 | function | rest_is_boolean | wp-includes/rest-api.php | verified | wprs-rest::params Bool; http:rest-posts-sticky, http:rest-posts-sticky-invalid |
-| function | rest_is_field_included | wp-includes/rest-api.php | not started |  |
+| function | rest_is_field_included | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_is_field_included; suite:rest_is_field_included |
 | function | rest_is_integer | wp-includes/rest-api.php | verified | wprs-rest::params::integer; http:rest-posts-per-page-type |
 | function | rest_is_ip_address | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_is_ip_address; suite:rest_is_ip_address |
 | function | rest_is_object | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_is_object; suite:rest_is_object |
@@ -5377,7 +5377,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_send_allow_header | wp-includes/rest-api.php | verified | wprs-rest::allowed_methods (anonymous permissions of ported routes); http:rest-users, http:rest-post, http:rest-posts |
 | function | rest_send_cors_headers | wp-includes/rest-api.php | verified | wprs-rest::serve (no Origin header; Origin requests unsupported); http:rest-unknown, http:rest-users, http:rest-post, http:rest-posts |
 | function | rest_stabilize_value | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_stabilize_value; suite:rest_stabilize_value |
-| function | rest_url | wp-includes/rest-api.php | not started |  |
+| function | rest_url | wp-includes/rest-api.php | verified | wprs-rest::url::rest_url (plain permalinks over HTTP); http:rest-users, http:rest-post, http:rest-posts |
 | function | rest_validate_array_contains_unique_items | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_validate_array_contains_unique_items; suite:rest_validate_array_contains_unique_items |
 | function | rest_validate_array_value_from_schema | wp-includes/rest-api.php | verified | wprs_rest::schema::rest_validate_array_value_from_schema; suite:rest_validate_array_value_from_schema |
 | function | rest_validate_boolean_value_from_schema | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_validate_boolean_value_from_schema; suite:rest_validate_boolean_value_from_schema |
