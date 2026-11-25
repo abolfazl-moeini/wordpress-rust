@@ -217,6 +217,33 @@ def active_programs():
 HELPER_VALUES = ['a', 'b', '', '0', 0, 1, True, False, None, 1.5, '1', 'x y', 'é']
 
 
+RESOURCES = [
+    {'href': 'https://x.test/a.css', 'as': 'style'}, {'href': 'http://x.test/b.js', 'as': 'script', 'crossorigin': 'anonymous'},
+    {'href': 'https://x.test/a.css', 'as': 'font', 'type': 'font/woff2'}, {'as': 'image', 'imagesrcset': 'a.png 1x, b.png 2x', 'imagesizes': '50vw'},
+    {'as': 'image', 'imagesrcset': 'c.png 1x'}, {'href': 'ftp://x.test/x', 'as': 'fetch'}, {'href': 'javascript:alert(1)', 'as': 'script'},
+    {'href': '/rel/x.css', 'as': 'style', 'media': '(min-width: 1px)', 'fetchpriority': 'high', 'bogus': 'x'},
+    {'href': 'https://x.test/q?a=1&b="2"', 'as': 'style', 0: 'extra'}, {'href': 'https://x.test/z', 'as': 'image', 'imagesrcset': 's', 'imagesizes': 'z', 'crossorigin': True},
+    'not-an-array', {'href': 'https://x.test/n', 'as': 'style', 'type': ['array']}, {'href': 'https://é.test/ü', 'as': 'style'},
+    {'href': '', 'as': 'style'}, {'as': 'style', 'imagesrcset': 'only'},
+]
+HINT_URLS = ['https://fonts.test', 'http://cdn.test/path/x.js', '//proto.test/a', 'ftp://bad.test', 'javascript:x', '', '/relative',
+             'https://a.test', 'https://a.test/other', {'href': 'https://b.test/x', 'crossorigin': 'anonymous'}, {'nohref': 1},
+             {'href': 'https://c.test', 'as': 'font', 'pr': 0.5, 'bogus': 'x'}, 'https://ü.test', 'https://x.test:8080/p', 'HTTPS://UP.TEST']
+
+
+def resource_programs():
+    rng = random.Random(20261205)
+    out = []
+    for i in range(40):
+        resources = [rng.choice(RESOURCES) for _ in range(rng.randrange(0, 5))]
+        out.append({'op': 'preload', 'resources': resources})
+    for i in range(60):
+        hints = {rel: [rng.choice(HINT_URLS) for _ in range(rng.randrange(0, 4))]
+                 for rel in ('dns-prefetch', 'preconnect', 'prefetch', 'prerender') if rng.random() < 0.7}
+        out.append({'op': 'hints', 'hints': hints})
+    return out
+
+
 def general_programs():
     rng = random.Random(20261204)
     ops = []
@@ -235,6 +262,7 @@ def general_programs():
         for name in (None, '', 'x', '0', 'a b'):
             for args in ({}, {'k': 'v'}):
                 ops.append({'op': 'part', 'fn': fn, 'slug': slug, 'name': name, 'args': args})
+    ops += resource_programs()
     return [{'ops': ops}]
 
 

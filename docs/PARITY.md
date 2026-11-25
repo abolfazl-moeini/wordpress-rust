@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 10 |
 | cli-command | 415 | 0 |
-| function | 4383 | 75 |
+| function | 4383 | 78 |
 | hook | 3110 | 0 |
 | method | 7528 | 202 |
 | rest-route | 257 | 0 |
@@ -4247,7 +4247,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_admin_css_uri | wp-includes/general-template.php | not started |  |
 | function | wp_body_open | wp-includes/general-template.php | not started |  |
 | function | wp_default_editor | wp-includes/general-template.php | not started |  |
-| function | wp_dependencies_unique_hosts | wp-includes/general-template.php | not started |  |
+| function | wp_dependencies_unique_hosts | wp-includes/general-template.php | verified | src/general_template.rs::wp_dependencies_unique_hosts; general-template:funcs |
 | function | wp_editor | wp-includes/general-template.php | not started |  |
 | function | wp_enqueue_code_editor | wp-includes/general-template.php | not started |  |
 | function | wp_enqueue_editor | wp-includes/general-template.php | not started |  |
@@ -4267,13 +4267,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_logout_url | wp-includes/general-template.php | implemented | src/login.rs wp_logout_url; http:login-logout-no-nonce, http:login-logout-bad-nonce |
 | function | wp_lostpassword_url | wp-includes/general-template.php | implemented | src/login.rs wp_lostpassword_url (no redirect); http:login, http:login-loggedout, http:login-interim, http:login-registration-disabled, http:login-redirect-to, http:login-unknown-action |
 | function | wp_meta | wp-includes/general-template.php | not started |  |
-| function | wp_preload_resources | wp-includes/general-template.php | not started |  |
+| function | wp_preload_resources | wp-includes/general-template.php | verified | src/general_template.rs::wp_preload_resources; general-template:funcs |
 | function | wp_readonly | wp-includes/general-template.php | verified | src/general_template.rs::wp_readonly; general-template:funcs |
 | function | wp_register | wp-includes/general-template.php | implemented | wprs-theme::classic::site::wp_register (anonymous visitors); theme:tags-site |
 | function | wp_registration_url | wp-includes/general-template.php | implemented | wprs-theme::classic::site::wp_registration_url; theme:tags-site |
 | function | wp_required_field_indicator | wp-includes/general-template.php | implemented | wprs-theme::comments::comment_form; theme:comment-blocks |
 | function | wp_required_field_message | wp-includes/general-template.php | implemented | wprs-theme::comments::comment_form; theme:comment-blocks |
-| function | wp_resource_hints | wp-includes/general-template.php | not started |  |
+| function | wp_resource_hints | wp-includes/general-template.php | verified | src/general_template.rs::wp_resource_hints; general-template:funcs |
 | function | wp_site_icon | wp-includes/general-template.php | implemented | wp-includes/wprs-theme/src/page.rs::site_icon_tags; http:home |
 | function | wp_strict_cross_origin_referrer | wp-includes/general-template.php | verified | src/general_template.rs::wp_strict_cross_origin_referrer; general-template:funcs |
 | function | wp_title | wp-includes/general-template.php | not started |  |

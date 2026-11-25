@@ -404,8 +404,62 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
                 Err(e) => json!({"error": e}),
             }
         }
+        Some("preload") | Some("hints") => resource_op(ctx, op),
         Some("part") => part_op(ctx, op),
         other => json!({"error": format!("unknown op {other:?}")}),
+    }
+}
+
+fn resource_op(ctx: &mut Ctx, op: &Json) -> Json {
+    use crate::general_template as g;
+    use std::sync::Arc;
+    use wprs_hooks::{Callback, HookContext};
+    let resources = Value::from_json(op["resources"].clone());
+    let hints = op["hints"].clone();
+    let preload = op["op"].as_str() == Some("preload");
+    let function: FilterFn = if preload {
+        Arc::new(move |_, _| resources.clone())
+    } else {
+        Arc::new(move |_, args| {
+            let relation = match args.get(1) {
+                Some(Value::String(s)) => String::from_utf8_lossy(s).into_owned(),
+                _ => String::new(),
+            };
+            let Value::Array(mut urls) = args.first().cloned().unwrap_or(Value::Null) else {
+                return Value::Null;
+            };
+            if let Some(extra) = hints.get(&relation).and_then(Json::as_array) {
+                let start = urls.iter().count() as i64;
+                for (next, item) in (start..).zip(extra) {
+                    urls.insert(wprs_php::Key::Int(next), Value::from_json(item.clone()));
+                }
+            }
+            Value::Array(urls)
+        })
+    };
+    let (hook, accepted) = if preload {
+        ("wp_preload_resources", 1)
+    } else {
+        ("wp_resource_hints", 2)
+    };
+    ctx.hooks().add(
+        hook,
+        "resource-test",
+        10,
+        Callback {
+            accepted_args: accepted,
+            function,
+        },
+    );
+    let result = if preload {
+        g::wp_preload_resources(ctx)
+    } else {
+        g::wp_resource_hints(ctx)
+    };
+    ctx.hooks().remove(hook, "resource-test", 10);
+    match result {
+        Ok(out) => text(out),
+        Err(e) => json!({"error": e}),
     }
 }
 

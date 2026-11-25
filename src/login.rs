@@ -107,7 +107,7 @@ pub(crate) fn filter(ctx: &mut Ctx, hook: &str, value: &[u8], args: &[Value]) ->
     bytes(apply_filters(ctx, hook, text(value), args), hook)
 }
 
-fn esc_attr(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn esc_attr(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
     wprs_feeds::content::esc_attr(ctx, value).map_err(|e| e.to_string())
 }
 pub(crate) fn esc_url(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {

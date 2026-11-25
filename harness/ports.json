@@ -31039,5 +31039,23 @@
     "cases": [
       "suite:_wp_footnotes_kses_init"
     ]
+  },
+  "function:wp-includes/general-template.php:wp_preload_resources": {
+    "rust": "src/general_template.rs::wp_preload_resources",
+    "cases": [
+      "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/general-template.php:wp_resource_hints": {
+    "rust": "src/general_template.rs::wp_resource_hints",
+    "cases": [
+      "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/general-template.php:wp_dependencies_unique_hosts": {
+    "rust": "src/general_template.rs::wp_dependencies_unique_hosts",
+    "cases": [
+      "general-template:funcs"
+    ]
   }
 }

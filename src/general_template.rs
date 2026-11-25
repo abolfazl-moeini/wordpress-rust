@@ -85,3 +85,269 @@ pub(crate) fn delete_get_calendar_cache(ctx: &mut Ctx) -> Result<()> {
         .map_err(|_| "invalid cache key".to_string())?;
     Ok(())
 }
+
+// --- wp_preload_resources() and wp_resource_hints() --------------------------
+
+use crate::login::esc_attr;
+use wprs_php::{Key, PhpArray};
+
+fn key(name: &str) -> Key {
+    Key::from_bytes(name.as_bytes().to_vec())
+}
+
+fn scalar_text(value: &Value) -> Option<Vec<u8>> {
+    match value {
+        Value::Null => Some(Vec::new()),
+        Value::Bool(_) | Value::Int(_) | Value::Float(_) | Value::String(_) => {
+            Some(php_string(value).ok()?)
+        }
+        _ => None,
+    }
+}
+
+fn is_numeric_key(key: &Key) -> bool {
+    matches!(key, Key::Int(_))
+}
+
+fn key_name(key: &Key) -> String {
+    match key {
+        Key::Int(n) => n.to_string(),
+        Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+    }
+}
+
+/// esc_url( $url, array( 'http', 'https' ) )
+fn esc_http_url(ctx: &mut Ctx, url: &[u8]) -> Result<Vec<u8>> {
+    let mut protocols = PhpArray::new();
+    protocols.insert(Key::Int(0), Value::String(b"http".to_vec()));
+    protocols.insert(Key::Int(1), Value::String(b"https".to_vec()));
+    let value = wprs_formatting::url::esc_url(
+        ctx,
+        Value::String(url.to_vec()),
+        Value::Array(protocols),
+        Value::String(b"display".to_vec()),
+    )
+    .map_err(|e| e.to_string())?;
+    php_string(&value)
+}
+
+/// wp_preload_resources(): the `<link rel='preload'>` markup it prints.
+pub(crate) fn wp_preload_resources(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let resources = wprs_hooks::apply_filters(
+        ctx,
+        "wp_preload_resources",
+        Value::Array(PhpArray::new()),
+        &[],
+    );
+    let Value::Array(resources) = resources else {
+        return Ok(Vec::new());
+    };
+    let mut unique: Vec<(Vec<u8>, PhpArray)> = Vec::new();
+    for (_, resource) in resources.iter() {
+        let Value::Array(resource) = resource else {
+            continue;
+        };
+        let attributes = resource.clone();
+        if let Some(href) = resource.get(&key("href")).filter(|v| **v != Value::Null) {
+            let href = php_string(href)?;
+            if unique.iter().any(|(k, _)| *k == href) {
+                continue;
+            }
+            unique.push((href, attributes));
+        } else if resource.get(&key("as")) == Some(&Value::String(b"image".to_vec()))
+            && (resource
+                .get(&key("imagesrcset"))
+                .is_some_and(|v| *v != Value::Null)
+                || resource
+                    .get(&key("imagesizes"))
+                    .is_some_and(|v| *v != Value::Null))
+        {
+            let srcset = php_string(resource.get(&key("imagesrcset")).unwrap_or(&Value::Null))?;
+            if unique.iter().any(|(k, _)| *k == srcset) {
+                continue;
+            }
+            unique.push((srcset, attributes));
+        } else {
+            continue;
+        }
+    }
+    let supported = [
+        "as",
+        "crossorigin",
+        "href",
+        "imagesrcset",
+        "imagesizes",
+        "type",
+        "media",
+        "fetchpriority",
+    ];
+    let mut out = Vec::new();
+    for (_, resource) in unique {
+        let mut html = Vec::new();
+        for (resource_key, resource_value) in resource.iter() {
+            let Some(text) = scalar_text(resource_value) else {
+                continue;
+            };
+            let name = key_name(resource_key);
+            if !supported.contains(&name.as_str()) && !is_numeric_key(resource_key) {
+                continue;
+            }
+            let has = |n: &str| resource.get(&key(n)).is_some_and(|v| *v != Value::Null);
+            let as_image = resource.get(&key("as")) == Some(&Value::String(b"image".to_vec()));
+            if name == "imagesrcset" && (!has("as") || !as_image) {
+                continue;
+            }
+            if name == "imagesizes" && (!has("as") || !as_image || !has("imagesrcset")) {
+                continue;
+            }
+            let value = if name == "href" {
+                esc_http_url(ctx, &text)?
+            } else {
+                esc_attr(ctx, &text)?
+            };
+            if is_numeric_key(resource_key) {
+                html.push(b' ');
+                html.extend(value);
+            } else {
+                html.extend_from_slice(format!(" {name}='").as_bytes());
+                html.extend(value);
+                html.push(b'\'');
+            }
+        }
+        let trimmed = trim_php(&html);
+        out.extend_from_slice(b"<link rel='preload' ");
+        out.extend(trimmed);
+        out.extend_from_slice(b" />\n");
+    }
+    Ok(out)
+}
+
+fn trim_php(bytes: &[u8]) -> Vec<u8> {
+    let ws = b" \n\r\t\x0b\0";
+    let start = bytes
+        .iter()
+        .position(|c| !ws.contains(c))
+        .unwrap_or(bytes.len());
+    let end = bytes
+        .iter()
+        .rposition(|c| !ws.contains(c))
+        .map_or(start, |p| p + 1);
+    bytes[start..end].to_vec()
+}
+
+/// wp_dependencies_unique_hosts(): no scripts or styles are queued outside a
+/// page render.
+pub(crate) fn wp_dependencies_unique_hosts() -> Vec<Vec<u8>> {
+    Vec::new()
+}
+
+/// wp_resource_hints(): the `<link>` markup it prints.
+pub(crate) fn wp_resource_hints(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let hosts: Vec<Value> = wp_dependencies_unique_hosts()
+        .into_iter()
+        .map(Value::String)
+        .collect();
+    let mut hints: Vec<(&str, PhpArray)> = Vec::new();
+    for (index, relation) in ["dns-prefetch", "preconnect", "prefetch", "prerender"]
+        .iter()
+        .enumerate()
+    {
+        let mut urls = PhpArray::new();
+        if index == 0 {
+            for (n, host) in hosts.iter().enumerate() {
+                urls.insert(Key::Int(n as i64), host.clone());
+            }
+        }
+        hints.push((relation, urls));
+    }
+    let mut out = Vec::new();
+    for (relation, urls) in hints {
+        let urls = wprs_hooks::apply_filters(
+            ctx,
+            "wp_resource_hints",
+            Value::Array(urls),
+            &[Value::String(relation.as_bytes().to_vec())],
+        );
+        let Value::Array(urls) = urls else { continue };
+        let mut unique: Vec<(Vec<u8>, PhpArray)> = Vec::new();
+        for (_, url) in urls.iter() {
+            let mut atts = PhpArray::new();
+            let url_text = match url {
+                Value::Array(array) => {
+                    let Some(href) = array.get(&key("href")).filter(|v| **v != Value::Null) else {
+                        continue;
+                    };
+                    atts = array.clone();
+                    php_string(href)?
+                }
+                other => php_string(other)?,
+            };
+            let mut url_text = esc_http_url(ctx, &url_text)?;
+            if url_text.is_empty() || url_text == b"0" {
+                continue;
+            }
+            if unique.iter().any(|(k, _)| *k == url_text) {
+                continue;
+            }
+            if relation == "preconnect" || relation == "dns-prefetch" {
+                let parsed = wprs_formatting::url_parse::wp_parse_url(&url_text, -1);
+                let part = |name: &str| match &parsed {
+                    Value::Array(p) => p.get(&key(name)).filter(|v| v.to_bool()).cloned(),
+                    _ => None,
+                };
+                let Some(Value::String(host)) = part("host") else {
+                    continue;
+                };
+                if relation == "preconnect"
+                    && let Some(Value::String(scheme)) = part("scheme")
+                {
+                    url_text = [scheme.as_slice(), b"://", &host].concat();
+                } else {
+                    url_text = [b"//".as_slice(), &host].concat();
+                }
+            }
+            atts.insert(key("rel"), Value::String(relation.as_bytes().to_vec()));
+            atts.insert(key("href"), Value::String(url_text.clone()));
+            // `$unique_urls[ $url ] = $atts`: an existing key keeps its position.
+            match unique.iter_mut().find(|(k, _)| *k == url_text) {
+                Some(entry) => entry.1 = atts,
+                None => unique.push((url_text, atts)),
+            }
+        }
+        for (_, atts) in unique {
+            let mut html = Vec::new();
+            for (attr, value) in atts.iter() {
+                let Some(text) = scalar_text(value) else {
+                    continue;
+                };
+                let name = key_name(attr);
+                if !["as", "crossorigin", "href", "pr", "rel", "type"].contains(&name.as_str())
+                    && !is_numeric_key(attr)
+                {
+                    continue;
+                }
+                let escaped = if name == "href" {
+                    esc_url_display(ctx, &text)?
+                } else {
+                    esc_attr(ctx, &text)?
+                };
+                if is_numeric_key(attr) {
+                    html.push(b' ');
+                    html.extend(escaped);
+                } else {
+                    html.extend_from_slice(format!(" {name}='").as_bytes());
+                    html.extend(escaped);
+                    html.push(b'\'');
+                }
+            }
+            out.extend_from_slice(b"<link ");
+            out.extend(trim_php(&html));
+            out.extend_from_slice(b" />\n");
+        }
+    }
+    Ok(out)
+}
+
+fn esc_url_display(ctx: &mut Ctx, url: &[u8]) -> Result<Vec<u8>> {
+    crate::login::esc_url(ctx, url)
+}

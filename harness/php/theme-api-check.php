@@ -190,6 +190,23 @@ function wprs_general_program(array $program): array {
                 foreach ($hooks as $hook) { remove_action($hook, $cb[$hook], 10); }
                 $r = [false === $ret ? false : null, $echo, $seen];
                 break;
+            case 'preload':
+            case 'hints':
+                remove_all_filters('wp_preload_resources');
+                remove_all_filters('wp_resource_hints');
+                if ('preload' === $c['op']) {
+                    add_filter('wp_preload_resources', static fn() => $c['resources']);
+                } else {
+                    add_filter('wp_resource_hints', static function ($urls, $relation) use ($c) {
+                        return array_merge($urls, $c['hints'][$relation] ?? array());
+                    }, 10, 2);
+                }
+                ob_start();
+                if ('preload' === $c['op']) { wp_preload_resources(); } else { wp_resource_hints(); }
+                $r = ob_get_clean();
+                remove_all_filters('wp_preload_resources');
+                remove_all_filters('wp_resource_hints');
+                break;
             default: $r = '__skip__';
         }
         $results[] = wprs_theme_plain($r);
