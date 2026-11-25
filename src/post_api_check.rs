@@ -721,6 +721,20 @@ fn write_call(
             .map_err(rest)?;
             Value::Null
         }
+        "wp_post_isset" => {
+            if wprs_query::cache::get_post(ctx, id)?.is_none() {
+                return Ok(Value::Null);
+            }
+            Value::Bool(
+                wprs_rest::post_api_writes::wp_post_isset(ctx, id, &bytes_arg(args, 1, ""))
+                    .map_err(rest)?,
+            )
+        }
+        "wp_post_get" => wprs_rest::post_api_writes::wp_post_get(ctx, id, &bytes_arg(args, 1, ""))
+            .map_err(rest)?,
+        "wp_post_to_array" => {
+            wprs_rest::post_api_writes::wp_post_to_array(ctx, id).map_err(rest)?
+        }
         "wp_mime_type_icon" => wprs_rest::query_api::wp_mime_type_icon(
             ctx,
             &arg(0),

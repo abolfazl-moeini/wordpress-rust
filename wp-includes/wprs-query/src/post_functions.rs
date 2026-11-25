@@ -225,7 +225,7 @@ pub fn get_post_output<C: QueryContext>(
 }
 
 /// `get_post_ancestors( $post )` for a post row.
-fn post_ancestors<C: QueryContext>(ctx: &mut C, row: &Row) -> Result<Vec<i64>, QueryError> {
+pub fn post_ancestors<C: QueryContext>(ctx: &mut C, row: &Row) -> Result<Vec<i64>, QueryError> {
     let int = |row: &Row, name: &str| {
         post_field(row, name).map_or(0, |v| Value::String(v.to_vec()).to_int())
     };

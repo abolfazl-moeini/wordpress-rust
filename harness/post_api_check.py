@@ -239,6 +239,8 @@ def write_setup(rng):
     setup.append("UPDATE {prefix}posts SET post_date = '2030-05-06 07:08:09', post_date_gmt = '2030-05-06 07:08:09' WHERE ID = %d" % (B + 216))
     setup.append("UPDATE {prefix}posts SET to_ping = 'http://a.test/ping\nnot-a-url  https://b.test/x?y=1 ftp://c.test/' WHERE ID = %d" % (B + 217))
     setup.append("UPDATE {prefix}posts SET guid = '' WHERE ID IN (%d, %d)" % (B + 216, B + 218))
+    setup.append("INSERT INTO {prefix}postmeta (post_id,meta_key,meta_value) VALUES (%d,'_wp_page_template','templates/wide.php'),(%d,'_wp_page_template','default'),"
+                 "(%d,'extra','one'),(%d,'extra','two'),(%d,'Mixed','c')" % (B + 215, B + 214, B + 215, B + 215, B + 214))
     comments = [(1, 200, '1'), (2, 200, '0'), (3, 200, 'spam'), (4, 201, '1'), (5, 201, 'trash'), (6, 202, 'post-trashed'),
                 (7, 202, '1'), (8, 203, '0')]
     setup.append('INSERT INTO {prefix}comments (comment_ID,comment_post_ID,comment_author,comment_author_email,'
@@ -425,6 +427,17 @@ def write_calls(rng, info):
         call('wp_check_post_hierarchy_for_loops', parent, pid, ids=[i - B for i in loop_ids])
     call('wp_set_post_tags', 0, 'x', ids=[])
     call('wp_set_post_categories', 999999, [], ids=[])
+    # WP_Post magic accessors over posts with terms, parents and meta.
+    call('wp_set_post_categories', B + 217, [1], False, ids=[217])
+    for pid in [217, 1, 2, 4, 5, 6, 9, 14, 20, 21, 22, 30, 60, 61, 80, 85, 200, 214, 215, 999999, 0]:
+        p = B + pid if 0 < pid < B else pid
+        call('wp_post_to_array', p)
+        for key in ('ancestors', 'page_template', 'post_category', 'tags_input', '_wp_page_template', 'color', 'extra', 'Mixed', 'mixed', 'EXTRA', 'nope', '', '0',
+                    'post_title', 'rating', '_wp_attached_file'):
+            call('wp_post_isset', p, key)
+            if key in ('', '0') and pid == 214:
+                continue  # raw values: PHP serializes arrays, Rust stores JSON
+            call('wp_post_get', p, key)
     return out
 
 

@@ -1340,3 +1340,127 @@ pub fn wp_transition_hooks<C: RestContext>(
         _ => Err(RestError::Unsupported("unknown transition callback".into())),
     }
 }
+
+/// `( meta_key, meta_value )` of one postmeta row.
+type MetaPair = (Vec<u8>, Vec<u8>);
+
+fn post_meta_pairs<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<Vec<MetaPair>, RestError> {
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT meta_key, meta_value FROM {prefix}postmeta WHERE post_id = {post_id} ORDER BY meta_id ASC"
+    ))?;
+    Ok(rows
+        .iter()
+        .map(|row| (row_text(row, "meta_key"), row_text(row, "meta_value")))
+        .collect())
+}
+
+/// `WP_Post::__isset( $key )`.
+pub fn wp_post_isset<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+    key: &[u8],
+) -> Result<bool, RestError> {
+    if matches!(
+        key,
+        b"ancestors" | b"page_template" | b"post_category" | b"tags_input"
+    ) {
+        return Ok(true);
+    }
+    crate::require_unhooked(ctx, "get_post_metadata")?;
+    // metadata_exists( 'post', $this->ID, $key ): the key as the cache holds it.
+    Ok(post_meta_pairs(ctx, post_id)?.iter().any(|(k, _)| k == key))
+}
+
+/// `get_post_meta( $post_id, $key, true )` from the pairs of one post.
+fn single_meta(pairs: &[MetaPair], key: &[u8]) -> Value {
+    pairs
+        .iter()
+        .find(|(k, _)| k == key)
+        .map_or(Value::String(Vec::new()), |(_, v)| {
+            wprs_php::decode_stored(v)
+        })
+}
+
+/// `WP_Post::__get( $key )` on a post fetched with `get_post()` (filter `raw`).
+pub fn wp_post_get<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+    key: &[u8],
+) -> Result<Value, RestError> {
+    crate::require_unhooked(ctx, "get_post_metadata")?;
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(Value::Null);
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    let post_type = row_text(&post, "post_type");
+    if key.is_empty() || key == b"0" {
+        // get_post_meta( $id, '' ): every key with its raw values.
+        let mut all = PhpArray::new();
+        for (k, v) in post_meta_pairs(ctx, id)? {
+            let slot = Key::from_bytes(k);
+            let mut list = match all.get(&slot) {
+                Some(Value::Array(list)) => list.clone(),
+                _ => PhpArray::new(),
+            };
+            let next = list.iter().count() as i64;
+            list.insert(Key::Int(next), Value::String(v));
+            all.insert(slot, Value::Array(list));
+        }
+        return Ok(Value::Array(all));
+    }
+    match key {
+        // __isset( 'page_template' ) is always true.
+        b"page_template" => Ok(single_meta(
+            &post_meta_pairs(ctx, id)?,
+            b"_wp_page_template",
+        )),
+        b"post_category" | b"tags_input" => {
+            let (taxonomy, fields): (&[u8], &str) = if key == b"post_category" {
+                (b"category", "ids")
+            } else {
+                (b"post_tag", "names")
+            };
+            let in_taxonomy =
+                wprs_model::registry::object_taxonomies(&String::from_utf8_lossy(&post_type))
+                    .iter()
+                    .any(|name| name.as_bytes() == taxonomy);
+            if !in_taxonomy {
+                return Ok(Value::Array(PhpArray::new()));
+            }
+            let mut args = PhpArray::new();
+            args.insert(Key::from_bytes(b"fields".to_vec()), text(fields));
+            let terms = wp_get_post_terms(ctx, &Value::Int(id), taxonomy, &Value::Array(args))?;
+            Ok(match terms {
+                Value::Array(list) => Value::Array(list),
+                _ => Value::Array(PhpArray::new()),
+            })
+        }
+        b"ancestors" => {
+            let mut out = PhpArray::new();
+            for (i, ancestor) in wprs_query::post_functions::post_ancestors(ctx, &post)?
+                .into_iter()
+                .enumerate()
+            {
+                out.insert(Key::Int(i as i64), Value::Int(ancestor));
+            }
+            Ok(Value::Array(out))
+        }
+        _ => Ok(single_meta(&post_meta_pairs(ctx, id)?, key)),
+    }
+}
+
+/// `get_post( $id )->to_array()`.
+pub fn wp_post_to_array<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<Value, RestError> {
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(Value::Null);
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    let mut vars =
+        wprs_query::post_functions::post_vars(&wprs_query::post_functions::wp_post_value(&post));
+    for key in ["ancestors", "page_template", "post_category", "tags_input"] {
+        let value = wp_post_get(ctx, id, key.as_bytes())?;
+        vars.insert(Key::from_bytes(key.as_bytes().to_vec()), value);
+    }
+    Ok(Value::Array(vars))
+}

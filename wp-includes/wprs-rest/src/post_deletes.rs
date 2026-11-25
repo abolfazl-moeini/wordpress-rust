@@ -188,6 +188,27 @@ pub fn wp_delete_post<C: RestContext>(
     Ok(true)
 }
 
+/// wp_update_post() re-saves the post's `page_template`; PHP resets a template the
+/// theme does not offer to `default`, which needs the theme's template list.
+fn page_template_needs_theme<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    why: &'static str,
+) -> Result<(), RestError> {
+    let prefix = ctx.table_prefix();
+    let value = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_page_template' ORDER BY meta_id ASC LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    if !value.is_empty() && value != b"0" && value != b"default" {
+        return unsupported(why);
+    }
+    Ok(())
+}
+
 /// wp_trash_post( $id ) once delete_checks passed, for a draft or pending
 /// post without comments.
 pub(crate) fn trash<C: RestContext>(
@@ -206,6 +227,7 @@ pub(crate) fn trash<C: RestContext>(
     {
         return unsupported("REST trash with revisioned metadata");
     }
+    page_template_needs_theme(ctx, id, "trashing a post with a page template")?;
     let mut slug = field(post, "post_name");
     let desired = slug.clone();
     let add_suffix = !slug.ends_with(b"__trashed");
@@ -417,6 +439,7 @@ pub fn wp_untrash_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, Res
     {
         return unsupported("untrashing posts with revisioned metadata");
     }
+    page_template_needs_theme(ctx, id, "untrashing a post with a page template")?;
     let desired = ctx
         .query_column(&format!(
             "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = '_wp_desired_post_slug' ORDER BY meta_id ASC LIMIT 1"
