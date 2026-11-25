@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 0 |
 | function | 4383 | 182 |
 | hook | 3110 | 0 |
-| method | 7528 | 282 |
+| method | 7528 | 302 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -12925,33 +12925,33 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Roles::remove_cap | wp-includes/class-wp-roles.php | implemented | wp-includes/wprs-auth/src/roles.rs (remove_cap); cli:role:manage |
 | method | WP_Roles::remove_role | wp-includes/class-wp-roles.php | implemented | wp-includes/wprs-auth/src/roles.rs (remove_role); cli:role:manage |
 | method | WP_Script_Modules::add_hooks | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::dequeue | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::deregister | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::ScriptModules::deregister; admin:core |
-| method | WP_Script_Modules::enqueue | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::get_dependencies | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::get_dependents | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::get_highest_fetchpriority | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::highest_fetchpriority; admin:core |
-| method | WP_Script_Modules::get_import_map | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::get_marked_for_enqueue | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::get_queue | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::get_recursive_dependents | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::recursive_dependents; admin:core |
-| method | WP_Script_Modules::get_registered | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::get_sorted_dependencies | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::get_src | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::is_valid_fetchpriority | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::print_a11y_script_module_html | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::print_a11y_html; admin:core |
-| method | WP_Script_Modules::print_enqueued_script_modules | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::print_head_enqueued_script_modules | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::print_import_map | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::print_script_module | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::print_script_module_data | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::print_data; admin:core |
-| method | WP_Script_Modules::print_script_module_preloads | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::print_enqueued (modulepreload links with fetchpriority and data-wp-fetchpriority); admin:core |
-| method | WP_Script_Modules::print_script_module_translations | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::register | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::modules::ScriptModules::register; admin:core |
-| method | WP_Script_Modules::set_fetchpriority | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::set_in_footer | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::set_translations | wp-includes/class-wp-script-modules.php | not started |  |
-| method | WP_Script_Modules::sort_item_dependencies | wp-includes/class-wp-script-modules.php | not started |  |
+| method | WP_Script_Modules::dequeue | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::dequeue; general-template:modules |
+| method | WP_Script_Modules::deregister | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::module_registry::WpScriptModules::deregister; wprs-scripts::modules::ScriptModules::deregister; general-template:modules, admin:core |
+| method | WP_Script_Modules::enqueue | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::enqueue; general-template:modules |
+| method | WP_Script_Modules::get_dependencies | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::get_dependencies; general-template:modules |
+| method | WP_Script_Modules::get_dependents | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::get_dependents; general-template:modules |
+| method | WP_Script_Modules::get_highest_fetchpriority | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::module_registry::WpScriptModules::get_highest_fetchpriority; wprs-scripts::modules::highest_fetchpriority; general-template:modules, admin:core |
+| method | WP_Script_Modules::get_import_map | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::get_import_map; general-template:modules |
+| method | WP_Script_Modules::get_marked_for_enqueue | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::get_marked_for_enqueue; general-template:modules |
+| method | WP_Script_Modules::get_queue | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::get_queue; general-template:modules |
+| method | WP_Script_Modules::get_recursive_dependents | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::module_registry::WpScriptModules::get_recursive_dependents; wprs-scripts::modules::recursive_dependents; general-template:modules, admin:core |
+| method | WP_Script_Modules::get_registered | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::get_registered; general-template:modules |
+| method | WP_Script_Modules::get_sorted_dependencies | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::get_sorted_dependencies; general-template:modules |
+| method | WP_Script_Modules::get_src | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::get_src; general-template:modules |
+| method | WP_Script_Modules::is_valid_fetchpriority | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::is_valid_fetchpriority; general-template:modules |
+| method | WP_Script_Modules::print_a11y_script_module_html | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::module_registry::WpScriptModules::print_a11y_script_module_html; wprs-scripts::modules::print_a11y_html; general-template:modules, admin:core |
+| method | WP_Script_Modules::print_enqueued_script_modules | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::print_enqueued_script_modules; general-template:modules |
+| method | WP_Script_Modules::print_head_enqueued_script_modules | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::print_head_enqueued_script_modules; general-template:modules |
+| method | WP_Script_Modules::print_import_map | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::print_import_map; general-template:modules |
+| method | WP_Script_Modules::print_script_module | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::print_script_module; general-template:modules |
+| method | WP_Script_Modules::print_script_module_data | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::module_registry::WpScriptModules::print_script_module_data; wprs-scripts::modules::print_data; general-template:modules, admin:core |
+| method | WP_Script_Modules::print_script_module_preloads | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::module_registry::WpScriptModules::print_script_module_preloads; wprs-scripts::modules::print_enqueued (modulepreload links with fetchpriority and data-wp-fetchpriority); general-template:modules, admin:core |
+| method | WP_Script_Modules::print_script_module_translations | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::print_script_module_translations (en_US: no translation files); general-template:modules |
+| method | WP_Script_Modules::register | wp-includes/class-wp-script-modules.php | implemented | wprs-scripts::module_registry::WpScriptModules::register; wprs-scripts::modules::ScriptModules::register; general-template:modules, admin:core |
+| method | WP_Script_Modules::set_fetchpriority | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::set_fetchpriority; general-template:modules |
+| method | WP_Script_Modules::set_in_footer | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::set_in_footer; general-template:modules |
+| method | WP_Script_Modules::set_translations | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::set_translations; general-template:modules |
+| method | WP_Script_Modules::sort_item_dependencies | wp-includes/class-wp-script-modules.php | verified | wprs-scripts::module_registry::WpScriptModules::sort_item_dependencies; general-template:modules |
 | method | WP_Scripts::__construct | wp-includes/class-wp-scripts.php | not started |  |
 | method | WP_Scripts::add_data | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (add_data); general-template:deps |
 | method | WP_Scripts::add_inline_script | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps (add_inline_script); general-template:deps |

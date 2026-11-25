@@ -178,6 +178,58 @@ function wprs_general_program(array $program): array {
                 $r = [get_theme_support('custom-header'), get_theme_support('custom-background'), has_action('wp_head', '_custom_background_cb')];
                 remove_action('wp_head', '_custom_background_cb');
                 break;
+            case 'modules':
+                $saved_scripts = $GLOBALS['wp_scripts'] ?? null;
+                $saved_default = $GLOBALS['wp_filter']['wp_default_scripts'] ?? null;
+                unset($GLOBALS['wp_filter']['wp_default_scripts']);
+                $GLOBALS['wp_scripts'] = null;
+                $data_hooks = [];
+                $m = new WP_Script_Modules();
+                $rows = [];
+                foreach ($c['steps'] as $s) {
+                    ob_start();
+                    $v = null;
+                    switch ($s[0]) {
+                        case 'register': $m->register($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'enqueue': $m->enqueue($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'dequeue': $m->dequeue($s[1]); break;
+                        case 'deregister': $m->deregister($s[1]); break;
+                        case 'set_fetchpriority': $v = $m->set_fetchpriority($s[1], $s[2]); break;
+                        case 'set_in_footer': $v = $m->set_in_footer($s[1], $s[2]); break;
+                        case 'set_translations': $v = $m->set_translations($s[1], $s[2]); break;
+                        case 'get_queue': $v = $m->get_queue(); break;
+                        case 'get_registered': $v = $m->get_registered($s[1]); break;
+                        case 'data':
+                            $value = $s[2];
+                            $data_hooks[] = "script_module_data_{$s[1]}";
+                            remove_all_filters("script_module_data_{$s[1]}");
+                            add_filter("script_module_data_{$s[1]}", static fn() => $value);
+                            break;
+                        case 'classic':
+                            if (!($GLOBALS['wp_scripts'] instanceof WP_Scripts)) { $GLOBALS['wp_scripts'] = new WP_Scripts(); }
+                            $GLOBALS['wp_scripts']->add($s[1], '/x.js', $s[2]);
+                            $GLOBALS['wp_scripts']->add_data($s[1], 'module_dependencies', $s[3]);
+                            if ($s[4]) { $GLOBALS['wp_scripts']->enqueue($s[1]); }
+                            break;
+                        case 'print':
+                            switch ($s[1]) {
+                                case 'import_map': $m->print_import_map(); break;
+                                case 'head': $m->print_head_enqueued_script_modules(); break;
+                                case 'enqueued': $m->print_enqueued_script_modules(); break;
+                                case 'preloads': $m->print_script_module_preloads(); break;
+                                case 'data': $m->print_script_module_data(); break;
+                                case 'a11y': $m->print_a11y_script_module_html(); break;
+                                default: $m->print_script_module_translations();
+                            }
+                            break;
+                    }
+                    $rows[] = [wprs_theme_plain($v), ob_get_clean()];
+                }
+                foreach ($data_hooks as $h) { remove_all_filters($h); }
+                $GLOBALS['wp_scripts'] = $saved_scripts;
+                if (null !== $saved_default) { $GLOBALS['wp_filter']['wp_default_scripts'] = $saved_default; }
+                $r = ['rows' => $rows];
+                break;
             case 'deps':
                 $hooks = ['wp_default_scripts', 'wp_default_styles', 'print_scripts_array', 'print_styles_array', 'script_loader_src',
                           'script_loader_tag', 'style_loader_src', 'style_loader_tag', 'wp_script_attributes', 'wp_inline_script_attributes'];
@@ -304,7 +356,7 @@ function wprs_general_program(array $program): array {
     return $results;
 }
 $out = [];
-if ('general-template:funcs' === $suite || 'general-template:deps' === $suite) {
+if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules'], true)) {
     foreach ($programs as $program) { $out[] = wprs_general_program($program); }
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     return;

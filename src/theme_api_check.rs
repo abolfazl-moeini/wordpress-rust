@@ -543,6 +543,7 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
             }
         }
         Some("deps") => crate::deps_check::run(ctx, op),
+        Some("modules") => crate::deps_check::run_modules(ctx, op),
         Some("jit") => {
             let result = wprs_theme::classic::head::custom_header_background_just_in_time(ctx);
             if let Err(e) = result {
@@ -741,7 +742,7 @@ fn resource_op(ctx: &mut Ctx, op: &Json) -> Json {
     }
 }
 
-type FilterFn = std::sync::Arc<dyn Fn(&mut Ctx, &[Value]) -> Value + Send + Sync>;
+pub(crate) type FilterFn = std::sync::Arc<dyn Fn(&mut Ctx, &[Value]) -> Value + Send + Sync>;
 
 fn part_op(ctx: &mut Ctx, op: &Json) -> Json {
     use std::sync::{Arc, Mutex};
@@ -828,7 +829,7 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
     let programs = input["programs"].as_array().cloned().unwrap_or_default();
     if matches!(
         input["suite"].as_str(),
-        Some("general-template:funcs" | "general-template:deps")
+        Some("general-template:funcs" | "general-template:deps" | "general-template:modules")
     ) {
         return Json::Array(
             programs

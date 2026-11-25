@@ -22925,44 +22925,51 @@
     ]
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::register": {
-    "rust": "wprs-scripts::modules::ScriptModules::register",
+    "rust": "wprs-scripts::module_registry::WpScriptModules::register; wprs-scripts::modules::ScriptModules::register",
     "cases": [
+      "general-template:modules",
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::deregister": {
-    "rust": "wprs-scripts::modules::ScriptModules::deregister",
+    "rust": "wprs-scripts::module_registry::WpScriptModules::deregister; wprs-scripts::modules::ScriptModules::deregister",
     "cases": [
+      "general-template:modules",
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_recursive_dependents": {
-    "rust": "wprs-scripts::modules::recursive_dependents",
+    "rust": "wprs-scripts::module_registry::WpScriptModules::get_recursive_dependents; wprs-scripts::modules::recursive_dependents",
     "cases": [
+      "general-template:modules",
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_highest_fetchpriority": {
-    "rust": "wprs-scripts::modules::highest_fetchpriority",
+    "rust": "wprs-scripts::module_registry::WpScriptModules::get_highest_fetchpriority; wprs-scripts::modules::highest_fetchpriority",
     "cases": [
+      "general-template:modules",
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_script_module_preloads": {
-    "rust": "wprs-scripts::modules::print_enqueued (modulepreload links with fetchpriority and data-wp-fetchpriority)",
+    "rust": "wprs-scripts::module_registry::WpScriptModules::print_script_module_preloads; wprs-scripts::modules::print_enqueued (modulepreload links with fetchpriority and data-wp-fetchpriority)",
     "cases": [
+      "general-template:modules",
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_script_module_data": {
-    "rust": "wprs-scripts::modules::print_data",
+    "rust": "wprs-scripts::module_registry::WpScriptModules::print_script_module_data; wprs-scripts::modules::print_data",
     "cases": [
+      "general-template:modules",
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_a11y_script_module_html": {
-    "rust": "wprs-scripts::modules::print_a11y_html",
+    "rust": "wprs-scripts::module_registry::WpScriptModules::print_a11y_script_module_html; wprs-scripts::modules::print_a11y_html",
     "cases": [
+      "general-template:modules",
       "admin:core"
     ]
   },
@@ -35226,6 +35233,126 @@
     "rust": "wprs-scripts::deps::WpDeps (set_translations)",
     "cases": [
       "general-template:deps"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_queue": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::get_queue",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::is_valid_fetchpriority": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::is_valid_fetchpriority",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::set_fetchpriority": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::set_fetchpriority",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::set_in_footer": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::set_in_footer",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::enqueue": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::enqueue",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::dequeue": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::dequeue",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::set_translations": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::set_translations",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_script_module_translations": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::print_script_module_translations (en_US: no translation files)",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_head_enqueued_script_modules": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::print_head_enqueued_script_modules",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_enqueued_script_modules": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::print_enqueued_script_modules",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_script_module": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::print_script_module",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::print_import_map": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::print_import_map",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_import_map": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::get_import_map",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_marked_for_enqueue": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::get_marked_for_enqueue",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_dependencies": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::get_dependencies",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_dependents": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::get_dependents",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_sorted_dependencies": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::get_sorted_dependencies",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::sort_item_dependencies": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::sort_item_dependencies",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_registered": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::get_registered",
+    "cases": [
+      "general-template:modules"
+    ]
+  },
+  "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_src": {
+    "rust": "wprs-scripts::module_registry::WpScriptModules::get_src",
+    "cases": [
+      "general-template:modules"
     ]
   }
 }

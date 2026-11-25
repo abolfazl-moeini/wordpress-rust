@@ -183,3 +183,128 @@ pub(crate) fn run(ctx: &mut Ctx, op: &Json) -> Json {
     }
     json!({"rows": rows, "state": state})
 }
+
+/// `general-template:modules` op: a WP_Script_Modules program.
+pub(crate) fn run_modules(ctx: &mut Ctx, op: &Json) -> Json {
+    use std::sync::Arc;
+    use wprs_hooks::{Callback, HookContext};
+    use wprs_scripts::module_registry::WpScriptModules;
+    let mut m = WpScriptModules::new();
+    let mut classic: Option<WpDeps> = None;
+    let mut data_hooks: Vec<String> = Vec::new();
+    let mut rows = Vec::new();
+    for step in op["steps"].as_array().map_or(&[][..], Vec::as_slice) {
+        let a = |i: usize| step.get(i).cloned().unwrap_or(Json::Null);
+        let id = a(1).as_str().unwrap_or("").to_string();
+        let result: Result<Json, String> = (|| {
+            Ok(match a(0).as_str().unwrap_or("") {
+                "register" => {
+                    m.register(
+                        &id,
+                        a(2).as_str().unwrap_or(""),
+                        &value(&a(3)),
+                        value(&a(4)),
+                        &value(&a(5)),
+                    );
+                    Json::Null
+                }
+                "enqueue" => {
+                    m.enqueue(
+                        &id,
+                        a(2).as_str().unwrap_or(""),
+                        &value(&a(3)),
+                        value(&a(4)),
+                        &value(&a(5)),
+                    );
+                    Json::Null
+                }
+                "dequeue" => {
+                    m.dequeue(&id);
+                    Json::Null
+                }
+                "deregister" => {
+                    m.deregister(&id);
+                    Json::Null
+                }
+                "set_fetchpriority" => json!(m.set_fetchpriority(&id, a(2).as_str().unwrap_or(""))),
+                "set_in_footer" => json!(m.set_in_footer(&id, a(2).as_bool().unwrap_or(false))),
+                "set_translations" => {
+                    json!(m.set_translations(&id, a(2).as_str().unwrap_or("default"), ""))
+                }
+                "get_queue" => json!(m.get_queue()),
+                "get_registered" => match m.get_registered(&id) {
+                    Some(array) => crate::theme_api_check::json_of_value(&Value::Array(array)),
+                    None => Json::Null,
+                },
+                "data" => {
+                    let hook = format!("script_module_data_{id}");
+                    let data = value(&a(2));
+                    ctx.hooks().remove(&hook, "modules-test", 10);
+                    let function: crate::theme_api_check::FilterFn =
+                        Arc::new(move |_, _| data.clone());
+                    ctx.hooks().add(
+                        &hook,
+                        "modules-test",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function,
+                        },
+                    );
+                    data_hooks.push(hook);
+                    Json::Null
+                }
+                "classic" => {
+                    let scripts = classic.get_or_insert_with(|| WpDeps::new(DepsKind::Scripts));
+                    scripts.add(
+                        &id,
+                        Value::String(b"/x.js".to_vec()),
+                        value(&a(2)),
+                        Value::Bool(false),
+                        Value::Null,
+                    );
+                    scripts.add_data(
+                        &id,
+                        &Value::String(b"module_dependencies".to_vec()),
+                        value(&a(3)),
+                    );
+                    if a(4).as_bool().unwrap_or(false) {
+                        scripts.enqueue(std::slice::from_ref(&id));
+                    }
+                    Json::Null
+                }
+                "print" => {
+                    let v = "7.1.4";
+                    let e = |e: wprs_scripts::module_registry::ModulesError| e.to_string();
+                    match id.as_str() {
+                        "import_map" => m.print_import_map(ctx, classic.as_ref(), v).map_err(e)?,
+                        "head" => m.print_head_enqueued_script_modules(ctx, v).map_err(e)?,
+                        "enqueued" => m.print_enqueued_script_modules(ctx, v).map_err(e)?,
+                        "preloads" => m.print_script_module_preloads(ctx, v).map_err(e)?,
+                        "data" => m
+                            .print_script_module_data(ctx, classic.as_ref(), v)
+                            .map_err(e)?,
+                        "a11y" => m.print_a11y_script_module_html(),
+                        _ => m.print_script_module_translations(),
+                    }
+                    Json::Null
+                }
+                other => return Err(format!("unknown modules step {other}")),
+            })
+        })();
+        let echoed = std::mem::take(&mut m.out);
+        match result {
+            Ok(v) => rows.push(json!([v, text(echoed)])),
+            Err(e) => {
+                for hook in &data_hooks {
+                    ctx.hooks().remove(hook, "modules-test", 10);
+                }
+                return json!({"error": e});
+            }
+        }
+    }
+    for hook in &data_hooks {
+        ctx.hooks().remove(hook, "modules-test", 10);
+    }
+    json!({"rows": rows})
+}

@@ -13,6 +13,7 @@
 pub mod defaults;
 pub mod deps;
 pub mod loader_functions;
+pub mod module_registry;
 pub mod modules;
 
 use std::collections::HashMap;
