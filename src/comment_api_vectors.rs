@@ -232,7 +232,12 @@ pub(crate) fn install_filter(
     Ok(())
 }
 
-fn install_action(ctx: &mut CommentVecCtx, hook: &'static str, accepted: usize, calls: &Calls) {
+pub(crate) fn install_action(
+    ctx: &mut CommentVecCtx,
+    hook: &'static str,
+    accepted: usize,
+    calls: &Calls,
+) {
     let calls = Arc::clone(calls);
     ctx.hooks.add(
         hook,

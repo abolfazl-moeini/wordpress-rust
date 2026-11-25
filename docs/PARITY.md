@@ -6020,7 +6020,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_entity_view_config_hook_name | wp-includes/view-config.php | not started |  |
 | function | wp_enqueue_view_transitions_admin_css | wp-includes/view-transitions.php | not started |  |
 | function | wp_get_view_transitions_admin_css | wp-includes/view-transitions.php | not started |  |
-| function | _get_widget_id_base | wp-includes/widgets.php | not started |  |
+| function | _get_widget_id_base | wp-includes/widgets.php | verified | wprs_model::widgets_api::_get_widget_id_base; suite:_get_widget_id_base |
 | function | _register_widget_form_callback | wp-includes/widgets.php | not started |  |
 | function | _register_widget_update_callback | wp-includes/widgets.php | not started |  |
 | function | _wp_block_theme_register_classic_sidebars | wp-includes/widgets.php | verified | wprs-rest::sidebars::registered_sidebars + wprs-rest::widgets::render (loads wp_classic_sidebars theme mod for block themes); editor:administrator:widgets-get-block-theme, editor:administrator:widgets-get-block-theme-classic-sidebars, editor:administrator:widget-get-block-theme-classic-sidebars |
@@ -6030,13 +6030,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | is_active_sidebar | wp-includes/widgets.php | not started |  |
 | function | is_active_widget | wp-includes/widgets.php | not started |  |
 | function | is_dynamic_sidebar | wp-includes/widgets.php | not started |  |
-| function | is_registered_sidebar | wp-includes/widgets.php | not started |  |
-| function | register_sidebar | wp-includes/widgets.php | not started |  |
-| function | register_sidebars | wp-includes/widgets.php | not started |  |
+| function | is_registered_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::is_registered_sidebar; suite:is_registered_sidebar |
+| function | register_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::register_sidebar; suite:register_sidebar |
+| function | register_sidebars | wp-includes/widgets.php | verified | wprs_model::widgets_api::register_sidebars; suite:register_sidebars |
 | function | register_widget | wp-includes/widgets.php | not started |  |
 | function | retrieve_widgets | wp-includes/widgets.php | not started |  |
 | function | the_widget | wp-includes/widgets.php | not started |  |
-| function | unregister_sidebar | wp-includes/widgets.php | not started |  |
+| function | unregister_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::unregister_sidebar; suite:unregister_sidebar |
 | function | unregister_widget | wp-includes/widgets.php | not started |  |
 | function | wp_assign_widget_to_sidebar | wp-includes/widgets.php | not started |  |
 | function | wp_check_widget_editor_deps | wp-includes/widgets.php | not started |  |
@@ -6044,9 +6044,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_find_widgets_sidebar | wp-includes/widgets.php | verified | wp-includes/wprs-theme/src/legacy_widget.rs::find_widgets_sidebar; theme:dynamic-blocks |
 | function | wp_get_sidebar | wp-includes/widgets.php | not started |  |
 | function | wp_get_sidebars_widgets | wp-includes/widgets.php | not started |  |
-| function | wp_get_widget_defaults | wp-includes/widgets.php | not started |  |
+| function | wp_get_widget_defaults | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_get_widget_defaults; suite:wp_get_widget_defaults |
 | function | wp_map_sidebars_widgets | wp-includes/widgets.php | not started |  |
-| function | wp_parse_widget_id | wp-includes/widgets.php | not started |  |
+| function | wp_parse_widget_id | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_parse_widget_id; suite:wp_parse_widget_id |
 | function | wp_register_sidebar_widget | wp-includes/widgets.php | not started |  |
 | function | wp_register_widget_control | wp-includes/widgets.php | not started |  |
 | function | wp_render_widget | wp-includes/widgets.php | verified | wprs-theme::classic::widgets::wp_render_widget + wp_render_widget_with_sidebar (classic themes, block themes with wp_classic_sidebars, and wp_inactive_widgets); editor:administrator:widgets-get-block-theme, editor:administrator:widget-get-block-theme, editor:administrator:widgets-get-block-theme-classic-sidebars, editor:administrator:widget-get-block-theme-classic-sidebars |
@@ -6057,7 +6057,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_unregister_sidebar_widget | wp-includes/widgets.php | not started |  |
 | function | wp_unregister_widget_control | wp-includes/widgets.php | not started |  |
 | function | wp_use_widgets_block_editor | wp-includes/widgets.php | not started |  |
-| function | wp_widget_description | wp-includes/widgets.php | not started |  |
+| function | wp_widget_description | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_widget_description; suite:wp_widget_description |
 | function | wp_widget_rss_form | wp-includes/widgets.php | not started |  |
 | function | wp_widget_rss_output | wp-includes/widgets.php | not started |  |
 | function | wp_widget_rss_process | wp-includes/widgets.php | not started |  |
@@ -9057,8 +9057,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | dynamic_sidebar_has_widgets | wp-includes/widgets.php | not started |  |
 | hook | dynamic_sidebar_params | wp-includes/widgets.php | not started |  |
 | hook | is_active_sidebar | wp-includes/widgets.php | not started |  |
-| hook | register_sidebar | wp-includes/widgets.php | not started |  |
-| hook | register_sidebar_defaults | wp-includes/widgets.php | not started |  |
+| hook | register_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::register_sidebar; suite:register_sidebar, suite:register_sidebars |
+| hook | register_sidebar_defaults | wp-includes/widgets.php | verified | wprs_model::widgets_api::register_sidebar; suite:register_sidebar, suite:register_sidebars |
 | hook | sidebars_widgets | wp-includes/widgets.php | verified | wp-includes/wprs-rest/src/sidebars.rs (dispatches sidebars_widgets); http:rest-comments, http:rest-index, http:rest-posts, http:rest-users |
 | hook | the_widget | wp-includes/widgets.php | not started |  |
 | hook | use_widgets_block_editor | wp-includes/widgets.php | not started |  |

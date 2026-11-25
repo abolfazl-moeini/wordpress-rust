@@ -642,6 +642,15 @@ const VECTORS: &[(&str, Replay)] = &[
     ("rest_get_endpoint_args_for_schema", rest_schema),
     ("rest_convert_error_to_response", rest_schema),
     ("rest_ensure_request", rest_schema),
+    // Sidebar registry (wp-includes/widgets.php).
+    ("register_sidebar", widgets_api),
+    ("register_sidebars", widgets_api),
+    ("unregister_sidebar", widgets_api),
+    ("is_registered_sidebar", widgets_api),
+    ("wp_get_widget_defaults", widgets_api),
+    ("_get_widget_id_base", widgets_api),
+    ("wp_parse_widget_id", widgets_api),
+    ("wp_widget_description", widgets_api),
     ("WP_REST_Request::__construct", rest_schema),
     ("WP_REST_Request::add_header", rest_schema),
     ("WP_REST_Request::canonicalize_header_name", rest_schema),
@@ -853,6 +862,10 @@ fn meta_api(function: &str, input: Json) -> Result<Json> {
 
 fn post_api(function: &str, input: Json) -> Result<Json> {
     Ok(crate::post_api_vectors::replay(function, &input)?)
+}
+
+fn widgets_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::widgets_api_vectors::replay(function, &input)?)
 }
 
 fn rest_schema(function: &str, input: Json) -> Result<Json> {

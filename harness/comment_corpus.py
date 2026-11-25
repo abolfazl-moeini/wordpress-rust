@@ -54,9 +54,14 @@ REQ_METHODS = ['__construct', 'add_header', 'canonicalize_header_name', 'get_att
                'set_body', 'set_body_params', 'set_default_params', 'set_file_params', 'set_header', 'set_headers',
                'set_method', 'set_param', 'set_query_params', 'set_route', 'set_url_params']
 REQ_FUNCS = {'WP_REST_Request::' + m: 40 for m in REQ_METHODS}
+WIDGETS = 'wp-includes/widgets.php'
+WIDGET_METHODS = ['register_sidebar', 'register_sidebars', 'unregister_sidebar', 'is_registered_sidebar',
+                  'wp_get_widget_defaults', '_get_widget_id_base', 'wp_parse_widget_id', 'wp_widget_description']
 REST_COUNTS.update(REQ_FUNCS)
 COUNTS.update(REST_COUNTS)
+COUNTS.update({name: 48 for name in WIDGET_METHODS})
 SOURCES = {name: (REQ if name.startswith('WP_REST_Request::') else REST) for name in REST_COUNTS}
+SOURCES.update({name: WIDGETS for name in WIDGET_METHODS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -414,6 +419,57 @@ def req_program(rng, method_name):
             'ops': ops}
 
 
+SIDEBAR_NAMES = ['Footer %d', 'Box %s', 'Plain', '%d%%', 'Col %1$d', '', 'Main']
+SIDEBAR_IDS = ['footer', 'sidebar-1', 'sidebar-2', 'side', 'a-1', 'x', '', '0', 'sidebar-3']
+WIDGET_IDS = ['text-2', 'calendar', 'my-widget-10', 'a-b-3', 'x-', '-5', 'rss-0007', 'a-1\n', 'n-99999999999999999999', '', 'text', 'a--2', 'ABC-4']
+
+
+def sidebar_args(rng):
+    if rng.random() < .15:
+        return hx(rng.choice(['name=Foo&id=foo', 'id=q&description=hi', '', 'name=N']))
+    pairs = []
+    if rng.random() < .6:
+        pairs.append(('name', hx(rng.choice(SIDEBAR_NAMES))))
+    if rng.random() < .6:
+        pairs.append(('id', hx(rng.choice(SIDEBAR_IDS))))
+    if rng.random() < .3:
+        pairs.append(('description', hx(rng.choice(['A <b>desc</b>', 'plain', '']))))
+    if rng.random() < .2:
+        pairs.append(('class', hx('c')))
+    if rng.random() < .2:
+        pairs.append(('before_widget', hx('<div>')))
+    if rng.random() < .15:
+        pairs.append(('show_in_rest', True))
+    return {'array': [[hx(k), v] for k, v in pairs]}
+
+
+def widget_program(rng, function):
+    ops = []
+    for _ in range(rng.choice([1, 2, 3, 4])):
+        r = rng.random()
+        if r < .4:
+            ops.append(['register_sidebar', sidebar_args(rng)])
+        elif r < .65:
+            ops.append(['register_sidebars', rng.choice([1, 2, 3, 0, -1, hx('2')]), sidebar_args(rng)])
+        elif r < .8:
+            ops.append(['unregister_sidebar', hx(rng.choice(SIDEBAR_IDS))])
+        else:
+            ops.append(['set_widget', hx(rng.choice(WIDGET_IDS[:6])), hx(rng.choice(['A <b>x</b>', 'plain & co', '']))])
+    focus = {'register_sidebar': lambda: ['register_sidebar', sidebar_args(rng)],
+             'register_sidebars': lambda: ['register_sidebars', rng.choice([1, 2, 3]), sidebar_args(rng)],
+             'unregister_sidebar': lambda: ['unregister_sidebar', hx(rng.choice(SIDEBAR_IDS))],
+             'is_registered_sidebar': lambda: ['is_registered_sidebar', rng.choice([hx(x) for x in SIDEBAR_IDS] + [1, None])],
+             'wp_get_widget_defaults': lambda: ['wp_get_widget_defaults'],
+             '_get_widget_id_base': lambda: ['_get_widget_id_base', hx(rng.choice(WIDGET_IDS))],
+             'wp_parse_widget_id': lambda: ['wp_parse_widget_id', hx(rng.choice(WIDGET_IDS))],
+             'wp_widget_description': lambda: ['wp_widget_description', rng.choice([hx(x) for x in WIDGET_IDS[:6]] + [1, None, {'array': []}])]}
+    for _ in range(rng.choice([1, 2, 3])):
+        ops.append(focus[function]())
+    ops.append(['is_registered_sidebar', hx(rng.choice(SIDEBAR_IDS))])
+    ops.append(['wp_get_widget_defaults'])
+    return {'ops': ops, 'defaults_filter': filter_spec(rng, [arr([('name', 'Filtered'), ('class', 'f')]), arr([]), arr([('id', 'fx')])]) if rng.random() < .25 else None}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -644,6 +700,8 @@ def programs(function):
             item = {'value': rng.choice([hx('/wp/v2/posts'), hx(''), arr([('args', arr([]))]), {'array': []}, arr([('a', 1)])])}
         elif function.startswith('WP_REST_Request::'):
             item = req_program(rng, function)
+        elif function in WIDGET_METHODS:
+            item = widget_program(rng, function)
         else:
             raise ValueError(function)
         out.append(item)
