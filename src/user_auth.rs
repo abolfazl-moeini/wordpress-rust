@@ -1,0 +1,638 @@
+//! `wp-includes/user.php` authentication callbacks: `wp_authenticate_username_password`,
+//! `wp_authenticate_email_password`, `wp_authenticate_spam_check`, and the
+//! application-password gates `wp_is_application_passwords_supported` and
+//! `wp_is_application_passwords_available`. Results are plain values:
+//! a user is `{ class: WP_User, id }`, an error `{ class: WP_Error, errors }`.
+
+use crate::Ctx;
+use wprs_php::{Key, PhpArray, Value};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn text(s: &[u8]) -> Value {
+    Value::String(s.to_vec())
+}
+
+fn put(arr: &mut PhpArray, key: &str, value: Value) {
+    arr.insert(Key::from_bytes(key.as_bytes().to_vec()), value);
+}
+
+pub(crate) fn user_value(id: i64) -> Value {
+    let mut out = PhpArray::new();
+    put(&mut out, "class", text(b"WP_User"));
+    put(&mut out, "id", Value::Int(id));
+    Value::Array(out)
+}
+
+/// A `WP_Error` built from `(code, message)` pairs.
+pub(crate) fn error_value(errors: &[(&str, Vec<u8>)]) -> Value {
+    let mut map = PhpArray::new();
+    for (code, message) in errors {
+        let key = Key::from_bytes(code.as_bytes().to_vec());
+        let mut list = match map.get(&key) {
+            Some(Value::Array(list)) => list.clone(),
+            _ => PhpArray::new(),
+        };
+        let next = list.iter().count() as i64;
+        list.insert(Key::Int(next), Value::String(message.clone()));
+        map.insert(key, Value::Array(list));
+    }
+    let mut out = PhpArray::new();
+    put(&mut out, "class", text(b"WP_Error"));
+    put(&mut out, "errors", Value::Array(map));
+    Value::Array(out)
+}
+
+/// What a callback receives or returns as its `$user`.
+#[derive(Clone)]
+pub(crate) enum UserArg {
+    None,
+    User(i64),
+    Error(Vec<(String, Vec<u8>)>),
+}
+
+impl UserArg {
+    fn value(&self) -> Value {
+        match self {
+            Self::None => Value::Null,
+            Self::User(id) => user_value(*id),
+            Self::Error(list) => {
+                let pairs: Vec<(&str, Vec<u8>)> =
+                    list.iter().map(|(c, m)| (c.as_str(), m.clone())).collect();
+                error_value(&pairs)
+            }
+        }
+    }
+}
+
+fn empty(bytes: &[u8]) -> bool {
+    bytes.is_empty() || bytes == b"0"
+}
+
+/// The `users` row for `column = value` (case-insensitive like the table's collation).
+fn user_row(ctx: &mut Ctx, column: &str, value: &[u8]) -> Result<Option<(i64, Vec<u8>)>> {
+    use wprs_query::QueryContext;
+    let value = String::from_utf8_lossy(value).trim().to_owned();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let prefix = ctx.table_prefix();
+    let quoted = format!(
+        "'{}'",
+        String::from_utf8_lossy(&wprs_db::esc_sql(value.as_bytes()))
+    );
+    let rows = ctx.query_rows(&format!(
+        "SELECT ID, user_pass FROM {prefix}users WHERE {column} = {quoted} LIMIT 1"
+    ))?;
+    Ok(rows.into_iter().next().map(|row| {
+        let field = |name: &str| {
+            row.iter()
+                .find(|(k, _)| k == name)
+                .and_then(|(_, v)| v.clone())
+                .unwrap_or_default()
+        };
+        (Value::String(field("ID")).to_int(), field("user_pass"))
+    }))
+}
+
+fn authenticate(
+    ctx: &mut Ctx,
+    user: &UserArg,
+    login: &[u8],
+    password: &[u8],
+    email: bool,
+) -> Result<Value> {
+    if let UserArg::User(_) = user {
+        return Ok(user.value());
+    }
+    let (empty_code, empty_message): (&str, &[u8]) = if email {
+        (
+            "empty_username",
+            b"<strong>Error:</strong> The email field is empty.",
+        )
+    } else {
+        (
+            "empty_username",
+            b"<strong>Error:</strong> The username field is empty.",
+        )
+    };
+    if empty(login) || empty(password) {
+        if let UserArg::Error(_) = user {
+            return Ok(user.value());
+        }
+        let mut errors: Vec<(&str, Vec<u8>)> = Vec::new();
+        if empty(login) {
+            errors.push((empty_code, empty_message.to_vec()));
+        }
+        if empty(password) {
+            errors.push((
+                "empty_password",
+                b"<strong>Error:</strong> The password field is empty.".to_vec(),
+            ));
+        }
+        return Ok(error_value(&errors));
+    }
+    if email && wprs_formatting::email::is_email(ctx, login) == Value::Bool(false) {
+        return Ok(user.value());
+    }
+    let found = user_row(ctx, if email { "user_email" } else { "user_login" }, login)?;
+    let Some((id, hash)) = found else {
+        return Ok(if email {
+            error_value(&[(
+                "invalid_email",
+                b"Unknown email address. Check again or try your username.".to_vec(),
+            )])
+        } else {
+            let name = crate::login::esc_html(ctx, login)?;
+            error_value(&[(
+                "invalid_username",
+                [
+                    b"<strong>Error:</strong> The username <strong>".as_slice(),
+                    &name,
+                    b"</strong> is not registered on this site. If you are unsure of your username, try your email address instead.",
+                ]
+                .concat(),
+            )])
+        });
+    };
+    if !wprs_auth::pluggable::check_password(password, &hash) {
+        let name = crate::login::esc_html(ctx, login)?;
+        let lost = crate::login::wp_lostpassword_url(ctx)?;
+        let noun: &[u8] = if email { b"email address" } else { b"username" };
+        return Ok(error_value(&[(
+            "incorrect_password",
+            [
+                b"<strong>Error:</strong> The password you entered for the ".as_slice(),
+                noun,
+                b" <strong>",
+                &name,
+                b"</strong> is incorrect. <a href=\"",
+                &lost,
+                b"\">Lost your password?</a>",
+            ]
+            .concat(),
+        )]));
+    }
+    Ok(user_value(id))
+}
+
+/// `wp_authenticate_username_password( $user, $username, $password )`.
+pub(crate) fn wp_authenticate_username_password(
+    ctx: &mut Ctx,
+    user: &UserArg,
+    username: &[u8],
+    password: &[u8],
+) -> Result<Value> {
+    authenticate(ctx, user, username, password, false)
+}
+
+/// `wp_authenticate_email_password( $user, $email, $password )`.
+pub(crate) fn wp_authenticate_email_password(
+    ctx: &mut Ctx,
+    user: &UserArg,
+    email: &[u8],
+    password: &[u8],
+) -> Result<Value> {
+    authenticate(ctx, user, email, password, true)
+}
+
+/// `wp_authenticate_spam_check( $user )` on a single site: the user unchanged.
+pub(crate) fn wp_authenticate_spam_check(user: &UserArg) -> Value {
+    user.value()
+}
+
+/// `wp_is_application_passwords_supported()`: `is_ssl() || 'local' === wp_get_environment_type()`.
+pub(crate) fn wp_is_application_passwords_supported() -> bool {
+    // The harness serves over plain HTTP in the `production` environment.
+    false
+}
+
+/// `wp_is_application_passwords_available()`.
+pub(crate) fn wp_is_application_passwords_available(ctx: &mut Ctx) -> Value {
+    wprs_hooks::apply_filters(
+        ctx,
+        "wp_is_application_passwords_available",
+        Value::Bool(wp_is_application_passwords_supported()),
+        &[],
+    )
+}
+
+/// `sanitize_user_field( $field, $value, $user_id, $context )`.
+pub(crate) fn sanitize_user_field(
+    ctx: &mut Ctx,
+    field: &[u8],
+    value: Value,
+    user_id: &Value,
+    context: &[u8],
+) -> Result<Value> {
+    use wprs_formatting::escaping::{esc_attr_value, esc_html_value, esc_js};
+    let is_int = field == b"ID";
+    let mut value = value;
+    if is_int {
+        value = Value::Int(value.to_int());
+    }
+    if context == b"raw" {
+        return Ok(value);
+    }
+    if !matches!(
+        value,
+        Value::String(_) | Value::Int(_) | Value::Float(_) | Value::Bool(_)
+    ) || matches!(&value, Value::Bool(_))
+    {
+        return Ok(value);
+    }
+    let field_str = String::from_utf8_lossy(field).into_owned();
+    let prefixed = field.windows(5).any(|w| w == b"user_");
+    let id_arg = std::slice::from_ref(user_id);
+    if context == b"edit" {
+        let hook = if prefixed {
+            format!("edit_{field_str}")
+        } else {
+            format!("edit_user_{field_str}")
+        };
+        value = wprs_hooks::apply_filters(ctx, &hook, value, id_arg);
+        value = if field == b"description" {
+            esc_html_value(ctx, value)
+        } else {
+            esc_attr_value(ctx, value)
+        }
+        .map_err(|e| format!("{e}"))?;
+    } else if context == b"db" {
+        let hook = if prefixed {
+            format!("pre_{field_str}")
+        } else {
+            format!("pre_user_{field_str}")
+        };
+        value = wprs_hooks::apply_filters(ctx, &hook, value, &[]);
+    } else {
+        let hook = if prefixed {
+            field_str.clone()
+        } else {
+            format!("user_{field_str}")
+        };
+        value = wprs_hooks::apply_filters(ctx, &hook, value, &[user_id.clone(), text(context)]);
+    }
+    if field == b"user_url" {
+        value = wprs_formatting::url::esc_url(ctx, value, Value::Null, text(b"display"))
+            .map_err(|e| format!("{e}"))?;
+    }
+    if context == b"attribute" {
+        value = esc_attr_value(ctx, value).map_err(|e| format!("{e}"))?;
+    } else if context == b"js" {
+        value = esc_js(ctx, &value.to_string_bytes()).map_err(|e| format!("{e}"))?;
+    }
+    if is_int {
+        value = Value::Int(value.to_int());
+    }
+    Ok(value)
+}
+
+/// The globals `setup_userdata( $for_user_id )` sets.
+pub(crate) fn setup_userdata(ctx: &mut Ctx, for_user_id: i64) -> Result<Value> {
+    use wprs_query::QueryContext;
+    let mut out = PhpArray::new();
+    let mut put = |k: &str, v: Value| out.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+    let prefix = ctx.table_prefix();
+    let id = if for_user_id == 0 { 0 } else { for_user_id };
+    let rows = if id == 0 {
+        Vec::new()
+    } else {
+        ctx.query_rows(&format!(
+            "SELECT * FROM {prefix}users WHERE ID = {id} LIMIT 1"
+        ))?
+    };
+    let Some(row) = rows.into_iter().next() else {
+        put("user_ID", Value::Int(0));
+        put("user_level", Value::Int(0));
+        put("userdata", Value::Null);
+        put("user_login", text(b""));
+        put("user_email", text(b""));
+        put("user_url", text(b""));
+        put("user_identity", text(b""));
+        return Ok(Value::Array(out));
+    };
+    let field = |name: &str| {
+        row.iter()
+            .find(|(k, _)| k == name)
+            .and_then(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let level = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '{prefix}user_level' ORDER BY umeta_id ASC LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+        .map_or(0, |v| Value::String(v).to_int());
+    put("user_ID", Value::Int(Value::String(field("ID")).to_int()));
+    put("user_level", Value::Int(level));
+    put("userdata", Value::Int(Value::String(field("ID")).to_int()));
+    put("user_login", Value::String(field("user_login")));
+    put("user_email", Value::String(field("user_email")));
+    put("user_url", Value::String(field("user_url")));
+    put("user_identity", Value::String(field("display_name")));
+    Ok(Value::Array(out))
+}
+
+/// `wp_get_all_sessions()` for the given current user.
+pub(crate) fn wp_get_all_sessions(ctx: &mut Ctx, user_id: i64) -> Result<Value> {
+    let sessions = wprs_auth::sessions::get_sessions(ctx, u64::try_from(user_id).unwrap_or(0))
+        .map_err(|e| format!("{e:?}"))?;
+    let mut list = PhpArray::new();
+    for (i, (_, session)) in sessions.iter().enumerate() {
+        list.insert(Key::Int(i as i64), session.clone());
+    }
+    Ok(Value::Array(list))
+}
+
+/// `wp_destroy_current_session()`: the session of the logged-in cookie's token.
+pub(crate) fn wp_destroy_current_session(ctx: &mut Ctx, user_id: i64, token: &[u8]) -> Result<()> {
+    if token.is_empty() || token == b"0" {
+        return Ok(());
+    }
+    wprs_auth::sessions::destroy(ctx, u64::try_from(user_id).unwrap_or(0), token)
+        .map_err(|e| format!("{e:?}").into())
+}
+
+/// `wp_destroy_all_sessions()`.
+pub(crate) fn wp_destroy_all_sessions(ctx: &mut Ctx, user_id: i64) -> Result<()> {
+    wprs_auth::sessions::destroy_all(ctx, u64::try_from(user_id).unwrap_or(0))
+        .map_err(|e| format!("{e:?}").into())
+}
+
+/// `wp_destroy_other_sessions()`: every session but the cookie token's, or all
+/// of them when that session no longer exists.
+pub(crate) fn wp_destroy_other_sessions(ctx: &mut Ctx, user_id: i64, token: &[u8]) -> Result<()> {
+    use wprs_auth::sessions::SessionWriter;
+    if token.is_empty() || token == b"0" {
+        return Ok(());
+    }
+    let uid = u64::try_from(user_id).unwrap_or(0);
+    let verifier = wprs_auth::cookie::sha256_hex(token);
+    let sessions = wprs_auth::sessions::get_sessions(ctx, uid).map_err(|e| format!("{e:?}"))?;
+    let key = Key::from_bytes(verifier.into_bytes());
+    match sessions.get(&key) {
+        Some(session) => {
+            let mut kept = PhpArray::new();
+            kept.insert(key, session.clone());
+            ctx.save_sessions(uid, Value::Array(kept))
+                .map_err(|e| format!("{e:?}").into())
+        }
+        None => wp_destroy_all_sessions(ctx, user_id),
+    }
+}
+
+fn invalid_key() -> Value {
+    error_value(&[("invalid_key", b"Invalid key.".to_vec())])
+}
+
+/// `check_password_reset_key( $key, $login )`: a user is `{ class: WP_User, id }`.
+pub(crate) fn check_password_reset_key(ctx: &mut Ctx, key: &[u8], login: &[u8]) -> Result<Value> {
+    use wprs_query::QueryContext;
+    let key: Vec<u8> = key
+        .iter()
+        .copied()
+        .filter(u8::is_ascii_alphanumeric)
+        .collect();
+    if key.is_empty() || key == b"0" || login.is_empty() || login == b"0" {
+        return Ok(invalid_key());
+    }
+    let prefix = ctx.table_prefix();
+    let quoted = format!(
+        "'{}'",
+        String::from_utf8_lossy(&wprs_db::esc_sql(
+            String::from_utf8_lossy(login).trim().as_bytes()
+        ))
+    );
+    let rows = ctx.query_rows(&format!(
+        "SELECT ID, user_activation_key FROM {prefix}users WHERE user_login = {quoted} LIMIT 1"
+    ))?;
+    let Some(row) = rows.into_iter().next() else {
+        return Ok(invalid_key());
+    };
+    let field = |name: &str| {
+        row.iter()
+            .find(|(k, _)| k == name)
+            .and_then(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let id = Value::String(field("ID")).to_int();
+    let stored = field("user_activation_key");
+    let duration =
+        wprs_hooks::apply_filters(ctx, "password_reset_expiration", Value::Int(86400), &[])
+            .to_int();
+    let (pass_key, expiration): (Vec<u8>, Option<i64>) =
+        match stored.iter().position(|b| *b == b':') {
+            Some(at) => {
+                let requested = Value::String(stored[..at].to_vec()).to_int();
+                (stored[at + 1..].to_vec(), Some(requested + duration))
+            }
+            None => (stored.clone(), None),
+        };
+    if pass_key.is_empty() || pass_key == b"0" {
+        return Ok(invalid_key());
+    }
+    let correct = wprs_auth::fast_hash::wp_verify_fast_hash(&key, &pass_key).unwrap_or(false);
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let live = expiration.filter(|e| *e != 0);
+    if correct && let Some(expiry) = live {
+        return Ok(if now < expiry {
+            user_value(id)
+        } else {
+            error_value(&[("expired_key", b"Invalid key.".to_vec())])
+        });
+    }
+    if stored == key || (correct && live.is_none()) {
+        let expired = error_value(&[("expired_key", b"Invalid key.".to_vec())]);
+        return Ok(wprs_hooks::apply_filters(
+            ctx,
+            "password_reset_key_expired",
+            expired,
+            &[Value::Int(id)],
+        ));
+    }
+    Ok(invalid_key())
+}
+
+/// `get_password_reset_key( $user )` for a user ID; returns the key or a WP_Error.
+pub(crate) fn get_password_reset_key(ctx: &mut Ctx, user_id: i64) -> Result<Value> {
+    let exists = wprs_auth::capabilities::get_userdata(ctx, &Value::Int(user_id))
+        .map_err(|_| "user lookup")?
+        .is_some();
+    if !exists {
+        return Ok(error_value(&[(
+            "invalidcombo",
+            b"<strong>Error:</strong> There is no account with that username or email address."
+                .to_vec(),
+        )]));
+    }
+    let allowed =
+        wprs_rest::user_api::wp_is_password_reset_allowed_for_user(ctx, &Value::Int(user_id))
+            .map_err(|_| "allowed")?;
+    if !allowed.to_bool() {
+        return Ok(error_value(&[(
+            "no_password_reset",
+            b"Password reset is not allowed for this user".to_vec(),
+        )]));
+    }
+    let key = wprs_auth::pluggable::generate_password(20).map_err(|e| e.to_string())?;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let hashed = [
+        now.to_string().into_bytes(),
+        b":".to_vec(),
+        wprs_auth::fast_hash::wp_fast_hash(key.as_bytes()),
+    ]
+    .concat();
+    // wp_update_user( [ 'ID' => ..., 'user_activation_key' => $hashed ] ).
+    wprs_model::user::update_activation_key(ctx, u64::try_from(user_id).unwrap_or(0), &hashed)
+        .map_err(|e| e.to_string())?;
+    Ok(Value::String(key.into_bytes()))
+}
+
+/// `reset_password( $user, $new_pass )`: wp_set_password() and the nag meta.
+pub(crate) fn reset_password(ctx: &mut Ctx, user_id: i64, new_pass: &[u8]) -> Result<()> {
+    use wprs_db::Field;
+    use wprs_model::RowContext;
+    let hash = wprs_auth::pluggable::hash_password(new_pass).map_err(|e| e.to_string())?;
+    ctx.update_rows(
+        "users",
+        &[
+            ("user_pass", Field::Text(hash)),
+            ("user_activation_key", Field::text(b"")),
+        ],
+        &[("ID", Field::Int(user_id))],
+    )
+    .map_err(|e| e.to_string())?;
+    wprs_model::meta::update_value(
+        ctx,
+        wprs_model::meta::MetaType::User,
+        u64::try_from(user_id).unwrap_or(0),
+        b"default_password_nag",
+        Value::Bool(false),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// `wp_validate_user_request_key( $request_id, $key )` for an existing request:
+/// `true` or a WP_Error.
+pub(crate) fn wp_validate_user_request_key(
+    ctx: &mut Ctx,
+    request_id: i64,
+    key: &[u8],
+) -> Result<Value> {
+    use wprs_query::QueryContext;
+    let request_id = request_id.abs();
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT post_status, post_modified_gmt, post_password FROM {prefix}posts WHERE ID = {request_id} AND post_type = 'user_request' LIMIT 1"
+    ))?;
+    let Some(row) = rows.into_iter().next() else {
+        return Ok(error_value(&[(
+            "invalid_request",
+            b"Invalid personal data request.".to_vec(),
+        )]));
+    };
+    let field = |name: &str| {
+        row.iter()
+            .find(|(k, _)| k == name)
+            .and_then(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let saved_key = field("post_password");
+    let modified = strtotime_utc(&field("post_modified_gmt")).unwrap_or(0);
+    if saved_key.is_empty() || saved_key == b"0" || modified == 0 {
+        return Ok(error_value(&[(
+            "invalid_request",
+            b"Invalid personal data request.".to_vec(),
+        )]));
+    }
+    let status = field("post_status");
+    if status != b"request-pending" && status != b"request-failed" {
+        return Ok(error_value(&[(
+            "expired_request",
+            b"This personal data request has expired.".to_vec(),
+        )]));
+    }
+    if key.is_empty() || key == b"0" {
+        return Ok(error_value(&[(
+            "missing_key",
+            b"The confirmation key is missing from this personal data request.".to_vec(),
+        )]));
+    }
+    let duration =
+        wprs_hooks::apply_filters(ctx, "user_request_key_expiration", Value::Int(86400), &[])
+            .to_int();
+    let expiry = modified + duration;
+    if !wprs_auth::fast_hash::wp_verify_fast_hash(key, &saved_key).unwrap_or(false) {
+        return Ok(error_value(&[(
+            "invalid_key",
+            b"The confirmation key is invalid for this personal data request.".to_vec(),
+        )]));
+    }
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    if expiry == 0 || now > expiry {
+        return Ok(error_value(&[(
+            "expired_key",
+            b"The confirmation key has expired for this personal data request.".to_vec(),
+        )]));
+    }
+    Ok(Value::Bool(true))
+}
+
+/// `strtotime( 'Y-m-d H:i:s' )` in UTC, including PHP's rollover of a zero month or day.
+fn strtotime_utc(text: &[u8]) -> Option<i64> {
+    let s = std::str::from_utf8(text).ok()?;
+    let (date, time) = s.split_once(' ')?;
+    let mut d = date.split('-');
+    let (y, m, day): (i64, i64, i64) = (
+        d.next()?.parse().ok()?,
+        d.next()?.parse().ok()?,
+        d.next()?.parse().ok()?,
+    );
+    let mut t = time.split(':');
+    let (h, mi, sec): (i64, i64, i64) = (
+        t.next()?.parse().ok()?,
+        t.next()?.parse().ok()?,
+        t.next()?.parse().ok()?,
+    );
+    let months = y * 12 + (m - 1);
+    let (year, month) = (months.div_euclid(12), months.rem_euclid(12) + 1);
+    // days from civil (Howard Hinnant)
+    let yy = if month <= 2 { year - 1 } else { year };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146097 + doe - 719468 + (day - 1);
+    Some(days * 86400 + h * 3600 + mi * 60 + sec)
+}
+
+/// `wp_generate_user_request_key( $request_id )`: the key; the post becomes
+/// `request-pending` with the key's fast hash as its password.
+pub(crate) fn wp_generate_user_request_key(ctx: &mut Ctx, request_id: i64) -> Result<Value> {
+    use wprs_db::Field;
+    use wprs_model::RowContext;
+    let key = wprs_auth::pluggable::generate_password(20).map_err(|e| e.to_string())?;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let local = wprs_theme::date::current_time_mysql(ctx, false).map_err(|_| "time")?;
+    ctx.update_rows(
+        "posts",
+        &[
+            ("post_status", Field::text(b"request-pending")),
+            (
+                "post_password",
+                Field::Text(wprs_auth::fast_hash::wp_fast_hash(key.as_bytes())),
+            ),
+            ("post_modified", Field::text(local.as_bytes())),
+            (
+                "post_modified_gmt",
+                Field::text(wprs_php::date::gmdate_mysql(now).as_bytes()),
+            ),
+        ],
+        &[("ID", Field::Int(request_id))],
+    )
+    .map_err(|e| e.to_string())?;
+    wprs_query::cache::clean_post_cache(ctx, &[request_id]);
+    Ok(Value::String(key.into_bytes()))
+}

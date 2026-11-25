@@ -1,0 +1,708 @@
+"""post.php functions that read (or write) the posts tables, compared with the
+pinned PHP on connection-local temporary tables that shadow posts and
+postmeta on both sides, so the data is generated and nothing persists.
+Suite id `post-api:reads`. Each call is `{fn, args}`; results are transported
+like the golden vectors (objects as arrays starting with `__class`). A call the
+port refuses counts as a difference."""
+import json
+import os
+import random
+import subprocess
+
+SEED = 20261126
+B = 100000  # IDs far above the fixture's, so term relationships never collide
+
+
+def esc(s):
+    return "'" + s.replace('\\', '\\\\').replace("'", "\\'") + "'"
+
+
+def dataset(rng):
+    def stamp(lo=2018, hi=2025):
+        return '%04d-%02d-%02d %02d:%02d:%02d' % (rng.randint(lo, hi), rng.randint(1, 12), rng.randint(1, 28),
+                                                rng.randint(0, 23), rng.randint(0, 59), rng.randint(0, 59))
+
+    rows = []
+    info = []
+
+    def add(pid, title, name, status='publish', ptype='post', parent=0, mime='', author=1, order=0, content='',
+            excerpt='', comment_count=0):
+        date = stamp()
+        mod = stamp(2024, 2025)
+        info.append({'id': pid, 'type': ptype, 'status': status, 'parent': parent, 'mime': mime})
+        rows.append(
+            f"({B + pid},{author},{esc(date)},{esc(date)},{esc(content)},{esc(title)},{esc(excerpt)},{esc(status)},"
+            f"'open','open','',{esc(name)},'','',{esc(mod)},{esc(mod)},'',{B + parent if parent else 0},"
+            f"{esc('http://example.test/?p=' + str(B + pid))},{order},{esc(ptype)},{esc(mime)},{comment_count})")
+
+    pages = [(1, 'About', 'about', 'publish', 0), (2, 'Team', 'team', 'publish', 1),
+             (3, 'History', 'history', 'publish', 1), (4, 'Contact', 'contact', 'publish', 0),
+             (5, 'Team', 'team', 'publish', 4), (6, 'Bio', 'bio', 'publish', 2),
+             (7, 'Draft page', 'draft-page', 'draft', 0), (8, 'Private page', 'private-page', 'private', 0),
+             (9, 'Sub', 'sub', 'publish', 5), (10, 'Ünï cödé', '%c3%bcn%c3%af-c%c3%b6d%c3%a9', 'publish', 0),
+             (11, 'About', 'about', 'publish', 4), (12, 'Trash', 'trash-page__trashed', 'trash', 0),
+             (13, 'Orphan', 'orphan', 'publish', 999), (14, 'Loop', 'loop', 'publish', 15),
+             (15, 'Loop 2', 'loop-2', 'publish', 14)]
+    for pid, title, name, status, parent in pages:
+        add(pid, title, name, status, 'page', parent, order=pid % 4, content='Page ' + title)
+    statuses = ['publish'] * 6 + ['draft', 'pending', 'private', 'future', 'trash', 'auto-draft']
+    for pid in range(20, 56):
+        add(pid, rng.choice(['Alpha post', 'Beta', 'gamma', 'Delta & Co', "O'Neil", 'Zeta ' + str(pid), 'Éclair']) + str(pid % 7),
+            'post-%d' % pid, rng.choice(statuses), 'post', rng.choice([0, 0, 0, 1, 20]), author=rng.randint(1, 3),
+            order=rng.randint(0, 3), content=rng.choice(['hello world', 'lorem ipsum dolor', 'the quick fox', '', 'a<!--nextpage-->b', 'p1\n<!--nextpage-->\np2<!--nextpage-->p3', '<!--nextpage-->start', 'x<!-- wp:nextpage -->y<!-- /wp:nextpage -->z']),
+            excerpt=rng.choice(['', 'short']), comment_count=rng.randint(0, 5))
+    mimes = ['image/jpeg', 'image/png', 'image/gif', 'application/pdf', 'audio/mpeg', 'video/mp4', 'text/plain', '']
+    for pid in range(60, 78):
+        add(pid, 'Attachment %d' % pid, 'img-%d' % pid, rng.choice(['inherit', 'inherit', 'inherit', 'trash', 'private']),
+            'attachment', rng.choice([0, 1, 2, 20, 21]), rng.choice(mimes), author=rng.randint(1, 2))
+    for pid in range(80, 83):
+        add(pid, 'Revision %d' % pid, '%d-revision-v1' % (pid - 60), 'inherit', 'revision', 20)
+    for pid in range(85, 90):
+        add(pid, 'Book %d' % pid, 'book-%d' % pid, rng.choice(['publish', 'draft']), 'book', 0)
+    meta = []
+    for pid in range(20, 56):
+        if rng.random() < .6:
+            meta.append(f"({B + pid},'color',{esc(rng.choice(['red', 'blue', 'green']))})")
+        if rng.random() < .4:
+            meta.append(f"({B + pid},'rating',{esc(str(rng.randint(1, 5)))})")
+    for pid in range(20, 32):
+        if rng.random() < .6:
+            meta.append(f"({B + pid},'_wp_old_slug',{esc(rng.choice(['old-a', 'old-b', 'post-%d' % (pid + 1)]))})")
+        if rng.random() < .6:
+            meta.append(f"({B + pid},'_wp_old_date',{esc('%04d-%02d-%02d' % (rng.choice([2020, 2021]), rng.choice([1, 2]), rng.choice([1, 5, 9])))})")
+    setup = []
+    for table in ('posts', 'postmeta'):
+        setup.append(f'CREATE TEMPORARY TABLE {{prefix}}api_probe_{table} LIKE {{prefix}}{table}')
+        setup.append(f'ALTER TABLE {{prefix}}api_probe_{table} RENAME TO {{prefix}}{table}')
+    setup.append('INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,'
+                 'post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,'
+                 'post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,'
+                 'comment_count) VALUES ' + ','.join(rows))
+    setup.append('INSERT INTO {prefix}postmeta (post_id,meta_key,meta_value) VALUES ' + ','.join(meta))
+    return setup, info
+
+
+def mask(value):
+    """Current-time stamps (written by the call itself) differ between the two runs."""
+    import datetime
+    import re
+    today = datetime.datetime.utcnow()
+    near = {(today + datetime.timedelta(days=d)).strftime('%Y-%m-%d') for d in (-1, 0, 1)}
+    text = json.dumps(value, sort_keys=True)
+    # transported strings are hex: decode, mask, re-encode only for datetime-looking cells
+    def cell(match):
+        raw = bytes.fromhex(match.group(1)).decode('utf8', 'replace')
+        if re.fullmatch(r'(\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d', raw) and raw[:10] in near:
+            return '"bytes": "<now>"'
+        if re.fullmatch(r'\d{10}', raw) and abs(int(raw) - today.timestamp()) < 172800:
+            return '"bytes": "<now>"'
+        if re.fullmatch(r'\$wp\$2y\$10\$[./A-Za-z0-9]{53}', raw) and raw != '$wp$2y$10$y4l6RoXqKeFhxsLK/f6s0uMEsB9qWaLEYZSBwfyUeR.ctKZMTr10W':
+            return '"bytes": "<hash>"'
+        m = re.fullmatch(r'(\d{10}):(\$generic\$[A-Za-z0-9_-]+)', raw)
+        if m and abs(int(m.group(1)) - today.timestamp()) < 172800:
+            return '"bytes": "<now>:' + m.group(2) + '"'
+        return match.group(0)
+    return re.sub(r'"bytes": "([0-9a-f]*)"', cell, text)
+
+
+def get_posts_args(rng):
+    keys = {
+        'numberposts': [-1, 0, 1, 3, 10, '2', 'x'],
+        'posts_per_page': [2, 5, -1],
+        'orderby': ['date', 'title', 'ID', 'modified', 'menu_order', 'name', 'author', 'parent', 'type', 'none',
+                    'comment_count', 'post__in', 'title menu_order', 'meta_value', 'meta_value_num', 'bogus', 'post_date'],
+        'order': ['ASC', 'DESC', 'asc', 'bogus'],
+        'post_type': ['post', 'page', 'attachment', 'any', ['post', 'page'], 'book', 'revision', 'nope'],
+        'post_status': ['publish', 'draft', 'any', 'private', 'trash', 'inherit', ['publish', 'draft'],
+                        'publish,draft', 'future', 'auto-draft'],
+        'include': [[B + 20, B + 21, B + 22], '%d,%d,x,%d' % (B + 20, B + 21, B + 20), [B + 1, B + 2], [99999], '0'],
+        'exclude': [[B + 20, B + 21], '%d,%d' % (B + 22, B + 23), [B + 1]],
+        'offset': [0, 2, 5],
+        'post_parent': [0, B + 1, B + 4, B + 20, 999],
+        'author': [1, 2, 3, '1,2', -1],
+        's': ['alpha', 'hello world', '"lorem ipsum"', '-beta', 'zeta'],
+        'name': ['post-21', 'about', 'nope'],
+        'meta_key': ['color', 'rating', 'nope'],
+        'meta_value': ['red', 'blue', '3'],
+        'paged': [1, 2],
+        'year': [2020, 2024],
+        'monthnum': [3, 11],
+        'suppress_filters': [True, False],
+        'category': [0, 1],
+        'menu_order': [0, 2],
+        'post_mime_type': ['image', 'image/jpeg', 'application/pdf'],
+        'post__in': [[B + 20, B + 30, B + 40]],
+        'post__not_in': [[B + 20, B + 30]],
+        'meta_query': [[{'key': 'color', 'value': 'red'}], [{'key': 'rating', 'value': 3, 'compare': '>='}]],
+        'date_query': [[{'year': 2022}], [{'after': '2023-01-01', 'before': '2025-01-01'}]],
+        'ignore_sticky_posts': [False],
+        'no_found_rows': [False],
+    }
+    args = {}
+    for key in rng.sample(list(keys), rng.randint(0, 5)):
+        args[key] = rng.choice(keys[key])
+    return args
+
+
+def calls(rng):
+    out = [{'fn': 'get_posts', 'args': [None]}, {'fn': 'get_posts', 'args': [{}]}, {'fn': 'get_posts', 'args': [[]]},
+           {'fn': 'get_posts', 'args': ['post_type=page&numberposts=3']}, {'fn': 'get_posts', 'args': ['']}]
+    for _ in range(220):
+        out.append({'fn': 'get_posts', 'args': [get_posts_args(rng)]})
+    for _ in range(40):
+        out.append({'fn': 'wp_get_recent_posts', 'args': [get_posts_args(rng), rng.choice(['ARRAY_A', 'OBJECT'])]})
+    out.append({'fn': 'wp_get_recent_posts', 'args': [{}, 'OBJECT']})
+    out.append({'fn': 'wp_get_recent_posts', 'args': [{'numberposts': 2}]})
+    for arg in (B + 1, B + 4, B + 5, B + 20, 99, str(B + 1), ' %d' % (B + 4), {'post_parent': B + 1, 'post_type': 'page'},
+                {'post_parent': B + 20, 'numberposts': 2}, {'post_type': 'attachment', 'post_parent': B + 1},
+                'post_parent=%d&post_type=page' % (B + 4), {}, '', 0, None,
+                {'post_parent': 0, 'post_type': 'page', 'orderby': 'menu_order'}):
+        for output in ('OBJECT', 'ARRAY_A', 'ARRAY_N'):
+            out.append({'fn': 'get_children', 'args': [arg, output]})
+    out.append({'fn': 'get_children', 'args': ['', 'OBJECT', B + 4]})
+    out.append({'fn': 'get_children', 'args': [0, 'ARRAY_A', B + 1]})
+    paths = ['about', 'about/team', 'about/team/bio', 'contact/team', 'team', 'contact/about', '/about/', 'About',
+             'ABOUT/Team', 'ünï cödé', '%c3%bcn%c3%af-c%c3%b6d%c3%a9', 'about%2Fteam', 'about team', '', '/', 'a//b',
+             'trash-page', 'draft-page', 'private-page', 'sub', 'contact/team/sub', 'orphan', 'loop', 'loop-2',
+             'img-60', 'book-85', 'post-21', 'about/history', 'contact/about/', 'ab%20out', "o'neil", 'a b/c']
+    for path in paths:
+        for post_type in ('page', 'post', 'attachment', 'book', ['page', 'post'], ['page']):
+            out.append({'fn': 'get_page_by_path', 'args': [path, rng.choice(['OBJECT', 'ARRAY_A', 'ARRAY_N']), post_type]})
+        out.append({'fn': 'get_page_by_path', 'args': [path]})
+    posts_ids = [B + i for i in (20, 21, 22, 30)]
+    page_ids = [B + 1, B + 2, B + 4]
+    att_ids = [B + 60, B + 61]
+    for name in ('clean_post_cache', 'update_post_caches', 'update_post_author_caches', 'update_post_parent_caches', '_prime_post_caches'):
+        for ids in (posts_ids[:2], posts_ids, page_ids, att_ids + posts_ids[:1], [B + 20, 999999], [], page_ids + posts_ids[:1]):
+            for opts in ({}, {'prep': ids[:2], 'pages': True}, {'prep': posts_ids, 'probe': page_ids}, {'term': False}, {'meta': False},
+                         {'type': 'any'}, {'type': ['post', 'page']}, {'type': ''}, {'term': False, 'meta': False, 'prep': ids}):
+                out.append({'fn': 'cache_op', 'args': [name, ids, opts]})
+    out.append({'fn': 'get_all_page_ids', 'args': []})
+    for kind in ('attachment', 'post', 'page', 'nope', '', 'book'):
+        out.append({'fn': 'get_available_post_mime_types', 'args': [kind]})
+    out.append({'fn': 'get_available_post_mime_types', 'args': []})
+    for mime in ('', 'image', 'image/jpeg', ['image', 'application/pdf'], 'image/*', 'application', 'audio,video',
+                 'image/jpeg,text/plain', '!image', 'nope', ['image/png'], 0, None):
+        out.append({'fn': 'wp_count_attachments', 'args': [mime]})
+    for tz in ('server', 'gmt', 'blog', 'GMT', 'Blog', 'foo', ''):
+        for field in ('date', 'modified', 'bogus'):
+            for post_type in ('any', 'post', 'page', 'POST', 'book', 'bad type!', 'attachment'):
+                out.append({'fn': '_get_last_post_time', 'args': [tz, field, post_type]})
+        for post_type in ('any', 'post', 'page', 'book', 'nope'):
+            out.append({'fn': 'get_lastpostdate', 'args': [tz, post_type]})
+            out.append({'fn': 'get_lastpostmodified', 'args': [tz, post_type]})
+    out.append({'fn': 'get_lastpostdate', 'args': []})
+    out.append({'fn': 'get_lastpostmodified', 'args': []})
+    return out
+
+
+COPIED = ('terms', 'term_taxonomy', 'termmeta', 'options')
+EMPTY = ('term_relationships', 'comments', 'commentmeta')
+
+
+def write_setup(rng):
+    setup, info = dataset(rng)
+    for table in COPIED:
+        setup.append(f'CREATE TEMPORARY TABLE {{prefix}}api_probe_{table} LIKE {{prefix}}{table}')
+        setup.append(f'INSERT INTO {{prefix}}api_probe_{table} SELECT * FROM {{prefix}}{table}')
+        setup.append(f'ALTER TABLE {{prefix}}api_probe_{table} RENAME TO {{prefix}}{table}')
+    for table in EMPTY:
+        setup.append(f'CREATE TEMPORARY TABLE {{prefix}}api_probe_{table} LIKE {{prefix}}{table}')
+        setup.append(f'ALTER TABLE {{prefix}}api_probe_{table} RENAME TO {{prefix}}{table}')
+    return setup, info
+
+
+def write_calls(rng, info):
+    """Each call has its own posts: `ids` are the posts whose rows are dumped afterwards."""
+    by = lambda t, st: [i['id'] for i in info if i['type'] == t and i['status'] in st]
+    simple = ('draft', 'pending', 'publish', 'private')
+    posts = by('post', simple)
+    pages = by('page', simple)
+    rng.shuffle(posts)
+    out = []
+
+    def call(fn, *args, ids=(), filters=None):
+        item = {'fn': fn, 'args': list(args), 'ids': [B + i if i < B else i for i in ids] or []}
+        if filters:
+            item['filters'] = filters
+        out.append(item)
+
+    for pid in posts[:8] + pages[:4]:
+        call('wp_trash_post', B + pid, ids=[pid])
+    call('wp_trash_post', B + posts[0], ids=[posts[0]])  # already trashed
+    call('wp_trash_post', 999999, ids=[])
+    for pid in posts[:4] + pages[:2]:
+        call('wp_untrash_post', B + pid, ids=[pid])
+    call('wp_untrash_post', B + posts[5], ids=[posts[5]])  # still trashed: restores
+    call('wp_untrash_post', B + posts[9], ids=[posts[9]])  # not trashed
+    for pid in posts[10:13]:
+        call('wp_delete_post', B + pid, True, ids=[pid])
+    for pid in posts[13:15] + pages[4:5]:
+        call('wp_delete_post', B + pid, False, ids=[pid])
+    call('wp_delete_post', B + posts[13], True, ids=[posts[13]])
+    call('wp_delete_post', 999999, True, ids=[])
+    for pid in by('book', ('publish', 'draft'))[:2]:
+        call('wp_delete_post', B + pid, True, ids=[pid])
+    others = [i for i in posts[15:] ]
+    for pid in others[:6]:
+        call('set_post_type', B + pid, rng.choice(['page', 'book', 'post', 'a b', '', 'ÜPPER']), ids=[pid])
+    for pid in others[6:12]:
+        call('add_ping', B + pid, rng.choice(['http://a.test/', ['http://b.test/', 'http://c.test/'], '']), ids=[pid])
+    call('add_ping', 999999, 'http://x.test/', ids=[])
+    call('add_ping', B + others[6], 'http://a.test/', ids=[others[6]])
+    atts = by('attachment', ('inherit', 'private', 'trash'))
+    for pid in atts[:8]:
+        call('update_attached_file', B + pid, rng.choice(['2026/11/a.jpg', '/srv/uploads/2026/11/b.png', '/srv/uploads/', '', '0', 'x/y.gif']),
+             '/srv/uploads', ids=[pid])
+    call('update_attached_file', 999999, 'a.jpg', '/srv/uploads', ids=[])
+    for pid in atts[8:14]:
+        call('wp_update_attachment_metadata', B + pid,
+             rng.choice([{'width': 10, 'height': 5}, {'file': 'a.jpg', 'sizes': {'thumbnail': {'file': 'a-150x150.jpg'}}}, [], '', 'x', None]), ids=[pid])
+    call('wp_update_attachment_metadata', 999999, {'a': 1}, ids=[])
+    call('wp_update_attachment_metadata', B + atts[8], {'width': 10, 'height': 5}, ids=[atts[8]])
+    for key in ('color', 'rating', 'nope', '', '0'):
+        call('delete_post_meta_by_key', key, ids=posts[:10])
+    tag_inputs = ['alpha,beta', ' alpha , gamma ,, ', '', [], ['one', 'two', 'two'], [5, 'seven'], ',,', 'a b', '0', ['0'], 'x' * 3,
+                  'Tag with, comma', ["Q'uote", 'amp&amp'], None, [''], ['  ']]
+    cat_inputs = [[1], ['1', '1', '2'], [], '', [''], ['News'], 'Uncategorized', [0], [999], '1,2', [1, 2, 3], None, ['5', 'x'], [3]]
+    fresh = [i for i in posts[15:]]
+    for n, pid in enumerate(fresh[:12]):
+        call('wp_set_post_tags', B + pid, rng.choice(tag_inputs), rng.random() < .4, ids=[pid])
+    for pid in fresh[12:16]:
+        call('wp_add_post_tags', B + pid, rng.choice(tag_inputs), ids=[pid])
+    for pid in fresh[16:26]:
+        call('wp_set_post_terms', B + pid, rng.choice(tag_inputs), rng.choice(['post_tag', 'category']), rng.random() < .4, ids=[pid])
+    for pid in fresh[:10]:
+        call('wp_set_post_tags', B + pid, rng.choice(tag_inputs), rng.random() < .5, ids=[pid])  # again, over existing relationships
+    drafts = by('post', ('auto-draft',)) + by('post', ('draft',))
+    for pid in fresh[26:] + drafts[:3]:
+        call('wp_set_post_categories', B + pid, rng.choice(cat_inputs), rng.random() < .4, ids=[pid])
+    for pid in pages[:2] + by('book', ('publish',))[:1]:
+        call('wp_set_post_categories', B + pid, [], False, ids=[pid])
+        call('wp_set_post_terms', B + pid, 'x', 'post_tag', False, ids=[pid])
+    pubs = by('post', ('publish',))
+    for pid in pubs[:14]:
+        before = {'post_name': rng.choice(['old-a', 'old-b', 'brand-new', '', 'post-%d' % (pid + 1)]), 'post_date': '2021-02-0%d 10:00:00' % rng.randint(1, 9)}
+        post = {'post_name': rng.choice(['old-a', 'old-b', 'post-%d' % pid, before['post_name']]), 'post_status': rng.choice(['publish', 'publish', 'draft']),
+                'post_type': rng.choice(['post', 'post', 'page']), 'post_date': rng.choice(['2021-02-0%d 10:00:00' % rng.randint(1, 9), before['post_date']])}
+        call('wp_check_for_changed_slugs', B + pid, post, before, ids=[pid])
+        call('wp_check_for_changed_dates', B + pid, post, before, ids=[pid])
+    for pid in by('attachment', ('inherit',))[:3]:
+        post = {'post_name': 'img-new', 'post_status': 'inherit', 'post_type': 'attachment', 'post_date': '2021-03-03 00:00:00'}
+        before = {'post_name': 'img-old', 'post_date': '2021-03-04 00:00:00'}
+        call('wp_check_for_changed_slugs', B + pid, post, before, ids=[pid])
+        call('wp_check_for_changed_dates', B + pid, post, before, ids=[pid])
+    autos = [i['id'] for i in info if i['status'] == 'auto-draft']
+    call('wp_delete_auto_drafts', ids=autos)
+    call('wp_delete_auto_drafts', ids=autos)
+    for pt in ('post', 'page', 'attachment', 'revision', 'nav_menu_item', 'custom_css', 'wp_block', 'wp_template', 'wp_font_family', 'nope', '', 5, ['post']):
+        call('use_block_editor_for_post_type', pt)
+        call('use_block_editor_for_post_type', pt, filters={'use_block_editor_for_post_type': False})
+        call('get_private_posts_cap_sql', pt)
+    for pt in (['post', 'page'], ['post', 'nope'], ['nope'], [], 'wp_block', 'attachment'):
+        call('get_private_posts_cap_sql', pt)
+    for pid in [B + 20, B + 1, B + 60, B + 85, 999999, 0]:
+        call('use_block_editor_for_post', pid)
+        call('is_post_embeddable', pid)
+        call('use_block_editor_for_post', pid, filters={'use_block_editor_for_post': True})
+        call('is_post_embeddable', pid, filters={'is_post_embeddable': True})
+    call('wp_untrash_post_set_previous_status', 'draft', 5, 'publish')
+    call('wp_untrash_post_set_previous_status', 'draft', 5, '')
+    pg = B + 1
+    for case in range(4):
+        call('set_option', 'page_on_front', pg if case % 2 == 0 else 0)
+        call('set_option', 'show_on_front', 'page')
+        call('set_option', 'page_for_posts', pg if case in (1, 2) else B + 2)
+        call('set_option', 'wp_page_for_privacy_policy', pg if case in (2, 3) else B + 4)
+        call('set_option', 'sticky_posts', [pg, B + 20, pg] if case < 3 else [B + 20])
+        call('reset_settings_and_read', pg, ids=[])
+        call('reset_settings_and_read', B + 20, ids=[])
+    loop_ids = [B + 14, B + 15, B + 4, B + 5, B + 9, B + 13, B + 2, B + 6]
+    for parent, pid in ((0, B + 2), (B + 1, 0), (B + 2, B + 2), (B + 1, B + 2), (B + 6, B + 2), (B + 2, B + 6), (B + 14, B + 4), (B + 15, B + 5),
+                        (B + 4, B + 14), (B + 13, B + 3), (999999, B + 4), (B + 9, B + 4), (B + 5, B + 9), (B + 1, B + 4), (B + 14, B + 15)):
+        call('wp_check_post_hierarchy_for_loops', parent, pid, ids=[i - B for i in loop_ids])
+    call('wp_set_post_tags', 0, 'x', ids=[])
+    call('wp_set_post_categories', 999999, [], ids=[])
+    return out
+
+
+QUERIES = [
+    {}, {'p': 1}, {'p': 2}, {'p': 9999}, {'page_id': 2}, {'page_id': 12}, {'pagename': 'sample-page'}, {'pagename': 'wprs-page'},
+    {'pagename': 'privacy-policy'}, {'pagename': 'nope'}, {'name': 'hello-world'}, {'name': 'nope'}, {'attachment_id': 28},
+    {'attachment': 'wprs-cap-att-unattached'}, {'cat': 1}, {'cat': 2}, {'cat': 999}, {'category_name': 'wprs-category'},
+    {'category_name': 'nope'}, {'tag': 'wprs-tag'}, {'tag_id': 3}, {'tag': 'nope'}, {'author': 1}, {'author': 4},
+    {'author_name': 'wprs_admin'}, {'author': 99999}, {'s': 'hello'}, {'s': ''}, {'year': 2020}, {'m': '202011'},
+    {'year': 2024, 'monthnum': 3, 'day': 5}, {'hour': 5}, {'hour': 5, 'minute': 3}, {'feed': 'rss2'}, {'feed': 'feed'},
+    {'feed': 'atom', 'p': 1}, {'feed': 'comments-rss2', 'withcomments': 1}, {'post_type': 'page'}, {'post_type': ['post', 'page']},
+    {'post_type': 'attachment'}, {'paged': 2}, {'taxonomy': 'category', 'term': 'uncategorized'},
+    {'taxonomy': 'post_tag', 'term': 'wprs-tag'}, {'post_format': 'post-format-aside'}, {'embed': 'true', 'p': 1},
+    {'robots': 1}, {'favicon': 1}, {'sitemap': 'posts'}, {'error': 404}, {'trackback': 1, 'p': 1},
+    {'preview': 'true', 'p': 1}, {'post_type': 'post', 'name': 'hello-world'}, {'post_type': 'page', 'name': 'sample-page'},
+    {'cat': 1, 'tag': 'wprs-tag'}, {'category_name': 'wprs-category', 'author': 1}, {'static': 'true'},
+    {'p': 1, 'cpage': 2}, {'page': 2, 'name': 'hello-world'}, {'post_type': 'nope'},
+]
+TAG_ARGS = {
+    'is_single': ['', 1, '1', 'hello-world', 'Hello world!', [1, 5], 'nope', 'a/b', '/x', 0, '0', [2, 'hello-world'], 'hello-world/x'],
+    'is_page': ['', 2, '2', 'sample-page', 'Sample Page', [2, 12], 'sample-page/x', 'parent/child', 'wprs-page', 12, '/sample-page', 0],
+    'is_attachment': ['', 28, '28', 'wprs-cap-att-unattached', 'Capability att-unattached', [28, 29], 'nope'],
+    'is_author': ['', 1, '1', 'wprs_admin', ['wprs_admin'], 'nope', [4, 1], 0],
+    'is_category': ['', 1, '1', 'Uncategorized', 'uncategorized', [2, 'wprs-category'], 'Harness category', 'nope', 0],
+    'is_tag': ['', 3, '3', 'wprs-tag', 'Harness tag', ['x', 3], 'nope'],
+    'is_tax': [['', ''], ['category', ''], ['post_tag', ''], [['category', 'post_tag'], ''], ['category', 1], ['category', 'uncategorized'],
+               ['post_tag', 'wprs-tag'], ['post_format', 'post-format-aside'], ['nope', ''], ['category', ['x', 'wprs-category']],
+               ['wprs_unregistered_tax', ''], [['category'], 0], ['post_format', 4]],
+    'is_post_type_archive': ['', 'post', 'page', ['post', 'page'], 'nope', 'attachment'],
+    'is_singular': ['', 'post', 'page', ['post', 'page'], 'attachment', 'nope', 0],
+    'is_feed': ['', 'rss2', 'atom', ['rss2', 'atom'], 'feed', 'rdf', 'comments-rss2'],
+}
+ZERO = ['is_archive', 'is_date', 'is_day', 'is_embed', 'is_favicon', 'is_home', 'is_month', 'is_paged', 'is_preview',
+        'is_privacy_policy', 'is_robots', 'is_search', 'is_sitemap', 'is_time', 'is_trackback', 'is_year', 'is_404',
+        'is_comment_feed', 'is_main_query', 'get_queried_object_id', 'get_queried_object']
+
+
+def query_cases(rng):
+    out = []
+    for vars_ in QUERIES:
+        calls = [{'fn': fn, 'args': []} for fn in ZERO]
+        for fn, argsets in TAG_ARGS.items():
+            for a in argsets:
+                calls.append({'fn': fn, 'args': a if isinstance(a, list) and fn == 'is_tax' else [a]})
+        for var in ('p', 'name', 'cat', 'nope', 'posts_per_page', 'post_type', 'paged', 'feed', 'author', 's'):
+            calls.append({'fn': 'get_query_var', 'args': [var]})
+        calls.append({'fn': 'get_query_var', 'args': ['nope', 'fallback']})
+        calls.append({'fn': 'set_query_var', 'args': ['nope', 'now-set']})
+        calls.append({'fn': 'get_query_var', 'args': ['nope', 'fallback']})
+        calls.append({'fn': 'get_query_var', 'args': [5, 'x']})
+        out.append({'vars': vars_, 'main': True, 'calls': calls})
+    out.append({'vars': {'p': 1}, 'main': False, 'calls': [{'fn': 'is_main_query', 'args': []}, {'fn': 'is_single', 'args': []}]})
+    return out
+
+
+U = 1000  # generated users 1001..1012; the fixture's users 1..10 stay
+
+
+def user_setup(rng):
+    setup = []
+    for table in ('users', 'usermeta', 'options', 'posts', 'postmeta'):
+        setup.append(f'CREATE TEMPORARY TABLE {{prefix}}api_probe_{table} LIKE {{prefix}}{table}')
+        setup.append(f'INSERT INTO {{prefix}}api_probe_{table} SELECT * FROM {{prefix}}{table}')
+        setup.append(f'ALTER TABLE {{prefix}}api_probe_{table} RENAME TO {{prefix}}{table}')
+    rows, meta = [], []
+    roles = ['subscriber', 'editor', 'author', 'contributor', 'administrator']
+    for n in range(1, 13):
+        uid = U + n
+        login = rng.choice(['alice', 'bob', 'carol', 'dave', 'erin', 'frank']) + str(n)
+        reg = '%04d-%02d-%02d %02d:%02d:%02d' % (rng.randint(2015, 2025), rng.randint(1, 12), rng.randint(1, 28), 1, 2, 3)
+        rows.append(f"({uid},{esc(login)},'$wp$2y$10$y4l6RoXqKeFhxsLK/f6s0uMEsB9qWaLEYZSBwfyUeR.ctKZMTr10W',{esc(login)},{esc(login + '@example.test')},'',{esc(reg)},'',0,{esc(login.title())})")
+        role = rng.choice(roles)
+        meta.append(f"({uid},'nickname',{esc(login.title())})")
+        meta.append(f"({uid},'first_name',{esc(rng.choice(['Al', 'Bo', '']))})")
+        meta.append(f"({uid},'wp_capabilities',{esc('@@CAPS:' + role + '@@')})")
+        meta.append(f"({uid},'wp_user_level',{esc(str(rng.randint(0, 10)))})")
+    reqs = []
+    for n in range(1, 7):
+        rid = 1300 + n
+        reqs.append(f"({rid},{1000 + n},'2024-01-01 00:00:00','2024-01-01 00:00:00','{{}}',{esc('r%d@example.test' % n)},'','request-pending',"
+                    f"'closed','closed','','export_personal_data','','','2024-01-01 00:00:00','2024-01-01 00:00:00','',0,'',0,'user_request','',0)")
+    setup.append('INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES ' + ','.join(reqs))
+    setup.append('INSERT INTO {prefix}users (ID,user_login,user_pass,user_nicename,user_email,user_url,user_registered,'
+                 'user_activation_key,user_status,display_name) VALUES ' + ','.join(rows))
+    setup.append('INSERT INTO {prefix}usermeta (user_id,meta_key,meta_value) VALUES ' + ','.join(meta))
+    return setup
+
+
+def user_calls(rng):
+    out = []
+
+    def call(fn, *args, filters=None, uids=None, ids=None):
+        item = {'fn': fn, 'args': list(args)}
+        if filters:
+            item['filters'] = filters
+        if uids is not None:
+            item['uids'] = uids
+        if ids is not None:
+            item['ids'] = ids
+        out.append(item)
+
+    for name in ['admin', 'ab', 'Admin', 'a b', 'a_b.c-d@e', '', '0', '<b>x</b>', 'a%20b', 'user name', 'x' * 60, 'A@B.com',
+                 'tab\tx', '  lead', 'ok-name_1', "o'neil", 'a&b']:
+        call('validate_username', name)
+        call('validate_username', name, filters={'validate_username': True})
+    call('wp_get_password_hint')
+    call('wp_get_password_hint', filters={'password_hint': 'custom hint'})
+    for user in (None, 1, 5):
+        call('wp_get_user_contact_methods', user)
+        call('_wp_get_user_contactmethods', user)
+        call('_get_additional_user_keys', user)
+        call('wp_get_user_contact_methods', user, filters={'user_contactmethods': {'twitter': 'Twitter', 'url2': 'Site'}})
+        call('_get_additional_user_keys', user, filters={'user_contactmethods': {'twitter': 'Twitter', '7': 'Seven'}})
+    call('get_user_count')
+    call('get_user_count', filters={'pre_option_user_count': 12})
+    call('get_user_count', filters={'pre_option_user_count': '7'})
+    call('wp_is_large_user_count')
+    call('wp_is_large_user_count', filters={'pre_option_user_count': 20000})
+    call('wp_is_large_user_count', filters={'pre_option_user_count': 10000})
+    call('wp_is_large_user_count', filters={'wp_is_large_user_count': True})
+    ids = [1, 2, 4, 10, U + 1, U + 7, 0, 99999, -1, '3', ' 5', 'x']
+    for uid in ids:
+        call('wp_is_password_reset_allowed_for_user', uid)
+        call('is_user_member_of_blog', uid)
+        for all_ in (False, True):
+            call('get_blogs_of_user', uid, all_)
+    call('wp_is_password_reset_allowed_for_user', 2, filters={'allow_password_reset': False})
+    call('get_blogs_of_user', 1, filters={'pre_get_blogs_of_user': []})
+    call('get_blogs_of_user', 1, filters={'pre_get_blogs_of_user': {'a': 1}})
+    arg_pool = {
+        'role': ['administrator', 'subscriber', 'editor', 'nope', ''], 'role__in': [['editor', 'author'], ['nope']],
+        'role__not_in': [['administrator'], ['subscriber', 'editor']], 'search': ['alice*', '*bob*', 'wprs_admin', 'carol1', 'nope*', '*@example.test'],
+        'search_columns': [['user_login'], ['user_email'], ['user_login', 'user_nicename']], 'orderby': ['ID', 'login', 'user_login', 'registered', 'display_name', 'nicename', 'email', 'name', 'include', 'user_registered'],
+        'order': ['ASC', 'DESC'], 'include': [[1, 2, 3], [U + 1, U + 2, 9999], '1,2'], 'exclude': [[1, 2, 3], [U + 3]],
+        'number': [3, 5, -1, 0], 'offset': [1, 4], 'paged': [2], 'fields': ['ID', 'all', 'user_login', 'user_email', 'display_name'],
+        'meta_key': ['nickname', 'first_name', 'nope'], 'meta_value': ['Al', 'Bo', 'Alice1'], 'login': ['alice1', 'wprs_admin'],
+        'login__in': [['alice1', 'bob2']], 'nicename': ['bob2'], 'nicename__in': [['carol3', 'wprs_editor']],
+        'who': ['authors'], 'blog_id': [1, 0], 'capability': [['edit_posts'], 'manage_options'],
+        'count_total': [True], 'meta_query': [[{'key': 'first_name', 'value': 'Al'}]],
+    }
+    for _ in range(120):
+        args = {k: rng.choice(v) for k, v in rng.sample(list(arg_pool.items()), rng.randint(0, 4))}
+        call('get_users', args)
+    call('get_users')
+    call('get_users', 'role=administrator&fields=ID')
+    for uid in [U + 1, U + 2, 3]:
+        call('add_user_meta', uid, 'color', 'red', uids=[uid])
+        call('add_user_meta', uid, 'color', 'blue', True, uids=[uid])
+        call('add_user_meta', uid, 'color', 'blue', False, uids=[uid])
+        call('add_user_meta', uid, '', 'x', uids=[uid])
+        call('update_user_meta', uid, 'color', 'green', uids=[uid])
+        call('update_user_meta', uid, 'color', 'green', uids=[uid])
+        call('update_user_meta', uid, 'newkey', {'a': 1, 'b': [1, 2]}, uids=[uid])
+        call('update_user_meta', uid, 'newkey', [], uids=[uid])
+        call('delete_user_option', uid, 'capabilities', uids=[uid])
+        call('delete_user_option', uid, 'nickname', True, uids=[uid])
+        call('delete_user_option', uid, 'missing', uids=[uid])
+    secret = '$wp$2y$10$y4l6RoXqKeFhxsLK/f6s0uMEsB9qWaLEYZSBwfyUeR.ctKZMTr10W'
+    site = {'pre_option_siteurl': 'http://site.test', 'pre_option_home': 'http://site.test'}
+    for fn in ('wp_authenticate_username_password', 'wp_authenticate_email_password'):
+        for first in (None, {'user': 3}, {'error': [['pre', 'Earlier error']]}):
+            for login in ('wprs_admin', 'ALICE1', 'alice1@example.test', 'nobody', '', '0', ' alice1 ', '<b>x</b>', "o'x", 'nobody@example.test', 'not-an-email'):
+                for pw in ('secret', 'wrong', '', '0', 'x' * 5000):
+                    call(fn, first, login, pw, filters=site)
+    for uid in (0, 1, 2, 4, 10, U + 1, U + 5, 99999, -1):
+        call('setup_userdata', uid)
+    values = ['plain', '<b>x</b> & "q" \'s', 'http://a.test/?a=1&b=2', 'javascript:alert(1)', '', '0', 'caf\u00e9', 12, '12abc', ['arr'], None, True,
+              'line1\nline2', 'a\\b']
+    # Core's default filters (kses, sanitize_email, ...) are not registered on this side, so fields
+    # that have them are checked in the contexts that do not reach them.
+    neutral = ('ID', 'foo', 'user_foo', 'xuser_y')
+    defaulted = ('description', 'user_url', 'nickname', 'user_login', 'display_name', 'user_email')
+    for field in neutral + defaulted:
+        for context in ('raw', 'edit', 'db', 'display', 'attribute', 'js', 'other', ''):
+            if field in defaulted and context in ('db', 'display', 'other', ''):
+                continue
+            if field == 'user_email' and context in ('attribute', 'js'):
+                continue
+            for value in rng.sample(values, 5):
+                call('sanitize_user_field', field, value, rng.choice([0, 3, '5']), context)
+    call('sanitize_user_field', 'user_url', 'http://a.test/', 3, 'display', filters={'user_url': 'http://f2.test/'})
+    call('sanitize_user_field', 'foo', 'x', 3, 'display', filters={'user_foo': 'shown'})
+    call('sanitize_user_field', 'user_foo', 'x', 3, 'display', filters={'user_foo': 'shown2'})
+    call('sanitize_user_field', 'description', 'text', 3, 'edit', filters={'edit_user_description': 'ed'})
+    call('sanitize_user_field', 'foo', 'text', 3, 'db', filters={'pre_user_foo': 'dbval'})
+    call('sanitize_user_field', 'user_foo', 'text', 3, 'db', filters={'pre_user_foo': 'dbval2'})
+    import hashlib
+    h = lambda t: hashlib.sha256(t.encode()).hexdigest()
+    live, dead = 4102444800, 1000000000
+    for uid in (U + 1, U + 2, 3, U + 3):
+        sess = {h('tokA'): {'expiration': live, 'ip': '1.2.3.4', 'ua': 'UA', 'login': 5}, h('tokB'): {'expiration': live, 'login': 6},
+                h('tokOld'): {'expiration': dead, 'login': 1}, h('tokC'): live}
+        call('update_user_meta', uid, 'session_tokens', sess, uids=[uid])
+        call('wp_get_all_sessions', uid, 'tokA', uids=[uid])
+        call('wp_destroy_other_sessions', uid, 'tokA', uids=[uid])
+        call('wp_get_all_sessions', uid, 'tokA', uids=[uid])
+        call('update_user_meta', uid, 'session_tokens', sess, uids=[uid])
+        call('wp_destroy_other_sessions', uid, 'gone', uids=[uid])
+        call('wp_get_all_sessions', uid, 'tokA', uids=[uid])
+        call('update_user_meta', uid, 'session_tokens', sess, uids=[uid])
+        call('wp_destroy_current_session', uid, 'tokB', uids=[uid])
+        call('wp_destroy_current_session', uid, '', uids=[uid])
+        call('wp_destroy_current_session', uid, 'tokB', uids=[uid])
+        call('wp_get_all_sessions', uid, 'tokA', uids=[uid])
+        call('wp_destroy_all_sessions', uid, 'tokA', uids=[uid])
+        call('wp_get_all_sessions', uid, 'tokA', uids=[uid])
+    call('wp_get_all_sessions', 0, 'x')
+    call('wp_destroy_all_sessions', 0, 'x', uids=[0])
+    for uid, login in ((U + 1, 'dave1'), (3, 'wprs_editor')):
+        pass
+    logins = {U + 1: None, U + 2: None, 3: 'wprs_editor'}
+    for uid in (U + 1, U + 2, 3, 99999):
+        call('password_reset_roundtrip', uid, uids=[uid])
+    for uid, login in ((3, 'wprs_editor'), (4, 'wprs_author')):
+        for age in (10, 90000):
+            call('set_activation_key', uid, 'Abc123', age, uids=[uid])
+            for key in ('Abc123', 'Abc-123!', 'wrong', '', '0'):
+                call('check_password_reset_key', key, login, uids=[uid])
+            call('check_password_reset_key', 'Abc123', 'nobody', uids=[uid])
+            call('check_password_reset_key', 'Abc123', login.upper(), uids=[uid])
+        call('set_activation_key', uid, 'rawkey', 0, 'raw', uids=[uid])
+        call('check_password_reset_key', 'rawkey', login, uids=[uid])
+        call('set_activation_key', uid, '', 0, 'raw', uids=[uid])
+        call('check_password_reset_key', 'rawkey', login, uids=[uid])
+        call('set_activation_key', uid, 'Abc123', 5, uids=[uid])
+        call('check_password_reset_key', 'Abc123', login, uids=[uid], filters={'password_reset_expiration': 2})
+    for uid in (U + 3, U + 4):
+        call('set_activation_key', uid, 'k1', 5, uids=[uid])
+        call('reset_password', uid, 'new pass 1', uids=[uid])
+        call('reset_password', uid, 'second', uids=[uid])
+    for rid in (1301, 1302, 1303):
+        for age, status in ((10, 'request-pending'), (90000, 'request-pending'), (10, 'request-failed'), (10, 'request-confirmed'), (10, 'request-completed')):
+            call('set_request_key', rid, 'ReqKey1', age, status, ids=[rid])
+            for key in ('ReqKey1', 'other', '', '0'):
+                call('wp_validate_user_request_key', rid, key, ids=[rid])
+    call('wp_validate_user_request_key', 1304, 'ReqKey1', ids=[1304])
+    call('wp_validate_user_request_key', 1304, '', ids=[1304])
+    call('set_request_key', 1305, 'k', 5, 'request-pending', ids=[1305])
+    call('wp_validate_user_request_key', 1305, 'k', ids=[1305], filters={'user_request_key_expiration': 2})
+    for rid in (1301, 1302, 1306):
+        call('wp_generate_user_request_key', rid, ids=[rid])
+    call('wp_authenticate_spam_check', None)
+    call('wp_authenticate_spam_check', {'user': 3})
+    call('wp_is_application_passwords_supported')
+    call('wp_is_application_passwords_available')
+    call('wp_is_application_passwords_available', filters={'wp_is_application_passwords_available': True})
+    call('add_user_meta', 'x', 'k', 'v', uids=[])
+    call('add_user_meta', 0, 'k', 'v', uids=[])
+    call('update_user_meta', -3, 'k', 'v', uids=[3])
+    call('delete_user_option', 0, 'k', uids=[])
+    return out
+
+
+def run_users(suite, native, root, local, binary, config, selected):
+    if selected is not None and selected != suite:
+        return []
+    rng = random.Random(SEED)
+    setup = user_setup(rng)
+    import re
+    payload = {'setup': [re.sub(r'@@CAPS:(\w+)@@', lambda m: 'a:1:{s:%d:\\"%s\\";b:1;}' % (len(m.group(1)), m.group(1)), q) for q in setup],
+               'setup_rust': [re.sub(r'@@CAPS:(\w+)@@', lambda m: '{\\"%s\\":true}' % m.group(1), q) for q in setup],
+               'calls': user_calls(rng)}
+    return run(suite, native, root, local, binary, config, selected, None, payload=payload)
+
+
+def cases(native, root, local, binary, config, selected, fetch=None):
+    return run_users('post-api:users', native, root, local, binary, config, selected) + \
+        run_queries('post-api:query-tags', native, root, local, binary, config, selected) + \
+        run_loop('post-api:loop', native, root, local, binary, config, selected) + \
+        run('post-api:reads', native, root, local, binary, config, selected, False) + \
+        run('post-api:writes', native, root, local, binary, config, selected, True)
+
+
+LOOP_VARS = [{'post_type': 'post', 'posts_per_page': 5}, {'post_type': 'page', 'posts_per_page': -1},
+             {'p': B + 20}, {'p': B + 21, 'page': 2}, {'post_type': 'any', 'post_status': 'any', 'posts_per_page': 3, 'orderby': 'ID'},
+             {'page_id': B + 1}, {'name': 'post-22'}, {'post_type': 'post', 'posts_per_page': 2, 'paged': 2},
+             {'s': 'alpha', 'post_type': 'post'}, {'post_type': 'nope'}, {'feed': 'rss2', 'post_type': 'post', 'posts_per_page': 2},
+             {'post_type': 'post', 'posts_per_page': 1, 'post_status': 'any', 'author': 2}, {'p': B + 99999}]
+
+
+def loop_cases(rng, setup_info):
+    out = []
+    ids = [i['id'] for i in setup_info if i['type'] == 'post'][:6]
+    for vars_ in LOOP_VARS:
+        calls = [{'fn': 'in_the_loop', 'args': []}]
+        for _ in range(8):
+            calls += [{'fn': 'have_posts', 'args': []}, {'fn': 'the_post', 'args': []}, {'fn': 'in_the_loop', 'args': []}]
+        calls += [{'fn': 'have_posts', 'args': []}, {'fn': 'in_the_loop', 'args': []}, {'fn': 'rewind_posts', 'args': []},
+                  {'fn': 'next_post', 'args': []}, {'fn': 'wp_reset_postdata', 'args': []}, {'fn': 'the_post', 'args': []},
+                  {'fn': 'wp_reset_postdata', 'args': []}, {'fn': 'wp_reset_query', 'args': []}]
+        for pid in ids + [999999]:
+            calls += [{'fn': 'generate_postdata', 'args': [B + pid if pid < B else pid]},
+                      {'fn': 'setup_postdata', 'args': [B + pid if pid < B else pid]}]
+        out.append({'vars': vars_, 'main': True, 'snapshot': True, 'calls': calls})
+    for vars_ in LOOP_VARS[:8]:
+        calls = [{'fn': 'query_posts', 'args': [vars_]}, {'fn': 'is_main_query', 'args': []}, {'fn': 'in_the_loop', 'args': []}]
+        for _ in range(4):
+            calls += [{'fn': 'have_posts', 'args': []}, {'fn': 'the_post', 'args': []}, {'fn': 'in_the_loop', 'args': []}]
+        calls += [{'fn': 'is_single', 'args': []}, {'fn': 'is_home', 'args': []}, {'fn': 'is_page', 'args': []}]
+        out.append({'vars': {'post_type': 'page', 'posts_per_page': 2}, 'main': True, 'snapshot': True, 'calls': calls})
+    old = []
+    for name in ('old-a', 'old-b', 'post-21', 'nope', ''):
+        for extra in ({}, {'year': 2020}, {'year': 2021, 'monthnum': 2}, {'year': 2021, 'monthnum': 1, 'day': 5}, {'monthnum': 2}, {'day': 9}):
+            vars_ = dict(extra, name=name)
+            old.append({'vars': vars_, 'main': True, 'snapshot': False,
+                        'calls': [{'fn': f, 'args': [t]} for f in ('_find_post_by_old_slug', '_find_post_by_old_date') for t in ('post', 'page', 'attachment', 'book')]})
+    out.extend(old)
+    return out
+
+
+def run_loop(suite, native, root, local, binary, config, selected):
+    if selected is not None and selected != suite:
+        return []
+    rng = random.Random(SEED)
+    setup, info = dataset(rng)
+    return run_queries(suite, native, root, local, binary, config, selected, payload={'setup': setup, 'queries': loop_cases(rng, info)})
+
+
+def run_queries(suite, native, root, local, binary, config, selected, payload=None):
+    if selected is not None and selected != suite:
+        return []
+    rng = random.Random(SEED)
+    payload = payload or {'queries': query_cases(rng)}
+    inputs = local / f'post-api-q-{os.getpid()}.json'
+    inputs.write_text(json.dumps(payload))
+    try:
+        expected = json.loads(native.wp('eval-file', str(root / 'harness/php/post-api-check.php'), str(inputs)))
+        result = subprocess.run([str(binary), 'post-api-check', '--config', str(config), str(inputs)],
+                                text=True, capture_output=True, timeout=600)
+    finally:
+        inputs.unlink(missing_ok=True)
+    if result.returncode:
+        raise RuntimeError('post-api-check failed: ' + result.stderr)
+    actual = json.loads(result.stdout)
+    differences = []
+    for case, want, got in zip(payload['queries'], expected, actual):
+        for call, a, b in zip(case['calls'], want, got):
+            if mask(a) != mask(b):
+                differences.append({'call': {'fn': call['fn'], 'args': call['args'], 'vars': case['vars'], 'main': case['main']},
+                                    'reference': {'value': a}, 'wprs': {'value': b}})
+    if len(expected) != len(actual):
+        differences.append({'count': [len(expected), len(actual)]})
+    calls = sum(len(c['calls']) for c in payload['queries'])
+    return [{'id': suite, 'kind': 'post-api', 'passed': not differences, 'programs': calls,
+             'nonempty_reference': sum(1 for w in expected for x in w if x not in (False, None, '', 0)),
+             'differences': differences[:int(os.environ.get('WPRS_DIFF_LIMIT', 40))]}]
+
+
+def run(suite, native, root, local, binary, config, selected, writes, payload=None):
+    if selected is not None and selected != suite:
+        return []
+    rng = random.Random(SEED)
+    if payload is not None:
+        pass
+    elif writes:
+        setup, info = write_setup(rng)
+        payload = {'setup': setup, 'calls': write_calls(rng, info), 'writes': True}
+    else:
+        setup, info = dataset(rng)
+        payload = {'setup': setup, 'calls': calls(rng)}
+    inputs = local / f'post-api-{os.getpid()}.json'
+    inputs.write_text(json.dumps(payload))
+    try:
+        expected = json.loads(native.wp('eval-file', str(root / 'harness/php/post-api-check.php'), str(inputs)))
+        result = subprocess.run([str(binary), 'post-api-check', '--config', str(config), str(inputs)],
+                                text=True, capture_output=True, timeout=600)
+    finally:
+        inputs.unlink(missing_ok=True)
+    if result.returncode:
+        raise RuntimeError('post-api-check failed: ' + result.stderr)
+    actual = json.loads(result.stdout)
+    differences = []
+    for call, want, got in zip(payload['calls'], expected, actual):
+        if call['fn'] in ('password_reset_roundtrip', 'wp_generate_user_request_key'):
+            # The random key's hash differs by design: compare the outcome only.
+            want, got = {'value': want.get('value')}, {'value': got.get('value')}
+        if mask(want) != mask(got):
+            differences.append({'call': call, 'reference': want, 'wprs': got})
+    if len(expected) != len(actual):
+        differences.append({'count': [len(expected), len(actual)]})
+    return [{'id': suite, 'kind': 'post-api', 'passed': not differences, 'programs': len(payload['calls']),
+             'nonempty_reference': sum(1 for w in expected if w.get('value') not in (None, {'array': []}, False)),
+             'differences': differences[:int(os.environ.get('WPRS_DIFF_LIMIT', 40))]}]

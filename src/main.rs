@@ -29,6 +29,7 @@ mod opml;
 mod option_api_vectors;
 mod option_vectors;
 mod parity;
+mod post_api_check;
 mod post_api_vectors;
 mod render_vectors;
 mod sanitize_option_vectors;
@@ -44,6 +45,7 @@ mod theme_tags;
 mod tooling;
 mod transient_vectors;
 mod url_vectors;
+mod user_auth;
 mod vectors;
 mod wxr;
 mod xmlrpc;
@@ -143,6 +145,13 @@ enum Command {
         /// Act as this WordPress user ID for block/query probes (0 = anonymous).
         #[arg(long, default_value_t = 0)]
         user: u64,
+    },
+    /// Run post.php table readers against temporary tables (test tooling).
+    PostApiCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON object with `setup` SQL statements and `calls`.
+        input: PathBuf,
     },
     /// Run WP_Date_Query cases against temporary tables (test tooling).
     DateQueryCheck {
@@ -995,6 +1004,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             user,
         } => {
             tooling::query_check_paths(&config, &paths, templates, block.as_deref(), canvas, user)?
+        }
+        Command::PostApiCheck { config, input } => {
+            post_api_check::post_api_check_file(&config, &input)?
         }
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?

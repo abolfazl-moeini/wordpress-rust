@@ -110,6 +110,22 @@ pub fn wp_set_object_terms_mixed<C: RestContext>(
     taxonomy: &str,
     append: bool,
 ) -> Result<Result<Vec<i64>, TermError>, RestError> {
+    Ok(
+        wp_set_object_terms_typed(ctx, object_id, terms, taxonomy, append)?
+            .map(|ids| ids.into_iter().map(|(id, _)| id).collect()),
+    )
+}
+
+/// [`wp_set_object_terms_mixed`] with the type of each returned
+/// term_taxonomy_id: `true` for an ID `wp_insert_term()` returned (an int in
+/// PHP), `false` for one `term_exists()` read from the database (a string).
+pub fn wp_set_object_terms_typed<C: RestContext>(
+    ctx: &mut C,
+    object_id: i64,
+    terms: &[ObjectTerm],
+    taxonomy: &str,
+    append: bool,
+) -> Result<Result<Vec<(i64, bool)>, TermError>, RestError> {
     relationship_hooks(ctx)?;
     let old = if append {
         Vec::new()
@@ -118,6 +134,7 @@ pub fn wp_set_object_terms_mixed<C: RestContext>(
     };
     let prefix = ctx.table_prefix();
     let mut tt_ids = Vec::new();
+    let mut inserted = Vec::new();
     let mut new = Vec::new();
     for term in terms {
         if let ObjectTerm::Name(name) = term
@@ -125,6 +142,7 @@ pub fn wp_set_object_terms_mixed<C: RestContext>(
         {
             continue;
         }
+        let mut was_inserted = false;
         let tt_id = match term_exists(ctx, term, taxonomy)? {
             Some((_, tt_id)) => tt_id,
             None => match term {
@@ -134,6 +152,7 @@ pub fn wp_set_object_terms_mixed<C: RestContext>(
                     let name = unslash(name);
                     match crate::wp_insert_term(ctx, taxonomy, &name, b"", b"", 0)? {
                         Ok(term_id) => {
+                            was_inserted = true;
                             match first_term(ctx, taxonomy, &format!("t.term_id IN ({term_id})"))? {
                                 Some((_, tt_id)) => tt_id,
                                 None => return Err(RestError::Database),
@@ -145,6 +164,7 @@ pub fn wp_set_object_terms_mixed<C: RestContext>(
             },
         };
         tt_ids.push(tt_id);
+        inserted.push(was_inserted);
         if !ctx
             .query_column(&format!("SELECT term_taxonomy_id FROM {prefix}term_relationships WHERE object_id = {object_id} AND term_taxonomy_id = {tt_id}"))?
             .is_empty()
@@ -183,7 +203,7 @@ pub fn wp_set_object_terms_mixed<C: RestContext>(
             wp_remove_object_terms(ctx, object_id, &term_ids, taxonomy)?;
         }
     }
-    Ok(Ok(tt_ids))
+    Ok(Ok(tt_ids.into_iter().zip(inserted).collect()))
 }
 
 /// wp_remove_object_terms( $object_id, $terms, $taxonomy ): whether rows
