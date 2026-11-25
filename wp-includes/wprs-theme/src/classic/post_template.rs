@@ -329,3 +329,152 @@ pub fn the_attachment_link<C: ThemeContext>(
     echo(ctx, html);
     Ok(())
 }
+
+/// wp_attachment_is( 'video' | 'audio' ) by MIME type ('import' refuses).
+fn is_playable(post: &Row) -> Result<bool, ThemeError> {
+    let mime = wprs_feeds::content::field(post, "post_mime_type");
+    if mime == b"import" {
+        return Err(ThemeError::Unsupported(
+            "attachment type detection from the file extension".into(),
+        ));
+    }
+    Ok(mime.starts_with(b"video/") || mime.starts_with(b"audio/"))
+}
+
+/// post-template.php::prepend_attachment, the core `the_content` callback.
+pub fn prepend_attachment<C: ThemeContext>(
+    ctx: &mut C,
+    content_html: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let Some(post) = ctx.feed_state().post.clone() else {
+        return Ok(content_html.to_vec());
+    };
+    if wprs_feeds::content::field(&post, "post_type") != b"attachment" {
+        return Ok(content_html.to_vec());
+    }
+    let mime = wprs_feeds::content::field(&post, "post_mime_type");
+    let p = if mime.starts_with(b"audio/") {
+        // wp_attachment_is( 'audio' ): the attached file's extension too.
+        let id = wprs_query::wp_query::post_id(&post);
+        let Some(url) = crate::attachment::wp_get_attachment_url(ctx, id)? else {
+            return Err(ThemeError::Unsupported(
+                "audio attachments without a file URL".into(),
+            ));
+        };
+        let file = crate::attachment::attached_file(ctx, id)?.unwrap_or_default();
+        let ext = wprs_media::filename::extension(&file).to_ascii_lowercase();
+        if !matches!(ext.as_slice(), b"mp3" | b"ogg" | b"flac" | b"m4a" | b"wav") {
+            return Err(ThemeError::Unsupported(
+                "audio attachments with other or missing files".into(),
+            ));
+        }
+        let mut attr = PhpArray::new();
+        attr.insert(
+            wprs_php::Key::from_bytes(b"src".to_vec()),
+            Value::String(url),
+        );
+        wprs_feeds::content::shortcodes::wp_audio_shortcode(ctx, &attr)?.unwrap_or_default()
+    } else if mime.starts_with(b"video/") {
+        // wp_attachment_is( 'video' ): the attached file's extension too.
+        let id = wprs_query::wp_query::post_id(&post);
+        let file = crate::attachment::attached_file(ctx, id)?.unwrap_or_default();
+        let ext = wprs_media::filename::extension(&file).to_ascii_lowercase();
+        if !matches!(ext.as_slice(), b"mp4" | b"m4v" | b"webm" | b"ogv" | b"flv") {
+            return Err(ThemeError::Unsupported(
+                "video attachments with other or missing files".into(),
+            ));
+        }
+        let Some(url) = crate::attachment::wp_get_attachment_url(ctx, id)? else {
+            return Err(ThemeError::Unsupported(
+                "video attachments without a file URL".into(),
+            ));
+        };
+        let mut attr = PhpArray::new();
+        attr.insert(
+            wprs_php::Key::from_bytes(b"src".to_vec()),
+            Value::String(url),
+        );
+        if let Some(meta) = crate::attachment::wp_get_attachment_metadata(ctx, id)? {
+            let get = |k: &str| {
+                meta.get(&wprs_php::Key::from_bytes(k.as_bytes().to_vec()))
+                    .cloned()
+            };
+            if let (Some(w), Some(h)) = (get("width"), get("height"))
+                && w.to_bool()
+                && h.to_bool()
+            {
+                attr.insert(
+                    wprs_php::Key::from_bytes(b"width".to_vec()),
+                    Value::Int(w.to_int()),
+                );
+                attr.insert(
+                    wprs_php::Key::from_bytes(b"height".to_vec()),
+                    Value::Int(h.to_int()),
+                );
+            }
+        }
+        // has_post_thumbnail(): a poster refuses.
+        let p = ctx.table_prefix();
+        if !ctx
+            .query_column(&format!(
+                "SELECT meta_id FROM {p}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' LIMIT 1"
+            ))?
+            .is_empty()
+        {
+            return Err(ThemeError::Unsupported("video attachments with a poster image".into()));
+        }
+        wprs_feeds::content::shortcodes::wp_video_shortcode(ctx, &attr)?.unwrap_or_default()
+    } else if is_playable(&post)? {
+        return Err(ThemeError::Unsupported(
+            "playable attachment content".into(),
+        ));
+    } else {
+        let mut p = b"<p class=\"attachment\">".to_vec();
+        p.extend(wp_get_attachment_link(
+            ctx,
+            &Value::Int(wprs_query::wp_query::post_id(&post)),
+            b"medium",
+            false,
+            &Value::Bool(false),
+        )?);
+        p.extend(b"</p>");
+        p
+    };
+    let p = wprs_hooks::apply_filters(ctx, "prepend_attachment", Value::String(p), &[]);
+    take_hook_error(ctx)?;
+    Ok([p.to_string_bytes().as_slice(), b"\n", content_html].concat())
+}
+
+/// default-filters.php: `add_filter( 'the_content', 'prepend_attachment' )`.
+/// Replaces the feeds placeholder (same ID and priority, so its position
+/// among the `the_content` callbacks is kept).
+pub fn register_defaults<C: ThemeContext + 'static>(registry: &mut wprs_hooks::Registry<C>) {
+    registry.add(
+        "the_content",
+        "prepend_attachment",
+        10,
+        prepend_attachment_callback::<C>(),
+    );
+}
+
+/// The `prepend_attachment` callback; refusals land in the feed state error.
+pub fn prepend_attachment_callback<C: ThemeContext + 'static>() -> wprs_hooks::Callback<C> {
+    wprs_hooks::Callback {
+        accepted_args: 1,
+        function: std::sync::Arc::new(|ctx: &mut C, args: &[Value]| {
+            let input = match args.first() {
+                Some(Value::String(s)) => s.clone(),
+                _ => Vec::new(),
+            };
+            match prepend_attachment(ctx, &input) {
+                Ok(out) => Value::String(out),
+                Err(error) => {
+                    ctx.feed_state()
+                        .error
+                        .get_or_insert(wprs_feeds::FeedError::Unsupported(error.to_string()));
+                    args.first().cloned().unwrap_or(Value::Null)
+                }
+            }
+        }),
+    }
+}

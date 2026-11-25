@@ -59,6 +59,43 @@ fn call(
 ) -> std::result::Result<Json, wprs_theme::ThemeError> {
     Ok(match name {
         "wprs_list_comments" => list_comments(ctx, args)?,
+        // add_filter( $hook, '__return_*', $priority ) / remove_filter with
+        // core's constant callbacks.
+        "add_filter" | "remove_filter" => {
+            use wprs_hooks::HookContext;
+            let hook = arg_str(args, 0, "");
+            let callback = arg_str(args, 1, "");
+            let priority = args.get(2).and_then(Json::as_i64).unwrap_or(10);
+            let constant = match callback.as_str() {
+                "__return_true" => wprs_php::Value::Bool(true),
+                "__return_false" => wprs_php::Value::Bool(false),
+                "__return_zero" => wprs_php::Value::Int(0),
+                "__return_empty_array" => wprs_php::Value::Array(wprs_php::PhpArray::new()),
+                "__return_null" => wprs_php::Value::Null,
+                "__return_empty_string" => wprs_php::Value::String(Vec::new()),
+                _ => {
+                    return Err(wprs_theme::ThemeError::Unsupported(format!(
+                        "callback {callback}"
+                    )));
+                }
+            };
+            let done = if name == "add_filter" {
+                ctx.hooks().add(
+                    &hook,
+                    &callback,
+                    priority,
+                    wprs_hooks::Callback {
+                        function: std::sync::Arc::new(move |_, _: &[wprs_php::Value]| {
+                            constant.clone()
+                        }),
+                        accepted_args: 1,
+                    },
+                )
+            } else {
+                ctx.hooks().remove(&hook, &callback, priority)
+            };
+            Json::Bool(done)
+        }
         _ if matches!(
             name,
             "get_comment_count" | "get_approved_comments" | "get_lastcommentmodified"
@@ -889,6 +926,7 @@ pub fn check(config: &Path, input: &Path, user: u64) -> Result<()> {
         wprs_blocks::render::register_defaults(&mut hooks);
         wprs_feeds::content::register_defaults(&mut hooks);
         wprs_theme::comment_tags::register_defaults(&mut hooks);
+        wprs_theme::classic::post_template::register_defaults(&mut hooks);
         ctx.hooks = wprs_hooks::Hooks::new(Arc::new(hooks));
         out.push(probe(&mut ctx, &item));
     }

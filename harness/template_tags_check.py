@@ -21,6 +21,9 @@ PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2', '/?tag=wprs-tag', '/?m=202402'
 SUITE_PATHS = {
     'theme:tags-list-pages': ['/', '/?page_id=12', '/?p=5'],
     'theme:tags-post-content': ['/?p=5', '/?page_id=12', '/'],
+    # Attachment content first: once a block post renders, PHP's do_blocks moves
+    # wpautop after prepend_attachment for the rest of the process.
+    'theme:tags-attachment-content': ['/?attachment_id=28'],
     'theme:tags-post-template': ['/?p=5', '/?page_id=12', '/', '/?p=999999999'],
     'theme:tags-logo': ['/'],
     'theme:tags-logo-post': ['/?p=5'],
@@ -71,9 +74,15 @@ SUITES = {
         _op('wp_page_menu', {'echo': False, 'before': '<ol>', 'after': '</ol>', 'link_before': '[', 'link_after': ']', 'show_home': 1}),
         _op('wp_page_menu', {'echo': False, 'exclude': '2', 'show_home': '1'}),
     ], False),
+    'theme:tags-attachment-content': ([
+        _op('get_the_content'), _op('the_content'),
+        _op('add_filter', 'prepend_attachment', '__return_empty_string'), _op('the_content'),
+        _op('remove_filter', 'prepend_attachment', '__return_empty_string'), _op('the_excerpt'),
+    ], False),
     'theme:tags-post-content': ([
         _op('_wp_link_page', 1), _op('_wp_link_page', 2), _op('_wp_link_page', 7),
-        _op('body_class'), _op('post_class'), _op('get_the_content'), _op('the_content'), _op('the_excerpt'), _op('wp_link_pages'),
+        _op('body_class'), _op('post_class'), _op('add_filter', 'post_class_taxonomies', '__return_empty_array'), _op('post_class'),
+        _op('remove_filter', 'post_class_taxonomies', '__return_empty_array'), _op('post_class'), _op('get_the_content'), _op('the_content'), _op('the_excerpt'), _op('wp_link_pages'),
     ], True),
     'theme:tags-post-template': ([
         _op('get_the_ID'), _op('the_ID'), _op('the_title'), _op('the_title', '<h1>', '</h1>'), _op('the_title', '[', ']', False),
