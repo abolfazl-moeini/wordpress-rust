@@ -704,7 +704,20 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
     let mut out = Vec::new();
     for case in input["queries"].as_array().into_iter().flatten() {
         ctx.cache = Default::default();
-        ctx.hooks = wprs_hooks::Hooks::new(Arc::new(wprs_hooks::Registry::<Ctx>::default()));
+        let mut registry = wprs_hooks::Registry::<Ctx>::default();
+        for (hook, constant) in case["filters"].as_object().into_iter().flatten() {
+            let constant = Value::from_json(constant.clone());
+            registry.add(
+                hook,
+                "constant",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, _: &[Value]| constant.clone()),
+                    accepted_args: 9,
+                },
+            );
+        }
+        ctx.hooks = wprs_hooks::Hooks::new(Arc::new(registry));
         let vars = match Value::from_json(case["vars"].clone()) {
             Value::Array(vars) => vars,
             _ => PhpArray::new(),
@@ -828,6 +841,14 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                 "get_queried_object_id" => wprs_query::wp_query::get_queried_object(ctx, &query)
                     .map(|(_, id)| Value::Int(id)),
                 "get_queried_object" => tags::queried_object_value(ctx, &query).map(identify),
+                "wp_old_slug_redirect" => {
+                    if case["force_404"].as_bool().unwrap_or(false) && !query.flags.is_404 {
+                        query.set_404(ctx);
+                    }
+                    wprs_rest::query_api::wp_old_slug_redirect_link(ctx, &query)
+                        .map(|link| link.map_or(Value::Null, Value::String))
+                        .map_err(|_| wprs_query::QueryError::Database)
+                }
                 "_find_post_by_old_slug" => {
                     tags::find_post_by_old_slug(ctx, &query, &arg(0).to_string_bytes())
                         .map(Value::Int)

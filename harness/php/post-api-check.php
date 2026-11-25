@@ -111,6 +111,7 @@ if (isset($input['queries'])) {
     $out = [];
     foreach ($input['queries'] as $qc) {
         wp_cache_flush();
+        foreach (($qc['filters'] ?? []) as $fh => $fc) { add_filter($fh, static fn() => $fc, 10, 9); }
         unset($GLOBALS['comment']);
         foreach (['post', 'id', 'authordata', 'currentday', 'currentmonth', 'page', 'pages', 'multipage', 'more', 'numpages'] as $gk) { unset($GLOBALS[$gk]); }
         $GLOBALS['wp_the_query'] = new WP_Query();
@@ -136,6 +137,14 @@ if (isset($input['queries'])) {
                     'get_query_var' => count($a) > 1 ? get_query_var($a[0], $a[1]) : get_query_var($a[0]),
                     'set_query_var' => (function () use ($a) { set_query_var($a[0], $a[1]); return null; })(),
                     'get_queried_object_id' => get_queried_object_id(),
+                    'wp_old_slug_redirect' => (function () use ($qc, $q) {
+                        if (!empty($qc['force_404']) && !$q->is_404) { $q->set_404(); }
+                        $got = null;
+                        add_filter('wp_redirect', static function ($location, $status) use (&$got) { $got = $location; throw new RuntimeException('redirect'); }, 10, 2);
+                        try { wp_old_slug_redirect(); } catch (RuntimeException $e) {}
+                        remove_all_filters('wp_redirect');
+                        return $got;
+                    })(),
                     '_find_post_by_old_slug' => _find_post_by_old_slug($a[0]),
                     '_find_post_by_old_date' => _find_post_by_old_date($a[0]),
                     'query_posts' => array_map(static fn($p) => (int) $p->ID, query_posts($a[0])),
@@ -178,6 +187,7 @@ if (isset($input['queries'])) {
                 $results[] = 'php: ' . get_class($error);
             }
         }
+        foreach (array_keys($qc['filters'] ?? []) as $fh) { remove_all_filters($fh); }
         $out[] = $results;
     }
     echo json_encode($out, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);

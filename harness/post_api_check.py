@@ -633,6 +633,7 @@ def cases(native, root, local, binary, config, selected, fetch=None):
         run('post-api:writes', native, root, local, binary, config, selected, True)
 
 
+SITE = {'pre_option_home': 'http://site.test', 'pre_option_siteurl': 'http://site.test'}
 LOOP_VARS = [{'post_type': 'post', 'posts_per_page': 5}, {'post_type': 'page', 'posts_per_page': -1},
              {'p': B + 20}, {'p': B + 21, 'page': 2}, {'post_type': 'any', 'post_status': 'any', 'posts_per_page': 3, 'orderby': 'ID'},
              {'page_id': B + 1}, {'name': 'post-22'}, {'post_type': 'post', 'posts_per_page': 2, 'paged': 2},
@@ -664,6 +665,9 @@ def loop_cases(rng, setup_info):
     for name in ('old-a', 'old-b', 'post-21', 'nope', ''):
         for extra in ({}, {'year': 2020}, {'year': 2021, 'monthnum': 2}, {'year': 2021, 'monthnum': 1, 'day': 5}, {'monthnum': 2}, {'day': 9}):
             vars_ = dict(extra, name=name)
+            old.append({'vars': dict(vars_, **({'post_type': 'post'} if rng.random() < .3 else {})), 'main': True, 'snapshot': False, 'force_404': True, 'filters': SITE,
+                        'calls': [{'fn': 'wp_old_slug_redirect', 'args': []}]})
+            old.append({'vars': dict(vars_, paged=2), 'main': True, 'snapshot': False, 'force_404': True, 'filters': SITE, 'calls': [{'fn': 'wp_old_slug_redirect', 'args': []}]})
             old.append({'vars': vars_, 'main': True, 'snapshot': False,
                         'calls': [{'fn': f, 'args': [t]} for f in ('_find_post_by_old_slug', '_find_post_by_old_date') for t in ('post', 'page', 'attachment', 'book')]})
     out.extend(old)

@@ -68,6 +68,7 @@ mod post_save;
 mod post_updates;
 mod post_writes;
 mod posts;
+pub mod query_api;
 mod registries;
 mod revisions;
 pub mod routes;
