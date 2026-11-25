@@ -90,7 +90,31 @@ fn misc(function: &str, input: &Json) -> Result<Json, String> {
     Ok(observed(&result, &calls))
 }
 
+fn rss(function: &str, input: &Json) -> Result<Json, String> {
+    let mut ctx = CommentVecCtx::default();
+    if function == "wp_widget_rss_process" {
+        let Value::Array(rss) = value_in(field(input, "rss")?)? else {
+            return Err("rss".into());
+        };
+        return Ok(crate::url_vectors::transport(&Value::Array(
+            wprs_model::widgets_api::wp_widget_rss_process(&mut ctx, &rss),
+        )));
+    }
+    let Value::Array(args) = value_in(field(input, "args")?)? else {
+        return Err("args".into());
+    };
+    let inputs = match field(input, "inputs")? {
+        Json::Null => Value::Null,
+        v => value_in(v)?,
+    };
+    let out = wprs_model::widgets_api::wp_widget_rss_form(&mut ctx, &args, &inputs);
+    Ok(crate::url_vectors::transport(&Value::String(out)))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if function.starts_with("wp_widget_rss_") {
+        return rss(function, input);
+    }
     if matches!(
         function,
         "_wp_remove_unregistered_widgets"

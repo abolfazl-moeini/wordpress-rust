@@ -6058,9 +6058,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_unregister_widget_control | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_unregister_widget_control; suite:wp_unregister_widget_control |
 | function | wp_use_widgets_block_editor | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_use_widgets_block_editor; suite:wp_use_widgets_block_editor |
 | function | wp_widget_description | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_widget_description; suite:wp_widget_description |
-| function | wp_widget_rss_form | wp-includes/widgets.php | not started |  |
+| function | wp_widget_rss_form | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_widget_rss_form; suite:wp_widget_rss_form |
 | function | wp_widget_rss_output | wp-includes/widgets.php | not started |  |
-| function | wp_widget_rss_process | wp-includes/widgets.php | not started |  |
+| function | wp_widget_rss_process | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_widget_rss_process (feed not fetched); suite:wp_widget_rss_process |
 | function | wp_widgets_init | wp-includes/widgets.php | not started |  |
 | function | login_footer | wp-login.php | verified | src/login.rs Login::footer (no language packs); http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
 | function | login_header | wp-login.php | verified | src/login.rs Login::header (default locale, no plugin login_head output); http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |

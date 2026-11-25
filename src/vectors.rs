@@ -670,6 +670,8 @@ const VECTORS: &[(&str, Replay)] = &[
     ("is_active_sidebar", widgets_api),
     ("is_active_widget", widgets_api),
     ("wp_convert_widget_settings", widgets_api),
+    ("wp_widget_rss_process", widgets_api),
+    ("wp_widget_rss_form", widgets_api),
     ("_wp_remove_unregistered_widgets", widgets_api),
     ("wp_get_sidebar", widgets_api),
     ("wp_map_sidebars_widgets", widgets_api),

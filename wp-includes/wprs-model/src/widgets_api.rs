@@ -1127,3 +1127,223 @@ pub fn wp_convert_widget_settings(
     }
     settings
 }
+
+fn esc_attr_bytes<C: EscapeContext>(ctx: &mut C, text: &[u8]) -> Vec<u8> {
+    wprs_formatting::escaping::esc_attr(ctx, text)
+        .map(|v| v.to_string_bytes())
+        .unwrap_or_default()
+}
+
+fn int_arg(args: &PhpArray, name: &str) -> Option<i64> {
+    args.get_bytes(name.as_bytes())
+        .filter(|v| !matches!(v, Value::Null))
+        .map(Value::to_int)
+}
+
+/// wp-includes/widgets.php::wp_widget_rss_process( $widget_rss, false ): the feed is not fetched.
+pub fn wp_widget_rss_process<C: wprs_formatting::url::UrlContext>(
+    ctx: &mut C,
+    widget_rss: &PhpArray,
+) -> PhpArray {
+    let mut items = widget_rss.get_bytes(b"items").map_or(0, Value::to_int);
+    if !(1..=20).contains(&items) {
+        items = 10;
+    }
+    let raw_url = widget_rss
+        .get_bytes(b"url")
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let url = wprs_formatting::url::sanitize_url(
+        ctx,
+        Value::String(wprs_php::tags::strip_tags(&raw_url)),
+        Value::Null,
+    )
+    .map(|v| v.to_string_bytes())
+    .unwrap_or_default();
+    let raw_title = widget_rss
+        .get_bytes(b"title")
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let title = wprs_php::functions::trim_default(&wprs_php::tags::strip_tags(&raw_title)).to_vec();
+    let mut out = PhpArray::new();
+    out.insert(key("title"), Value::String(title));
+    out.insert(key("url"), Value::String(url));
+    out.insert(key("link"), bytes(""));
+    out.insert(key("items"), Value::Int(items));
+    out.insert(key("error"), Value::Bool(false));
+    for name in ["show_summary", "show_author", "show_date"] {
+        out.insert(
+            key(name),
+            Value::Int(int_arg(widget_rss, name).unwrap_or(0)),
+        );
+    }
+    out
+}
+
+/// wp-includes/widgets.php::wp_widget_rss_form( $args, $inputs ): the printed form.
+pub fn wp_widget_rss_form<C: wprs_formatting::url::UrlContext + EscapeContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+    inputs: &Value,
+) -> Vec<u8> {
+    let names = [
+        "url",
+        "title",
+        "items",
+        "show_summary",
+        "show_author",
+        "show_date",
+    ];
+    let mut defaults = PhpArray::new();
+    for n in names {
+        defaults.insert(key(n), Value::Bool(true));
+    }
+    let inputs = wp_parse_args(ctx, inputs, &Value::Array(defaults));
+    let input = |n: &str| {
+        inputs
+            .get_bytes(n.as_bytes())
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let truthy = |v: &Value| match v {
+        Value::String(s) => !(s.is_empty() || s == b"0"),
+        other => other.to_bool(),
+    };
+    let text_arg = |n: &str| {
+        args.get_bytes(n.as_bytes())
+            .filter(|v| !matches!(v, Value::Null))
+            .map(Value::to_string_bytes)
+    };
+    let title = text_arg("title").unwrap_or_default();
+    let url = text_arg("url").unwrap_or_default();
+    let mut items = int_arg(args, "items").unwrap_or(0);
+    if !(1..=20).contains(&items) {
+        items = 10;
+    }
+    let flag = |n: &str| int_arg(args, n).unwrap_or_else(|| input(n).to_int());
+    let (summary, author, date) = (flag("show_summary"), flag("show_author"), flag("show_date"));
+    let mut out: Vec<u8> = Vec::new();
+    let mut put = |s: &[u8]| out.extend_from_slice(s);
+    if args.get_bytes(b"error").is_some_and(&truthy) {
+        let error = args
+            .get_bytes(b"error")
+            .map(Value::to_string_bytes)
+            .unwrap_or_default();
+        let escaped = esc_html(ctx, &error)
+            .map(|v| v.to_string_bytes())
+            .unwrap_or_default();
+        put(b"<p class=\"widget-error\"><strong>RSS Error:</strong> ");
+        put(&escaped);
+        put(b"</p>");
+    }
+    let number = esc_attr_bytes(
+        ctx,
+        &args
+            .get_bytes(b"number")
+            .map(Value::to_string_bytes)
+            .unwrap_or_default(),
+    );
+    let n = |put: &mut dyn FnMut(&[u8])| put(&number);
+    if truthy(&input("url")) {
+        put(b"\t<p><label for=\"rss-url-");
+        n(&mut put);
+        put(b"\">Enter the RSS feed URL here:</label>\n\t<input class=\"widefat\" id=\"rss-url-");
+        n(&mut put);
+        put(b"\" name=\"widget-rss[");
+        n(&mut put);
+        put(b"][url]\" type=\"text\" value=\"");
+        let escaped = wprs_formatting::url::esc_url(
+            ctx,
+            Value::String(url.clone()),
+            Value::Null,
+            Value::String(b"display".to_vec()),
+        )
+        .map(|v| v.to_string_bytes())
+        .unwrap_or_default();
+        put(&escaped);
+        put(b"\" /></p>\n");
+    }
+    if truthy(&input("title")) {
+        put(b"\t<p><label for=\"rss-title-");
+        n(&mut put);
+        put(b"\">Give the feed a title (optional):</label>\n\t<input class=\"widefat\" id=\"rss-title-");
+        n(&mut put);
+        put(b"\" name=\"widget-rss[");
+        n(&mut put);
+        put(b"][title]\" type=\"text\" value=\"");
+        let escaped = esc_attr_bytes(ctx, &title);
+        put(&escaped);
+        put(b"\" /></p>\n");
+    }
+    if truthy(&input("items")) {
+        put(b"\t<p><label for=\"rss-items-");
+        n(&mut put);
+        put(b"\">How many items would you like to display?</label>\n\t<select id=\"rss-items-");
+        n(&mut put);
+        put(b"\" name=\"widget-rss[");
+        n(&mut put);
+        put(b"][items]\">\n\t");
+        for i in 1..=20 {
+            put(format!("<option value='{i}' ").as_bytes());
+            if i == items {
+                put(b" selected='selected'");
+            }
+            put(format!(">{i}</option>").as_bytes());
+        }
+        put(b"\t</select></p>\n");
+    }
+    let any_display = truthy(&input("show_summary"))
+        || truthy(&input("show_author"))
+        || truthy(&input("show_date"));
+    if any_display {
+        put(b"\t<p>\n\t");
+        for (name, value, label) in [
+            ("show_summary", summary, "Display item content?"),
+            ("show_author", author, "Display item author if available?"),
+            ("show_date", date, "Display item date?"),
+        ] {
+            if truthy(&input(name)) {
+                let dashed = name.replace('_', "-");
+                put(format!("\t\t<input id=\"rss-{dashed}-").as_bytes());
+                n(&mut put);
+                put(b"\" name=\"widget-rss[");
+                n(&mut put);
+                put(format!("][{name}]\" type=\"checkbox\" value=\"1\" ").as_bytes());
+                if value == 1 {
+                    put(b" checked='checked'");
+                }
+                put(format!(" />\n\t\t<label for=\"rss-{dashed}-").as_bytes());
+                n(&mut put);
+                put(format!("\">{label}</label><br />\n\t").as_bytes());
+            }
+        }
+        put(b"\t</p>\n\t");
+    }
+    for name in names {
+        if matches!(input(name), Value::String(ref s) if s == b"hidden") {
+            let id = esc_attr_bytes(ctx, name.replace('_', "-").as_bytes());
+            put(b"<input type=\"hidden\" id=\"rss-");
+            put(&id);
+            put(b"-");
+            n(&mut put);
+            put(b"\" name=\"widget-rss[");
+            n(&mut put);
+            put(b"][");
+            let attr = esc_attr_bytes(ctx, name.as_bytes());
+            put(&attr);
+            put(b"]\" value=\"");
+            let value = match name {
+                "title" => title.clone(),
+                "url" => url.clone(),
+                "items" => items.to_string().into_bytes(),
+                "show_summary" => summary.to_string().into_bytes(),
+                "show_author" => author.to_string().into_bytes(),
+                _ => date.to_string().into_bytes(),
+            };
+            let value = esc_attr_bytes(ctx, &value);
+            put(&value);
+            put(b"\" />\n\t\t");
+        }
+    }
+    out
+}

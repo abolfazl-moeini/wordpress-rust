@@ -68,7 +68,7 @@ COUNTS.update({name: 48 for name in WIDGET_METHODS})
 WIDGET3_METHODS = ['_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor']
 COUNTS.update({name: 48 for name in WIDGET2_METHODS})
 FILTER_CTX = ['rest_filter_response_by_context']
-WIDGET4_METHODS = ['wp_convert_widget_settings']
+WIDGET4_METHODS = ['wp_convert_widget_settings', 'wp_widget_rss_process', 'wp_widget_rss_form']
 ROUTE_METHODS = ['rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post',
                  'rest_get_route_for_term']
 COUNTS.update({name: 64 for name in ROUTE_METHODS})
@@ -639,7 +639,33 @@ def filter_context_program(rng):
     return {'data': ctx_value(rng, kind), 'schema': schema, 'context': hx(rng.choice(['view', 'edit', 'embed', 'other']))}
 
 
+RSS_URLS = ['http://example.com/feed', 'https://a.test/x?y=1&z=2', '<b>http://x.test</b>', 'javascript:alert(1)', ' http://a b.test ',
+            '', 'feed.example.com/rss', 'ftp://f.test/x', 'http://x.test/\xc3\xa9', "http://a.test/'q'", 'mailto:a@b.co']
+
+
+def rss_args(rng):
+    pairs = [('number', rng.choice([1, 2, hx('3'), hx('a"b'), 7]))]
+    for name, pool in [('title', [hx('T'), hx('<i>x</i> y'), hx(''), hx(' pad '), hx('a "q" & b')]),
+                       ('url', [hx(u) for u in RSS_URLS]),
+                       ('items', [0, 5, 10, 20, 21, -1, hx('7'), hx('abc'), None]),
+                       ('show_summary', [0, 1, hx('1'), hx('0'), None, 2]),
+                       ('show_author', [0, 1, hx('1'), None]),
+                       ('show_date', [0, 1, hx('1'), None]),
+                       ('error', [None, hx('Bad <b>feed</b>'), hx(''), hx('0')])]:
+        if rng.random() < .75:
+            pairs.append((name, rng.choice(pool)))
+    return pairs
+
+
 def widget4_program(rng, function):
+    if function == 'wp_widget_rss_process':
+        return {'rss': {'array': [[hx(k), v] for k, v in rss_args(rng) if k != 'number']}}
+    if function == 'wp_widget_rss_form':
+        inputs = None
+        if rng.random() < .6:
+            inputs = {'array': [[hx(k), rng.choice([True, False, hx('hidden'), 0, 1])]
+                                for k in rng.sample(['url', 'title', 'items', 'show_summary', 'show_author', 'show_date'], rng.choice([1, 2, 3, 6]))]}
+        return {'args': {'array': [[hx(k), v] for k, v in rss_args(rng)]}, 'inputs': inputs}
     ops = []
     if rng.random() < .8:
         ops.append(['set_option', sidebars_widgets_value(rng)])

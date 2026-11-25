@@ -593,6 +593,12 @@ foreach ($inputs['cases'] as $case) {
                 remove_filter('query', $rewrite);
             }
         })(),
+        'wp_widget_rss_process' => wprs_url_transport(wp_widget_rss_process(wprs_value_in($in['rss']), false)),
+        'wp_widget_rss_form' => (static function () use ($in) {
+            ob_start();
+            try { wp_widget_rss_form(wprs_value_in($in['args']), wprs_value_in($in['inputs'])); } finally { $out = ob_get_clean(); }
+            return wprs_url_transport($out);
+        })(),
         'rest_filter_response_by_context' => wprs_url_transport(rest_filter_response_by_context(wprs_value_in($in['data']), wprs_value_in($in['schema']), hex2bin($in['context']['hex']))),
         'rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post', 'rest_get_route_for_term' => wprs_route_program($function, $in),
         '_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor' => wprs_widget_misc($function, $in),

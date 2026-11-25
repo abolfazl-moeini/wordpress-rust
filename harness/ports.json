@@ -31079,5 +31079,17 @@
     "cases": [
       "suite:wp_convert_widget_settings"
     ]
+  },
+  "function:wp-includes/widgets.php:wp_widget_rss_process": {
+    "rust": "wprs_model::widgets_api::wp_widget_rss_process (feed not fetched)",
+    "cases": [
+      "suite:wp_widget_rss_process"
+    ]
+  },
+  "function:wp-includes/widgets.php:wp_widget_rss_form": {
+    "rust": "wprs_model::widgets_api::wp_widget_rss_form",
+    "cases": [
+      "suite:wp_widget_rss_form"
+    ]
   }
 }
