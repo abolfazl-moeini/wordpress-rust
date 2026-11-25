@@ -282,9 +282,98 @@ fn theme_op(ctx: &mut Ctx, theme: &crate::wp_theme::WpTheme, op: &Json) -> Json 
     }
 }
 
+fn active_op(ctx: &mut Ctx, op: &Json) -> Json {
+    use crate::wp_theme as w;
+    let slugs = |themes: Result<Vec<w::WpTheme>, String>| match themes {
+        Ok(themes) => json!(
+            themes
+                .iter()
+                .map(|t| t.stylesheet_name())
+                .collect::<Vec<_>>()
+        ),
+        Err(e) => json!({"error": e}),
+    };
+    let errors = match &op["errors"] {
+        Json::Bool(b) => Some(*b),
+        _ => None,
+    };
+    match op["op"].as_str() {
+        Some("wp_is_block_theme") => match w::wp_is_block_theme(ctx) {
+            Ok(b) => json!(b),
+            Err(e) => json!({"error": e}),
+        },
+        Some("validate_theme_requirements") => {
+            let slug = op["slug"].as_str().unwrap_or("");
+            match w::validate_theme_requirements(ctx, slug.as_bytes()) {
+                Ok(None) => json!(true),
+                Ok(Some(e)) => json!(["error", e.code, e.message]),
+                Err(e) => json!({"error": e}),
+            }
+        }
+        Some("wp_get_themes") => slugs(w::wp_get_themes(ctx, errors)),
+        Some("wp_get_themes_sorted") => slugs(w::wp_get_themes(ctx, errors).map(|mut themes| {
+            w::sort_by_name(&mut themes);
+            themes
+        })),
+        Some("register_theme_directory") => {
+            match w::register_theme_directory(op["dir"].as_str().unwrap_or("").as_bytes()) {
+                Ok(b) => json!(b),
+                Err(e) => json!({"error": e}),
+            }
+        }
+        Some("wp_theme_get_element_class_name") => {
+            json!(wprs_theme::stylesheet::get_element_class_name(
+                op["element"].as_str().unwrap_or("")
+            ))
+        }
+        Some("wp_clean_themes_cache") => {
+            let _ = wprs_options::site_transients::set(
+                ctx,
+                "update_themes",
+                Value::String(b"x".to_vec()),
+                &Value::Int(100),
+            );
+            match crate::theme_functions::wp_clean_themes_cache(
+                ctx,
+                op["clear"].as_bool().unwrap_or(true),
+            ) {
+                Ok(()) => json_of(
+                    &wprs_options::site_transients::get(ctx, "update_themes")
+                        .unwrap_or(Value::Null),
+                ),
+                Err(e) => json!({"error": e}),
+            }
+        }
+        other => json!({"error": format!("unknown op {other:?}")}),
+    }
+}
+
 /// Run each program of the suite and return one result list per program.
 pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
     let programs = input["programs"].as_array().cloned().unwrap_or_default();
+    if input["suite"].as_str() == Some("theme-api:active") {
+        let saved: Vec<(&str, Value)> = ["template", "stylesheet"]
+            .iter()
+            .map(|n| (*n, wprs_options::get(ctx, n, None).unwrap_or(Value::Null)))
+            .collect();
+        let out = programs
+            .iter()
+            .map(|program| {
+                if let Some(setup) = program["setup"].as_object() {
+                    for (name, value) in setup {
+                        let value = Value::String(value.as_str().unwrap_or("").as_bytes().to_vec());
+                        let _ = wprs_options::update(ctx, name, value, &Value::Null);
+                    }
+                }
+                let ops = program["ops"].as_array().cloned().unwrap_or_default();
+                Json::Array(ops.iter().map(|op| active_op(ctx, op)).collect())
+            })
+            .collect();
+        for (name, value) in saved {
+            let _ = wprs_options::update(ctx, name, value, &Value::Null);
+        }
+        return Json::Array(out);
+    }
     if input["suite"].as_str() == Some("theme-api:theme") {
         return Json::Array(
             programs

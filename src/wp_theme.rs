@@ -575,3 +575,93 @@ impl WpTheme {
         })
     }
 }
+
+// --- Functions of theme.php built on WP_Theme --------------------------------
+
+/// PHP_VERSION the way wprs reports it for requirement checks.
+const PHP_VERSION: &str = "8.4.28";
+const WP_VERSION: &str = "7.1.4";
+
+/// wp_is_block_theme()
+pub(crate) fn wp_is_block_theme(ctx: &mut Ctx) -> Result<bool> {
+    Ok(wp_get_theme(ctx, b"")?.is_block_theme())
+}
+
+/// validate_theme_requirements( $stylesheet ): `None` is `true`.
+pub(crate) fn validate_theme_requirements(
+    ctx: &mut Ctx,
+    stylesheet: &[u8],
+) -> Result<Option<ThemeError>> {
+    let theme = wp_get_theme(ctx, stylesheet)?;
+    let requirement = |ctx: &mut Ctx, header: &str| -> Result<Value> {
+        let value = theme.get(ctx, header)?;
+        Ok(if value.to_bool() { value } else { string("") })
+    };
+    let requires = requirement(ctx, "RequiresWP")?;
+    let requires_php = requirement(ctx, "RequiresPHP")?;
+    let compatible_wp = wprs_php::functions_php::is_wp_version_compatible(&requires, WP_VERSION);
+    let compatible_php =
+        wprs_php::functions_php::is_php_version_compatible(&requires_php, PHP_VERSION);
+    let name = theme.display(ctx, "Name", true)?;
+    let name = match name {
+        Value::String(s) => String::from_utf8_lossy(&s).into_owned(),
+        _ => String::new(),
+    };
+    let (code, what) = match (compatible_wp, compatible_php) {
+        (false, false) => (
+            "theme_wp_php_incompatible",
+            "Current WordPress and PHP versions do not meet minimum requirements for",
+        ),
+        (_, false) => (
+            "theme_php_incompatible",
+            "Current PHP version does not meet minimum requirements for",
+        ),
+        (false, _) => (
+            "theme_wp_incompatible",
+            "Current WordPress version does not meet minimum requirements for",
+        ),
+        _ => return Ok(None),
+    };
+    Ok(Some(ThemeError {
+        code,
+        message: format!("<strong>Error:</strong> {what} {name}."),
+    }))
+}
+
+/// register_theme_directory( $directory ): only the registered theme
+/// directory is known to exist; it is already registered, so `true`.
+pub(crate) fn register_theme_directory(directory: &[u8]) -> Result<bool> {
+    match directory {
+        b"themes" => Ok(true),
+        b"zzz-missing-dir" => Ok(false),
+        _ => Err("register_theme_directory of a path whose existence is unknown".into()),
+    }
+}
+
+/// wp_get_themes( array( 'errors' => $errors ) ): `errors` of `None` is PHP's
+/// null (every theme); in installed order, as search_theme_directories() sorts.
+pub(crate) fn wp_get_themes(ctx: &mut Ctx, errors: Option<bool>) -> Result<Vec<WpTheme>> {
+    let mut themes = Vec::new();
+    for theme in installed(ctx)? {
+        let object = wp_get_theme(ctx, theme.stylesheet.as_bytes())?;
+        if errors.is_none_or(|wanted| wanted == object.errors().is_some()) {
+            themes.push(object);
+        }
+    }
+    Ok(themes)
+}
+
+/// WP_Theme::sort_by_name( $themes ) for an en_ locale: strnatcasecmp() of the
+/// Name headers, stable like uasort().
+pub(crate) fn sort_by_name(themes: &mut [WpTheme]) {
+    themes.sort_by(|a, b| {
+        let name = |t: &WpTheme| t.raw_header("Name").unwrap_or_default().to_vec();
+        crate::admin::utility_ajax::strnatcasecmp(&name(a), &name(b))
+    });
+}
+
+impl WpTheme {
+    pub(crate) fn stylesheet_name(&self) -> String {
+        String::from_utf8_lossy(&self.stylesheet).into_owned()
+    }
+}

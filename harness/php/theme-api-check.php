@@ -123,7 +123,43 @@ function wprs_theme_object_program(array $program): array {
     }
     return $results;
 }
+function wprs_theme_active_program(array $program): array {
+    foreach ($program['setup'] as $name => $value) { update_option($name, $value); }
+    wp_set_template_globals();
+    $results = [];
+    foreach ($program['ops'] as $c) {
+        switch ($c['op']) {
+            case 'wp_is_block_theme': $r = wp_is_block_theme(); break;
+            case 'validate_theme_requirements': $r = validate_theme_requirements($c['slug']); break;
+            case 'wp_get_themes': $r = array_keys(wp_get_themes(['errors' => $c['errors']])); break;
+            case 'wp_get_themes_sorted':
+                $themes = wp_get_themes(['errors' => $c['errors']]);
+                WP_Theme::sort_by_name($themes);
+                $r = array_keys($themes);
+                break;
+            case 'register_theme_directory': $r = register_theme_directory($c['dir']); break;
+            case 'wp_theme_get_element_class_name': $r = wp_theme_get_element_class_name($c['element']); break;
+            case 'wp_clean_themes_cache':
+                set_site_transient('update_themes', 'x', 100);
+                wp_clean_themes_cache($c['clear']);
+                $r = get_site_transient('update_themes');
+                break;
+            default: $r = '__skip__';
+        }
+        $results[] = wprs_theme_norm(wprs_theme_plain($r));
+    }
+    return $results;
+}
 $out = [];
+if ('theme-api:active' === $suite) {
+    $saved = [get_option('template'), get_option('stylesheet')];
+    foreach ($programs as $program) { $out[] = wprs_theme_active_program($program); }
+    update_option('template', $saved[0]);
+    update_option('stylesheet', $saved[1]);
+    wp_set_template_globals();
+    echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+    return;
+}
 if ('theme-api:theme' === $suite) {
     foreach ($programs as $program) { $out[] = wprs_theme_object_program($program); }
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);

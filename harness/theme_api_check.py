@@ -190,6 +190,30 @@ def theme_programs():
     return out
 
 
+ACTIVE_THEMES = [
+    {'template': 'twentytwentyfive', 'stylesheet': 'twentytwentyfive'},
+    {'template': 'twentytwentyfour', 'stylesheet': 'twentytwentyfour'},
+    {'template': 'twentytwentythree', 'stylesheet': 'twentytwentythree'},
+    {'template': 'nope', 'stylesheet': 'nope'},
+]
+
+
+def active_programs():
+    calls = [{'op': 'wp_is_block_theme'}]
+    for slug in THEME_SLUGS:
+        calls.append({'op': 'validate_theme_requirements', 'slug': slug})
+    for errors in (False, True, None):
+        calls.append({'op': 'wp_get_themes', 'errors': errors})
+        calls.append({'op': 'wp_get_themes_sorted', 'errors': errors})
+    for directory in ('themes', 'zzz-missing-dir'):
+        calls.append({'op': 'register_theme_directory', 'dir': directory})
+    for element in ('button', 'link', 'heading', 'h1', 'caption', 'cite', 'bogus', '', 'Button', 'a b'):
+        calls.append({'op': 'wp_theme_get_element_class_name', 'element': element})
+    calls.append({'op': 'wp_clean_themes_cache', 'clear': True})
+    calls.append({'op': 'wp_clean_themes_cache', 'clear': False})
+    return [{'setup': setup, 'ops': calls} for setup in ACTIVE_THEMES]
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'theme-api:paths', programs())
             + run_suite(native, root, local, binary, config, selected, 'theme-api:supports', support_programs(),
@@ -197,6 +221,7 @@ def cases(native, root, local, binary, config, selected):
             + run_suite(native, root, local, binary, config, selected, 'theme-api:mods', mods_programs(), key='ops',
                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
             + run_suite(native, root, local, binary, config, selected, 'theme-api:theme', theme_programs(), key='ops')
+            + run_suite(native, root, local, binary, config, selected, 'theme-api:active', active_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:features', feature_programs(),
                         key='ops'))
 

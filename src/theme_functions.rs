@@ -415,3 +415,14 @@ pub(crate) fn header_image(ctx: &mut Ctx) -> Result<Vec<u8>> {
         _ => Ok(Vec::new()),
     }
 }
+
+/// wp_clean_themes_cache( $clear_update_cache ): the `update_themes`
+/// transient, then search_theme_directories( true ), which refreshes the
+/// remembered theme roots.
+pub(crate) fn wp_clean_themes_cache(ctx: &mut Ctx, clear_update_cache: bool) -> Result<()> {
+    if clear_update_cache {
+        wprs_options::site_transients::delete(ctx, "update_themes").map_err(|e| e.to_string())?;
+    }
+    crate::admin::themes::installed(ctx)?;
+    Ok(())
+}
