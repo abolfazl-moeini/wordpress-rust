@@ -720,7 +720,8 @@ def user_calls(rng):
         call('seed_app_passwords', uid, items)
         for on in (1, 0, 1):
             call('set_option', 'using_application_passwords', on)
-            for flt in ({}, api, avail, dict(avail, wp_is_application_passwords_available_for_user=False)):
+            for flt in ({}, api, avail, dict(avail, wp_is_application_passwords_available_for_user=False),
+                        dict(avail, application_password_failed_authentication=1, application_password_did_authenticate=1)):
                 for who in (None, {'user': U + 3}, {'error': [['e', 'm']]}):
                     for name, pw in ((login, 'abcd EFGH 1234 ijkl MNOP 5678'), ('nobody', 'x'), ('nobody@example.test', 'x'),
                                      (login + '@example.test', 'qrstUVWX9012yzabCDEF3456'), (login, 'wrong'),

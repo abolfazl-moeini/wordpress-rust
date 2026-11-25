@@ -35217,5 +35217,35 @@
       "post-api:writes",
       "http:rest-media"
     ]
+  },
+  "hook:wp-includes/user.php:user_registration_email": {
+    "rust": "src/login/register.rs::register_new_user (dispatches user_registration_email)",
+    "cases": [
+      "login:register"
+    ]
+  },
+  "hook:wp-includes/user.php:user_request_action_confirmed_message": {
+    "rust": "wprs_rest::user_api::wp_privacy_account_request_confirmed_message (dispatches user_request_action_confirmed_message)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/post.php:is_post_type_viewable": {
+    "rust": "wprs_model::post_read::post_type_viewable (dispatches is_post_type_viewable)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "hook:wp-includes/user.php:application_password_failed_authentication": {
+    "rust": "src/user_auth.rs::wp_authenticate_application_password (dispatches application_password_failed_authentication)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:application_password_did_authenticate": {
+    "rust": "src/user_auth.rs::wp_authenticate_application_password (dispatches application_password_did_authenticate)",
+    "cases": [
+      "post-api:users"
+    ]
   }
 }
