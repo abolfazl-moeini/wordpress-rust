@@ -32631,5 +32631,11 @@
       "login:register",
       "admin:user-writes"
     ]
+  },
+  "function:wp-includes/pluggable.php:cache_users": {
+    "rust": "wprs_query::cache::cache_users",
+    "cases": [
+      "post-api:users"
+    ]
   }
 }

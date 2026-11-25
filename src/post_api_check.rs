@@ -737,6 +737,74 @@ fn write_call(
             .map_err(rest)?;
             Value::Null
         }
+        "cache_users_op" => {
+            use wprs_query::QueryContext;
+            let ints = |index: usize| -> Vec<i64> {
+                args.get(index)
+                    .and_then(Json::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Json::as_i64)
+                    .collect()
+            };
+            let (ids, extra, pre) = (ints(0), ints(1), ints(2));
+            for id in pre {
+                // get_userdata(): WP_User::get_data_by( 'id' ) caches the slug and email too.
+                wprs_query::user_functions::get_data_by(ctx, b"id", &Value::Int(id))?;
+            }
+            wprs_query::cache::cache_users(ctx, &ids)?;
+            let prefix = ctx.table_prefix();
+            let mut out = PhpArray::new();
+            for (i, id) in ids.iter().chain(extra.iter()).enumerate() {
+                let row = ctx
+                    .query_rows(&format!(
+                        "SELECT user_nicename, user_email FROM {prefix}users WHERE ID = {id}"
+                    ))?
+                    .into_iter()
+                    .next();
+                let found = |ctx: &mut Ctx, key: Vec<u8>, group: &[u8]| {
+                    ctx.cache
+                        .get(&Value::String(key), group, false)
+                        .map(|l| l.found)
+                        .unwrap_or(false)
+                };
+                let mut item = PhpArray::new();
+                item.insert(Key::Int(0), Value::Int(*id));
+                item.insert(Key::Int(1), Value::Bool(ctx.cache.has_user(*id)));
+                item.insert(
+                    Key::Int(2),
+                    Value::Bool(ctx.cache.has_meta(wprs_cache::MetaGroup::User, *id)),
+                );
+                let (slug, email) = match &row {
+                    Some(row) => (
+                        Some(
+                            wprs_query::wp_query::post_field(row, "user_nicename")
+                                .unwrap_or_default()
+                                .to_vec(),
+                        ),
+                        Some(
+                            wprs_query::wp_query::post_field(row, "user_email")
+                                .unwrap_or_default()
+                                .to_vec(),
+                        ),
+                    ),
+                    None => (None, None),
+                };
+                item.insert(
+                    Key::Int(3),
+                    slug.map_or(Value::Null, |s| Value::Bool(found(ctx, s, b"userslugs"))),
+                );
+                item.insert(
+                    Key::Int(4),
+                    match email {
+                        Some(e) if !e.is_empty() => Value::Bool(found(ctx, e, b"useremail")),
+                        _ => Value::Null,
+                    },
+                );
+                out.insert(Key::Int(i as i64), Value::Array(item));
+            }
+            Value::Array(out)
+        }
         "wp_user_get" => {
             wprs_rest::user_api::wp_user_get(ctx, id, &bytes_arg(args, 1, "")).map_err(rest)?
         }

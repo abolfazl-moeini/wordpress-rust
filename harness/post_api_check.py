@@ -704,6 +704,9 @@ def user_calls(rng):
             if key != '0':  # every meta value raw: PHP serializes arrays, Rust stores JSON
                 call('wp_user_get', uid, key)
             call('wp_user_isset', uid, key)
+    for ids, extra, pre in (([1, 3], [], []), ([U + 1, U + 2, U + 3], [U + 9], []), ([U + 1, 999999], [], [U + 1]), ([], [U + 1], []), ([1, 1, 3, 3], [], [3]),
+                            ([U + 4, U + 5], [U + 6], [U + 4, U + 5]), ([10, 2, 4], [1], [])):
+        call('cache_users_op', ids, extra, pre)
     # WP_User role and capability writes over generated users (caps are JSON on the Rust side).
     for uid in (U + 1, U + 2, U + 3, U + 4):
         for role in ('editor', 'author', 'nope', '', 'administrator', 'subscriber', 'editor'):

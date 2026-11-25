@@ -434,6 +434,8 @@ pub fn get_user_field<C: QueryContext>(
 
 /// wp-includes/pluggable.php::cache_users: batch-load uncached user rows.
 pub fn cache_users<C: QueryContext>(ctx: &mut C, user_ids: &[i64]) -> Result<(), QueryError> {
+    // update_meta_cache( 'user', $user_ids ).
+    update_meta_cache(ctx, MetaGroup::User, user_ids)?;
     let mut non_cached = Vec::new();
     {
         let cache = ctx.cache();
@@ -455,12 +457,9 @@ pub fn cache_users<C: QueryContext>(ctx: &mut C, user_ids: &[i64]) -> Result<(),
     let rows = ctx.query_rows(&format!(
         "SELECT * FROM {prefix}users WHERE ID IN ({joined})"
     ))?;
-    let cache = ctx.cache();
     for row in rows {
-        let id = field_i64(&row, "ID");
-        if id > 0 {
-            let login = crate::wp_query::post_field(&row, "user_login").map(<[u8]>::to_vec);
-            cache.add_user(id, row, login);
+        if field_i64(&row, "ID") > 0 {
+            crate::user_functions::update_user_caches(ctx, &row);
         }
     }
     Ok(())
