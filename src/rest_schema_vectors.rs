@@ -26,6 +26,11 @@ use wprs_rest::rest_misc::{
     ErrorEntry, rest_convert_error_to_response, rest_ensure_request, rest_get_avatar_sizes,
     rest_get_endpoint_args_for_schema, rest_is_field_included,
 };
+use wprs_rest::rest_misc::{
+    RestAuthState, rest_application_password_check_errors,
+    rest_application_password_collect_status, rest_cookie_collect_status,
+    rest_get_authenticated_app_password,
+};
 use wprs_rest::schema::{
     WpError, rest_filter_response_by_context, rest_find_any_matching_schema,
     rest_find_one_matching_schema, rest_handle_multi_type_schema, rest_sanitize_value_from_schema,
@@ -548,6 +553,102 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 );
             }
             Ok(transport(&Value::Array(fields)))
+        }
+        "rest_cookie_collect_status"
+        | "rest_application_password_collect_status"
+        | "rest_application_password_check_errors"
+        | "rest_get_authenticated_app_password" => {
+            let mut state = RestAuthState::default();
+            let mut results = Vec::new();
+            for op in field(input, "ops")?.as_array().ok_or("ops")? {
+                let op = op.as_array().ok_or("op")?;
+                let name = op[0].as_str().ok_or("op name")?;
+                let a: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+                let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+                results.push(match name {
+                    "cookie" => {
+                        rest_cookie_collect_status(&mut state, &arg(0).to_string_bytes());
+                        Value::Null
+                    }
+                    "collect_app" => {
+                        let kind = arg(0).to_string_bytes();
+                        let object = |class: &str, props: &[(&str, Value)]| {
+                            let mut properties = PhpArray::new();
+                            for (k, v) in props {
+                                properties
+                                    .insert(Key::from_bytes(k.as_bytes().to_vec()), v.clone());
+                            }
+                            Value::Object {
+                                class: class.into(),
+                                properties,
+                            }
+                        };
+                        let text = |s: &str| Value::String(s.as_bytes().to_vec());
+                        let status_data = |pairs: &[(&str, i64)]| {
+                            let mut data = PhpArray::new();
+                            for (k, v) in pairs {
+                                data.insert(Key::from_bytes(k.as_bytes().to_vec()), Value::Int(*v));
+                            }
+                            Value::Array(data)
+                        };
+                        let subject = match &kind[..] {
+                            b"user" => object("WP_User", &[]),
+                            b"error" => object(
+                                "WP_Error",
+                                &[
+                                    ("code", text("app_pw_error")),
+                                    ("message", text("Bad password")),
+                                    ("data", Value::Null),
+                                ],
+                            ),
+                            b"error_status" => object(
+                                "WP_Error",
+                                &[
+                                    ("code", text("app_pw_status")),
+                                    ("message", text("Forbidden")),
+                                    ("data", status_data(&[("status", 403), ("x", 1)])),
+                                ],
+                            ),
+                            b"error_data" => object(
+                                "WP_Error",
+                                &[
+                                    ("code", text("app_pw_data")),
+                                    ("message", text("Data")),
+                                    ("data", status_data(&[("x", 1)])),
+                                ],
+                            ),
+                            b"false" => Value::Bool(false),
+                            _ => Value::Null,
+                        };
+                        rest_application_password_collect_status(&mut state, &subject, &arg(1));
+                        Value::Null
+                    }
+                    "check_errors" => {
+                        conv(&rest_application_password_check_errors(&mut state, &arg(0)))
+                    }
+                    _ => rest_get_authenticated_app_password(&state),
+                });
+            }
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"results".to_vec()), list_value(results));
+            out.insert(
+                Key::from_bytes(b"cookie".to_vec()),
+                state.auth_cookie.clone(),
+            );
+            let status = match &state.app_password_status {
+                Value::Object { class, .. } if class == "WP_User" => {
+                    let mut marker = PhpArray::new();
+                    marker.insert(Key::from_bytes(b"__wp_user".to_vec()), Value::Bool(true));
+                    Value::Array(marker)
+                }
+                other => conv(other),
+            };
+            out.insert(Key::from_bytes(b"status".to_vec()), status);
+            out.insert(
+                Key::from_bytes(b"uuid".to_vec()),
+                state.app_password_uuid.clone(),
+            );
+            Ok(transport(&Value::Array(out)))
         }
         _ => Err(format!("unknown rest_schema vector {function}")),
     }

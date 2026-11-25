@@ -189,3 +189,77 @@ pub fn rest_ensure_request(request: &Value) -> WpRestRequest {
         other => WpRestRequest::new(b"GET", bytes(""), other.clone()),
     }
 }
+
+/// `$wp_rest_auth_cookie`, `$wp_rest_application_password_status` and
+/// `$wp_rest_application_password_uuid`.
+#[derive(Clone, Debug)]
+pub struct RestAuthState {
+    pub auth_cookie: Value,
+    /// A `WP_Error` object value, a `WP_User` object value or anything else.
+    pub app_password_status: Value,
+    pub app_password_uuid: Value,
+}
+
+impl Default for RestAuthState {
+    fn default() -> Self {
+        Self {
+            auth_cookie: Value::Null,
+            app_password_status: Value::Null,
+            app_password_uuid: Value::Null,
+        }
+    }
+}
+
+/// rest_cookie_collect_status(): `action` is `current_action()`.
+pub fn rest_cookie_collect_status(state: &mut RestAuthState, action: &[u8]) {
+    if action != b"auth_cookie_valid" {
+        state.auth_cookie = Value::String(action.get(12..).unwrap_or_default().to_vec());
+        return;
+    }
+    state.auth_cookie = Value::Bool(true);
+}
+
+/// rest_application_password_collect_status( $user_or_error, $app_password ).
+pub fn rest_application_password_collect_status(
+    state: &mut RestAuthState,
+    user_or_error: &Value,
+    app_password: &Value,
+) {
+    state.app_password_status = user_or_error.clone();
+    let uuid = match app_password {
+        Value::Array(a) => a.get_bytes(b"uuid").filter(|v| truthy(Some(v))).cloned(),
+        _ => None,
+    };
+    state.app_password_uuid = uuid.unwrap_or(Value::Null);
+}
+
+/// rest_get_authenticated_app_password().
+pub fn rest_get_authenticated_app_password(state: &RestAuthState) -> Value {
+    state.app_password_uuid.clone()
+}
+
+/// rest_application_password_check_errors( $result ): a status error gains a 401
+/// `status` when it has none, and is the result.
+pub fn rest_application_password_check_errors(state: &mut RestAuthState, result: &Value) -> Value {
+    if truthy(Some(result)) {
+        return result.clone();
+    }
+    match &mut state.app_password_status {
+        Value::Object { class, properties } if class == "WP_Error" => {
+            let mut data = match properties.get_bytes(b"data") {
+                Some(Value::Array(a)) => a.clone(),
+                _ => PhpArray::new(),
+            };
+            if data
+                .get_bytes(b"status")
+                .is_none_or(|v| matches!(v, Value::Null))
+            {
+                data.insert(key("status"), Value::Int(401));
+            }
+            properties.insert(key("data"), Value::Array(data));
+            state.app_password_status.clone()
+        }
+        Value::Object { class, .. } if class == "WP_User" => Value::Bool(true),
+        _ => result.clone(),
+    }
+}

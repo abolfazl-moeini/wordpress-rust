@@ -187,6 +187,52 @@ function wprs_route_program(string $function, array $in) {
     }
 }
 
+
+/** The REST authentication status collectors against fresh globals. */
+function wprs_auth_program(array $in) {
+    $names = ['wp_rest_auth_cookie', 'wp_rest_application_password_status', 'wp_rest_application_password_uuid'];
+    $saved = array_map(static fn($n) => $GLOBALS[$n] ?? null, $names);
+    foreach ($names as $n) { $GLOBALS[$n] = null; }
+    try {
+        $out = [];
+        foreach ($in['ops'] as $op) {
+            $name = array_shift($op);
+            $a = array_map('wprs_value_in', $op);
+            switch ($name) {
+                case 'cookie':
+                    add_action($a[0], 'rest_cookie_collect_status');
+                    do_action($a[0]);
+                    remove_action($a[0], 'rest_cookie_collect_status');
+                    $out[] = null;
+                    break;
+                case 'collect_app':
+                    $subject = match ($a[0]) {
+                        'user' => new WP_User(),
+                        'error' => new WP_Error('app_pw_error', 'Bad password'),
+                        'error_status' => new WP_Error('app_pw_status', 'Forbidden', ['status' => 403, 'x' => 1]),
+                        'error_data' => new WP_Error('app_pw_data', 'Data', ['x' => 1]),
+                        'false' => false,
+                        default => null,
+                    };
+                    rest_application_password_collect_status($subject, $a[1]);
+                    $out[] = null;
+                    break;
+                case 'check_errors':
+                    $out[] = wprs_conv(rest_application_password_check_errors($a[0]));
+                    break;
+                default:
+                    $out[] = rest_get_authenticated_app_password();
+            }
+        }
+        $status = $GLOBALS['wp_rest_application_password_status'];
+        return wprs_url_transport(['results' => $out, 'cookie' => $GLOBALS['wp_rest_auth_cookie'],
+            'status' => is_object($status) ? wprs_conv($status instanceof WP_User ? ['__wp_user' => true] : $status) : $status,
+            'uuid' => $GLOBALS['wp_rest_application_password_uuid']]);
+    } finally {
+        foreach ($names as $i => $n) { $GLOBALS[$n] = $saved[$i]; }
+    }
+}
+
 /** Run one WP_REST_Request program: build the request, apply each op, record every result. */
 function wprs_request_program(array $in) {
     $opts = ['permalink_structure' => $in['permalink'] ? '/%postname%/' : ''];
@@ -612,6 +658,7 @@ foreach ($inputs['cases'] as $case) {
                 if (null === $saved) { unset($GLOBALS['wp_rest_additional_fields']); } else { $GLOBALS['wp_rest_additional_fields'] = $saved; }
             }
         })(),
+        'rest_cookie_collect_status', 'rest_application_password_collect_status', 'rest_application_password_check_errors', 'rest_get_authenticated_app_password' => wprs_auth_program($in),
         'rest_filter_response_by_context' => wprs_url_transport(rest_filter_response_by_context(wprs_value_in($in['data']), wprs_value_in($in['schema']), hex2bin($in['context']['hex']))),
         'rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post', 'rest_get_route_for_term' => wprs_route_program($function, $in),
         '_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor' => wprs_widget_misc($function, $in),

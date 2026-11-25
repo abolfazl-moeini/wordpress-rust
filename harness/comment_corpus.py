@@ -71,17 +71,20 @@ FILTER_CTX = ['rest_filter_response_by_context']
 ROUTE_METHODS_EXTRA = ['register_rest_field']
 WIDGET4_METHODS = ['wp_convert_widget_settings', 'wp_widget_rss_process', 'wp_widget_rss_form']
 WIDGET5_METHODS = ['wp_sidebar_description']
+AUTH_METHODS = ['rest_cookie_collect_status', 'rest_application_password_collect_status',
+                'rest_application_password_check_errors', 'rest_get_authenticated_app_password']
 ROUTE_METHODS = ['rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post',
                  'rest_get_route_for_term']
 COUNTS.update({name: 64 for name in ROUTE_METHODS})
 COUNTS.update({name: 96 for name in WIDGET4_METHODS})
 COUNTS.update({'register_rest_field': 64})
 COUNTS.update({name: 64 for name in WIDGET5_METHODS})
+COUNTS.update({name: 64 for name in AUTH_METHODS})
 COUNTS.update({'rest_filter_response_by_context': 160})
 COUNTS.update({name: 96 for name in WIDGET3_METHODS})
 SOURCES = {name: (REQ if name.startswith('WP_REST_Request::') else REST) for name in REST_COUNTS}
 SOURCES.update({name: WIDGETS for name in WIDGET_METHODS + WIDGET2_METHODS + WIDGET3_METHODS + WIDGET4_METHODS + WIDGET5_METHODS})
-SOURCES.update({name: REST for name in ROUTE_METHODS + FILTER_CTX + ROUTE_METHODS_EXTRA})
+SOURCES.update({name: REST for name in ROUTE_METHODS + FILTER_CTX + ROUTE_METHODS_EXTRA + AUTH_METHODS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -708,6 +711,31 @@ def rest_field_program(rng):
     return {'ops': ops}
 
 
+def auth_program(rng, function):
+    ops = []
+    for _ in range(rng.choice([2, 3, 4, 6])):
+        r = rng.random()
+        if r < .25:
+            ops.append(['cookie', hx(rng.choice(['auth_cookie_valid', 'auth_cookie_malformed', 'auth_cookie_expired', 'auth_cookie_bad_username',
+                                                 'auth_cookie_bad_hash', 'auth_cookie_bad_session_token']))])
+        elif r < .65:
+            kind = rng.choice(['user', 'error', 'error_status', 'error_data', 'null', 'false'])
+            app = rng.choice([arr([]), arr([('uuid', 'u-1')]), arr([('uuid', '')]), arr([('uuid', '0')]), arr([('name', 'n')])])
+            ops.append(['collect_app', hx(kind), app])
+        elif r < .9:
+            ops.append(['check_errors', rng.choice([None, False, True, hx(''), 0, hx('x'), 1])])
+        else:
+            ops.append(['get_uuid'])
+    focus = {'rest_cookie_collect_status': ['cookie', hx('auth_cookie_expired')],
+             'rest_application_password_collect_status': ['collect_app', hx('error'), arr([('uuid', 'f-9')])],
+             'rest_application_password_check_errors': ['check_errors', None],
+             'rest_get_authenticated_app_password': ['get_uuid']}[function]
+    ops.append(focus)
+    ops.append(['check_errors', None])
+    ops.append(['get_uuid'])
+    return {'ops': ops}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -952,6 +980,8 @@ def programs(function):
             item = widget2_program(rng, function)
         elif function == 'rest_filter_response_by_context':
             item = filter_context_program(rng)
+        elif function in AUTH_METHODS:
+            item = auth_program(rng, function)
         elif function == 'register_rest_field':
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:

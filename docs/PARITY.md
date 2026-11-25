@@ -5318,13 +5318,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_api_init | wp-includes/rest-api.php | not started |  |
 | function | rest_api_loaded | wp-includes/rest-api.php | verified | wprs-rest::serve route extraction (anonymous GET, plain permalinks, only rest_route in the query; other branches explicit gaps); http:rest-unknown, http:rest-users, http:rest-post, http:rest-posts |
 | function | rest_api_register_rewrites | wp-includes/rest-api.php | not started |  |
-| function | rest_application_password_check_errors | wp-includes/rest-api.php | not started |  |
-| function | rest_application_password_collect_status | wp-includes/rest-api.php | not started |  |
+| function | rest_application_password_check_errors | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_application_password_check_errors; suite:rest_application_password_check_errors |
+| function | rest_application_password_collect_status | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_application_password_collect_status; suite:rest_application_password_collect_status |
 | function | rest_are_values_equal | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_are_values_equal; suite:rest_are_values_equal |
 | function | rest_authorization_required_code | wp-includes/rest-api.php | verified | wprs-rest::auth_required_code; http:rest-me |
 | function | rest_convert_error_to_response | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_convert_error_to_response; suite:rest_convert_error_to_response |
 | function | rest_cookie_check_errors | wp-includes/rest-api.php | verified | wprs-rest::serve cookie/nonce check; http:rest-cookie-no-nonce, http:rest-cookie-bad-nonce, http:rest-cookie-bad-hash, http:rest-anon-nonce, http:rest-anon-bad-nonce |
-| function | rest_cookie_collect_status | wp-includes/rest-api.php | not started |  |
+| function | rest_cookie_collect_status | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_cookie_collect_status; suite:rest_cookie_collect_status |
 | function | rest_default_additional_properties_to_false | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_default_additional_properties_to_false; suite:rest_default_additional_properties_to_false |
 | function | rest_do_request | wp-includes/rest-api.php | not started |  |
 | function | rest_ensure_request | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_ensure_request; suite:rest_ensure_request |
@@ -5336,7 +5336,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_find_one_matching_schema | wp-includes/rest-api.php | verified | wprs_rest::schema::rest_find_one_matching_schema; suite:rest_find_one_matching_schema |
 | function | rest_format_combining_operation_error | wp-includes/rest-api.php | verified | wprs_rest::schema (format_combining_error / combining_error); suite:rest_find_any_matching_schema, suite:rest_find_one_matching_schema |
 | function | rest_get_allowed_schema_keywords | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_get_allowed_schema_keywords; suite:rest_get_allowed_schema_keywords |
-| function | rest_get_authenticated_app_password | wp-includes/rest-api.php | not started |  |
+| function | rest_get_authenticated_app_password | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_get_authenticated_app_password; suite:rest_get_authenticated_app_password |
 | function | rest_get_avatar_sizes | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_get_avatar_sizes; suite:rest_get_avatar_sizes |
 | function | rest_get_avatar_urls | wp-includes/rest-api.php | verified | wprs-rest::users::avatar_urls (default sizes); http:rest-users |
 | function | rest_get_best_type_for_value | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_get_best_type_for_value; suite:rest_get_best_type_for_value |

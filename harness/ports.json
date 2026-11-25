@@ -32023,5 +32023,29 @@
     "cases": [
       "suite:wp_sidebar_description"
     ]
+  },
+  "function:wp-includes/rest-api.php:rest_cookie_collect_status": {
+    "rust": "wprs_rest::rest_misc::rest_cookie_collect_status",
+    "cases": [
+      "suite:rest_cookie_collect_status"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_application_password_collect_status": {
+    "rust": "wprs_rest::rest_misc::rest_application_password_collect_status",
+    "cases": [
+      "suite:rest_application_password_collect_status"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_application_password_check_errors": {
+    "rust": "wprs_rest::rest_misc::rest_application_password_check_errors",
+    "cases": [
+      "suite:rest_application_password_check_errors"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_get_authenticated_app_password": {
+    "rust": "wprs_rest::rest_misc::rest_get_authenticated_app_password",
+    "cases": [
+      "suite:rest_get_authenticated_app_password"
+    ]
   }
 }
