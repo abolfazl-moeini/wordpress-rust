@@ -4664,6 +4664,7 @@
   "function:wp-includes/script-loader.php:wp_default_scripts": {
     "rust": "wprs-scripts::defaults::scripts (login script closure subset; hardcoded 7.1.4 versions)",
     "cases": [
+      "assets:public",
       "http:login",
       "http:login-loggedout",
       "http:login-interim",
@@ -4674,6 +4675,7 @@
   "function:wp-includes/script-loader.php:wp_default_packages_scripts": {
     "rust": "wprs-scripts::defaults::scripts (wp-hooks, wp-i18n, wp-dom-ready, wp-a11y)",
     "cases": [
+      "assets:public",
       "http:login",
       "http:login-loggedout",
       "http:login-interim",
@@ -4684,6 +4686,7 @@
   "function:wp-includes/script-loader.php:wp_default_styles": {
     "rust": "wprs-scripts::defaults::styles (login style closure subset)",
     "cases": [
+      "assets:public",
       "http:login",
       "http:login-lostpassword",
       "http:login-lostpassword-invalidkey",
@@ -31367,6 +31370,48 @@
     "rust": "src/general_template.rs::wp_get_tooltip",
     "cases": [
       "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/script-loader.php:wp_default_packages_vendor": {
+    "rust": "wprs-scripts::defaults (data/asset-registry.json generated from the pinned registry, compared by assets:public)",
+    "cases": [
+      "assets:public"
+    ]
+  },
+  "function:wp-includes/script-loader.php:wp_enqueue_scripts": {
+    "rust": "wprs-theme::classic::head::wp_enqueue_scripts",
+    "cases": [
+      "http:home"
+    ]
+  },
+  "function:wp-includes/script-loader.php:print_head_scripts": {
+    "rust": "wprs-theme::classic::head::wp_print_head_scripts",
+    "cases": [
+      "http:home"
+    ]
+  },
+  "function:wp-includes/script-loader.php:_wp_footer_scripts": {
+    "rust": "wprs-theme::classic::head::_wp_footer_scripts hook (print_late_styles, print_footer_scripts)",
+    "cases": [
+      "http:home"
+    ]
+  },
+  "function:wp-includes/script-loader.php:wp_common_block_scripts_and_styles": {
+    "rust": "wprs-theme::classic::head (wp_enqueue_scripts hook)",
+    "cases": [
+      "http:home"
+    ]
+  },
+  "function:wp-includes/script-loader.php:wp_enqueue_stored_styles": {
+    "rust": "wprs-theme::classic::head::enqueue_stored_styles",
+    "cases": [
+      "http:home"
+    ]
+  },
+  "function:wp-includes/script-loader.php:wp_hoist_late_printed_styles": {
+    "rust": "wprs-theme::classic::head (late-style placeholder replacement)",
+    "cases": [
+      "http:home"
     ]
   }
 }
