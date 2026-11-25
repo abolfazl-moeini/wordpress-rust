@@ -101,6 +101,10 @@ function wprs_cache_probe($ids) {
     return ['probe' => $out, 'all_page_ids' => false !== wp_cache_get('all_page_ids', 'posts'),
         'last_changed_updated' => wp_cache_get('last_changed', 'posts') !== 'before'];
 }
+function wprs_term_list($r) {
+    if ($r instanceof WP_Error) { return ['__class' => 'WP_Error', 'errors' => $r->errors, 'error_data' => $r->error_data]; }
+    return array_map(static fn($t) => $t instanceof WP_Term ? ['term_id' => (int) $t->term_id, 'name' => $t->name, 'slug' => $t->slug, 'taxonomy' => $t->taxonomy] : $t, $r);
+}
 function wprs_term_result($r) { return $r instanceof WP_Error ? ['__class' => 'WP_Error', 'errors' => $r->errors, 'error_data' => $r->error_data] : $r; }
 function wprs_post_result($r) { return $r instanceof WP_Post ? true : $r; }
 if (isset($input['queries'])) {
@@ -232,6 +236,8 @@ foreach ($input['calls'] as $call) {
             'wp_update_attachment_metadata' => wp_update_attachment_metadata($a[0], $a[1]),
             'delete_post_meta_by_key' => delete_post_meta_by_key($a[0]),
             'wp_check_post_hierarchy_for_loops' => wp_check_post_hierarchy_for_loops($a[0], $a[1]),
+            'wp_get_post_terms' => wprs_term_list(wp_get_post_terms($a[0], $a[1] ?? 'post_tag', $a[2] ?? [])),
+            'wp_get_post_tags' => wprs_term_list(wp_get_post_tags($a[0], $a[1] ?? [])),
             'use_block_editor_for_post_type' => use_block_editor_for_post_type($a[0]),
             'use_block_editor_for_post' => use_block_editor_for_post($a[0]),
             'is_post_embeddable' => is_post_embeddable($a[0]),

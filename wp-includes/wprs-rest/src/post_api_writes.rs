@@ -845,3 +845,118 @@ pub fn wp_check_post_hierarchy_for_loops<C: RestContext>(
     }
     Ok(post_parent)
 }
+
+/// `wp_get_post_terms( $post_id, $taxonomy, $args )` for a single post with
+/// `fields` of `all` (term rows), `ids`, `names`, `slugs` or `tt_ids` and
+/// `orderby` of name, slug, term_id or count.
+pub fn wp_get_post_terms<C: RestContext>(
+    ctx: &mut C,
+    post_id: &Value,
+    taxonomy: &[u8],
+    args: &Value,
+) -> Result<Value, RestError> {
+    let mut defaults = PhpArray::new();
+    defaults.insert(Key::from_bytes(b"fields".to_vec()), text("all"));
+    let parsed = wprs_formatting::query_arg::wp_parse_args(ctx, args, &Value::Array(defaults));
+    let get = |name: &str| parsed.get_bytes(name.as_bytes()).cloned();
+    let fields = match get("fields") {
+        Some(Value::String(f)) => String::from_utf8_lossy(&f).into_owned(),
+        _ => "all".to_owned(),
+    };
+    let orderby = match get("orderby") {
+        Some(Value::String(o)) => String::from_utf8_lossy(&o).to_ascii_lowercase(),
+        _ => "name".to_owned(),
+    };
+    let order = match get("order") {
+        Some(Value::String(o)) if o.eq_ignore_ascii_case(b"desc") => "DESC",
+        _ => "ASC",
+    };
+    let column = match orderby.as_str() {
+        "name" => "t.name",
+        "slug" => "t.slug",
+        "term_id" | "id" => "t.term_id",
+        "count" => "tt.count",
+        _ => return Err(RestError::Unsupported("wp_get_post_terms orderby".into())),
+    };
+    if !matches!(
+        fields.as_str(),
+        "all" | "ids" | "names" | "slugs" | "tt_ids"
+    ) || (get("number").is_some()
+        || get("offset").is_some()
+        || get("hide_empty").is_some()
+        || get("include").is_some()
+        || get("exclude").is_some()
+        || get("search").is_some())
+    {
+        return Err(RestError::Unsupported("wp_get_post_terms arguments".into()));
+    }
+    let taxonomy_name = String::from_utf8_lossy(taxonomy).into_owned();
+    if !matches!(
+        taxonomy_name.as_str(),
+        "category" | "post_tag" | "post_format" | "nav_menu" | "link_category"
+    ) {
+        let mut messages = PhpArray::new();
+        messages.insert(Key::Int(0), text("Invalid taxonomy."));
+        let mut errors = PhpArray::new();
+        errors.insert(
+            Key::from_bytes(b"invalid_taxonomy".to_vec()),
+            Value::Array(messages),
+        );
+        let mut properties = PhpArray::new();
+        properties.insert(Key::from_bytes(b"errors".to_vec()), Value::Array(errors));
+        properties.insert(
+            Key::from_bytes(b"error_data".to_vec()),
+            Value::Array(PhpArray::new()),
+        );
+        return Ok(Value::Object {
+            class: "WP_Error".to_owned(),
+            properties,
+        });
+    }
+    let prefix = ctx.table_prefix();
+    let id = post_id.to_int();
+    let rows = ctx.query_rows(&format!(
+        "SELECT t.*, tt.* FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON tt.term_id = t.term_id INNER JOIN {prefix}term_relationships AS tr ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy IN ('{taxonomy_name}') AND tr.object_id IN ({id}) ORDER BY {column} {order}"
+    ))?;
+    let field = |row: &wprs_query::Row, name: &str| {
+        row.iter()
+            .find(|(k, _)| k == name)
+            .and_then(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let mut out = PhpArray::new();
+    for (i, row) in rows.iter().enumerate() {
+        let value = match fields.as_str() {
+            "ids" => Value::Int(Value::String(field(row, "term_id")).to_int()),
+            "tt_ids" => Value::Int(Value::String(field(row, "term_taxonomy_id")).to_int()),
+            "names" => Value::String(field(row, "name")),
+            "slugs" => Value::String(field(row, "slug")),
+            _ => {
+                let mut term = PhpArray::new();
+                for (k, v) in [
+                    (
+                        "term_id",
+                        Value::Int(Value::String(field(row, "term_id")).to_int()),
+                    ),
+                    ("name", Value::String(field(row, "name"))),
+                    ("slug", Value::String(field(row, "slug"))),
+                    ("taxonomy", Value::String(field(row, "taxonomy"))),
+                ] {
+                    term.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+                }
+                Value::Array(term)
+            }
+        };
+        out.insert(Key::Int(i as i64), value);
+    }
+    Ok(Value::Array(out))
+}
+
+/// `wp_get_post_tags( $post_id, $args )`.
+pub fn wp_get_post_tags<C: RestContext>(
+    ctx: &mut C,
+    post_id: &Value,
+    args: &Value,
+) -> Result<Value, RestError> {
+    wp_get_post_terms(ctx, post_id, b"post_tag", args)
+}

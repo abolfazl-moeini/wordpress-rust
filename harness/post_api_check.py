@@ -283,6 +283,14 @@ def write_calls(rng, info):
         call('wp_set_post_terms', B + pid, rng.choice(tag_inputs), rng.choice(['post_tag', 'category']), rng.random() < .4, ids=[pid])
     for pid in fresh[:10]:
         call('wp_set_post_tags', B + pid, rng.choice(tag_inputs), rng.random() < .5, ids=[pid])  # again, over existing relationships
+    for pid in fresh[:12]:
+        for tax in ('post_tag', 'category', 'post_format', 'nope'):
+            for args in ({}, {'fields': 'ids'}, {'fields': 'names'}, {'fields': 'slugs'}, {'fields': 'tt_ids'},
+                         {'orderby': 'term_id', 'order': 'DESC'}, {'orderby': 'slug', 'fields': 'slugs'}, {'orderby': 'count', 'fields': 'ids', 'order': 'desc'}):
+                call('wp_get_post_terms', B + pid, tax, args)
+        call('wp_get_post_tags', B + pid)
+        call('wp_get_post_tags', B + pid, {'fields': 'names'})
+    call('wp_get_post_terms', 999999, 'post_tag')
     drafts = by('post', ('auto-draft',)) + by('post', ('draft',))
     for pid in fresh[26:] + drafts[:3]:
         call('wp_set_post_categories', B + pid, rng.choice(cat_inputs), rng.random() < .4, ids=[pid])

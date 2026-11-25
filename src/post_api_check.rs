@@ -500,6 +500,23 @@ fn write_call(
             )
             .map_err(rest)?,
         ),
+        "wp_get_post_terms" => wprs_rest::post_api_writes::wp_get_post_terms(
+            ctx,
+            &arg(0),
+            &bytes_arg(args, 1, "post_tag"),
+            &args
+                .get(2)
+                .map_or(Value::Array(PhpArray::new()), |_| arg(2)),
+        )
+        .map_err(rest)?,
+        "wp_get_post_tags" => wprs_rest::post_api_writes::wp_get_post_tags(
+            ctx,
+            &arg(0),
+            &args
+                .get(1)
+                .map_or(Value::Array(PhpArray::new()), |_| arg(1)),
+        )
+        .map_err(rest)?,
         "use_block_editor_for_post_type" => {
             wprs_rest::post_api_writes::use_block_editor_for_post_type(ctx, &arg(0))
         }
