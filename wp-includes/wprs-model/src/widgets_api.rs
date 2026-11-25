@@ -15,11 +15,61 @@ use wprs_hooks::{apply_filters, do_action};
 use wprs_php::{Key, PhpArray, Value, functions::parse_str_arrays, pcre};
 
 /// `$wp_registered_sidebars` and `$wp_registered_widgets`.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct WidgetRegistry {
     pub sidebars: PhpArray,
     pub widgets: PhpArray,
+    /// `$wp_registered_widget_controls`.
+    pub controls: PhpArray,
+    /// `$wp_registered_widget_updates`.
+    pub updates: PhpArray,
+    /// `$_wp_sidebars_widgets`: the front-end copy of the `sidebars_widgets` option.
+    pub sidebars_widgets_cache: Value,
+    /// The `sidebars_widgets` option as `get_option()` returns it (`false` when unset).
+    pub sidebars_widgets_option: Value,
+    /// `did_action( 'widgets_init' )` is non-zero.
+    pub widgets_init_done: bool,
 }
+
+impl Default for WidgetRegistry {
+    fn default() -> Self {
+        Self {
+            sidebars: PhpArray::new(),
+            widgets: PhpArray::new(),
+            controls: PhpArray::new(),
+            updates: PhpArray::new(),
+            sidebars_widgets_cache: Value::Null,
+            sidebars_widgets_option: Value::Bool(false),
+            widgets_init_done: false,
+        }
+    }
+}
+
+/// Callbacks core replaced; they stay in `in_array` checks.
+const DEPRECATED_CALLBACKS: [&[u8]; 22] = [
+    b"wp_widget_pages",
+    b"wp_widget_pages_control",
+    b"wp_widget_calendar",
+    b"wp_widget_calendar_control",
+    b"wp_widget_archives",
+    b"wp_widget_archives_control",
+    b"wp_widget_links",
+    b"wp_widget_meta",
+    b"wp_widget_meta_control",
+    b"wp_widget_search",
+    b"wp_widget_recent_entries",
+    b"wp_widget_recent_entries_control",
+    b"wp_widget_tag_cloud",
+    b"wp_widget_tag_cloud_control",
+    b"wp_widget_categories",
+    b"wp_widget_categories_control",
+    b"wp_widget_text",
+    b"wp_widget_text_control",
+    b"wp_widget_rss",
+    b"wp_widget_rss_control",
+    b"wp_widget_recent_comments",
+    b"wp_widget_recent_comments_control",
+];
 
 fn key(name: &str) -> Key {
     Key::from_bytes(name.as_bytes().to_vec())
@@ -225,4 +275,473 @@ pub fn wp_widget_description<C: EscapeContext>(
         .get_bytes(b"description")
         .filter(|v| !matches!(v, Value::Null))?;
     esc_html(ctx, &description.to_string_bytes()).ok()
+}
+
+fn php_empty(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::String(s) => s.is_empty() || s == b"0",
+        Value::Array(a) => a.iter().next().is_none(),
+        other => !other.to_bool(),
+    }
+}
+
+fn deprecated(callback: &Value) -> bool {
+    matches!(callback, Value::String(s) if DEPRECATED_CALLBACKS.contains(&s.as_slice()))
+}
+
+/// `array_merge( $a, $b )` for string-keyed widget arrays.
+fn merge(a: &PhpArray, b: &PhpArray) -> PhpArray {
+    let mut out = a.clone();
+    let mut next = out.iter().filter(|(k, _)| matches!(k, Key::Int(_))).count() as i64;
+    for (k, v) in b.iter() {
+        match k {
+            Key::Int(_) => {
+                out.insert(Key::Int(next), v.clone());
+                next += 1;
+            }
+            Key::String(_) => out.insert(k.clone(), v.clone()),
+        }
+    }
+    out
+}
+
+fn list(items: &[Value]) -> Value {
+    let mut out = PhpArray::new();
+    for (i, v) in items.iter().enumerate() {
+        out.insert(Key::Int(i as i64), v.clone());
+    }
+    Value::Array(out)
+}
+
+fn id_base_key(id: &[u8]) -> Key {
+    Key::from_bytes(get_widget_id_base(id))
+}
+
+/// wp-includes/widgets.php::wp_register_sidebar_widget(). `is_callable` is PHP's `is_callable()`.
+pub fn wp_register_sidebar_widget<C: EscapeContext>(
+    ctx: &mut C,
+    registry: &mut WidgetRegistry,
+    id: &[u8],
+    name: &Value,
+    output_callback: &Value,
+    options: &Value,
+    params: &[Value],
+    is_callable: &dyn Fn(&Value) -> bool,
+) {
+    let id = id.to_ascii_lowercase();
+    let id_key = Key::from_bytes(id.clone());
+    if php_empty(output_callback) {
+        registry.widgets.remove(&id_key);
+        return;
+    }
+    if deprecated(output_callback) && !is_callable(output_callback) {
+        registry.controls.remove(&id_key);
+        registry.updates.remove(&id_base_key(&id));
+        return;
+    }
+    let mut defaults = PhpArray::new();
+    defaults.insert(key("classname"), output_callback.clone());
+    let options = wp_parse_args(ctx, options, &Value::Array(defaults));
+    let mut widget = PhpArray::new();
+    widget.insert(key("name"), name.clone());
+    widget.insert(key("id"), Value::String(id.clone()));
+    widget.insert(key("callback"), output_callback.clone());
+    widget.insert(key("params"), list(params));
+    let widget = merge(&widget, &options);
+    if is_callable(output_callback)
+        && (registry
+            .widgets
+            .get(&id_key)
+            .is_none_or(|v| matches!(v, Value::Null))
+            || registry.widgets_init_done)
+    {
+        do_action(
+            ctx,
+            "wp_register_sidebar_widget",
+            &[Value::Array(widget.clone())],
+        );
+        registry.widgets.insert(id_key, Value::Array(widget));
+    }
+}
+
+/// wp-includes/widgets.php::wp_register_widget_control().
+pub fn wp_register_widget_control<C: EscapeContext>(
+    ctx: &mut C,
+    registry: &mut WidgetRegistry,
+    id: &[u8],
+    name: &Value,
+    control_callback: &Value,
+    options: &Value,
+    params: &[Value],
+    is_callable: &dyn Fn(&Value) -> bool,
+) {
+    let id = id.to_ascii_lowercase();
+    let id_key = Key::from_bytes(id.clone());
+    let base_key = id_base_key(&id);
+    if php_empty(control_callback) {
+        registry.controls.remove(&id_key);
+        registry.updates.remove(&base_key);
+        return;
+    }
+    if deprecated(control_callback) && !is_callable(control_callback) {
+        registry.widgets.remove(&id_key);
+        return;
+    }
+    if registry
+        .controls
+        .get(&id_key)
+        .is_some_and(|v| !matches!(v, Value::Null))
+        && !registry.widgets_init_done
+    {
+        return;
+    }
+    let widget = control_widget(ctx, &id, name, control_callback, options, params);
+    registry
+        .controls
+        .insert(id_key, Value::Array(widget.clone()));
+    if registry
+        .updates
+        .get(&base_key)
+        .is_some_and(|v| !matches!(v, Value::Null))
+    {
+        return;
+    }
+    let mut update = widget;
+    // isset( $widget['params'][0]['number'] ) becomes -1.
+    if let Some(Value::Array(p)) = update.get_bytes(b"params").cloned()
+        && let Some(Value::Array(first)) = p.get(&Key::Int(0)).cloned()
+        && first
+            .get_bytes(b"number")
+            .is_some_and(|v| !matches!(v, Value::Null))
+    {
+        let mut first = first;
+        first.insert(key("number"), Value::Int(-1));
+        let mut p = p;
+        p.insert(Key::Int(0), Value::Array(first));
+        update.insert(key("params"), Value::Array(p));
+    }
+    for name in ["width", "height", "name", "id"] {
+        update.remove(&key(name));
+    }
+    registry.updates.insert(base_key, Value::Array(update));
+}
+
+fn control_widget<C: EscapeContext>(
+    ctx: &mut C,
+    id: &[u8],
+    name: &Value,
+    callback: &Value,
+    options: &Value,
+    params: &[Value],
+) -> PhpArray {
+    let mut defaults = PhpArray::new();
+    defaults.insert(key("width"), Value::Int(250));
+    defaults.insert(key("height"), Value::Int(200));
+    let mut options = wp_parse_args(ctx, options, &Value::Array(defaults));
+    for dimension in ["width", "height"] {
+        let n = options
+            .get_bytes(dimension.as_bytes())
+            .map_or(0, Value::to_int);
+        options.insert(key(dimension), Value::Int(n));
+    }
+    let mut widget = PhpArray::new();
+    widget.insert(key("name"), name.clone());
+    widget.insert(key("id"), Value::String(id.to_vec()));
+    widget.insert(key("callback"), callback.clone());
+    widget.insert(key("params"), list(params));
+    merge(&widget, &options)
+}
+
+/// wp-includes/widgets.php::wp_unregister_widget_control( $id ).
+pub fn wp_unregister_widget_control<C: EscapeContext>(
+    ctx: &mut C,
+    registry: &mut WidgetRegistry,
+    id: &[u8],
+    is_callable: &dyn Fn(&Value) -> bool,
+) {
+    let empty = bytes("");
+    wp_register_widget_control(
+        ctx,
+        registry,
+        id,
+        &empty,
+        &empty,
+        &Value::Array(PhpArray::new()),
+        &[],
+        is_callable,
+    );
+}
+
+/// wp-includes/widgets.php::wp_unregister_sidebar_widget( $id ).
+pub fn wp_unregister_sidebar_widget<C: EscapeContext>(
+    ctx: &mut C,
+    registry: &mut WidgetRegistry,
+    id: &[u8],
+    is_callable: &dyn Fn(&Value) -> bool,
+) {
+    do_action(
+        ctx,
+        "wp_unregister_sidebar_widget",
+        &[Value::String(id.to_vec())],
+    );
+    let empty = bytes("");
+    wp_register_sidebar_widget(
+        ctx,
+        registry,
+        id,
+        &empty,
+        &empty,
+        &Value::Array(PhpArray::new()),
+        &[],
+        is_callable,
+    );
+    wp_unregister_widget_control(ctx, registry, id, is_callable);
+}
+
+/// wp-includes/widgets.php::_register_widget_update_callback().
+pub fn register_widget_update_callback(
+    registry: &mut WidgetRegistry,
+    id_base: &[u8],
+    update_callback: &Value,
+    options: &PhpArray,
+    params: &[Value],
+) {
+    let base_key = Key::from_bytes(id_base.to_vec());
+    if registry
+        .updates
+        .get(&base_key)
+        .is_some_and(|v| !matches!(v, Value::Null))
+    {
+        if php_empty(update_callback) {
+            registry.updates.remove(&base_key);
+        }
+        return;
+    }
+    let mut widget = PhpArray::new();
+    widget.insert(key("callback"), update_callback.clone());
+    widget.insert(key("params"), list(params));
+    registry
+        .updates
+        .insert(base_key, Value::Array(merge(&widget, options)));
+}
+
+/// wp-includes/widgets.php::_register_widget_form_callback().
+pub fn register_widget_form_callback<C: EscapeContext>(
+    ctx: &mut C,
+    registry: &mut WidgetRegistry,
+    id: &[u8],
+    name: &Value,
+    form_callback: &Value,
+    options: &Value,
+    params: &[Value],
+) {
+    let id = id.to_ascii_lowercase();
+    let id_key = Key::from_bytes(id.clone());
+    if php_empty(form_callback) {
+        registry.controls.remove(&id_key);
+        return;
+    }
+    if registry
+        .controls
+        .get(&id_key)
+        .is_some_and(|v| !matches!(v, Value::Null))
+        && !registry.widgets_init_done
+    {
+        return;
+    }
+    let widget = control_widget(ctx, &id, name, form_callback, options, params);
+    registry.controls.insert(id_key, Value::Array(widget));
+}
+
+/// wp-includes/widgets.php::wp_get_sidebars_widgets() for a front-end request.
+pub fn wp_get_sidebars_widgets<C: EscapeContext>(
+    ctx: &mut C,
+    registry: &mut WidgetRegistry,
+) -> Value {
+    if php_empty(&registry.sidebars_widgets_cache) {
+        registry.sidebars_widgets_cache = match &registry.sidebars_widgets_option {
+            Value::Bool(false) | Value::Null => Value::Array(PhpArray::new()),
+            other => other.clone(),
+        };
+    }
+    let mut sidebars = registry.sidebars_widgets_cache.clone();
+    if let Value::Array(a) = &mut sidebars
+        && a.get_bytes(b"array_version")
+            .is_some_and(|v| !matches!(v, Value::Null))
+    {
+        a.remove(&key("array_version"));
+    }
+    apply_filters(ctx, "sidebars_widgets", sidebars, &[])
+}
+
+/// wp-includes/widgets.php::wp_set_sidebars_widgets( $sidebars_widgets ).
+pub fn wp_set_sidebars_widgets(registry: &mut WidgetRegistry, sidebars_widgets: &Value) {
+    registry.sidebars_widgets_cache = Value::Null;
+    let mut value = sidebars_widgets.clone();
+    if let Value::Array(a) = &mut value
+        && a.get_bytes(b"array_version")
+            .is_none_or(|v| matches!(v, Value::Null))
+    {
+        a.insert(key("array_version"), Value::Int(3));
+    }
+    registry.sidebars_widgets_option = value;
+}
+
+/// wp-includes/widgets.php::wp_assign_widget_to_sidebar( $widget_id, $sidebar_id ).
+pub fn wp_assign_widget_to_sidebar<C: EscapeContext>(
+    ctx: &mut C,
+    registry: &mut WidgetRegistry,
+    widget_id: &Value,
+    sidebar_id: &Value,
+) {
+    let Value::Array(mut sidebars) = wp_get_sidebars_widgets(ctx, registry) else {
+        return;
+    };
+    let keys: Vec<Key> = sidebars.iter().map(|(k, _)| k.clone()).collect();
+    for sidebar_key in keys {
+        let Some(Value::Array(widgets)) = sidebars.get(&sidebar_key).cloned() else {
+            continue;
+        };
+        let sidebar_value = match &sidebar_key {
+            Key::Int(n) => Value::Int(*n),
+            Key::String(s) => Value::String(s.clone()),
+        };
+        for (i, maybe) in widgets.iter() {
+            if strict_same(widget_id, maybe) && !strict_same(sidebar_id, &sidebar_value) {
+                let mut widgets = widgets.clone();
+                widgets.remove(i);
+                sidebars.insert(sidebar_key.clone(), Value::Array(widgets));
+                break;
+            }
+        }
+    }
+    if !php_empty(sidebar_id) {
+        let k = array_key(sidebar_id);
+        let mut target = match sidebars.get(&k) {
+            Some(Value::Array(a)) => a.clone(),
+            _ => PhpArray::new(),
+        };
+        let next = target
+            .iter()
+            .filter_map(|(k, _)| if let Key::Int(n) = k { Some(*n) } else { None })
+            .max()
+            .map_or(0, |n| n + 1);
+        target.insert(Key::Int(next), widget_id.clone());
+        sidebars.insert(k, Value::Array(target));
+    }
+    wp_set_sidebars_widgets(registry, &Value::Array(sidebars));
+}
+
+fn strict_same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::String(x), Value::String(y)) => x == y,
+        (Value::Int(x), Value::Int(y)) => x == y,
+        (Value::Bool(x), Value::Bool(y)) => x == y,
+        (Value::Null, Value::Null) => true,
+        (Value::Float(x), Value::Float(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// wp-includes/widgets.php::is_dynamic_sidebar().
+pub fn is_dynamic_sidebar(registry: &WidgetRegistry) -> bool {
+    let Value::Array(sidebars_widgets) = &registry.sidebars_widgets_option else {
+        return false;
+    };
+    for (index, _) in registry.sidebars.iter() {
+        let Some(entry) = sidebars_widgets.get(index) else {
+            continue;
+        };
+        if php_empty(entry) {
+            continue;
+        }
+        let widgets: Vec<Value> = match entry {
+            Value::Array(a) => a.iter().map(|(_, v)| v.clone()).collect(),
+            other => vec![other.clone()],
+        };
+        for widget in widgets {
+            if registry.widgets.get(&array_key(&widget)).is_some() {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// wp-includes/widgets.php::is_active_sidebar( $index ).
+pub fn is_active_sidebar<C: EscapeContext>(
+    ctx: &mut C,
+    registry: &mut WidgetRegistry,
+    index: &Value,
+) -> Value {
+    let index = match index {
+        Value::Int(n) => Value::String(format!("sidebar-{n}").into_bytes()),
+        other => Value::String(
+            wprs_formatting::slug::sanitize_title::<C, C::Error>(
+                ctx,
+                &other.to_string_bytes(),
+                b"",
+            )
+            .unwrap_or_default(),
+        ),
+    };
+    let sidebars_widgets = wp_get_sidebars_widgets(ctx, registry);
+    let active = matches!(&sidebars_widgets, Value::Array(a)
+        if a.get(&array_key(&index)).is_some_and(|v| !php_empty(v)));
+    apply_filters(ctx, "is_active_sidebar", Value::Bool(active), &[index])
+}
+
+/// wp-includes/widgets.php::is_active_widget(): the sidebar ID, or `None` for false.
+pub fn is_active_widget<C: EscapeContext>(
+    ctx: &mut C,
+    registry: &mut WidgetRegistry,
+    callback: &Value,
+    widget_id: &Value,
+    id_base: &Value,
+    skip_inactive: bool,
+) -> Option<Value> {
+    let Value::Array(sidebars) = wp_get_sidebars_widgets(ctx, registry) else {
+        return None;
+    };
+    for (sidebar, widgets) in sidebars.iter() {
+        let sidebar_name = match sidebar {
+            Key::Int(n) => n.to_string().into_bytes(),
+            Key::String(s) => s.clone(),
+        };
+        if skip_inactive
+            && (sidebar_name == b"wp_inactive_widgets"
+                || sidebar_name.starts_with(b"orphaned_widgets"))
+        {
+            continue;
+        }
+        let Value::Array(widgets) = widgets else {
+            continue;
+        };
+        for (_, widget) in widgets.iter() {
+            let registered = registry.widgets.get(&array_key(widget));
+            let reg = |name: &str| match registered {
+                Some(Value::Array(w)) => w
+                    .get_bytes(name.as_bytes())
+                    .filter(|v| !matches!(v, Value::Null)),
+                _ => None,
+            };
+            let by_callback =
+                !php_empty(callback) && reg("callback").is_some_and(|c| strict_same(c, callback));
+            let by_base = !php_empty(id_base)
+                && strict_same(
+                    &Value::String(get_widget_id_base(&widget.to_string_bytes())),
+                    id_base,
+                );
+            if (by_callback || by_base)
+                && (php_empty(widget_id) || reg("id").is_some_and(|i| strict_same(i, widget_id)))
+            {
+                return Some(match sidebar {
+                    Key::Int(n) => Value::Int(*n),
+                    Key::String(s) => Value::String(s.clone()),
+                });
+            }
+        }
+    }
+    None
 }

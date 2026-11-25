@@ -7,8 +7,12 @@ use crate::comment_api_vectors::{
 use serde_json::Value as Json;
 use std::sync::Arc;
 use wprs_model::widgets_api::{
-    WidgetRegistry, get_widget_id_base, is_registered_sidebar, register_sidebar, register_sidebars,
-    unregister_sidebar, wp_get_widget_defaults, wp_parse_widget_id, wp_widget_description,
+    WidgetRegistry, get_widget_id_base, is_active_sidebar, is_active_widget, is_dynamic_sidebar,
+    is_registered_sidebar, register_sidebar, register_sidebars, register_widget_form_callback,
+    register_widget_update_callback, unregister_sidebar, wp_assign_widget_to_sidebar,
+    wp_get_sidebars_widgets, wp_get_widget_defaults, wp_parse_widget_id,
+    wp_register_sidebar_widget, wp_register_widget_control, wp_set_sidebars_widgets,
+    wp_unregister_sidebar_widget, wp_unregister_widget_control, wp_widget_description,
 };
 use wprs_php::{Key, PhpArray, Value};
 
@@ -25,6 +29,9 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     )?;
     install_action(&mut ctx, "register_sidebar", 1, &calls);
     let mut registry = WidgetRegistry::default();
+    let callable =
+        |callback: &Value| matches!(callback, Value::String(s) if s.starts_with(b"wprs_wcb_"));
+    let ext = input.get("ext").and_then(Json::as_bool).unwrap_or(false);
     let mut results = PhpArray::new();
     for (n, op) in field(input, "ops")?
         .as_array()
@@ -53,6 +60,103 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
             "wp_widget_description" => {
                 wp_widget_description(&mut ctx, &registry, &arg(0)).unwrap_or(Value::Null)
             }
+            "set_option" => {
+                registry.sidebars_widgets_option = arg(0);
+                Value::Bool(false)
+            }
+            "set_widgets_init" => {
+                registry.widgets_init_done = true;
+                Value::Bool(false)
+            }
+            "wp_register_sidebar_widget" => {
+                wp_register_sidebar_widget(
+                    &mut ctx,
+                    &mut registry,
+                    &arg(0).to_string_bytes(),
+                    &arg(1),
+                    &arg(2),
+                    &arg(3),
+                    a.get(4..).unwrap_or(&[]),
+                    &callable,
+                );
+                Value::Null
+            }
+            "wp_unregister_sidebar_widget" => {
+                wp_unregister_sidebar_widget(
+                    &mut ctx,
+                    &mut registry,
+                    &arg(0).to_string_bytes(),
+                    &callable,
+                );
+                Value::Null
+            }
+            "wp_register_widget_control" => {
+                wp_register_widget_control(
+                    &mut ctx,
+                    &mut registry,
+                    &arg(0).to_string_bytes(),
+                    &arg(1),
+                    &arg(2),
+                    &arg(3),
+                    a.get(4..).unwrap_or(&[]),
+                    &callable,
+                );
+                Value::Null
+            }
+            "wp_unregister_widget_control" => {
+                wp_unregister_widget_control(
+                    &mut ctx,
+                    &mut registry,
+                    &arg(0).to_string_bytes(),
+                    &callable,
+                );
+                Value::Null
+            }
+            "_register_widget_update_callback" => {
+                let Value::Array(options) = arg(2) else {
+                    return Err("options".into());
+                };
+                register_widget_update_callback(
+                    &mut registry,
+                    &arg(0).to_string_bytes(),
+                    &arg(1),
+                    &options,
+                    a.get(3..).unwrap_or(&[]),
+                );
+                Value::Null
+            }
+            "_register_widget_form_callback" => {
+                register_widget_form_callback(
+                    &mut ctx,
+                    &mut registry,
+                    &arg(0).to_string_bytes(),
+                    &arg(1),
+                    &arg(2),
+                    &arg(3),
+                    a.get(4..).unwrap_or(&[]),
+                );
+                Value::Null
+            }
+            "wp_get_sidebars_widgets" => wp_get_sidebars_widgets(&mut ctx, &mut registry),
+            "wp_set_sidebars_widgets" => {
+                wp_set_sidebars_widgets(&mut registry, &arg(0));
+                Value::Null
+            }
+            "wp_assign_widget_to_sidebar" => {
+                wp_assign_widget_to_sidebar(&mut ctx, &mut registry, &arg(0), &arg(1));
+                Value::Null
+            }
+            "is_dynamic_sidebar" => Value::Bool(is_dynamic_sidebar(&registry)),
+            "is_active_sidebar" => is_active_sidebar(&mut ctx, &mut registry, &arg(0)),
+            "is_active_widget" => is_active_widget(
+                &mut ctx,
+                &mut registry,
+                &arg(0),
+                &arg(1),
+                &arg(2),
+                arg(3).to_bool(),
+            )
+            .unwrap_or(Value::Bool(false)),
             "set_widget" => {
                 let mut widget = PhpArray::new();
                 widget.insert(Key::from_bytes(b"description".to_vec()), arg(1));
@@ -70,8 +174,26 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     out.insert(Key::from_bytes(b"results".to_vec()), Value::Array(results));
     out.insert(
         Key::from_bytes(b"sidebars".to_vec()),
-        Value::Array(registry.sidebars),
+        Value::Array(registry.sidebars.clone()),
     );
+    if ext {
+        out.insert(
+            Key::from_bytes(b"widgets".to_vec()),
+            Value::Array(registry.widgets.clone()),
+        );
+        out.insert(
+            Key::from_bytes(b"controls".to_vec()),
+            Value::Array(registry.controls.clone()),
+        );
+        out.insert(
+            Key::from_bytes(b"updates".to_vec()),
+            Value::Array(registry.updates.clone()),
+        );
+        out.insert(
+            Key::from_bytes(b"option".to_vec()),
+            registry.sidebars_widgets_option.clone(),
+        );
+    }
     let _ = hex_bytes;
     Ok(observed(&Value::Array(out), &calls))
 }

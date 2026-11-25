@@ -40,13 +40,24 @@ function wprs_conv($v) {
 
 
 
+function wprs_wcb_a() {}
+function wprs_wcb_b() {}
+
 /** Run one widgets.php program against fresh $wp_registered_sidebars / $wp_registered_widgets. */
 function wprs_widget_program(array $in) {
-    $saved = [$GLOBALS['wp_registered_sidebars'] ?? [], $GLOBALS['wp_registered_widgets'] ?? [], $GLOBALS['_wp_theme_features'] ?? []];
+    $ext = !empty($in['ext']);
+    $saved = [$GLOBALS['wp_registered_sidebars'] ?? [], $GLOBALS['wp_registered_widgets'] ?? [], $GLOBALS['_wp_theme_features'] ?? [],
+        $GLOBALS['wp_registered_widget_controls'] ?? [], $GLOBALS['wp_registered_widget_updates'] ?? [], $GLOBALS['_wp_sidebars_widgets'] ?? null,
+        $GLOBALS['wp_actions']['widgets_init'] ?? null, get_option('sidebars_widgets', '__unset__')];
     $GLOBALS['wp_registered_sidebars'] = [];
     $GLOBALS['wp_registered_widgets'] = [];
+    $GLOBALS['wp_registered_widget_controls'] = [];
+    $GLOBALS['wp_registered_widget_updates'] = [];
+    $GLOBALS['_wp_sidebars_widgets'] = null;
+    unset($GLOBALS['wp_actions']['widgets_init']);
+    if ($ext) { delete_option('sidebars_widgets'); }
     try {
-        return wprs_comment_run([], $in['defaults_filter'], 'register_sidebar_defaults', 1, ['register_sidebar' => 1], static function () use ($in) {
+        return wprs_comment_run([], $in['defaults_filter'], 'register_sidebar_defaults', 1, ['register_sidebar' => 1], static function () use ($in, $ext) {
             $out = [];
             foreach ($in['ops'] as $op) {
                 $name = array_shift($op);
@@ -61,12 +72,36 @@ function wprs_widget_program(array $in) {
                     'wp_parse_widget_id' => wp_parse_widget_id($a[0]),
                     'wp_widget_description' => wp_widget_description($a[0]),
                     'set_widget' => ($GLOBALS['wp_registered_widgets'][$a[0]] = ['description' => $a[1]]) && false,
+                    'set_option' => update_option('sidebars_widgets', $a[0]) && false,
+                    'set_widgets_init' => ($GLOBALS['wp_actions']['widgets_init'] = 1) && false,
+                    'wp_register_sidebar_widget' => wp_register_sidebar_widget($a[0], $a[1], $a[2], $a[3], ...array_slice($a, 4)),
+                    'wp_unregister_sidebar_widget' => wp_unregister_sidebar_widget($a[0]),
+                    'wp_register_widget_control' => wp_register_widget_control($a[0], $a[1], $a[2], $a[3], ...array_slice($a, 4)),
+                    'wp_unregister_widget_control' => wp_unregister_widget_control($a[0]),
+                    '_register_widget_update_callback' => _register_widget_update_callback($a[0], $a[1], $a[2], ...array_slice($a, 3)),
+                    '_register_widget_form_callback' => _register_widget_form_callback($a[0], $a[1], $a[2], $a[3], ...array_slice($a, 4)),
+                    'wp_get_sidebars_widgets' => wp_get_sidebars_widgets(),
+                    'wp_set_sidebars_widgets' => wp_set_sidebars_widgets($a[0]),
+                    'wp_assign_widget_to_sidebar' => wp_assign_widget_to_sidebar($a[0], $a[1]),
+                    'is_dynamic_sidebar' => is_dynamic_sidebar(),
+                    'is_active_sidebar' => is_active_sidebar($a[0]),
+                    'is_active_widget' => is_active_widget($a[0], $a[1], $a[2], $a[3]),
                 };
             }
-            return ['results' => $out, 'sidebars' => $GLOBALS['wp_registered_sidebars']];
+            $state = ['results' => $out, 'sidebars' => $GLOBALS['wp_registered_sidebars']];
+            if ($ext) {
+                $state['widgets'] = $GLOBALS['wp_registered_widgets'];
+                $state['controls'] = $GLOBALS['wp_registered_widget_controls'];
+                $state['updates'] = $GLOBALS['wp_registered_widget_updates'];
+                $state['option'] = get_option('sidebars_widgets');
+            }
+            return $state;
         });
     } finally {
-        [$GLOBALS['wp_registered_sidebars'], $GLOBALS['wp_registered_widgets'], $GLOBALS['_wp_theme_features']] = $saved;
+        [$GLOBALS['wp_registered_sidebars'], $GLOBALS['wp_registered_widgets'], $GLOBALS['_wp_theme_features'],
+            $GLOBALS['wp_registered_widget_controls'], $GLOBALS['wp_registered_widget_updates'], $GLOBALS['_wp_sidebars_widgets']] = array_slice($saved, 0, 6);
+        if (null === $saved[6]) { unset($GLOBALS['wp_actions']['widgets_init']); } else { $GLOBALS['wp_actions']['widgets_init'] = $saved[6]; }
+        if ('__unset__' === $saved[7]) { delete_option('sidebars_widgets'); } else { update_option('sidebars_widgets', $saved[7]); }
     }
 }
 
@@ -458,7 +493,7 @@ foreach ($inputs['cases'] as $case) {
             $r = rest_ensure_request(wprs_value_in($in['value']));
             return wprs_url_transport([$r->get_method(), $r->get_route(), $r->get_attributes()]);
         })(),
-        default => str_starts_with($function, 'WP_REST_Request::') ? wprs_request_program($in) : (in_array($function, ['register_sidebar', 'register_sidebars', 'unregister_sidebar', 'is_registered_sidebar', 'wp_get_widget_defaults', '_get_widget_id_base', 'wp_parse_widget_id', 'wp_widget_description'], true) ? wprs_widget_program($in) : throw new RuntimeException('Unknown comment-golden function ' . $function)),
+        default => str_starts_with($function, 'WP_REST_Request::') ? wprs_request_program($in) : (in_array($function, ['register_sidebar', 'register_sidebars', 'unregister_sidebar', 'is_registered_sidebar', 'wp_get_widget_defaults', '_get_widget_id_base', 'wp_parse_widget_id', 'wp_widget_description', 'wp_register_sidebar_widget', 'wp_unregister_sidebar_widget', 'wp_register_widget_control', 'wp_unregister_widget_control', '_register_widget_update_callback', '_register_widget_form_callback', 'wp_get_sidebars_widgets', 'wp_set_sidebars_widgets', 'wp_assign_widget_to_sidebar', 'is_dynamic_sidebar', 'is_active_sidebar', 'is_active_widget'], true) ? wprs_widget_program($in) : throw new RuntimeException('Unknown comment-golden function ' . $function)),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
 }

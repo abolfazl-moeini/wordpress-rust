@@ -59,9 +59,14 @@ WIDGET_METHODS = ['register_sidebar', 'register_sidebars', 'unregister_sidebar',
                   'wp_get_widget_defaults', '_get_widget_id_base', 'wp_parse_widget_id', 'wp_widget_description']
 REST_COUNTS.update(REQ_FUNCS)
 COUNTS.update(REST_COUNTS)
+WIDGET2_METHODS = ['wp_register_sidebar_widget', 'wp_unregister_sidebar_widget', 'wp_register_widget_control',
+                   'wp_unregister_widget_control', '_register_widget_update_callback', '_register_widget_form_callback',
+                   'wp_get_sidebars_widgets', 'wp_set_sidebars_widgets', 'wp_assign_widget_to_sidebar',
+                   'is_dynamic_sidebar', 'is_active_sidebar', 'is_active_widget']
 COUNTS.update({name: 48 for name in WIDGET_METHODS})
+COUNTS.update({name: 48 for name in WIDGET2_METHODS})
 SOURCES = {name: (REQ if name.startswith('WP_REST_Request::') else REST) for name in REST_COUNTS}
-SOURCES.update({name: WIDGETS for name in WIDGET_METHODS})
+SOURCES.update({name: WIDGETS for name in WIDGET_METHODS + WIDGET2_METHODS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -470,6 +475,64 @@ def widget_program(rng, function):
     return {'ops': ops, 'defaults_filter': filter_spec(rng, [arr([('name', 'Filtered'), ('class', 'f')]), arr([]), arr([('id', 'fx')])]) if rng.random() < .25 else None}
 
 
+W2_IDS = ['text-2', 'Calendar-3', 'rss-4', 'x', 'a-1', 'TEXT-2', 'meta-5']
+W2_CALLBACKS = ['wprs_wcb_a', 'wprs_wcb_b', 'wp_widget_text', 'nope', '', '0', None]
+W2_OPTIONS = [None, [('classname', 'foo'), ('description', 'd <b>x</b>')], [('width', hx('300')), ('height', 5)], [('classname', 'c')], [('width', 'abc')]]
+
+
+def sidebars_widgets_value(rng):
+    pairs = []
+    for name in rng.sample(['sidebar-1', 'footer', 'wp_inactive_widgets', 'orphaned_widgets_1', 'sidebar-2'], rng.choice([0, 1, 2, 3])):
+        pairs.append((name, {'array': [[i, hx(w)] for i, w in enumerate(rng.sample(W2_IDS, rng.choice([0, 1, 2, 3])))]}))
+    if rng.random() < .6:
+        pairs.append(('array_version', 3))
+    return {'array': [[hx(k), v] for k, v in pairs]}
+
+
+def w2_op(rng, name):
+    wid = hx(rng.choice(W2_IDS))
+    opts = rng.choice(W2_OPTIONS)
+    opts = {'array': [[hx(k), v if not isinstance(v, str) else hx(v)] for k, v in opts]} if opts else {'array': []}
+    cb = rng.choice(W2_CALLBACKS)
+    cbv = hx(cb) if isinstance(cb, str) else cb
+    params = [{'array': [[hx('number'), rng.choice([1, 5])]]}] if rng.random() < .4 else []
+    table = {
+        'wp_register_sidebar_widget': ['wp_register_sidebar_widget', wid, hx(rng.choice(['Text', 'Cal'])), cbv, opts, *params],
+        'wp_unregister_sidebar_widget': ['wp_unregister_sidebar_widget', wid],
+        'wp_register_widget_control': ['wp_register_widget_control', wid, hx('Ctl'), cbv, opts, *params],
+        'wp_unregister_widget_control': ['wp_unregister_widget_control', wid],
+        '_register_widget_update_callback': ['_register_widget_update_callback', hx(rng.choice(['text', 'rss', 'x'])), cbv,
+                                             {'array': rng.choice([[], [[hx('width'), 300]]])}, *params],
+        '_register_widget_form_callback': ['_register_widget_form_callback', wid, hx('Frm'), cbv, opts, *params],
+        'wp_get_sidebars_widgets': ['wp_get_sidebars_widgets'],
+        'wp_set_sidebars_widgets': ['wp_set_sidebars_widgets', sidebars_widgets_value(rng)],
+        'wp_assign_widget_to_sidebar': ['wp_assign_widget_to_sidebar', wid, hx(rng.choice(['sidebar-1', 'footer', 'wp_inactive_widgets', '', 'new']))],
+        'is_dynamic_sidebar': ['is_dynamic_sidebar'],
+        'is_active_sidebar': ['is_active_sidebar', rng.choice([hx('sidebar-1'), hx('Footer'), 1, 2, hx('new sidebar'), hx('')])],
+        'is_active_widget': ['is_active_widget', rng.choice([False, hx('wprs_wcb_a'), hx('wprs_wcb_b')]),
+                             rng.choice([False, hx('text-2'), hx('x')]), rng.choice([False, hx('text'), hx('rss'), hx('calendar')]),
+                             rng.choice([True, False])],
+    }
+    return table[name]
+
+
+def widget2_program(rng, function):
+    ops = []
+    if rng.random() < .8:
+        ops.append(['set_option', sidebars_widgets_value(rng)])
+    for _ in range(rng.choice([0, 1, 2])):
+        ops.append(['register_sidebar', {'array': [[hx('id'), hx(rng.choice(['sidebar-1', 'footer', 'sidebar-2']))], [hx('name'), hx('S')]]}])
+    if rng.random() < .3:
+        ops.append(['set_widgets_init', True])
+    for _ in range(rng.choice([1, 2, 3])):
+        ops.append(w2_op(rng, rng.choice(['wp_register_sidebar_widget', 'wp_register_widget_control', '_register_widget_update_callback',
+                                         '_register_widget_form_callback'])))
+    for _ in range(rng.choice([1, 2, 3])):
+        ops.append(w2_op(rng, function))
+    ops.append(w2_op(rng, rng.choice(['wp_get_sidebars_widgets', 'is_dynamic_sidebar'])))
+    return {'ops': ops, 'defaults_filter': None, 'ext': True}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -702,6 +765,8 @@ def programs(function):
             item = req_program(rng, function)
         elif function in WIDGET_METHODS:
             item = widget_program(rng, function)
+        elif function in WIDGET2_METHODS:
+            item = widget2_program(rng, function)
         else:
             raise ValueError(function)
         out.append(item)

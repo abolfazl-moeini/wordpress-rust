@@ -6021,15 +6021,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_enqueue_view_transitions_admin_css | wp-includes/view-transitions.php | not started |  |
 | function | wp_get_view_transitions_admin_css | wp-includes/view-transitions.php | not started |  |
 | function | _get_widget_id_base | wp-includes/widgets.php | verified | wprs_model::widgets_api::_get_widget_id_base; suite:_get_widget_id_base |
-| function | _register_widget_form_callback | wp-includes/widgets.php | not started |  |
-| function | _register_widget_update_callback | wp-includes/widgets.php | not started |  |
+| function | _register_widget_form_callback | wp-includes/widgets.php | verified | wprs_model::widgets_api::_register_widget_form_callback; suite:_register_widget_form_callback |
+| function | _register_widget_update_callback | wp-includes/widgets.php | verified | wprs_model::widgets_api::_register_widget_update_callback; suite:_register_widget_update_callback |
 | function | _wp_block_theme_register_classic_sidebars | wp-includes/widgets.php | verified | wprs-rest::sidebars::registered_sidebars + wprs-rest::widgets::render (loads wp_classic_sidebars theme mod for block themes); editor:administrator:widgets-get-block-theme, editor:administrator:widgets-get-block-theme-classic-sidebars, editor:administrator:widget-get-block-theme-classic-sidebars |
 | function | _wp_remove_unregistered_widgets | wp-includes/widgets.php | not started |  |
 | function | _wp_sidebars_changed | wp-includes/widgets.php | not started |  |
 | function | dynamic_sidebar | wp-includes/widgets.php | not started |  |
-| function | is_active_sidebar | wp-includes/widgets.php | not started |  |
-| function | is_active_widget | wp-includes/widgets.php | not started |  |
-| function | is_dynamic_sidebar | wp-includes/widgets.php | not started |  |
+| function | is_active_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::is_active_sidebar; suite:is_active_sidebar |
+| function | is_active_widget | wp-includes/widgets.php | verified | wprs_model::widgets_api::is_active_widget; suite:is_active_widget |
+| function | is_dynamic_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::is_dynamic_sidebar; suite:is_dynamic_sidebar |
 | function | is_registered_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::is_registered_sidebar; suite:is_registered_sidebar |
 | function | register_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::register_sidebar; suite:register_sidebar |
 | function | register_sidebars | wp-includes/widgets.php | verified | wprs_model::widgets_api::register_sidebars; suite:register_sidebars |
@@ -6038,24 +6038,24 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | the_widget | wp-includes/widgets.php | not started |  |
 | function | unregister_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::unregister_sidebar; suite:unregister_sidebar |
 | function | unregister_widget | wp-includes/widgets.php | not started |  |
-| function | wp_assign_widget_to_sidebar | wp-includes/widgets.php | not started |  |
+| function | wp_assign_widget_to_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_assign_widget_to_sidebar; suite:wp_assign_widget_to_sidebar |
 | function | wp_check_widget_editor_deps | wp-includes/widgets.php | not started |  |
 | function | wp_convert_widget_settings | wp-includes/widgets.php | not started |  |
 | function | wp_find_widgets_sidebar | wp-includes/widgets.php | verified | wp-includes/wprs-theme/src/legacy_widget.rs::find_widgets_sidebar; theme:dynamic-blocks |
 | function | wp_get_sidebar | wp-includes/widgets.php | not started |  |
-| function | wp_get_sidebars_widgets | wp-includes/widgets.php | not started |  |
+| function | wp_get_sidebars_widgets | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_get_sidebars_widgets; suite:wp_get_sidebars_widgets |
 | function | wp_get_widget_defaults | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_get_widget_defaults; suite:wp_get_widget_defaults |
 | function | wp_map_sidebars_widgets | wp-includes/widgets.php | not started |  |
 | function | wp_parse_widget_id | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_parse_widget_id; suite:wp_parse_widget_id |
-| function | wp_register_sidebar_widget | wp-includes/widgets.php | not started |  |
-| function | wp_register_widget_control | wp-includes/widgets.php | not started |  |
+| function | wp_register_sidebar_widget | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_register_sidebar_widget; suite:wp_register_sidebar_widget |
+| function | wp_register_widget_control | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_register_widget_control; suite:wp_register_widget_control |
 | function | wp_render_widget | wp-includes/widgets.php | verified | wprs-theme::classic::widgets::wp_render_widget + wp_render_widget_with_sidebar (classic themes, block themes with wp_classic_sidebars, and wp_inactive_widgets); editor:administrator:widgets-get-block-theme, editor:administrator:widget-get-block-theme, editor:administrator:widgets-get-block-theme-classic-sidebars, editor:administrator:widget-get-block-theme-classic-sidebars |
 | function | wp_render_widget_control | wp-includes/widgets.php | not started |  |
-| function | wp_set_sidebars_widgets | wp-includes/widgets.php | not started |  |
+| function | wp_set_sidebars_widgets | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_set_sidebars_widgets; suite:wp_set_sidebars_widgets |
 | function | wp_setup_widgets_block_editor | wp-includes/widgets.php | not started |  |
 | function | wp_sidebar_description | wp-includes/widgets.php | not started |  |
-| function | wp_unregister_sidebar_widget | wp-includes/widgets.php | not started |  |
-| function | wp_unregister_widget_control | wp-includes/widgets.php | not started |  |
+| function | wp_unregister_sidebar_widget | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_unregister_sidebar_widget; suite:wp_unregister_sidebar_widget |
+| function | wp_unregister_widget_control | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_unregister_widget_control; suite:wp_unregister_widget_control |
 | function | wp_use_widgets_block_editor | wp-includes/widgets.php | not started |  |
 | function | wp_widget_description | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_widget_description; suite:wp_widget_description |
 | function | wp_widget_rss_form | wp-includes/widgets.php | not started |  |
@@ -9056,7 +9056,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | dynamic_sidebar_before | wp-includes/widgets.php | not started |  |
 | hook | dynamic_sidebar_has_widgets | wp-includes/widgets.php | not started |  |
 | hook | dynamic_sidebar_params | wp-includes/widgets.php | not started |  |
-| hook | is_active_sidebar | wp-includes/widgets.php | not started |  |
+| hook | is_active_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api; suite:wp_register_sidebar_widget, suite:wp_unregister_sidebar_widget, suite:wp_get_sidebars_widgets, suite:is_active_sidebar |
 | hook | register_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::register_sidebar; suite:register_sidebar, suite:register_sidebars |
 | hook | register_sidebar_defaults | wp-includes/widgets.php | verified | wprs_model::widgets_api::register_sidebar; suite:register_sidebar, suite:register_sidebars |
 | hook | sidebars_widgets | wp-includes/widgets.php | verified | wp-includes/wprs-rest/src/sidebars.rs (dispatches sidebars_widgets); http:rest-comments, http:rest-index, http:rest-posts, http:rest-users |
@@ -9064,8 +9064,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | use_widgets_block_editor | wp-includes/widgets.php | not started |  |
 | hook | widget_display_callback | wp-includes/widgets.php | not started |  |
 | hook | widgets_init | wp-includes/widgets.php | not started |  |
-| hook | wp_register_sidebar_widget | wp-includes/widgets.php | not started |  |
-| hook | wp_unregister_sidebar_widget | wp-includes/widgets.php | not started |  |
+| hook | wp_register_sidebar_widget | wp-includes/widgets.php | verified | wprs_model::widgets_api; suite:wp_register_sidebar_widget, suite:wp_unregister_sidebar_widget, suite:wp_get_sidebars_widgets, suite:is_active_sidebar |
+| hook | wp_unregister_sidebar_widget | wp-includes/widgets.php | verified | wprs_model::widgets_api; suite:wp_register_sidebar_widget, suite:wp_unregister_sidebar_widget, suite:wp_get_sidebars_widgets, suite:is_active_sidebar |
 | hook | navigation_widgets_format | wp-includes/widgets/class-wp-nav-menu-widget.php | not started |  |
 | hook | widget_nav_menu_args | wp-includes/widgets/class-wp-nav-menu-widget.php | not started |  |
 | hook | widget_title | wp-includes/widgets/class-wp-nav-menu-widget.php | not started |  |
