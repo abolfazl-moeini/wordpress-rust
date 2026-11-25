@@ -517,7 +517,16 @@ pub fn wp_checkdate(month: &Value, day: &Value, year: &Value) -> bool {
     d <= days
 }
 
-/// wp_list_pluck( $input_list, $field, $index_key ) for array rows
+/// The readable fields of a pluck row: array elements or object properties.
+fn row_props(row: &Value) -> Option<&PhpArray> {
+    match row {
+        Value::Array(row) => Some(row),
+        Value::Object { properties, .. } => Some(properties),
+        _ => None,
+    }
+}
+
+/// wp_list_pluck( $input_list, $field, $index_key ) for array and object rows
 /// (WP_List_Util::pluck). Other rows are skipped after _doing_it_wrong; a
 /// missing field reads null.
 pub fn wp_list_pluck(input_list: &Value, field: &Value, index_key: &Value) -> PhpArray {
@@ -531,7 +540,7 @@ pub fn wp_list_pluck(input_list: &Value, field: &Value, index_key: &Value) -> Ph
     let pick = |row: &PhpArray| row.get(&field).cloned().unwrap_or(Value::Null);
     if !index_key.to_bool() {
         for (k, row) in list.iter() {
-            if let Value::Array(row) = row {
+            if let Some(row) = row_props(row) {
                 out.insert(k.clone(), pick(row));
             }
         }
@@ -539,7 +548,7 @@ pub fn wp_list_pluck(input_list: &Value, field: &Value, index_key: &Value) -> Ph
     }
     let index = offset(index_key);
     for (_, row) in list.iter() {
-        let Value::Array(row) = row else { continue };
+        let Some(row) = row_props(row) else { continue };
         let key = index.as_ref().and_then(|i| isset(row, i)).and_then(offset);
         match key {
             Some(key) => out.insert(key, pick(row)),

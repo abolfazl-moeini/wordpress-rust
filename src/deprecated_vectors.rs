@@ -12,6 +12,8 @@ struct Context {
     tables: wprs_formatting::entities::EntityTables,
     utf8: Option<bool>,
     calls: Vec<Json>,
+    cache: wprs_cache::ObjectCache,
+    rows: Vec<(Vec<u8>, Vec<u8>)>,
 }
 impl wprs_hooks::HookContext for Context {
     fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
@@ -40,6 +42,39 @@ impl wprs_formatting::utf8::Utf8Context for Context {
 impl wprs_formatting::escaping::EscapeContext for Context {
     fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
         &self.tables
+    }
+}
+
+impl wprs_options::OptionsContext for Context {
+    fn cache(&mut self) -> &mut wprs_cache::ObjectCache {
+        &mut self.cache
+    }
+    fn option_flags(&self) -> wprs_options::Flags {
+        wprs_options::Flags::default()
+    }
+    fn option_rows(
+        &mut self,
+        _autoload: Option<&[Vec<u8>]>,
+    ) -> Result<wprs_options::Rows, wprs_options::OptionError> {
+        Ok(Vec::new())
+    }
+    fn option_rows_named(
+        &mut self,
+        names: &[Vec<u8>],
+    ) -> Result<wprs_options::Rows, wprs_options::OptionError> {
+        Ok(self
+            .rows
+            .iter()
+            .filter(|(n, _)| names.contains(n))
+            .cloned()
+            .collect())
+    }
+    fn option_value(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, wprs_options::OptionError> {
+        Ok(self
+            .rows
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.clone()))
     }
 }
 
@@ -88,6 +123,13 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             }),
         },
     );
+    for name in ["home", "blog_public"] {
+        if let Some(v) = program[name].as_str() {
+            ctx.rows
+                .push((name.as_bytes().to_vec(), v.as_bytes().to_vec()));
+        }
+    }
+    let opt = |e: wprs_options::OptionError| e.to_string();
     let text = || hex(&program["hex"]);
     let result = match function {
         "addslashes_gpc" => d::addslashes_gpc(&mut ctx, value_in(&program["value"])?, false),
@@ -159,6 +201,28 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
         )
         .map_or(Value::Null, Value::String),
         "default_topic_count_text" => d::default_topic_count_text(value_in(&program["value"])?),
+        "get_settings" => wprs_options::deprecated::get_settings(
+            &mut ctx,
+            program["name"].as_str().ok_or("Missing name")?,
+            false,
+        )
+        .map_err(opt)?,
+        "noindex" => {
+            Value::String(wprs_options::deprecated::noindex(&mut ctx, false).map_err(opt)?)
+        }
+        "wp_no_robots" => {
+            Value::String(wprs_options::deprecated::wp_no_robots(&mut ctx, false).map_err(opt)?)
+        }
+        "make_url_footnote" => Value::String(
+            wprs_options::deprecated::make_url_footnote(&mut ctx, &text()?, false).map_err(opt)?,
+        ),
+        "wp_convert_bytes_to_hr" => Value::String(d::wp_convert_bytes_to_hr(
+            &mut ctx,
+            &value_in(&program["n"])?,
+            false,
+        )),
+        "wp_htmledit_pre" => d::wp_htmledit_pre(&mut ctx, &text()?, false)?,
+        "wp_richedit_pre" => d::wp_richedit_pre(&mut ctx, &text()?, false)?,
         "popuplinks" => Value::String(d::popuplinks(&mut ctx, &text()?, false)),
         "wp_skip_border_serialization" => Value::Bool(d::wp_skip_border_serialization(
             &mut ctx,
@@ -175,6 +239,46 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
             &value_in(&program["supports"])?,
             false,
         )),
+        "wp_tinycolor_bound01" => Value::Float(d::wp_tinycolor_bound01(
+            &mut ctx,
+            &value_in(&program["n"])?,
+            program["max"].as_i64().ok_or("Missing max")?,
+            false,
+        )),
+        "_wp_tinycolor_bound_alpha" => {
+            d::wp_tinycolor_bound_alpha(&mut ctx, &value_in(&program["n"])?, false)
+        }
+        "wp_tinycolor_rgb_to_rgb" => d::wp_tinycolor_rgb_to_rgb(
+            &mut ctx,
+            &value_in(&program["r"])?,
+            &value_in(&program["g"])?,
+            &value_in(&program["b"])?,
+            false,
+        ),
+        "wp_tinycolor_hsl_to_rgb" => d::wp_tinycolor_hsl_to_rgb(
+            &mut ctx,
+            &value_in(&program["h"])?,
+            &value_in(&program["s"])?,
+            &value_in(&program["l"])?,
+            false,
+        ),
+        "wp_tinycolor_hue_to_rgb" => {
+            let f = |key: &str| {
+                program[key]
+                    .as_f64()
+                    .ok_or_else(|| format!("Missing {key}"))
+            };
+            Value::Float(d::wp_tinycolor_hue_to_rgb(
+                &mut ctx,
+                f("p")?,
+                f("q")?,
+                f("t")?,
+                false,
+            ))
+        }
+        "wp_tinycolor_string_to_rgb" => {
+            d::wp_tinycolor_string_to_rgb(&mut ctx, &text()?, false).unwrap_or(Value::Null)
+        }
         other => return Err(format!("Unknown deprecated.php function {other}")),
     };
     Ok(json!({"result": transport(&result), "calls": ctx.calls}))

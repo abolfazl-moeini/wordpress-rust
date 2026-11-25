@@ -14,6 +14,7 @@ use serde_json::{Map, Value as Json};
 use wprs_feeds::Response;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::QueryContext as _;
+use wprs_theme::ThemeContext as _;
 
 const HEADER: &str = include_str!("templates/site_health_header.html");
 const STATUS: &str = include_str!("templates/site_health_status.html");
@@ -672,6 +673,146 @@ fn autoloaded_options(ctx: &mut Ctx) -> Result<Json> {
     ))
 }
 
+fn direct_tests(
+    ctx: &mut Ctx,
+    admin: Option<&mut Admin>,
+    include_scheduled: bool,
+) -> Result<Vec<Json>> {
+    let version = env!("CARGO_PKG_VERSION");
+    let mut direct = Vec::new();
+    direct.push(wordpress_version(ctx)?);
+    direct.push(plugin_version(ctx)?);
+    direct.push(theme_version(ctx)?);
+    direct.push(runtime("php_version", &format!("PHP is not used: wprs {version} is compiled Rust"), "Performance", "wprs runs as a compiled Rust binary, so there is no PHP version to keep up to date. Updating wprs updates the runtime.", true));
+    direct.push(runtime("php_extensions", "PHP modules are not applicable", "Performance", "wprs does not load PHP extensions; everything WordPress uses them for is compiled into the binary.", true));
+    direct.push(runtime(
+        "php_default_timezone",
+        "The server timezone is UTC",
+        "Performance",
+        "wprs reads the time in UTC and applies the site&#8217;s timezone setting itself.",
+        true,
+    ));
+    direct.push(runtime(
+        "php_sessions",
+        "No PHP sessions detected",
+        "Performance",
+        "wprs does not use PHP sessions.",
+        false,
+    ));
+    direct.push(sql_server(ctx)?);
+    direct.push(runtime(
+        "ssl_support",
+        "Secure outbound connections are not used",
+        "Security",
+        "wprs makes no outbound requests to WordPress.org services.",
+        true,
+    ));
+    if include_scheduled {
+        direct.push(scheduled_events(ctx)?);
+    } else {
+        require_unhooked(ctx, "cron_schedules")?;
+    }
+    direct.push(http_requests(ctx));
+    if let Some(admin) = admin {
+        direct.push(rest_availability(ctx, admin)?);
+    }
+    direct.push(is_in_debug_mode());
+    direct.push(runtime(
+        "file_uploads",
+        "Files can be uploaded",
+        "Performance",
+        "wprs accepts uploads of up to 2 MB.",
+        true,
+    ));
+    direct.push(plugin_theme_auto_updates(ctx)?);
+    direct.push(runtime(
+        "update_temp_backup_writable",
+        "Plugin and theme updates are not applicable",
+        "Security",
+        "wprs installs no updates, so it keeps no temporary backup directory.",
+        true,
+    ));
+    direct.push(runtime(
+        "available_updates_disk_space",
+        "Updates do not need disk space",
+        "Security",
+        "wprs installs no updates, so no disk space is set aside for them.",
+        true,
+    ));
+    direct.push(autoloaded_options(ctx)?);
+    direct.push(insecure_registration(ctx)?);
+    direct.push(search_engine_visibility(ctx)?);
+    direct.push(runtime(
+        "opcode_cache",
+        "Opcode cache is not applicable",
+        "Performance",
+        "wprs is compiled ahead of time, so there is no PHP opcode cache.",
+        true,
+    ));
+    direct.push(persistent_object_cache(ctx)?);
+    Ok(direct)
+}
+
+/// WP_Site_Health::wp_cron_scheduled_check(): runs direct and async tests
+/// (excluding skip_cron tests) and stores the status counts transient.
+/// Set while `wp_cron_scheduled_check( false )` pre-flights the tests, so that
+/// the dry run leaves no `theme_roots` write behind: PHP writes it only when
+/// the event itself runs, after the cron lock and the reschedule.
+#[derive(Debug, Default)]
+pub(crate) struct DryRun(pub(crate) bool);
+
+pub fn wp_cron_scheduled_check(ctx: &mut Ctx, run: bool) -> Result<()> {
+    ctx.theme_state().features.get_mut::<DryRun>().0 = !run;
+    let result = scheduled_check(ctx, run);
+    ctx.theme_state().features.get_mut::<DryRun>().0 = false;
+    result
+}
+
+fn scheduled_check(ctx: &mut Ctx, run: bool) -> Result<()> {
+    require_production()?;
+    for hook in [
+        "site_status_tests",
+        "site_status_test_result",
+        "site_status_test_php_modules",
+        "pre_set_transient_health-check-site-status-result",
+        "set_transient_health-check-site-status-result",
+        "expiration_of_transient_health-check-site-status-result",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let mut results = direct_tests(ctx, None, run)?;
+    for check in [
+        "dotorg_communication",
+        "background_updates",
+        "loopback_requests",
+        "https_status",
+        "page_cache",
+    ] {
+        results.push(async_test(ctx, check)?);
+    }
+    if !run {
+        return Ok(());
+    }
+    let (mut good, mut recommended, mut critical) = (0usize, 0usize, 0usize);
+    for r in &results {
+        match r.get("status").and_then(Json::as_str) {
+            Some("critical") => critical += 1,
+            Some("recommended") => recommended += 1,
+            _ => good += 1,
+        }
+    }
+    let encoded =
+        format!("{{\"good\":{good},\"recommended\":{recommended},\"critical\":{critical}}}");
+    wprs_options::transients::set(
+        ctx,
+        "health-check-site-status-result",
+        Value::String(encoded.into_bytes()),
+        &Value::Int(0),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// WP_Site_Health::enqueue_scripts() on the site-health screen.
 fn localize(ctx: &mut Ctx, admin: &mut Admin, status_tab: bool) -> Result<()> {
     for hook in [
@@ -692,71 +833,7 @@ fn localize(ctx: &mut Ctx, admin: &mut Admin, status_tab: bool) -> Result<()> {
     let mut asynchronous = Vec::new();
     if status_tab {
         require_production()?;
-        let version = env!("CARGO_PKG_VERSION");
-        direct.push(wordpress_version(ctx)?);
-        direct.push(plugin_version(ctx)?);
-        direct.push(theme_version(ctx)?);
-        direct.push(runtime("php_version", &format!("PHP is not used: wprs {version} is compiled Rust"), "Performance", "wprs runs as a compiled Rust binary, so there is no PHP version to keep up to date. Updating wprs updates the runtime.", true));
-        direct.push(runtime("php_extensions", "PHP modules are not applicable", "Performance", "wprs does not load PHP extensions; everything WordPress uses them for is compiled into the binary.", true));
-        direct.push(runtime(
-            "php_default_timezone",
-            "The server timezone is UTC",
-            "Performance",
-            "wprs reads the time in UTC and applies the site&#8217;s timezone setting itself.",
-            true,
-        ));
-        direct.push(runtime(
-            "php_sessions",
-            "No PHP sessions detected",
-            "Performance",
-            "wprs does not use PHP sessions.",
-            false,
-        ));
-        direct.push(sql_server(ctx)?);
-        direct.push(runtime(
-            "ssl_support",
-            "Secure outbound connections are not used",
-            "Security",
-            "wprs makes no outbound requests to WordPress.org services.",
-            true,
-        ));
-        direct.push(scheduled_events(ctx)?);
-        direct.push(http_requests(ctx));
-        direct.push(rest_availability(ctx, admin)?);
-        direct.push(is_in_debug_mode());
-        direct.push(runtime(
-            "file_uploads",
-            "Files can be uploaded",
-            "Performance",
-            "wprs accepts uploads of up to 2 MB.",
-            true,
-        ));
-        direct.push(plugin_theme_auto_updates(ctx)?);
-        direct.push(runtime(
-            "update_temp_backup_writable",
-            "Plugin and theme updates are not applicable",
-            "Security",
-            "wprs installs no updates, so it keeps no temporary backup directory.",
-            true,
-        ));
-        direct.push(runtime(
-            "available_updates_disk_space",
-            "Updates do not need disk space",
-            "Security",
-            "wprs installs no updates, so no disk space is set aside for them.",
-            true,
-        ));
-        direct.push(autoloaded_options(ctx)?);
-        direct.push(insecure_registration(ctx)?);
-        direct.push(search_engine_visibility(ctx)?);
-        direct.push(runtime(
-            "opcode_cache",
-            "Opcode cache is not applicable",
-            "Performance",
-            "wprs is compiled ahead of time, so there is no PHP opcode cache.",
-            true,
-        ));
-        direct.push(persistent_object_cache(ctx)?);
+        direct = direct_tests(ctx, Some(admin), true)?;
         for (route, headers) in [
             ("dotorg-communication", None),
             ("background-updates", None),
