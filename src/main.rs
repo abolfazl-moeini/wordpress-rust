@@ -50,6 +50,7 @@ mod rest_route_vectors;
 mod rest_schema_vectors;
 mod rest_server_vectors;
 mod sanitize_option_vectors;
+mod script_loader;
 mod scripts_pure_vectors;
 mod setup_config;
 mod shortcodes_vectors;

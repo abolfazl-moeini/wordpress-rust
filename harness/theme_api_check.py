@@ -548,6 +548,8 @@ def cases(native, root, local, binary, config, selected):
                         [{'ops': [{'op': 'theme_files', 'stylesheet': st, 'post_type': pt}]}
                          for st in ('', 'twentytwentyfive', 'twentytwentyfour', 'twentytwentythree', 'missing-theme')
                          for pt in ('page', 'post', 'attachment', 'nope', 'wp_block')], key='ops', install_root=True)
+            + run_suite(native, root, local, binary, config, selected, 'general-template:loader',
+                        __import__('loader_programs').programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:vars',
                         __import__('vars_programs').programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:header', header_programs(), key='ops',

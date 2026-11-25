@@ -185,6 +185,65 @@ function wprs_general_program(array $program): array {
                 $theme = wp_get_theme($c['stylesheet']);
                 $r = [$theme->get_post_templates(), $theme->get_page_templates(null, $c['post_type'])];
                 break;
+            case 'loader':
+                $hooks = ['wp_default_scripts', 'wp_default_styles', 'print_scripts_array', 'print_styles_array', 'script_loader_src',
+                          'script_loader_tag', 'style_loader_src', 'style_loader_tag', 'wp_script_attributes', 'wp_inline_script_attributes'];
+                $saved_hooks = [];
+                foreach ($hooks as $h) { $saved_hooks[$h] = $GLOBALS['wp_filter'][$h] ?? null; unset($GLOBALS['wp_filter'][$h]); }
+                $saved_globals = [$GLOBALS['wp_scripts'] ?? null, $GLOBALS['wp_styles'] ?? null];
+                $GLOBALS['wp_scripts'] = new WP_Scripts();
+                $GLOBALS['wp_styles'] = new WP_Styles();
+                foreach (['wp_scripts' => ['/wp-admin/js/', '/wp-includes/js/'], 'wp_styles' => ['/wp-admin/', '/wp-includes/css/']] as $g => $dirs) {
+                    $GLOBALS[$g]->base_url = 'http://base.test';
+                    $GLOBALS[$g]->content_url = 'http://base.test/wp-content';
+                    $GLOBALS[$g]->default_version = '7.1.4';
+                    $GLOBALS[$g]->default_dirs = $dirs;
+                }
+                foreach ($c['register'] as $reg) {
+                    $d = 'script' === $reg[0] ? $GLOBALS['wp_scripts'] : $GLOBALS['wp_styles'];
+                    $d->add($reg[1], $reg[2], $reg[3], $reg[4]);
+                    if ($reg[5]) { $d->enqueue($reg[1]); }
+                }
+                $saved_actions = $GLOBALS['wp_actions']['wp_print_styles'] ?? null;
+                $rows = [];
+                foreach ($c['steps'] as $s) {
+                    ob_start();
+                    $v = null;
+                    switch ($s[0]) {
+                        case 'datepicker': wp_localize_jquery_ui_datepicker(); break;
+                        case 'jit': wp_just_in_time_script_localization(); break;
+                        case 'classic': wp_enqueue_classic_theme_styles(); break;
+                        case 'format': wp_enqueue_editor_format_library_assets(); break;
+                        case 'directory': wp_enqueue_editor_block_directory_assets(); break;
+                        case 'should': $v = wp_should_load_block_editor_scripts_and_styles(); break;
+                        case 'thickbox':
+                            if ($s[1]) {
+                                $GLOBALS['current_screen'] = new class() { public function in_admin($admin = null) { return empty($admin) || 'network' === $admin; } };
+                            }
+                            add_thickbox();
+                            unset($GLOBALS['current_screen']);
+                            $v = has_action('admin_head', '_thickbox_path_admin_subfolder');
+                            remove_action('admin_head', '_thickbox_path_admin_subfolder');
+                            break;
+                        case 'admin_css':
+                            if ($s[3]) { $GLOBALS['wp_actions']['wp_print_styles'] = 1; } else { unset($GLOBALS['wp_actions']['wp_print_styles']); }
+                            wp_admin_css($s[1], $s[2]);
+                            break;
+                    }
+                    $rows[] = [$v, ob_get_clean()];
+                }
+                if (null === $saved_actions) { unset($GLOBALS['wp_actions']['wp_print_styles']); } else { $GLOBALS['wp_actions']['wp_print_styles'] = $saved_actions; }
+                $state = [];
+                foreach (['scripts' => $GLOBALS['wp_scripts'], 'styles' => $GLOBALS['wp_styles']] as $k => $d) {
+                    $reg = [];
+                    foreach ($d->registered as $h => $o) { $reg[] = [$h, $o->src, $o->deps, $o->ver, $o->args, $o->extra]; }
+                    $state[$k] = [$reg, array_values($d->queue), $d->done];
+                }
+                $GLOBALS['wp_scripts'] = $saved_globals[0];
+                $GLOBALS['wp_styles'] = $saved_globals[1];
+                foreach ($saved_hooks as $h => $v) { if (null === $v) { unset($GLOBALS['wp_filter'][$h]); } else { $GLOBALS['wp_filter'][$h] = $v; } }
+                $r = ['rows' => $rows, 'state' => $state];
+                break;
             case 'vars':
                 // vars.php's request block, run from the pinned file for this $_SERVER.
                 static $vars_code = null;
@@ -565,7 +624,7 @@ function wprs_general_program(array $program): array {
     return $results;
 }
 $out = [];
-if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules', 'theme-api:cron', 'theme-api:wpdb', 'theme-api:category-template', 'theme-api:vars', 'theme-api:theme-files'], true)) {
+if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules', 'theme-api:cron', 'theme-api:wpdb', 'theme-api:category-template', 'theme-api:vars', 'theme-api:theme-files', 'general-template:loader'], true)) {
     foreach ($programs as $program) { $out[] = wprs_general_program($program); }
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     return;

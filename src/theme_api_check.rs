@@ -548,6 +548,7 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
         Some("wpdb") => crate::wpdb_check::run(ctx, op),
         Some("cattpl") => crate::category_template_check::run(ctx, op),
         Some("vars") => crate::vars_check::run(ctx, op),
+        Some("loader") => crate::vars_check::loader(ctx, op),
         Some("theme_files") => crate::vars_check::theme_files(ctx, op),
         Some("default_supports") => crate::vars_check::default_supports(ctx),
         Some("jit") => {
@@ -844,6 +845,7 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
                 | "theme-api:category-template"
                 | "theme-api:vars"
                 | "theme-api:theme-files"
+                | "general-template:loader"
         )
     ) {
         return Json::Array(
