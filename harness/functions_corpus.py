@@ -142,6 +142,13 @@ COUNTS = {
     'sanitize_post_field': 128, 'sanitize_post': 64, 'get_post_field': 64,
     'get_post_status': 128, 'get_post_type': 48, 'get_post_mime_type': 48,
     'wp_get_post_parent_id': 48,
+    'get_post_type_labels': 64, 'get_post_type_capabilities': 64, '_post_type_meta_capabilities': 48,
+    'get_attached_file': 64, 'wp_get_attachment_caption': 48, 'wp_get_attachment_metadata': 64, 'wp_attachment_is': 128,
+    'get_post_custom_keys': 48, 'get_post_custom_values': 64, 'get_enclosed': 48, 'get_pung': 64,
+    'is_post_publicly_viewable': 96, 'wp_transition_post_status': 96,
+    'get_page_uri': 96, 'get_post_ancestors': 96, 'get_to_ping': 64,
+    'update_post_cache': 64, 'clean_attachment_cache': 48, 'update_postmeta_cache': 48, 'wp_create_initial_post_meta': 2,
+    'wp_get_attachment_url': 128, 'wp_get_original_image_url': 96,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -200,6 +207,12 @@ POST = {
     '_get_custom_object_labels',
     'sanitize_post_field', 'sanitize_post', 'get_post_field', 'get_post_status',
     'get_post_type', 'get_post_mime_type', 'wp_get_post_parent_id',
+    'get_post_type_labels', 'get_post_type_capabilities', '_post_type_meta_capabilities',
+    'get_attached_file', 'wp_get_attachment_caption', 'wp_get_attachment_metadata', 'wp_attachment_is',
+    'get_post_custom_keys', 'get_post_custom_values', 'get_enclosed', 'get_pung', 'is_post_publicly_viewable',
+    'wp_transition_post_status', 'get_page_uri', 'get_post_ancestors', 'get_to_ping',
+    'update_post_cache', 'clean_attachment_cache', 'update_postmeta_cache', 'wp_create_initial_post_meta',
+    'wp_get_attachment_url', 'wp_get_original_image_url',
 }
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
@@ -478,6 +491,7 @@ def post_row(rng, pid, **over):
            ('post_mime_type', hx(rng.choice(['', 'image/jpeg', 'application/pdf']))),
            ('menu_order', rng.choice([0, 3, hx('2')]))]
     row = [(k, over[k]) if k in over else (k, v) for k, v in row]
+    row += [(k, v) for k, v in over.items() if k not in dict(row)]
     return tarr(row)
 
 
@@ -547,6 +561,108 @@ def post_read_item(rng, function):
     elif function == 'get_post_status' and rng.random() < .3:
         item['trace'] = [b'get_post_status'.hex()]
     return item
+
+
+ATT_FILES = ['2026/11/pic.jpg', '/abs/path/pic.png', 'C:\\x\\y.gif', 'doc.pdf', 'file.JPG', 'noext', '', '0', 'a.php',
+             'clip.mp3', 'movie.MP4', 'data.import', 'sub/dir/x.webp', 'x.y.z.HEIC', 'trailing.jpg\n', '1:\\w.png', 'a.htm', 'z.js']
+ATT_MIMES = ['image/jpeg', 'application/pdf', 'import', '', 'audio/mpeg', 'video/mp4', 'image/png', 'text/plain']
+
+
+def attachment_set(rng, with_metadata=False):
+    posts = []
+    ids = list(range(9100001, 9100001 + rng.randint(1, 3)))
+    for pid in ids:
+        meta = []
+        if rng.random() < .85:
+            meta.append([b'_wp_attached_file'.hex(), hx(rng.choice(ATT_FILES))])
+        if with_metadata or rng.random() < .3:
+            val = rng.choice([
+                tarr([('width', 100), ('height', 50), ('file', hx('2026/11/pic.jpg')),
+                      ('sizes', tarr([('thumbnail', tarr([('file', hx('pic-150x150.jpg'))]))]))]),
+                tarr([('width', 1), ('sizes', hx('notarray'))]),
+                tarr([]), hx('plain'), hx(''), tarr([('original_image', hx('orig.jpg'))])])
+            meta.append([b'_wp_attachment_metadata'.hex(), val])
+        row = post_row(rng, pid, post_type=hx('attachment'), post_status=hx('inherit'),
+                       post_mime_type=hx(rng.choice(ATT_MIMES)),
+                       post_excerpt=hx(rng.choice(POST_TEXT)))
+        posts.append({'id': pid, 'row': row, 'trash_status': None, 'meta': meta})
+    return posts, ids
+
+
+def attachment_upload(rng):
+    return tarr([('basedir', hx(rng.choice(['/srv/uploads', '/var/www/wp-content/uploads', '']))),
+                 ('error', rng.choice([False, False, False, hx('cannot create')]))])
+
+
+META_KEYS = ['enclosure', 'color', 'size', '5', '_private', 'Enclosure', 'a b']
+ENCLOSURES = ['http://x.test/a.mp3\n123\naudio/mpeg', '  http://x.test/b.mp4  \n9', '', 'only-url', '\nleading-newline',
+              'tab\t', 'u\r\nrest']
+
+
+def meta_all_set(rng):
+    posts = []
+    ids = list(range(9100001, 9100001 + rng.randint(1, 3)))
+    for pid in ids:
+        meta = []
+        for key in rng.sample(META_KEYS, rng.randint(0, 4)):
+            pool = ENCLOSURES if key == 'enclosure' else ['red', '', '10', 'a\nb', 'x']
+            meta.append([key.encode().hex(), [hx(rng.choice(pool)) for _ in range(rng.randint(1, 3))]])
+        posts.append({'id': pid, 'row': post_row(rng, pid, pinged=hx(rng.choice(PINGED))), 'trash_status': None,
+                      'meta_all': meta})
+    return posts, ids
+
+
+PINGED = ['', 'http://a.test/', '  http://a.test/ \n http://b.test/\r\n', 'a\tb  c', '\x0chttp://f.test/\x0c', ' ', 'x\ny\n\nz',
+          '0', 'http://a.test/\x0bhttp://b.test/']
+
+
+TO_PING = ['', 'http://a.test/x', ' http://a.test/  https://B.test/?q=1&b=2\n', 'ftp://nope.test javascript:alert(1)',
+           'HTTP://UP.test/a b', 'http://', 'https://x.test/<script>', 'a\thttp://t.test/\r\nhttps://u.test/', 'http://a.test/\x0bx']
+
+
+def page_set(rng):
+    """Pages whose parents point anywhere (loops are fine: get_post_ancestors breaks them)."""
+    ids = list(range(9100001, 9100001 + rng.randint(2, 5)))
+    posts = []
+    for pid in ids:
+        parent = rng.choice([0, 0, rng.choice(ids), hx(str(rng.choice(ids))), 9200001])
+        posts.append({'id': pid, 'row': post_row(rng, pid, post_type=hx('page'), post_status=hx('publish'),
+                                                 post_parent=parent,
+                                                 post_name=hx(rng.choice(['about', 'team', '', '0', 'x-y', 'caf\u00e9'])),
+                                                 to_ping=hx(rng.choice(TO_PING))),
+                      'trash_status': None})
+    return posts, ids
+
+
+URL_FILES = ['2026/11/pic.jpg', '/srv/uploads/2026/11/abs.png', '/var/www/wp-content/uploads/2024/01/in.jpg', 'old/wp-content/uploads/2019/05/p.png',
+             'wp-content/uploads/z.gif', 'a/wp-content/uploads//b/c.webp', 'doc.pdf', '', '0', 'x/y/Ünï cödé.jpg', '/srv/uploadsX/near.jpg',
+             '/srv/uploads/2026/11/dup/srv/uploads/x.jpg', 'noext']
+GUIDS = ['http://guid.test/a.jpg', '', '0', 'http://guid.test/wp-content/uploads/g.png']
+
+
+def url_upload(rng):
+    return tarr([('basedir', hx(rng.choice(['/srv/uploads', '/var/www/wp-content/uploads', '']))),
+                 ('baseurl', hx(rng.choice(['http://site.test/wp-content/uploads', 'https://cdn.test/up/', '']))),
+                 ('error', rng.choice([False, False, False, hx('cannot create')]))])
+
+
+def url_set(rng):
+    posts = []
+    ids = list(range(9100001, 9100001 + rng.randint(1, 3)))
+    for pid in ids:
+        meta = []
+        if rng.random() < .9:
+            meta.append([b'_wp_attached_file'.hex(), hx(rng.choice(URL_FILES))])
+        if rng.random() < .6:
+            meta.append([b'_wp_attachment_metadata'.hex(), rng.choice([
+                tarr([('width', 10), ('original_image', hx('orig-big.jpg'))]),
+                tarr([('width', 10), ('original_image', hx(''))]),
+                tarr([('width', 10)]), tarr([('original_image', hx('sub/o.png'))]), tarr([])])])
+        row = post_row(rng, pid, post_type=hx(rng.choice(['attachment', 'attachment', 'attachment', 'post'])),
+                       post_status=hx('inherit'), post_mime_type=hx(rng.choice(['image/jpeg', 'image/png', 'application/pdf', 'import', ''])),
+                       guid=hx(rng.choice(GUIDS)))
+        posts.append({'id': pid, 'row': row, 'trash_status': None, 'meta': meta})
+    return posts, ids
 
 
 def programs(function):
@@ -2650,6 +2766,118 @@ def programs(function):
         elif function in ('get_post_field', 'get_post_status', 'get_post_type', 'get_post_mime_type',
                           'wp_get_post_parent_id'):
             item = post_read_item(rng, function)
+        elif function == 'get_post_type_labels':
+            keys = ['name', 'singular_name', 'menu_name', 'all_items', 'archives', 'template_name', 'name_admin_bar',
+                    'add_new_item', 'edit_item', 'not_found']
+            labels = [(k, rng.choice([hx(rng.choice(['Books', 'Book', 'Livres', '', '0', 'A & B'])), None]))
+                      for k in rng.sample(keys, rng.randint(0, 6))]
+            item = {'name': rng.choice(['post', 'page', 'book', 'my_cpt']).encode().hex(),
+                    'label': rng.choice([None, hx('Library')['hex'], '', b'0'.hex()]),
+                    'hierarchical': rng.random() < .5, 'labels': tarr(labels),
+                    'mode': rng.choice([None, None, 'extend', 'drop', 'array'])}
+        elif function == 'get_post_type_capabilities':
+            ctype = rng.choice([hx('post'), hx('page'), hx('book'), hx(''),
+                                {'array': [[0, hx('story')], [1, hx('stories')]]},
+                                {'array': [[0, hx('movie')], [1, hx('films')]]}])
+            names = ['edit_post', 'read_post', 'delete_post', 'edit_posts', 'edit_others_posts', 'publish_posts',
+                     'read', 'create_posts', 'delete_private_posts', 'custom_cap', 'edit_published_posts']
+            caps = [(k, hx(rng.choice(['x_' + k, 'manage_options', 'edit_theme_options', 'read']))) for k in rng.sample(names, rng.randint(0, 5))]
+            prior = [(rng.choice(['old_edit', 'edit_book', '7']), hx(rng.choice(['edit_post', 'read_post'])))
+                     for _ in range(rng.randint(0, 2))]
+            item = {'capability_type': ctype, 'map_meta_cap': rng.random() < .6, 'capabilities': tarr(caps),
+                    'prior': tarr(prior)}
+        elif function == '_post_type_meta_capabilities':
+            core = ['read_post', 'delete_post', 'edit_post', 'edit_posts', 'read', 'create_posts']
+            caps = [(rng.choice(core), hx(rng.choice(['edit_book', 'read_book', 'delete_book', '5', 'edit_book', 'x']))) for _ in range(rng.randint(0, 6))]
+            caps = list({k: v for k, v in caps}.items()) if rng.random() < .5 else caps
+            prior = [(rng.choice(['old_edit', 'edit_book', '7']), hx(rng.choice(['edit_post', 'read_post'])))
+                     for _ in range(rng.randint(0, 2))]
+            item = {'capabilities': tarr(caps), 'prior': tarr(prior)}
+        elif function == 'get_attached_file':
+            posts, ids = attachment_set(rng)
+            item = {'posts': posts, 'id': rng.choice(ids + [9200001, 0]), 'unfiltered': rng.random() < .3,
+                    'upload': attachment_upload(rng),
+                    'trace': [b'get_attached_file'.hex()] if rng.random() < .3 else []}
+        elif function == 'wp_get_attachment_caption':
+            posts, ids = attachment_set(rng)
+            if rng.random() < .25:
+                posts[0]['row'] = post_row(rng, ids[0], post_type=hx('post'), post_excerpt=hx('Excerpt'))
+            item = {'posts': posts, 'id': rng.choice(ids + [9200001, 0]),
+                    'global': post_object(rng, ids) if rng.random() < .3 else None,
+                    'trace': [b'wp_get_attachment_caption'.hex()] if rng.random() < .4 else []}
+        elif function == 'wp_get_attachment_metadata':
+            posts, ids = attachment_set(rng, True)
+            item = {'posts': posts, 'id': rng.choice(ids + [9200001, 0]), 'unfiltered': rng.random() < .3,
+                    'global': post_object(rng, ids) if rng.random() < .3 else None,
+                    'meta_mode': rng.choice([None, None, 'scalar', 'badsizes', 'extra'])}
+            if item['meta_mode'] is None:
+                del item['meta_mode']
+        elif function == 'wp_attachment_is':
+            posts, ids = attachment_set(rng)
+            item = {'posts': posts, 'type': rng.choice(['image', 'audio', 'video', 'pdf', 'jpg', 'application', 'text', 'mp3', 'JPG', '']).encode().hex(),
+                    'arg': rng.choice([rng.choice(ids), 9200001, post_object(rng, ids)]),
+                    'upload': attachment_upload(rng), 'ext_mode': rng.choice([None, 'extend']),
+                    'global': post_object(rng, ids) if rng.random() < .2 else None}
+        elif function in ('get_post_custom_keys', 'get_enclosed', 'get_post_custom_values'):
+            posts, ids = meta_all_set(rng)
+            post_id = rng.choice([rng.choice(ids), rng.choice(ids), 0, 9200001, -9100001, hx(str(ids[0])), hx('abc'), None, False])
+            item = {'posts': posts, 'post_id': post_id,
+                    'global': post_object(rng, ids) if rng.random() < .4 else None}
+            if function == 'get_post_custom_values':
+                item['key'] = rng.choice([hx(rng.choice(META_KEYS)), hx(''), hx('0'), 5, 0, None, hx('missing')])
+        elif function == 'get_pung':
+            posts, ids = meta_all_set(rng)
+            item = {'posts': posts, 'arg': post_arg(rng, ids), 'global': post_object(rng, ids) if rng.random() < .3 else None}
+        elif function == 'is_post_publicly_viewable':
+            posts, ids = post_set(rng)
+            item = {'posts': posts, 'arg': post_arg(rng, ids), 'global': post_object(rng, ids) if rng.random() < .3 else None}
+            if rng.random() < .3:
+                item['type_filter'] = rng.random() < .5
+            if rng.random() < .3:
+                item['status_filter'] = rng.random() < .5
+        elif function == 'wp_transition_post_status':
+            sts = ['publish', 'draft', 'pending', 'private', 'future', 'trash', 'new', 'auto-draft', 'inherit', 'bogus', '']
+            props = [('ID', rng.choice([1, 9100001, hx('7')])),
+                     ('post_type', hx(rng.choice(['post', 'page', 'attachment', 'bogus', '']))),
+                     ('post_status', hx(rng.choice(sts)))]
+            item = {'new': rng.choice(sts).encode().hex(), 'old': rng.choice(sts).encode().hex(),
+                    'post': {'obj': {'class': rng.choice(['WP_Post', 'stdClass']), 'props': tarr(props)}}}
+        elif function in ('get_page_uri', 'get_post_ancestors', 'get_to_ping'):
+            posts, ids = page_set(rng)
+            item = {'posts': posts, 'arg': post_arg(rng, ids), 'global': post_object(rng, ids) if rng.random() < .25 else None}
+        elif function == 'update_post_cache':
+            n = rng.randint(0, 4)
+            posts, ids = [], []
+            for _ in range(n):
+                pid = rng.choice([9100001, 9100002, 9100003, hx('9100004'), 9100001])
+                flt = rng.choice([None, 'raw', 'display', ''])
+                props = [('ID', pid), ('post_title', hx(rng.choice(POST_TEXT))), ('post_parent', rng.choice([0, hx('5'), 7])),
+                         ('post_status', hx('publish'))]
+                if flt is not None:
+                    props.append(('filter', hx(flt)))
+                posts.append({'obj': {'class': rng.choice(['WP_Post', 'stdClass']), 'props': tarr(props)}})
+                ids.append(int(pid['hex'] and bytes.fromhex(pid['hex']).decode()) if isinstance(pid, dict) else pid)
+            pre = [{'id': i, 'title': 'OLD'.encode().hex()} for i in rng.sample([9100001, 9100002, 9100003], rng.randint(0, 2))]
+            probe = sorted(set(ids + [p['id'] for p in pre] + [9100003]))
+            item = {'objs': posts, 'precache': pre, 'probe': probe}
+        elif function == 'clean_attachment_cache':
+            prime = rng.sample([9100001, 9100002, 9100003], rng.randint(1, 3))
+            item = {'prime': prime, 'id': rng.choice([rng.choice(prime), hx(str(prime[0])), 9100009, 0, -9100001, None, True]),
+                    'clean_terms': rng.random() < .5, 'suspend': rng.random() < .25}
+        elif function == 'update_postmeta_cache':
+            primed = [{'id': i, 'key': 'color'.encode().hex(), 'value': 'red'.encode().hex()}
+                      for i in rng.sample([9100001, 9100002], rng.randint(0, 2))]
+            ids = rng.choice([
+                {'array': [[0, 9100001], [1, 9100002], [2, 9100003]]}, {'array': [[0, hx('9100003')], [1, 9100001]]},
+                {'array': [[0, 9100003], [1, 9100003]]}, tarr([]), hx('9100001,9100002'), 9100003, None, False,
+                {'array': [[0, 0], [1, -5]]}])
+            item = {'ids': ids, 'primed': primed, 'touched': [9100001, 9100002, 9100003]}
+        elif function == 'wp_create_initial_post_meta':
+            item = {'pre': len(out) == 1}
+        elif function in ('wp_get_attachment_url', 'wp_get_original_image_url'):
+            posts, ids = url_set(rng)
+            item = {'posts': posts, 'id': rng.choice(ids + ids + [9200001, 0]), 'upload': url_upload(rng),
+                    'global': post_object(rng, ids) if rng.random() < .25 else None}
         elif function in ('taxonomy_exists', 'is_taxonomy_hierarchical'):
             vals = [
                 {'hex': b'category'.hex()}, {'hex': b'post_tag'.hex()},
