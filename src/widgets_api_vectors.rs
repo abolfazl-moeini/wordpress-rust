@@ -7,12 +7,13 @@ use crate::comment_api_vectors::{
 use serde_json::Value as Json;
 use std::sync::Arc;
 use wprs_model::widgets_api::{
-    WidgetRegistry, get_widget_id_base, is_active_sidebar, is_active_widget, is_dynamic_sidebar,
-    is_registered_sidebar, register_sidebar, register_sidebars, register_widget_form_callback,
-    register_widget_update_callback, unregister_sidebar, wp_assign_widget_to_sidebar,
-    wp_get_sidebars_widgets, wp_get_widget_defaults, wp_parse_widget_id,
-    wp_register_sidebar_widget, wp_register_widget_control, wp_set_sidebars_widgets,
-    wp_unregister_sidebar_widget, wp_unregister_widget_control, wp_widget_description,
+    WidgetArgs, WidgetRegistry, get_widget_id_base, is_active_sidebar, is_active_widget,
+    is_dynamic_sidebar, is_registered_sidebar, register_sidebar, register_sidebars,
+    register_widget_form_callback, register_widget_update_callback, unregister_sidebar,
+    wp_assign_widget_to_sidebar, wp_get_sidebars_widgets, wp_get_widget_defaults,
+    wp_parse_widget_id, wp_register_sidebar_widget, wp_register_widget_control,
+    wp_set_sidebars_widgets, wp_unregister_sidebar_widget, wp_unregister_widget_control,
+    wp_widget_description,
 };
 use wprs_php::{Key, PhpArray, Value};
 
@@ -73,10 +74,12 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                     &mut ctx,
                     &mut registry,
                     &arg(0).to_string_bytes(),
-                    &arg(1),
-                    &arg(2),
-                    &arg(3),
-                    a.get(4..).unwrap_or(&[]),
+                    WidgetArgs {
+                        name: &arg(1),
+                        callback: &arg(2),
+                        options: &arg(3),
+                        params: a.get(4..).unwrap_or(&[]),
+                    },
                     &callable,
                 );
                 Value::Null
@@ -95,10 +98,12 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                     &mut ctx,
                     &mut registry,
                     &arg(0).to_string_bytes(),
-                    &arg(1),
-                    &arg(2),
-                    &arg(3),
-                    a.get(4..).unwrap_or(&[]),
+                    WidgetArgs {
+                        name: &arg(1),
+                        callback: &arg(2),
+                        options: &arg(3),
+                        params: a.get(4..).unwrap_or(&[]),
+                    },
                     &callable,
                 );
                 Value::Null

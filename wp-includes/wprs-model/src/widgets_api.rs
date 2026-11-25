@@ -318,17 +318,29 @@ fn id_base_key(id: &[u8]) -> Key {
     Key::from_bytes(get_widget_id_base(id))
 }
 
+/// The name, callback, options and extra parameters a widget or control registers with.
+#[derive(Clone, Copy)]
+pub struct WidgetArgs<'a> {
+    pub name: &'a Value,
+    pub callback: &'a Value,
+    pub options: &'a Value,
+    pub params: &'a [Value],
+}
+
 /// wp-includes/widgets.php::wp_register_sidebar_widget(). `is_callable` is PHP's `is_callable()`.
 pub fn wp_register_sidebar_widget<C: EscapeContext>(
     ctx: &mut C,
     registry: &mut WidgetRegistry,
     id: &[u8],
-    name: &Value,
-    output_callback: &Value,
-    options: &Value,
-    params: &[Value],
+    args: WidgetArgs<'_>,
     is_callable: &dyn Fn(&Value) -> bool,
 ) {
+    let WidgetArgs {
+        name,
+        callback: output_callback,
+        options,
+        params,
+    } = args;
     let id = id.to_ascii_lowercase();
     let id_key = Key::from_bytes(id.clone());
     if php_empty(output_callback) {
@@ -370,12 +382,15 @@ pub fn wp_register_widget_control<C: EscapeContext>(
     ctx: &mut C,
     registry: &mut WidgetRegistry,
     id: &[u8],
-    name: &Value,
-    control_callback: &Value,
-    options: &Value,
-    params: &[Value],
+    args: WidgetArgs<'_>,
     is_callable: &dyn Fn(&Value) -> bool,
 ) {
+    let WidgetArgs {
+        name,
+        callback: control_callback,
+        options,
+        params,
+    } = args;
     let id = id.to_ascii_lowercase();
     let id_key = Key::from_bytes(id.clone());
     let base_key = id_base_key(&id);
@@ -465,10 +480,12 @@ pub fn wp_unregister_widget_control<C: EscapeContext>(
         ctx,
         registry,
         id,
-        &empty,
-        &empty,
-        &Value::Array(PhpArray::new()),
-        &[],
+        WidgetArgs {
+            name: &empty,
+            callback: &empty,
+            options: &Value::Array(PhpArray::new()),
+            params: &[],
+        },
         is_callable,
     );
 }
@@ -490,10 +507,12 @@ pub fn wp_unregister_sidebar_widget<C: EscapeContext>(
         ctx,
         registry,
         id,
-        &empty,
-        &empty,
-        &Value::Array(PhpArray::new()),
-        &[],
+        WidgetArgs {
+            name: &empty,
+            callback: &empty,
+            options: &Value::Array(PhpArray::new()),
+            params: &[],
+        },
         is_callable,
     );
     wp_unregister_widget_control(ctx, registry, id, is_callable);
