@@ -105,6 +105,13 @@ WPC_METHODS = ['__construct', 'to_array', 'add_child', 'get_child', 'get_childre
 WPC_FUNCS = ['WP_Comment::' + m for m in WPC_METHODS]
 COUNTS.update({name: 64 for name in WPC_FUNCS})
 SOURCES.update({name: WPC for name in WPC_FUNCS})
+WIDGET_CLASS = 'wp-includes/class-wp-widget.php'
+WIDGET_CLASS_METHODS = ['__construct', 'get_field_name', 'get_field_id', '_register', '_set', '_get_display_callback',
+                        '_get_update_callback', '_get_form_callback', 'is_preview', 'display_callback', 'update_callback',
+                        'form_callback', '_register_one', 'save_settings', 'get_settings', 'update', 'form']
+WIDGET_CLASS_FUNCS = ['WP_Widget::' + m for m in WIDGET_CLASS_METHODS]
+COUNTS.update({name: 48 for name in WIDGET_CLASS_FUNCS})
+SOURCES.update({name: WIDGET_CLASS for name in WIDGET_CLASS_FUNCS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -935,6 +942,96 @@ def wpc_program(rng, function):
     return {'comments': comments, 'ops': ops}
 
 
+WCLASS_BASES = {0: 'wprs_test_widget', 1: 'wprs_default_widget', 2: 'wprs_one', 3: 'wprs_two'}
+
+
+def wclass_program(rng, function):
+    focus = function.split('::')[1]
+    ops = []
+    bases = []
+    for _ in range(rng.choice([1, 1, 2])):
+        cls = rng.choice([0, 2]) if focus == 'display_callback' else rng.randrange(4)
+        given = rng.choice([hx('wprs_a'), hx('WPRS_B'), hx(''), None, hx('0'), hx('wprs_a')])
+        base = {'wprs_a': 'wprs_a', 'WPRS_B': 'wprs_b'}.get(given and bytes.fromhex(given['hex']).decode(), WCLASS_BASES[cls])
+        bases.append(base)
+        wo = rng.choice([arr([]), arr([('classname', 'custom'), ('description', 'D')]), arr([('customize_selective_refresh', True)]), hx('classname=q')])
+        co = rng.choice([arr([]), arr([('width', 400)]), arr([('id_base', 'zzz'), ('height', 3)])])
+        ops.append(['new', cls, given, hx(rng.choice(['Name', '', 'Ünï'])), wo, co])
+    n = len(bases)
+
+    def w():
+        return rng.randrange(n)
+    settings_pool = [arr([]), arr([(1, arr([('title', 'One')])), (3, arr([('title', 'Three'), ('x', 1)])), ('_multiwidget', 1)]),
+                     arr([('title', 'single'), ('x', 2)]), arr([(2, arr([('title', 'Two')])), ('__i__', arr([('title', 'tmpl')])), ('_multiwidget', 1)]),
+                     hx('scalar'), hx('5'), arr([('_multiwidget', 1)]), arr([('number', 4), (5, arr([('title', 'Five')]))])]
+    for _ in range(rng.choice([0, 1, 2])):
+        opt = rng.choice(['widget_' + b for b in sorted(set(bases))] + ['widget_wprs_alt'])
+        ops.append(['set_option', hx(opt), rng.choice(settings_pool if opt != 'widget_wprs_alt' else [v for v in settings_pool if isinstance(v, dict) and 'array' in v])])
+    if rng.random() < .3:
+        ops.append(['set_alt', w(), hx('widget_wprs_alt')])
+    if rng.random() < .3:
+        ops.append(['set_sidebars', rng.choice([arr([('sidebar-1', arr([(0, hx(bases[0])), (1, hx('other-2'))])), ('array_version', 3)]),
+                                                 arr([('wp_inactive_widgets', arr([])), ('s', hx('x'))]), arr([])])])
+
+    def args():
+        return arr([('before_widget', rng.choice(['<li>', '', 'b'])), ('after_widget', '</li>')])
+
+    def instance():
+        return rng.choice([arr([('title', 'T')]), arr([('title', 5)]), arr([]), arr([('reject', 1)]), arr([('title', "a\\'b")])])
+
+    def widget_args():
+        return rng.choice([1, 2, 3, hx('3'), arr([('number', 2)]), -1, hx('-1'), hx('x'), None, arr([]), 5])
+
+    def post(i):
+        b = bases[i]
+        key = 'widget-' + b
+        return rng.choice([
+            arr([(key, arr([(2, arr([('title', "it\\'s")]))]))]), arr([(key, arr([(1, arr([('title', 'N')])), (3, arr([('title', 'M')]))]))]),
+            arr([('delete_widget', 1), ('the-widget-id', hx(b + '-1'))]), arr([('delete_widget', 1)]),
+            arr([('delete_widget', hx('0')), (key, arr([(4, arr([('title', 'Z')]))]))]), arr([('id_base', hx(b)), ('multi_number', 6), ('widget_number', 7)]),
+            arr([('id_base', hx(b)), ('multi_number', 0), ('widget_number', hx('8'))]), arr([('id_base', hx('other'))]), arr([]),
+            arr([(key, arr([(2, arr([('reject', 1)]))]))]), arr([(key, hx('notarray')), ('id_base', hx(b)), ('widget_number', 9)])])
+    simple = {
+        '__construct': lambda i: ['dump_props', i],
+        'get_field_name': lambda i: ['get_field_name', i, hx(rng.choice(['title', 'a[b]', 'a[b][c]', '[x', 'a[', '', ']']))],
+        'get_field_id': lambda i: ['get_field_id', i, hx(rng.choice(['title', 'a[b]', 'a[]', '[x]', '--a--', '', '-[-]-']))],
+        '_set': lambda i: ['_set', i, rng.choice([3, hx('7'), hx('__i__'), 0, -1, hx('')])],
+        '_get_display_callback': lambda i: ['_get_display_callback', i], '_get_update_callback': lambda i: ['_get_update_callback', i],
+        '_get_form_callback': lambda i: ['_get_form_callback', i], 'is_preview': lambda i: ['is_preview', i],
+        'save_settings': lambda i: ['save_settings', i, rng.choice(settings_pool[:4])],
+        'get_settings': lambda i: ['get_settings', i], '_register': lambda i: ['_register', i],
+        '_register_one': lambda i: ['_register_one', i, rng.choice([hx('default'), 3, 0, -1])],
+        'update': lambda i: ['update', i, instance(), rng.choice([arr([('title', 'old')]), arr([])])],
+        'form': lambda i: ['form', i, instance()],
+        'display_callback': lambda i: ['display_callback', i, args(), widget_args()],
+        'form_callback': lambda i: ['form_callback', i, widget_args()],
+        'update_callback': lambda i: ['update_callback', i, post(i)],
+    }
+    if focus in ('__construct', '_register_one', '_get_display_callback', '_get_update_callback', '_get_form_callback', '_register'):
+        pre = ['_set', w(), rng.choice([2, 5])]
+        if rng.random() < .5:
+            ops.append(pre)
+    if focus in ('display_callback', 'form_callback', 'update_callback', 'get_settings') and rng.random() < .7:
+        ops.append(['_register', w()])
+    if focus == 'display_callback' and rng.random() < .75:
+        ops.append(['set_option', hx('widget_' + bases[0]), settings_pool[1]])
+        ops.append(['display_callback', 0, args(), rng.choice([1, 3, hx('3'), arr([('number', 3)]), arr([('number', 1)])])])
+    ops.append(simple[focus](w()))
+    if focus == 'update_callback' or rng.random() < .3:
+        ops.append(['get_settings', w()])
+    ops.append(['dump_props', w()])
+    hook = None
+    spec = None
+    if focus in ('display_callback', 'update_callback', 'form_callback', 'form') and rng.random() < .5:
+        hook = {'display_callback': 'widget_display_callback', 'update_callback': 'widget_update_callback',
+                'form_callback': rng.choice(['widget_form_callback', 'in_widget_form']), 'form': None}[focus]
+        if hook:
+            spec = filter_spec(rng, [False, arr([('title', 'F')]), None])
+            if hook == 'in_widget_form' and spec and 'ret' in spec:
+                spec = {'pass': True}
+    return {'ops': ops, 'filter_hook': hook if spec else None, 'filter': spec}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -1187,6 +1284,8 @@ def programs(function):
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
+        elif function in WIDGET_CLASS_FUNCS:
+            item = wclass_program(rng, function)
         elif function in WPC_FUNCS:
             item = wpc_program(rng, function)
         elif function in SERVER_FUNCS:

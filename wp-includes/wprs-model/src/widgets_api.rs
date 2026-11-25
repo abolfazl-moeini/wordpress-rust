@@ -29,6 +29,8 @@ pub struct WidgetRegistry {
     pub sidebars_widgets_option: Value,
     /// `did_action( 'widgets_init' )` is non-zero.
     pub widgets_init_done: bool,
+    /// The widget options `get_option()` reads and `update_option()` writes (`widget_*`).
+    pub options: PhpArray,
 }
 
 impl Default for WidgetRegistry {
@@ -41,6 +43,7 @@ impl Default for WidgetRegistry {
             sidebars_widgets_cache: Value::Null,
             sidebars_widgets_option: Value::Bool(false),
             widgets_init_done: false,
+            options: PhpArray::new(),
         }
     }
 }

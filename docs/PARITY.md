@@ -13363,23 +13363,23 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Factory::register | wp-includes/class-wp-widget-factory.php | not started |  |
 | method | WP_Widget_Factory::unregister | wp-includes/class-wp-widget-factory.php | not started |  |
 | method | WP_Widget::WP_Widget | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::__construct | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::_get_display_callback | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::_get_form_callback | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::_get_update_callback | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::_register | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::_register_one | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::_set | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::display_callback | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::form | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::form_callback | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::get_field_id | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::get_field_name | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::get_settings | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::is_preview | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::save_settings | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::update | wp-includes/class-wp-widget.php | not started |  |
-| method | WP_Widget::update_callback | wp-includes/class-wp-widget.php | not started |  |
+| method | WP_Widget::__construct | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::__construct |
+| method | WP_Widget::_get_display_callback | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::_get_display_callback |
+| method | WP_Widget::_get_form_callback | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::_get_form_callback |
+| method | WP_Widget::_get_update_callback | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::_get_update_callback |
+| method | WP_Widget::_register | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::_register |
+| method | WP_Widget::_register_one | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::_register_one |
+| method | WP_Widget::_set | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::_set |
+| method | WP_Widget::display_callback | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::display_callback |
+| method | WP_Widget::form | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::form |
+| method | WP_Widget::form_callback | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::form_callback |
+| method | WP_Widget::get_field_id | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::get_field_id |
+| method | WP_Widget::get_field_name | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::get_field_name |
+| method | WP_Widget::get_settings | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::get_settings |
+| method | WP_Widget::is_preview | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::is_preview |
+| method | WP_Widget::save_settings | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::save_settings |
+| method | WP_Widget::update | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::update |
+| method | WP_Widget::update_callback | wp-includes/class-wp-widget.php | verified | wprs_model::widget_class::WpWidget; suite:WP_Widget::update_callback |
 | method | WP_Widget::widget | wp-includes/class-wp-widget.php | not started |  |
 | method | wp_xmlrpc_server::__call | wp-includes/class-wp-xmlrpc-server.php | not started |  |
 | method | wp_xmlrpc_server::__construct | wp-includes/class-wp-xmlrpc-server.php | not started |  |

@@ -49,6 +49,7 @@ mod tooling;
 mod transient_vectors;
 mod url_vectors;
 mod vectors;
+mod widget_class_vectors;
 mod widgets_api_vectors;
 mod wxr;
 mod xmlrpc;

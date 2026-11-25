@@ -12,7 +12,7 @@ use wprs_rest::server_registry::{
 };
 
 /// `wprs_sconv()`: a `WP_Error` becomes `__wp_error`, any other object `['__object' => class]`.
-fn sconv(value: &Value) -> Value {
+pub(crate) fn sconv(value: &Value) -> Value {
     match value {
         Value::Object { class, properties } if class == "WP_Error" => {
             let get = |name: &str| {
