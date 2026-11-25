@@ -85,7 +85,7 @@ pub trait RowContext {
     fn deferred_error(&mut self) -> &mut Option<ModelError>;
 }
 
-pub(crate) fn take_deferred<C: RowContext>(ctx: &mut C) -> Result<(), ModelError> {
+pub fn take_deferred<C: RowContext>(ctx: &mut C) -> Result<(), ModelError> {
     match ctx.deferred_error().take() {
         Some(error) => Err(error),
         None => Ok(()),

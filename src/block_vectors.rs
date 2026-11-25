@@ -141,6 +141,60 @@ pub fn replay(input: Json) -> Result<Json, String> {
         "name":crate::url_vectors::transport(&serialize::strip_core_namespace(Value::from_json(input["name"].clone()))),"calls":ctx.calls
     }))
 }
+/// The footnotes helpers of blocks.php.
+pub fn replay_footnotes(function: &str, input: Json) -> Result<Json, String> {
+    use wprs_formatting::footnotes as f;
+    let mut ctx = Context::default();
+    if function == "_wp_filter_post_meta_footnotes" {
+        let text = crate::url_vectors::bytes(&input["hex"])?;
+        return Ok(json!(hex(f::filter_post_meta_footnotes(&mut ctx, &text)?)));
+    }
+    f::footnotes_remove_filters(&mut ctx);
+    let mut results = Vec::new();
+    for op in input["ops"].as_array().ok_or("ops")? {
+        results.push(match op["op"].as_str() {
+            Some("init") => {
+                f::footnotes_kses_init(&mut ctx, op["can"].as_bool().unwrap_or(false));
+                Json::Null
+            }
+            Some("remove") => {
+                f::footnotes_remove_filters(&mut ctx);
+                Json::Null
+            }
+            Some("force") => {
+                let arg = Value::from_json(op["arg"].clone());
+                crate::url_vectors::transport(&f::footnotes_force_filtered_html_on_import_filter(
+                    &mut ctx, arg,
+                ))
+            }
+            Some("has") => {
+                let has = ctx.hooks().has(
+                    "sanitize_post_meta_footnotes",
+                    Some("_wp_filter_post_meta_footnotes"),
+                    None,
+                );
+                match has {
+                    Value::Int(n) => json!(n),
+                    _ => json!(false),
+                }
+            }
+            _ => {
+                let text = crate::url_vectors::bytes(&op["hex"])?;
+                match wprs_hooks::apply_filters(
+                    &mut ctx,
+                    "sanitize_post_meta_footnotes",
+                    Value::String(text),
+                    &[],
+                ) {
+                    Value::String(s) => json!(hex(s)),
+                    other => crate::url_vectors::transport(&other),
+                }
+            }
+        });
+    }
+    Ok(Json::Array(results))
+}
+
 pub fn replay_filter(input: Json) -> Result<Json, String> {
     let mut ctx = Context::default();
     wprs_hooks::do_action(&mut ctx, "wp_loaded", &[]);

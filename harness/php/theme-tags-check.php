@@ -7,6 +7,10 @@ $items = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR
 $booted = $GLOBALS['wp'];
 $site_parts = parse_url((string) get_option('siteurl'));
 $site_host = ($site_parts['host'] ?? '') . (isset($site_parts['port']) ? ':' . $site_parts['port'] : '');
+// WP-CLI installs priority-0 closures on site_url and home_url that force the
+// scheme of its --url; pinned WordPress has none, so remove them.
+remove_all_filters('site_url');
+remove_all_filters('home_url');
 add_filter('deprecated_argument_trigger_error', '__return_false');
 add_filter('doing_it_wrong_trigger_error', '__return_false');
 $out = [];
@@ -22,7 +26,7 @@ foreach ($items as $item) {
     $_SERVER['PHP_SELF'] = '/index.php';
     wp_cache_flush();
     wp_set_current_user(0);
-    foreach (['comment_alt', 'comment_thread_alt', 'comment_depth', 'comment', 'post', 'authordata', 'page', 'pages', 'multipage', 'more', 'numpages', 'id', 'currentday', 'previousday', 'monthnum', 'year', 'm'] as $global) {
+    foreach (['comment_alt', 'comment_thread_alt', 'comment_depth', 'comment', 'post', 'authordata', 'page', 'pages', 'multipage', 'more', 'numpages', 'id', 'currentday', 'previousday', 'previousweekday', 'monthnum', 'year', 'm'] as $global) {
         unset($GLOBALS[$global]);
     }
     $GLOBALS['wp_the_query'] = new WP_Query();

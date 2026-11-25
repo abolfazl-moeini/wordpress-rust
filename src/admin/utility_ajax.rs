@@ -790,7 +790,7 @@ fn format_php_float(v: f64) -> String {
     }
 }
 
-fn strnatcasecmp(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
+pub(crate) fn strnatcasecmp(a: &[u8], b: &[u8]) -> std::cmp::Ordering {
     let (mut i, mut j) = (0, 0);
     while i < a.len() && j < b.len() {
         if a[i].is_ascii_digit() && b[j].is_ascii_digit() {

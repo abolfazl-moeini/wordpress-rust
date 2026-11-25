@@ -103,6 +103,12 @@ const VECTORS: &[(&str, Replay)] = &[
             input,
         )?)
     }),
+    ("WP_HTML_Tag_Processor::set_modifiable_text", |_, input| {
+        Ok(crate::html_processor_vectors::replay(
+            "WP_HTML_Tag_Processor::set_modifiable_text",
+            input,
+        )?)
+    }),
     ("WP_HTML_Doctype_Info::from_doctype_token", |_, input| {
         Ok(crate::html_processor_vectors::replay(
             "WP_HTML_Doctype_Info::from_doctype_token",
@@ -112,6 +118,147 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_HTML_Processor::is_special", |_, input| {
         Ok(crate::html_processor_vectors::replay(
             "WP_HTML_Processor::is_special",
+            input,
+        )?)
+    }),
+    ("remove_block_asset_path_prefix", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "remove_block_asset_path_prefix",
+            input,
+        )?)
+    }),
+    ("generate_block_asset_handle", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "generate_block_asset_handle",
+            input,
+        )?)
+    }),
+    ("get_comment_delimited_block_content", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "get_comment_delimited_block_content",
+            input,
+        )?)
+    }),
+    ("has_block", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay("has_block", input)?)
+    }),
+    ("remove_serialized_parent_block", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "remove_serialized_parent_block",
+            input,
+        )?)
+    }),
+    ("extract_serialized_parent_block", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "extract_serialized_parent_block",
+            input,
+        )?)
+    }),
+    ("wp_migrate_old_typography_shape", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "wp_migrate_old_typography_shape",
+            input,
+        )?)
+    }),
+    ("get_block_metadata_i18n_schema", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "get_block_metadata_i18n_schema",
+            input,
+        )?)
+    }),
+    ("traverse_and_serialize_block", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "traverse_and_serialize_block",
+            input,
+        )?)
+    }),
+    ("traverse_and_serialize_blocks", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "traverse_and_serialize_blocks",
+            input,
+        )?)
+    }),
+    ("apply_block_hooks_to_content", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "apply_block_hooks_to_content",
+            input,
+        )?)
+    }),
+    ("insert_hooked_blocks", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "insert_hooked_blocks",
+            input,
+        )?)
+    }),
+    ("set_ignored_hooked_blocks_metadata", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "set_ignored_hooked_blocks_metadata",
+            input,
+        )?)
+    }),
+    ("get_dynamic_block_names", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "get_dynamic_block_names",
+            input,
+        )?)
+    }),
+    ("get_hooked_blocks", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "get_hooked_blocks",
+            input,
+        )?)
+    }),
+    ("wp_js_dataset_name", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "wp_js_dataset_name",
+            input,
+        )?)
+    }),
+    ("wp_html_custom_data_attribute_name", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "wp_html_custom_data_attribute_name",
+            input,
+        )?)
+    }),
+    ("wp_prototype_before_jquery", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "wp_prototype_before_jquery",
+            input,
+        )?)
+    }),
+    ("_wp_normalize_relative_css_links", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "_wp_normalize_relative_css_links",
+            input,
+        )?)
+    }),
+    ("wp_scripts_get_suffix", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "wp_scripts_get_suffix",
+            input,
+        )?)
+    }),
+    ("wp_should_load_separate_core_block_assets", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "wp_should_load_separate_core_block_assets",
+            input,
+        )?)
+    }),
+    ("wp_should_load_block_assets_on_demand", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "wp_should_load_block_assets_on_demand",
+            input,
+        )?)
+    }),
+    ("_wp_filter_post_meta_footnotes", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "_wp_filter_post_meta_footnotes",
+            input,
+        )?)
+    }),
+    ("_wp_footnotes_kses_init", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "_wp_footnotes_kses_init",
             input,
         )?)
     }),

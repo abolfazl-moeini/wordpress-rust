@@ -204,7 +204,7 @@ fn setup<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), ThemeError> {
     if 127 > relative_luminance_from_hex(&background)? {
         supports::add_theme_support(ctx, "dark-editor-style", Vec::new())?;
     }
-    classic::add_editor_style(ctx, "./assets/css/style-editor.css")?;
+    classic::add_editor_style(ctx, &["./assets/css/style-editor.css".to_owned()])?;
     supports::add_theme_support(
         ctx,
         "editor-font-sizes",

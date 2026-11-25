@@ -4,6 +4,7 @@ mod admin;
 mod assets;
 mod autoload_vectors;
 mod block_vectors;
+mod blocks_pure_vectors;
 mod cache_vectors;
 mod cap_check;
 mod cli;
@@ -14,10 +15,12 @@ mod comment_post;
 pub mod config;
 mod cron;
 mod ctx;
+mod custom_header;
 mod deprecated_vectors;
 mod escaping_vectors;
 mod front;
 mod functions_php_vectors;
+mod general_template;
 mod hook_vectors;
 mod html_processor_vectors;
 mod html_vectors;
@@ -31,11 +34,13 @@ mod opml;
 mod option_api_vectors;
 mod option_vectors;
 mod parity;
+mod post_api_check;
 mod post_api_vectors;
 mod render_vectors;
 mod rest_schema_vectors;
 mod rest_server_vectors;
 mod sanitize_option_vectors;
+mod scripts_pure_vectors;
 mod setup_config;
 mod shortcodes_vectors;
 mod strings_vectors;
@@ -48,7 +53,9 @@ mod theme_tags;
 mod tooling;
 mod transient_vectors;
 mod url_vectors;
+mod user_auth;
 mod vectors;
+mod wp_theme;
 mod widget_class_vectors;
 mod widget_factory_vectors;
 mod widgets_api_vectors;
@@ -150,6 +157,13 @@ enum Command {
         /// Act as this WordPress user ID for block/query probes (0 = anonymous).
         #[arg(long, default_value_t = 0)]
         user: u64,
+    },
+    /// Run post.php table readers against temporary tables (test tooling).
+    PostApiCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON object with `setup` SQL statements and `calls`.
+        input: PathBuf,
     },
     /// Run WP_Date_Query cases against temporary tables (test tooling).
     DateQueryCheck {
@@ -1002,6 +1016,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             user,
         } => {
             tooling::query_check_paths(&config, &paths, templates, block.as_deref(), canvas, user)?
+        }
+        Command::PostApiCheck { config, input } => {
+            post_api_check::post_api_check_file(&config, &input)?
         }
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?

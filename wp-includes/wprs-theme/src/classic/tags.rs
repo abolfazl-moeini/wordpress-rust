@@ -9,9 +9,12 @@ fn name_value(name: Option<&str>) -> Value {
     name.map_or(Value::Null, |name| Value::String(name.as_bytes().to_vec()))
 }
 
-fn require_active<C: ThemeContext + 'static>(ctx: &mut C) -> Result<super::Active<C>, ThemeError> {
-    active(ctx)?
-        .ok_or_else(|| ThemeError::Unsupported("template tags without a classic theme".into()))
+/// The active classic theme. `None` when a block theme is active: the
+/// bundled block themes ship no PHP template parts, so nothing is located.
+fn require_active<C: ThemeContext + 'static>(
+    ctx: &mut C,
+) -> Result<Option<super::Active<C>>, ThemeError> {
+    active(ctx)
 }
 
 /// get_header()/get_footer()/get_sidebar(): `{kind}-{name}.php`, then
@@ -33,7 +36,9 @@ fn part<C: ThemeContext + 'static>(
         templates.push(format!("{kind}-{name}.php").into_bytes());
     }
     templates.push(format!("{kind}.php").into_bytes());
-    let active = require_active(ctx)?;
+    let Some(active) = require_active(ctx)? else {
+        return Ok(false);
+    };
     Ok(locate_and_load(ctx, active, &templates, true, true, args)?.is_some())
 }
 
@@ -100,12 +105,15 @@ pub fn get_template_part<C: ThemeContext + 'static>(
         "get_template_part",
         &[
             slug_value,
-            name_value(name),
+            // `$name = (string) $name;`
+            Value::String(name.unwrap_or("").as_bytes().to_vec()),
             Value::Array(list),
             Value::Array(args.clone()),
         ],
     );
     super::take_hook_error(ctx)?;
-    let active = require_active(ctx)?;
+    let Some(active) = require_active(ctx)? else {
+        return Ok(false);
+    };
     Ok(locate_and_load(ctx, active, &templates, true, false, args)?.is_some())
 }

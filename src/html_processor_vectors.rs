@@ -288,8 +288,53 @@ fn helpers_case(input: &Json) -> Result<Json, String> {
     }))
 }
 
+fn text_case(input: &Json) -> Result<Json, String> {
+    use wprs_html::tag_processor::TagProcessor;
+    let html = crate::url_vectors::bytes(&input["hex"])?;
+    let mut p = TagProcessor::new(html);
+    if input["namespace"].as_str() != Some("html") {
+        p.change_parsing_namespace(input["namespace"].as_str().unwrap_or("html"));
+    }
+    let target = input["index"].as_u64().ok_or("index")? as usize;
+    let mut index = 0;
+    let mut reached = false;
+    while p.next_token() {
+        if index == target {
+            reached = true;
+            break;
+        }
+        index += 1;
+    }
+    let mut out = serde_json::Map::new();
+    out.insert("reached".into(), reached.into());
+    out.insert("type".into(), text(p.get_token_type()));
+    if reached {
+        let content = input["text"].as_str().ok_or("text")?.as_bytes().to_vec();
+        out.insert("result".into(), p.set_modifiable_text(&content).into());
+        if let Some(again) = input["again"].as_str() {
+            out.insert(
+                "again".into(),
+                p.set_modifiable_text(again.as_bytes()).into(),
+            );
+        }
+        out.insert("text".into(), hex(p.get_modifiable_text()).into());
+    }
+    out.insert("html".into(), hex(p.get_updated_html()).into());
+    out.insert(
+        "diagnostics".into(),
+        p.diagnostics
+            .iter()
+            .map(|d| json!([d.function, d.message]))
+            .collect::<Vec<_>>()
+            .into(),
+    );
+    out.insert("warnings".into(), Json::Array(Vec::new()));
+    Ok(Json::Object(out))
+}
+
 pub fn replay(function: &str, input: Json) -> Result<Json, String> {
     match function {
+        "WP_HTML_Tag_Processor::set_modifiable_text" => text_case(&input),
         "WP_HTML_Processor::next_token" => processor_case(&input),
         "WP_HTML_Doctype_Info::from_doctype_token" => doctype_case(&input),
         "WP_HTML_Processor::is_special" => helpers_case(&input),

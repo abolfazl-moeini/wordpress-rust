@@ -39,6 +39,9 @@ from functions_corpus import programs as functions_programs, FUNCTIONS as FUNCTI
 from comment_corpus import programs as comment_programs, FUNCTIONS as COMMENT_FUNCTIONS
 from deprecated_corpus import programs as deprecated_programs, FUNCTIONS as DEPRECATED_FUNCTIONS
 import html_processor_corpus
+import blocks_pure_corpus
+import scripts_pure_corpus
+GOLDEN_MODULES = [(html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php')]
 from shortcodes_corpus import programs as shortcodes_programs, FUNCTIONS as SHORTCODES_FUNCTIONS
 from autop_corpus import programs as autop_programs, FUNCTIONS as AUTOP_FUNCTIONS
 from render_corpus import programs as render_programs, FUNCTION as RENDER_FUNCTION, SOURCE as RENDER_SOURCE, COUNT as RENDER_COUNT
@@ -84,6 +87,8 @@ GOLDENS = {
     **DEPRECATED_FUNCTIONS,
     **COMMENT_FUNCTIONS,
     **html_processor_corpus.GOLDENS,
+    **blocks_pure_corpus.GOLDENS,
+    **scripts_pure_corpus.GOLDENS,
     **SHORTCODES_FUNCTIONS,
     **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
     'wp_allowed_protocols': ('wp-includes/functions.php', 18),
@@ -328,14 +333,15 @@ def prepare():
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/functions-golden.php'), str(input_path),
                         str(ROOT / f'harness/golden/{function}.json')))
-    for function in html_processor_corpus.GOLDENS:
-        inputs = {'function': function, 'cases': [
-            {'id': f'golden:{function}:{i:04}', 'input': value}
-            for i, value in enumerate(html_processor_corpus.programs_for(function))]}
-        input_path = LOCAL / f'{function}-inputs.json'
-        json_write(input_path, inputs)
-        print(native.wp('eval-file', str(ROOT / 'harness/php/html-processor-golden.php'), str(input_path),
-                        str(ROOT / f'harness/golden/{function}.json')))
+    for module, script in GOLDEN_MODULES:
+        for function in module.GOLDENS:
+            inputs = {'function': function, 'cases': [
+                {'id': f'golden:{function}:{i:04}', 'input': value}
+                for i, value in enumerate(module.programs_for(function))]}
+            input_path = LOCAL / f'{function}-inputs.json'
+            json_write(input_path, inputs)
+            print(native.wp('eval-file', str(ROOT / script), str(input_path),
+                            str(ROOT / f'harness/golden/{function}.json')))
     for function in DEPRECATED_FUNCTIONS:
         inputs = {'function': function, 'cases': [
             {'id': f'golden:{function}:{i:04}', 'input': value} for i, value in enumerate(deprecated_programs(function))]}
@@ -1234,7 +1240,7 @@ STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check',
                 'media_upload_check', 'image_edit_check', 'cron_check', 'admin_comment_check', 'admin_terms_check',
                 'admin_users_check', 'admin_settings_check', 'confirm_action_check', 'privacy_requests_check',
                 'admin_core_check', 'rest_user_create_check', 'rest_permission_matrix_check', 'admin_nav_menus_check', 'cli_check',
-                'media_blocks_check', 'synced_blocks_check', 'http_client_check']
+                'media_blocks_check', 'synced_blocks_check', 'http_client_check', 'post_api_check']
 # A complete quick gate runs them on helper instances of this checkout (their
 # own databases, reference server and ports, named <instance>s1..s4) while
 # this instance runs everything else. WPRS_SHARDS=0 runs them here instead.
@@ -1249,7 +1255,7 @@ SHARD_PLAN = [['site_editor_check', 'login_post_check', 'register_check', 'login
               ['admin_core_check', 'admin_screens_check', 'comment_post_check', 'rest_user_create_check',
                'rest_permission_matrix_check', 'cli_check', 'synced_blocks_check'],
               ['admin_terms_check', 'editor_check', 'admin_users_check', 'privacy_requests_check',
-               'admin_comment_check', 'admin_nav_menus_check', 'http_client_check']]
+               'admin_comment_check', 'admin_nav_menus_check', 'http_client_check', 'post_api_check']]
 
 
 def state_suite(module, selected):

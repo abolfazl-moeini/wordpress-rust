@@ -19,6 +19,8 @@ DOCTYPE_SOURCE = 'wp-includes/html-api/class-wp-html-doctype-info.php'
 DOCTYPE_COUNT = 512
 HELPERS_FUNCTION = 'WP_HTML_Processor::is_special'
 HELPERS_COUNT = 256
+TEXT_FUNCTION = 'WP_HTML_Tag_Processor::set_modifiable_text'
+TEXT_COUNT = 768
 
 FORMATTING = ['a', 'b', 'big', 'code', 'em', 'font', 'i', 'nobr', 's', 'small', 'strike', 'strong', 'tt', 'u']
 BLOCKS = ['div', 'p', 'h1', 'h2', 'h3', 'ul', 'ol', 'li', 'dl', 'dd', 'dt', 'pre', 'listing', 'blockquote',
@@ -265,6 +267,7 @@ def helper_programs():
 
 
 GOLDENS = {
+    TEXT_FUNCTION: ('wp-includes/html-api/class-wp-html-tag-processor.php', TEXT_COUNT),
     FUNCTION: (SOURCE, COUNT),
     DOCTYPE_FUNCTION: (DOCTYPE_SOURCE, DOCTYPE_COUNT),
     HELPERS_FUNCTION: (SOURCE, HELPERS_COUNT),
@@ -272,4 +275,35 @@ GOLDENS = {
 
 
 def programs_for(function):
-    return {FUNCTION: programs, DOCTYPE_FUNCTION: doctype_programs, HELPERS_FUNCTION: helper_programs}[function]()
+    return {FUNCTION: programs, DOCTYPE_FUNCTION: doctype_programs, HELPERS_FUNCTION: helper_programs,
+            TEXT_FUNCTION: text_programs}[function]()
+
+
+TEXT_DOCS = [
+    '<script>a</script>', '<script type="module">m</script>', '<script type="text/html"><b></b></script>',
+    '<script type="application/json">{}</script>', '<script language=js>x</script>', '<script language>y</script>',
+    '<script type=" text/JavaScript ">z</script>', '<script type="importmap">{}</script>', '<script type="weird/x">w</script>',
+    '<script type>t</script>', '<script language="vbscript">v</script>', '<script type=""></script>', '<script></script>',
+    '<style>p{}</style>', '<style></style>', '<textarea>\nx</textarea>', '<textarea></textarea>', '<title>t</title>', '<title></title>',
+    '<iframe>x</iframe>', '<noembed>n</noembed>', '<xmp>x</xmp>', '<noframes>f</noframes>', '<div>d</div>', '<p>text</p>',
+    'plain text', '<!-- c -->', '<!---->', '<!-->', '<!x>', '<![CDATA[c]]>', '<?php echo 1; ?>', '<?x y?>', '<?x?>', '</div>',
+    '<svg><title>t</title><script>s</script></svg>', '<math><script>x</script></math>', '<img>', '<!DOCTYPE html>', '<br/>',
+    '<a href=x>l</a>', '<SCRIPT>U</SCRIPT>', '<StyLe>x</StyLe>', '<TEXTAREA>a</TEXTAREA>', 'a &amp; b',
+]
+TEXT_VALUES = [
+    '', 'x', 'plain text', '<script>', '</SCRIPT>', '</script >', 'a</scriptx>b', '<scriptx', '<Script/>', '</style>', '</STYLE', 'a</Style>b',
+    '</textarea', '</TEXTAREA>', '</title ', '</iframe>', '</XMP>', '</noembed', '</noframes', '\nx', '\rx', '\n', '\r\nx', 'x\n',
+    '-->', '--!>', '> x', '->', ' lead', 'trail ', 'a>b', '<!-- x -->', 'a & b', '"q" \'s\'', '<b>', '\x00', 'é ☃', '?>', '< x',
+    '<script\t', '</script/', '<script\n>', 'x<', '<', '</',
+]
+
+
+def text_programs():
+    rng = random.Random(20261207)
+    out = []
+    while len(out) < TEXT_COUNT:
+        html = ''.join(rng.choice(TEXT_DOCS) for _ in range(rng.randrange(1, 4)))
+        out.append({'hex': html.encode().hex(), 'index': rng.randrange(0, 4), 'text': rng.choice(TEXT_VALUES),
+                    'again': rng.choice(TEXT_VALUES) if rng.random() < 0.3 else None,
+                    'namespace': rng.choice(['html', 'html', 'html', 'svg'])})
+    return out
