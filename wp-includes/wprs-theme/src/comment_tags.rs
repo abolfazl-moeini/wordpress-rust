@@ -328,3 +328,244 @@ pub fn pings_open<C: ThemeContext>(ctx: &mut C, post: Option<&Row>) -> Result<Va
     let id = post.map_or(0, post_id);
     filter(ctx, "pings_open", Value::Bool(open), &[Value::Int(id)])
 }
+
+/// get_comment_text( $comment_id, $args ). A reply inside a comment feed gets
+/// a link to its parent, which is not ported.
+pub fn get_comment_text<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+    args: Value,
+) -> Result<Vec<u8>, ThemeError> {
+    let in_comment_feed = crate::classic::conditional::main_query(ctx)?
+        .flags
+        .is_comment_feed;
+    if in_comment_feed && !empty(&field(comment, "comment_parent")) {
+        return Err(ThemeError::Unsupported(
+            "get_comment_text reply prefix in comment feeds".into(),
+        ));
+    }
+    filter_string(
+        ctx,
+        "get_comment_text",
+        &field(comment, "comment_content"),
+        &[comment_value(comment), args],
+    )
+}
+
+/// comment_text( $comment_id, $args ).
+pub fn comment_text<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+    args: Value,
+) -> Result<(), ThemeError> {
+    let body = get_comment_text(ctx, comment, args.clone())?;
+    let out = filter_string(ctx, "comment_text", &body, &[comment_value(comment), args])?;
+    echo(ctx, out);
+    Ok(())
+}
+
+/// get_comment_time( $format, $gmt, $translate, $comment_id ) for the default
+/// translation and a date format that is not a timestamp.
+pub fn get_comment_time<C: ThemeContext>(
+    ctx: &mut C,
+    format: &[u8],
+    gmt: bool,
+    translate: bool,
+    comment: &Row,
+) -> Result<Vec<u8>, ThemeError> {
+    if !translate {
+        return Err(ThemeError::Unsupported(
+            "get_comment_time without translation".into(),
+        ));
+    }
+    let date = field(
+        comment,
+        if gmt {
+            "comment_date_gmt"
+        } else {
+            "comment_date"
+        },
+    );
+    let pattern = if empty(format) {
+        String::from_utf8_lossy(&c::option_bytes(ctx, "time_format")?).into_owned()
+    } else {
+        String::from_utf8_lossy(format).into_owned()
+    };
+    if pattern == "G" || pattern == "U" {
+        return Err(ThemeError::Unsupported(
+            "timestamp comment time formats".into(),
+        ));
+    }
+    let datetime = crate::date::post_datetime(ctx, &date)?;
+    let formatted = crate::date::format(ctx, &datetime, &pattern)?;
+    filter_string(
+        ctx,
+        "get_comment_time",
+        formatted.as_bytes(),
+        &[
+            text(format),
+            Value::Bool(gmt),
+            Value::Bool(translate),
+            comment_value(comment),
+        ],
+    )
+}
+
+/// comment_time( $format, $comment_id ).
+pub fn comment_time<C: ThemeContext>(
+    ctx: &mut C,
+    format: &[u8],
+    comment: &Row,
+) -> Result<(), ThemeError> {
+    let time = get_comment_time(ctx, format, false, true, comment)?;
+    echo(ctx, time);
+    Ok(())
+}
+
+/// get_comments_link( $post ); `post_arg` is the argument as the caller passed it.
+pub fn get_comments_link<C: ThemeContext>(
+    ctx: &mut C,
+    post: &Row,
+    post_arg: Value,
+) -> Result<Vec<u8>, ThemeError> {
+    let number = c::get_comments_number(ctx, Some(post))?;
+    let mut link = content::get_permalink(ctx, post)?;
+    link.extend_from_slice(if number.to_bool() {
+        b"#comments"
+    } else {
+        b"#respond"
+    });
+    filter_string(ctx, "get_comments_link", &link, &[post_arg])
+}
+
+/// comments_link() for the global post.
+pub fn comments_link<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<(), ThemeError> {
+    let link = get_comments_link(ctx, post, Value::Int(0))?;
+    let escaped = content::esc_url(ctx, &link)?;
+    echo(ctx, escaped);
+    Ok(())
+}
+
+/// get_comments_number_text( $zero, $one, $more, $post ) in English, where the
+/// declension switch is off; `None` is PHP `false`.
+pub fn get_comments_number_text<C: ThemeContext>(
+    ctx: &mut C,
+    zero: Option<&[u8]>,
+    one: Option<&[u8]>,
+    more: Option<&[u8]>,
+    post: Option<&Row>,
+) -> Result<Vec<u8>, ThemeError> {
+    let number = c::get_comments_number(ctx, post)?.to_int();
+    let formatted = c::number_format_i18n(number);
+    let out = if number > 1 {
+        match more {
+            None => format!("{formatted} Comments").into_bytes(),
+            Some(more) => replace_all(more, b"%", formatted.as_bytes()),
+        }
+    } else if number == 0 {
+        zero.unwrap_or(b"No Comments").to_vec()
+    } else {
+        one.unwrap_or(b"1 Comment").to_vec()
+    };
+    filter_string(ctx, "comments_number", &out, &[Value::Int(number)])
+}
+
+/// comments_number( $zero, $one, $more, $post ).
+pub fn comments_number<C: ThemeContext>(
+    ctx: &mut C,
+    zero: Option<&[u8]>,
+    one: Option<&[u8]>,
+    more: Option<&[u8]>,
+    post: Option<&Row>,
+) -> Result<(), ThemeError> {
+    let text = get_comments_number_text(ctx, zero, one, more, post)?;
+    echo(ctx, text);
+    Ok(())
+}
+
+/// get_trackback_url() for the global post.
+pub fn get_trackback_url<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
+    let url = if c::option(ctx, "permalink_structure")?.to_bool() {
+        let mut url = wprs_feeds::permalinks::trailingslashit(content::get_permalink(ctx, post)?);
+        url.extend(wprs_feeds::permalinks::user_trailingslashit(
+            ctx,
+            b"trackback".to_vec(),
+            "single_trackback",
+        )?);
+        url
+    } else {
+        let mut url = c::option_bytes(ctx, "siteurl")?;
+        url.extend_from_slice(b"/wp-trackback.php?p=");
+        url.extend_from_slice(post_id(post).to_string().as_bytes());
+        url
+    };
+    filter_string(ctx, "trackback_url", &url, &[])
+}
+
+/// trackback_url() with the default echo.
+pub fn trackback_url<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<(), ThemeError> {
+    let url = get_trackback_url(ctx, post)?;
+    echo(ctx, url);
+    Ok(())
+}
+
+/// get_post_reply_link( $args, $post ): `false` (None) when comments are closed.
+pub fn get_post_reply_link<C: ThemeContext>(
+    ctx: &mut C,
+    args: &wprs_php::PhpArray,
+    post: &Row,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let arg = |name: &str, default: &[u8]| {
+        args.get_bytes(name.as_bytes())
+            .map_or_else(|| default.to_vec(), Value::to_string_bytes)
+    };
+    let add_below = arg("add_below", b"post");
+    let respond_id = arg("respond_id", b"respond");
+    let reply_text = arg("reply_text", b"Leave a Comment");
+    if !c::comments_open(ctx, Some(post))? {
+        return Ok(None);
+    }
+    if c::option(ctx, "comment_registration")?.to_bool() {
+        return Err(ThemeError::Unsupported(
+            "post reply links that require login".into(),
+        ));
+    }
+    let id = post_id(post).to_string();
+    let mut link = b"<a rel='nofollow' class='comment-reply-link' href='".to_vec();
+    link.extend(content::get_permalink(ctx, post)?);
+    link.push(b'#');
+    link.extend_from_slice(&respond_id);
+    link.extend_from_slice(b"' onclick='return addComment.moveForm( \"");
+    link.extend_from_slice(&add_below);
+    link.push(b'-');
+    link.extend_from_slice(id.as_bytes());
+    link.extend_from_slice(b"\", \"0\", \"");
+    link.extend_from_slice(&respond_id);
+    link.extend_from_slice(b"\", \"");
+    link.extend_from_slice(id.as_bytes());
+    link.extend_from_slice(b"\" )'>");
+    link.extend_from_slice(&reply_text);
+    link.extend_from_slice(b"</a>");
+    let mut out = arg("before", b"");
+    out.extend(link);
+    out.extend(arg("after", b""));
+    filter_string(
+        ctx,
+        "post_comments_link",
+        &out,
+        &[content::post_value(post)],
+    )
+    .map(Some)
+}
+
+/// post_reply_link( $args, $post ).
+pub fn post_reply_link<C: ThemeContext>(
+    ctx: &mut C,
+    args: &wprs_php::PhpArray,
+    post: &Row,
+) -> Result<(), ThemeError> {
+    if let Some(link) = get_post_reply_link(ctx, args, post)? {
+        echo(ctx, link);
+    }
+    Ok(())
+}

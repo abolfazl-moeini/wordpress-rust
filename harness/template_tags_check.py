@@ -102,6 +102,18 @@ COMMENT_OPS = [
     _op('comment_date'), _op('comment_date', 'Y-m-d'), _op('comment_date', 'l, F jS, Y \\a\\t g:i a'),
     _op('comment_date', 'c', 1), _op('comment_date', 'H:i:s', 6),
     *[_op('pings_open', post) for post in (1, 5, 11, 14, 999999)], _op('pings_open'),
+    _op('comment_text'), _op('comment_text', 1), _op('comment_text', 0, {}), _op('comment_text', 3, {'x': 'y'}),
+    _op('comment_time'), _op('comment_time', 'H:i'), _op('comment_time', 'g:i a', 1), _op('comment_time', 'c', 6),
+    _op('comment_time', '\\T\\i\\m\\e: s', 3),
+    *[_op('get_comments_link', post) for post in (0, 1, 5, 11, 14)], _op('comments_link'),
+    *[_op(fn, *args) for fn in ('get_comments_number_text', 'comments_number')
+      for args in ((), (False, False, False, 1), (False, False, False, 5), (False, False, False, 11),
+                   ('none', 'one', '% many', 1), ('none', 'one', '% many', 5), ('<b>0</b>', '<i>1</i>', 'x % y %', 5),
+                   ('none', 'one', False, 5), (False, False, '%', 5), ('', '', '', 11))],
+    _op('get_trackback_url'), _op('trackback_url'),
+    *[_op(fn, *args) for fn in ('get_post_reply_link', 'post_reply_link')
+      for args in ((), ({},), ({'reply_text': 'Say <b>hi</b>'}, 5), ({'before': '<p>', 'after': '</p>', 'respond_id': 'r', 'add_below': 'b'}, 1),
+                   ({}, 11), ({}, 14), ({'login_text': 'x'}, 1))],
 ]
 
 
@@ -112,7 +124,8 @@ def cases(native, root, local, binary, config, selected):
             continue
         out.append(_run(native, root, local, binary, config, suite, ops, the_post))
     if selected is None or selected == 'theme:tags-comments':
-        items = [{'path': '/', 'ops': COMMENT_OPS, 'the_post': False, 'comment': cid} for cid in COMMENT_IDS]
+        items = [{'path': path, 'ops': COMMENT_OPS, 'the_post': False, 'comment': cid}
+                 for path in ('/', '/?p=5') for cid in COMMENT_IDS]
         out.append(_run(native, root, local, binary, config, 'theme:tags-comments', COMMENT_OPS, False, items))
     return out
 

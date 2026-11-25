@@ -58,7 +58,11 @@ fn call(
     current: Option<&wprs_query::Row>,
 ) -> std::result::Result<Json, wprs_theme::ThemeError> {
     Ok(match name {
-        _ if name.contains("comment") || name == "pings_open" => {
+        _ if name.contains("comment")
+            || name.contains("trackback")
+            || name.ends_with("reply_link")
+            || name == "pings_open" =>
+        {
             comment_tag(ctx, name, args, current)?
         }
         "get_bloginfo" => text_json(general::get_bloginfo_filtered(
@@ -242,17 +246,87 @@ fn comment_tag(
         | "get_comment_author_url_link"
         | "comment_author_url_link" => 3,
         "comment_type" => 3,
-        "comment_date" => 1,
-        "pings_open" => 0,
+        "comment_date" | "comment_time" => 1,
+        "comment_text" => 0,
         "get_comment_ID" | "comment_ID" => usize::MAX,
         _ => 0,
     };
-    if name == "pings_open" {
-        let post = match post_arg(args, 0) {
+    // Post-based tags: the post is the argument at `post_at` (an ID) or the global `$post`.
+    let post_at = match name {
+        "pings_open" | "get_comments_link" => Some(0),
+        "get_comments_number_text" | "comments_number" => Some(3),
+        "get_post_reply_link" | "post_reply_link" => Some(1),
+        "comments_link" | "get_trackback_url" | "trackback_url" => Some(usize::MAX),
+        _ => None,
+    };
+    if let Some(at) = post_at {
+        let explicit = args.get(at).and_then(Json::as_i64).filter(|id| *id > 0);
+        let post = match explicit {
             Some(id) => wprs_theme::comments::get_post(ctx, id)?,
             None => ctx.feed.post.clone(),
         };
-        return Ok(value_json(t::pings_open(ctx, post.as_ref())?));
+        let need = |post: &Option<wprs_query::Row>| {
+            post.clone()
+                .ok_or_else(|| unsupported("post tag without a post"))
+        };
+        let words = |i: usize| match args.get(i) {
+            Some(Json::String(s)) => Some(s.clone().into_bytes()),
+            _ => None,
+        };
+        let array = |i: usize| {
+            let mut out = wprs_php::PhpArray::new();
+            if let Some(Json::Object(map)) = args.get(i) {
+                for (key, value) in map {
+                    out.insert(
+                        wprs_php::Key::from_bytes(key.as_bytes().to_vec()),
+                        wprs_php::Value::String(value.as_str().unwrap_or("").as_bytes().to_vec()),
+                    );
+                }
+            }
+            out
+        };
+        return Ok(match name {
+            "pings_open" => value_json(t::pings_open(ctx, post.as_ref())?),
+            "get_comments_link" => text_json(t::get_comments_link(
+                ctx,
+                &need(&post)?,
+                wprs_php::Value::Int(explicit.unwrap_or(0)),
+            )?),
+            "comments_link" => {
+                t::comments_link(ctx, &need(&post)?)?;
+                Json::Null
+            }
+            "get_comments_number_text" => text_json(t::get_comments_number_text(
+                ctx,
+                words(0).as_deref(),
+                words(1).as_deref(),
+                words(2).as_deref(),
+                post.as_ref(),
+            )?),
+            "comments_number" => {
+                t::comments_number(
+                    ctx,
+                    words(0).as_deref(),
+                    words(1).as_deref(),
+                    words(2).as_deref(),
+                    post.as_ref(),
+                )?;
+                Json::Null
+            }
+            "get_trackback_url" => text_json(t::get_trackback_url(ctx, &need(&post)?)?),
+            "trackback_url" => {
+                t::trackback_url(ctx, &need(&post)?)?;
+                Json::Null
+            }
+            "get_post_reply_link" => match t::get_post_reply_link(ctx, &array(0), &need(&post)?)? {
+                Some(link) => text_json(link),
+                None => json!(false),
+            },
+            _ => {
+                t::post_reply_link(ctx, &array(0), &need(&post)?)?;
+                Json::Null
+            }
+        });
     }
     let comment = match args.get(index).and_then(Json::as_i64).filter(|id| *id > 0) {
         Some(id) => wprs_theme::comments::get_comment(ctx, id)?
@@ -341,6 +415,23 @@ fn comment_tag(
         }
         "comment_date" => {
             t::comment_date(ctx, &text(0), &comment)?;
+            Json::Null
+        }
+        "comment_time" => {
+            t::comment_time(ctx, text(0).as_bytes(), &comment)?;
+            Json::Null
+        }
+        "comment_text" => {
+            let mut array = wprs_php::PhpArray::new();
+            if let Some(Json::Object(map)) = args.get(1) {
+                for (key, value) in map {
+                    array.insert(
+                        wprs_php::Key::from_bytes(key.as_bytes().to_vec()),
+                        wprs_php::Value::String(value.as_str().unwrap_or("").as_bytes().to_vec()),
+                    );
+                }
+            }
+            t::comment_text(ctx, &comment, wprs_php::Value::Array(array))?;
             Json::Null
         }
         other => return Err(unsupported(&format!("tag {other}"))),
