@@ -350,6 +350,63 @@ fn write_call(
                 }
             }
         }
+        "set_activation_key" => {
+            // users.user_activation_key = ( now - age ) . ':' . wp_fast_hash( key )
+            use wprs_db::Field;
+            use wprs_model::RowContext;
+            let key = bytes_arg(args, 1, "");
+            let age = args.get(2).and_then(Json::as_i64).unwrap_or(0);
+            let now = wprs_auth::cookie::AuthContext::now(ctx);
+            let stored = if args.get(3).and_then(Json::as_str) == Some("raw") {
+                key
+            } else {
+                [
+                    (now - age).to_string().into_bytes(),
+                    b":".to_vec(),
+                    wprs_auth::fast_hash::wp_fast_hash(&key),
+                ]
+                .concat()
+            };
+            ctx.update_rows(
+                "users",
+                &[("user_activation_key", Field::Text(stored))],
+                &[("ID", Field::Int(id))],
+            )
+            .map_err(|_| wprs_query::QueryError::Database)?;
+            Value::Null
+        }
+        "check_password_reset_key" => crate::user_auth::check_password_reset_key(
+            ctx,
+            &bytes_arg(args, 0, ""),
+            &bytes_arg(args, 1, ""),
+        )
+        .map_err(|_| wprs_query::QueryError::Database)?,
+        "password_reset_roundtrip" => {
+            // get_password_reset_key() then check_password_reset_key() with it.
+            let user_login = ctx_login(ctx, id);
+            match crate::user_auth::get_password_reset_key(ctx, id)
+                .map_err(|_| wprs_query::QueryError::Database)?
+            {
+                Value::String(key) => {
+                    let checked =
+                        crate::user_auth::check_password_reset_key(ctx, &key, &user_login)
+                            .map_err(|_| wprs_query::QueryError::Database)?;
+                    let mut out = PhpArray::new();
+                    out.insert(
+                        Key::from_bytes(b"key_length".to_vec()),
+                        Value::Int(key.len() as i64),
+                    );
+                    out.insert(Key::from_bytes(b"check".to_vec()), checked);
+                    Value::Array(out)
+                }
+                other => other,
+            }
+        }
+        "reset_password" => {
+            crate::user_auth::reset_password(ctx, id, &bytes_arg(args, 1, ""))
+                .map_err(|_| wprs_query::QueryError::Database)?;
+            Value::Null
+        }
         "wp_authenticate_spam_check" => crate::user_auth::wp_authenticate_spam_check(&match args
             .first()
             .and_then(|v| v.get("user"))
@@ -816,7 +873,7 @@ fn dump_users(ctx: &mut Ctx, ids: &[i64]) -> Json {
     let queries = [
         format!("SELECT * FROM {prefix}usermeta WHERE user_id IN ({list}) ORDER BY umeta_id"),
         format!(
-            "SELECT ID, user_login, user_nicename, user_email FROM {prefix}users WHERE ID IN ({list}) ORDER BY ID"
+            "SELECT ID, user_login, user_nicename, user_email, user_pass, user_activation_key FROM {prefix}users WHERE ID IN ({list}) ORDER BY ID"
         ),
     ];
     let mut out = Vec::new();
@@ -967,4 +1024,15 @@ fn cache_op(ctx: &mut Ctx, args: &[Json]) -> std::result::Result<Value, wprs_que
         Value::Bool(after != before),
     );
     Ok(Value::Array(result))
+}
+
+fn ctx_login(ctx: &mut Ctx, id: i64) -> Vec<u8> {
+    use wprs_query::QueryContext;
+    let prefix = ctx.table_prefix();
+    ctx.query_column(&format!(
+        "SELECT user_login FROM {prefix}users WHERE ID = {id}"
+    ))
+    .ok()
+    .and_then(|rows| rows.into_iter().next())
+    .unwrap_or_default()
 }

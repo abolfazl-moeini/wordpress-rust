@@ -381,3 +381,135 @@ pub(crate) fn wp_destroy_other_sessions(ctx: &mut Ctx, user_id: i64, token: &[u8
         None => wp_destroy_all_sessions(ctx, user_id),
     }
 }
+
+fn invalid_key() -> Value {
+    error_value(&[("invalid_key", b"Invalid key.".to_vec())])
+}
+
+/// `check_password_reset_key( $key, $login )`: a user is `{ class: WP_User, id }`.
+pub(crate) fn check_password_reset_key(ctx: &mut Ctx, key: &[u8], login: &[u8]) -> Result<Value> {
+    use wprs_query::QueryContext;
+    let key: Vec<u8> = key
+        .iter()
+        .copied()
+        .filter(u8::is_ascii_alphanumeric)
+        .collect();
+    if key.is_empty() || key == b"0" || login.is_empty() || login == b"0" {
+        return Ok(invalid_key());
+    }
+    let prefix = ctx.table_prefix();
+    let quoted = format!(
+        "'{}'",
+        String::from_utf8_lossy(&wprs_db::esc_sql(
+            String::from_utf8_lossy(login).trim().as_bytes()
+        ))
+    );
+    let rows = ctx.query_rows(&format!(
+        "SELECT ID, user_activation_key FROM {prefix}users WHERE user_login = {quoted} LIMIT 1"
+    ))?;
+    let Some(row) = rows.into_iter().next() else {
+        return Ok(invalid_key());
+    };
+    let field = |name: &str| {
+        row.iter()
+            .find(|(k, _)| k == name)
+            .and_then(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let id = Value::String(field("ID")).to_int();
+    let stored = field("user_activation_key");
+    let duration =
+        wprs_hooks::apply_filters(ctx, "password_reset_expiration", Value::Int(86400), &[])
+            .to_int();
+    let (pass_key, expiration): (Vec<u8>, Option<i64>) =
+        match stored.iter().position(|b| *b == b':') {
+            Some(at) => {
+                let requested = Value::String(stored[..at].to_vec()).to_int();
+                (stored[at + 1..].to_vec(), Some(requested + duration))
+            }
+            None => (stored.clone(), None),
+        };
+    if pass_key.is_empty() || pass_key == b"0" {
+        return Ok(invalid_key());
+    }
+    let correct = wprs_auth::fast_hash::wp_verify_fast_hash(&key, &pass_key).unwrap_or(false);
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let live = expiration.filter(|e| *e != 0);
+    if correct && let Some(expiry) = live {
+        return Ok(if now < expiry {
+            user_value(id)
+        } else {
+            error_value(&[("expired_key", b"Invalid key.".to_vec())])
+        });
+    }
+    if stored == key || (correct && live.is_none()) {
+        let expired = error_value(&[("expired_key", b"Invalid key.".to_vec())]);
+        return Ok(wprs_hooks::apply_filters(
+            ctx,
+            "password_reset_key_expired",
+            expired,
+            &[Value::Int(id)],
+        ));
+    }
+    Ok(invalid_key())
+}
+
+/// `get_password_reset_key( $user )` for a user ID; returns the key or a WP_Error.
+pub(crate) fn get_password_reset_key(ctx: &mut Ctx, user_id: i64) -> Result<Value> {
+    let exists = wprs_auth::capabilities::get_userdata(ctx, &Value::Int(user_id))
+        .map_err(|_| "user lookup")?
+        .is_some();
+    if !exists {
+        return Ok(error_value(&[(
+            "invalidcombo",
+            b"<strong>Error:</strong> There is no account with that username or email address."
+                .to_vec(),
+        )]));
+    }
+    let allowed =
+        wprs_rest::user_api::wp_is_password_reset_allowed_for_user(ctx, &Value::Int(user_id))
+            .map_err(|_| "allowed")?;
+    if !allowed.to_bool() {
+        return Ok(error_value(&[(
+            "no_password_reset",
+            b"Password reset is not allowed for this user".to_vec(),
+        )]));
+    }
+    let key = wprs_auth::pluggable::generate_password(20).map_err(|e| e.to_string())?;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let hashed = [
+        now.to_string().into_bytes(),
+        b":".to_vec(),
+        wprs_auth::fast_hash::wp_fast_hash(key.as_bytes()),
+    ]
+    .concat();
+    // wp_update_user( [ 'ID' => ..., 'user_activation_key' => $hashed ] ).
+    wprs_model::user::update_activation_key(ctx, u64::try_from(user_id).unwrap_or(0), &hashed)
+        .map_err(|e| e.to_string())?;
+    Ok(Value::String(key.into_bytes()))
+}
+
+/// `reset_password( $user, $new_pass )`: wp_set_password() and the nag meta.
+pub(crate) fn reset_password(ctx: &mut Ctx, user_id: i64, new_pass: &[u8]) -> Result<()> {
+    use wprs_db::Field;
+    use wprs_model::RowContext;
+    let hash = wprs_auth::pluggable::hash_password(new_pass).map_err(|e| e.to_string())?;
+    ctx.update_rows(
+        "users",
+        &[
+            ("user_pass", Field::Text(hash)),
+            ("user_activation_key", Field::text(b"")),
+        ],
+        &[("ID", Field::Int(user_id))],
+    )
+    .map_err(|e| e.to_string())?;
+    wprs_model::meta::update_value(
+        ctx,
+        wprs_model::meta::MetaType::User,
+        u64::try_from(user_id).unwrap_or(0),
+        b"default_password_nag",
+        Value::Bool(false),
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}

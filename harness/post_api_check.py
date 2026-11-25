@@ -96,6 +96,11 @@ def mask(value):
             return '"bytes": "<now>"'
         if re.fullmatch(r'\d{10}', raw) and abs(int(raw) - today.timestamp()) < 172800:
             return '"bytes": "<now>"'
+        if re.fullmatch(r'\$wp\$2y\$10\$[./A-Za-z0-9]{53}', raw) and raw != '$wp$2y$10$y4l6RoXqKeFhxsLK/f6s0uMEsB9qWaLEYZSBwfyUeR.ctKZMTr10W':
+            return '"bytes": "<hash>"'
+        m = re.fullmatch(r'(\d{10}):(\$generic\$[A-Za-z0-9_-]+)', raw)
+        if m and abs(int(m.group(1)) - today.timestamp()) < 172800:
+            return '"bytes": "<now>:' + m.group(2) + '"'
         return match.group(0)
     return re.sub(r'"bytes": "([0-9a-f]*)"', cell, text)
 
@@ -489,6 +494,28 @@ def user_calls(rng):
         call('wp_get_all_sessions', uid, 'tokA', uids=[uid])
     call('wp_get_all_sessions', 0, 'x')
     call('wp_destroy_all_sessions', 0, 'x', uids=[0])
+    for uid, login in ((U + 1, 'dave1'), (3, 'wprs_editor')):
+        pass
+    logins = {U + 1: None, U + 2: None, 3: 'wprs_editor'}
+    for uid in (U + 1, U + 2, 3, 99999):
+        call('password_reset_roundtrip', uid, uids=[uid])
+    for uid, login in ((3, 'wprs_editor'), (4, 'wprs_author')):
+        for age in (10, 90000):
+            call('set_activation_key', uid, 'Abc123', age, uids=[uid])
+            for key in ('Abc123', 'Abc-123!', 'wrong', '', '0'):
+                call('check_password_reset_key', key, login, uids=[uid])
+            call('check_password_reset_key', 'Abc123', 'nobody', uids=[uid])
+            call('check_password_reset_key', 'Abc123', login.upper(), uids=[uid])
+        call('set_activation_key', uid, 'rawkey', 0, 'raw', uids=[uid])
+        call('check_password_reset_key', 'rawkey', login, uids=[uid])
+        call('set_activation_key', uid, '', 0, 'raw', uids=[uid])
+        call('check_password_reset_key', 'rawkey', login, uids=[uid])
+        call('set_activation_key', uid, 'Abc123', 5, uids=[uid])
+        call('check_password_reset_key', 'Abc123', login, uids=[uid], filters={'password_reset_expiration': 2})
+    for uid in (U + 3, U + 4):
+        call('set_activation_key', uid, 'k1', 5, uids=[uid])
+        call('reset_password', uid, 'new pass 1', uids=[uid])
+        call('reset_password', uid, 'second', uids=[uid])
     call('wp_authenticate_spam_check', None)
     call('wp_authenticate_spam_check', {'user': 3})
     call('wp_is_application_passwords_supported')
@@ -621,6 +648,9 @@ def run(suite, native, root, local, binary, config, selected, writes, payload=No
     actual = json.loads(result.stdout)
     differences = []
     for call, want, got in zip(payload['calls'], expected, actual):
+        if call['fn'] == 'password_reset_roundtrip':
+            # The random key's hash differs by design: compare the outcome only.
+            want, got = {'value': want.get('value')}, {'value': got.get('value')}
         if mask(want) != mask(got):
             differences.append({'call': call, 'reference': want, 'wprs': got})
     if len(expected) != len(actual):

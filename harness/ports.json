@@ -30437,5 +30437,23 @@
     "cases": [
       "post-api:writes"
     ]
+  },
+  "function:wp-includes/user.php:check_password_reset_key": {
+    "rust": "src/user_auth.rs::check_password_reset_key",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:get_password_reset_key": {
+    "rust": "src/user_auth.rs::get_password_reset_key",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:reset_password": {
+    "rust": "src/user_auth.rs::reset_password",
+    "cases": [
+      "post-api:users"
+    ]
   }
 }

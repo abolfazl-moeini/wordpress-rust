@@ -54,7 +54,7 @@ function wprs_dump_users($ids) {
     $p = $wpdb->prefix;
     $list = $ids ? implode(',', array_map('intval', $ids)) : '0';
     $out = [];
-    foreach (["SELECT * FROM {$p}usermeta WHERE user_id IN ($list) ORDER BY umeta_id", "SELECT ID, user_login, user_nicename, user_email FROM {$p}users WHERE ID IN ($list) ORDER BY ID"] as $i => $sql) {
+    foreach (["SELECT * FROM {$p}usermeta WHERE user_id IN ($list) ORDER BY umeta_id", "SELECT ID, user_login, user_nicename, user_email, user_pass, user_activation_key FROM {$p}users WHERE ID IN ($list) ORDER BY ID"] as $i => $sql) {
         $rows = $wpdb->get_results($sql, ARRAY_N);
         if (0 === $i) {
             foreach ($rows as &$row) {
@@ -263,6 +263,21 @@ foreach ($input['calls'] as $call) {
                     return $call['fn'] === 'wp_get_all_sessions' ? $r : null;
                 } finally { unset($_COOKIE[LOGGED_IN_COOKIE]); wp_set_current_user(0); }
             })(),
+            'set_activation_key' => (function () use ($a) {
+                global $wpdb;
+                $stored = ($a[3] ?? '') === 'raw' ? $a[1] : (time() - (int) ($a[2] ?? 0)) . ':' . wp_fast_hash($a[1]);
+                $wpdb->update($wpdb->users, ['user_activation_key' => $stored], ['ID' => $a[0]]);
+                clean_user_cache($a[0]);
+                return null;
+            })(),
+            'check_password_reset_key' => wprs_auth_result(check_password_reset_key($a[0], $a[1])),
+            'password_reset_roundtrip' => (function () use ($a) {
+                $user = get_userdata($a[0]);
+                $key = get_password_reset_key($user);
+                if (is_wp_error($key)) { return wprs_auth_result($key); }
+                return ['key_length' => strlen($key), 'check' => wprs_auth_result(check_password_reset_key($key, $user->user_login))];
+            })(),
+            'reset_password' => (function () use ($a) { reset_password(get_userdata($a[0]), $a[1]); return null; })(),
             'wp_authenticate_spam_check' => wprs_auth_result(wp_authenticate_spam_check(wprs_auth_arg($a[0]))),
             'wp_is_application_passwords_supported' => wp_is_application_passwords_supported(),
             'wp_is_application_passwords_available' => wp_is_application_passwords_available(),
