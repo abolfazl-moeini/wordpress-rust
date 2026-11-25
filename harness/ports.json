@@ -35146,5 +35146,69 @@
     "cases": [
       "post-api:writes"
     ]
+  },
+  "hook:wp-includes/post.php:wp_insert_post_empty_content": {
+    "rust": "wp-includes/wprs-rest/src/post_save.rs::insert_post_inner (dispatches wp_insert_post_empty_content)",
+    "cases": [
+      "post-api:writes",
+      "http:rest-create-draft",
+      "http:rest-publish-create"
+    ]
+  },
+  "hook:wp-includes/post.php:wp_insert_post_parent": {
+    "rust": "wp-includes/wprs-rest/src/post_save.rs::insert_post_inner (dispatches wp_insert_post_parent)",
+    "cases": [
+      "post-api:writes",
+      "http:rest-create-draft",
+      "http:rest-publish-create"
+    ]
+  },
+  "hook:wp-includes/post.php:wp_insert_post_data": {
+    "rust": "wp-includes/wprs-rest/src/post_save.rs::insert_post_inner (dispatches wp_insert_post_data)",
+    "cases": [
+      "post-api:writes",
+      "http:rest-create-draft",
+      "http:rest-publish-create"
+    ]
+  },
+  "hook:wp-includes/post.php:pre_post_insert": {
+    "rust": "wp-includes/wprs-rest/src/post_save.rs::insert_post_inner (dispatches pre_post_insert)",
+    "cases": [
+      "post-api:writes",
+      "http:rest-create-draft",
+      "http:rest-publish-create"
+    ]
+  },
+  "hook:wp-includes/post.php:pre_post_update": {
+    "rust": "wp-includes/wprs-rest/src/post_save.rs::insert_post_inner (dispatches pre_post_update)",
+    "cases": [
+      "post-api:writes",
+      "http:rest-create-draft",
+      "http:rest-publish-create"
+    ]
+  },
+  "hook:wp-includes/post.php:edit_post": {
+    "rust": "wp-includes/wprs-rest/src/post_save.rs::insert_post_inner (dispatches edit_post)",
+    "cases": [
+      "post-api:writes",
+      "http:rest-create-draft",
+      "http:rest-publish-create"
+    ]
+  },
+  "hook:wp-includes/post.php:save_post": {
+    "rust": "wp-includes/wprs-rest/src/post_save.rs::insert_post_inner (dispatches save_post)",
+    "cases": [
+      "post-api:writes",
+      "http:rest-create-draft",
+      "http:rest-publish-create"
+    ]
+  },
+  "hook:wp-includes/post.php:wp_insert_post": {
+    "rust": "wp-includes/wprs-rest/src/post_save.rs::insert_post_inner (dispatches wp_insert_post)",
+    "cases": [
+      "post-api:writes",
+      "http:rest-create-draft",
+      "http:rest-publish-create"
+    ]
   }
 }

@@ -876,6 +876,14 @@ fn write_call(
             args.get(4).and_then(Json::as_i64).unwrap_or(0),
         )
         .map_err(rest)?,
+        "insert_draft_page" => wprs_rest::wp_insert_draft_page(
+            ctx,
+            args.first().and_then(Json::as_i64).unwrap_or(0),
+            &bytes_arg(args, 1, ""),
+            &bytes_arg(args, 2, ""),
+        )
+        .map_err(rest)?
+        .map_or(Value::Bool(false), Value::Int),
         "wp_post_isset" => {
             if wprs_query::cache::get_post(ctx, id)?.is_none() {
                 return Ok(Value::Null);

@@ -444,6 +444,14 @@ def write_calls(rng, info):
         call('set_option', 'sticky_posts', start)
         for op, pid in (('stick', 5), ('stick', 8), ('stick', '8'), ('unstick', 7), ('unstick', 99), ('stick', 0), ('unstick', 5), ('unstick', 3), ('stick', 3)):
             call('sticky_op', op, pid)
+    # wp_insert_post() for a draft page, with the insert filters (new IDs follow the fixed posts).
+    nid = 223
+    for title, content, flt in (('Fresh page', 'Body', {}), ('Parented', 'Body', {'wp_insert_post_parent': B + 1}), ('', '', {}),
+                                ('Blocked', 'x', {'wp_insert_post_empty_content': True}), ('Kept', 'y', {'wp_insert_post_empty_content': False}),
+                                ('Loop', 'z', {'wp_insert_post_parent': B + 14})):
+        call('insert_draft_page', 1, title, content, ids=[nid], filters=flt or None)
+        if not flt.get('wp_insert_post_empty_content'):
+            nid += 1
     slugs = ['post-21', 'post-22', 'POST-21', 'about', 'team', 'bio', 'img-60', 'img-61', 'book-85', 'feed', 'rss2', 'embed', 'atom', '123', '2', '13', '32',
              'page2', 'page', 'fresh', 'trash-page__trashed', '%c3%bcn%c3%af-c%c3%b6d%c3%a9', 'x' * 199, 'x' * 205, 'post-21-2', 'cmt-200', '']
     for slug in slugs:

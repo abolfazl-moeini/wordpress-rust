@@ -321,6 +321,10 @@ foreach ($input['calls'] as $call) {
                 return null;
             })(),
             'wp_unique_post_slug' => wp_unique_post_slug($a[0], $a[1], $a[2], $a[3], $a[4]),
+            'insert_draft_page' => (function () use ($a) {
+                $r = wp_insert_post(['post_author' => $a[0], 'post_content' => $a[2], 'post_status' => 'draft', 'post_title' => $a[1], 'post_type' => 'page'], true);
+                return is_wp_error($r) ? false : (int) $r;
+            })(),
             'wp_post_isset' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__isset($a[1]) : null; })(),
             'wp_post_get' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__get($a[1]) : null; })(),
             'wp_post_to_array' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->to_array() : null; })(),

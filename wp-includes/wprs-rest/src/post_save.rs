@@ -1140,17 +1140,9 @@ fn insert_post_inner<C: RestContext>(
         return unsupported("REST post writes with automatic tag balancing");
     }
     for hook in [
-        "wp_insert_post_empty_content",
-        "wp_insert_post_parent",
-        "wp_insert_post_data",
-        "pre_post_insert",
-        "pre_post_update",
         "sanitize_title",
         "transition_post_status",
-        "edit_post",
         "post_updated",
-        "save_post",
-        "wp_insert_post",
         "wp_after_insert_post",
         "add_trashed_suffix_to_trashed_posts",
         "default_category_post_types",
@@ -1164,19 +1156,22 @@ fn insert_post_inner<C: RestContext>(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    for hook in [
-        format!("edit_post_{}", ty.name),
-        format!("save_post_{}", ty.name),
-        format!("wp_{}_revisions_to_keep", ty.name),
-    ] {
-        require_unhooked(ctx, &hook)?;
-    }
+    require_unhooked(ctx, &format!("wp_{}_revisions_to_keep", ty.name))?;
+    let postarr_value = row_array(&postarr);
     // sanitize_post( 'db' ): the title/content/excerpt save filters.
     let title = sanitize_saved(ctx, "title", &field(&postarr, "post_title"))?;
     let content = sanitize_saved(ctx, "content", &field(&postarr, "post_content"))?;
     let excerpt = sanitize_saved(ctx, "excerpt", &field(&postarr, "post_excerpt"))?;
     let empty = |value: &[u8]| value.is_empty() || value == b"0";
-    if ty.name == "post" && empty(&title) && empty(&content) && empty(&excerpt) {
+    // Of the types written here only posts support editor, title and excerpt.
+    let maybe_empty = ty.name == "post" && empty(&title) && empty(&content) && empty(&excerpt);
+    let maybe_empty = wprs_hooks::apply_filters(
+        ctx,
+        "wp_insert_post_empty_content",
+        Value::Bool(maybe_empty),
+        std::slice::from_ref(&postarr_value),
+    );
+    if maybe_empty.to_bool() {
         return Ok(Err(RestErrorResponse {
             code: "empty_content",
             message: "Content, title, and excerpt are empty.",
@@ -1281,6 +1276,16 @@ fn insert_post_inner<C: RestContext>(
         password = Vec::new();
     }
     let parent = Value::String(field(&postarr, "post_parent")).to_int();
+    // apply_filters( 'wp_insert_post_parent', ... ) with its core callback,
+    // wp_check_post_hierarchy_for_loops().
+    let parent = crate::post_api_writes::wp_check_post_hierarchy_for_loops(ctx, parent, id)?;
+    let parent = wprs_hooks::apply_filters(
+        ctx,
+        "wp_insert_post_parent",
+        Value::Int(parent),
+        &[Value::Int(id), postarr_value.clone(), postarr_value.clone()],
+    )
+    .to_int();
     if !post_name.is_empty() && status != b"trash" {
         // wp_add_trashed_suffix_to_post_name_for_trashed_posts.
         let prefix = ctx.table_prefix();
@@ -1329,6 +1334,52 @@ fn insert_post_inner<C: RestContext>(
         ("post_mime_type", field(&postarr, "post_mime_type")),
         ("guid", guid),
     ];
+    // apply_filters( 'wp_insert_post_data', $data, $postarr, $unsanitized_postarr, $update ).
+    let mut data_array = PhpArray::new();
+    for (name, value) in &data {
+        data_array.insert(
+            wprs_php::Key::from_bytes(name.as_bytes().to_vec()),
+            Value::String(value.clone()),
+        );
+    }
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_insert_post_data",
+        Value::Array(data_array),
+        &[
+            postarr_value.clone(),
+            postarr_value.clone(),
+            Value::Bool(update),
+        ],
+    );
+    let Value::Array(filtered) = filtered else {
+        return unsupported("wp_insert_post_data returning a non-array");
+    };
+    let mut data = data;
+    for (name, value) in data.iter_mut() {
+        match filtered.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec())) {
+            Some(v) => *value = v.to_string_bytes(),
+            None => return unsupported("wp_insert_post_data dropping a column"),
+        }
+    }
+    if filtered.iter().count() != data.len() {
+        return unsupported("wp_insert_post_data adding a column");
+    }
+    let data_value = {
+        let mut a = PhpArray::new();
+        for (name, value) in &data {
+            a.insert(
+                wprs_php::Key::from_bytes(name.as_bytes().to_vec()),
+                Value::String(value.clone()),
+            );
+        }
+        Value::Array(a)
+    };
+    if update {
+        wprs_hooks::do_action(ctx, "pre_post_update", &[Value::Int(id), data_value]);
+    } else {
+        wprs_hooks::do_action(ctx, "pre_post_insert", &[data_value]);
+    }
     let fields: Vec<(&str, Field)> = data
         .iter()
         .map(|(name, value)| {
@@ -1374,6 +1425,14 @@ fn insert_post_inner<C: RestContext>(
         .map_err(model_error)?;
     }
     transition_post_status(ctx, ty, id, &status, &previous_status)?;
+    let post_value = wprs_query::post_functions::wp_post_value(
+        &posts::get_post(ctx, id)?.ok_or(RestError::Database)?,
+    );
+    if update {
+        let both = [Value::Int(id), post_value.clone()];
+        wprs_hooks::do_action(ctx, &format!("edit_post_{}", ty.name), &both);
+        wprs_hooks::do_action(ctx, "edit_post", &both);
+    }
     if let Some(before) = &before {
         let after = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
         // post_updated: wp_save_post_revision, wp_check_for_changed_slugs and
@@ -1382,11 +1441,31 @@ fn insert_post_inner<C: RestContext>(
         // the revision (wp_save_post_revision_on_insert).
         check_for_changed_slugs(ctx, ty, id, &after, before)?;
         check_for_changed_dates(ctx, ty, id, &after, before)?;
-        if after_insert && !doing_autosave {
-            after_insert_revision(ctx, id)?;
-        }
+    }
+    let three = [Value::Int(id), post_value, Value::Bool(update)];
+    wprs_hooks::do_action(ctx, &format!("save_post_{}", ty.name), &three);
+    // save_post's core callback, delete_get_calendar_cache().
+    let _ = ctx
+        .cache()
+        .delete(&Value::String(b"get_calendar".to_vec()), b"calendar");
+    wprs_hooks::do_action(ctx, "save_post", &three);
+    wprs_hooks::do_action(ctx, "wp_insert_post", &three);
+    if update && after_insert && !doing_autosave {
+        after_insert_revision(ctx, id)?;
     }
     Ok(Ok(id))
+}
+
+/// A row as the array wp_insert_post() receives.
+fn row_array(row: &Row) -> Value {
+    let mut out = PhpArray::new();
+    for (name, value) in row {
+        out.insert(
+            wprs_php::Key::from_bytes(name.as_bytes().to_vec()),
+            value.clone().map_or(Value::Null, Value::String),
+        );
+    }
+    Value::Array(out)
 }
 
 /// wp_after_insert_post( $post, true, ... ): wp_save_post_revision_on_insert.
