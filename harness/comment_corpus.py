@@ -137,6 +137,17 @@ CORE_WIDGET_FILES = {'WP_Nav_Menu_Widget': 'class-wp-nav-menu-widget.php', 'WP_W
 CORE_WIDGET_FUNCS = [c + '::__construct' for c in CORE_WIDGET_FILES]
 COUNTS.update({name: 6 for name in CORE_WIDGET_FUNCS})
 SOURCES.update({c + '::__construct': 'wp-includes/widgets/' + f for c, f in CORE_WIDGET_FILES.items()})
+CW_METHODS = ['get_setting_id', 'parse_widget_id', 'parse_widget_setting_id', 'get_setting_type', 'is_wide_widget',
+              'sanitize_sidebar_widgets', 'sanitize_sidebar_widgets_js_instance', 'tally_rendered_widgets', 'is_widget_rendered',
+              'is_sidebar_rendered', 'tally_sidebars_via_is_active_sidebar_calls', 'tally_sidebars_via_dynamic_sidebar_calls',
+              'get_selective_refreshable_widgets', 'is_widget_selective_refreshable', 'get_setting_args', 'start_dynamic_sidebar',
+              'end_dynamic_sidebar', 'filter_dynamic_sidebar_params', 'filter_wp_kses_allowed_data_attributes',
+              'filter_sidebars_widgets_for_rendering_widget', 'is_option_capture_ignored', 'get_captured_options',
+              'get_captured_option', 'count_captured_options', 'start_capturing_option_updates', 'stop_capturing_option_updates',
+              'capture_filter_pre_update_option', 'capture_filter_pre_get_option']
+CW_FUNCS = ['WP_Customize_Widgets::' + m for m in CW_METHODS]
+COUNTS.update({name: 40 for name in CW_FUNCS})
+SOURCES.update({name: 'wp-includes/class-wp-customize-widgets.php' for name in CW_FUNCS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -1219,6 +1230,70 @@ def core_widget_program(rng, function, n):
     return {'class': function.split('::')[0], 'sidebars': sidebars[n % len(sidebars)]}
 
 
+def cw_program(rng, function):
+    focus = function.split('::')[1]
+    widget_ids = ['search-2', 'text-3', 'custom-4', 'wprs_wide-5', 'archives', 'a-b-12', '-3', 'x-', 'calendar-007', 'big-99999999999999999999']
+    setting_ids = ['widget_search[2]', 'widget_text', 'widget_a[b]', 'widget_[3]', 'sidebars_widgets[sidebar-1]', 'sidebars_widgets[]',
+                   'widget_x[03]', 'other', 'widget_', 'widget_a[1]\n', 'sidebars_widgets[a]]']
+    sidebars = ['sidebar-1', 'footer']
+    ops = [['register_sidebar', hx(s)] for s in sidebars]
+    for wid in rng.sample(['custom-4', 'wprs_wide-5', 'search-2', 'text-3'], rng.choice([0, 1, 2, 3])):
+        ops.append(['control', hx(wid), rng.choice([250, 251, 400, hx('300'), hx('wide'), 0])])
+    for wid in rng.sample(['search-2', 'text-3', 'custom-4'], rng.choice([0, 1, 2])):
+        ops.append(['widget', hx(wid)])
+    for cls in rng.sample(['WP_Widget_Archives', 'WP_Widget_Links', 'WP_Widget_Search', 'Wprs_Factory_A'], rng.choice([0, 1, 2, 3])):
+        ops.append(['register_widget', hx(cls)])
+    wid = lambda: hx(rng.choice(widget_ids))
+    sid = lambda: hx(rng.choice(sidebars + ['nope', '']))
+    simple = {
+        'get_setting_id': lambda: [['get_setting_id', wid()]],
+        'parse_widget_id': lambda: [['parse_widget_id', wid()]],
+        'parse_widget_setting_id': lambda: [['parse_widget_setting_id', hx(rng.choice(setting_ids))]],
+        'get_setting_type': lambda: [['get_setting_type', hx(rng.choice(setting_ids))]],
+        'is_wide_widget': lambda: [['is_wide_widget', hx(rng.choice(['custom-4', 'wprs_wide-5', 'search-2', 'text-3', 'none-1']))]],
+        'sanitize_sidebar_widgets': lambda: [['sanitize_sidebar_widgets', rng.choice([arr([(0, 'Search-2'), (1, 'a b<c>'), (2, 5)]), hx('Text-3'), arr([]), None])]],
+        'sanitize_sidebar_widgets_js_instance': lambda: [['sanitize_sidebar_widgets_js_instance', arr([(0, 'search-2'), (1, 'zzz'), (2, 'text-3'), (5, 'custom-4')])]],
+        'tally_rendered_widgets': lambda: [['tally_rendered_widgets', arr([('id', rng.choice(['search-2', 'x']))])], ['is_widget_rendered', hx('search-2')]],
+        'is_widget_rendered': lambda: [['tally_rendered_widgets', arr([('id', 'text-3')])], ['is_widget_rendered', wid()], ['is_widget_rendered', hx('text-3')]],
+        'is_sidebar_rendered': lambda: [['tally_sidebars_via_dynamic_sidebar_calls', True, sid()], ['is_sidebar_rendered', sid()]],
+        'tally_sidebars_via_is_active_sidebar_calls': lambda: [['tally_sidebars_via_is_active_sidebar_calls', rng.choice([True, False, hx('x')]), sid()]],
+        'tally_sidebars_via_dynamic_sidebar_calls': lambda: [['tally_sidebars_via_dynamic_sidebar_calls', rng.choice([True, False, 0]), sid()]],
+        'get_selective_refreshable_widgets': lambda: [['get_selective_refreshable_widgets'], ['register_widget', hx('WP_Widget_Calendar')], ['get_selective_refreshable_widgets']],
+        'is_widget_selective_refreshable': lambda: [['is_widget_selective_refreshable', hx(rng.choice(['archives', 'links', 'search', 'wprs_fa', 'nope']))]],
+        'get_setting_args': lambda: [['get_setting_args', hx(rng.choice(setting_ids)), rng.choice([arr([]), arr([('transport', 'x'), (0, 'z')]), arr([('default', 5)])])]],
+        'start_dynamic_sidebar': lambda: [['start_dynamic_sidebar', sid()], ['start_dynamic_sidebar', hx('sidebar-1')]],
+        'end_dynamic_sidebar': lambda: [['start_dynamic_sidebar', hx('footer')], ['end_dynamic_sidebar', sid()]],
+        'filter_dynamic_sidebar_params': lambda: [['start_dynamic_sidebar', hx(rng.choice(sidebars))]] +
+            ([['set_context_number', rng.choice([3, None, hx('7')])]] if rng.random() < .3 else []) +
+            [['filter_dynamic_sidebar_params', arr([(0, arr([('id', rng.choice(sidebars + ['nope'])), ('widget_id', rng.choice(['search-2', 'a"b&c'])),
+                                                              ('before_widget', rng.choice(['<li id="x">', '<section>', 'no tag', '<1x>', '<div class="w">'])),
+                                                              ('name', 'N')])), (1, arr([('number', 2)]))])]],
+        'filter_wp_kses_allowed_data_attributes': lambda: [['start_dynamic_sidebar', hx('sidebar-1')],
+            ['filter_dynamic_sidebar_params', arr([(0, arr([('id', 'sidebar-1'), ('widget_id', 'w-1'), ('before_widget', rng.choice(['<li>', '<aside class="a">']))]))])],
+            ['filter_wp_kses_allowed_data_attributes', rng.choice([arr([]), arr([('li', arr([('class', True)]))]), arr([('aside', arr([('id', True)]))])])]],
+        'filter_sidebars_widgets_for_rendering_widget': lambda: ([['set_rendering', wid(), sid()]] if rng.random() < .7 else []) +
+            [['filter_sidebars_widgets_for_rendering_widget', rng.choice([arr([('sidebar-1', arr([(0, 'a')])), ('footer', arr([]))]), arr([])])]],
+        'is_option_capture_ignored': lambda: [['is_option_capture_ignored', hx(rng.choice(['_transient_x', 'wprs_cap_a', '_transient', 'x_transient_']))]],
+    }
+    capture = [['start_capturing_option_updates'], ['update_option', hx('wprs_cap_a'), hx('one')], ['update_option', hx('wprs_cap_b'), arr([('k', 'v')])],
+               ['update_option', hx('_transient_wprs_cap'), hx('t')], ['get_option', hx('wprs_cap_a')], ['get_captured_options'],
+               ['count_captured_options'], ['get_captured_option', hx('wprs_cap_a'), hx('d')], ['get_captured_option', hx('zz'), hx('d')]]
+    if focus in simple:
+        ops += simple[focus]()
+    else:
+        pre = rng.choice([[], [['update_option', hx('wprs_cap_a'), hx('base')]]])
+        ops += pre + capture[:rng.choice([1, 2, 4, 6, 9])]
+        ops.append({'get_captured_options': ['get_captured_options'], 'get_captured_option': ['get_captured_option', hx('wprs_cap_b'), hx('dflt')],
+                    'count_captured_options': ['count_captured_options'], 'start_capturing_option_updates': ['start_capturing_option_updates'],
+                    'stop_capturing_option_updates': ['stop_capturing_option_updates'],
+                    'capture_filter_pre_update_option': ['capture_filter_pre_update_option', hx('new'), hx(rng.choice(['wprs_cap_a', '_transient_wprs_cap'])), hx('old')],
+                    'capture_filter_pre_get_option': ['capture_filter_pre_get_option', hx(rng.choice(['wprs_cap_a', 'wprs_cap_b', 'zz'])), hx('fallback')]}[focus])
+        ops += [['get_option', hx('wprs_cap_a')], ['get_option', hx('wprs_cap_b')]]
+    hook = {'is_wide_widget': 'is_wide_widget_in_customizer', 'get_setting_args': 'widget_customizer_setting_args'}.get(focus)
+    spec = filter_spec(rng, [True, False, arr([('x', 1)])]) if hook else None
+    return {'ops': ops, 'supports': rng.random() < .6, 'filter_hook': hook if spec else None, 'filter': spec}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -1471,6 +1546,8 @@ def programs(function):
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
+        elif function in CW_FUNCS:
+            item = cw_program(rng, function)
         elif function in CORE_WIDGET_FUNCS:
             item = core_widget_program(rng, function, n)
         elif function in WCQ_FUNCS:

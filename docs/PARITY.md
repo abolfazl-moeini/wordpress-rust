@@ -12210,44 +12210,44 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Customize_Widgets::__construct | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::_sort_name_callback | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::call_widget_update | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::capture_filter_pre_get_option | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::capture_filter_pre_update_option | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::count_captured_options | wp-includes/class-wp-customize-widgets.php | not started |  |
+| method | WP_Customize_Widgets::capture_filter_pre_get_option | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::capture_filter_pre_get_option |
+| method | WP_Customize_Widgets::capture_filter_pre_update_option | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::capture_filter_pre_update_option |
+| method | WP_Customize_Widgets::count_captured_options | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::count_captured_options |
 | method | WP_Customize_Widgets::customize_controls_init | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::customize_dynamic_partial_args | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::customize_preview_enqueue | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::customize_preview_init | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::customize_register | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::end_dynamic_sidebar | wp-includes/class-wp-customize-widgets.php | not started |  |
+| method | WP_Customize_Widgets::end_dynamic_sidebar | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::end_dynamic_sidebar |
 | method | WP_Customize_Widgets::enqueue_scripts | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::export_preview_data | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::filter_customize_dynamic_setting_args | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::filter_customize_value_old_sidebars_widgets_data | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::filter_dynamic_sidebar_params | wp-includes/class-wp-customize-widgets.php | not started |  |
+| method | WP_Customize_Widgets::filter_dynamic_sidebar_params | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::filter_dynamic_sidebar_params |
 | method | WP_Customize_Widgets::filter_option_sidebars_widgets_for_theme_switch | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::filter_sidebars_widgets_for_rendering_widget | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::filter_wp_kses_allowed_data_attributes | wp-includes/class-wp-customize-widgets.php | not started |  |
+| method | WP_Customize_Widgets::filter_sidebars_widgets_for_rendering_widget | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::filter_sidebars_widgets_for_rendering_widget |
+| method | WP_Customize_Widgets::filter_wp_kses_allowed_data_attributes | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::filter_wp_kses_allowed_data_attributes |
 | method | WP_Customize_Widgets::get_available_widgets | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::get_captured_option | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::get_captured_options | wp-includes/class-wp-customize-widgets.php | not started |  |
+| method | WP_Customize_Widgets::get_captured_option | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::get_captured_option |
+| method | WP_Customize_Widgets::get_captured_options | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::get_captured_options |
 | method | WP_Customize_Widgets::get_instance_hash_key | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::get_post_value | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::get_selective_refreshable_widgets | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::get_setting_args | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::get_setting_id | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::get_setting_type | wp-includes/class-wp-customize-widgets.php | not started |  |
+| method | WP_Customize_Widgets::get_selective_refreshable_widgets | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::get_selective_refreshable_widgets |
+| method | WP_Customize_Widgets::get_setting_args | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::get_setting_args |
+| method | WP_Customize_Widgets::get_setting_id | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::get_setting_id |
+| method | WP_Customize_Widgets::get_setting_type | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::get_setting_type |
 | method | WP_Customize_Widgets::get_widget_control | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::get_widget_control_parts | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::is_option_capture_ignored | wp-includes/class-wp-customize-widgets.php | not started |  |
+| method | WP_Customize_Widgets::is_option_capture_ignored | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::is_option_capture_ignored |
 | method | WP_Customize_Widgets::is_panel_active | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::is_sidebar_rendered | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::is_wide_widget | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::is_widget_rendered | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::is_widget_selective_refreshable | wp-includes/class-wp-customize-widgets.php | not started |  |
+| method | WP_Customize_Widgets::is_sidebar_rendered | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::is_sidebar_rendered |
+| method | WP_Customize_Widgets::is_wide_widget | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::is_wide_widget |
+| method | WP_Customize_Widgets::is_widget_rendered | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::is_widget_rendered |
+| method | WP_Customize_Widgets::is_widget_selective_refreshable | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::is_widget_selective_refreshable |
 | method | WP_Customize_Widgets::output_widget_control_templates | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::override_sidebars_widgets_for_theme_switch | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::parse_widget_id | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::parse_widget_setting_id | wp-includes/class-wp-customize-widgets.php | not started |  |
+| method | WP_Customize_Widgets::parse_widget_id | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::parse_widget_id |
+| method | WP_Customize_Widgets::parse_widget_setting_id | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::parse_widget_setting_id |
 | method | WP_Customize_Widgets::prepreview_added_sidebars_widgets | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::prepreview_added_widget_instance | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::preview_sidebars_widgets | wp-includes/class-wp-customize-widgets.php | not started |  |
@@ -12259,20 +12259,20 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Customize_Widgets::register_settings | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::remove_prepreview_filters | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::render_widget_partial | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::sanitize_sidebar_widgets | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::sanitize_sidebar_widgets_js_instance | wp-includes/class-wp-customize-widgets.php | not started |  |
+| method | WP_Customize_Widgets::sanitize_sidebar_widgets | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::sanitize_sidebar_widgets |
+| method | WP_Customize_Widgets::sanitize_sidebar_widgets_js_instance | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::sanitize_sidebar_widgets_js_instance |
 | method | WP_Customize_Widgets::sanitize_widget_instance | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::sanitize_widget_js_instance | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::schedule_customize_register | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::selective_refresh_init | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::setup_widget_addition_previews | wp-includes/class-wp-customize-widgets.php | not started |  |
 | method | WP_Customize_Widgets::should_load_block_editor_scripts_and_styles | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::start_capturing_option_updates | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::start_dynamic_sidebar | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::stop_capturing_option_updates | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::tally_rendered_widgets | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::tally_sidebars_via_dynamic_sidebar_calls | wp-includes/class-wp-customize-widgets.php | not started |  |
-| method | WP_Customize_Widgets::tally_sidebars_via_is_active_sidebar_calls | wp-includes/class-wp-customize-widgets.php | not started |  |
+| method | WP_Customize_Widgets::start_capturing_option_updates | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::start_capturing_option_updates |
+| method | WP_Customize_Widgets::start_dynamic_sidebar | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::start_dynamic_sidebar |
+| method | WP_Customize_Widgets::stop_capturing_option_updates | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::stop_capturing_option_updates |
+| method | WP_Customize_Widgets::tally_rendered_widgets | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::tally_rendered_widgets |
+| method | WP_Customize_Widgets::tally_sidebars_via_dynamic_sidebar_calls | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::tally_sidebars_via_dynamic_sidebar_calls |
+| method | WP_Customize_Widgets::tally_sidebars_via_is_active_sidebar_calls | wp-includes/class-wp-customize-widgets.php | verified | wprs_model::customize_widgets; suite:WP_Customize_Widgets::tally_sidebars_via_is_active_sidebar_calls |
 | method | WP_Customize_Widgets::wp_ajax_update_widget | wp-includes/class-wp-customize-widgets.php | verified | src/admin/widgets_menus_ajax.rs::update_widget; admin:nav-menus:ajax-update-widget |
 | method | WP_Date_Query::__construct | wp-includes/class-wp-date-query.php | verified | wp-includes/wprs-query/src/date_query.rs::new; query:main |
 | method | WP_Date_Query::build_mysql_datetime | wp-includes/class-wp-date-query.php | verified | wp-includes/wprs-query/src/date_query.rs::build_mysql_datetime; query:main |

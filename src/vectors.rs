@@ -889,6 +889,76 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Widget_Search::__construct", rest_schema),
     ("WP_Widget_Tag_Cloud::__construct", rest_schema),
     ("WP_Widget_Text::__construct", rest_schema),
+    ("WP_Customize_Widgets::get_setting_id", rest_schema),
+    ("WP_Customize_Widgets::parse_widget_id", rest_schema),
+    ("WP_Customize_Widgets::parse_widget_setting_id", rest_schema),
+    ("WP_Customize_Widgets::get_setting_type", rest_schema),
+    ("WP_Customize_Widgets::is_wide_widget", rest_schema),
+    (
+        "WP_Customize_Widgets::sanitize_sidebar_widgets",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Widgets::sanitize_sidebar_widgets_js_instance",
+        rest_schema,
+    ),
+    ("WP_Customize_Widgets::tally_rendered_widgets", rest_schema),
+    ("WP_Customize_Widgets::is_widget_rendered", rest_schema),
+    ("WP_Customize_Widgets::is_sidebar_rendered", rest_schema),
+    (
+        "WP_Customize_Widgets::tally_sidebars_via_is_active_sidebar_calls",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Widgets::tally_sidebars_via_dynamic_sidebar_calls",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Widgets::get_selective_refreshable_widgets",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Widgets::is_widget_selective_refreshable",
+        rest_schema,
+    ),
+    ("WP_Customize_Widgets::get_setting_args", rest_schema),
+    ("WP_Customize_Widgets::start_dynamic_sidebar", rest_schema),
+    ("WP_Customize_Widgets::end_dynamic_sidebar", rest_schema),
+    (
+        "WP_Customize_Widgets::filter_dynamic_sidebar_params",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Widgets::filter_wp_kses_allowed_data_attributes",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Widgets::filter_sidebars_widgets_for_rendering_widget",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Widgets::is_option_capture_ignored",
+        rest_schema,
+    ),
+    ("WP_Customize_Widgets::get_captured_options", rest_schema),
+    ("WP_Customize_Widgets::get_captured_option", rest_schema),
+    ("WP_Customize_Widgets::count_captured_options", rest_schema),
+    (
+        "WP_Customize_Widgets::start_capturing_option_updates",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Widgets::stop_capturing_option_updates",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Widgets::capture_filter_pre_update_option",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Widgets::capture_filter_pre_get_option",
+        rest_schema,
+    ),
     ("WP_HTTP_Response::__construct", rest_schema),
     ("WP_HTTP_Response::get_data", rest_schema),
     ("WP_HTTP_Response::get_headers", rest_schema),
