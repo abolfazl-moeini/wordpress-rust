@@ -546,6 +546,7 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
         Some("modules") => crate::deps_check::run_modules(ctx, op),
         Some("cron") => crate::cron_check::run(ctx, op),
         Some("wpdb") => crate::wpdb_check::run(ctx, op),
+        Some("cattpl") => crate::category_template_check::run(ctx, op),
         Some("jit") => {
             let result = wprs_theme::classic::head::custom_header_background_just_in_time(ctx);
             if let Err(e) = result {
@@ -837,6 +838,7 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
                 | "general-template:modules"
                 | "theme-api:cron"
                 | "theme-api:wpdb"
+                | "theme-api:category-template"
         )
     ) {
         return Json::Array(

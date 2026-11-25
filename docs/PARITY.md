@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 2 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
-| class | 824 | 12 |
+| class | 824 | 14 |
 | cli-command | 415 | 0 |
-| function | 4383 | 203 |
+| function | 4383 | 228 |
 | hook | 3110 | 0 |
-| method | 7528 | 337 |
+| method | 7528 | 346 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -752,8 +752,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | POP3 | wp-includes/class-pop3.php | not started |  |
 | class | Requests | wp-includes/class-requests.php | not started |  |
 | class | Snoopy | wp-includes/class-snoopy.php | not started |  |
-| class | Walker_CategoryDropdown | wp-includes/class-walker-category-dropdown.php | not started |  |
-| class | Walker_Category | wp-includes/class-walker-category.php | not started |  |
+| class | Walker_CategoryDropdown | wp-includes/class-walker-category-dropdown.php | verified | src/category_template.rs::WalkerCategoryDropdown; theme-api:category-template |
+| class | Walker_Category | wp-includes/class-walker-category.php | verified | src/category_template.rs::WalkerCategory; theme-api:category-template |
 | class | Walker_Comment | wp-includes/class-walker-comment.php | not started |  |
 | class | Walker_Nav_Menu | wp-includes/class-walker-nav-menu.php | not started |  |
 | class | Walker_PageDropdown | wp-includes/class-walker-page-dropdown.php | not started |  |
@@ -3238,34 +3238,34 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_maybe_grant_resume_extensions_caps | wp-includes/capabilities.php | implemented | wprs-auth::capabilities::register_defaults; suite:caps |
 | function | wp_maybe_grant_site_health_caps | wp-includes/capabilities.php | implemented | wprs-auth::capabilities::register_defaults (single site); suite:caps |
 | function | wp_roles | wp-includes/capabilities.php | implemented | src/admin/users.rs::roles; admin:users, admin:user-writes |
-| function | _wp_object_count_sort_cb | wp-includes/category-template.php | not started |  |
-| function | _wp_object_name_sort_cb | wp-includes/category-template.php | not started |  |
-| function | category_description | wp-includes/category-template.php | not started |  |
-| function | default_topic_count_scale | wp-includes/category-template.php | not started |  |
-| function | get_category_link | wp-includes/category-template.php | not started |  |
-| function | get_category_parents | wp-includes/category-template.php | not started |  |
-| function | get_tag_link | wp-includes/category-template.php | not started |  |
-| function | get_term_parents_list | wp-includes/category-template.php | not started |  |
-| function | get_the_category | wp-includes/category-template.php | not started |  |
-| function | get_the_category_by_ID | wp-includes/category-template.php | not started |  |
-| function | get_the_category_list | wp-includes/category-template.php | not started |  |
-| function | get_the_tag_list | wp-includes/category-template.php | not started |  |
-| function | get_the_tags | wp-includes/category-template.php | not started |  |
-| function | get_the_term_list | wp-includes/category-template.php | not started |  |
-| function | get_the_terms | wp-includes/category-template.php | not started |  |
-| function | has_category | wp-includes/category-template.php | not started |  |
-| function | has_tag | wp-includes/category-template.php | not started |  |
-| function | has_term | wp-includes/category-template.php | not started |  |
-| function | in_category | wp-includes/category-template.php | not started |  |
-| function | tag_description | wp-includes/category-template.php | not started |  |
+| function | _wp_object_count_sort_cb | wp-includes/category-template.php | verified | src/category_template.rs::object_count_sort; theme-api:category-template |
+| function | _wp_object_name_sort_cb | wp-includes/category-template.php | verified | src/category_template.rs::object_name_sort; theme-api:category-template |
+| function | category_description | wp-includes/category-template.php | verified | src/category_template.rs::term_description; theme-api:category-template |
+| function | default_topic_count_scale | wp-includes/category-template.php | verified | src/category_template.rs::default_topic_count_scale; theme-api:category-template |
+| function | get_category_link | wp-includes/category-template.php | verified | src/category_template.rs::get_category_link; theme-api:category-template |
+| function | get_category_parents | wp-includes/category-template.php | verified | src/category_template.rs::get_category_parents; theme-api:category-template |
+| function | get_tag_link | wp-includes/category-template.php | verified | src/category_template.rs::get_category_link; theme-api:category-template |
+| function | get_term_parents_list | wp-includes/category-template.php | verified | src/category_template.rs::get_term_parents_list; theme-api:category-template |
+| function | get_the_category | wp-includes/category-template.php | verified | src/category_template.rs::get_the_category; theme-api:category-template |
+| function | get_the_category_by_ID | wp-includes/category-template.php | verified | src/category_template.rs::get_the_category_by_id; theme-api:category-template |
+| function | get_the_category_list | wp-includes/category-template.php | verified | src/category_template.rs::get_the_category_list; theme-api:category-template |
+| function | get_the_tag_list | wp-includes/category-template.php | verified | src/category_template.rs::get_the_tag_list; theme-api:category-template |
+| function | get_the_tags | wp-includes/category-template.php | verified | src/category_template.rs::get_the_tags; theme-api:category-template |
+| function | get_the_term_list | wp-includes/category-template.php | verified | src/category_template.rs::get_the_term_list; theme-api:category-template |
+| function | get_the_terms | wp-includes/category-template.php | verified | src/category_template.rs::get_the_terms; theme-api:category-template |
+| function | has_category | wp-includes/category-template.php | verified | src/category_template.rs::has_term; theme-api:category-template |
+| function | has_tag | wp-includes/category-template.php | verified | src/category_template.rs::has_term; theme-api:category-template |
+| function | has_term | wp-includes/category-template.php | verified | src/category_template.rs::has_term; theme-api:category-template |
+| function | in_category | wp-includes/category-template.php | verified | src/category_template.rs::in_category; theme-api:category-template |
+| function | tag_description | wp-includes/category-template.php | verified | src/category_template.rs::term_description; theme-api:category-template |
 | function | term_description | wp-includes/category-template.php | implemented | wp-includes/wprs-theme/src/query_loop.rs::term_description; theme:dynamic-blocks, http:home |
-| function | the_category | wp-includes/category-template.php | not started |  |
+| function | the_category | wp-includes/category-template.php | verified | src/category_template.rs::get_the_category_list (echoed); theme-api:category-template |
 | function | the_tags | wp-includes/category-template.php | not started |  |
-| function | the_terms | wp-includes/category-template.php | not started |  |
-| function | walk_category_dropdown_tree | wp-includes/category-template.php | not started |  |
-| function | walk_category_tree | wp-includes/category-template.php | not started |  |
+| function | the_terms | wp-includes/category-template.php | verified | src/category_template.rs::the_terms; theme-api:category-template |
+| function | walk_category_dropdown_tree | wp-includes/category-template.php | verified | src/category_template.rs::walk_category_dropdown_tree; theme-api:category-template |
+| function | walk_category_tree | wp-includes/category-template.php | verified | src/category_template.rs::walk_category_tree; theme-api:category-template |
 | function | wp_dropdown_categories | wp-includes/category-template.php | implemented | src/admin/export.rs::category_select; admin:core, admin:core-writes |
-| function | wp_generate_tag_cloud | wp-includes/category-template.php | not started |  |
+| function | wp_generate_tag_cloud | wp-includes/category-template.php | verified | src/category_template.rs::wp_generate_tag_cloud; theme-api:category-template |
 | function | wp_list_categories | wp-includes/category-template.php | not started |  |
 | function | wp_tag_cloud | wp-includes/category-template.php | not started |  |
 | function | _make_cat_compat | wp-includes/category.php | not started |  |
@@ -11780,11 +11780,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | Snoopy::submit | wp-includes/class-snoopy.php | not started |  |
 | method | Snoopy::submitlinks | wp-includes/class-snoopy.php | not started |  |
 | method | Snoopy::submittext | wp-includes/class-snoopy.php | not started |  |
-| method | Walker_CategoryDropdown::start_el | wp-includes/class-walker-category-dropdown.php | not started |  |
-| method | Walker_Category::end_el | wp-includes/class-walker-category.php | not started |  |
-| method | Walker_Category::end_lvl | wp-includes/class-walker-category.php | not started |  |
-| method | Walker_Category::start_el | wp-includes/class-walker-category.php | not started |  |
-| method | Walker_Category::start_lvl | wp-includes/class-walker-category.php | not started |  |
+| method | Walker_CategoryDropdown::start_el | wp-includes/class-walker-category-dropdown.php | verified | src/category_template.rs::WalkerCategoryDropdown::start_el; theme-api:category-template |
+| method | Walker_Category::end_el | wp-includes/class-walker-category.php | verified | src/category_template.rs::WalkerCategory::end_el; theme-api:category-template |
+| method | Walker_Category::end_lvl | wp-includes/class-walker-category.php | verified | src/category_template.rs::WalkerCategory::end_lvl; theme-api:category-template |
+| method | Walker_Category::start_el | wp-includes/class-walker-category.php | verified | src/category_template.rs::WalkerCategory::start_el; theme-api:category-template |
+| method | Walker_Category::start_lvl | wp-includes/class-walker-category.php | verified | src/category_template.rs::WalkerCategory::start_lvl; theme-api:category-template |
 | method | Walker_Comment::comment | wp-includes/class-walker-comment.php | not started |  |
 | method | Walker_Comment::display_element | wp-includes/class-walker-comment.php | not started |  |
 | method | Walker_Comment::end_el | wp-includes/class-walker-comment.php | not started |  |
@@ -13346,14 +13346,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_View_Config_Data::replace | wp-includes/class-wp-view-config-data.php | not started |  |
 | method | WP_View_Config_Data::set | wp-includes/class-wp-view-config-data.php | not started |  |
 | method | WP_View_Config_Data::strip_nulls | wp-includes/class-wp-view-config-data.php | not started |  |
-| method | Walker::display_element | wp-includes/class-wp-walker.php | not started |  |
+| method | Walker::display_element | wp-includes/class-wp-walker.php | verified | src/walker.rs::display_element; theme-api:category-template |
 | method | Walker::end_el | wp-includes/class-wp-walker.php | not started |  |
 | method | Walker::end_lvl | wp-includes/class-wp-walker.php | not started |  |
-| method | Walker::get_number_of_root_elements | wp-includes/class-wp-walker.php | not started |  |
-| method | Walker::paged_walk | wp-includes/class-wp-walker.php | not started |  |
+| method | Walker::get_number_of_root_elements | wp-includes/class-wp-walker.php | verified | src/walker.rs::get_number_of_root_elements; theme-api:category-template |
+| method | Walker::paged_walk | wp-includes/class-wp-walker.php | verified | src/walker.rs::paged_walk; theme-api:category-template |
 | method | Walker::start_el | wp-includes/class-wp-walker.php | not started |  |
 | method | Walker::start_lvl | wp-includes/class-wp-walker.php | not started |  |
-| method | Walker::unset_children | wp-includes/class-wp-walker.php | not started |  |
+| method | Walker::unset_children | wp-includes/class-wp-walker.php | verified | src/walker.rs::unset_children; theme-api:category-template |
 | method | Walker::walk | wp-includes/class-wp-walker.php | implemented | src/admin/terms.rs::walk; admin:edit-tags, admin:term-writes |
 | method | WP_Widget_Factory::WP_Widget_Factory | wp-includes/class-wp-widget-factory.php | not started |  |
 | method | WP_Widget_Factory::__construct | wp-includes/class-wp-widget-factory.php | implemented | wprs_model::widget_factory::WidgetFactory; suite:WP_Widget_Factory::__construct |

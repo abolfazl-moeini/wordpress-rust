@@ -511,6 +511,18 @@ def wpdb_suite(native, root, local, binary, config, selected):
         wpdb_programs.setup(native, False)
 
 
+def category_template_suite(native, root, local, binary, config, selected):
+    if selected is not None and selected != 'theme-api:category-template':
+        return []
+    import category_template_programs
+    category_template_programs.setup(native, True)
+    try:
+        return run_suite(native, root, local, binary, config, selected, 'theme-api:category-template',
+                         [{'ops': [p]} for p in category_template_programs.programs()], key='ops')
+    finally:
+        category_template_programs.setup(native, False)
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'theme-api:paths', programs())
             + run_suite(native, root, local, binary, config, selected, 'theme-api:supports', support_programs(),
@@ -531,6 +543,7 @@ def cases(native, root, local, binary, config, selected):
                         [{'ops': [p]} for p in __import__('deps_programs').programs()], key='ops')
             + custom_css_suite(native, root, local, binary, config, selected)
             + wpdb_suite(native, root, local, binary, config, selected)
+            + category_template_suite(native, root, local, binary, config, selected)
             + run_suite(native, root, local, binary, config, selected, 'theme-api:header', header_programs(), key='ops',
                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
             + run_suite(native, root, local, binary, config, selected, 'theme-api:features', feature_programs(),

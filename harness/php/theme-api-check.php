@@ -181,6 +181,59 @@ function wprs_general_program(array $program): array {
                 $r = [get_theme_support('custom-header'), get_theme_support('custom-background'), has_action('wp_head', '_custom_background_cb')];
                 remove_action('wp_head', '_custom_background_cb');
                 break;
+            case 'cattpl':
+                $plain = static function ($v) use (&$plain) {
+                    if (is_wp_error($v)) { return ['error', $v->get_error_code()]; }
+                    if (is_object($v)) { return ['object', $plain(get_object_vars($v))]; }
+                    if (is_array($v)) { $o = []; foreach ($v as $k => $x) { $o[$k] = $plain($x); } return $o; }
+                    if (is_float($v)) { return ['float', $v]; }
+                    return $v;
+                };
+                $obj = static function ($v) {
+                    return is_array($v) ? (object) $v : $v;
+                };
+                $objs = static function ($v) use ($obj) {
+                    return is_array($v) ? array_map($obj, $v) : $v;
+                };
+                $rows = [];
+                foreach ($c['steps'] as $s) {
+                    ob_start();
+                    switch ($s[0]) {
+                        case 'link': $v = get_category_link($s[1]); break;
+                        case 'tag_link': $v = get_tag_link($s[1]); break;
+                        case 'parents': $v = get_category_parents($s[1], $s[2], $s[3], $s[4]); break;
+                        case 'term_parents': $v = get_term_parents_list($s[1], $s[2], $s[3]); break;
+                        case 'get_category': $v = get_the_category($s[1]); break;
+                        case 'by_id': $v = get_the_category_by_ID($s[1]); break;
+                        case 'cat_list': $v = get_the_category_list($s[1], $s[2], $s[3]); break;
+                        case 'the_category': $v = the_category($s[1], $s[2], $s[3]); break;
+                        case 'in_category': $v = in_category($s[1], $s[2]); break;
+                        case 'cat_desc': $v = category_description($s[1]); break;
+                        case 'tag_desc': $v = tag_description($s[1]); break;
+                        case 'term_desc': $v = term_description($s[1]); break;
+                        case 'terms': $v = get_the_terms($s[1], $s[2]); break;
+                        case 'term_list': $v = get_the_term_list($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'tags': $v = get_the_tags($s[1]); break;
+                        case 'tag_list': $v = get_the_tag_list($s[1], $s[2], $s[3], $s[4]); break;
+                        case 'the_terms': $v = the_terms($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'has_category': $v = has_category($s[1], $s[2]); break;
+                        case 'has_tag': $v = has_tag($s[1], $s[2]); break;
+                        case 'has_term': $v = has_term($s[1], $s[2], $s[3]); break;
+                        case 'scale': $v = default_topic_count_scale($s[1]); break;
+                        case 'name_sort': $v = _wp_object_name_sort_cb($obj($s[1]), $obj($s[2])); break;
+                        case 'count_sort': $v = _wp_object_count_sort_cb($obj($s[1]), $obj($s[2])); break;
+                        case 'cloud': $v = wp_generate_tag_cloud($objs($s[1]), $s[2]); break;
+                        case 'walk': $v = walk_category_tree($objs($s[1]), $s[2], $s[3]); break;
+                        case 'walk_dropdown': $v = walk_category_dropdown_tree($objs($s[1]), $s[2], $s[3]); break;
+                        case 'paged_walk':
+                            $w = 'list' === $s[5] ? new Walker_Category() : new Walker_CategoryDropdown();
+                            $v = [$w->paged_walk($objs($s[1]), $s[2], $s[3], $s[4], $s[6]), $w->max_pages, $w->get_number_of_root_elements($objs($s[1]))];
+                            break;
+                    }
+                    $rows[] = [$plain($v), ob_get_clean()];
+                }
+                $r = $rows;
+                break;
             case 'wpdb':
                 global $wpdb;
                 $db = new Wprs_Wpdb_Probe(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
@@ -436,7 +489,7 @@ function wprs_general_program(array $program): array {
     return $results;
 }
 $out = [];
-if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules', 'theme-api:cron', 'theme-api:wpdb'], true)) {
+if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules', 'theme-api:cron', 'theme-api:wpdb', 'theme-api:category-template'], true)) {
     foreach ($programs as $program) { $out[] = wprs_general_program($program); }
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     return;
