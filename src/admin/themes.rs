@@ -10,6 +10,7 @@ use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
 use wprs_feeds::Response;
 use wprs_php::{Key, PhpArray, Value};
+use wprs_theme::ThemeContext as _;
 use wprs_theme::bundled::{self, Bundled};
 use wprs_theme::theme_info::style_header;
 
@@ -284,8 +285,15 @@ pub(crate) fn installed(ctx: &mut Ctx) -> Result<Vec<Installed>> {
     let mut themes: Vec<Installed> = bundled::ALL.iter().map(|t| Installed::of(t)).collect();
     themes.extend(classic_installed(ctx)?);
     themes.sort_by_key(|t| format!("{}/style.css", t.stylesheet));
-    wprs_theme::theme_info::cache_theme_roots(ctx, themes.iter().map(|theme| theme.stylesheet))
-        .map_err(|e| e.to_string())?;
+    if !ctx
+        .theme_state()
+        .features
+        .get_mut::<super::site_health::DryRun>()
+        .0
+    {
+        wprs_theme::theme_info::cache_theme_roots(ctx, themes.iter().map(|theme| theme.stylesheet))
+            .map_err(|e| e.to_string())?;
+    }
     Ok(themes)
 }
 

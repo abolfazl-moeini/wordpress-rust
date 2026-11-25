@@ -39,6 +39,13 @@ GENERATED = re.compile(
 )
 
 
+
+def plain_php_env():
+    """Environment for the PATH `php` (Herd's default version): drop the
+    PHP_INI_SCAN_DIR that harness/run sets for Herd's php83, which would load
+    php83's extension into another PHP version."""
+    return {k: v for k, v in os.environ.items() if k != 'PHP_INI_SCAN_DIR'}
+
 def jpeg_bytes(width, height):
     """Build a valid baseline JPEG of the given dimensions via PHP GD."""
     script = (
@@ -46,7 +53,7 @@ def jpeg_bytes(width, height):
         'imagefilledrectangle($i, 0, 0, 10, 10, imagecolorallocate($i, 200, 80, 40));'
         'ob_start(); imagejpeg($i, null, 85); echo base64_encode(ob_get_clean());'
     )
-    out = subprocess.check_output(['php', '-r', script], text=True)
+    out = subprocess.check_output(['php', '-r', script], text=True, env=plain_php_env())
     return base64.b64decode(out)
 
 
@@ -57,7 +64,7 @@ def png_bytes(width, height):
         'imagefilledrectangle($i, 0, 0, 10, 10, imagecolorallocate($i, 40, 120, 200));'
         'ob_start(); imagepng($i); echo base64_encode(ob_get_clean());'
     )
-    out = subprocess.check_output(['php', '-r', script], text=True)
+    out = subprocess.check_output(['php', '-r', script], text=True, env=plain_php_env())
     return base64.b64decode(out)
 
 
@@ -294,7 +301,7 @@ def compare_attachment_meta(root, local, native, ref_id, act_id):
         "echo json_encode($out);"
     )
     decoded = json.loads(subprocess.check_output(
-        ['php', '-r', php_code], input=json.dumps(by_side), text=True))
+        ['php', '-r', php_code], input=json.dumps(by_side), text=True, env=plain_php_env()))
     ref_m = {k: canonicalize_meta_value(k, v) for k, v in decoded['reference'].items()}
     act_m = {k: canonicalize_meta_value(k, v) for k, v in decoded['wprs'].items()}
     if ref_m != act_m:

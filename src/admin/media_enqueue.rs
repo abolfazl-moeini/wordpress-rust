@@ -263,6 +263,25 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
     Ok(())
 }
 
+/// Localizes `mediaelement-core` and `mediaelement` on a script registry.
+pub(crate) fn localize_mediaelement_scripts(
+    ctx: &mut Ctx,
+    scripts: &mut wprs_scripts::Dependencies,
+) -> Result<()> {
+    scripts.add_inline_script(
+        "mediaelement-core",
+        &format!("var mejsL10n = {};", json(&parse(MEJS_L10N))?),
+        false,
+    );
+    require_unhooked(ctx, "mejs_settings")?;
+    scripts.localize_raw(
+        "mediaelement",
+        "_wpmejsSettings",
+        "{\"pluginPath\":\"/wp-includes/js/mediaelement/\",\"classPrefix\":\"mejs-\",\"stretching\":\"responsive\",\"audioShortcodeLibrary\":\"mediaelement\",\"videoShortcodeLibrary\":\"mediaelement\"}",
+    );
+    Ok(())
+}
+
 /// The wp_default_scripts localizations of the media scripts.
 pub(crate) fn localize_media_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     let site = lossy(&option_bytes(ctx, "siteurl")?);
@@ -274,17 +293,7 @@ pub(crate) fn localize_media_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result
     admin
         .scripts
         .localize_raw("wp-plupload", "pluploadL10n", &json(&parse(PLUPLOAD_L10N))?);
-    admin.scripts.add_inline_script(
-        "mediaelement-core",
-        &format!("var mejsL10n = {};", json(&parse(MEJS_L10N))?),
-        false,
-    );
-    require_unhooked(ctx, "mejs_settings")?;
-    admin.scripts.localize_raw(
-        "mediaelement",
-        "_wpmejsSettings",
-        "{\"pluginPath\":\"/wp-includes/js/mediaelement/\",\"classPrefix\":\"mejs-\",\"stretching\":\"responsive\",\"audioShortcodeLibrary\":\"mediaelement\",\"videoShortcodeLibrary\":\"mediaelement\"}",
-    );
+    localize_mediaelement_scripts(ctx, &mut admin.scripts)?;
     // mce-view: array_keys( $shortcode_tags ).
     let tags: Vec<Value> = wprs_formatting::texturize::TexturizeContext::shortcode_tags(ctx)
         .iter()

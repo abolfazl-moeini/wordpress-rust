@@ -6,7 +6,7 @@ extern crate self as wprs_theme;
 
 mod accordion;
 pub mod admin_bar;
-mod archives;
+pub mod archives;
 mod assets;
 pub mod attachment;
 pub mod block_settings;
@@ -16,7 +16,7 @@ pub mod blocks;
 mod breadcrumbs;
 pub mod bundled;
 mod button;
-mod calendar;
+pub mod calendar;
 mod canonical;
 pub mod canvas;
 mod categories;

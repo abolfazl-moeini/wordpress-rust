@@ -1205,7 +1205,7 @@ STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check',
                 'login_mail_check', 'register_check', 'preview_check', 'editor_check', 'site_editor_check',
                 'media_upload_check', 'image_edit_check', 'cron_check', 'admin_comment_check', 'admin_terms_check',
                 'admin_users_check', 'admin_settings_check', 'confirm_action_check', 'privacy_requests_check',
-                'admin_core_check', 'rest_user_create_check', 'admin_nav_menus_check', 'cli_check',
+                'admin_core_check', 'rest_user_create_check', 'rest_permission_matrix_check', 'admin_nav_menus_check', 'cli_check',
                 'media_blocks_check', 'synced_blocks_check', 'http_client_check']
 # A complete quick gate runs them on helper instances of this checkout (their
 # own databases, reference server and ports, named <instance>s1..s4) while
@@ -1219,7 +1219,7 @@ SHARD_PLAN = [['site_editor_check', 'login_post_check', 'register_check', 'login
               ['media_upload_check', 'image_edit_check', 'cron_check', 'admin_settings_check', 'login_reset_check',
                 'preview_check'],
               ['admin_core_check', 'admin_screens_check', 'comment_post_check', 'rest_user_create_check',
-               'cli_check', 'synced_blocks_check'],
+               'rest_permission_matrix_check', 'cli_check', 'synced_blocks_check'],
               ['admin_terms_check', 'editor_check', 'admin_users_check', 'privacy_requests_check',
                'admin_comment_check', 'admin_nav_menus_check', 'http_client_check']]
 
@@ -1392,6 +1392,7 @@ def suite_groups():
     import theme_check
     from comment_check import cases as comment_block
     from media_check import cases as media
+    from template_tags_check import cases as template_tags_cases
     from link_template_check import cases as link_template
     from assets_check import cases as assets
     from admin_check import cases as admin
@@ -1409,6 +1410,7 @@ def suite_groups():
                           + theme_check.pattern_cases(native, ROOT, LOCAL, BINARY, None)
                           + theme_check.json_cases(native, ROOT, LOCAL, BINARY, None)
                           + theme_check.canvas_cases(native, ROOT, LOCAL, BINARY, config, None)),
+        'template_tags': lambda: template_tags_cases(native, ROOT, LOCAL, BINARY, config, None),
         'comment_block': lambda: comment_block(native, ROOT, LOCAL, BINARY, config, None),
         'media': lambda: media(native, ROOT, LOCAL, BINARY, config, None),
         'link_template': lambda: link_template(native, ROOT, LOCAL, BINARY, config, None),
@@ -1424,7 +1426,7 @@ def suite_groups():
 
 SUITE_GROUPS = ['auth', 'capability', 'config', 'database', 'database_vectors', 'schema', 'install',
                 'option_live', 'transient_live', 'registry', 'block_registry', 'query', 'query_args',
-                'theme', 'comment_block', 'media', 'link_template', 'assets', 'admin', 'golden', 'storage', 'hook',
+                'theme', 'template_tags', 'comment_block', 'media', 'link_template', 'assets', 'admin', 'golden', 'storage', 'hook',
                 'cache', 'option', 'autoload', 'sanitize_option', 'transient']
 
 

@@ -144,6 +144,15 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             super::privacy_requests::AjaxReply::Forbidden => Ok(die(headers, &charset, 403, b"-1")),
         };
     }
+    if action == b"generate-password" && user == 0 {
+        require_unhooked(ctx, "wp_ajax_nopriv_generate-password")?;
+        let pw = wprs_auth::pluggable::generate_password_special(24).map_err(|e| e.to_string())?;
+        return send_json(
+            headers,
+            &charset,
+            &serde_json::json!({ "success": true, "data": pw }),
+        );
+    }
     if action != b"heartbeat" {
         return unsupported(&format!("the admin-ajax.php {} action", lossy(&action)));
     }

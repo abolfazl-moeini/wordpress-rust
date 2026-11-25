@@ -72,6 +72,10 @@ pub struct FeedState {
     /// wp_unique_prefixed_id counters used by media shortcodes.
     pub shortcodes: content::shortcodes::State,
     pub post: Option<Row>,
+    /// `WP_Embed::$return_false_on_fail` (set by `wp_ajax_parse_embed`).
+    pub embed_return_false_on_fail: bool,
+    /// `WP_Embed::$last_attr` from the most recent `WP_Embed::shortcode()` call.
+    pub embed_last_attr: PhpArray,
     pub error: Option<FeedError>,
     pub media: media::MediaState,
     /// The global `$wp_query` that generate_postdata() and

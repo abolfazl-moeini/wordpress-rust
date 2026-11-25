@@ -17,9 +17,10 @@ use wprs_php::{Key, PhpArray, Value};
 use wprs_query::cache::{MetaGroup, clean_meta_cache};
 use wprs_query::{QueryContext as _, Row};
 
-const POST_ACTIONS: [&str; 8] = [
+const POST_ACTIONS: [&str; 9] = [
     "widgets-order",
     "save-widget",
+    "update-widget",
     "delete-inactive-widgets",
     "menu-locations-save",
     "add-menu-item",
@@ -74,6 +75,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     match action {
         "widgets-order" => widgets_order(ctx, &request).map(Some),
         "save-widget" => save_widget(ctx, &request).map(Some),
+        "update-widget" => update_widget(ctx, &request).map(Some),
         "delete-inactive-widgets" => delete_inactive_widgets(ctx, &request).map(Some),
         "menu-locations-save" => menu_locations_save(ctx, &request).map(Some),
         "add-menu-item" => add_menu_item(ctx, &request).map(Some),
@@ -556,6 +558,320 @@ fn save_widget(ctx: &mut Ctx, request: &Request) -> Result<Response> {
         return ajax_die(ctx, 200, "");
     }
     ajax_die(ctx, 200, "")
+}
+
+/// `wp_ajax_update_widget()` -> `WP_Customize_Widgets::wp_ajax_update_widget()`.
+/// Updates a widget instance in memory via its update callback, renders its
+/// updated form, and returns `{success: true, data: {form, instance}}` without
+/// writing to the options table.
+fn update_widget(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "update-widget", "nonce")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    if !can(ctx, "edit_theme_options", &[])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let widget_id = posted_str(request, "widget-id");
+    if widget_id.is_empty() {
+        return send_json(
+            ctx,
+            200,
+            &serde_json::json!({"success": false, "data": "missing_widget-id"}),
+        );
+    }
+    for hook in ["load-widgets.php", "widgets.php", "sidebar_admin_setup"] {
+        require_unhooked(ctx, hook)?;
+    }
+
+    let (id_base, number) = parse_customize_widget_id(&widget_id);
+    let field_name = format!("widget-{id_base}");
+    if let Some(Value::Array(arr)) = request.post.get(&key(&field_name))
+        && let Some((first_key, _)) = arr.iter().next()
+    {
+        let kstr = match first_key {
+            Key::Int(n) => n.to_string(),
+            Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+        };
+        if kstr.contains("__i__") || kstr.contains("%i%") {
+            return send_json(
+                ctx,
+                200,
+                &serde_json::json!({"success": false, "data": "template_widget_not_updatable"}),
+            );
+        }
+    }
+
+    let Some((opt_name, _)) = widget_option_name(id_base) else {
+        return unsupported(&format!("update-widget for unknown widget {id_base}"));
+    };
+    let Some(num) = number else {
+        return unsupported(&format!("update-widget for single widget {widget_id}"));
+    };
+
+    // Load existing instances without mutating the database.
+    let mut instances = match option(ctx, opt_name)? {
+        Value::Array(mut arr) => {
+            arr.remove(&key("_multiwidget"));
+            arr.remove(&key("__i__"));
+            arr
+        }
+        _ => PhpArray::new(),
+    };
+
+    // Determine incoming new_instance: either from `sanitized_widget_setting`
+    // or from `$_POST['widget-' . $id_base][$number]`.
+    let new_instance = if let Some(raw_sanitized) =
+        request.post.get(&key("sanitized_widget_setting"))
+        && raw_sanitized.to_bool()
+    {
+        let raw_str = lossy(&value_bytes(raw_sanitized));
+        let Ok(parsed) = serde_json::from_str::<Json>(&raw_str) else {
+            return send_json(
+                ctx,
+                200,
+                &serde_json::json!({"success": false, "data": "widget_setting_malformed"}),
+            );
+        };
+        let Some(sanitized) = sanitize_customize_widget_instance(ctx, &parsed, id_base)? else {
+            return send_json(
+                ctx,
+                200,
+                &serde_json::json!({"success": false, "data": "widget_setting_unsanitized"}),
+            );
+        };
+        sanitized
+    } else if let Some(Value::Array(arr)) = request.post.get(&key(&field_name))
+        && let Some(Value::Array(inst)) = arr.get(&Key::Int(num))
+    {
+        inst.clone()
+    } else {
+        PhpArray::new()
+    };
+
+    let old_instance = match instances.get(&Key::Int(num)) {
+        Some(Value::Array(a)) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    let updated = update_core_widget(ctx, id_base, &new_instance, &old_instance)?;
+    instances.insert(Key::Int(num), Value::Array(updated.clone()));
+
+    let form_html = render_core_widget_form(ctx, id_base, num, &instances)?;
+    let js_instance = sanitize_customize_widget_js_instance(ctx, &updated)?;
+
+    send_json(
+        ctx,
+        200,
+        &serde_json::json!({
+            "success": true,
+            "data": {
+                "form": form_html,
+                "instance": js_instance,
+            }
+        }),
+    )
+}
+
+fn parse_customize_widget_id(widget_id: &str) -> (&str, Option<i64>) {
+    if let Some((base, num_str)) = widget_id.rsplit_once('-')
+        && !base.is_empty()
+        && !num_str.is_empty()
+        && num_str.bytes().all(|b| b.is_ascii_digit())
+        && let Ok(n) = num_str.parse::<i64>()
+    {
+        return (base, Some(n));
+    }
+    (widget_id, None)
+}
+
+fn sanitize_customize_widget_instance(
+    ctx: &mut Ctx,
+    value: &Json,
+    id_base: &str,
+) -> Result<Option<PhpArray>> {
+    let Some(obj) = value.as_object() else {
+        if value.as_array().is_some_and(Vec::is_empty) {
+            return Ok(Some(PhpArray::new()));
+        }
+        return Ok(None);
+    };
+    if obj.is_empty() {
+        return Ok(Some(PhpArray::new()));
+    }
+    if let Some(raw) = obj.get("raw_instance").and_then(Json::as_object) {
+        if id_base == "block" && !can(ctx, "unfiltered_html", &[])? {
+            return unsupported("update-widget block raw_instance without unfiltered_html");
+        }
+        let mut arr = PhpArray::new();
+        for (k, v) in raw {
+            arr.insert(key(k), json_to_php(v));
+        }
+        return Ok(Some(arr));
+    }
+    let is_js = obj
+        .get("is_widget_customizer_js_value")
+        .and_then(Json::as_bool)
+        .unwrap_or(false);
+    let Some(hash_key) = obj.get("instance_hash_key").and_then(Json::as_str) else {
+        return Ok(None);
+    };
+    let Some(encoded) = obj
+        .get("encoded_serialized_instance")
+        .and_then(Json::as_str)
+    else {
+        return Ok(None);
+    };
+    if !is_js || hash_key.is_empty() || encoded.is_empty() {
+        return Ok(None);
+    }
+    let Some(decoded) = base64_decode_strict(encoded) else {
+        return Ok(None);
+    };
+    let expected = wprs_auth::cookie::wp_hash(ctx, &decoded, "auth").map_err(|e| e.to_string())?;
+    if expected != hash_key {
+        return Ok(None);
+    }
+    match wprs_php::storage::php_unserialize(&decoded) {
+        Ok(Value::Array(arr)) => Ok(Some(arr)),
+        _ => Ok(None),
+    }
+}
+
+fn sanitize_customize_widget_js_instance(ctx: &mut Ctx, instance: &PhpArray) -> Result<Json> {
+    let serialized = wprs_php::storage::php_serialize(&Value::Array(instance.clone()))
+        .map_err(|e| e.to_string())?;
+    let encoded = base64_encode_std(&serialized);
+    let hash_key =
+        wprs_auth::cookie::wp_hash(ctx, &serialized, "auth").map_err(|e| e.to_string())?;
+    let title = match instance.get(&key("title")) {
+        Some(Value::String(s)) if !s.is_empty() => lossy(s),
+        _ => String::new(),
+    };
+    let mut raw = Map::new();
+    for (k, v) in instance.iter() {
+        let ks = match k {
+            Key::Int(n) => n.to_string(),
+            Key::String(s) => lossy(s),
+        };
+        raw.insert(ks, php_to_json(v));
+    }
+    let mut js = Map::new();
+    js.insert("encoded_serialized_instance".into(), Json::String(encoded));
+    js.insert("title".into(), Json::String(title));
+    js.insert("is_widget_customizer_js_value".into(), Json::Bool(true));
+    js.insert("instance_hash_key".into(), Json::String(hash_key));
+    js.insert("raw_instance".into(), Json::Object(raw));
+    Ok(Json::Object(js))
+}
+
+fn json_to_php(v: &Json) -> Value {
+    match v {
+        Json::Null => Value::Null,
+        Json::Bool(b) => Value::Bool(*b),
+        Json::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Value::Int(i)
+            } else if let Some(f) = n.as_f64() {
+                Value::Float(f)
+            } else {
+                Value::String(n.to_string().into_bytes())
+            }
+        }
+        Json::String(s) => Value::String(s.as_bytes().to_vec()),
+        Json::Array(items) => {
+            let mut arr = PhpArray::new();
+            for (i, item) in items.iter().enumerate() {
+                arr.insert(Key::Int(i as i64), json_to_php(item));
+            }
+            Value::Array(arr)
+        }
+        Json::Object(map) => {
+            let mut arr = PhpArray::new();
+            for (k, item) in map {
+                arr.insert(key(k), json_to_php(item));
+            }
+            Value::Array(arr)
+        }
+    }
+}
+
+fn php_to_json(v: &Value) -> Json {
+    match v {
+        Value::Null => Json::Null,
+        Value::Bool(b) => Json::Bool(*b),
+        Value::Int(n) => Json::Number((*n).into()),
+        Value::Float(f) => serde_json::Number::from_f64(*f).map_or(Json::Null, Json::Number),
+        Value::String(s) => Json::String(lossy(s)),
+        Value::Array(arr) => {
+            let mut map = Map::new();
+            for (k, item) in arr.iter() {
+                let ks = match k {
+                    Key::Int(n) => n.to_string(),
+                    Key::String(s) => lossy(s),
+                };
+                map.insert(ks, php_to_json(item));
+            }
+            Json::Object(map)
+        }
+        _ => Json::Null,
+    }
+}
+
+fn base64_encode_std(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+fn base64_decode_strict(input: &str) -> Option<Vec<u8>> {
+    let bytes = input.as_bytes();
+    if bytes.is_empty() || !bytes.len().is_multiple_of(4) {
+        return None;
+    }
+    let val = |b: u8| -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    };
+    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+    for chunk in bytes.as_chunks::<4>().0 {
+        let a = val(chunk[0])?;
+        let b = val(chunk[1])?;
+        out.push((a << 2) | (b >> 4));
+        if chunk[2] != b'=' {
+            let c = val(chunk[2])?;
+            out.push((b << 4) | (c >> 2));
+            if chunk[3] != b'=' {
+                let d = val(chunk[3])?;
+                out.push((c << 6) | d);
+            }
+        } else if chunk[3] != b'=' {
+            return None;
+        }
+    }
+    Some(out)
 }
 
 fn instance_str(arr: &PhpArray, field: &str) -> Vec<u8> {

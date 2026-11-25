@@ -13,6 +13,19 @@ type Replay = fn(&str, Json) -> Result<Json>;
 /// Every replayable function, by the name the oracle script passes.
 const VECTORS: &[(&str, Replay)] = &[
     // wp-includes/deprecated.php
+    ("get_settings", deprecated),
+    ("noindex", deprecated),
+    ("wp_no_robots", deprecated),
+    ("make_url_footnote", deprecated),
+    ("wp_convert_bytes_to_hr", deprecated),
+    ("wp_htmledit_pre", deprecated),
+    ("wp_richedit_pre", deprecated),
+    ("wp_tinycolor_bound01", deprecated),
+    ("_wp_tinycolor_bound_alpha", deprecated),
+    ("wp_tinycolor_rgb_to_rgb", deprecated),
+    ("wp_tinycolor_hue_to_rgb", deprecated),
+    ("wp_tinycolor_hsl_to_rgb", deprecated),
+    ("wp_tinycolor_string_to_rgb", deprecated),
     ("wp_timezone_supported", deprecated),
     ("gzip_compression", deprecated),
     ("global_terms_enabled", deprecated),
@@ -507,6 +520,39 @@ const VECTORS: &[(&str, Replay)] = &[
     ("_page_traverse_name", post_api),
     ("wp_resolve_post_date", post_api),
     ("wp_cache_set_posts_last_changed", post_api),
+    // Core Taxonomy API (wp-includes/taxonomy.php) + _get_custom_object_labels (post.php).
+    ("taxonomy_exists", taxonomy_api),
+    ("is_taxonomy_hierarchical", taxonomy_api),
+    ("is_taxonomy_viewable", taxonomy_api),
+    ("get_taxonomies", taxonomy_api),
+    ("is_object_in_taxonomy", taxonomy_api),
+    ("register_taxonomy", taxonomy_api),
+    ("unregister_taxonomy", taxonomy_api),
+    ("register_taxonomy_for_object_type", taxonomy_api),
+    ("unregister_taxonomy_for_object_type", taxonomy_api),
+    ("_get_custom_object_labels", taxonomy_api),
+    ("get_taxonomy_labels", taxonomy_api),
+    ("register_term_meta", taxonomy_api),
+    ("unregister_term_meta", taxonomy_api),
+    ("sanitize_term_field", taxonomy_api),
+    ("sanitize_term", taxonomy_api),
+    ("get_term_field", taxonomy_api),
+    ("get_term_to_edit", taxonomy_api),
+    ("term_is_ancestor_of", taxonomy_api),
+    ("_get_term_children", taxonomy_api),
+    ("wp_defer_term_counting", taxonomy_api),
+    ("wp_cache_set_terms_last_changed", taxonomy_api),
+    ("wp_check_term_meta_support_prefilter", taxonomy_api),
+    ("wp_get_split_terms", taxonomy_api),
+    ("wp_get_split_term", taxonomy_api),
+    ("update_term_cache", taxonomy_api),
+    ("wp_lazyload_term_meta", taxonomy_api),
+    ("create_initial_taxonomies", taxonomy_api),
+    ("get_term", taxonomy_api),
+    ("wp_get_term_taxonomy_parent_id", taxonomy_api),
+    ("is_term_publicly_viewable", taxonomy_api),
+    ("get_object_term_cache", taxonomy_api),
+    ("clean_object_term_cache", taxonomy_api),
     ("transients", |_, input| {
         Ok(crate::transient_vectors::replay(input)?)
     }),
@@ -670,6 +716,10 @@ fn meta_api(function: &str, input: Json) -> Result<Json> {
 
 fn post_api(function: &str, input: Json) -> Result<Json> {
     Ok(crate::post_api_vectors::replay(function, &input)?)
+}
+
+fn taxonomy_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::taxonomy_api_vectors::replay(function, &input)?)
 }
 
 fn strings(function: &str, input: Json) -> Result<Json> {

@@ -34,7 +34,9 @@ mod setup_config;
 mod shortcodes_vectors;
 mod strings_vectors;
 mod tag_vectors;
+mod taxonomy_api_vectors;
 mod texturize_vectors;
+mod theme_tags;
 mod tooling;
 mod transient_vectors;
 mod url_vectors;
@@ -131,6 +133,9 @@ enum Command {
         /// Render get_the_block_template_html for each request (test tooling).
         #[arg(long)]
         canvas: bool,
+        /// Replay general-template.php tag calls ([{path, ops}] input, test tooling).
+        #[arg(long)]
+        tags: bool,
         /// Act as this WordPress user ID for block/query probes (0 = anonymous).
         #[arg(long, default_value_t = 0)]
         user: u64,
@@ -965,9 +970,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Command::QueryCheck {
             config,
             paths,
+            tags: true,
+            user,
+            ..
+        } => theme_tags::check(&config, &paths, user)?,
+        Command::QueryCheck {
+            config,
+            paths,
             templates,
             block,
             canvas,
+            tags: _,
             user,
         } => {
             tooling::query_check_paths(&config, &paths, templates, block.as_deref(), canvas, user)?
@@ -1424,6 +1437,9 @@ impl wprs_rest::RestContext for Ctx {
         &mut self,
     ) -> Result<Result<serde_json::Value, serde_json::Value>, String> {
         admin::site_health_sizes(self)
+    }
+    fn site_health_scheduled_check(&mut self, run: bool) -> Result<(), String> {
+        admin::site_health_scheduled_check(self, run)
     }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)

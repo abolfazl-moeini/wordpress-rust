@@ -14,6 +14,47 @@ if ($mode === 'setup') {
     echo "cron fixtures prepared\n";
     return;
 }
+if ($mode === 'mirror-site-health') {
+    // Target must have written _transient_health-check-site-status-result with
+    // the same total test count; counts for runtime/machine-dependent tests
+    // (php_version, opcode_cache, dotorg_communication, etc.) differ per
+    // DEVIATIONS.md ("Site Health reports wprs runtime facts").
+    $target_db = getenv('WPRS_TARGET_DB') ?: '';
+    if (!preg_match('/^wprs_test(_[a-z0-9_]+)?$/D', $target_db)) {
+        throw new RuntimeException('Unexpected target database name');
+    }
+    $shared = getenv('WPRS_HARNESS_SHARED') ?: dirname(__DIR__) . '/.local';
+    $c = json_decode(file_get_contents($shared . '/credentials.json'), true, 512, JSON_THROW_ON_ERROR);
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    $target = new mysqli('127.0.0.1', 'wprs_test', $c['wprs_password'], $target_db, 3307);
+    $target->set_charset('utf8mb4');
+    require_once __DIR__ . '/stored-values.php';
+    $name = '_transient_health-check-site-status-result';
+    $ref_row = $wpdb->get_row($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name), ARRAY_A);
+    $stmt = $target->prepare('SELECT option_value FROM wp_options WHERE option_name = ?');
+    $stmt->bind_param('s', $name);
+    $stmt->execute();
+    $tgt_row = $stmt->get_result()->fetch_assoc();
+    if (!$ref_row || !$tgt_row) {
+        throw new RuntimeException("Both servers must have written $name");
+    }
+    $ref_counts = json_decode($ref_row['option_value'], true, 512, JSON_THROW_ON_ERROR);
+    $tgt_counts = json_decode(wprs_decode_stored($tgt_row['option_value']), true, 512, JSON_THROW_ON_ERROR);
+    foreach (['good', 'recommended', 'critical'] as $k) {
+        if (!isset($ref_counts[$k]) || !is_int($ref_counts[$k]) || !isset($tgt_counts[$k]) || !is_int($tgt_counts[$k])) {
+            throw new RuntimeException("Invalid site health counts in $name");
+        }
+    }
+    if (array_sum($ref_counts) !== array_sum($tgt_counts)) {
+        throw new RuntimeException('Site health test count mismatch: ref=' . array_sum($ref_counts) . ' target=' . array_sum($tgt_counts));
+    }
+    $value = wprs_encode_stored(maybe_unserialize($ref_row['option_value']));
+    $update = $target->prepare('UPDATE wp_options SET option_value = ? WHERE option_name = ?');
+    $update->bind_param('ss', $value, $name);
+    $update->execute();
+    echo "mirrored site health status\n";
+    return;
+}
 if ($mode !== 'before') { throw new RuntimeException('Unknown cron contract mode'); }
 
 $ids = $data['ids'];
@@ -175,6 +216,129 @@ switch ($program) {
         $dir = wp_privacy_exports_dir();
         if (is_dir($dir)) { throw new RuntimeException('Reference has a personal data exports directory'); }
         $recurring($now - 60, 'hourly', HOUR_IN_SECONDS, 'wp_privacy_delete_old_export_files');
+        break;
+    case 'privacy-cleanup-requests':
+        foreach ([['expired-privacy@example.test', DAY_IN_SECONDS + 60], ['fresh-privacy@example.test', 60]] as [$email, $age]) {
+            $id = wp_insert_post([
+                'post_type'     => 'user_request',
+                'post_status'   => 'request-pending',
+                'post_title'    => $email,
+                'post_name'     => 'export_personal_data',
+                'post_password' => 'wprs-secret-key',
+            ], true);
+            if (is_wp_error($id)) { throw new RuntimeException($id->get_error_message()); }
+            $modified = wp_date('Y-m-d H:i:s', $now - $age);
+            $modified_gmt = gmdate('Y-m-d H:i:s', $now - $age);
+            $wpdb->update($wpdb->posts, ['post_modified' => $modified, 'post_modified_gmt' => $modified_gmt], ['ID' => $id]);
+            clean_post_cache($id);
+        }
+        $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_privacy_personal_data_cleanup_requests');
+        break;
+    case 'site-health-scheduled-check':
+        $recurring($now - 60, 'weekly', WEEK_IN_SECONDS, 'wp_site_health_scheduled_check');
+        break;
+    case 'update-comment-type-batch':
+        $cid = wp_insert_comment([
+            'comment_post_ID' => $ids['published'],
+            'comment_author' => 'Legacy Commenter',
+            'comment_author_email' => 'legacy@example.test',
+            'comment_content' => 'Comment with empty type',
+            'comment_approved' => 1,
+        ]);
+        if (!$cid) { throw new RuntimeException('Failed to insert comment'); }
+        $wpdb->update($wpdb->comments, ['comment_type' => ''], ['comment_ID' => $cid]);
+        clean_comment_cache($cid);
+        delete_option('update_comment_type.lock');
+        delete_option('finished_updating_comment_type');
+        $single($now - 60, 'wp_update_comment_type_batch');
+        break;
+    case 'update-comment-type-done':
+        $wpdb->query("UPDATE {$wpdb->comments} SET comment_type = 'comment' WHERE comment_type = ''");
+        delete_option('update_comment_type.lock');
+        delete_option('finished_updating_comment_type');
+        $single($now - 60, 'wp_update_comment_type_batch');
+        break;
+    case 'update-comment-type-locked':
+        $cid = wp_insert_comment([
+            'comment_post_ID' => $ids['published'],
+            'comment_author' => 'Locked Commenter',
+            'comment_author_email' => 'locked@example.test',
+            'comment_content' => 'Comment while locked',
+            'comment_approved' => 1,
+        ]);
+        if (!$cid) { throw new RuntimeException('Failed to insert comment'); }
+        $wpdb->update($wpdb->comments, ['comment_type' => ''], ['comment_ID' => $cid]);
+        clean_comment_cache($cid);
+        update_option('update_comment_type.lock', $now - 60, false);
+        delete_option('finished_updating_comment_type');
+        $single($now - 60, 'wp_update_comment_type_batch');
+        break;
+    case 'split-shared-term-batch':
+        $wpdb->insert($wpdb->terms, ['name' => 'Shared Cron Term', 'slug' => 'shared-cron-term', 'term_group' => 0]);
+        $shared_id = (int) $wpdb->insert_id;
+        if (!$shared_id) { throw new RuntimeException('Failed to insert shared term'); }
+        $wpdb->insert($wpdb->term_taxonomy, ['term_id' => $shared_id, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0]);
+        $wpdb->insert($wpdb->term_taxonomy, ['term_id' => $shared_id, 'taxonomy' => 'post_tag', 'description' => '', 'parent' => 0, 'count' => 0]);
+        $wpdb->insert($wpdb->terms, ['name' => 'Child Cron Term', 'slug' => 'child-cron-term', 'term_group' => 0]);
+        $child_id = (int) $wpdb->insert_id;
+        if (!$child_id) { throw new RuntimeException('Failed to insert child term'); }
+        $wpdb->insert($wpdb->term_taxonomy, ['term_id' => $child_id, 'taxonomy' => 'category', 'description' => '', 'parent' => $shared_id, 'count' => 0]);
+        clean_term_cache([$shared_id, $child_id], 'category');
+        clean_term_cache($shared_id, 'post_tag');
+        delete_option('term_split.lock');
+        delete_option('finished_splitting_shared_terms');
+        delete_option('_split_terms');
+        $single($now - 60, 'wp_split_shared_term_batch');
+        break;
+    case 'split-shared-term-done':
+        delete_option('term_split.lock');
+        delete_option('finished_splitting_shared_terms');
+        delete_option('_split_terms');
+        $single($now - 60, 'wp_split_shared_term_batch');
+        break;
+    case 'split-shared-term-locked':
+        $wpdb->insert($wpdb->terms, ['name' => 'Locked Shared Term', 'slug' => 'locked-shared-term', 'term_group' => 0]);
+        $shared_id = (int) $wpdb->insert_id;
+        if (!$shared_id) { throw new RuntimeException('Failed to insert shared term'); }
+        $wpdb->insert($wpdb->term_taxonomy, ['term_id' => $shared_id, 'taxonomy' => 'category', 'description' => '', 'parent' => 0, 'count' => 0]);
+        $wpdb->insert($wpdb->term_taxonomy, ['term_id' => $shared_id, 'taxonomy' => 'post_tag', 'description' => '', 'parent' => 0, 'count' => 0]);
+        clean_term_cache($shared_id, 'category');
+        clean_term_cache($shared_id, 'post_tag');
+        update_option('term_split.lock', $now - 60, false);
+        delete_option('finished_splitting_shared_terms');
+        delete_option('_split_terms');
+        $single($now - 60, 'wp_split_shared_term_batch');
+        break;
+    case 'update-user-counts':
+        update_option('user_count', '999', false);
+        $recurring($now - 60, 'twicedaily', 12 * HOUR_IN_SECONDS, 'wp_update_user_counts');
+        break;
+    case 'do-pings-empty':
+        update_option('ping_sites', '');
+        $single($now - 60, 'do_pings');
+        break;
+    case 'importer-cleanup':
+        $att_id = wp_insert_post([
+            'post_title' => 'Temp Import File',
+            'post_type' => 'attachment',
+            'post_status' => 'inherit',
+            'post_mime_type' => 'text/plain',
+        ], true);
+        if (is_wp_error($att_id)) { throw new RuntimeException($att_id->get_error_message()); }
+        $single($now - 60, 'importer_scheduled_cleanup', [$att_id]);
+        break;
+    case 'upgrader-cleanup-missing':
+        $single($now - 60, 'upgrader_scheduled_cleanup', [999999]);
+        break;
+    case 'delete-temp-updater-backups':
+        delete_option('core_updater.lock');
+        delete_option('auto_updater.lock');
+        $single($now - 60, 'wp_delete_temp_updater_backups');
+        break;
+    case 'delete-temp-updater-backups-locked':
+        update_option('core_updater.lock', $now - 60, false);
+        delete_option('auto_updater.lock');
+        $single($now - 60, 'wp_delete_temp_updater_backups');
         break;
     case 'scheduler-single':
         $expired_transient('wprs_cron_sched', 900);
