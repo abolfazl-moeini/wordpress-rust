@@ -475,9 +475,15 @@ fn do_all_pingbacks_and_enclosures<C: RestContext>(ctx: &mut C) -> Result<(), Re
 /// wp_extract_urls(content) loses its meta rows (`meta_value LIKE url%`).
 /// Additions would need wp_get_http_headers on an absolute URL, which the
 /// content cannot hold here.
-fn do_enclose_unlinked<C: RestContext>(ctx: &mut C, prefix: &str, id: &str) -> Result<(), RestError> {
+fn do_enclose_unlinked<C: RestContext>(
+    ctx: &mut C,
+    prefix: &str,
+    id: &str,
+) -> Result<(), RestError> {
     let content = ctx
-        .query_column(&format!("SELECT post_content FROM {prefix}posts WHERE ID = {id}"))?
+        .query_column(&format!(
+            "SELECT post_content FROM {prefix}posts WHERE ID = {id}"
+        ))?
         .into_iter()
         .next()
         .unwrap_or_default();
