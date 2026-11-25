@@ -520,6 +520,13 @@ const VECTORS: &[(&str, Replay)] = &[
     ("_page_traverse_name", post_api),
     ("wp_resolve_post_date", post_api),
     ("wp_cache_set_posts_last_changed", post_api),
+    ("sanitize_post_field", post_api),
+    ("sanitize_post", post_api),
+    ("get_post_field", post_api),
+    ("get_post_status", post_api),
+    ("get_post_type", post_api),
+    ("get_post_mime_type", post_api),
+    ("wp_get_post_parent_id", post_api),
     // Core Taxonomy API (wp-includes/taxonomy.php) + _get_custom_object_labels (post.php).
     ("taxonomy_exists", taxonomy_api),
     ("is_taxonomy_hierarchical", taxonomy_api),
