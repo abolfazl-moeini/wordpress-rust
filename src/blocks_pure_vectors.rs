@@ -15,10 +15,9 @@ fn name(block: Option<&Block>) -> Vec<u8> {
     }
 }
 
-fn label(
-    kind: &str,
-    label: &'static str,
-) -> Option<Box<dyn FnMut(&mut Block, Option<&mut Block>, Option<&Block>) -> Vec<u8>>> {
+type Callback = Box<dyn FnMut(&mut Block, Option<&mut Block>, Option<&Block>) -> Vec<u8>>;
+
+fn label(kind: &str, label: &'static str) -> Option<Callback> {
     match kind {
         "none" => None,
         "tag" => Some(Box::new(move |block, parent, sibling| {
