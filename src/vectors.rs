@@ -217,6 +217,33 @@ const VECTORS: &[(&str, Replay)] = &[
             )?)
         },
     ),
+    ("WP_Block_Processor::next_token", |_, input| {
+        Ok(crate::block_processor_vectors::replay(
+            "WP_Block_Processor::next_token",
+            input,
+        )?)
+    }),
+    (
+        "WP_Block_Processor::allocate_and_return_parsed_attributes",
+        |_, input| {
+            Ok(crate::block_processor_vectors::replay(
+                "WP_Block_Processor::allocate_and_return_parsed_attributes",
+                input,
+            )?)
+        },
+    ),
+    ("WP_Block_Processor::are_equal_block_types", |_, input| {
+        Ok(crate::block_processor_vectors::replay(
+            "WP_Block_Processor::are_equal_block_types",
+            input,
+        )?)
+    }),
+    ("WP_Block_Processor::normalize_block_type", |_, input| {
+        Ok(crate::block_processor_vectors::replay(
+            "WP_Block_Processor::normalize_block_type",
+            input,
+        )?)
+    }),
     ("wp_js_dataset_name", |_, input| {
         Ok(crate::scripts_pure_vectors::replay(
             "wp_js_dataset_name",

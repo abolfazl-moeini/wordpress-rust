@@ -3,6 +3,7 @@
 //! parsing does not render blocks or consult a PHP installation.
 mod bindings;
 pub mod block_functions;
+pub mod block_processor;
 mod core_blocks;
 pub mod editor_data;
 pub mod hooked_blocks;

@@ -1464,3 +1464,55 @@ pub fn wp_post_to_array<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<Val
     }
     Ok(Value::Array(vars))
 }
+
+/// `array_unique( array_map( 'intval', get_option( 'sticky_posts' ) ) )` as a
+/// list, or None when the option is not an array.
+fn sticky_ids<C: RestContext>(ctx: &mut C) -> Result<Option<Vec<i64>>, RestError> {
+    let Value::Array(list) = wprs_options::get(ctx, "sticky_posts", None)? else {
+        return Ok(None);
+    };
+    let mut ids = Vec::new();
+    for (_, value) in list.iter() {
+        let id = value.to_int();
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    Ok(Some(ids))
+}
+
+fn id_list(ids: &[i64]) -> Value {
+    let mut list = PhpArray::new();
+    for (i, id) in ids.iter().enumerate() {
+        list.insert(Key::Int(i as i64), Value::Int(*id));
+    }
+    Value::Array(list)
+}
+
+/// `stick_post( $post_id )`.
+pub fn stick_post<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<(), RestError> {
+    let mut ids = sticky_ids(ctx)?.unwrap_or_default();
+    if ids.contains(&post_id) {
+        return Ok(());
+    }
+    ids.push(post_id);
+    if wprs_options::update(ctx, "sticky_posts", id_list(&ids), &Value::Null)? {
+        wprs_hooks::do_action(ctx, "post_stuck", &[Value::Int(post_id)]);
+    }
+    Ok(())
+}
+
+/// `unstick_post( $post_id )`.
+pub fn unstick_post<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<(), RestError> {
+    let Some(mut ids) = sticky_ids(ctx)? else {
+        return Ok(());
+    };
+    let Some(at) = ids.iter().position(|id| *id == post_id) else {
+        return Ok(());
+    };
+    ids.remove(at);
+    if wprs_options::update(ctx, "sticky_posts", id_list(&ids), &Value::Null)? {
+        wprs_hooks::do_action(ctx, "post_unstuck", &[Value::Int(post_id)]);
+    }
+    Ok(())
+}
