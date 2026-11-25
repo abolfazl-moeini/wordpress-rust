@@ -36,6 +36,7 @@ from texturize_corpus import programs as texturize_programs, FUNCTION as TEXTURI
 from feedtext_corpus import programs as feedtext_programs, FUNCTIONS as FEEDTEXT_FUNCTIONS
 from strings_corpus import programs as strings_programs, FUNCTIONS as STRINGS_FUNCTIONS
 from functions_corpus import programs as functions_programs, FUNCTIONS as FUNCTIONS_PHP_FUNCTIONS
+from comment_corpus import programs as comment_programs, FUNCTIONS as COMMENT_FUNCTIONS
 from deprecated_corpus import programs as deprecated_programs, FUNCTIONS as DEPRECATED_FUNCTIONS
 import html_processor_corpus
 import blocks_pure_corpus
@@ -85,6 +86,7 @@ GOLDENS = {
     **STRINGS_FUNCTIONS,
     **FUNCTIONS_PHP_FUNCTIONS,
     **DEPRECATED_FUNCTIONS,
+    **COMMENT_FUNCTIONS,
     **html_processor_corpus.GOLDENS,
     **blocks_pure_corpus.GOLDENS,
     **scripts_pure_corpus.GOLDENS,
@@ -348,6 +350,13 @@ def prepare():
         input_path = LOCAL / f'{function}-inputs.json'
         json_write(input_path, inputs)
         print(native.wp('eval-file', str(ROOT / 'harness/php/deprecated-golden.php'), str(input_path),
+                        str(ROOT / f'harness/golden/{function}.json')))
+    for function, (source, _count) in COMMENT_FUNCTIONS.items():
+        inputs = {'function': function, 'source': source, 'cases': [
+            {'id': f'golden:{function}:{i:04}', 'input': value} for i, value in enumerate(comment_programs(function))]}
+        input_path = LOCAL / f'{function}-inputs.json'
+        json_write(input_path, inputs)
+        print(native.wp('eval-file', str(ROOT / 'harness/php/comment-golden.php'), str(input_path),
                         str(ROOT / f'harness/golden/{function}.json')))
     for function in SHORTCODES_FUNCTIONS:
         inputs = {'function': function, 'cases': [

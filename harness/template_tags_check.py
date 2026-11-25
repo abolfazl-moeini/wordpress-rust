@@ -127,12 +127,72 @@ SUITES = {
 }
 
 
+# Comment tags run once per fixture comment with that comment as the global $comment.
+COMMENT_IDS = list(range(1, 11))
+COMMENT_OPS = [
+    _op('get_comment_ID'), _op('comment_ID'),
+    *[_op(fn, cid) for fn in ('get_comment_author_IP', 'comment_author_IP', 'get_comment_author_email',
+                              'comment_author_email', 'comment_author_url', 'comment_author',
+                              'get_comment_author_link', 'comment_author_link') for cid in (0, 1, 3, 6)],
+    *[_op(fn, *args) for fn in ('get_comment_author_email_link', 'comment_author_email_link',
+                                'get_comment_author_url_link', 'comment_author_url_link')
+      for args in ((), ('Mail <me>',), ('', '[', ']'), ('Go', '<p>', '</p>'), ('http://www.example.com/', '', ''),
+                   ('http://example.com/', '', ''), ('0', '', ''), ('x', '', '', 1), ('', '', '', 3), ('', '', '', 6))],
+    _op('comment_type'), _op('comment_type', 'C', 'T', 'P'), _op('comment_type', False, 'T', False),
+    _op('comment_type', '<b>c</b>'),
+    _op('comment_date'), _op('comment_date', 'Y-m-d'), _op('comment_date', 'l, F jS, Y \\a\\t g:i a'),
+    _op('comment_date', 'c', 1), _op('comment_date', 'H:i:s', 6),
+    *[_op('pings_open', post) for post in (1, 5, 11, 14, 999999)], _op('pings_open'),
+    _op('comment_text'), _op('comment_text', 1), _op('comment_text', 0, {}), _op('comment_text', 3, {'x': 'y'}),
+    _op('comment_time'), _op('comment_time', 'H:i'), _op('comment_time', 'g:i a', 1), _op('comment_time', 'c', 6),
+    _op('comment_time', '\\T\\i\\m\\e: s', 3),
+    *[_op('get_comments_link', post) for post in (0, 1, 5, 11, 14)], _op('comments_link'),
+    *[_op(fn, *args) for fn in ('get_comments_number_text', 'comments_number')
+      for args in ((), (False, False, False, 1), (False, False, False, 5), (False, False, False, 11),
+                   ('none', 'one', '% many', 1), ('none', 'one', '% many', 5), ('<b>0</b>', '<i>1</i>', 'x % y %', 5),
+                   ('none', 'one', False, 5), (False, False, '%', 5), ('', '', '', 11))],
+    _op('comment_reply_link'),
+    _op('comment_reply_link', {'depth': 1, 'max_depth': 5}, 3), _op('comment_reply_link', {'depth': 2, 'max_depth': 2}, 3),
+    _op('comment_reply_link', {'depth': 1, 'max_depth': 3, 'before': '<p>', 'after': '</p>', 'add_below': 'div-comment'}, 1),
+    _op('comment_reply_link', {'depth': 1, 'max_depth': 3}, 6), _op('comment_reply_link', {'depth': 1, 'max_depth': 3}, 4),
+    _op('trackback_rdf'),
+    *[_op('comments_popup_link', *args) for args in ((), (False, False, False, 'css-class'), ('Z', 'O', 'M %', ''),
+                                                      ('Z', 'O', 'M %', 'a<b'), (False, False, False, '', 'Off'),
+                                                      ('Z <b>', False, '% things', 'c', 'N'))],
+    _op('get_trackback_url'), _op('trackback_url'),
+    *[_op('get_comment_id_fields', post) for post in (None, 1, 5, 14)], _op('comment_id_fields'),
+    _op('get_cancel_comment_reply_link'), _op('get_cancel_comment_reply_link', 'Cancel <b>it</b>'),
+    _op('get_cancel_comment_reply_link', '0'), _op('get_cancel_comment_reply_link', '', 5), _op('cancel_comment_reply_link'),
+    _op('cancel_comment_reply_link', 'Nope'),
+    *[_op(fn, *args) for fn in ('get_post_reply_link', 'post_reply_link')
+      for args in ((), ({},), ({'reply_text': 'Say <b>hi</b>'}, 5), ({'before': '<p>', 'after': '</p>', 'respond_id': 'r', 'add_below': 'b'}, 1),
+                   ({}, 11), ({}, 14), ({'login_text': 'x'}, 1))],
+]
+
+
+DB_OPS = [
+    *[_op('get_comment_count', post) for post in (0, 1, 5, 11, 14, 999999)],
+    *[_op('get_approved_comments', post) for post in (0, 1, 5, 11, 14, 999999)],
+    _op('get_approved_comments', 5, {'order': 'DESC'}), _op('get_approved_comments', 5, {'number': 2}),
+    _op('get_approved_comments', 5, {'number': 2, 'offset': 1, 'order': 'desc'}),
+    *[_op('get_lastcommentmodified', tz) for tz in ('server', 'gmt', 'blog', 'GMT', 'Blog', 'bogus', '')],
+    _op('get_lastcommentmodified'),
+]
+
+
 def cases(native, root, local, binary, config, selected):
     out = []
     for suite, (ops, the_post) in SUITES.items():
         if selected is not None and selected != suite:
             continue
         out.append(_run(native, root, local, binary, config, suite, ops, the_post))
+    if selected is None or selected == 'theme:tags-comment-db':
+        out.append(_run(native, root, local, binary, config, 'theme:tags-comment-db', DB_OPS, False,
+                        [{'path': '/', 'ops': DB_OPS, 'the_post': False}]))
+    if selected is None or selected == 'theme:tags-comments':
+        items = [{'path': path, 'ops': COMMENT_OPS, 'the_post': False, 'comment': cid}
+                 for path in ('/', '/?p=5', '/?p=5&replytocom=3') for cid in COMMENT_IDS]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-comments', COMMENT_OPS, False, items))
     return out
 
 
@@ -188,16 +248,16 @@ def _seed(suite, insert):
             db_seed.restore_auto_increment(runner.native, database, 'wp_postmeta', _COUNTERS[database])
 
 
-def _run(native, root, local, binary, config, suite, ops, the_post):
+def _run(native, root, local, binary, config, suite, ops, the_post, items=None):
     _seed(suite, True)
     try:
-        return _run_seeded(native, root, local, binary, config, suite, ops, the_post)
+        return _run_seeded(native, root, local, binary, config, suite, ops, the_post, items)
     finally:
         _seed(suite, False)
 
 
-def _run_seeded(native, root, local, binary, config, suite, ops, the_post):
-    items = [{'path': path, 'ops': ops, 'the_post': the_post} for path in SUITE_PATHS.get(suite, PATHS)]
+def _run_seeded(native, root, local, binary, config, suite, ops, the_post, items=None):
+    items = items or [{'path': path, 'ops': ops, 'the_post': the_post} for path in SUITE_PATHS.get(suite, PATHS)]
     inputs = local / f'theme-tags-{os.getpid()}-{suite.split(":")[1]}.json'
     inputs.write_text(json.dumps(items))
     try:

@@ -88,6 +88,8 @@ pub struct WpQuery {
     /// remove_all_filters() does.
     pub allow_query_attachment_by_filename: bool,
     query_vars_changed: bool,
+    /// `md5( serialize( $this->query_vars ) )` as parse_query() and get_posts() last took it.
+    query_vars_hash: Option<String>,
 }
 
 pub fn post_field<'a>(post: &'a Row, name: &str) -> Option<&'a [u8]> {
@@ -204,6 +206,84 @@ fn opt<C: QueryContext>(ctx: &mut C, name: &str) -> Result<Value, QueryError> {
 }
 
 impl WpQuery {
+    fn hash_query_vars(&self) -> Option<String> {
+        let bytes = wprs_php::storage::php_serialize(&Value::Array(self.vars.clone())).ok()?;
+        Some(wprs_php::functions::md5_hex(&bytes))
+    }
+
+    /// `WP_Query::__get( $name )`: only the compat fields are readable.
+    pub fn compat_get(&self, name: &[u8]) -> Value {
+        match name {
+            b"query_vars_hash" => self
+                .query_vars_hash
+                .as_ref()
+                .map_or(Value::Bool(false), |h| Value::String(h.as_bytes().to_vec())),
+            // A query that never parsed still has the property default, true.
+            b"query_vars_changed" => {
+                Value::Bool(self.query_vars_hash.is_none() || self.query_vars_changed)
+            }
+            _ => Value::Null,
+        }
+    }
+
+    /// `WP_Query::__isset( $name )`.
+    pub fn compat_isset(&self, name: &[u8]) -> bool {
+        matches!(name, b"query_vars_hash" | b"query_vars_changed")
+    }
+
+    /// `WP_Query::__call( $name, $arguments )`: runs the compat methods
+    /// (`init_query_flags`, `parse_tax_query`), `false` for anything else.
+    pub fn compat_call<C: QueryContext>(
+        &mut self,
+        _ctx: &mut C,
+        name: &[u8],
+    ) -> Result<Value, QueryError> {
+        match name {
+            b"init_query_flags" => {
+                // is_embed is the one flag init_query_flags() leaves alone.
+                let is_embed = self.flags.is_embed;
+                self.flags = Flags {
+                    is_embed,
+                    ..Flags::default()
+                };
+                Ok(Value::Null)
+            }
+            b"parse_tax_query" => Err(QueryError::Unsupported(
+                "WP_Query::__call( 'parse_tax_query' ) takes its argument by reference",
+            )),
+            _ => Ok(Value::Bool(false)),
+        }
+    }
+
+    /// `WP_Query::parse_query_vars()`: `$this->parse_query()`.
+    pub fn parse_query_vars<C: QueryContext>(&mut self, ctx: &mut C) -> Result<(), QueryError> {
+        self.parse_query(ctx)
+    }
+
+    /// `WP_Query::is_comments_popup()`: deprecated since 4.5.0.
+    pub fn is_comments_popup<C: QueryContext>(&self, ctx: &mut C) -> bool {
+        wprs_hooks::deprecated_function(ctx, b"is_comments_popup", b"4.5.0", b"", false);
+        false
+    }
+
+    /// `WP_Query::lazyload_term_meta( $check, $term_id )`: deprecated since 4.5.0.
+    pub fn lazyload_term_meta<C: QueryContext>(&self, ctx: &mut C, check: Value) -> Value {
+        wprs_hooks::deprecated_function(ctx, b"WP_Query::lazyload_term_meta", b"4.5.0", b"", false);
+        check
+    }
+
+    /// `WP_Query::lazyload_comment_meta( $check, $comment_id )`: deprecated since 4.5.0.
+    pub fn lazyload_comment_meta<C: QueryContext>(&self, ctx: &mut C, check: Value) -> Value {
+        wprs_hooks::deprecated_function(
+            ctx,
+            b"WP_Query::lazyload_comment_meta",
+            b"4.5.0",
+            b"",
+            false,
+        );
+        check
+    }
+
     pub fn new_main(get_s_nonempty: bool) -> Self {
         Self {
             main: true,
@@ -718,6 +798,7 @@ impl WpQuery {
         let f = &mut self.flags;
         f.is_embed = f.is_embed && (f.is_singular || f.is_404);
         self.query_vars_changed = false;
+        self.query_vars_hash = self.hash_query_vars();
         do_action(ctx, "parse_query", &[]);
         Ok(())
     }
@@ -746,6 +827,12 @@ impl WpQuery {
         let by_filename = std::mem::take(&mut self.allow_query_attachment_by_filename);
         // Parse meta query.
         self.meta_query = MetaQuery::parse_query_vars(&self.vars)?;
+        // Set a flag if a 'pre_get_posts' hook changed the query vars.
+        let hash = self.hash_query_vars();
+        if hash != self.query_vars_hash {
+            self.query_vars_changed = true;
+            self.query_vars_hash = hash;
+        }
         let q = &mut self.vars;
         let f = self.flags;
         let mut where_ = String::new();
@@ -757,10 +844,24 @@ impl WpQuery {
             ("ignore_sticky_posts", Value::Bool(false)),
             ("suppress_filters", Value::Bool(false)),
             ("cache_results", Value::Bool(true)),
+            ("update_post_term_cache", Value::Bool(true)),
+            ("update_menu_item_cache", Value::Bool(false)),
         ] {
             if !isset(q, name) {
                 set(q, name, default);
             }
+        }
+        if !isset(q, "lazy_load_term_meta") {
+            let lazy = get(q, "update_post_term_cache")
+                .cloned()
+                .unwrap_or(Value::Bool(true));
+            set(q, "lazy_load_term_meta", lazy);
+        } else if get(q, "lazy_load_term_meta").is_some_and(Value::to_bool) {
+            // Lazy loading term meta only works if term caches are primed.
+            set(q, "update_post_term_cache", Value::Bool(true));
+        }
+        if !isset(q, "update_post_meta_cache") {
+            set(q, "update_post_meta_cache", Value::Bool(true));
         }
         if !isset(q, "post_type") {
             set(q, "post_type", text(if f.is_search { b"any" } else { b"" }));
@@ -807,6 +908,14 @@ impl WpQuery {
             ppp = 1;
         }
         set(q, "posts_per_page", Value::Int(ppp));
+        // comments_per_page falls back to the option when unset or 0.
+        let comments_per_page_unset = !isset(q, "comments_per_page")
+            || Value::Int(0).loose_eq(get(q, "comments_per_page").unwrap_or(&Value::Null));
+        if comments_per_page_unset {
+            let value = opt(ctx, "comments_per_page")?;
+            set(&mut self.vars, "comments_per_page", value);
+        }
+        let q = &mut self.vars;
         if self.flags.is_home
             && (self.query.is_empty() || s(q, "preview")? == b"true")
             && opt(ctx, "show_on_front")? == text(b"page")

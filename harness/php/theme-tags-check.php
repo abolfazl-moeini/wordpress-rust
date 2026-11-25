@@ -40,11 +40,13 @@ foreach ($items as $item) {
     $wp->handle_404();
     $wp->register_globals();
     if (!empty($item['the_post']) && have_posts()) { the_post(); }
+    if (!empty($item['comment'])) { $GLOBALS['comment'] = get_comment($item['comment']); }
     $rows = [];
     foreach ($item['ops'] as $op) {
         $fn = $op['fn'];
         if ('force_theme_support' === $fn) { $GLOBALS['_wp_theme_features'][$op['args'][0]] = true; $rows[] = ['ret' => null, 'out' => '']; continue; }
         $args_ = $op['args'] ?? [];
+        mt_srand(7);
         ob_start();
         try {
             $ret = $fn(...$args_);

@@ -681,3 +681,12 @@ fn esc_join_or_empty(value: &Value) -> Result<String, QueryError> {
         v => esc_join(v, "non-array user query lists"),
     }
 }
+
+/// `WP_User_Query::generate_cache_key( $deprecated, $sql )`: `get_users:<md5>`
+/// over the request with wpdb's placeholder escapes turned back into `%`.
+pub fn generate_cache_key(request: &str) -> String {
+    format!(
+        "get_users:{}",
+        wprs_php::functions::md5_hex(request.as_bytes())
+    )
+}
