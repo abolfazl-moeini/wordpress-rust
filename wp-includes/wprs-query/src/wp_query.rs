@@ -1991,6 +1991,13 @@ impl WpQuery {
                 _ => return Err(QueryError::Unsupported("non-string posts_request")),
             };
         }
+        // posts_pre_query: a callback returning posts replaces the query.
+        if !matches!(
+            apply_filters(ctx, "posts_pre_query", Value::Null, &[]),
+            Value::Null
+        ) {
+            return Err(QueryError::Unsupported("posts_pre_query results"));
+        }
         if fields_var == b"id=>parent" {
             // Rows keep their ID and post_parent columns.
             self.request = Some(request.clone());
@@ -2024,6 +2031,7 @@ impl WpQuery {
             let ids_request = format!(
                 "SELECT {found_rows} {distinct} {posts}.ID\n\t\t\t\t\t FROM {posts} {join}\n\t\t\t\t\t WHERE 1=1 {where_}\n\t\t\t\t\t {groupby}\n\t\t\t\t\t {orderby}\n\t\t\t\t\t {limits}"
             );
+            let ids_request = filter_clause(ctx, "posts_request_ids", ids_request)?;
             self.request = Some(ids_request.clone());
             let ids = ctx.query_column(&ids_request)?;
             if ids.is_empty() {
@@ -2041,6 +2049,17 @@ impl WpQuery {
             self.posts = ctx.query_rows(&request)?;
             let count = self.posts.len();
             self.set_found_posts(ctx, &limits, count, no_found_rows, ppp)?;
+        }
+        if !suppress && ctx.hooks().has("posts_results", None, None).to_bool() {
+            let mut list = PhpArray::new();
+            for (i, post) in self.posts.iter().enumerate() {
+                list.insert(
+                    Key::Int(i as i64),
+                    crate::post_functions::wp_post_value(post),
+                );
+            }
+            let filtered = apply_filters(ctx, "posts_results", Value::Array(list), &[]);
+            self.posts = rows_from_posts(&filtered)?;
         }
 
         // Singular visibility for anonymous users.
@@ -2241,7 +2260,8 @@ impl WpQuery {
             return Ok(());
         }
         self.found_posts = if !limits.is_empty() {
-            let rows = ctx.query_column("SELECT FOUND_ROWS()")?;
+            let sql = filter_clause(ctx, "found_posts_query", "SELECT FOUND_ROWS()".to_owned())?;
+            let rows = ctx.query_column(&sql)?;
             rows.first()
                 .map_or(0, |v| Value::String(v.clone()).to_int())
         } else {
@@ -2431,6 +2451,34 @@ fn filter_clause<C: QueryContext>(
         Value::Null | Value::Bool(false) => Ok(String::new()),
         _ => Err(QueryError::Unsupported("non-string SQL clause filters")),
     }
+}
+
+/// Post objects (or arrays) a filter returned, back as `posts` rows.
+fn rows_from_posts(value: &Value) -> Result<Vec<Row>, QueryError> {
+    let Value::Array(list) = value else {
+        return Err(QueryError::Unsupported("non-array post lists from filters"));
+    };
+    let mut rows = Vec::new();
+    for (_, post) in list.iter() {
+        let props = match post {
+            Value::Object { properties, .. } => properties,
+            Value::Array(properties) => properties,
+            _ => return Err(QueryError::Unsupported("non-object posts from filters")),
+        };
+        let mut row: Row = Vec::new();
+        for (key, value) in props.iter() {
+            let name = match key {
+                Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                Key::Int(n) => n.to_string(),
+            };
+            if name == "filter" {
+                continue;
+            }
+            row.push((name, Some(value.to_string_bytes())));
+        }
+        rows.push(row);
+    }
+    Ok(rows)
 }
 
 /// `(array) posts_clauses` read back as `$clauses['where'] ?? ''` and so on.

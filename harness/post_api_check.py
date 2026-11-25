@@ -583,6 +583,13 @@ def query_cases(rng):
                   {'fn': 'is_main_query', 'args': []}]
         out.append({'vars': vars_, 'main': True, 'calls': calls})
     out.append({'vars': {'p': 1}, 'main': False, 'calls': [{'fn': 'is_main_query', 'args': []}, {'fn': 'is_single', 'args': []}]})
+    feed_calls = [{'fn': 'have_comments', 'args': []}, {'fn': 'the_comment', 'args': []}, {'fn': 'have_comments', 'args': []}, {'fn': 'the_comment', 'args': []}]
+    for flt in ({'comment_feed_limits': 'LIMIT 1'}, {'comment_feed_orderby': 'comment_ID ASC'}, {'comment_feed_where': "WHERE comment_approved = '1'"},
+                {'comment_feed_join': ''}, {'comment_feed_groupby': 'comment_ID'}):
+        for vars_ in ({'feed': 'comments-rss2'}, {'p': 1, 'feed': 'comments-rss2'}):
+            if ('comment_feed_where' in flt or 'comment_feed_join' in flt) and 'p' not in vars_:
+                continue  # a replaced WHERE without the post join's table names fails on both sides
+            out.append({'vars': vars_, 'main': True, 'snapshot': True, 'filters': flt, 'calls': feed_calls})
     clause_calls = [{'fn': 'query_request', 'args': []}, {'fn': 'query_post_ids', 'args': []}, {'fn': 'query_found_posts', 'args': []}]
     base = {'post_type': 'post', 'posts_per_page': 3, 'orderby': 'ID', 'order': 'ASC'}
     for flt in ({'posts_where': ' AND wp_posts.ID > 100025'}, {'posts_join': ''}, {'posts_where_paged': " AND wp_posts.post_status = 'publish'"},
@@ -592,7 +599,9 @@ def query_cases(rng):
                 {'posts_distinct_request': ''}, {'posts_fields_request': 'wp_posts.*'}, {'post_limits_request': 'LIMIT 0, 1'},
                 {'posts_clauses': {'where': " AND wp_posts.post_type = 'page'", 'join': '', 'orderby': 'wp_posts.ID DESC', 'limits': 'LIMIT 4',
                                    'fields': 'wp_posts.*', 'groupby': '', 'distinct': ''}},
-                {'posts_clauses_request': {'where': " AND wp_posts.ID = 100001", 'fields': 'wp_posts.*'}}, {'posts_selection': 1}):
+                {'posts_clauses_request': {'where': " AND wp_posts.ID = 100001", 'fields': 'wp_posts.*'}}, {'posts_selection': 1},
+                {'posts_request_ids': 'SELECT wp_posts.ID FROM wp_posts WHERE wp_posts.ID IN (100020, 100001) ORDER BY wp_posts.ID'},
+                {'found_posts_query': 'SELECT 42'}, {'posts_results': []}, {'posts_pre_query': None}):
         out.append({'vars': base, 'main': False, 'filters': flt, 'calls': clause_calls})
         out.append({'vars': dict(base, suppress_filters=True), 'main': False, 'filters': flt, 'calls': clause_calls})
     for vars_ in ({'feed': 'comments-rss2'}, {'p': 1, 'feed': 'comments-rss2'}, {'feed': 'comments-rss2', 'posts_per_page': 2}, {'p': 9999, 'feed': 'comments-rss2'}):
