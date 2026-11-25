@@ -883,6 +883,26 @@ fn write_call(
             }
             other => other,
         },
+        "wp_count_posts" => {
+            let mut counts = wprs_rest::post_api_writes::wp_count_posts(
+                ctx,
+                &bytes_arg(args, 0, ""),
+                &bytes_arg(args, 1, ""),
+            )
+            .map_err(rest)?;
+            if args.get(2).and_then(Json::as_bool).unwrap_or(false) {
+                counts = wprs_rest::post_api_writes::wp_count_posts(
+                    ctx,
+                    &bytes_arg(args, 0, ""),
+                    &bytes_arg(args, 1, ""),
+                )
+                .map_err(rest)?;
+            }
+            match counts {
+                Value::Object { properties, .. } => Value::Array(properties),
+                other => other,
+            }
+        }
         "wp_unique_post_slug" => wprs_rest::wp_unique_post_slug_value(
             ctx,
             &bytes_arg(args, 0, ""),

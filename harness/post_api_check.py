@@ -484,6 +484,11 @@ def write_calls(rng, info):
                  {'exclude_tree': B + 1}, {'exclude_tree': [B + 4, B + 14]}, {'post_status': 'publish,private'}, {'post_status': ['draft']},
                  {'post_status': 'bogus'}, {'post_type': 'post'}, {'post_type': 'nope'}, {'post_type': ['page']}, {'meta_key': 'color'},
                  'child_of=%d&sort_column=post_name' % (B + 1), {'sort_column': 'ID', 'hierarchical': 0}]
+    for pt in ('post', 'page', 'attachment', 'book', 'nope', 'revision', 'nav_menu_item', ''):
+        for perm in ('', 'readable'):
+            call('wp_count_posts', pt, perm, False)
+            call('wp_count_posts', pt, perm, True)
+    call('wp_count_posts', 'post', '', False, filters={'wp_count_posts': {'publish': 1}})
     for args in page_args:
         call('get_pages', args)
     call('get_pages', {}, filters={'get_pages_query_args': {'post_type': 'page', 'posts_per_page': 1, 'orderby': 'ID'}})

@@ -1539,3 +1539,97 @@ pub fn unstick_post<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<(), Res
     }
     Ok(())
 }
+
+/// `wp_count_posts( $type, $perm )`: a stdClass of status => count, from the
+/// `counts` cache group when it is there.
+pub fn wp_count_posts<C: RestContext>(
+    ctx: &mut C,
+    post_type: &[u8],
+    perm: &[u8],
+) -> Result<Value, RestError> {
+    let type_value = Value::String(post_type.to_vec());
+    if !wprs_model::post_api::post_type_exists(&type_value) {
+        return Ok(Value::Object {
+            class: "stdClass".into(),
+            properties: PhpArray::new(),
+        });
+    }
+    let uid = wprs_query::QueryContext::current_user_id(ctx);
+    let can_read = match wprs_auth::capabilities::post_type(post_type) {
+        Some(caps) if uid > 0 => wprs_auth::capabilities::current_user_can(
+            ctx,
+            caps.get("read_private_posts")
+                .unwrap_or("read_private_posts")
+                .as_bytes(),
+            &[],
+        )
+        .map_err(|_| RestError::Database)?,
+        _ => false,
+    };
+    let cache_key = Value::String(wprs_model::post_api::_count_posts_cache_key(
+        post_type, perm, uid, can_read,
+    ));
+    let stati: Vec<&str> = wprs_model::registry::POST_STATUSES
+        .iter()
+        .map(|s| s.name)
+        .collect();
+    let cached = ctx
+        .cache()
+        .get(&cache_key, b"counts", false)
+        .ok()
+        .filter(|l| l.found)
+        .map(|l| l.value);
+    let counts = match cached {
+        Some(Value::Object {
+            class,
+            mut properties,
+        }) => {
+            for status in &stati {
+                let key = Key::from_bytes(status.as_bytes().to_vec());
+                if properties.get(&key).is_none() {
+                    properties.insert(key, Value::Int(0));
+                }
+            }
+            Value::Object { class, properties }
+        }
+        _ => {
+            let prefix = ctx.table_prefix();
+            let quoted = String::from_utf8_lossy(&wprs_db::esc_sql(post_type)).into_owned();
+            let mut sql = format!(
+                "SELECT post_status, COUNT( * ) AS num_posts FROM {prefix}posts WHERE post_type = '{quoted}'"
+            );
+            if perm == b"readable" && uid > 0 && !can_read {
+                sql.push_str(&format!(
+                    " AND (post_status != 'private' OR ( post_author = {uid} AND post_status = 'private' ))"
+                ));
+            }
+            sql.push_str(" GROUP BY post_status");
+            let rows = ctx.query_rows(&sql)?;
+            let mut properties = PhpArray::new();
+            for status in &stati {
+                properties.insert(Key::from_bytes(status.as_bytes().to_vec()), Value::Int(0));
+            }
+            for row in &rows {
+                properties.insert(
+                    Key::from_bytes(row_text(row, "post_status")),
+                    Value::String(row_text(row, "num_posts")),
+                );
+            }
+            let counts = Value::Object {
+                class: "stdClass".into(),
+                properties,
+            };
+            let _ = ctx.cache().set(&cache_key, counts.clone(), b"counts", 0);
+            counts
+        }
+    };
+    Ok(apply_filters(
+        ctx,
+        "wp_count_posts",
+        counts,
+        &[
+            Value::String(post_type.to_vec()),
+            Value::String(perm.to_vec()),
+        ],
+    ))
+}
