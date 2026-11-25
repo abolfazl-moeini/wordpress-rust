@@ -32618,5 +32618,18 @@
     "cases": [
       "post-api:users"
     ]
+  },
+  "function:wp-includes/user.php:register_new_user": {
+    "rust": "src/login/register.rs::register_new_user",
+    "cases": [
+      "login:register"
+    ]
+  },
+  "function:wp-includes/user.php:wp_send_new_user_notifications": {
+    "rust": "src/login/register.rs::wp_new_user_notification (the register_new_user action callback and the admin/CLI user creation callers)",
+    "cases": [
+      "login:register",
+      "admin:user-writes"
+    ]
   }
 }
