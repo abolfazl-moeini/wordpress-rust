@@ -1165,10 +1165,27 @@ fn insert_post_inner<C: RestContext>(
     if wprs_options::get(ctx, "use_balanceTags", None)?.to_bool() {
         return unsupported("REST post writes with automatic tag balancing");
     }
+    // post_updated's core callbacks (priorities 10 and 12) and wp_after_insert_post's
+    // (9) run inline: other callbacks must come after them.
+    if ctx
+        .hooks()
+        .lowest_priority("post_updated")
+        .is_some_and(|p| p < 12)
+    {
+        return unsupported("post_updated callbacks before the core ones");
+    }
+    if !after_insert {
+        // The REST controller fires wp_after_insert_post itself, after its meta.
+        require_unhooked(ctx, "wp_after_insert_post")?;
+    } else if ctx
+        .hooks()
+        .lowest_priority("wp_after_insert_post")
+        .is_some_and(|p| p < 9)
+    {
+        return unsupported("wp_after_insert_post callbacks before the core one");
+    }
     for hook in [
         "sanitize_title",
-        "post_updated",
-        "wp_after_insert_post",
         "default_category_post_types",
         "post_stuck",
         "post_unstuck",
@@ -1465,6 +1482,13 @@ fn insert_post_inner<C: RestContext>(
         // the revision (wp_save_post_revision_on_insert).
         check_for_changed_slugs(ctx, ty, id, &after, before)?;
         check_for_changed_dates(ctx, ty, id, &after, before)?;
+        let after_value = wprs_query::post_functions::wp_post_value(&after);
+        let before_value = wprs_query::post_functions::wp_post_value(before);
+        wprs_hooks::do_action(
+            ctx,
+            "post_updated",
+            &[Value::Int(id), after_value, before_value],
+        );
     }
     let three = [Value::Int(id), post_value, Value::Bool(update)];
     wprs_hooks::do_action(ctx, &format!("save_post_{}", ty.name), &three);
@@ -1474,8 +1498,25 @@ fn insert_post_inner<C: RestContext>(
         .delete(&Value::String(b"get_calendar".to_vec()), b"calendar");
     wprs_hooks::do_action(ctx, "save_post", &three);
     wprs_hooks::do_action(ctx, "wp_insert_post", &three);
-    if update && after_insert && !doing_autosave {
-        after_insert_revision(ctx, id)?;
+    if after_insert {
+        // wp_after_insert_post( $post, $update, $post_before ).
+        if update && !doing_autosave {
+            after_insert_revision(ctx, id)?;
+        }
+        let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+        let before_value = before
+            .as_ref()
+            .map_or(Value::Null, wprs_query::post_functions::wp_post_value);
+        wprs_hooks::do_action(
+            ctx,
+            "wp_after_insert_post",
+            &[
+                Value::Int(id),
+                wprs_query::post_functions::wp_post_value(&post),
+                Value::Bool(update),
+                before_value,
+            ],
+        );
     }
     Ok(Ok(id))
 }

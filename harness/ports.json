@@ -35739,5 +35739,17 @@
     "cases": [
       "post-api:writes"
     ]
+  },
+  "hook:wp-includes/post.php:post_updated": {
+    "rust": "wp-includes/wprs-rest/src/post_save.rs::insert_post_inner (dispatches post_updated after its inlined core callbacks)",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "hook:wp-includes/post.php:wp_after_insert_post": {
+    "rust": "wp-includes/wprs-rest/src/post_save.rs::insert_post_inner (dispatches wp_after_insert_post after its inlined core callbacks)",
+    "cases": [
+      "post-api:writes"
+    ]
   }
 }

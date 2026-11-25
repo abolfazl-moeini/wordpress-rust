@@ -460,7 +460,7 @@ def write_calls(rng, info):
         for op, pid in (('stick', 5), ('stick', 8), ('stick', '8'), ('unstick', 7), ('unstick', 99), ('stick', 0), ('unstick', 5), ('unstick', 3), ('stick', 3)):
             call('sticky_op', op, pid)
     # Transition hooks: callbacks after the core ones run; earlier ones are refused.
-    hooked = {'transition_post_status@25': 1, 'draft_to_publish': 1, 'publish_post@15': 1, 'publish_page@10': 1}
+    hooked = {'transition_post_status@25': 1, 'draft_to_publish': 1, 'publish_post@15': 1, 'publish_page@10': 1, 'post_updated@20': 1, 'wp_after_insert_post': 1}
     call('update_post_status', B + 904, 'publish', ids=[904], filters=dict(SITE, **hooked))
     call('update_post_status', B + 905, 'publish', ids=[905], filters=dict(SITE, **hooked))
     call('update_post_status', B + 904, 'draft', ids=[904], filters=dict(SITE, publish_to_draft=1, draft_post=1))
