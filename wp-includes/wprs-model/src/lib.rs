@@ -6,6 +6,7 @@ pub mod meta;
 pub mod meta_api;
 pub mod meta_lazyloader;
 pub mod post_api;
+pub mod post_attachments;
 pub mod post_read;
 pub mod post_types;
 pub mod registry;

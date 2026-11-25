@@ -8,6 +8,10 @@ use serde_json::Value as Json;
 use std::{collections::HashMap, sync::Arc};
 use wprs_formatting::{entities::EntityTables, escaping::EscapeContext, utf8::Utf8Context};
 use wprs_hooks::{Callback, HookContext, Hooks, apply_filters};
+use wprs_model::post_attachments::{
+    AttachmentContext, get_attached_file, wp_attachment_is, wp_get_attachment_caption,
+    wp_get_attachment_metadata,
+};
 use wprs_model::post_read::{
     PostApiContext, get_post_field, get_post_mime_type, get_post_status, get_post_type,
     new_wp_post, sanitize_post, sanitize_post_field, wp_get_post_parent_id, wp_post_from_row,
@@ -30,6 +34,8 @@ struct FieldCtx {
     utf8_cache: Option<bool>,
     posts: HashMap<i64, PhpArray>,
     trash_status: HashMap<i64, Value>,
+    meta: HashMap<(i64, Vec<u8>), Value>,
+    upload: PhpArray,
     global: Option<Value>,
     rich: bool,
 }
@@ -69,6 +75,9 @@ impl PostApiContext for FieldCtx {
         wp_post_from_row(self, &row).ok()
     }
     fn get_post_meta_single(&mut self, id: i64, key: &[u8]) -> Value {
+        if let Some(value) = self.meta.get(&(id, key.to_vec())) {
+            return value.clone();
+        }
         if key == b"_wp_trash_meta_status" {
             return self
                 .trash_status
@@ -80,6 +89,18 @@ impl PostApiContext for FieldCtx {
     }
     fn global_post(&mut self) -> Option<Value> {
         self.global.clone()
+    }
+}
+
+impl AttachmentContext for FieldCtx {
+    fn wp_get_upload_dir(&mut self) -> PhpArray {
+        self.upload.clone()
+    }
+    fn allowed_mime_types(&mut self) -> Vec<(String, String)> {
+        wprs_media::mime::allowed_mime_types(false)
+            .into_iter()
+            .map(|(ext, mime)| (ext.to_owned(), mime.to_owned()))
+            .collect()
     }
 }
 
@@ -157,10 +178,80 @@ fn build_ctx(input: &Json) -> Result<FieldCtx, String> {
         let id = post.get("id").and_then(Json::as_i64).ok_or("missing id")?;
         ctx.posts
             .insert(id, php_array_in(post.get("row").ok_or("missing row")?)?);
+        for entry in post
+            .get("meta")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let key = hex_bytes(&entry[0])?;
+            ctx.meta.insert((id, key), value_in(&entry[1])?);
+        }
         if let Some(status) = post.get("trash_status").and_then(Json::as_str) {
             ctx.trash_status
                 .insert(id, Value::String(decode_hex(status)?));
         }
+    }
+    if let Some(upload) = input.get("upload") {
+        ctx.upload = php_array_in(upload)?;
+    }
+    if input.get("ext_mode").and_then(Json::as_str) == Some("extend") {
+        for hook in ["wp_audio_extensions", "wp_video_extensions"] {
+            ctx.hooks.add(
+                hook,
+                "ext",
+                10,
+                Callback {
+                    function: Arc::new(|_, args| {
+                        let mut list = match args.first() {
+                            Some(Value::Array(list)) => list.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let next = list.iter().count() as i64;
+                        list.insert(wprs_php::Key::Int(next), Value::String(b"zzz".to_vec()));
+                        Value::Array(list)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+        }
+    }
+    if let Some(mode) = input.get("meta_mode").and_then(Json::as_str) {
+        let mode = mode.to_owned();
+        ctx.hooks.add(
+            "wp_get_attachment_metadata",
+            "mode",
+            10,
+            Callback {
+                function: Arc::new(move |_, args| {
+                    let data = args.first().cloned().unwrap_or(Value::Null);
+                    match mode.as_str() {
+                        "scalar" => Value::String(b"x".to_vec()),
+                        "badsizes" => match data {
+                            Value::Array(mut list) => {
+                                list.insert(
+                                    wprs_php::Key::from_bytes(b"sizes".to_vec()),
+                                    Value::String(b"x".to_vec()),
+                                );
+                                Value::Array(list)
+                            }
+                            other => other,
+                        },
+                        _ => match data {
+                            Value::Array(mut list) => {
+                                list.insert(
+                                    wprs_php::Key::from_bytes(b"extra".to_vec()),
+                                    Value::Int(1),
+                                );
+                                Value::Array(list)
+                            }
+                            other => other,
+                        },
+                    }
+                }),
+                accepted_args: 2,
+            },
+        );
     }
     if let Some(global) = input.get("global").filter(|g| !g.is_null()) {
         ctx.global = Some(post_arg(global)?);
@@ -205,6 +296,31 @@ pub(super) fn replay(function: &str, input: &Json) -> Result<Json, String> {
             let field = hex_bytes(input.get("field").ok_or("missing field")?)?;
             let arg = post_arg(input.get("arg").ok_or("missing arg")?)?;
             get_post_field(&mut ctx, &field, &arg, &context("context")?)
+        }
+        "get_attached_file" => {
+            let id = input.get("id").and_then(Json::as_i64).unwrap_or(0);
+            let unfiltered = input
+                .get("unfiltered")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            Ok(get_attached_file(&mut ctx, id, unfiltered))
+        }
+        "wp_get_attachment_caption" => {
+            let id = input.get("id").and_then(Json::as_i64).unwrap_or(0);
+            wp_get_attachment_caption(&mut ctx, id)
+        }
+        "wp_get_attachment_metadata" => {
+            let id = input.get("id").and_then(Json::as_i64).unwrap_or(0);
+            let unfiltered = input
+                .get("unfiltered")
+                .and_then(Json::as_bool)
+                .unwrap_or(false);
+            wp_get_attachment_metadata(&mut ctx, id, unfiltered)
+        }
+        "wp_attachment_is" => {
+            let kind = hex_bytes(input.get("type").ok_or("missing type")?)?;
+            let arg = post_arg(input.get("arg").ok_or("missing arg")?)?;
+            wp_attachment_is(&mut ctx, &kind, &arg).map(Value::Bool)
         }
         _ => {
             let arg = post_arg(input.get("arg").ok_or("missing arg")?)?;

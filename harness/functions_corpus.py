@@ -143,6 +143,7 @@ COUNTS = {
     'get_post_status': 128, 'get_post_type': 48, 'get_post_mime_type': 48,
     'wp_get_post_parent_id': 48,
     'get_post_type_labels': 64, 'get_post_type_capabilities': 64, '_post_type_meta_capabilities': 48,
+    'get_attached_file': 64, 'wp_get_attachment_caption': 48, 'wp_get_attachment_metadata': 64, 'wp_attachment_is': 128,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -202,6 +203,7 @@ POST = {
     'sanitize_post_field', 'sanitize_post', 'get_post_field', 'get_post_status',
     'get_post_type', 'get_post_mime_type', 'wp_get_post_parent_id',
     'get_post_type_labels', 'get_post_type_capabilities', '_post_type_meta_capabilities',
+    'get_attached_file', 'wp_get_attachment_caption', 'wp_get_attachment_metadata', 'wp_attachment_is',
 }
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
@@ -480,6 +482,7 @@ def post_row(rng, pid, **over):
            ('post_mime_type', hx(rng.choice(['', 'image/jpeg', 'application/pdf']))),
            ('menu_order', rng.choice([0, 3, hx('2')]))]
     row = [(k, over[k]) if k in over else (k, v) for k, v in row]
+    row += [(k, v) for k, v in over.items() if k not in dict(row)]
     return tarr(row)
 
 
@@ -549,6 +552,37 @@ def post_read_item(rng, function):
     elif function == 'get_post_status' and rng.random() < .3:
         item['trace'] = [b'get_post_status'.hex()]
     return item
+
+
+ATT_FILES = ['2026/11/pic.jpg', '/abs/path/pic.png', 'C:\\x\\y.gif', 'doc.pdf', 'file.JPG', 'noext', '', '0', 'a.php',
+             'clip.mp3', 'movie.MP4', 'data.import', 'sub/dir/x.webp', 'x.y.z.HEIC', 'trailing.jpg\n', '1:\\w.png', 'a.htm', 'z.js']
+ATT_MIMES = ['image/jpeg', 'application/pdf', 'import', '', 'audio/mpeg', 'video/mp4', 'image/png', 'text/plain']
+
+
+def attachment_set(rng, with_metadata=False):
+    posts = []
+    ids = list(range(9100001, 9100001 + rng.randint(1, 3)))
+    for pid in ids:
+        meta = []
+        if rng.random() < .85:
+            meta.append([b'_wp_attached_file'.hex(), hx(rng.choice(ATT_FILES))])
+        if with_metadata or rng.random() < .3:
+            val = rng.choice([
+                tarr([('width', 100), ('height', 50), ('file', hx('2026/11/pic.jpg')),
+                      ('sizes', tarr([('thumbnail', tarr([('file', hx('pic-150x150.jpg'))]))]))]),
+                tarr([('width', 1), ('sizes', hx('notarray'))]),
+                tarr([]), hx('plain'), hx(''), tarr([('original_image', hx('orig.jpg'))])])
+            meta.append([b'_wp_attachment_metadata'.hex(), val])
+        row = post_row(rng, pid, post_type=hx('attachment'), post_status=hx('inherit'),
+                       post_mime_type=hx(rng.choice(ATT_MIMES)),
+                       post_excerpt=hx(rng.choice(POST_TEXT)))
+        posts.append({'id': pid, 'row': row, 'trash_status': None, 'meta': meta})
+    return posts, ids
+
+
+def attachment_upload(rng):
+    return tarr([('basedir', hx(rng.choice(['/srv/uploads', '/var/www/wp-content/uploads', '']))),
+                 ('error', rng.choice([False, False, False, hx('cannot create')]))])
 
 
 def programs(function):
@@ -2679,6 +2713,31 @@ def programs(function):
             prior = [(rng.choice(['old_edit', 'edit_book', '7']), hx(rng.choice(['edit_post', 'read_post'])))
                      for _ in range(rng.randint(0, 2))]
             item = {'capabilities': tarr(caps), 'prior': tarr(prior)}
+        elif function == 'get_attached_file':
+            posts, ids = attachment_set(rng)
+            item = {'posts': posts, 'id': rng.choice(ids + [9200001, 0]), 'unfiltered': rng.random() < .3,
+                    'upload': attachment_upload(rng),
+                    'trace': [b'get_attached_file'.hex()] if rng.random() < .3 else []}
+        elif function == 'wp_get_attachment_caption':
+            posts, ids = attachment_set(rng)
+            if rng.random() < .25:
+                posts[0]['row'] = post_row(rng, ids[0], post_type=hx('post'), post_excerpt=hx('Excerpt'))
+            item = {'posts': posts, 'id': rng.choice(ids + [9200001, 0]),
+                    'global': post_object(rng, ids) if rng.random() < .3 else None,
+                    'trace': [b'wp_get_attachment_caption'.hex()] if rng.random() < .4 else []}
+        elif function == 'wp_get_attachment_metadata':
+            posts, ids = attachment_set(rng, True)
+            item = {'posts': posts, 'id': rng.choice(ids + [9200001, 0]), 'unfiltered': rng.random() < .3,
+                    'global': post_object(rng, ids) if rng.random() < .3 else None,
+                    'meta_mode': rng.choice([None, None, 'scalar', 'badsizes', 'extra'])}
+            if item['meta_mode'] is None:
+                del item['meta_mode']
+        elif function == 'wp_attachment_is':
+            posts, ids = attachment_set(rng)
+            item = {'posts': posts, 'type': rng.choice(['image', 'audio', 'video', 'pdf', 'jpg', 'application', 'text', 'mp3', 'JPG', '']).encode().hex(),
+                    'arg': rng.choice([rng.choice(ids), 9200001, post_object(rng, ids)]),
+                    'upload': attachment_upload(rng), 'ext_mode': rng.choice([None, 'extend']),
+                    'global': post_object(rng, ids) if rng.random() < .2 else None}
         elif function in ('taxonomy_exists', 'is_taxonomy_hierarchical'):
             vals = [
                 {'hex': b'category'.hex()}, {'hex': b'post_tag'.hex()},

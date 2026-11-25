@@ -318,9 +318,14 @@ function wprs_post_prime(array $posts): array {
     foreach ($posts as $p) {
         $id = (int) $p['id'];
         wp_cache_set($id, (object) wprs_value_in($p['row']), 'posts');
+        $meta = [];
         if (null !== $p['trash_status']) {
-            wp_cache_set($id, ['_wp_trash_meta_status' => [hex2bin($p['trash_status'])]], 'post_meta');
+            $meta['_wp_trash_meta_status'] = [hex2bin($p['trash_status'])];
         }
+        foreach ($p['meta'] ?? [] as [$mk, $mv]) {
+            $meta[hex2bin($mk)] = [maybe_serialize(wprs_value_in($mv))];
+        }
+        if ($meta) { wp_cache_set($id, $meta, 'post_meta'); }
         $ids[] = $id;
     }
     return $ids;
@@ -3553,7 +3558,8 @@ foreach ($inputs['cases'] as $case) {
             }
         })(),
         'sanitize_post_field', 'sanitize_post', 'get_post_field', 'get_post_status', 'get_post_type',
-        'get_post_mime_type', 'wp_get_post_parent_id' => (static function () use ($in, $function) {
+        'get_post_mime_type', 'wp_get_post_parent_id', 'get_attached_file', 'wp_get_attachment_caption',
+        'wp_get_attachment_metadata', 'wp_attachment_is' => (static function () use ($in, $function) {
             $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
             $GLOBALS['wp_filter'] = [];
             $had_rich = array_key_exists('wp_rich_edit', $GLOBALS);
@@ -3565,6 +3571,24 @@ foreach ($inputs['cases'] as $case) {
                 $GLOBALS['wp_rich_edit'] = (bool) ($in['rich'] ?? false);
                 wprs_post_trace($in['trace'] ?? []);
                 $ids = wprs_post_prime($in['posts'] ?? []);
+                if (isset($in['upload'])) {
+                    $upload = wprs_value_in($in['upload']);
+                    add_filter('upload_dir', static fn($u) => array_merge($u, $upload));
+                }
+                if (($in['ext_mode'] ?? null) === 'extend') {
+                    foreach (['wp_audio_extensions', 'wp_video_extensions'] as $h) {
+                        add_filter($h, static function ($l) { $l[] = 'zzz'; return $l; });
+                    }
+                }
+                if (isset($in['meta_mode'])) {
+                    $mm = $in['meta_mode'];
+                    add_filter('wp_get_attachment_metadata', static function ($d) use ($mm) {
+                        if ('scalar' === $mm) { return 'x'; }
+                        if ('badsizes' === $mm) { $d['sizes'] = 'x'; return $d; }
+                        $d['extra'] = 1;
+                        return $d;
+                    });
+                }
                 $GLOBALS['post'] = array_key_exists('global', $in) && null !== $in['global'] ? wprs_post_arg($in['global']) : null;
                 switch ($function) {
                     case 'sanitize_post_field':
@@ -3578,6 +3602,18 @@ foreach ($inputs['cases'] as $case) {
                         break;
                     case 'get_post_field':
                         $res = get_post_field(hex2bin($in['field']), wprs_post_arg($in['arg']), hex2bin($in['context']));
+                        break;
+                    case 'get_attached_file':
+                        $res = get_attached_file((int) $in['id'], (bool) ($in['unfiltered'] ?? false));
+                        break;
+                    case 'wp_get_attachment_caption':
+                        $res = wp_get_attachment_caption((int) $in['id']);
+                        break;
+                    case 'wp_get_attachment_metadata':
+                        $res = wp_get_attachment_metadata((int) $in['id'], (bool) ($in['unfiltered'] ?? false));
+                        break;
+                    case 'wp_attachment_is':
+                        $res = wp_attachment_is(hex2bin($in['type']), wprs_post_arg($in['arg']));
                         break;
                     default:
                         $res = $function(wprs_post_arg($in['arg']));
@@ -4185,6 +4221,7 @@ $post_fns = [
     'sanitize_post_field', 'sanitize_post', 'get_post_field', 'get_post_status', 'get_post_type',
     'get_post_mime_type', 'wp_get_post_parent_id',
     'get_post_type_labels', 'get_post_type_capabilities', '_post_type_meta_capabilities',
+    'get_attached_file', 'wp_get_attachment_caption', 'wp_get_attachment_metadata', 'wp_attachment_is',
 ];
 $taxonomy_fns = [
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',

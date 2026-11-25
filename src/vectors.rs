@@ -528,6 +528,10 @@ const VECTORS: &[(&str, Replay)] = &[
     ("get_post_mime_type", post_api),
     ("wp_get_post_parent_id", post_api),
     ("get_post_type_labels", post_api),
+    ("get_attached_file", post_api),
+    ("wp_get_attachment_caption", post_api),
+    ("wp_get_attachment_metadata", post_api),
+    ("wp_attachment_is", post_api),
     ("get_post_type_capabilities", post_api),
     ("_post_type_meta_capabilities", post_api),
     // Core Taxonomy API (wp-includes/taxonomy.php) + _get_custom_object_labels (post.php).

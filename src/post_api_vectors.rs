@@ -540,7 +540,11 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         | "get_post_status"
         | "get_post_type"
         | "get_post_mime_type"
-        | "wp_get_post_parent_id" => fields::replay(function, input),
+        | "wp_get_post_parent_id"
+        | "get_attached_file"
+        | "wp_get_attachment_caption"
+        | "wp_get_attachment_metadata"
+        | "wp_attachment_is" => fields::replay(function, input),
         "get_post_type_labels" | "get_post_type_capabilities" | "_post_type_meta_capabilities" => {
             types::replay(function, input)
         }
