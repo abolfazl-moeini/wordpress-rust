@@ -405,7 +405,6 @@ pub fn wp_untrash_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, Res
         _ => return unsupported("wp_untrash_post outside posts and pages"),
     };
     for hook in [
-        "add_trashed_suffix_to_trashed_posts",
         "wp_insert_post_parent",
         "wp_insert_post_data",
         "save_post",
@@ -479,6 +478,20 @@ pub fn wp_untrash_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, Res
     } else {
         field(&post, "post_name")
     };
+    // wp_insert_post(): other trashed posts holding the slug give it up.
+    if !slug.is_empty() {
+        let add = wprs_hooks::apply_filters(
+            ctx,
+            "add_trashed_suffix_to_trashed_posts",
+            Value::Bool(true),
+            &[Value::String(slug.clone()), Value::Int(id)],
+        );
+        if add.to_bool() {
+            crate::post_api_writes::wp_add_trashed_suffix_to_post_name_for_trashed_posts(
+                ctx, &slug, id,
+            )?;
+        }
+    }
     let parent = Value::String(field(&post, "post_parent")).to_int();
     let slug = crate::post_save::unique_post_slug(ctx, slug, id, b"draft", ty, parent)?;
     let now = wprs_auth::cookie::AuthContext::now(ctx);
@@ -625,9 +638,6 @@ fn delete_checks_with<C: RestContext>(
         "transition_post_status",
         "wp_insert_post_data",
         "wp_after_insert_post",
-        "pre_wp_unique_post_slug",
-        "wp_unique_post_slug",
-        "add_trashed_suffix_to_trashed_posts",
     ] {
         crate::require_unhooked(ctx, hook)?;
     }

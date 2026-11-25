@@ -708,18 +708,19 @@ pub fn update_term_count<C: RestContext>(
         .map(|t| format!("'{t}'"))
         .collect::<Vec<_>>()
         .join(", ");
-    for hook in [
-        "update_post_term_count_statuses",
-        "edit_term_taxonomy",
-        "edited_term_taxonomy",
-    ] {
+    for hook in ["edit_term_taxonomy", "edited_term_taxonomy"] {
         require_unhooked(ctx, hook)?;
     }
+    let statuses = counted_post_statuses(ctx, taxonomy)
+        .iter()
+        .map(|status| format!("'{}'", String::from_utf8_lossy(&wprs_db::esc_sql(status))))
+        .collect::<Vec<_>>()
+        .join(", ");
     let prefix = ctx.table_prefix();
     for tt_id in tt_ids.iter().filter(|id| **id != 0) {
         let count = ctx
             .query_column(&format!(
-                "SELECT COUNT(*) FROM {prefix}term_relationships, {prefix}posts WHERE {prefix}posts.ID = {prefix}term_relationships.object_id AND post_status IN ('publish') AND post_type IN ({types}) AND term_taxonomy_id = {tt_id}"
+                "SELECT COUNT(*) FROM {prefix}term_relationships, {prefix}posts WHERE {prefix}posts.ID = {prefix}term_relationships.object_id AND post_status IN ({statuses}) AND post_type IN ({types}) AND term_taxonomy_id = {tt_id}"
             ))?
             .first()
             .map(|count| Value::String(count.clone()).to_int())
@@ -732,6 +733,31 @@ pub fn update_term_count<C: RestContext>(
         .map_err(model_error)?;
     }
     Ok(())
+}
+
+/// apply_filters( 'update_post_term_count_statuses', array( 'publish' ), $taxonomy ):
+/// the statuses whose posts a term count includes.
+pub(crate) fn counted_post_statuses<C: RestContext>(ctx: &mut C, taxonomy: &str) -> Vec<Vec<u8>> {
+    let mut props = PhpArray::new();
+    props.insert(
+        wprs_php::Key::from_bytes(b"name".to_vec()),
+        Value::String(taxonomy.as_bytes().to_vec()),
+    );
+    let mut list = PhpArray::new();
+    list.insert(wprs_php::Key::Int(0), Value::String(b"publish".to_vec()));
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "update_post_term_count_statuses",
+        Value::Array(list),
+        &[Value::Object {
+            class: "WP_Taxonomy".into(),
+            properties: props,
+        }],
+    );
+    match filtered {
+        Value::Array(list) => list.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+        other => vec![other.to_string_bytes()],
+    }
 }
 
 /// wp_set_object_terms( $id, $term_ids, $taxonomy ) with integer IDs.
@@ -1144,7 +1170,6 @@ fn insert_post_inner<C: RestContext>(
         "transition_post_status",
         "post_updated",
         "wp_after_insert_post",
-        "add_trashed_suffix_to_trashed_posts",
         "default_category_post_types",
         "post_stuck",
         "post_unstuck",
@@ -1287,16 +1312,16 @@ fn insert_post_inner<C: RestContext>(
     )
     .to_int();
     if !post_name.is_empty() && status != b"trash" {
-        // wp_add_trashed_suffix_to_post_name_for_trashed_posts.
-        let prefix = ctx.table_prefix();
-        if !ctx
-            .query_column(&format!(
-                "SELECT ID FROM {prefix}posts WHERE post_name = {} AND post_status = 'trash' AND ID != {id} LIMIT 1",
-                quoted(&post_name)
-            ))?
-            .is_empty()
-        {
-            return unsupported("REST writes whose slug matches a trashed post");
+        let add = wprs_hooks::apply_filters(
+            ctx,
+            "add_trashed_suffix_to_trashed_posts",
+            Value::Bool(true),
+            &[Value::String(post_name.clone()), Value::Int(id)],
+        );
+        if add.to_bool() {
+            crate::post_api_writes::wp_add_trashed_suffix_to_post_name_for_trashed_posts(
+                ctx, &post_name, id,
+            )?;
         }
     }
     let post_name = unique_post_slug(ctx, post_name, id, &status, ty, parent)?;

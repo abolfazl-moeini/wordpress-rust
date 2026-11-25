@@ -228,6 +228,7 @@ def write_setup(rng):
              (212, 'Dup', 'dup-slug', 'trash', 'attachment'), (213, 'Done', 'gone__trashed', 'trash', 'post'),
              (214, 'Pic', 'pic', 'inherit', 'attachment', 'image/jpeg'), (215, 'Pdf', 'pdf', 'inherit', 'attachment', 'application/pdf'),
              (216, 'Fut', 'fut', 'future', 'post'), (217, 'Ping', 'ping', 'draft', 'post'), (218, 'Guid', 'guid-empty', 'draft', 'post'),
+             (900, 'Twin', 'twin', 'publish', 'post'), (901, 'Twin', 'twin', 'trash', 'post'), (902, 'Pair', 'pair', 'publish', 'post'), (903, 'Pair', 'pair', 'trash', 'post'),
              (219, 'Talk', 'talk', 'publish', 'post'), (220, 'Talk2', 'talk-2', 'draft', 'post'), (221, 'Talk3', 'talk-3', 'publish', 'page'), (222, 'Keep', 'keep', 'publish', 'post')]
     values = ','.join(
         f"({B + pid},1,'2022-01-01 00:00:00','2022-01-01 00:00:00','',{esc(title)},'',{esc(status)},'open','open','',"
@@ -315,6 +316,10 @@ def write_calls(rng, info):
             call('transition_op', '_transition_post_status', new, old, p, {'seed': seeds}, ids=[pid], filters=SITE)
             call('transition_op', '_update_term_count_on_transition_post_status', new, old, p, {}, ids=[pid])
             call('cron_events', 'publish_future_post')
+    counted = {'update_post_term_count_statuses': ['publish', 'draft']}
+    for new, old in (('draft', 'pending'), ('publish', 'draft'), ('pending', 'publish'), ('draft', 'draft')):
+        call('transition_op', '_update_term_count_on_transition_post_status', new, old, B + 217, {}, ids=[217], filters=counted)
+    call('wp_set_post_tags', B + 217, 'gamma', True, ids=[217], filters=counted)
     for pid in (216, 217, 218):
         call('transition_op', '_future_post_hook', 'future', 'draft', B + pid if pid < B else pid, {}, ids=[pid], filters=SITE)
         call('cron_events', 'publish_future_post')
@@ -341,6 +346,8 @@ def write_calls(rng, info):
                 call('wp_mime_type_icon', m, filters=SITE)
             else:
                 call('wp_mime_type_icon', m, ext, filters=SITE)
+    for m in ('image/png', B + 214, 999999):
+        call('wp_mime_type_icon', m, '.svg', filters=dict(SITE, wp_mime_type_icon='http://x.test/i.svg'))
     for pid in (B + 20, B + 1, pic, 999999, 0):
         call('get_page', pid)
     for url in ('http://site.test/?attachment_id=%d' % pic, 'http://site.test/?p=%d' % (B + 20), 'http://site.test/?p=%d' % pic,
@@ -396,6 +403,10 @@ def write_calls(rng, info):
         call('wp_trash_post_comments', B + pid if pid < B else pid, ids=[pid] if pid < 999999 else [])
     for pid in (200, 201, 202, 203):
         call('wp_untrash_post_comments', B + pid, ids=[pid])
+    call('wp_trash_post', B + 900, ids=[900, 901])
+    call('wp_untrash_post', B + 900, ids=[900, 901])
+    call('wp_trash_post', B + 902, ids=[902, 903])
+    call('wp_untrash_post', B + 902, ids=[902, 903], filters={'add_trashed_suffix_to_trashed_posts': False})
     # The trash/delete flows with comments and their short-circuit filters.
     call('wp_trash_post', B + 222, ids=[222], filters={'pre_trash_post': False})
     call('wp_delete_post', B + 222, True, ids=[222], filters={'pre_delete_post': False})
@@ -418,6 +429,9 @@ def write_calls(rng, info):
         call('get_private_posts_cap_sql', pt)
     for pt in (['post', 'page'], ['post', 'nope'], ['nope'], [], 'wp_block', 'attachment'):
         call('get_private_posts_cap_sql', pt)
+    for pt in ('post', ['post', 'page'], 'nope'):
+        call('get_private_posts_cap_sql', pt, filters={'pub_priv_sql_capability': 'read'})
+        call('get_private_posts_cap_sql', pt, filters={'pub_priv_sql_capability': ''})
     for pid in [B + 20, B + 1, B + 60, B + 85, 999999, 0]:
         call('use_block_editor_for_post', pid)
         call('is_post_embeddable', pid)
@@ -459,6 +473,9 @@ def write_calls(rng, info):
                                                               ('Feed', None, None, 'text/plain', '', None, 'feed.txt'), ('Über Bild', None, None, 'image/gif', '', 0, 'u.gif')):
         call('insert_attachment', title, content, excerpt, mime, guid, parent, file, ids=[nid])
         nid += 1
+    call('insert_attachment', 'Parented', None, None, 'image/png', 'http://site.test/p.png', None, 'p.png', filters={'wp_insert_post_parent': B + 4})
+    call('insert_attachment', 'dup-slug', None, None, 'image/png', 'http://site.test/d.png', None, 'd.png')
+    call('insert_attachment', 'Twin', None, None, 'image/png', 'http://site.test/t.png', None, 't.png', filters={'add_trashed_suffix_to_trashed_posts': False})
     slugs = ['post-21', 'post-22', 'POST-21', 'about', 'team', 'bio', 'img-60', 'img-61', 'book-85', 'feed', 'rss2', 'embed', 'atom', '123', '2', '13', '32',
              'page2', 'page', 'fresh', 'trash-page__trashed', '%c3%bcn%c3%af-c%c3%b6d%c3%a9', 'x' * 199, 'x' * 205, 'post-21-2', 'cmt-200', '']
     for slug in slugs:

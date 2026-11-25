@@ -677,8 +677,21 @@ pub fn get_private_posts_cap_sql<C: RestContext>(
         let read_private = caps
             .get("read_private_posts")
             .unwrap_or("read_private_posts");
-        let can = wprs_auth::capabilities::current_user_can(ctx, read_private.as_bytes(), &[])
-            .map_err(|_| RestError::Database)?;
+        let filtered = wprs_hooks::apply_filters_deprecated(
+            ctx,
+            "pub_priv_sql_capability",
+            &[Value::String(Vec::new())],
+            b"3.2.0",
+            b"",
+            b"",
+            false,
+        );
+        let can = if filtered.to_bool() {
+            true
+        } else {
+            wprs_auth::capabilities::current_user_can(ctx, read_private.as_bytes(), &[])
+                .map_err(|_| RestError::Database)?
+        };
         let mut status_sql = "post_status = 'publish'".to_owned();
         if can {
             status_sql.push_str(" OR post_status = 'private'");
@@ -1310,10 +1323,12 @@ pub fn _update_term_count_on_transition_post_status<C: RestContext>(
     };
     let id = wprs_query::wp_query::post_id(&post);
     let post_type = String::from_utf8_lossy(&row_text(&post, "post_type")).into_owned();
-    crate::require_unhooked(ctx, "update_post_term_count_statuses")?;
     for taxonomy in wprs_model::registry::object_taxonomies(&post_type) {
-        // The default counted statuses are just `publish`.
-        if (old_status == b"publish") == (new_status == b"publish") {
+        let counted = crate::post_save::counted_post_statuses(ctx, taxonomy);
+        // Recount only when exactly one of the two statuses is counted.
+        let old_counted = counted.iter().any(|s| s == old_status);
+        let new_counted = counted.iter().any(|s| s == new_status);
+        if old_counted == new_counted {
             continue;
         }
         let tt_ids = crate::post_save::object_tt_ids(ctx, id, taxonomy)?;
