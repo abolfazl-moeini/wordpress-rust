@@ -29440,5 +29440,71 @@
       "http:post-replytocom",
       "http:post-unapproved-preview"
     ]
+  },
+  "function:wp-includes/comment.php:get_comment_statuses": {
+    "rust": "wprs_model::comment_api::get_comment_statuses",
+    "cases": [
+      "suite:get_comment_statuses"
+    ]
+  },
+  "function:wp-includes/comment.php:get_default_comment_status": {
+    "rust": "wprs_model::comment_api::get_default_comment_status",
+    "cases": [
+      "suite:get_default_comment_status"
+    ]
+  },
+  "function:wp-includes/comment.php:separate_comments": {
+    "rust": "wprs_model::comment_api::separate_comments",
+    "cases": [
+      "suite:separate_comments"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_get_comment_fields_max_lengths": {
+    "rust": "wprs_model::comment_api::wp_get_comment_fields_max_lengths",
+    "cases": [
+      "suite:wp_get_comment_fields_max_lengths"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_check_comment_data_max_lengths": {
+    "rust": "wprs_model::comment_api::wp_check_comment_data_max_lengths",
+    "cases": [
+      "suite:wp_check_comment_data_max_lengths"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_check_comment_disallowed_list": {
+    "rust": "wprs_model::comment_api::wp_check_comment_disallowed_list",
+    "cases": [
+      "suite:wp_check_comment_disallowed_list"
+    ]
+  },
+  "function:wp-includes/comment.php:privacy_ping_filter": {
+    "rust": "wprs_model::comment_api::privacy_ping_filter",
+    "cases": [
+      "suite:privacy_ping_filter"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_should_disable_pings_for_environment": {
+    "rust": "wprs_model::comment_api::wp_should_disable_pings_for_environment",
+    "cases": [
+      "suite:wp_should_disable_pings_for_environment"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_maybe_disable_xmlrpc_pingback_for_environment": {
+    "rust": "wprs_model::comment_api::wp_maybe_disable_xmlrpc_pingback_for_environment",
+    "cases": [
+      "suite:wp_maybe_disable_xmlrpc_pingback_for_environment"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_cache_set_comments_last_changed": {
+    "rust": "wprs_model::comment_api::wp_cache_set_comments_last_changed",
+    "cases": [
+      "suite:wp_cache_set_comments_last_changed"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_lazyload_comment_meta": {
+    "rust": "wprs_model::comment_api::wp_lazyload_comment_meta",
+    "cases": [
+      "suite:wp_lazyload_comment_meta"
+    ]
   }
 }

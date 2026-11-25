@@ -1,0 +1,11 @@
+{"reference_version":"7.1.4","function":"wp_cache_set_comments_last_changed","reference":"wp-includes/comment.php::wp_cache_set_comments_last_changed",
+"cases":[
+{"id":"golden:wp_cache_set_comments_last_changed:0000","input":{"prev":"302e35303030303030302031373030303030303030"},"expected":{"stored_matches":true,"group":"636f6d6d656e74","prev":{"bytes":"302e35303030303030302031373030303030303030"}}},
+{"id":"golden:wp_cache_set_comments_last_changed:0001","input":{"prev":"302e35303030303030302031373030303030303030"},"expected":{"stored_matches":true,"group":"636f6d6d656e74","prev":{"bytes":"302e35303030303030302031373030303030303030"}}},
+{"id":"golden:wp_cache_set_comments_last_changed:0002","input":{"prev":"302e35303030303030302031373030303030303030"},"expected":{"stored_matches":true,"group":"636f6d6d656e74","prev":{"bytes":"302e35303030303030302031373030303030303030"}}},
+{"id":"golden:wp_cache_set_comments_last_changed:0003","input":{"prev":"302e35303030303030302031373030303030303030"},"expected":{"stored_matches":true,"group":"636f6d6d656e74","prev":{"bytes":"302e35303030303030302031373030303030303030"}}},
+{"id":"golden:wp_cache_set_comments_last_changed:0004","input":{"prev":"302e31303030303030302031363030303030303030"},"expected":{"stored_matches":true,"group":"636f6d6d656e74","prev":{"bytes":"302e31303030303030302031363030303030303030"}}},
+{"id":"golden:wp_cache_set_comments_last_changed:0005","input":{"prev":null},"expected":{"stored_matches":true,"group":"636f6d6d656e74","prev":false}},
+{"id":"golden:wp_cache_set_comments_last_changed:0006","input":{"prev":"302e35303030303030302031373030303030303030"},"expected":{"stored_matches":true,"group":"636f6d6d656e74","prev":{"bytes":"302e35303030303030302031373030303030303030"}}},
+{"id":"golden:wp_cache_set_comments_last_changed:0007","input":{"prev":"302e35303030303030302031373030303030303030"},"expected":{"stored_matches":true,"group":"636f6d6d656e74","prev":{"bytes":"302e35303030303030302031373030303030303030"}}}
+]}

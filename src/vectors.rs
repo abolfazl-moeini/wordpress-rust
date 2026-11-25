@@ -553,6 +553,21 @@ const VECTORS: &[(&str, Replay)] = &[
     ("is_term_publicly_viewable", taxonomy_api),
     ("get_object_term_cache", taxonomy_api),
     ("clean_object_term_cache", taxonomy_api),
+    // Core Comment API (wp-includes/comment.php, comment-template.php).
+    ("get_comment_statuses", comment_api),
+    ("get_default_comment_status", comment_api),
+    ("separate_comments", comment_api),
+    ("wp_get_comment_fields_max_lengths", comment_api),
+    ("wp_check_comment_data_max_lengths", comment_api),
+    ("wp_check_comment_disallowed_list", comment_api),
+    ("privacy_ping_filter", comment_api),
+    ("wp_should_disable_pings_for_environment", comment_api),
+    (
+        "wp_maybe_disable_xmlrpc_pingback_for_environment",
+        comment_api,
+    ),
+    ("wp_cache_set_comments_last_changed", comment_api),
+    ("wp_lazyload_comment_meta", comment_api),
     ("transients", |_, input| {
         Ok(crate::transient_vectors::replay(input)?)
     }),
@@ -716,6 +731,10 @@ fn meta_api(function: &str, input: Json) -> Result<Json> {
 
 fn post_api(function: &str, input: Json) -> Result<Json> {
     Ok(crate::post_api_vectors::replay(function, &input)?)
+}
+
+fn comment_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::comment_api_vectors::replay(function, &input)?)
 }
 
 fn taxonomy_api(function: &str, input: Json) -> Result<Json> {

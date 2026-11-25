@@ -7,6 +7,7 @@ mod block_vectors;
 mod cache_vectors;
 mod cap_check;
 mod cli;
+mod comment_api_vectors;
 mod comment_notify;
 mod comment_post;
 pub mod config;

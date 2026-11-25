@@ -3364,25 +3364,25 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_comment_count | wp-includes/comment.php | not started |  |
 | function | get_comment_meta | wp-includes/comment.php | verified | src/admin/comments_list.rs::trash_meta_status; admin:edit-comments, admin:comment-moderation |
 | function | get_comment_pages_count | wp-includes/comment.php | not started |  |
-| function | get_comment_statuses | wp-includes/comment.php | not started |  |
+| function | get_comment_statuses | wp-includes/comment.php | verified | wprs_model::comment_api::get_comment_statuses; suite:get_comment_statuses |
 | function | get_comments | wp-includes/comment.php | not started |  |
-| function | get_default_comment_status | wp-includes/comment.php | not started |  |
+| function | get_default_comment_status | wp-includes/comment.php | verified | wprs_model::comment_api::get_default_comment_status; suite:get_default_comment_status |
 | function | get_lastcommentmodified | wp-includes/comment.php | verified | wprs-theme::comment_feed::serve (GMT); http:comments-feed |
 | function | get_page_of_comment | wp-includes/comment.php | verified | wprs-rest::comments::page_of_comment (logged-out, no unapproved cookie); http:rest-comments, http:rest-comment, http:rest-comment-reply |
 | function | pingback | wp-includes/comment.php | not started |  |
 | function | pingback_ping_source_uri | wp-includes/comment.php | not started |  |
-| function | privacy_ping_filter | wp-includes/comment.php | not started |  |
+| function | privacy_ping_filter | wp-includes/comment.php | verified | wprs_model::comment_api::privacy_ping_filter; suite:privacy_ping_filter |
 | function | sanitize_comment_cookies | wp-includes/comment.php | verified | wp-includes/wprs-theme/src/comments.rs::current_commenter; theme:comment-blocks |
-| function | separate_comments | wp-includes/comment.php | not started |  |
+| function | separate_comments | wp-includes/comment.php | verified | wprs_model::comment_api::separate_comments; suite:separate_comments |
 | function | trackback | wp-includes/comment.php | not started |  |
 | function | update_comment_cache | wp-includes/comment.php | not started |  |
 | function | update_comment_meta | wp-includes/comment.php | not started |  |
 | function | weblog_ping | wp-includes/comment.php | not started |  |
 | function | wp_allow_comment | wp-includes/comment.php | not started |  |
-| function | wp_cache_set_comments_last_changed | wp-includes/comment.php | not started |  |
+| function | wp_cache_set_comments_last_changed | wp-includes/comment.php | verified | wprs_model::comment_api::wp_cache_set_comments_last_changed; suite:wp_cache_set_comments_last_changed |
 | function | wp_check_comment_data | wp-includes/comment.php | not started |  |
-| function | wp_check_comment_data_max_lengths | wp-includes/comment.php | not started |  |
-| function | wp_check_comment_disallowed_list | wp-includes/comment.php | not started |  |
+| function | wp_check_comment_data_max_lengths | wp-includes/comment.php | verified | wprs_model::comment_api::wp_check_comment_data_max_lengths; suite:wp_check_comment_data_max_lengths |
+| function | wp_check_comment_disallowed_list | wp-includes/comment.php | verified | wprs_model::comment_api::wp_check_comment_disallowed_list; suite:wp_check_comment_disallowed_list |
 | function | wp_check_comment_flood | wp-includes/comment.php | not started |  |
 | function | wp_comments_personal_data_eraser | wp-includes/comment.php | verified | src/admin/privacy_requests.rs (ajax_erase); admin:privacy-requests |
 | function | wp_comments_personal_data_exporter | wp-includes/comment.php | verified | src/admin/privacy_export.rs (comments_exporter); admin:privacy-requests |
@@ -3391,17 +3391,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_defer_comment_counting | wp-includes/comment.php | not started |  |
 | function | wp_delete_comment | wp-includes/comment.php | verified | wprs-rest::comment_deletes::delete_comment (force deletion, including reply reparenting during attachment deletion); media:upload, admin:comment-moderation |
 | function | wp_filter_comment | wp-includes/comment.php | not started |  |
-| function | wp_get_comment_fields_max_lengths | wp-includes/comment.php | not started |  |
+| function | wp_get_comment_fields_max_lengths | wp-includes/comment.php | verified | wprs_model::comment_api::wp_get_comment_fields_max_lengths; suite:wp_get_comment_fields_max_lengths |
 | function | wp_get_comment_status | wp-includes/comment.php | verified | src/admin/comment_ajax.rs::comment_status_name; admin:core-writes |
 | function | wp_get_current_commenter | wp-includes/comment.php | verified | wp-includes/wprs-theme/src/comments.rs::current_commenter; theme:comment-blocks |
 | function | wp_get_note_mentioned_user_ids | wp-includes/comment.php | verified | src/comment_notify.rs (note_mentioned_user_ids); editor:administrator:note-mention-editor, editor:editor:note-mention-multi-and-postauthor |
 | function | wp_get_unapproved_comment_author_email | wp-includes/comment.php | not started |  |
 | function | wp_handle_comment_submission | wp-includes/comment.php | not started |  |
 | function | wp_insert_comment | wp-includes/comment.php | not started |  |
-| function | wp_lazyload_comment_meta | wp-includes/comment.php | not started |  |
+| function | wp_lazyload_comment_meta | wp-includes/comment.php | verified | wprs_model::comment_api::wp_lazyload_comment_meta; suite:wp_lazyload_comment_meta |
 | function | wp_maybe_disable_outgoing_pings_for_environment | wp-includes/comment.php | not started |  |
 | function | wp_maybe_disable_trackback_for_environment | wp-includes/comment.php | not started |  |
-| function | wp_maybe_disable_xmlrpc_pingback_for_environment | wp-includes/comment.php | not started |  |
+| function | wp_maybe_disable_xmlrpc_pingback_for_environment | wp-includes/comment.php | verified | wprs_model::comment_api::wp_maybe_disable_xmlrpc_pingback_for_environment; suite:wp_maybe_disable_xmlrpc_pingback_for_environment |
 | function | wp_new_comment | wp-includes/comment.php | not started |  |
 | function | wp_new_comment_notify_moderator | wp-includes/comment.php | verified | src/comment_notify.rs (new_comment_notify_moderator); comment:submission |
 | function | wp_new_comment_notify_postauthor | wp-includes/comment.php | verified | src/comment_notify.rs (new_comment_notify_postauthor); comment:submission |
@@ -3412,7 +3412,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_send_note_notification | wp-includes/comment.php | verified | src/comment_notify.rs (send_note_notification); editor:administrator:note-mention-editor, editor:editor:note-mention-multi-and-postauthor |
 | function | wp_set_comment_cookies | wp-includes/comment.php | not started |  |
 | function | wp_set_comment_status | wp-includes/comment.php | not started |  |
-| function | wp_should_disable_pings_for_environment | wp-includes/comment.php | not started |  |
+| function | wp_should_disable_pings_for_environment | wp-includes/comment.php | verified | wprs_model::comment_api::wp_should_disable_pings_for_environment; suite:wp_should_disable_pings_for_environment |
 | function | wp_spam_comment | wp-includes/comment.php | not started |  |
 | function | wp_strip_inline_note_markers | wp-includes/comment.php | verified | wprs-blocks::render default render_block callback; suite:do_blocks |
 | function | wp_throttle_comment_flood | wp-includes/comment.php | not started |  |
