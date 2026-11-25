@@ -320,6 +320,7 @@ foreach ($input['calls'] as $call) {
                 }
                 return null;
             })(),
+            'get_pages' => (function () use ($a) { $r = get_pages($a[0]); return is_array($r) ? array_map(static fn($p) => (int) $p->ID, $r) : $r; })(),
             'wp_unique_post_slug' => wp_unique_post_slug($a[0], $a[1], $a[2], $a[3], $a[4]),
             'insert_draft_page' => (function () use ($a) {
                 $r = wp_insert_post(['post_author' => $a[0], 'post_content' => $a[2], 'post_status' => 'draft', 'post_title' => $a[1], 'post_type' => 'page'], true);

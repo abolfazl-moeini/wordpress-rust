@@ -867,6 +867,22 @@ fn write_call(
             done.map_err(|_| wprs_query::QueryError::Database)?;
             Value::Null
         }
+        "get_pages" => match wprs_query::post_functions::get_pages(ctx, &arg(0))? {
+            Value::Array(list) => {
+                let mut out = PhpArray::new();
+                for (k, v) in list.iter() {
+                    let id = match v {
+                        Value::Object { properties, .. } => properties
+                            .get(&Key::from_bytes(b"ID".to_vec()))
+                            .map_or(0, Value::to_int),
+                        other => other.to_int(),
+                    };
+                    out.insert(k.clone(), Value::Int(id));
+                }
+                Value::Array(out)
+            }
+            other => other,
+        },
         "wp_unique_post_slug" => wprs_rest::wp_unique_post_slug_value(
             ctx,
             &bytes_arg(args, 0, ""),

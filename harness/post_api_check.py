@@ -321,6 +321,7 @@ def write_calls(rng, info):
         call('transition_op', '_update_term_count_on_transition_post_status', new, old, B + 217, {}, ids=[217], filters=counted)
     call('wp_set_post_tags', B + 217, 'gamma', True, ids=[217], filters=counted)
     for pid in (216, 217, 218):
+        call('transition_op', '_transition_post_status', 'publish', 'private', B + pid, {}, ids=[pid], filters=dict(SITE, private_to_published=1))
         call('transition_op', '_future_post_hook', 'future', 'draft', B + pid if pid < B else pid, {}, ids=[pid], filters=SITE)
         call('cron_events', 'publish_future_post')
     for clear in (False, True, False, True, True, False):
@@ -476,6 +477,17 @@ def write_calls(rng, info):
     call('insert_attachment', 'Parented', None, None, 'image/png', 'http://site.test/p.png', None, 'p.png', filters={'wp_insert_post_parent': B + 4})
     call('insert_attachment', 'dup-slug', None, None, 'image/png', 'http://site.test/d.png', None, 'd.png')
     call('insert_attachment', 'Twin', None, None, 'image/png', 'http://site.test/t.png', None, 't.png', filters={'add_trashed_suffix_to_trashed_posts': False})
+    page_args = [{}, {'child_of': B + 1}, {'child_of': B + 4}, {'parent': 0}, {'parent': B + 1}, {'parent': [B + 1, B + 4]}, {'hierarchical': 0},
+                 {'sort_column': 'menu_order'}, {'sort_column': 'menu_order, post_title', 'sort_order': 'DESC'}, {'sort_column': 'post_modified_gmt'},
+                 {'exclude': [B + 2]}, {'exclude': '%d,%d' % (B + 2, B + 3), 'hierarchical': 0}, {'include': [B + 1, B + 5]}, {'include': '%d' % (B + 6), 'child_of': B + 1},
+                 {'authors': '1'}, {'authors': 'wprs_admin,2'}, {'authors': 'nobody'}, {'number': 3}, {'number': 2, 'offset': 1, 'hierarchical': 0},
+                 {'exclude_tree': B + 1}, {'exclude_tree': [B + 4, B + 14]}, {'post_status': 'publish,private'}, {'post_status': ['draft']},
+                 {'post_status': 'bogus'}, {'post_type': 'post'}, {'post_type': 'nope'}, {'post_type': ['page']}, {'meta_key': 'color'},
+                 'child_of=%d&sort_column=post_name' % (B + 1), {'sort_column': 'ID', 'hierarchical': 0}]
+    for args in page_args:
+        call('get_pages', args)
+    call('get_pages', {}, filters={'get_pages_query_args': {'post_type': 'page', 'posts_per_page': 1, 'orderby': 'ID'}})
+    call('get_pages', {}, filters={'get_pages': []})
     slugs = ['post-21', 'post-22', 'POST-21', 'about', 'team', 'bio', 'img-60', 'img-61', 'book-85', 'feed', 'rss2', 'embed', 'atom', '123', '2', '13', '32',
              'page2', 'page', 'fresh', 'trash-page__trashed', '%c3%bcn%c3%af-c%c3%b6d%c3%a9', 'x' * 199, 'x' * 205, 'post-21-2', 'cmt-200', '']
     for slug in slugs:

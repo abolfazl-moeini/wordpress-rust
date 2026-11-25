@@ -1191,7 +1191,15 @@ pub fn _transition_post_status<C: RestContext>(
             )
             .map_err(model_error)?;
         }
-        crate::require_unhooked(ctx, "private_to_published")?;
+        wprs_hooks::do_action_deprecated(
+            ctx,
+            "private_to_published",
+            &[Value::Int(id)],
+            b"2.3.0",
+            b"private_to_publish",
+            b"",
+            false,
+        );
     }
     // If published posts changed clear the lastpostmodified cache.
     if new_status == b"publish" || old_status == b"publish" {

@@ -933,3 +933,212 @@ pub fn update_post_parent_caches<C: QueryContext>(
     // _prime_post_caches( $parent_ids, false ): terms off, meta on.
     prime_post_caches_full(ctx, &parents, false, true)
 }
+
+/// `wp-includes/post.php::get_pages( $args )`: the pages as `WP_Post` values
+/// keyed as PHP leaves them (exclude_tree unsets entries), or `false`.
+pub fn get_pages<C: QueryContext>(ctx: &mut C, args: &Value) -> Result<Value, QueryError> {
+    let mut defaults = PhpArray::new();
+    for (name, value) in [
+        ("child_of", Value::Int(0)),
+        ("sort_order", text("ASC")),
+        ("sort_column", text("post_title")),
+        ("hierarchical", Value::Int(1)),
+        ("exclude", Value::Array(PhpArray::new())),
+        ("include", Value::Array(PhpArray::new())),
+        ("meta_key", text("")),
+        ("meta_value", text("")),
+        ("authors", text("")),
+        ("parent", Value::Int(-1)),
+        ("exclude_tree", Value::Array(PhpArray::new())),
+        ("number", text("")),
+        ("offset", Value::Int(0)),
+        ("post_type", text("page")),
+        ("post_status", text("publish")),
+    ] {
+        put(&mut defaults, name, value);
+    }
+    let parsed = wp_parse_args(ctx, args, &Value::Array(defaults));
+    let arg = |name: &str| get(&parsed, name).cloned().unwrap_or(Value::Null);
+    let number = arg("number").to_int();
+    let offset = arg("offset").to_int();
+    let mut child_of = arg("child_of").to_int();
+    let mut hierarchical = arg("hierarchical");
+    let mut parent = arg("parent");
+    let post_type = arg("post_type");
+    // in_array( $post_type, get_post_types( [ 'hierarchical' => true ] ), true ).
+    if !matches!(post_type, Value::String(_))
+        || !wprs_model::post_api::is_post_type_hierarchical(&post_type)
+    {
+        return Ok(Value::Bool(false));
+    }
+    // `$parent > 0`: an array is always greater than an integer.
+    if (matches!(parent, Value::Array(_)) || parent.to_float() > 0.0) && child_of == 0 {
+        hierarchical = Value::Bool(false);
+    }
+    let statuses: Vec<Value> = match arg("post_status") {
+        Value::Array(list) => list.iter().map(|(_, v)| v.clone()).collect(),
+        other => other
+            .to_string_bytes()
+            .split(|b| *b == b',')
+            .map(|s| Value::String(s.to_vec()))
+            .collect(),
+    };
+    // array_diff( $post_status, get_post_stati() ): every status must be registered.
+    if statuses
+        .iter()
+        .any(|s| wprs_model::registry::post_status(&s.to_string_bytes()).is_none())
+    {
+        return Ok(Value::Bool(false));
+    }
+    let mut status_list = PhpArray::new();
+    for (i, s) in statuses.into_iter().enumerate() {
+        status_list.insert(Key::Int(i as i64), s);
+    }
+    let mut query = PhpArray::new();
+    put(&mut query, "orderby", text("post_title"));
+    put(&mut query, "order", text("ASC"));
+    put(
+        &mut query,
+        "post__not_in",
+        Value::Array(wp_parse_id_list(&arg("exclude"))),
+    );
+    put(&mut query, "meta_key", arg("meta_key"));
+    put(&mut query, "meta_value", arg("meta_value"));
+    put(&mut query, "posts_per_page", Value::Int(-1));
+    put(&mut query, "offset", Value::Int(offset));
+    put(&mut query, "post_type", post_type);
+    put(&mut query, "post_status", Value::Array(status_list));
+    put(&mut query, "update_post_term_cache", Value::Bool(false));
+    put(&mut query, "update_post_meta_cache", Value::Bool(false));
+    put(&mut query, "ignore_sticky_posts", Value::Bool(true));
+    put(&mut query, "no_found_rows", Value::Bool(true));
+    if arg("include").to_bool() {
+        child_of = 0;
+        parent = Value::Int(-1);
+        for name in ["post__not_in", "meta_key", "meta_value"] {
+            query.remove(&Key::from_bytes(name.as_bytes().to_vec()));
+        }
+        hierarchical = Value::Bool(false);
+        put(
+            &mut query,
+            "post__in",
+            Value::Array(wp_parse_id_list(&arg("include"))),
+        );
+    }
+    if arg("authors").to_bool() {
+        let authors = wprs_php::functions_php::wp_parse_list(&arg("authors"));
+        if authors.iter().next().is_some() {
+            let mut ids = PhpArray::new();
+            for (_, author) in authors.iter() {
+                let mut id = author.to_int();
+                if id == 0 {
+                    match crate::user_functions::get_data_by(ctx, b"login", author)? {
+                        Some(row) => {
+                            id = post_field(&row, "ID")
+                                .map_or(0, |v| Value::String(v.to_vec()).to_int());
+                            if id == 0 {
+                                continue;
+                            }
+                        }
+                        None => continue,
+                    }
+                }
+                let next = ids.iter().count() as i64;
+                ids.insert(Key::Int(next), Value::Int(id));
+            }
+            put(&mut query, "author__in", Value::Array(ids));
+        }
+    }
+    match &parent {
+        Value::Array(list) => {
+            let mut ids = PhpArray::new();
+            for (i, (_, v)) in list.iter().enumerate() {
+                ids.insert(Key::Int(i as i64), Value::Int(v.to_int().abs()));
+            }
+            if ids.iter().next().is_some() {
+                put(&mut query, "post_parent__in", Value::Array(ids));
+            }
+        }
+        other if other.to_float() >= 0.0 => put(&mut query, "post_parent", other.clone()),
+        _ => {}
+    }
+    // sort_column: a list of fields, *_modified_gmt read as *_modified.
+    let order = arg("sort_order");
+    let columns = wprs_php::functions_php::wp_parse_list(&arg("sort_column"));
+    if columns.iter().next().is_some() {
+        let mut orderby = PhpArray::new();
+        for (_, column) in columns.iter() {
+            let mut name = wprs_php::functions::trim_default(&column.to_string_bytes()).to_vec();
+            if name == b"post_modified_gmt" || name == b"modified_gmt" {
+                name.truncate(name.len() - 4);
+            }
+            orderby.insert(Key::from_bytes(name), order.clone());
+        }
+        put(&mut query, "orderby", Value::Array(orderby));
+    }
+    if order.to_bool() {
+        put(&mut query, "order", order);
+    }
+    if number != 0 {
+        put(&mut query, "posts_per_page", Value::Int(number));
+    }
+    let query = apply_filters(
+        ctx,
+        "get_pages_query_args",
+        Value::Array(query),
+        &[Value::Array(parsed.clone())],
+    );
+    let Value::Array(query) = query else {
+        return Err(QueryError::Unsupported(
+            "get_pages_query_args returning a non-array",
+        ));
+    };
+    let mut wp_query = WpQuery::default();
+    wp_query.query(ctx, query)?;
+    let mut pages: Vec<Row> = wp_query.posts;
+    let node = |row: &Row| wprs_model::post_api::PageNode {
+        id: post_field(row, "ID").map_or(0, |v| Value::String(v.to_vec()).to_int()),
+        post_parent: post_field(row, "post_parent")
+            .map_or(0, |v| Value::String(v.to_vec()).to_int()),
+        post_name: post_field(row, "post_name").unwrap_or_default().to_vec(),
+    };
+    let children_of = |pages: &[Row], id: i64| -> Vec<i64> {
+        let nodes: Vec<_> = pages.iter().map(node).collect();
+        wprs_model::post_api::get_page_children(id, &nodes)
+            .into_iter()
+            .map(|n| n.id)
+            .collect()
+    };
+    if child_of != 0 || hierarchical.to_bool() {
+        let order = children_of(&pages, child_of);
+        let by_id: Vec<(i64, Row)> = pages.iter().map(|r| (node(r).id, r.clone())).collect();
+        pages = order
+            .into_iter()
+            .filter_map(|id| by_id.iter().find(|(i, _)| *i == id).map(|(_, r)| r.clone()))
+            .collect();
+    }
+    let mut out = PhpArray::new();
+    for (i, row) in pages.iter().enumerate() {
+        out.insert(Key::Int(i as i64), wp_post_value(row));
+    }
+    if arg("exclude_tree").to_bool() {
+        let mut exclude: Vec<i64> = wp_parse_id_list(&arg("exclude_tree"))
+            .iter()
+            .map(|(_, v)| v.to_int())
+            .collect();
+        for id in exclude.clone() {
+            exclude.extend(children_of(&pages, id));
+        }
+        for (i, row) in pages.iter().enumerate() {
+            if exclude.contains(&node(row).id) {
+                out.remove(&Key::Int(i as i64));
+            }
+        }
+    }
+    Ok(apply_filters(
+        ctx,
+        "get_pages",
+        Value::Array(out),
+        &[Value::Array(parsed)],
+    ))
+}
