@@ -732,6 +732,10 @@ def user_calls(rng):
             call('user_query_info', extra)
     call('get_users')
     call('get_users', 'role=administrator&fields=ID')
+    for filters in ({'user_search_columns': ['user_email']}, {'user_search_columns': ['ID', 'display_name']},
+                    {'found_users_query': 'SELECT 42'}, {'users_pre_query': None}, {'pre_get_users': 1, 'pre_user_query': 1}):
+        call('user_query_info', {'search': '*a*', 'number': 2}, filters=filters)
+        call('get_users', {'search': '1', 'orderby': 'ID'}, filters=filters)
     for uid in (U + 1, U + 2, 1, 2, 3, str(U + 1), ' %d' % (U + 2), '%d.5' % (U + 1), float(U + 1) + .5, 0, -1, '-3', 'abc', '', None, True, False, 999999999, '1e1', [1], '0x1A'):
         call('get_user', uid)
     for uid in [U + 1, U + 2, 3]:

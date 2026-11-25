@@ -36462,5 +36462,35 @@
     "cases": [
       "theme:tags-post-template"
     ]
+  },
+  "hook:wp-includes/class-wp-user-query.php:pre_get_users": {
+    "rust": "wprs_query::user_query::query (dispatches pre_get_users)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/class-wp-user-query.php:user_search_columns": {
+    "rust": "wprs_query::user_query::query (dispatches user_search_columns)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/class-wp-user-query.php:pre_user_query": {
+    "rust": "wprs_query::user_query::query (dispatches pre_user_query)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/class-wp-user-query.php:users_pre_query": {
+    "rust": "wprs_query::user_query::query (dispatches users_pre_query)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/class-wp-user-query.php:found_users_query": {
+    "rust": "wprs_query::user_query::query (dispatches found_users_query)",
+    "cases": [
+      "post-api:users"
+    ]
   }
 }
