@@ -155,7 +155,10 @@ pub fn wp_delete_post<C: RestContext>(
     };
     let status = field(&post, "post_status");
     let trashable = ty.name == "post" || ty.name == "page";
+    // An auto-draft is only ever force-deleted (wp_delete_auto_drafts).
+    let force_only = status == b"auto-draft" && force;
     if trashable
+        && !force_only
         && !matches!(
             status.as_slice(),
             b"draft" | b"pending" | b"trash" | b"publish" | b"private"

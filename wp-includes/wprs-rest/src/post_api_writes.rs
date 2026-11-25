@@ -486,3 +486,15 @@ pub fn wp_check_for_changed_dates<C: RestContext>(
     }
     Ok(())
 }
+
+/// `wp_delete_auto_drafts()`: force-deletes the auto-drafts older than seven days.
+pub fn wp_delete_auto_drafts<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
+    let prefix = ctx.table_prefix();
+    let ids = ctx.query_column(&format!(
+        "SELECT ID FROM {prefix}posts WHERE post_status = 'auto-draft' AND DATE_SUB( NOW(), INTERVAL 7 DAY ) > post_date"
+    ))?;
+    for id in ids {
+        crate::wp_delete_post(ctx, Value::String(id).to_int(), true)?;
+    }
+    Ok(())
+}

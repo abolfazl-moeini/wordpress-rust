@@ -284,6 +284,9 @@ def write_calls(rng, info):
         before = {'post_name': 'img-old', 'post_date': '2021-03-04 00:00:00'}
         call('wp_check_for_changed_slugs', B + pid, post, before, ids=[pid])
         call('wp_check_for_changed_dates', B + pid, post, before, ids=[pid])
+    autos = [i['id'] for i in info if i['status'] == 'auto-draft']
+    call('wp_delete_auto_drafts', ids=autos)
+    call('wp_delete_auto_drafts', ids=autos)
     call('wp_set_post_tags', 0, 'x', ids=[])
     call('wp_set_post_categories', 999999, [], ids=[])
     return out
@@ -464,6 +467,28 @@ def user_calls(rng):
     call('sanitize_user_field', 'description', 'text', 3, 'edit', filters={'edit_user_description': 'ed'})
     call('sanitize_user_field', 'foo', 'text', 3, 'db', filters={'pre_user_foo': 'dbval'})
     call('sanitize_user_field', 'user_foo', 'text', 3, 'db', filters={'pre_user_foo': 'dbval2'})
+    import hashlib
+    h = lambda t: hashlib.sha256(t.encode()).hexdigest()
+    live, dead = 4102444800, 1000000000
+    for uid in (U + 1, U + 2, 3, U + 3):
+        sess = {h('tokA'): {'expiration': live, 'ip': '1.2.3.4', 'ua': 'UA', 'login': 5}, h('tokB'): {'expiration': live, 'login': 6},
+                h('tokOld'): {'expiration': dead, 'login': 1}, h('tokC'): live}
+        call('update_user_meta', uid, 'session_tokens', sess, uids=[uid])
+        call('wp_get_all_sessions', uid, 'tokA', uids=[uid])
+        call('wp_destroy_other_sessions', uid, 'tokA', uids=[uid])
+        call('wp_get_all_sessions', uid, 'tokA', uids=[uid])
+        call('update_user_meta', uid, 'session_tokens', sess, uids=[uid])
+        call('wp_destroy_other_sessions', uid, 'gone', uids=[uid])
+        call('wp_get_all_sessions', uid, 'tokA', uids=[uid])
+        call('update_user_meta', uid, 'session_tokens', sess, uids=[uid])
+        call('wp_destroy_current_session', uid, 'tokB', uids=[uid])
+        call('wp_destroy_current_session', uid, '', uids=[uid])
+        call('wp_destroy_current_session', uid, 'tokB', uids=[uid])
+        call('wp_get_all_sessions', uid, 'tokA', uids=[uid])
+        call('wp_destroy_all_sessions', uid, 'tokA', uids=[uid])
+        call('wp_get_all_sessions', uid, 'tokA', uids=[uid])
+    call('wp_get_all_sessions', 0, 'x')
+    call('wp_destroy_all_sessions', 0, 'x', uids=[0])
     call('wp_authenticate_spam_check', None)
     call('wp_authenticate_spam_check', {'user': 3})
     call('wp_is_application_passwords_supported')

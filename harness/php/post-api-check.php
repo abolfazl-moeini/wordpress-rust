@@ -223,6 +223,7 @@ foreach ($input['calls'] as $call) {
             })(),
             'wp_update_attachment_metadata' => wp_update_attachment_metadata($a[0], $a[1]),
             'delete_post_meta_by_key' => delete_post_meta_by_key($a[0]),
+            'wp_delete_auto_drafts' => (function () { wp_delete_auto_drafts(); return null; })(),
             'cache_op' => (function () use ($a) {
                 global $wpdb;
                 wprs_cache_prep($a[2]['prep'] ?? [], !empty($a[2]['pages']));
@@ -253,6 +254,14 @@ foreach ($input['calls'] as $call) {
                 return ['user_ID' => $g['user_ID'], 'user_level' => $g['user_level'],
                     'userdata' => $g['userdata'] ? (int) $g['userdata']->ID : null, 'user_login' => $g['user_login'],
                     'user_email' => $g['user_email'], 'user_url' => $g['user_url'], 'user_identity' => $g['user_identity']];
+            })(),
+            'wp_get_all_sessions', 'wp_destroy_current_session', 'wp_destroy_other_sessions', 'wp_destroy_all_sessions' => (function () use ($call, $a) {
+                wp_set_current_user((int) $a[0]);
+                $_COOKIE[LOGGED_IN_COOKIE] = 'u|99|' . $a[1] . '|h';
+                try {
+                    $r = $call['fn']();
+                    return $call['fn'] === 'wp_get_all_sessions' ? $r : null;
+                } finally { unset($_COOKIE[LOGGED_IN_COOKIE]); wp_set_current_user(0); }
             })(),
             'wp_authenticate_spam_check' => wprs_auth_result(wp_authenticate_spam_check(wprs_auth_arg($a[0]))),
             'wp_is_application_passwords_supported' => wp_is_application_passwords_supported(),

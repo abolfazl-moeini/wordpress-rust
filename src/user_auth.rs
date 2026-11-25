@@ -333,3 +333,51 @@ pub(crate) fn setup_userdata(ctx: &mut Ctx, for_user_id: i64) -> Result<Value> {
     put("user_identity", Value::String(field("display_name")));
     Ok(Value::Array(out))
 }
+
+/// `wp_get_all_sessions()` for the given current user.
+pub(crate) fn wp_get_all_sessions(ctx: &mut Ctx, user_id: i64) -> Result<Value> {
+    let sessions = wprs_auth::sessions::get_sessions(ctx, u64::try_from(user_id).unwrap_or(0))
+        .map_err(|e| format!("{e:?}"))?;
+    let mut list = PhpArray::new();
+    for (i, (_, session)) in sessions.iter().enumerate() {
+        list.insert(Key::Int(i as i64), session.clone());
+    }
+    Ok(Value::Array(list))
+}
+
+/// `wp_destroy_current_session()`: the session of the logged-in cookie's token.
+pub(crate) fn wp_destroy_current_session(ctx: &mut Ctx, user_id: i64, token: &[u8]) -> Result<()> {
+    if token.is_empty() || token == b"0" {
+        return Ok(());
+    }
+    wprs_auth::sessions::destroy(ctx, u64::try_from(user_id).unwrap_or(0), token)
+        .map_err(|e| format!("{e:?}").into())
+}
+
+/// `wp_destroy_all_sessions()`.
+pub(crate) fn wp_destroy_all_sessions(ctx: &mut Ctx, user_id: i64) -> Result<()> {
+    wprs_auth::sessions::destroy_all(ctx, u64::try_from(user_id).unwrap_or(0))
+        .map_err(|e| format!("{e:?}").into())
+}
+
+/// `wp_destroy_other_sessions()`: every session but the cookie token's, or all
+/// of them when that session no longer exists.
+pub(crate) fn wp_destroy_other_sessions(ctx: &mut Ctx, user_id: i64, token: &[u8]) -> Result<()> {
+    use wprs_auth::sessions::SessionWriter;
+    if token.is_empty() || token == b"0" {
+        return Ok(());
+    }
+    let uid = u64::try_from(user_id).unwrap_or(0);
+    let verifier = wprs_auth::cookie::sha256_hex(token);
+    let sessions = wprs_auth::sessions::get_sessions(ctx, uid).map_err(|e| format!("{e:?}"))?;
+    let key = Key::from_bytes(verifier.into_bytes());
+    match sessions.get(&key) {
+        Some(session) => {
+            let mut kept = PhpArray::new();
+            kept.insert(key, session.clone());
+            ctx.save_sessions(uid, Value::Array(kept))
+                .map_err(|e| format!("{e:?}").into())
+        }
+        None => wp_destroy_all_sessions(ctx, user_id),
+    }
+}

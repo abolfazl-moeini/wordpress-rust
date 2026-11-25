@@ -326,6 +326,30 @@ fn write_call(
         .map_err(|_| wprs_query::QueryError::Unsupported("sanitize_user_field"))?,
         "setup_userdata" => crate::user_auth::setup_userdata(ctx, arg(0).to_int())
             .map_err(|_| wprs_query::QueryError::Database)?,
+        "wp_get_all_sessions"
+        | "wp_destroy_current_session"
+        | "wp_destroy_other_sessions"
+        | "wp_destroy_all_sessions" => {
+            let token = bytes_arg(args, 1, "");
+            let db = |_: Box<dyn std::error::Error>| wprs_query::QueryError::Database;
+            match name {
+                "wp_get_all_sessions" => {
+                    crate::user_auth::wp_get_all_sessions(ctx, id).map_err(db)?
+                }
+                "wp_destroy_current_session" => {
+                    crate::user_auth::wp_destroy_current_session(ctx, id, &token).map_err(db)?;
+                    Value::Null
+                }
+                "wp_destroy_other_sessions" => {
+                    crate::user_auth::wp_destroy_other_sessions(ctx, id, &token).map_err(db)?;
+                    Value::Null
+                }
+                _ => {
+                    crate::user_auth::wp_destroy_all_sessions(ctx, id).map_err(db)?;
+                    Value::Null
+                }
+            }
+        }
         "wp_authenticate_spam_check" => crate::user_auth::wp_authenticate_spam_check(&match args
             .first()
             .and_then(|v| v.get("user"))
@@ -352,6 +376,10 @@ fn write_call(
             Value::Null
         }
         "cache_op" => cache_op(ctx, args)?,
+        "wp_delete_auto_drafts" => {
+            wprs_rest::post_api_writes::wp_delete_auto_drafts(ctx).map_err(rest)?;
+            Value::Null
+        }
         "delete_post_meta_by_key" => {
             wprs_rest::post_api_writes::delete_post_meta_by_key(ctx, &bytes_arg(args, 0, ""))
                 .map_err(rest)?
