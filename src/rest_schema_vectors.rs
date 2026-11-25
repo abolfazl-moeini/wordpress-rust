@@ -436,6 +436,12 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     if function.starts_with("WP_Widget::") {
         return crate::widget_class_vectors::replay(input);
     }
+    if function.ends_with("::__construct")
+        && wprs_model::core_widgets::core_widget_classes()
+            .any(|c| function.split("::").next() == Some(c))
+    {
+        return crate::core_widgets_vectors::replay(function, input);
+    }
     if function.starts_with("WP_Comment_Query::") {
         return crate::comment_query_vectors::replay(input);
     }

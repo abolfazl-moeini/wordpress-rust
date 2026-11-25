@@ -4,6 +4,31 @@
 // function with the given arguments. Output echoed by the function is captured
 // next to its return value. Compared with `wprs query-check --tags`.
 $items = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
+/** A value with every array as ['__pairs' => [[key, value], ...]] (keeps key order and types). */
+function wprs_pairs($v) {
+    if (!is_array($v)) { return $v; }
+    $out = [];
+    foreach ($v as $k => $x) { $out[] = [$k, wprs_pairs($x)]; }
+    return ['__pairs' => $out];
+}
+/** the_widget( $class, $instance ) output. */
+function wprs_the_widget($class, $instance) {
+    ob_start();
+    the_widget($class, $instance);
+    return ob_get_clean();
+}
+/** The registered widget object's form( $instance ) output and return value for number $number. */
+function wprs_widget_form($id_base, $number, $instance) {
+    $w = $GLOBALS['wp_widget_factory']->get_widget_object($id_base);
+    $w->_set($number);
+    ob_start();
+    $r = $w->form($instance);
+    return [ob_get_clean(), $r];
+}
+/** The registered widget object's update( $new, $old ). */
+function wprs_widget_update($id_base, $new, $old) {
+    return wprs_pairs($GLOBALS['wp_widget_factory']->get_widget_object($id_base)->update($new, $old));
+}
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

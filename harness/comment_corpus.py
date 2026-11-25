@@ -126,6 +126,17 @@ SOURCES.update({name: (SERVER if name.startswith('WP_REST_Server') else REST) fo
 WCQ_FUNCS = ['WP_Comment_Query::' + m for m in ['__construct', 'parse_query', 'parse_order', '__call']]
 COUNTS.update({name: 48 for name in WCQ_FUNCS})
 SOURCES.update({name: 'wp-includes/class-wp-comment-query.php' for name in WCQ_FUNCS})
+CORE_WIDGET_FILES = {'WP_Nav_Menu_Widget': 'class-wp-nav-menu-widget.php', 'WP_Widget_Archives': 'class-wp-widget-archives.php',
+                     'WP_Widget_Block': 'class-wp-widget-block.php', 'WP_Widget_Calendar': 'class-wp-widget-calendar.php',
+                     'WP_Widget_Categories': 'class-wp-widget-categories.php', 'WP_Widget_Custom_HTML': 'class-wp-widget-custom-html.php',
+                     'WP_Widget_Links': 'class-wp-widget-links.php', 'WP_Widget_Meta': 'class-wp-widget-meta.php',
+                     'WP_Widget_Pages': 'class-wp-widget-pages.php', 'WP_Widget_Recent_Comments': 'class-wp-widget-recent-comments.php',
+                     'WP_Widget_Recent_Posts': 'class-wp-widget-recent-posts.php', 'WP_Widget_RSS': 'class-wp-widget-rss.php',
+                     'WP_Widget_Search': 'class-wp-widget-search.php', 'WP_Widget_Tag_Cloud': 'class-wp-widget-tag-cloud.php',
+                     'WP_Widget_Text': 'class-wp-widget-text.php'}
+CORE_WIDGET_FUNCS = [c + '::__construct' for c in CORE_WIDGET_FILES]
+COUNTS.update({name: 6 for name in CORE_WIDGET_FUNCS})
+SOURCES.update({c + '::__construct': 'wp-includes/widgets/' + f for c, f in CORE_WIDGET_FILES.items()})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -1200,6 +1211,14 @@ def wcq_program(rng, function):
     return {'ops': ops}
 
 
+def core_widget_program(rng, function, n):
+    sidebars = [None, arr([]), arr([('sidebar-1', arr([(0, 'recent-comments-2')])), ('array_version', 3)]),
+                arr([('wp_inactive_widgets', arr([(0, 'recent-comments-3')])), ('array_version', 3)]),
+                arr([('sidebar-1', arr([(0, 'search-2'), (1, 'recent-comments')])), ('array_version', 3)]),
+                arr([('orphaned_widgets_1', arr([(0, 'recent-comments-4')]))])]
+    return {'class': function.split('::')[0], 'sidebars': sidebars[n % len(sidebars)]}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -1452,6 +1471,8 @@ def programs(function):
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
+        elif function in CORE_WIDGET_FUNCS:
+            item = core_widget_program(rng, function, n)
         elif function in WCQ_FUNCS:
             item = wcq_program(rng, function)
         elif function in RROUTE_FUNCS:

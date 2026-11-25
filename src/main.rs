@@ -14,6 +14,7 @@ mod comment_object_vectors;
 mod comment_post;
 mod comment_query_vectors;
 pub mod config;
+mod core_widgets_vectors;
 mod cron;
 mod ctx;
 mod custom_header;

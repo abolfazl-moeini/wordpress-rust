@@ -59,6 +59,9 @@ fn call(
 ) -> std::result::Result<Json, wprs_theme::ThemeError> {
     Ok(match name {
         "wprs_list_comments" => list_comments(ctx, args)?,
+        "wprs_the_widget" | "wprs_widget_form" | "wprs_widget_update" => {
+            core_widget(ctx, name, args)?
+        }
         _ if matches!(
             name,
             "get_comment_count" | "get_approved_comments" | "get_lastcommentmodified"
@@ -603,6 +606,81 @@ fn json_php(value: &Json) -> wprs_php::Value {
             Value::Array(out)
         }
     }
+}
+
+/// The oracle's `wprs_pairs()`: arrays as `{"__pairs": [[key, value], ...]}`.
+fn pairs_json(value: &wprs_php::Value) -> Json {
+    use wprs_php::{Key, Value};
+    match value {
+        Value::Array(a) => json!({"__pairs": a
+            .iter()
+            .map(|(k, v)| {
+                let key = match k {
+                    Key::Int(n) => json!(n),
+                    Key::String(s) => text_json(s.clone()),
+                };
+                json!([key, pairs_json(v)])
+            })
+            .collect::<Vec<_>>()}),
+        Value::Bool(b) => json!(b),
+        Value::Int(n) => json!(n),
+        Value::Float(f) => json!(f),
+        Value::Null => Json::Null,
+        other => text_json(other.to_string_bytes()),
+    }
+}
+
+/// The oracle's `wprs_the_widget`, `wprs_widget_form` and `wprs_widget_update`.
+fn core_widget(
+    ctx: &mut Ctx,
+    name: &str,
+    args: &[Json],
+) -> std::result::Result<Json, wprs_theme::ThemeError> {
+    use wprs_theme::classic::widgets as w;
+    const CLASSES: &[(&str, &str)] = &[
+        ("search", "WP_Widget_Search"),
+        ("archives", "WP_Widget_Archives"),
+        ("meta", "WP_Widget_Meta"),
+        ("recent-posts", "WP_Widget_Recent_Posts"),
+        ("recent-comments", "WP_Widget_Recent_Comments"),
+        ("tag_cloud", "WP_Widget_Tag_Cloud"),
+        ("calendar", "WP_Widget_Calendar"),
+        ("categories", "WP_Widget_Categories"),
+        ("nav_menu", "WP_Nav_Menu_Widget"),
+        ("pages", "WP_Widget_Pages"),
+        ("text", "WP_Widget_Text"),
+        ("custom_html", "WP_Widget_Custom_HTML"),
+    ];
+    let array = |i: usize| match json_php(args.get(i).unwrap_or(&Json::Null)) {
+        wprs_php::Value::Array(a) => a,
+        _ => wprs_php::PhpArray::new(),
+    };
+    let unsupported = |what: String| wprs_theme::ThemeError::Unsupported(what);
+    Ok(match name {
+        "wprs_the_widget" => {
+            let class = arg_str(args, 0, "");
+            let base = CLASSES
+                .iter()
+                .find(|(_, c)| *c == class)
+                .map(|(b, _)| *b)
+                .ok_or_else(|| unsupported(format!("widget class {class}")))?;
+            text_json(w::widget_preview(ctx, base, &array(1))?)
+        }
+        "wprs_widget_form" => {
+            let base = arg_str(args, 0, "");
+            let number = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let out = w::widget_form_for_instance(ctx, &base, number, &array(2))?;
+            json!([text_json(out), Json::Null])
+        }
+        _ => {
+            let base = arg_str(args, 0, "");
+            let updated =
+                wprs_rest::widget_factory_update(ctx, base.as_bytes(), &array(1), array(2))
+                    .map_err(|e| unsupported(format!("{e:?}")))?
+                    .ok_or_else(|| unsupported(format!("widget {base}")))?;
+            pairs_json(&wprs_php::Value::Array(updated))
+        }
+    })
 }
 
 /// The oracle's `wprs_list_comments( $args, $post_id )`:
