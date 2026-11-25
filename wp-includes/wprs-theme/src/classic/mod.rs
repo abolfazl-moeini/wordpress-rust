@@ -23,6 +23,7 @@ pub mod media_widgets;
 pub mod menus;
 pub mod mods;
 pub mod nav_menu;
+pub mod page_list;
 pub mod pages;
 pub mod post;
 pub mod post_template;

@@ -109,6 +109,12 @@ fn call(
             Json::Null
         }
         "wp_link_pages" => text_json(classic::post_template::wp_link_pages(ctx)?),
+        "wp_list_pages" => optional(classic::page_list::wp_list_pages(
+            ctx,
+            &wprs_php::Value::from_json(
+                args.first().cloned().unwrap_or(Json::String(String::new())),
+            ),
+        )?),
         "the_ID" => {
             classic::post_template::the_id(ctx)?;
             Json::Null

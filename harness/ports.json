@@ -36222,5 +36222,29 @@
     "cases": [
       "theme:tags-post-content"
     ]
+  },
+  "function:wp-includes/post-template.php:wp_list_pages": {
+    "rust": "wprs_theme::classic::page_list::wp_list_pages (default walker)",
+    "cases": [
+      "theme:tags-list-pages"
+    ]
+  },
+  "function:wp-includes/post-template.php:walk_page_tree": {
+    "rust": "wprs_theme::classic::page_list::walk_page_tree (Walker_Page)",
+    "cases": [
+      "theme:tags-list-pages"
+    ]
+  },
+  "hook:wp-includes/post-template.php:wp_list_pages": {
+    "rust": "wprs_theme::classic::page_list::wp_list_pages (dispatches wp_list_pages)",
+    "cases": [
+      "theme:tags-list-pages"
+    ]
+  },
+  "hook:wp-includes/post-template.php:wp_list_pages_excludes": {
+    "rust": "wprs_theme::classic::page_list::wp_list_pages (dispatches wp_list_pages_excludes)",
+    "cases": [
+      "theme:tags-list-pages"
+    ]
   }
 }

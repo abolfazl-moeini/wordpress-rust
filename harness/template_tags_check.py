@@ -19,6 +19,7 @@ PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2', '/?tag=wprs-tag', '/?m=202402'
 # count in function statics for the life of its process, so a suite that
 # renders images runs on one path only.
 SUITE_PATHS = {
+    'theme:tags-list-pages': ['/', '/?page_id=12', '/?p=5'],
     'theme:tags-post-content': ['/?p=5', '/?page_id=12', '/'],
     'theme:tags-post-template': ['/?p=5', '/?page_id=12', '/', '/?p=999999999'],
     'theme:tags-logo': ['/'],
@@ -51,6 +52,16 @@ SHOWS = ['', 'name', 'description', 'url', 'wpurl', 'rdf_url', 'rss_url', 'rss2_
          'html_type', 'version', 'language', 'text_direction', 'home', 'siteurl', 'bogus']
 
 SUITES = {
+    'theme:tags-list-pages': ([
+        _op('wp_list_pages'), _op('wp_list_pages', {'echo': 0}), _op('wp_list_pages', {'echo': 0, 'title_li': ''}),
+        _op('wp_list_pages', {'echo': 0, 'depth': 1}), _op('wp_list_pages', {'echo': 0, 'depth': -1, 'title_li': 'All'}),
+        _op('wp_list_pages', {'echo': 0, 'depth': 2, 'item_spacing': 'discard'}), _op('wp_list_pages', {'echo': 0, 'item_spacing': 'bogus'}),
+        _op('wp_list_pages', {'echo': 0, 'show_date': 'created'}), _op('wp_list_pages', {'echo': 0, 'show_date': 'modified', 'date_format': 'Y-m-d'}),
+        _op('wp_list_pages', {'echo': 0, 'link_before': '<span>', 'link_after': '</span>'}), _op('wp_list_pages', {'echo': 0, 'sort_column': 'post_title'}),
+        _op('wp_list_pages', {'echo': 0, 'exclude': '2, x3'}), _op('wp_list_pages', {'echo': 0, 'child_of': 2}),
+        _op('wp_list_pages', {'echo': 0, 'authors': '1'}), _op('wp_list_pages', 'echo=0&title_li=&sort_column=ID'),
+        _op('wp_list_pages', {'echo': 0, 'post_status': 'publish,private'}),
+    ], False),
     'theme:tags-post-content': ([
         _op('body_class'), _op('post_class'), _op('get_the_content'), _op('the_content'), _op('the_excerpt'), _op('wp_link_pages'),
     ], True),
