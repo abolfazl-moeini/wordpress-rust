@@ -2,8 +2,9 @@
 //! get_post_time() and their modified variants, get_post_datetime(),
 //! get_post_timestamp(), the_weekday() and the_date_xml().
 //!
-//! `the_date()` and `the_weekday_date()` read `$currentday` / `$previousday`
-//! from setup_postdata() and are not ported yet.
+//! `the_date()` and `the_weekday_date()` read `$currentday` (from
+//! setup_postdata()) against the `$previousday` / `$previousweekday` globals
+//! they keep in the per-request theme state.
 use super::{echo, take_hook_error};
 use crate::{ThemeContext, ThemeError};
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDateTime, Offset, TimeZone, Utc};
@@ -297,15 +298,81 @@ pub fn the_date_xml<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     Ok(())
 }
 
-/// the_weekday().
-pub fn the_weekday<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    let Some(post) = resolve(ctx, None)? else {
-        return Ok(());
+#[derive(Debug, Default)]
+struct DayGlobals {
+    previousday: Option<Vec<u8>>,
+    previousweekday: Option<Vec<u8>>,
+}
+
+/// `$currentday`: mysql2date( 'd.m.y', $post->post_date, false ) of the post
+/// setup_postdata() last set up, `None` while it has not run.
+fn currentday<C: ThemeContext>(ctx: &mut C) -> Result<Option<Vec<u8>>, ThemeError> {
+    let Some((_, post)) = ctx.feed_state().postdata.clone() else {
+        return Ok(None);
     };
-    let Some(datetime) = get_post_datetime_of(ctx, &post, false, false)? else {
-        return unsupported("the_weekday() of a post without a date");
+    let date = content::field(&post, "post_date");
+    let Some(day) = date.get(..10).filter(|d| d.len() == 10) else {
+        return unsupported("setup_postdata() of a post without a valid date");
     };
-    // get_post_time( 'w', false, $post ) is read through its filter.
+    if date == b"0000-00-00 00:00:00" {
+        return unsupported("$currentday of a post with a zero date");
+    }
+    // YYYY-MM-DD as DD.MM.YY.
+    Ok(Some(
+        [&day[8..10], b".", &day[5..7], b".", &day[2..4]].concat(),
+    ))
+}
+
+/// the_date( $format, $before, $after, $display ): the text when `display`
+/// is false.
+pub fn the_date<C: ThemeContext>(
+    ctx: &mut C,
+    format: &str,
+    before: &[u8],
+    after: &[u8],
+    display: bool,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let current = currentday(ctx)?;
+    let mut text = Vec::new();
+    // is_new_day(): `$currentday !== $previousday`.
+    let previous = ctx
+        .theme_state()
+        .features
+        .get_mut::<DayGlobals>()
+        .previousday
+        .clone();
+    if current != previous {
+        let date = get_the_date(ctx, format, None)?;
+        text = [before, &date.to_string_bytes(), after].concat();
+        ctx.theme_state()
+            .features
+            .get_mut::<DayGlobals>()
+            .previousday = current;
+    }
+    let filtered = apply_filters(
+        ctx,
+        "the_date",
+        Value::String(text),
+        &[
+            Value::String(format.as_bytes().to_vec()),
+            Value::String(before.to_vec()),
+            Value::String(after.to_vec()),
+        ],
+    );
+    take_hook_error(ctx)?;
+    if display {
+        echo_value(ctx, &filtered);
+        return Ok(None);
+    }
+    Ok(Some(string(filtered, "the_date")?))
+}
+
+/// The weekday name of get_post_time( 'w', false, $post ), through the
+/// `get_post_time` filter, as `$wp_locale->get_weekday()` returns it.
+fn weekday_name<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
+    let Some(datetime) = get_post_datetime_of(ctx, post, false, false)? else {
+        return unsupported("the weekday of a post without a date");
+    };
     let filtered = apply_filters(
         ctx,
         "get_post_time",
@@ -330,13 +397,57 @@ pub fn the_weekday<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
         "Saturday",
     ];
     let Some(name) = usize::try_from(number).ok().and_then(|n| WEEKDAYS.get(n)) else {
-        return unsupported("the_weekday() with an unknown weekday number");
+        return unsupported("an unknown weekday number");
     };
+    Ok(name.as_bytes().to_vec())
+}
+
+/// the_weekday().
+pub fn the_weekday<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let Some(post) = resolve(ctx, None)? else {
+        return Ok(());
+    };
+    let name = weekday_name(ctx, &post)?;
+    let filtered = apply_filters(ctx, "the_weekday", Value::String(name), &[]);
+    take_hook_error(ctx)?;
+    echo_value(ctx, &filtered);
+    Ok(())
+}
+
+/// the_weekday_date( $before, $after ).
+pub fn the_weekday_date<C: ThemeContext>(
+    ctx: &mut C,
+    before: &[u8],
+    after: &[u8],
+) -> Result<(), ThemeError> {
+    let Some(post) = resolve(ctx, None)? else {
+        return Ok(());
+    };
+    let current = currentday(ctx)?;
+    let previous = ctx
+        .theme_state()
+        .features
+        .get_mut::<DayGlobals>()
+        .previousweekday
+        .clone();
+    let mut text = Vec::new();
+    if current != previous {
+        text.extend_from_slice(before);
+        text.extend(weekday_name(ctx, &post)?);
+        text.extend_from_slice(after);
+        ctx.theme_state()
+            .features
+            .get_mut::<DayGlobals>()
+            .previousweekday = current;
+    }
     let filtered = apply_filters(
         ctx,
-        "the_weekday",
-        Value::String(name.as_bytes().to_vec()),
-        &[],
+        "the_weekday_date",
+        Value::String(text),
+        &[
+            Value::String(before.to_vec()),
+            Value::String(after.to_vec()),
+        ],
     );
     take_hook_error(ctx)?;
     echo_value(ctx, &filtered);

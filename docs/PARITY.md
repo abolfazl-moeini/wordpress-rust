@@ -11,10 +11,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | ajax-callback | 96 | 73 |
 | block | 115 | 108 |
 | class | 824 | 175 |
-| cli-command | 415 | 214 |
-| function | 4383 | 1714 |
+| cli-command | 415 | 221 |
+| function | 4383 | 1925 |
 | hook | 3110 | 358 |
-| method | 7528 | 1212 |
+| method | 7528 | 1280 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -1450,13 +1450,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | wp menu | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp menu usage); cli:menu:crud |
 | cli-command | wp menu create | WP-CLI 2.11.0 | verified | src/cli/menu.rs (Menu_Command::create); cli:menu:crud |
 | cli-command | wp menu delete | WP-CLI 2.11.0 | verified | src/cli/menu.rs (Menu_Command::delete); cli:menu:crud |
-| cli-command | wp menu item | WP-CLI 2.11.0 | implemented | src/cli/mod.rs (wp menu item usage); cli:menu:item |
-| cli-command | wp menu item add-custom | WP-CLI 2.11.0 | implemented | src/cli/menu_item.rs (Menu_Item_Command::add_custom); cli:menu:item |
-| cli-command | wp menu item add-post | WP-CLI 2.11.0 | implemented | src/cli/menu_item.rs (Menu_Item_Command::add_post); cli:menu:item |
-| cli-command | wp menu item add-term | WP-CLI 2.11.0 | implemented | src/cli/menu_item.rs (Menu_Item_Command::add_term); cli:menu:item |
-| cli-command | wp menu item delete | WP-CLI 2.11.0 | implemented | src/cli/menu_item.rs (Menu_Item_Command::delete); cli:menu:item |
-| cli-command | wp menu item list | WP-CLI 2.11.0 | implemented | src/cli/menu_item.rs (Menu_Item_Command::list_); cli:menu:item |
-| cli-command | wp menu item update | WP-CLI 2.11.0 | implemented | src/cli/menu_item.rs (Menu_Item_Command::update); cli:menu:item |
+| cli-command | wp menu item | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp menu item usage); cli:menu:item |
+| cli-command | wp menu item add-custom | WP-CLI 2.11.0 | verified | src/cli/menu_item.rs (Menu_Item_Command::add_custom); cli:menu:item |
+| cli-command | wp menu item add-post | WP-CLI 2.11.0 | verified | src/cli/menu_item.rs (Menu_Item_Command::add_post); cli:menu:item |
+| cli-command | wp menu item add-term | WP-CLI 2.11.0 | verified | src/cli/menu_item.rs (Menu_Item_Command::add_term); cli:menu:item |
+| cli-command | wp menu item delete | WP-CLI 2.11.0 | verified | src/cli/menu_item.rs (Menu_Item_Command::delete); cli:menu:item |
+| cli-command | wp menu item list | WP-CLI 2.11.0 | verified | src/cli/menu_item.rs (Menu_Item_Command::list_); cli:menu:item |
+| cli-command | wp menu item update | WP-CLI 2.11.0 | verified | src/cli/menu_item.rs (Menu_Item_Command::update); cli:menu:item |
 | cli-command | wp menu list | WP-CLI 2.11.0 | verified | src/cli/menu.rs (Menu_Command::list_); cli:menu:crud |
 | cli-command | wp menu location | WP-CLI 2.11.0 | verified | src/cli/mod.rs (wp menu location usage); cli:menu:crud |
 | cli-command | wp menu location assign | WP-CLI 2.11.0 | verified | src/cli/menu.rs (Menu_Location_Command::assign); cli:menu:crud |
@@ -2793,12 +2793,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _restore_wpautop_hook | wp-includes/blocks.php | verified | wprs-feeds::content; http:feed |
 | function | _wp_apply_block_content_filters | wp-includes/blocks.php | not started |  |
 | function | _wp_enqueue_auto_register_blocks | wp-includes/blocks.php | not started |  |
-| function | _wp_filter_post_meta_footnotes | wp-includes/blocks.php | not started |  |
-| function | _wp_footnotes_force_filtered_html_on_import_filter | wp-includes/blocks.php | not started |  |
-| function | _wp_footnotes_kses_init | wp-includes/blocks.php | not started |  |
-| function | _wp_footnotes_kses_init_filters | wp-includes/blocks.php | not started |  |
-| function | _wp_footnotes_remove_filters | wp-includes/blocks.php | not started |  |
-| function | apply_block_hooks_to_content | wp-includes/blocks.php | not started |  |
+| function | _wp_filter_post_meta_footnotes | wp-includes/blocks.php | verified | wprs-formatting::footnotes::filter_post_meta_footnotes; suite:_wp_filter_post_meta_footnotes |
+| function | _wp_footnotes_force_filtered_html_on_import_filter | wp-includes/blocks.php | verified | wprs-formatting::footnotes::footnotes_force_filtered_html_on_import_filter; suite:_wp_footnotes_kses_init |
+| function | _wp_footnotes_kses_init | wp-includes/blocks.php | verified | wprs-formatting::footnotes::footnotes_kses_init; suite:_wp_footnotes_kses_init |
+| function | _wp_footnotes_kses_init_filters | wp-includes/blocks.php | verified | wprs-formatting::footnotes::footnotes_kses_init_filters; suite:_wp_footnotes_kses_init |
+| function | _wp_footnotes_remove_filters | wp-includes/blocks.php | verified | wprs-formatting::footnotes::footnotes_remove_filters; suite:_wp_footnotes_kses_init |
+| function | apply_block_hooks_to_content | wp-includes/blocks.php | verified | wprs-blocks::hooked_blocks::apply_block_hooks_to_content; suite:apply_block_hooks_to_content |
 | function | apply_block_hooks_to_content_from_post_object | wp-includes/blocks.php | not started |  |
 | function | block_has_support | wp-includes/blocks.php | verified | wprs-blocks::registry::block_has_support; suite:do_blocks |
 | function | block_version | wp-includes/blocks.php | verified | wprs-rest::posts::prepare_item block_version; http:rest-admin-edit-post, http:rest-admin-edit-draft, http:rest-admin-edit-password, http:rest-admin-edit-page |
@@ -2807,26 +2807,26 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | do_blocks | wp-includes/blocks.php | verified | wprs-blocks::render::do_blocks (static blocks; dynamic callbacks, bindings, interactivity and style-generating supports return explicit errors); suite:do_blocks |
 | function | excerpt_remove_blocks | wp-includes/blocks.php | verified | wprs-feeds::content (wrapper-block inner rendering pending); http:feed |
 | function | excerpt_remove_footnotes | wp-includes/blocks.php | verified | wprs-feeds::content; http:feed |
-| function | extract_serialized_parent_block | wp-includes/blocks.php | not started |  |
+| function | extract_serialized_parent_block | wp-includes/blocks.php | verified | wprs-blocks::block_functions::extract_serialized_parent_block; suite:extract_serialized_parent_block |
 | function | filter_block_content | wp-includes/blocks.php | verified | wprs-formatting::kses::filter_block_content (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
 | function | filter_block_core_template_part_attributes | wp-includes/blocks.php | verified | wprs-formatting::kses::template_part_attribute (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
 | function | filter_block_kses | wp-includes/blocks.php | verified | wprs-formatting::kses::block (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
 | function | filter_block_kses_value | wp-includes/blocks.php | verified | wprs-formatting::kses::block_value (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly); suite:filter_block_content |
-| function | generate_block_asset_handle | wp-includes/blocks.php | not started |  |
+| function | generate_block_asset_handle | wp-includes/blocks.php | verified | wprs-blocks::block_functions::generate_block_asset_handle; suite:generate_block_asset_handle |
 | function | get_block_asset_url | wp-includes/blocks.php | not started |  |
-| function | get_block_metadata_i18n_schema | wp-includes/blocks.php | not started |  |
-| function | get_comment_delimited_block_content | wp-includes/blocks.php | not started |  |
+| function | get_block_metadata_i18n_schema | wp-includes/blocks.php | verified | wprs-blocks::block_functions::get_block_metadata_i18n_schema; suite:get_block_metadata_i18n_schema |
+| function | get_comment_delimited_block_content | wp-includes/blocks.php | verified | wprs-blocks::serialize::get_comment_delimited_block_content; suite:get_comment_delimited_block_content |
 | function | get_comments_pagination_arrow | wp-includes/blocks.php | verified | wprs-theme::comments::arrow; theme:comment-blocks |
-| function | get_dynamic_block_names | wp-includes/blocks.php | not started |  |
-| function | get_hooked_blocks | wp-includes/blocks.php | not started |  |
+| function | get_dynamic_block_names | wp-includes/blocks.php | verified | wprs-blocks::registry (is_dynamic)::get_dynamic_block_names; suite:get_dynamic_block_names |
+| function | get_hooked_blocks | wp-includes/blocks.php | verified | wprs-blocks::hooked_blocks::get_hooked_blocks (no bundled block declares blockHooks); suite:get_hooked_blocks |
 | function | get_query_pagination_arrow | wp-includes/blocks.php | verified | wprs-theme::query_loop::arrow; theme:dynamic-blocks |
-| function | has_block | wp-includes/blocks.php | not started |  |
+| function | has_block | wp-includes/blocks.php | verified | wprs-feeds::content::has_block; suite:has_block |
 | function | has_blocks | wp-includes/blocks.php | verified | wprs-blocks::render::has_blocks (content strings); http:feed |
-| function | insert_hooked_blocks | wp-includes/blocks.php | not started |  |
-| function | insert_hooked_blocks_and_set_ignored_hooked_blocks_metadata | wp-includes/blocks.php | not started |  |
+| function | insert_hooked_blocks | wp-includes/blocks.php | verified | wprs-blocks::hooked_blocks::insert_hooked_blocks; suite:insert_hooked_blocks |
+| function | insert_hooked_blocks_and_set_ignored_hooked_blocks_metadata | wp-includes/blocks.php | verified | wprs-blocks::hooked_blocks::insert_hooked_blocks_and_set_ignored_hooked_blocks_metadata; suite:apply_block_hooks_to_content |
 | function | insert_hooked_blocks_into_rest_response | wp-includes/blocks.php | not started |  |
-| function | make_after_block_visitor | wp-includes/blocks.php | not started |  |
-| function | make_before_block_visitor | wp-includes/blocks.php | not started |  |
+| function | make_after_block_visitor | wp-includes/blocks.php | verified | wprs-blocks::hooked_blocks::make_after_block_visitor; suite:apply_block_hooks_to_content |
+| function | make_before_block_visitor | wp-includes/blocks.php | verified | wprs-blocks::hooked_blocks::make_before_block_visitor; suite:apply_block_hooks_to_content |
 | function | parse_blocks | wp-includes/blocks.php | verified | wprs-blocks::parse_blocks (byte API, core parser factory; replacement factory selection fails explicitly); suite:parse_blocks |
 | function | register_block_script_handle | wp-includes/blocks.php | not started |  |
 | function | register_block_script_module_id | wp-includes/blocks.php | not started |  |
@@ -2834,21 +2834,21 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_block_style_handle | wp-includes/blocks.php | not started |  |
 | function | register_block_type | wp-includes/blocks.php | not started |  |
 | function | register_block_type_from_metadata | wp-includes/blocks.php | verified | wprs-blocks::registry (core block.json metadata, dynamic flags and style handles); blocks:registry |
-| function | remove_block_asset_path_prefix | wp-includes/blocks.php | not started |  |
-| function | remove_serialized_parent_block | wp-includes/blocks.php | not started |  |
+| function | remove_block_asset_path_prefix | wp-includes/blocks.php | verified | wprs-blocks::block_functions::remove_block_asset_path_prefix; suite:remove_block_asset_path_prefix |
+| function | remove_serialized_parent_block | wp-includes/blocks.php | verified | wprs-blocks::block_functions::remove_serialized_parent_block; suite:remove_serialized_parent_block |
 | function | render_block | wp-includes/blocks.php | verified | wprs-blocks::render::render_block (no context providers); suite:do_blocks |
 | function | resolve_pattern_blocks | wp-includes/blocks.php | not started |  |
 | function | serialize_block | wp-includes/blocks.php | verified | wprs-blocks::serialize::block (parsed block trees; innerContent authoritative); suite:parse_blocks |
 | function | serialize_block_attributes | wp-includes/blocks.php | verified | wprs-blocks::serialize::attributes (valid UTF-8 JSON values; UTF-8 repair adapter remains explicit); suite:parse_blocks |
 | function | serialize_blocks | wp-includes/blocks.php | verified | wprs-blocks::serialize::blocks (parsed block trees; raw HTML bytes preserved); suite:parse_blocks |
-| function | set_ignored_hooked_blocks_metadata | wp-includes/blocks.php | not started |  |
+| function | set_ignored_hooked_blocks_metadata | wp-includes/blocks.php | verified | wprs-blocks::hooked_blocks::set_ignored_hooked_blocks_metadata; suite:set_ignored_hooked_blocks_metadata |
 | function | strip_core_block_namespace | wp-includes/blocks.php | verified | wprs-blocks::serialize::strip_core_namespace (byte strings and non-string PHP values); suite:parse_blocks |
-| function | traverse_and_serialize_block | wp-includes/blocks.php | not started |  |
-| function | traverse_and_serialize_blocks | wp-includes/blocks.php | not started |  |
+| function | traverse_and_serialize_block | wp-includes/blocks.php | verified | wprs-blocks::serialize::traverse_and_serialize_block; suite:traverse_and_serialize_block |
+| function | traverse_and_serialize_blocks | wp-includes/blocks.php | verified | wprs-blocks::serialize::traverse_and_serialize_blocks; suite:traverse_and_serialize_blocks |
 | function | unregister_block_style | wp-includes/blocks.php | not started |  |
 | function | unregister_block_type | wp-includes/blocks.php | not started |  |
 | function | update_ignored_hooked_blocks_postmeta | wp-includes/blocks.php | not started |  |
-| function | wp_migrate_old_typography_shape | wp-includes/blocks.php | not started |  |
+| function | wp_migrate_old_typography_shape | wp-includes/blocks.php | verified | wprs-blocks::block_functions::wp_migrate_old_typography_shape; suite:wp_migrate_old_typography_shape |
 | function | wp_register_block_metadata_collection | wp-includes/blocks.php | not started |  |
 | function | wp_register_block_types_from_metadata_collection | wp-includes/blocks.php | not started |  |
 | function | block_core_accordion_item_render | wp-includes/blocks/accordion-item.php | verified | wprs-theme::accordion::item; theme:dynamic-blocks |
@@ -4071,8 +4071,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_fast_hash | wp-includes/functions.php | verified | wprs-auth::fast_hash::wp_fast_hash; suite:wp_fast_hash |
 | function | wp_filesize | wp-includes/functions.php | verified | wprs_hooks::wp_filesize; suite:wp_filesize |
 | function | wp_filter_object_list | wp-includes/functions.php | verified | wprs-php::functions_php::wp_filter_object_list; suite:wp_filter_object_list |
-| function | wp_find_hierarchy_loop | wp-includes/functions.php | verified | wprs-php::functions_php::wp_find_hierarchy_loop; suite:wp_find_hierarchy_loop |
-| function | wp_find_hierarchy_loop_tortoise_hare | wp-includes/functions.php | verified | wprs-php::functions_php::wp_find_hierarchy_loop_tortoise_hare; suite:wp_find_hierarchy_loop_tortoise_hare |
+| function | wp_find_hierarchy_loop | wp-includes/functions.php | verified | wprs_rest::post_api_writes::wp_find_hierarchy_loop; post-api:writes |
+| function | wp_find_hierarchy_loop_tortoise_hare | wp-includes/functions.php | verified | wprs_rest::post_api_writes::tortoise_hare; post-api:writes |
 | function | wp_fuzzy_number_match | wp-includes/functions.php | verified | wprs-php::functions_php::wp_fuzzy_number_match; suite:wp_fuzzy_number_match |
 | function | wp_generate_uuid4 | wp-includes/functions.php | verified | wprs_php::functions_php::wp_generate_uuid4; suite:wp_generate_uuid4 |
 | function | wp_get_admin_notice | wp-includes/functions.php | verified | wprs-formatting::query_arg::wp_get_admin_notice; http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-loggedout, http:login-checkemail-confirm, suite:wp_get_admin_notice |
@@ -4180,21 +4180,21 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_style_add_data | wp-includes/functions.wp-styles.php | not started |  |
 | function | wp_style_is | wp-includes/functions.wp-styles.php | not started |  |
 | function | wp_styles | wp-includes/functions.wp-styles.php | not started |  |
-| function | __checked_selected_helper | wp-includes/general-template.php | not started |  |
+| function | __checked_selected_helper | wp-includes/general-template.php | verified | src/general_template.rs::__checked_selected_helper; general-template:funcs |
 | function | _wp_render_title_tag | wp-includes/general-template.php | not started |  |
 | function | add_thickbox | wp-includes/general-template.php | not started |  |
-| function | allowed_tags | wp-includes/general-template.php | not started |  |
+| function | allowed_tags | wp-includes/general-template.php | verified | src/general_template.rs::allowed_tags; general-template:funcs |
 | function | bloginfo | wp-includes/general-template.php | verified | wprs-theme::classic::general::bloginfo; theme:tags-bloginfo |
-| function | calendar_week_mod | wp-includes/general-template.php | not started |  |
-| function | checked | wp-includes/general-template.php | verified | src/admin/profile.rs::checked; admin:users, admin:user-writes |
-| function | delete_get_calendar_cache | wp-includes/general-template.php | not started |  |
-| function | disabled | wp-includes/general-template.php | verified | src/admin/nav_menus.rs::disabled; admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu |
+| function | calendar_week_mod | wp-includes/general-template.php | verified | src/general_template.rs::calendar_week_mod; general-template:funcs |
+| function | checked | wp-includes/general-template.php | verified | src/admin/profile.rs::checked; admin:users, admin:user-writes, general-template:funcs |
+| function | delete_get_calendar_cache | wp-includes/general-template.php | verified | src/general_template.rs::delete_get_calendar_cache; general-template:funcs |
+| function | disabled | wp-includes/general-template.php | verified | src/admin/nav_menus.rs::disabled; admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu, general-template:funcs |
 | function | feed_links | wp-includes/general-template.php | verified | wprs-theme::page::feeds; http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | feed_links_extra | wp-includes/general-template.php | verified | wprs-theme::page::feeds (no post type/custom taxonomy archives); http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | get_archives_link | wp-includes/general-template.php | verified | wprs-theme::archives::archives_link (html/option/link/custom, empty $before); theme:tags-archives |
 | function | get_bloginfo | wp-includes/general-template.php | verified | wprs-theme::classic::general::get_bloginfo_filtered (theme URIs stylesheet_url/template_url/*_directory unsupported); theme:tags-bloginfo |
 | function | get_calendar | wp-includes/general-template.php | verified | wprs-theme::calendar::get_calendar_default (initial true, display false, post type post); theme:tags-archives |
-| function | get_custom_logo | wp-includes/general-template.php | not started |  |
+| function | get_custom_logo | wp-includes/general-template.php | verified | wprs-theme::classic::mods::get_custom_logo; theme:tags-logo, theme:tags-logo-post, theme:tags-logo-page, theme:tags-logo-paged |
 | function | get_footer | wp-includes/general-template.php | not started |  |
 | function | get_header | wp-includes/general-template.php | not started |  |
 | function | get_language_attributes | wp-includes/general-template.php | verified | wprs-theme::classic::general::get_language_attributes_doctype (en_US only); theme:tags-language |
@@ -4206,23 +4206,23 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_search_query | wp-includes/general-template.php | verified | wprs-theme::classic::general::get_search_query; theme:tags-search |
 | function | get_sidebar | wp-includes/general-template.php | not started |  |
 | function | get_site_icon_url | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/page.rs::site_icon_url; http:home |
-| function | get_template_part | wp-includes/general-template.php | not started |  |
+| function | get_template_part | wp-includes/general-template.php | verified | wprs-theme::classic::tags::get_template_part; general-template:funcs |
 | function | get_the_archive_description | wp-includes/general-template.php | verified | wprs-theme::classic::general::get_the_archive_description (post type archives unsupported); theme:tags-titles |
 | function | get_the_archive_title | wp-includes/general-template.php | verified | wprs-theme::query_loop::archive_title (category, tag, author, date); theme:dynamic-blocks, theme:tags-titles |
 | function | get_the_date | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/latest_posts.rs::get_the_date; theme:dynamic-blocks, theme:tags-datetime |
 | function | get_the_generator | wp-includes/general-template.php | verified | wprs-theme::classic::site::get_the_generator (explicit type; export unsupported); theme:tags-site |
 | function | get_the_modified_date | wp-includes/general-template.php | verified | wprs-theme::classic::datetime::get_the_modified_date; theme:tags-datetime |
 | function | get_the_modified_time | wp-includes/general-template.php | verified | wprs-theme::classic::datetime::get_the_modified_time; theme:tags-datetime |
-| function | get_the_post_type_description | wp-includes/general-template.php | not started |  |
+| function | get_the_post_type_description | wp-includes/general-template.php | verified | wprs-theme::classic::general (no post type or taxonomy archives)::get_the_post_type_description; theme:tags-titles2 |
 | function | get_the_time | wp-includes/general-template.php | verified | wprs-theme::classic::datetime::get_the_time; theme:tags-datetime |
-| function | has_custom_logo | wp-includes/general-template.php | not started |  |
+| function | has_custom_logo | wp-includes/general-template.php | verified | wprs-theme::classic::mods::has_custom_logo; theme:tags-logo, theme:tags-logo-post, theme:tags-logo-page, theme:tags-logo-paged |
 | function | has_site_icon | wp-includes/general-template.php | verified | wprs-theme::classic::site::has_site_icon; theme:tags-site |
 | function | language_attributes | wp-includes/general-template.php | verified | wprs-theme::classic::general::language_attributes_doctype (en_US only); theme:tags-language |
 | function | paginate_links | wp-includes/general-template.php | verified | wprs-theme::query_loop::paginate_links (prev_next false, plain type, plain permalinks); theme:dynamic-blocks |
-| function | post_type_archive_title | wp-includes/general-template.php | not started |  |
+| function | post_type_archive_title | wp-includes/general-template.php | verified | wprs-theme::classic::general (no post type or taxonomy archives)::post_type_archive_title; theme:tags-titles2 |
 | function | register_admin_color_schemes | wp-includes/general-template.php | not started |  |
 | function | rsd_link | wp-includes/general-template.php | verified | wprs-theme::page::render; http:home, http:category, http:tag, http:author, http:date, http:page-two |
-| function | selected | wp-includes/general-template.php | verified | src/admin/profile.rs::selected; admin:users, admin:user-writes |
+| function | selected | wp-includes/general-template.php | verified | src/admin/profile.rs::selected; admin:users, admin:user-writes, general-template:funcs |
 | function | single_cat_title | wp-includes/general-template.php | verified | wprs-theme::classic::general::single_term_title_with; theme:tags-titles |
 | function | single_month_title | wp-includes/general-template.php | verified | wprs-theme::classic::general::single_month_title_with; theme:tags-titles |
 | function | single_post_title | wp-includes/general-template.php | verified | wprs-theme::classic::general::single_post_title_with; theme:tags-titles |
@@ -4231,8 +4231,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | site_icon_url | wp-includes/general-template.php | verified | wprs-theme::classic::site::site_icon_url; theme:tags-site |
 | function | the_archive_description | wp-includes/general-template.php | verified | wprs-theme::classic::general::the_archive_description; theme:tags-titles |
 | function | the_archive_title | wp-includes/general-template.php | verified | wprs-theme::classic::general::the_archive_title; theme:tags-titles |
-| function | the_custom_logo | wp-includes/general-template.php | not started |  |
-| function | the_date | wp-includes/general-template.php | not started |  |
+| function | the_custom_logo | wp-includes/general-template.php | verified | wprs-theme::classic::mods::the_custom_logo; theme:tags-logo, theme:tags-logo-post, theme:tags-logo-page, theme:tags-logo-paged |
+| function | the_date | wp-includes/general-template.php | verified | wprs-theme::classic::datetime::the_date; theme:tags-datetime2 |
 | function | the_date_xml | wp-includes/general-template.php | verified | wprs-theme::classic::datetime::the_date_xml; theme:tags-datetime |
 | function | the_generator | wp-includes/general-template.php | verified | wprs-theme::classic::site::the_generator; theme:tags-site |
 | function | the_modified_date | wp-includes/general-template.php | verified | wprs-theme::classic::datetime::the_modified_date; theme:tags-datetime |
@@ -4240,18 +4240,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | the_search_query | wp-includes/general-template.php | verified | wprs-theme::classic::general::the_search_query; theme:tags-search |
 | function | the_time | wp-includes/general-template.php | verified | wprs-theme::classic::datetime::the_time; theme:tags-datetime |
 | function | the_weekday | wp-includes/general-template.php | verified | wprs-theme::classic::datetime::the_weekday; theme:tags-datetime |
-| function | the_weekday_date | wp-includes/general-template.php | not started |  |
+| function | the_weekday_date | wp-includes/general-template.php | verified | wprs-theme::classic::datetime::the_weekday_date; theme:tags-datetime2 |
 | function | user_can_richedit | wp-includes/general-template.php | not started |  |
 | function | wp_admin_css | wp-includes/general-template.php | not started |  |
 | function | wp_admin_css_color | wp-includes/general-template.php | not started |  |
-| function | wp_admin_css_uri | wp-includes/general-template.php | not started |  |
-| function | wp_body_open | wp-includes/general-template.php | not started |  |
+| function | wp_admin_css_uri | wp-includes/general-template.php | verified | src/general_template.rs::wp_admin_css_uri; theme:tags-logo, theme:tags-logo-post, theme:tags-logo-page, theme:tags-logo-paged |
+| function | wp_body_open | wp-includes/general-template.php | verified | wprs-theme::classic::head::wp_body_open; http:home |
 | function | wp_default_editor | wp-includes/general-template.php | not started |  |
-| function | wp_dependencies_unique_hosts | wp-includes/general-template.php | not started |  |
+| function | wp_dependencies_unique_hosts | wp-includes/general-template.php | verified | src/general_template.rs::wp_dependencies_unique_hosts; general-template:funcs |
 | function | wp_editor | wp-includes/general-template.php | not started |  |
 | function | wp_enqueue_code_editor | wp-includes/general-template.php | not started |  |
 | function | wp_enqueue_editor | wp-includes/general-template.php | not started |  |
-| function | wp_footer | wp-includes/general-template.php | not started |  |
+| function | wp_footer | wp-includes/general-template.php | verified | wprs-theme::classic::head::wp_footer; http:home |
 | function | wp_generator | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/page.rs::generator; http:home |
 | function | wp_get_archives | wp-includes/general-template.php | verified | wprs-theme::archives::wp_get_archives (type/format/show_post_count); theme:tags-archives |
 | function | wp_get_code_editor_settings | wp-includes/general-template.php | not started |  |
@@ -4259,24 +4259,24 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_toggletip | wp-includes/general-template.php | verified | src/login.rs toggletip (default button); http:login, http:login-loggedout, http:login-interim, http:login-registration-disabled, http:login-redirect-to, http:login-unknown-action |
 | function | wp_get_tooltip | wp-includes/general-template.php | not started |  |
 | function | wp_get_tooltip_helper | wp-includes/general-template.php | verified | src/login.rs toggletip (toggletip type, default button); http:login, http:login-loggedout, http:login-interim, http:login-registration-disabled, http:login-redirect-to, http:login-unknown-action |
-| function | wp_head | wp-includes/general-template.php | not started |  |
-| function | wp_heartbeat_settings | wp-includes/general-template.php | not started |  |
+| function | wp_head | wp-includes/general-template.php | verified | wprs-theme::classic::head::wp_head; http:home |
+| function | wp_heartbeat_settings | wp-includes/general-template.php | verified | src/general_template.rs::wp_heartbeat_settings (logged-out requests; the nonce for a logged-in user is Unsupported); theme:tags-logo, theme:tags-logo-post, theme:tags-logo-page, theme:tags-logo-paged |
 | function | wp_login_form | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/loginout.rs::login_form; theme:dynamic-blocks |
 | function | wp_login_url | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/loginout.rs::login_url; theme:dynamic-blocks |
 | function | wp_loginout | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/loginout.rs::wp_loginout; theme:dynamic-blocks |
 | function | wp_logout_url | wp-includes/general-template.php | verified | src/login.rs wp_logout_url; http:login-logout-no-nonce, http:login-logout-bad-nonce |
 | function | wp_lostpassword_url | wp-includes/general-template.php | verified | src/login.rs wp_lostpassword_url (no redirect); http:login, http:login-loggedout, http:login-interim, http:login-registration-disabled, http:login-redirect-to, http:login-unknown-action |
 | function | wp_meta | wp-includes/general-template.php | not started |  |
-| function | wp_preload_resources | wp-includes/general-template.php | not started |  |
-| function | wp_readonly | wp-includes/general-template.php | not started |  |
+| function | wp_preload_resources | wp-includes/general-template.php | verified | src/general_template.rs::wp_preload_resources; general-template:funcs |
+| function | wp_readonly | wp-includes/general-template.php | verified | src/general_template.rs::wp_readonly; general-template:funcs |
 | function | wp_register | wp-includes/general-template.php | verified | wprs-theme::classic::site::wp_register (anonymous visitors); theme:tags-site |
 | function | wp_registration_url | wp-includes/general-template.php | verified | wprs-theme::classic::site::wp_registration_url; theme:tags-site |
 | function | wp_required_field_indicator | wp-includes/general-template.php | verified | wprs-theme::comments::comment_form; theme:comment-blocks |
 | function | wp_required_field_message | wp-includes/general-template.php | verified | wprs-theme::comments::comment_form; theme:comment-blocks |
-| function | wp_resource_hints | wp-includes/general-template.php | not started |  |
+| function | wp_resource_hints | wp-includes/general-template.php | verified | src/general_template.rs::wp_resource_hints; general-template:funcs |
 | function | wp_site_icon | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/page.rs::site_icon_tags; http:home |
-| function | wp_strict_cross_origin_referrer | wp-includes/general-template.php | not started |  |
-| function | wp_title | wp-includes/general-template.php | not started |  |
+| function | wp_strict_cross_origin_referrer | wp-includes/general-template.php | verified | src/general_template.rs::wp_strict_cross_origin_referrer; general-template:funcs |
+| function | wp_title | wp-includes/general-template.php | verified | wprs-theme::classic::general (no post type or taxonomy archives)::wp_title; theme:tags-titles2 |
 | function | wp_add_global_styles_for_blocks | wp-includes/global-styles-and-settings.php | verified | wprs-theme::page::render; http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | wp_clean_theme_json_cache | wp-includes/global-styles-and-settings.php | verified | wprs-theme::global_styles::clean_theme_json_cache; theme:global-helpers |
 | function | wp_get_block_css_selector | wp-includes/global-styles-and-settings.php | verified | wprs-theme::stylesheet::get_block_css_selector; theme:global-helpers |
@@ -5118,40 +5118,40 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _count_posts_cache_key | wp-includes/post.php | verified | wprs_model::post_api::_count_posts_cache_key; suite:_count_posts_cache_key |
 | function | _future_post_hook | wp-includes/post.php | not started |  |
 | function | _get_custom_object_labels | wp-includes/post.php | verified | wprs_model::taxonomy_api::_get_custom_object_labels; suite:_get_custom_object_labels |
-| function | _get_last_post_time | wp-includes/post.php | not started |  |
+| function | _get_last_post_time | wp-includes/post.php | verified | wprs_query::post_functions::get_last_post_time; post-api:reads |
 | function | _page_traverse_name | wp-includes/post.php | verified | wprs_model::post_api::_page_traverse_name; suite:_page_traverse_name |
 | function | _post_type_meta_capabilities | wp-includes/post.php | verified | wprs_model::post_types::_post_type_meta_capabilities; suite:_post_type_meta_capabilities |
-| function | _prime_post_caches | wp-includes/post.php | not started |  |
+| function | _prime_post_caches | wp-includes/post.php | verified | wprs_query::post_functions::prime_post_caches_full; post-api:reads |
 | function | _prime_post_parent_id_caches | wp-includes/post.php | not started |  |
 | function | _publish_post_hook | wp-includes/post.php | not started |  |
-| function | _reset_front_page_settings_for_post | wp-includes/post.php | not started |  |
-| function | _reset_privacy_policy_page_for_post | wp-includes/post.php | not started |  |
+| function | _reset_front_page_settings_for_post | wp-includes/post.php | verified | wprs_rest::post_api_writes::reset_front_page_settings_for_post; post-api:writes |
+| function | _reset_privacy_policy_page_for_post | wp-includes/post.php | verified | wprs_rest::post_api_writes::reset_privacy_policy_page_for_post; post-api:writes |
 | function | _transition_post_status | wp-includes/post.php | not started |  |
 | function | _truncate_post_slug | wp-includes/post.php | verified | wprs_model::post_api::_truncate_post_slug; suite:_truncate_post_slug |
 | function | _update_term_count_on_transition_post_status | wp-includes/post.php | not started |  |
 | function | _wp_privacy_statuses | wp-includes/post.php | verified | src/admin/privacy_requests.rs (request statuses); admin:privacy-requests |
 | function | _wp_relative_upload_path | wp-includes/post.php | verified | wprs_model::post_api::_wp_relative_upload_path; suite:_wp_relative_upload_path |
-| function | add_ping | wp-includes/post.php | not started |  |
+| function | add_ping | wp-includes/post.php | verified | wprs_rest::post_api_writes::add_ping; post-api:writes |
 | function | add_post_meta | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::add_post_meta; http:rest-create-draft, http:rest-publish-create |
 | function | add_post_type_support | wp-includes/post.php | verified | wprs_model::post_api::add_post_type_support; suite:add_post_type_support |
 | function | check_and_publish_future_post | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::check_and_publish_future_post; http:rest-create-draft, http:rest-publish-create |
 | function | clean_attachment_cache | wp-includes/post.php | verified | wprs_model::post_cache::clean_attachment_cache; suite:clean_attachment_cache |
-| function | clean_post_cache | wp-includes/post.php | not started |  |
+| function | clean_post_cache | wp-includes/post.php | verified | wprs_query::post_functions::clean_post_cache; post-api:reads |
 | function | create_initial_post_types | wp-includes/post.php | not started |  |
 | function | delete_post_meta | wp-includes/post.php | verified | src/admin/privacy_export.rs::delete_meta; admin:privacy-requests |
-| function | delete_post_meta_by_key | wp-includes/post.php | not started |  |
+| function | delete_post_meta_by_key | wp-includes/post.php | verified | wprs_rest::post_api_writes::delete_post_meta_by_key; post-api:writes |
 | function | delete_post_thumbnail | wp-includes/post.php | verified | src/admin/post_ajax.rs::delete_post_thumbnail; admin:core-writes |
-| function | get_all_page_ids | wp-includes/post.php | not started |  |
+| function | get_all_page_ids | wp-includes/post.php | verified | wprs_query::post_functions::get_all_page_ids; post-api:reads |
 | function | get_all_post_type_supports | wp-includes/post.php | verified | wprs_model::post_api::get_all_post_type_supports; suite:get_all_post_type_supports |
 | function | get_attached_file | wp-includes/post.php | verified | wprs_model::post_attachments::get_attached_file; suite:get_attached_file |
-| function | get_available_post_mime_types | wp-includes/post.php | not started |  |
-| function | get_children | wp-includes/post.php | not started |  |
+| function | get_available_post_mime_types | wp-includes/post.php | verified | wprs_query::post_functions::get_available_post_mime_types; post-api:reads |
+| function | get_children | wp-includes/post.php | verified | wprs_query::post_functions::get_children; post-api:reads |
 | function | get_enclosed | wp-includes/post.php | verified | wprs_model::post_read::get_enclosed; suite:get_enclosed |
 | function | get_extended | wp-includes/post.php | verified | wprs_model::post_api::get_extended; suite:get_extended |
-| function | get_lastpostdate | wp-includes/post.php | not started |  |
-| function | get_lastpostmodified | wp-includes/post.php | not started |  |
+| function | get_lastpostdate | wp-includes/post.php | verified | wprs_query::post_functions::get_lastpostdate; post-api:reads |
+| function | get_lastpostmodified | wp-includes/post.php | verified | wprs_query::post_functions::get_lastpostmodified; post-api:reads |
 | function | get_page | wp-includes/post.php | not started |  |
-| function | get_page_by_path | wp-includes/post.php | not started |  |
+| function | get_page_by_path | wp-includes/post.php | verified | wprs_query::post_functions::get_page_by_path; post-api:reads |
 | function | get_page_children | wp-includes/post.php | verified | wprs_model::post_api::get_page_children; suite:get_page_children |
 | function | get_page_hierarchy | wp-includes/post.php | verified | wprs_model::post_api::get_page_hierarchy; suite:get_page_hierarchy |
 | function | get_page_statuses | wp-includes/post.php | verified | wprs_model::post_api::get_page_statuses; suite:get_page_statuses |
@@ -5176,13 +5176,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_post_type_object | wp-includes/post.php | verified | wprs_model::post_api::get_post_type_object; suite:get_post_type_object |
 | function | get_post_types | wp-includes/post.php | verified | wp-includes/wprs-rest/src/discovery.rs::show_in_rest_types; http:rest-types, http:rest-taxonomies, http:rest-statuses |
 | function | get_post_types_by_support | wp-includes/post.php | verified | wprs_model::post_api::get_post_types_by_support; suite:get_post_types_by_support |
-| function | get_posts | wp-includes/post.php | not started |  |
+| function | get_posts | wp-includes/post.php | verified | wprs_query::post_functions::get_posts; post-api:reads |
 | function | get_posts_by_author_sql | wp-includes/post.php | verified | wprs-rest::users::count_user_posts (REST post types, full, not public-only); http:rest-subscriber-admin-user, http:rest-user |
-| function | get_private_posts_cap_sql | wp-includes/post.php | not started |  |
+| function | get_private_posts_cap_sql | wp-includes/post.php | verified | wprs_rest::post_api_writes::get_private_posts_cap_sql; post-api:writes |
 | function | get_pung | wp-includes/post.php | verified | wprs_model::post_read::get_pung; suite:get_pung |
 | function | get_to_ping | wp-includes/post.php | verified | wprs_model::post_read::get_to_ping; suite:get_to_ping |
 | function | is_local_attachment | wp-includes/post.php | not started |  |
-| function | is_post_embeddable | wp-includes/post.php | not started |  |
+| function | is_post_embeddable | wp-includes/post.php | verified | wprs_rest::post_api_writes::is_post_embeddable; post-api:writes |
 | function | is_post_publicly_viewable | wp-includes/post.php | verified | wprs_model::post_read::is_post_publicly_viewable; suite:is_post_publicly_viewable |
 | function | is_post_status_viewable | wp-includes/post.php | verified | wprs_model::post_api::is_post_status_viewable; suite:is_post_status_viewable |
 | function | is_post_type_hierarchical | wp-includes/post.php | verified | wprs_model::post_api::is_post_type_hierarchical; suite:is_post_type_hierarchical |
@@ -5197,38 +5197,38 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_post | wp-includes/post.php | verified | wprs_model::post_read::sanitize_post; suite:sanitize_post |
 | function | sanitize_post_field | wp-includes/post.php | verified | wprs_model::post_read::sanitize_post_field; suite:sanitize_post_field |
 | function | set_post_thumbnail | wp-includes/post.php | verified | src/admin/post_ajax.rs::set_post_thumbnail; admin:core-writes |
-| function | set_post_type | wp-includes/post.php | not started |  |
+| function | set_post_type | wp-includes/post.php | verified | wprs_rest::post_api_writes::set_post_type; post-api:writes |
 | function | stick_post | wp-includes/post.php | verified | src/admin/post_ajax.rs::set_sticky; admin:core-writes |
 | function | trackback_url_list | wp-includes/post.php | not started |  |
 | function | unregister_post_meta | wp-includes/post.php | verified | wprs_model::post_api::unregister_post_meta; suite:unregister_post_meta |
 | function | unregister_post_type | wp-includes/post.php | not started |  |
 | function | unstick_post | wp-includes/post.php | verified | src/admin/post_ajax.rs::set_sticky; admin:core-writes |
-| function | update_attached_file | wp-includes/post.php | not started |  |
-| function | update_post_author_caches | wp-includes/post.php | not started |  |
+| function | update_attached_file | wp-includes/post.php | verified | wprs_rest::post_api_writes::update_attached_file; post-api:writes |
+| function | update_post_author_caches | wp-includes/post.php | verified | wprs_query::cache::update_post_author_caches; post-api:reads |
 | function | update_post_cache | wp-includes/post.php | verified | wprs_model::post_cache::update_post_cache; suite:update_post_cache |
-| function | update_post_caches | wp-includes/post.php | not started |  |
+| function | update_post_caches | wp-includes/post.php | verified | wprs_query::post_functions::update_post_caches; post-api:reads |
 | function | update_post_meta | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::update_post_meta; http:rest-create-draft, http:rest-publish-create |
-| function | update_post_parent_caches | wp-includes/post.php | not started |  |
+| function | update_post_parent_caches | wp-includes/post.php | verified | wprs_query::post_functions::update_post_parent_caches; post-api:reads |
 | function | update_postmeta_cache | wp-includes/post.php | verified | wprs_model::post_cache::update_postmeta_cache; suite:update_postmeta_cache |
-| function | use_block_editor_for_post | wp-includes/post.php | not started |  |
-| function | use_block_editor_for_post_type | wp-includes/post.php | not started |  |
-| function | wp_add_post_tags | wp-includes/post.php | not started |  |
+| function | use_block_editor_for_post | wp-includes/post.php | verified | wprs_rest::post_api_writes::use_block_editor_for_post; post-api:writes |
+| function | use_block_editor_for_post_type | wp-includes/post.php | verified | wprs_rest::post_api_writes::use_block_editor_for_post_type; post-api:writes |
+| function | wp_add_post_tags | wp-includes/post.php | verified | wprs_rest::post_api_writes::wp_add_post_tags; post-api:writes |
 | function | wp_add_trashed_suffix_to_post_name_for_post | wp-includes/post.php | not started |  |
 | function | wp_add_trashed_suffix_to_post_name_for_trashed_posts | wp-includes/post.php | not started |  |
 | function | wp_after_insert_post | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::after_insert_revision; http:rest-create-draft, http:rest-publish-create |
 | function | wp_attachment_is | wp-includes/post.php | verified | wprs_model::post_attachments::wp_attachment_is; suite:wp_attachment_is |
 | function | wp_attachment_is_image | wp-includes/post.php | verified | wprs-theme::attachment::wp_attachment_is_image; media:upload |
 | function | wp_cache_set_posts_last_changed | wp-includes/post.php | verified | wprs_model::post_api::wp_cache_set_posts_last_changed; suite:wp_cache_set_posts_last_changed |
-| function | wp_check_for_changed_dates | wp-includes/post.php | not started |  |
-| function | wp_check_for_changed_slugs | wp-includes/post.php | not started |  |
-| function | wp_check_post_hierarchy_for_loops | wp-includes/post.php | not started |  |
-| function | wp_count_attachments | wp-includes/post.php | not started |  |
+| function | wp_check_for_changed_dates | wp-includes/post.php | verified | wprs_rest::post_api_writes::wp_check_for_changed_dates; post-api:writes |
+| function | wp_check_for_changed_slugs | wp-includes/post.php | verified | wprs_rest::post_api_writes::wp_check_for_changed_slugs; post-api:writes |
+| function | wp_check_post_hierarchy_for_loops | wp-includes/post.php | verified | wprs_rest::post_api_writes::wp_check_post_hierarchy_for_loops; post-api:writes |
+| function | wp_count_attachments | wp-includes/post.php | verified | wprs_query::post_functions::wp_count_attachments; post-api:reads |
 | function | wp_count_posts | wp-includes/post.php | verified | src/admin/dashboard.rs::count_published; admin:core, admin:core-writes |
 | function | wp_create_initial_post_meta | wp-includes/post.php | verified | wprs_model::post_cache::wp_create_initial_post_meta; suite:wp_create_initial_post_meta |
 | function | wp_delete_attachment | wp-includes/post.php | verified | wprs-rest::media_writes::wp_delete_attachment and delete (force deletion without comments, terms or menu entries; also importer_scheduled_cleanup / upgrader_scheduled_cleanup); media:upload, cron:wp-cron |
 | function | wp_delete_attachment_files | wp-includes/post.php | verified | wprs-rest::media_writes::delete_attachment_rows_and_files (attached file, sub-sizes, original image and edited-image backups); media:upload |
-| function | wp_delete_auto_drafts | wp-includes/post.php | not started |  |
-| function | wp_delete_post | wp-includes/post.php | verified | wp-includes/wprs-rest/src/term_writes.rs::delete_post_menu_items; http:rest-term-create-category, http:rest-term-update-category |
+| function | wp_delete_auto_drafts | wp-includes/post.php | verified | wprs_rest::post_api_writes::wp_delete_auto_drafts; post-api:writes |
+| function | wp_delete_post | wp-includes/post.php | verified | wp-includes/wprs-rest/src/term_writes.rs::delete_post_menu_items; http:rest-term-create-category, http:rest-term-update-category, post-api:writes |
 | function | wp_get_attachment_caption | wp-includes/post.php | verified | wprs_model::post_attachments::wp_get_attachment_caption; suite:wp_get_attachment_caption |
 | function | wp_get_attachment_metadata | wp-includes/post.php | verified | wprs_model::post_attachments::wp_get_attachment_metadata; suite:wp_get_attachment_metadata |
 | function | wp_get_attachment_thumb_url | wp-includes/post.php | not started |  |
@@ -5239,7 +5239,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_post_parent_id | wp-includes/post.php | verified | wprs_model::post_read::wp_get_post_parent_id; suite:wp_get_post_parent_id |
 | function | wp_get_post_tags | wp-includes/post.php | not started |  |
 | function | wp_get_post_terms | wp-includes/post.php | not started |  |
-| function | wp_get_recent_posts | wp-includes/post.php | not started |  |
+| function | wp_get_recent_posts | wp-includes/post.php | verified | wprs_query::post_functions::wp_get_recent_posts; post-api:reads |
 | function | wp_insert_attachment | wp-includes/post.php | not started |  |
 | function | wp_insert_post | wp-includes/post.php | verified | wprs-rest::post_writes::create (scoped draft/pending insert, default category relationship and GUID, exact write-state comparisons); http:rest-create-draft, http:rest-create-draft-date, http:rest-create-pending, http:rest-create-page |
 | function | wp_match_mime_types | wp-includes/post.php | verified | wprs_model::post_api::wp_match_mime_types; suite:wp_match_mime_types |
@@ -5248,66 +5248,66 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_publish_post | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::publish_post; http:rest-create-draft, http:rest-publish-create |
 | function | wp_queue_posts_for_term_meta_lazyload | wp-includes/post.php | not started |  |
 | function | wp_resolve_post_date | wp-includes/post.php | verified | wprs_model::post_api::wp_resolve_post_date; suite:wp_resolve_post_date |
-| function | wp_set_post_categories | wp-includes/post.php | not started |  |
-| function | wp_set_post_tags | wp-includes/post.php | not started |  |
-| function | wp_set_post_terms | wp-includes/post.php | not started |  |
+| function | wp_set_post_categories | wp-includes/post.php | verified | wprs_rest::post_api_writes::wp_set_post_categories; post-api:writes |
+| function | wp_set_post_tags | wp-includes/post.php | verified | wprs_rest::post_api_writes::wp_set_post_tags; post-api:writes |
+| function | wp_set_post_terms | wp-includes/post.php | verified | wprs_rest::post_api_writes::wp_set_post_terms; post-api:writes |
 | function | wp_transition_post_status | wp-includes/post.php | verified | wprs_model::post_read::wp_transition_post_status; suite:wp_transition_post_status |
-| function | wp_trash_post | wp-includes/post.php | not started |  |
+| function | wp_trash_post | wp-includes/post.php | verified | wprs_rest::post_deletes::wp_trash_post; post-api:writes |
 | function | wp_trash_post_comments | wp-includes/post.php | not started |  |
 | function | wp_unique_post_slug | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::wp_unique_post_slug; http:rest-create-draft, http:rest-publish-create |
-| function | wp_untrash_post | wp-includes/post.php | not started |  |
+| function | wp_untrash_post | wp-includes/post.php | verified | wprs_rest::post_deletes::wp_untrash_post; post-api:writes |
 | function | wp_untrash_post_comments | wp-includes/post.php | not started |  |
-| function | wp_untrash_post_set_previous_status | wp-includes/post.php | not started |  |
-| function | wp_update_attachment_metadata | wp-includes/post.php | not started |  |
+| function | wp_untrash_post_set_previous_status | wp-includes/post.php | verified | wprs_rest::post_api_writes::wp_untrash_post_set_previous_status; post-api:writes |
+| function | wp_update_attachment_metadata | wp-includes/post.php | verified | wprs_rest::post_api_writes::wp_update_attachment_metadata; post-api:writes |
 | function | wp_update_post | wp-includes/post.php | verified | wprs-rest::post_updates::update (scoped draft/pending updates with modified/floating dates and revisions); http:rest-update-draft-post, http:rest-update-draft-put, http:rest-update-draft-patch, http:rest-update-draft-noop, http:rest-update-draft-page |
-| function | _find_post_by_old_date | wp-includes/query.php | not started |  |
-| function | _find_post_by_old_slug | wp-includes/query.php | not started |  |
-| function | generate_postdata | wp-includes/query.php | not started |  |
-| function | get_queried_object | wp-includes/query.php | not started |  |
-| function | get_queried_object_id | wp-includes/query.php | not started |  |
-| function | get_query_var | wp-includes/query.php | not started |  |
+| function | _find_post_by_old_date | wp-includes/query.php | verified | wprs_query::query_tags::find_post_by_old_date; post-api:loop |
+| function | _find_post_by_old_slug | wp-includes/query.php | verified | wprs_query::query_tags::find_post_by_old_slug; post-api:loop |
+| function | generate_postdata | wp-includes/query.php | verified | wprs_query::loop_state::generate_postdata; post-api:loop |
+| function | get_queried_object | wp-includes/query.php | verified | wprs_query::wp_query::get_queried_object; post-api:query-tags |
+| function | get_queried_object_id | wp-includes/query.php | verified | wprs_query::wp_query::get_queried_object; post-api:query-tags |
+| function | get_query_var | wp-includes/query.php | verified | wprs_query::query_tags::get_query_var; post-api:query-tags |
 | function | have_comments | wp-includes/query.php | not started |  |
-| function | have_posts | wp-includes/query.php | not started |  |
-| function | in_the_loop | wp-includes/query.php | not started |  |
-| function | is_404 | wp-includes/query.php | not started |  |
-| function | is_archive | wp-includes/query.php | not started |  |
-| function | is_attachment | wp-includes/query.php | not started |  |
-| function | is_author | wp-includes/query.php | not started |  |
-| function | is_category | wp-includes/query.php | not started |  |
-| function | is_comment_feed | wp-includes/query.php | not started |  |
-| function | is_date | wp-includes/query.php | not started |  |
-| function | is_day | wp-includes/query.php | not started |  |
-| function | is_embed | wp-includes/query.php | not started |  |
-| function | is_favicon | wp-includes/query.php | not started |  |
-| function | is_feed | wp-includes/query.php | not started |  |
+| function | have_posts | wp-includes/query.php | verified | wprs_query::loop_state::have_posts; post-api:loop |
+| function | in_the_loop | wp-includes/query.php | verified | wprs_query::loop_state::LoopState; post-api:loop |
+| function | is_404 | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_archive | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_attachment | wp-includes/query.php | verified | wprs_query::query_tags::is_attachment; post-api:query-tags |
+| function | is_author | wp-includes/query.php | verified | wprs_query::query_tags::is_author; post-api:query-tags |
+| function | is_category | wp-includes/query.php | verified | wprs_query::query_tags::is_category; post-api:query-tags |
+| function | is_comment_feed | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_date | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_day | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_embed | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_favicon | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_feed | wp-includes/query.php | verified | wprs_query::query_tags::is_feed; post-api:query-tags |
 | function | is_front_page | wp-includes/query.php | verified | wp-includes/wprs-theme/src/page.rs::is_front_page; http:home |
-| function | is_home | wp-includes/query.php | not started |  |
-| function | is_main_query | wp-includes/query.php | not started |  |
-| function | is_month | wp-includes/query.php | not started |  |
-| function | is_page | wp-includes/query.php | not started |  |
-| function | is_paged | wp-includes/query.php | not started |  |
-| function | is_post_type_archive | wp-includes/query.php | not started |  |
-| function | is_preview | wp-includes/query.php | not started |  |
-| function | is_privacy_policy | wp-includes/query.php | not started |  |
-| function | is_robots | wp-includes/query.php | not started |  |
-| function | is_search | wp-includes/query.php | not started |  |
-| function | is_single | wp-includes/query.php | not started |  |
-| function | is_singular | wp-includes/query.php | not started |  |
-| function | is_sitemap | wp-includes/query.php | not started |  |
-| function | is_tag | wp-includes/query.php | not started |  |
-| function | is_tax | wp-includes/query.php | not started |  |
-| function | is_time | wp-includes/query.php | not started |  |
-| function | is_trackback | wp-includes/query.php | not started |  |
-| function | is_year | wp-includes/query.php | not started |  |
-| function | query_posts | wp-includes/query.php | not started |  |
-| function | rewind_posts | wp-includes/query.php | not started |  |
-| function | set_query_var | wp-includes/query.php | not started |  |
-| function | setup_postdata | wp-includes/query.php | not started |  |
+| function | is_home | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_main_query | wp-includes/query.php | verified | wprs_query::query_tags::is_main_query; post-api:query-tags |
+| function | is_month | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_page | wp-includes/query.php | verified | wprs_query::query_tags::is_page; post-api:query-tags |
+| function | is_paged | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_post_type_archive | wp-includes/query.php | verified | wprs_query::query_tags::is_post_type_archive; post-api:query-tags |
+| function | is_preview | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_privacy_policy | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_robots | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_search | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_single | wp-includes/query.php | verified | wprs_query::query_tags::is_single; post-api:query-tags |
+| function | is_singular | wp-includes/query.php | verified | wprs_query::query_tags::is_singular; post-api:query-tags |
+| function | is_sitemap | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_tag | wp-includes/query.php | verified | wprs_query::query_tags::is_tag; post-api:query-tags |
+| function | is_tax | wp-includes/query.php | verified | wprs_query::query_tags::is_tax; post-api:query-tags |
+| function | is_time | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_trackback | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | is_year | wp-includes/query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| function | query_posts | wp-includes/query.php | verified | wprs_query::wp_query::WpQuery::query; post-api:loop |
+| function | rewind_posts | wp-includes/query.php | verified | wprs_query::loop_state::rewind_posts; post-api:loop |
+| function | set_query_var | wp-includes/query.php | verified | wprs_query::query_tags::set_query_var; post-api:query-tags |
+| function | setup_postdata | wp-includes/query.php | verified | wprs_query::loop_state::setup_postdata; post-api:loop |
 | function | the_comment | wp-includes/query.php | not started |  |
-| function | the_post | wp-includes/query.php | not started |  |
+| function | the_post | wp-includes/query.php | verified | wprs_query::loop_state::the_post; post-api:loop |
 | function | wp_old_slug_redirect | wp-includes/query.php | not started |  |
-| function | wp_reset_postdata | wp-includes/query.php | not started |  |
-| function | wp_reset_query | wp-includes/query.php | not started |  |
+| function | wp_reset_postdata | wp-includes/query.php | verified | wprs_query::loop_state::reset_postdata; post-api:loop |
+| function | wp_reset_query | wp-includes/query.php | verified | wprs_query::loop_state::reset_postdata; post-api:loop |
 | function | _rest_array_intersect_key_recursive | wp-includes/rest-api.php | verified | wprs-rest::params::intersect; http:rest-posts-fields |
 | function | create_initial_rest_routes | wp-includes/rest-api.php | not started |  |
 | function | get_rest_url | wp-includes/rest-api.php | verified | wprs-rest::url::rest_url (plain permalinks over HTTP); http:rest-users, http:rest-post, http:rest-posts |
@@ -5453,7 +5453,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _print_scripts | wp-includes/script-loader.php | verified | wprs-scripts::Dependencies::print_scripts; http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
 | function | _print_styles | wp-includes/script-loader.php | verified | wprs-scripts::Dependencies::print_styles (no inline style code); http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
 | function | _wp_footer_scripts | wp-includes/script-loader.php | not started |  |
-| function | _wp_normalize_relative_css_links | wp-includes/script-loader.php | not started |  |
+| function | _wp_normalize_relative_css_links | wp-includes/script-loader.php | verified | wprs-scripts::loader_functions::wp_normalize_relative_css_links; suite:_wp_normalize_relative_css_links |
 | function | enqueue_block_styles_assets | wp-includes/script-loader.php | not started |  |
 | function | enqueue_editor_block_styles_assets | wp-includes/script-loader.php | not started |  |
 | function | print_admin_styles | wp-includes/script-loader.php | verified | wprs-scripts::print_admin_styles (concatenated); http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
@@ -5484,8 +5484,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_script_polyfill | wp-includes/script-loader.php | not started |  |
 | function | wp_get_script_tag | wp-includes/script-loader.php | verified | wprs-scripts::wp_get_script_tag; http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
 | function | wp_hoist_late_printed_styles | wp-includes/script-loader.php | not started |  |
-| function | wp_html_custom_data_attribute_name | wp-includes/script-loader.php | not started |  |
-| function | wp_js_dataset_name | wp-includes/script-loader.php | not started |  |
+| function | wp_html_custom_data_attribute_name | wp-includes/script-loader.php | verified | wprs-scripts::loader_functions::wp_html_custom_data_attribute_name; suite:wp_html_custom_data_attribute_name |
+| function | wp_js_dataset_name | wp-includes/script-loader.php | verified | wprs-scripts::loader_functions::wp_js_dataset_name; suite:wp_js_dataset_name |
 | function | wp_just_in_time_script_localization | wp-includes/script-loader.php | not started |  |
 | function | wp_load_classic_theme_block_styles_on_demand | wp-includes/script-loader.php | not started |  |
 | function | wp_localize_community_events | wp-includes/script-loader.php | not started |  |
@@ -5495,14 +5495,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_print_head_scripts | wp-includes/script-loader.php | verified | wprs-scripts::wp_print_head_scripts; http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
 | function | wp_print_inline_script_tag | wp-includes/script-loader.php | not started |  |
 | function | wp_print_script_tag | wp-includes/script-loader.php | not started |  |
-| function | wp_prototype_before_jquery | wp-includes/script-loader.php | not started |  |
+| function | wp_prototype_before_jquery | wp-includes/script-loader.php | verified | wprs-scripts::loader_functions::wp_prototype_before_jquery; suite:wp_prototype_before_jquery |
 | function | wp_register_development_scripts | wp-includes/script-loader.php | not started |  |
 | function | wp_register_tinymce_scripts | wp-includes/script-loader.php | not started |  |
 | function | wp_remove_surrounding_empty_script_tags | wp-includes/script-loader.php | verified | wprs-scripts::wp_remove_surrounding_empty_script_tags; http:login-lostpassword, http:login-loggedout, http:login-interim |
-| function | wp_scripts_get_suffix | wp-includes/script-loader.php | not started |  |
-| function | wp_should_load_block_assets_on_demand | wp-includes/script-loader.php | not started |  |
+| function | wp_scripts_get_suffix | wp-includes/script-loader.php | verified | wprs-scripts::loader_functions::wp_scripts_get_suffix; suite:wp_scripts_get_suffix |
+| function | wp_should_load_block_assets_on_demand | wp-includes/script-loader.php | verified | wprs-scripts::loader_functions::wp_should_load_block_assets_on_demand; suite:wp_should_load_block_assets_on_demand |
 | function | wp_should_load_block_editor_scripts_and_styles | wp-includes/script-loader.php | not started |  |
-| function | wp_should_load_separate_core_block_assets | wp-includes/script-loader.php | not started |  |
+| function | wp_should_load_separate_core_block_assets | wp-includes/script-loader.php | verified | wprs-scripts::loader_functions::wp_should_load_separate_core_block_assets; suite:wp_should_load_separate_core_block_assets |
 | function | wp_style_loader_src | wp-includes/script-loader.php | not started |  |
 | function | wp_tinymce_inline_scripts | wp-includes/script-loader.php | not started |  |
 | function | wp_default_script_modules | wp-includes/script-modules.php | not started |  |
@@ -5768,7 +5768,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | unregister_taxonomy | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::unregister_taxonomy; suite:unregister_taxonomy |
 | function | unregister_taxonomy_for_object_type | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::unregister_taxonomy_for_object_type; suite:unregister_taxonomy_for_object_type |
 | function | unregister_term_meta | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::unregister_term_meta; suite:unregister_term_meta |
-| function | update_object_term_cache | wp-includes/taxonomy.php | not started |  |
+| function | update_object_term_cache | wp-includes/taxonomy.php | verified | wprs_query::post_functions::update_object_term_cache; post-api:reads |
 | function | update_term_cache | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::update_term_cache; suite:update_term_cache |
 | function | update_term_meta | wp-includes/taxonomy.php | not started |  |
 | function | update_termmeta_cache | wp-includes/taxonomy.php | not started |  |
@@ -5829,40 +5829,40 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_filter_wp_template_unique_post_slug | wp-includes/theme-templates.php | not started |  |
 | function | wp_set_unique_slug_on_create_template_part | wp-includes/theme-templates.php | not started |  |
 | function | _add_default_theme_supports | wp-includes/theme.php | not started |  |
-| function | _custom_background_cb | wp-includes/theme.php | not started |  |
+| function | _custom_background_cb | wp-includes/theme.php | verified | src/theme_functions.rs::custom_background_cb; theme-api:header |
 | function | _custom_header_background_just_in_time | wp-includes/theme.php | not started |  |
-| function | _custom_logo_header_styles | wp-includes/theme.php | not started |  |
+| function | _custom_logo_header_styles | wp-includes/theme.php | verified | src/theme_functions.rs::custom_logo_header_styles; theme-api:header |
 | function | _delete_attachment_theme_mod | wp-includes/theme.php | verified | wprs-rest::media_writes::delete_attachment_theme_mods (site logo, custom logo, fixed header and background); media:upload |
-| function | _get_random_header_data | wp-includes/theme.php | not started |  |
-| function | _remove_theme_support | wp-includes/theme.php | not started |  |
+| function | _get_random_header_data | wp-includes/theme.php | verified | src/custom_header.rs (no uploaded header attachments, no random pick)::_get_random_header_data; theme-api:header |
+| function | _remove_theme_support | wp-includes/theme.php | verified | wprs-theme::classic::supports::_remove_theme_support; theme-api:supports |
 | function | _wp_customize_changeset_filter_insert_post_data | wp-includes/theme.php | not started |  |
 | function | _wp_customize_include | wp-includes/theme.php | implemented | src/front.rs (customize_preview_init), src/admin/customize.rs (serve); admin:core, admin_customize_ajax_check |
 | function | _wp_customize_loader_settings | wp-includes/theme.php | not started |  |
 | function | _wp_customize_publish_changeset | wp-includes/theme.php | verified | src/admin/customize_ajax.rs (publish_changeset_values, trash_changeset_post); admin:core-writes |
 | function | _wp_keep_alive_customize_changeset_dependent_auto_drafts | wp-includes/theme.php | not started |  |
-| function | add_editor_style | wp-includes/theme.php | not started |  |
-| function | add_theme_support | wp-includes/theme.php | not started |  |
-| function | background_color | wp-includes/theme.php | not started |  |
-| function | background_image | wp-includes/theme.php | not started |  |
+| function | add_editor_style | wp-includes/theme.php | verified | wprs-theme::classic::add_editor_style; theme-api:header |
+| function | add_theme_support | wp-includes/theme.php | verified | wprs-theme::classic::supports::add_theme_support; theme-api:supports |
+| function | background_color | wp-includes/theme.php | verified | src/theme_functions.rs::background_color; theme-api:mods |
+| function | background_image | wp-includes/theme.php | verified | src/theme_functions.rs::background_image; theme-api:mods |
 | function | check_theme_switched | wp-includes/theme.php | verified | src/admin/theme_switch.rs (check_theme_switched); cli:theme:activate |
-| function | create_initial_theme_features | wp-includes/theme.php | not started |  |
-| function | current_theme_supports | wp-includes/theme.php | not started |  |
-| function | display_header_text | wp-includes/theme.php | not started |  |
-| function | get_background_color | wp-includes/theme.php | not started |  |
-| function | get_background_image | wp-includes/theme.php | not started |  |
-| function | get_custom_header | wp-includes/theme.php | not started |  |
-| function | get_custom_header_markup | wp-includes/theme.php | not started |  |
-| function | get_editor_stylesheets | wp-includes/theme.php | not started |  |
-| function | get_header_image | wp-includes/theme.php | verified | wprs-rest::media_writes::deletion_header_image (fixed header URLs in attachment cleanup); media:upload |
-| function | get_header_image_tag | wp-includes/theme.php | not started |  |
-| function | get_header_textcolor | wp-includes/theme.php | not started |  |
-| function | get_header_video_settings | wp-includes/theme.php | not started |  |
-| function | get_header_video_url | wp-includes/theme.php | not started |  |
+| function | create_initial_theme_features | wp-includes/theme.php | verified | wprs-theme::theme_features::create_initial_theme_features; theme-api:features |
+| function | current_theme_supports | wp-includes/theme.php | verified | wprs-theme::classic::supports::current_theme_supports; theme-api:supports |
+| function | display_header_text | wp-includes/theme.php | verified | src/theme_functions.rs::display_header_text; theme-api:mods |
+| function | get_background_color | wp-includes/theme.php | verified | src/theme_functions.rs::get_background_color; theme-api:mods |
+| function | get_background_image | wp-includes/theme.php | verified | src/theme_functions.rs::get_background_image; theme-api:mods |
+| function | get_custom_header | wp-includes/theme.php | verified | src/custom_header.rs::get_custom_header; theme-api:header |
+| function | get_custom_header_markup | wp-includes/theme.php | verified | src/custom_header.rs::get_custom_header_markup; theme-api:header |
+| function | get_editor_stylesheets | wp-includes/theme.php | verified | src/theme_functions.rs::get_editor_stylesheets; theme-api:header |
+| function | get_header_image | wp-includes/theme.php | verified | wprs-rest::media_writes::deletion_header_image (fixed header URLs in attachment cleanup); media:upload, theme-api:mods |
+| function | get_header_image_tag | wp-includes/theme.php | verified | src/custom_header.rs::get_header_image_tag; theme-api:header |
+| function | get_header_textcolor | wp-includes/theme.php | verified | src/theme_functions.rs::get_header_textcolor; theme-api:mods |
+| function | get_header_video_settings | wp-includes/theme.php | verified | src/custom_header.rs::get_header_video_settings; theme-api:header |
+| function | get_header_video_url | wp-includes/theme.php | verified | src/custom_header.rs::get_header_video_url; theme-api:header |
 | function | get_locale_stylesheet_uri | wp-includes/theme.php | verified | src/theme_functions.rs::get_locale_stylesheet_uri; theme-api:paths |
-| function | get_random_header_image | wp-includes/theme.php | not started |  |
+| function | get_random_header_image | wp-includes/theme.php | verified | src/theme_functions.rs (no registered or uploaded default headers)::get_random_header_image; theme-api:mods |
 | function | get_raw_theme_root | wp-includes/theme.php | verified | src/theme_functions.rs::get_raw_theme_root; theme-api:paths |
-| function | get_registered_theme_feature | wp-includes/theme.php | not started |  |
-| function | get_registered_theme_features | wp-includes/theme.php | verified | wp-includes/wprs-rest/src/themes.rs::theme_supports; http:rest-themes-all, http:rest-themes-active-item |
+| function | get_registered_theme_feature | wp-includes/theme.php | verified | wprs-theme::theme_features::get_registered_theme_feature; theme-api:features |
+| function | get_registered_theme_features | wp-includes/theme.php | verified | wp-includes/wprs-rest/src/themes.rs::theme_supports; http:rest-themes-all, http:rest-themes-active-item, theme-api:features |
 | function | get_stylesheet | wp-includes/theme.php | verified | src/theme_functions.rs::get_stylesheet; theme-api:paths |
 | function | get_stylesheet_directory | wp-includes/theme.php | verified | src/theme_functions.rs::get_stylesheet_directory; theme-api:paths |
 | function | get_stylesheet_directory_uri | wp-includes/theme.php | verified | src/theme_functions.rs::get_stylesheet_directory_uri; theme-api:paths |
@@ -5870,51 +5870,51 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_template | wp-includes/theme.php | verified | src/theme_functions.rs::get_template; theme-api:paths |
 | function | get_template_directory | wp-includes/theme.php | verified | src/theme_functions.rs::get_template_directory; theme-api:paths |
 | function | get_template_directory_uri | wp-includes/theme.php | verified | wprs-theme::patterns::template_directory_uri; theme:dynamic-blocks, theme-api:paths |
-| function | get_theme_mod | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mod); http:rest-index, http:rest-namespace-wp, cli:theme:mod |
-| function | get_theme_mods | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mods); cli:theme:mod |
+| function | get_theme_mod | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mod); http:rest-index, http:rest-namespace-wp, cli:theme:mod, theme-api:mods |
+| function | get_theme_mods | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mods); cli:theme:mod, theme-api:mods |
 | function | get_theme_root | wp-includes/theme.php | verified | src/theme_functions.rs::get_theme_root; theme-api:paths |
 | function | get_theme_root_uri | wp-includes/theme.php | verified | src/theme_functions.rs::get_theme_root_uri; theme-api:paths |
 | function | get_theme_roots | wp-includes/theme.php | verified | src/theme_functions.rs::get_theme_roots; theme-api:paths |
 | function | get_theme_starter_content | wp-includes/theme.php | not started |  |
-| function | get_theme_support | wp-includes/theme.php | not started |  |
-| function | get_uploaded_header_images | wp-includes/theme.php | not started |  |
-| function | has_custom_header | wp-includes/theme.php | not started |  |
-| function | has_header_image | wp-includes/theme.php | not started |  |
-| function | has_header_video | wp-includes/theme.php | not started |  |
-| function | header_image | wp-includes/theme.php | not started |  |
-| function | header_textcolor | wp-includes/theme.php | not started |  |
+| function | get_theme_support | wp-includes/theme.php | verified | wprs-theme::classic::supports::get_theme_support; theme-api:supports |
+| function | get_uploaded_header_images | wp-includes/theme.php | verified | src/custom_header.rs (no uploaded header attachments, no random pick)::get_uploaded_header_images; theme-api:header |
+| function | has_custom_header | wp-includes/theme.php | verified | src/custom_header.rs::has_custom_header; theme-api:header |
+| function | has_header_image | wp-includes/theme.php | verified | src/theme_functions.rs::has_header_image; theme-api:mods |
+| function | has_header_video | wp-includes/theme.php | verified | src/custom_header.rs::has_header_video; theme-api:header |
+| function | header_image | wp-includes/theme.php | verified | src/theme_functions.rs::header_image; theme-api:mods |
+| function | header_textcolor | wp-includes/theme.php | verified | src/theme_functions.rs::header_textcolor; theme-api:mods |
 | function | is_child_theme | wp-includes/theme.php | verified | src/theme_functions.rs::is_child_theme; theme-api:paths |
 | function | is_customize_preview | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/customize_preview.rs (is_active); admin:core-writes |
-| function | is_header_video_active | wp-includes/theme.php | not started |  |
-| function | is_random_header_image | wp-includes/theme.php | not started |  |
+| function | is_header_video_active | wp-includes/theme.php | verified | src/custom_header.rs::is_header_video_active; theme-api:header |
+| function | is_random_header_image | wp-includes/theme.php | verified | src/theme_functions.rs::is_random_header_image; theme-api:mods |
 | function | locale_stylesheet | wp-includes/theme.php | verified | src/theme_functions.rs::locale_stylesheet; theme-api:paths |
-| function | register_default_headers | wp-includes/theme.php | not started |  |
-| function | register_theme_directory | wp-includes/theme.php | not started |  |
-| function | register_theme_feature | wp-includes/theme.php | not started |  |
-| function | remove_editor_styles | wp-includes/theme.php | not started |  |
-| function | remove_theme_mod | wp-includes/theme.php | verified | wprs-theme::classic::mods::remove_theme_mod (attachment cleanup); media:upload |
-| function | remove_theme_mods | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (remove_theme_mods); cli:theme:mod |
-| function | remove_theme_support | wp-includes/theme.php | not started |  |
-| function | require_if_theme_supports | wp-includes/theme.php | not started |  |
+| function | register_default_headers | wp-includes/theme.php | verified | src/custom_header.rs::register_default_headers; theme-api:header |
+| function | register_theme_directory | wp-includes/theme.php | verified | src/wp_theme.rs::register_theme_directory; theme-api:active |
+| function | register_theme_feature | wp-includes/theme.php | verified | wprs-theme::theme_features::register_theme_feature; theme-api:features |
+| function | remove_editor_styles | wp-includes/theme.php | verified | wprs-theme::classic::remove_editor_styles; theme-api:header |
+| function | remove_theme_mod | wp-includes/theme.php | verified | wprs-theme::classic::mods::remove_theme_mod (attachment cleanup); media:upload, theme-api:mods |
+| function | remove_theme_mods | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (remove_theme_mods); cli:theme:mod, theme-api:mods |
+| function | remove_theme_support | wp-includes/theme.php | verified | wprs-theme::classic::supports::remove_theme_support; theme-api:supports |
+| function | require_if_theme_supports | wp-includes/theme.php | verified | src/theme_functions.rs::require_if_theme_supports (supported feature is Unsupported); theme-api:header |
 | function | search_theme_directories | wp-includes/theme.php | verified | src/admin/themes.rs::installed; admin:core, admin:core-writes |
-| function | set_theme_mod | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (set_theme_mod); http:rest-term-create-category, http:rest-term-update-category, cli:theme:mod |
+| function | set_theme_mod | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/classic/mods.rs (set_theme_mod); http:rest-term-create-category, http:rest-term-update-category, cli:theme:mod, theme-api:mods |
 | function | switch_theme | wp-includes/theme.php | verified | src/admin/theme_switch.rs (switch_theme); cli:theme:activate |
-| function | the_custom_header_markup | wp-includes/theme.php | not started |  |
-| function | the_header_image_tag | wp-includes/theme.php | not started |  |
-| function | the_header_video_url | wp-includes/theme.php | not started |  |
-| function | unregister_default_headers | wp-includes/theme.php | not started |  |
+| function | the_custom_header_markup | wp-includes/theme.php | verified | src/theme_functions.rs::the_custom_header_markup (video header enqueue is Unsupported); theme-api:header |
+| function | the_header_image_tag | wp-includes/theme.php | verified | src/custom_header.rs::the_header_image_tag; theme-api:header |
+| function | the_header_video_url | wp-includes/theme.php | verified | src/custom_header.rs::the_header_video_url; theme-api:header |
+| function | unregister_default_headers | wp-includes/theme.php | verified | src/custom_header.rs::unregister_default_headers; theme-api:header |
 | function | validate_current_theme | wp-includes/theme.php | not started |  |
-| function | validate_theme_requirements | wp-includes/theme.php | not started |  |
-| function | wp_clean_themes_cache | wp-includes/theme.php | not started |  |
+| function | validate_theme_requirements | wp-includes/theme.php | verified | src/wp_theme.rs::validate_theme_requirements; theme-api:active |
+| function | wp_clean_themes_cache | wp-includes/theme.php | verified | src/theme_functions.rs::wp_clean_themes_cache; theme-api:active |
 | function | wp_custom_css_cb | wp-includes/theme.php | verified | wp-includes/wprs-theme/src/customize_preview.rs (custom_css_tag); admin:core-writes |
 | function | wp_customize_support_script | wp-includes/theme.php | verified | src/admin/page.rs (CUSTOMIZE_SUPPORT_SCRIPT); admin:core |
 | function | wp_customize_url | wp-includes/theme.php | verified | src/admin/themes.rs (render_theme_action_links); admin:core |
 | function | wp_get_custom_css | wp-includes/theme.php | not started |  |
 | function | wp_get_custom_css_post | wp-includes/theme.php | verified | src/admin/customize.rs (custom_css_content); admin:core, admin:core-writes |
-| function | wp_get_theme | wp-includes/theme.php | verified | wp-includes/wprs-rest/src/themes.rs::requested_stylesheet; http:rest-themes-all, http:rest-themes-active-item |
-| function | wp_get_themes | wp-includes/theme.php | not started |  |
-| function | wp_is_block_theme | wp-includes/theme.php | not started |  |
-| function | wp_theme_get_element_class_name | wp-includes/theme.php | not started |  |
+| function | wp_get_theme | wp-includes/theme.php | verified | wp-includes/wprs-rest/src/themes.rs::requested_stylesheet; http:rest-themes-all, http:rest-themes-active-item, theme-api:theme |
+| function | wp_get_themes | wp-includes/theme.php | verified | src/wp_theme.rs::wp_get_themes; theme-api:active |
+| function | wp_is_block_theme | wp-includes/theme.php | verified | src/wp_theme.rs::wp_is_block_theme; theme-api:active |
+| function | wp_theme_get_element_class_name | wp-includes/theme.php | verified | wprs-theme::stylesheet::get_element_class_name::wp_theme_get_element_class_name; theme-api:active |
 | function | wp_update_custom_css_post | wp-includes/theme.php | not started |  |
 | function | _maybe_update_core | wp-includes/update.php | verified | src/admin/screens.rs::maybe_update_checks; admin:core, admin:settings |
 | function | _maybe_update_plugins | wp-includes/update.php | verified | src/admin/screens.rs::maybe_update_checks; admin:core, admin:settings |
@@ -5929,69 +5929,69 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_update_plugins | wp-includes/update.php | verified | src/admin/themes.rs::offline_update_check; admin:core, admin:core-writes |
 | function | wp_update_themes | wp-includes/update.php | verified | src/admin/themes.rs::update_themes; admin:core, admin:core-writes |
 | function | wp_version_check | wp-includes/update.php | verified | src/admin/screens.rs::wp_version_check; admin:core, admin:settings |
-| function | _get_additional_user_keys | wp-includes/user.php | not started |  |
+| function | _get_additional_user_keys | wp-includes/user.php | verified | wprs_rest::user_api::get_additional_user_keys; post-api:users |
 | function | _wp_get_current_user | wp-includes/user.php | not started |  |
-| function | _wp_get_user_contactmethods | wp-includes/user.php | not started |  |
+| function | _wp_get_user_contactmethods | wp-includes/user.php | verified | wprs_rest::user_api::wp_get_user_contact_methods; post-api:users |
 | function | _wp_privacy_account_request_confirmed | wp-includes/user.php | not started |  |
 | function | _wp_privacy_account_request_confirmed_message | wp-includes/user.php | not started |  |
 | function | _wp_privacy_action_request_types | wp-includes/user.php | verified | src/admin/privacy_requests.rs (Kind::Export, Kind::Remove); admin:privacy-requests |
 | function | _wp_privacy_send_erasure_fulfillment_notification | wp-includes/user.php | verified | src/admin/privacy_requests.rs (erasure_fulfillment_notification); admin:privacy-requests |
 | function | _wp_privacy_send_request_confirmation_notification | wp-includes/user.php | verified | src/admin/privacy_requests.rs; admin:privacy-requests |
-| function | add_user_meta | wp-includes/user.php | not started |  |
-| function | check_password_reset_key | wp-includes/user.php | not started |  |
+| function | add_user_meta | wp-includes/user.php | verified | wprs_rest::user_api::add_user_meta; post-api:users |
+| function | check_password_reset_key | wp-includes/user.php | verified | src/user_auth.rs::check_password_reset_key; post-api:users |
 | function | clean_user_cache | wp-includes/user.php | not started |  |
 | function | count_many_users_posts | wp-includes/user.php | verified | src/admin/users.rs::count_posts; admin:users, admin:user-writes |
 | function | count_user_posts | wp-includes/user.php | verified | wprs-rest::users::count_user_posts (logged-out viewer, REST post types); http:rest-users |
 | function | count_users | wp-includes/user.php | verified | src/admin/users.rs::count_users; admin:users, admin:user-writes |
 | function | delete_user_meta | wp-includes/user.php | verified | src/admin/user_edit.rs::delete_new_email_meta; admin:users, admin:user-writes |
-| function | delete_user_option | wp-includes/user.php | not started |  |
+| function | delete_user_option | wp-includes/user.php | verified | wprs_rest::user_api::delete_user_option; post-api:users |
 | function | email_exists | wp-includes/user.php | verified | wprs-model::user::email_exists (uncached); installer:fresh-site |
-| function | get_blogs_of_user | wp-includes/user.php | not started |  |
+| function | get_blogs_of_user | wp-includes/user.php | verified | wprs_rest::user_api::get_blogs_of_user; post-api:users |
 | function | get_current_user_id | wp-includes/user.php | verified | wp-includes/wprs-auth/src/capabilities.rs::current_user_id; suite:caps |
-| function | get_password_reset_key | wp-includes/user.php | not started |  |
+| function | get_password_reset_key | wp-includes/user.php | verified | src/user_auth.rs::get_password_reset_key; post-api:users |
 | function | get_user | wp-includes/user.php | not started |  |
-| function | get_user_count | wp-includes/user.php | not started |  |
+| function | get_user_count | wp-includes/user.php | verified | wprs_rest::user_api::get_user_count; post-api:users |
 | function | get_user_meta | wp-includes/user.php | verified | src/admin/dashboard.rs::welcome_checked; admin:core, admin:core-writes |
 | function | get_user_option | wp-includes/user.php | verified | src/admin/page.rs::user_option; admin:core, admin:settings |
-| function | get_users | wp-includes/user.php | not started |  |
-| function | is_user_member_of_blog | wp-includes/user.php | not started |  |
+| function | get_users | wp-includes/user.php | verified | wprs_rest::user_api::get_users; post-api:users |
+| function | is_user_member_of_blog | wp-includes/user.php | verified | wprs_rest::user_api::is_user_member_of_blog; post-api:users |
 | function | new_user_email_admin_notice | wp-includes/user.php | not started |  |
 | function | register_new_user | wp-includes/user.php | not started |  |
-| function | reset_password | wp-includes/user.php | not started |  |
+| function | reset_password | wp-includes/user.php | verified | src/user_auth.rs::reset_password; post-api:users |
 | function | retrieve_password | wp-includes/user.php | verified | src/admin/users.rs::resetpassword; admin:users, admin:user-writes |
-| function | sanitize_user_field | wp-includes/user.php | not started |  |
+| function | sanitize_user_field | wp-includes/user.php | verified | src/user_auth.rs::sanitize_user_field; post-api:users |
 | function | send_confirmation_on_profile_email | wp-includes/user.php | verified | src/admin/user_edit.rs (send_confirmation_on_profile_email); admin:user-writes |
-| function | setup_userdata | wp-includes/user.php | not started |  |
+| function | setup_userdata | wp-includes/user.php | verified | src/user_auth.rs::setup_userdata; post-api:users |
 | function | update_user_caches | wp-includes/user.php | not started |  |
-| function | update_user_meta | wp-includes/user.php | not started |  |
+| function | update_user_meta | wp-includes/user.php | verified | wprs_rest::user_api::update_user_meta; post-api:users |
 | function | update_user_option | wp-includes/user.php | verified | src/admin/page.rs::update_user_option; admin:core, admin:settings |
 | function | username_exists | wp-includes/user.php | verified | wprs-model::user::username_exists (uncached); installer:fresh-site |
-| function | validate_username | wp-includes/user.php | not started |  |
+| function | validate_username | wp-includes/user.php | verified | wprs_rest::user_api::validate_username; post-api:users |
 | function | wp_authenticate_application_password | wp-includes/user.php | not started |  |
 | function | wp_authenticate_cookie | wp-includes/user.php | not started |  |
-| function | wp_authenticate_email_password | wp-includes/user.php | not started |  |
-| function | wp_authenticate_spam_check | wp-includes/user.php | not started |  |
-| function | wp_authenticate_username_password | wp-includes/user.php | not started |  |
+| function | wp_authenticate_email_password | wp-includes/user.php | verified | src/user_auth.rs::wp_authenticate_email_password; post-api:users |
+| function | wp_authenticate_spam_check | wp-includes/user.php | verified | src/user_auth.rs::wp_authenticate_spam_check; post-api:users |
+| function | wp_authenticate_username_password | wp-includes/user.php | verified | src/user_auth.rs::wp_authenticate_username_password; post-api:users |
 | function | wp_cache_set_users_last_changed | wp-includes/user.php | not started |  |
 | function | wp_create_user | wp-includes/user.php | verified | wprs-model::user::create_user; installer:fresh-site |
 | function | wp_create_user_request | wp-includes/user.php | verified | src/admin/privacy_requests.rs (handle_actions); admin:privacy-requests |
-| function | wp_destroy_all_sessions | wp-includes/user.php | not started |  |
-| function | wp_destroy_current_session | wp-includes/user.php | not started |  |
-| function | wp_destroy_other_sessions | wp-includes/user.php | not started |  |
+| function | wp_destroy_all_sessions | wp-includes/user.php | verified | src/user_auth.rs::wp_destroy_all_sessions; post-api:users |
+| function | wp_destroy_current_session | wp-includes/user.php | verified | src/user_auth.rs::wp_destroy_current_session; post-api:users |
+| function | wp_destroy_other_sessions | wp-includes/user.php | verified | src/user_auth.rs::wp_destroy_other_sessions; post-api:users |
 | function | wp_dropdown_users | wp-includes/user.php | verified | src/admin/edit.rs::authors_dropdown; admin:screen:administrator:/wp-admin/edit.php |
-| function | wp_generate_user_request_key | wp-includes/user.php | not started |  |
-| function | wp_get_all_sessions | wp-includes/user.php | not started |  |
-| function | wp_get_password_hint | wp-includes/user.php | not started |  |
+| function | wp_generate_user_request_key | wp-includes/user.php | verified | src/user_auth.rs::wp_generate_user_request_key; post-api:users |
+| function | wp_get_all_sessions | wp-includes/user.php | verified | src/user_auth.rs::wp_get_all_sessions; post-api:users |
+| function | wp_get_password_hint | wp-includes/user.php | verified | wprs_rest::user_api::wp_get_password_hint; post-api:users |
 | function | wp_get_session_token | wp-includes/user.php | verified | wprs-auth::cookie::session_token; http:rest-cookie-no-nonce, http:rest-cookie-bad-nonce, http:rest-cookie-bad-hash |
-| function | wp_get_user_contact_methods | wp-includes/user.php | not started |  |
+| function | wp_get_user_contact_methods | wp-includes/user.php | verified | wprs_rest::user_api::wp_get_user_contact_methods; post-api:users |
 | function | wp_get_user_request | wp-includes/user.php | verified | src/admin/privacy_requests.rs; admin:privacy-requests |
 | function | wp_get_users_with_no_role | wp-includes/user.php | verified | src/admin/users.rs::users_with_no_role; admin:users, admin:user-writes |
 | function | wp_insert_user | wp-includes/user.php | verified | wprs-model::user::insert_user (new-user path with login/password/email; updates, meta_input, contact methods and free-text name filters pending); installer:fresh-site |
-| function | wp_is_application_passwords_available | wp-includes/user.php | not started |  |
+| function | wp_is_application_passwords_available | wp-includes/user.php | verified | src/user_auth.rs::wp_is_application_passwords_available; post-api:users |
 | function | wp_is_application_passwords_available_for_user | wp-includes/user.php | verified | src/admin/profile.rs::application_passwords_available; admin:users, admin:user-writes |
-| function | wp_is_application_passwords_supported | wp-includes/user.php | not started |  |
-| function | wp_is_large_user_count | wp-includes/user.php | not started |  |
-| function | wp_is_password_reset_allowed_for_user | wp-includes/user.php | not started |  |
+| function | wp_is_application_passwords_supported | wp-includes/user.php | verified | src/user_auth.rs::wp_is_application_passwords_supported; post-api:users |
+| function | wp_is_large_user_count | wp-includes/user.php | verified | wprs_rest::user_api::wp_is_large_user_count; post-api:users |
+| function | wp_is_password_reset_allowed_for_user | wp-includes/user.php | verified | wprs_rest::user_api::wp_is_password_reset_allowed_for_user; post-api:users |
 | function | wp_list_users | wp-includes/user.php | not started |  |
 | function | wp_maybe_update_user_counts | wp-includes/user.php | verified | wprs-model::user user_register default callback (single site); installer:fresh-site |
 | function | wp_register_persisted_preferences_meta | wp-includes/user.php | verified | wp-includes/wprs-rest/src/users.rs::validate_preferences; http:rest-users, http:rest-user, http:rest-me |
@@ -6006,7 +6006,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_user_request_action_description | wp-includes/user.php | verified | src/admin/privacy_requests.rs (wp_send_user_request); admin:privacy-requests |
 | function | wp_validate_application_password | wp-includes/user.php | not started |  |
 | function | wp_validate_logged_in_cookie | wp-includes/user.php | verified | wprs-auth::cookie::determine_current_user; http:rest-cookie-no-nonce, http:rest-cookie-bad-nonce, http:rest-cookie-bad-hash |
-| function | wp_validate_user_request_key | wp-includes/user.php | not started |  |
+| function | wp_validate_user_request_key | wp-includes/user.php | verified | src/user_auth.rs::wp_validate_user_request_key; post-api:users |
 | function | wp_has_noncharacters | wp-includes/utf8.php | verified | wprs-formatting::utf8::wp_has_noncharacters; suite:wp_has_noncharacters |
 | function | wp_is_valid_utf8 | wp-includes/utf8.php | verified | wprs-formatting::utf8::wp_is_valid_utf8; suite:wp_is_valid_utf8 |
 | function | wp_scrub_utf8 | wp-includes/utf8.php | verified | wprs-formatting::utf8::wp_scrub_utf8; suite:wp_scrub_utf8 |
@@ -12761,51 +12761,51 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Query::__isset | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::fill_query_vars | wp-includes/class-wp-query.php | verified | wprs-query::wp_query; query:main |
 | method | WP_Query::generate_cache_key | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::generate_postdata | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::get | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::generate_postdata | wp-includes/class-wp-query.php | verified | wprs_query::loop_state::generate_postdata; post-api:loop |
+| method | WP_Query::get | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::get_query_var; post-api:query-tags |
 | method | WP_Query::get_posts | wp-includes/class-wp-query.php | verified | wprs-query::wp_query::WpQuery::get_posts (anonymous, fields=all; meta/date queries, caching and most posts_* filters pending); query:main |
 | method | WP_Query::get_queried_object | wp-includes/class-wp-query.php | verified | wprs-query::wp_query::get_queried_object (no post type archives or posts page); theme:dynamic-blocks |
 | method | WP_Query::get_queried_object_id | wp-includes/class-wp-query.php | verified | wprs-query::wp_query::get_queried_object; theme:dynamic-blocks |
 | method | WP_Query::get_search_stopwords | wp-includes/class-wp-query.php | verified | wprs-query::wp_query (pinned English stopwords); query:main |
 | method | WP_Query::have_comments | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::have_posts | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::have_posts | wp-includes/class-wp-query.php | verified | wprs_query::loop_state::have_posts; post-api:loop |
 | method | WP_Query::init | wp-includes/class-wp-query.php | verified | wprs-query::wp_query::WpQuery::query; query:main |
 | method | WP_Query::init_query_flags | wp-includes/class-wp-query.php | verified | wprs-query::wp_query::Flags; query:main |
-| method | WP_Query::is_404 | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_archive | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_attachment | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_author | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_category | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_comment_feed | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::is_404 | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_archive | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_attachment | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::is_attachment; post-api:query-tags |
+| method | WP_Query::is_author | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::is_author; post-api:query-tags |
+| method | WP_Query::is_category | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::is_category; post-api:query-tags |
+| method | WP_Query::is_comment_feed | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
 | method | WP_Query::is_comments_popup | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_date | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_day | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_embed | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_favicon | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_feed | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::is_date | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_day | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_embed | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_favicon | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_feed | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::is_feed; post-api:query-tags |
 | method | WP_Query::is_front_page | wp-includes/class-wp-query.php | verified | wp-includes/wprs-theme/src/page.rs::is_front_page; http:home |
-| method | WP_Query::is_home | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_main_query | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_month | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_page | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_paged | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_post_type_archive | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_preview | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_privacy_policy | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_robots | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_search | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_single | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_singular | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_sitemap | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_tag | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_tax | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_time | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_trackback | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::is_year | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::is_home | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_main_query | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::is_main_query; post-api:query-tags |
+| method | WP_Query::is_month | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_page | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::is_page; post-api:query-tags |
+| method | WP_Query::is_paged | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_post_type_archive | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::is_post_type_archive; post-api:query-tags |
+| method | WP_Query::is_preview | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_privacy_policy | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_robots | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_search | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_single | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::is_single; post-api:query-tags |
+| method | WP_Query::is_singular | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::is_singular; post-api:query-tags |
+| method | WP_Query::is_sitemap | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_tag | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::is_tag; post-api:query-tags |
+| method | WP_Query::is_tax | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::is_tax; post-api:query-tags |
+| method | WP_Query::is_time | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_trackback | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
+| method | WP_Query::is_year | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::flag; post-api:query-tags |
 | method | WP_Query::lazyload_comment_meta | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::lazyload_term_meta | wp-includes/class-wp-query.php | not started |  |
 | method | WP_Query::next_comment | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::next_post | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::next_post | wp-includes/class-wp-query.php | verified | wprs_query::loop_state::next_post; post-api:loop |
 | method | WP_Query::parse_order | wp-includes/class-wp-query.php | verified | wprs-query::wp_query; query:main |
 | method | WP_Query::parse_orderby | wp-includes/class-wp-query.php | verified | wprs-query::wp_query (no meta or FIELD() keys); query:main |
 | method | WP_Query::parse_query | wp-includes/class-wp-query.php | verified | wprs-query::wp_query (date, page-path, attachment and static-front-page branches pending); query:main |
@@ -12815,15 +12815,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Query::parse_search_terms | wp-includes/class-wp-query.php | verified | wprs-query::wp_query (pinned English stopwords); query:main |
 | method | WP_Query::parse_tax_query | wp-includes/class-wp-query.php | verified | wprs-query::wp_query (built-in taxonomy variables; category__*/tag__* arrays pending); query:main |
 | method | WP_Query::query | wp-includes/class-wp-query.php | verified | wprs-query::wp_query::WpQuery::query; query:main |
-| method | WP_Query::reset_postdata | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::reset_postdata | wp-includes/class-wp-query.php | verified | wprs_query::loop_state::reset_postdata; post-api:loop |
 | method | WP_Query::rewind_comments | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::rewind_posts | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::set | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::rewind_posts | wp-includes/class-wp-query.php | verified | wprs_query::loop_state::rewind_posts; post-api:loop |
+| method | WP_Query::set | wp-includes/class-wp-query.php | verified | wprs_query::query_tags::set_query_var; post-api:query-tags |
 | method | WP_Query::set_404 | wp-includes/class-wp-query.php | verified | wprs-query::wp_query; query:main |
 | method | WP_Query::set_found_posts | wp-includes/class-wp-query.php | verified | wprs-query::wp_query; query:main |
-| method | WP_Query::setup_postdata | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::setup_postdata | wp-includes/class-wp-query.php | verified | wprs_query::loop_state::setup_postdata; post-api:loop |
 | method | WP_Query::the_comment | wp-includes/class-wp-query.php | not started |  |
-| method | WP_Query::the_post | wp-includes/class-wp-query.php | not started |  |
+| method | WP_Query::the_post | wp-includes/class-wp-query.php | verified | wprs_query::loop_state::the_post; post-api:loop |
 | method | WP_Recovery_Mode_Cookie_Service::clear_cookie | wp-includes/class-wp-recovery-mode-cookie-service.php | not started |  |
 | method | WP_Recovery_Mode_Cookie_Service::generate_cookie | wp-includes/class-wp-recovery-mode-cookie-service.php | not started |  |
 | method | WP_Recovery_Mode_Cookie_Service::get_session_id_from_cookie | wp-includes/class-wp-recovery-mode-cookie-service.php | not started |  |
@@ -13214,57 +13214,57 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme_JSON::update_button_width_declarations | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::update_button_width_declarations; theme:css-styles |
 | method | WP_Theme_JSON::update_paragraph_text_indent_selector | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::styles_for_node; theme:css-styles |
 | method | WP_Theme_JSON::update_separator_declarations | wp-includes/class-wp-theme-json.php | verified | wprs-theme::stylesheet::styles_for_node; theme:css-styles |
-| method | WP_Theme::__construct | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::__get | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::__isset | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::__toString | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::__construct | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::__construct; theme-api:theme |
+| method | WP_Theme::__get | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::__get; theme-api:theme |
+| method | WP_Theme::__isset | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::__isset; theme-api:theme |
+| method | WP_Theme::__toString | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::__toString; theme-api:theme |
 | method | WP_Theme::__wakeup | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::_name_sort | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::_name_sort | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::_name_sort; theme-api:active |
 | method | WP_Theme::_name_sort_i18n | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::cache_add | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::cache_delete | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::cache_get | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::delete_pattern_cache | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::display | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::errors | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::exists | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get | wp-includes/class-wp-theme.php | verified | wp-includes/wprs-rest/src/themes.rs::header; http:rest-themes-all, http:rest-themes-active-item |
+| method | WP_Theme::display | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::display; theme-api:theme |
+| method | WP_Theme::errors | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::errors; theme-api:theme |
+| method | WP_Theme::exists | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::exists; theme-api:theme |
+| method | WP_Theme::get | wp-includes/class-wp-theme.php | verified | wp-includes/wprs-rest/src/themes.rs::header; http:rest-themes-all, http:rest-themes-active-item, theme-api:theme |
 | method | WP_Theme::get_allowed | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::get_allowed_on_network | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::get_allowed_on_site | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::get_block_patterns | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get_block_template_folders | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get_core_default_theme | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get_file_path | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::get_block_template_folders | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_block_template_folders; theme-api:theme |
+| method | WP_Theme::get_core_default_theme | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_core_default_theme; theme-api:theme |
+| method | WP_Theme::get_file_path | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_file_path; theme-api:theme |
 | method | WP_Theme::get_files | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::get_page_templates | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::get_pattern_cache | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::get_post_templates | wp-includes/class-wp-theme.php | verified | src/admin/edit.rs::classic_has_page_templates; admin:screen:administrator:/wp-admin/edit.php |
-| method | WP_Theme::get_screenshot | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get_stylesheet | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get_stylesheet_directory | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get_stylesheet_directory_uri | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get_template | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get_template_directory | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get_template_directory_uri | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get_theme_root | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::get_theme_root_uri | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::is_allowed | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::is_block_theme | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::get_screenshot | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_screenshot; theme-api:theme |
+| method | WP_Theme::get_stylesheet | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_stylesheet; theme-api:theme |
+| method | WP_Theme::get_stylesheet_directory | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_stylesheet_directory; theme-api:theme |
+| method | WP_Theme::get_stylesheet_directory_uri | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_stylesheet_directory_uri; theme-api:theme |
+| method | WP_Theme::get_template | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_template; theme-api:theme |
+| method | WP_Theme::get_template_directory | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_template_directory; theme-api:theme |
+| method | WP_Theme::get_template_directory_uri | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_template_directory_uri; theme-api:theme |
+| method | WP_Theme::get_theme_root | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_theme_root; theme-api:theme |
+| method | WP_Theme::get_theme_root_uri | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::get_theme_root_uri; theme-api:theme |
+| method | WP_Theme::is_allowed | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::is_allowed; theme-api:theme |
+| method | WP_Theme::is_block_theme | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::is_block_theme; theme-api:theme |
 | method | WP_Theme::load_textdomain | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::markup_header | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::markup_header | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::markup_header; theme-api:theme |
 | method | WP_Theme::network_disable_theme | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::network_enable_theme | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::offsetExists | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::offsetGet | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::offsetExists | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::offsetExists; theme-api:theme |
+| method | WP_Theme::offsetGet | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::offsetGet; theme-api:theme |
 | method | WP_Theme::offsetSet | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::offsetUnset | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::parent | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::sanitize_header | wp-includes/class-wp-theme.php | verified | src/admin/themes.rs::plain; admin:core, admin:core-writes |
+| method | WP_Theme::parent | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::parent; theme-api:theme |
+| method | WP_Theme::sanitize_header | wp-includes/class-wp-theme.php | verified | src/admin/themes.rs::plain; admin:core, admin:core-writes, theme-api:theme |
 | method | WP_Theme::scandir | wp-includes/class-wp-theme.php | verified | src/admin/theme_editor.rs::scandir; admin:core, admin:core-writes |
 | method | WP_Theme::set_pattern_cache | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::sort_by_name | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::translate_header | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::sort_by_name | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::sort_by_name; theme-api:active |
+| method | WP_Theme::translate_header | wp-includes/class-wp-theme.php | verified | src/wp_theme.rs::translate_header; theme-api:theme |
 | method | WP_Token_Map::contains | wp-includes/class-wp-token-map.php | not started |  |
 | method | WP_Token_Map::from_array | wp-includes/class-wp-token-map.php | not started |  |
 | method | WP_Token_Map::from_precomputed_table | wp-includes/class-wp-token-map.php | not started |  |
@@ -13866,57 +13866,57 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_HTML_Processor::step_initial | wp-includes/html-api/class-wp-html-processor.php | verified | wprs-html::processor::Processor::step_initial; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Span::__construct | wp-includes/html-api/class-wp-html-span.php | verified | wprs-html::tag_processor::Span::__construct; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Stack_Event::__construct | wp-includes/html-api/class-wp-html-stack-event.php | verified | wprs-html::processor::StackEvent::__construct; suite:WP_HTML_Processor::next_token |
-| method | WP_HTML_Tag_Processor::__construct | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::__construct | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
 | method | WP_HTML_Tag_Processor::__toString | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
 | method | WP_HTML_Tag_Processor::__wakeup | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::add_class | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::after_tag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::apply_attributes_updates | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::base_class_next_token | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::change_parsing_namespace | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::class_list | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::class_name_updates_to_attributes_updates | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::escape_javascript_script_contents | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::get_attribute_names_with_prefix | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::get_comment_type | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::get_decoded_attribute_value | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::add_class | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::after_tag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::apply_attributes_updates | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::base_class_next_token | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::change_parsing_namespace | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::class_list | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::class_name_updates_to_attributes_updates | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::escape_javascript_script_contents | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor::escape_javascript_script_contents; suite:WP_HTML_Tag_Processor::set_modifiable_text |
+| method | WP_HTML_Tag_Processor::get_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_attribute_names_with_prefix | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_comment_type | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_decoded_attribute_value | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
 | method | WP_HTML_Tag_Processor::get_doctype_info | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor::get_doctype_info; suite:WP_HTML_Processor::next_token |
-| method | WP_HTML_Tag_Processor::get_enqueued_attribute_value | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::get_full_comment_text | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::get_modifiable_text | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::get_namespace | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_enqueued_attribute_value | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_full_comment_text | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_modifiable_text | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_namespace | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
 | method | WP_HTML_Tag_Processor::get_qualified_attribute_name | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor::get_qualified_attribute_name; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Tag_Processor::get_qualified_tag_name | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor::get_qualified_tag_name; suite:WP_HTML_Processor::next_token |
-| method | WP_HTML_Tag_Processor::get_script_content_type | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::get_tag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::get_token_name | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::get_token_type | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::get_updated_html | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::has_bookmark | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::has_class | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::has_self_closing_flag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::is_tag_closer | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::matches | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::next_tag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::next_token | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::parse_next_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::parse_next_tag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::parse_query | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::paused_at_incomplete_token | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::release_bookmark | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::remove_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::remove_class | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::seek | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::set_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::set_bookmark | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::set_modifiable_text | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor::set_modifiable_text (text nodes and HTML comments; other branches return false explicitly); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::skip_rawtext | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::skip_rcdata | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::skip_script_data | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::skip_whitespace | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::sort_start_ascending | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::subdivide_text_appropriately | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor (byte API; qualified names, doctype info and raw-text/PI set_modifiable_text pending); suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_script_content_type | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor::get_script_content_type; suite:WP_HTML_Tag_Processor::set_modifiable_text |
+| method | WP_HTML_Tag_Processor::get_tag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_token_name | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_token_type | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::get_updated_html | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::has_bookmark | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::has_class | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::has_self_closing_flag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::is_tag_closer | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::matches | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::next_tag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::next_token | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::parse_next_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::parse_next_tag | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::parse_query | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::paused_at_incomplete_token | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::release_bookmark | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::remove_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::remove_class | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::seek | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::set_attribute | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::set_bookmark | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::set_modifiable_text | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor::set_modifiable_text; suite:WP_HTML_Tag_Processor::set_modifiable_text |
+| method | WP_HTML_Tag_Processor::skip_rawtext | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::skip_rcdata | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::skip_script_data | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::skip_whitespace | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::sort_start_ascending | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
+| method | WP_HTML_Tag_Processor::subdivide_text_appropriately | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
 | method | WP_HTML_Text_Replacement::__construct | wp-includes/html-api/class-wp-html-text-replacement.php | not started |  |
 | method | WP_HTML_Token::__construct | wp-includes/html-api/class-wp-html-token.php | verified | wprs-html::processor::Token (Drop queues the bookmark release)::__construct; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Token::__destruct | wp-includes/html-api/class-wp-html-token.php | verified | wprs-html::processor::Token (Drop queues the bookmark release)::__destruct; suite:WP_HTML_Processor::next_token |

@@ -685,3 +685,214 @@ pub fn get_avatar_for_user<C: ThemeContext>(
 ) -> Result<Vec<u8>, ThemeError> {
     crate::comments::get_user_avatar(ctx, user_id, size, b"", b"")
 }
+
+fn query_var_text<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, ThemeError> {
+    Ok(match super::post::get_query_var(ctx, name)? {
+        Some(Value::String(s)) => s,
+        Some(Value::Null) | None => Vec::new(),
+        Some(other) => other.to_string_bytes(),
+    })
+}
+
+fn truthy_bytes(value: &[u8]) -> bool {
+    !value.is_empty() && value != b"0"
+}
+
+/// post_type_archive_title( $prefix, $display ): `None` is PHP's null (also
+/// after echoing). Post type archives are not served yet.
+pub fn post_type_archive_title<C: ThemeContext>(
+    ctx: &mut C,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let main = super::conditional::main_query(ctx)?;
+    if !main.flags.is_post_type_archive {
+        return Ok(None);
+    }
+    unsupported("post type archive titles")
+}
+
+/// get_the_post_type_description(): none of the core post types has a
+/// description, and an unregistered type has no object.
+pub fn get_the_post_type_description<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    // The filter receives the post type object, which callbacks could inspect.
+    crate::comments::require_unhooked(ctx, &["get_the_post_type_description"])?;
+    Ok(Vec::new())
+}
+
+/// wp_title( $sep, $display, $seplocation ): `None` after echoing.
+pub fn wp_title<C: ThemeContext>(
+    ctx: &mut C,
+    sep: &[u8],
+    display: bool,
+    seplocation: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    const T_SEP: &[u8] = b"%WP_TITLE_SEP%";
+    let main = super::conditional::main_query(ctx)?;
+    let f = main.flags;
+    let m = query_var_text(ctx, "m")?;
+    let year = query_var_text(ctx, "year")?;
+    let monthnum = query_var_text(ctx, "monthnum")?;
+    let day = query_var_text(ctx, "day")?;
+    let search = query_var_text(ctx, "s")?;
+    let mut title: Option<Vec<u8>> = Some(Vec::new());
+    let front = super::conditional::is_front_page(ctx)?;
+    if f.is_single || (f.is_home && !front) || (f.is_page && !front) {
+        title = single_post_title_opt(ctx)?;
+    }
+    if f.is_post_type_archive {
+        return unsupported("wp_title for post type archives");
+    }
+    if f.is_category || f.is_tag {
+        title = crate::query_loop::single_term_title(ctx, &main)?;
+    }
+    if f.is_tax {
+        return unsupported("wp_title for taxonomy archives");
+    }
+    if f.is_author {
+        let (queried, _) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
+        if let Some(wprs_query::wp_query::QueriedObject::User(author)) = queried {
+            title = Some(
+                wprs_query::cache::get_user_field(ctx, author, "display_name")?.unwrap_or_default(),
+            );
+        }
+    }
+    let month_name = |text: &[u8]| -> Vec<u8> {
+        // WP_Locale::get_month( zeroise( $month, 2 ) ): unknown months are null.
+        let number = String::from_utf8_lossy(text).trim().parse::<i64>().ok();
+        number
+            .filter(|n| (1..=12).contains(n) && text.iter().all(u8::is_ascii_digit))
+            .and_then(|n| crate::widgets::month_name(n).ok())
+            .map_or_else(Vec::new, |name| name.as_bytes().to_vec())
+    };
+    if f.is_archive && truthy_bytes(&m) {
+        let at = |from: usize, len: usize| -> Vec<u8> {
+            m.get(from..)
+                .map_or_else(Vec::new, |rest| rest[..rest.len().min(len)].to_vec())
+        };
+        let (my_year, my_month, my_day) = (at(0, 4), at(4, 2), at(6, 2));
+        let mut text = my_year;
+        if truthy_bytes(&my_month) {
+            text.extend_from_slice(T_SEP);
+            text.extend(month_name(&my_month));
+        }
+        // (int) substr( $m, 6, 2 )
+        let day_number = String::from_utf8_lossy(&my_day)
+            .trim()
+            .parse::<i64>()
+            .unwrap_or_else(|_| {
+                my_day
+                    .iter()
+                    .take_while(|c| c.is_ascii_digit())
+                    .fold(0, |n, c| n * 10 + i64::from(c - b'0'))
+            });
+        if day_number != 0 {
+            text.extend_from_slice(T_SEP);
+            text.extend_from_slice(day_number.to_string().as_bytes());
+        }
+        title = Some(text);
+    }
+    if f.is_archive && truthy_bytes(&year) {
+        let mut text = year.clone();
+        if truthy_bytes(&monthnum) {
+            text.extend_from_slice(T_SEP);
+            text.extend(month_name(&monthnum));
+        }
+        if truthy_bytes(&day) {
+            text.extend_from_slice(T_SEP);
+            // zeroise( $day, 2 )
+            if day.len() < 2 {
+                text.extend(std::iter::repeat_n(b'0', 2 - day.len()));
+            }
+            text.extend_from_slice(&day);
+        }
+        title = Some(text);
+    }
+    if f.is_search {
+        let mut text = b"Search Results ".to_vec();
+        text.extend_from_slice(T_SEP);
+        text.push(b' ');
+        text.extend(wprs_php::tags::strip_tags(&search));
+        title = Some(text);
+    }
+    if f.is_404 {
+        title = Some(b"Page not found".to_vec());
+    }
+    let title = title.unwrap_or_default();
+    let mut prefix = Vec::new();
+    let mut parts: Vec<Vec<u8>> = Vec::new();
+    if !title.is_empty() {
+        prefix = [b" ".as_slice(), sep, b" "].concat();
+        let mut rest = title.as_slice();
+        loop {
+            match rest.windows(T_SEP.len()).position(|w| w == T_SEP) {
+                Some(at) => {
+                    parts.push(rest[..at].to_vec());
+                    rest = &rest[at + T_SEP.len()..];
+                }
+                None => {
+                    parts.push(rest.to_vec());
+                    break;
+                }
+            }
+        }
+    }
+    let mut array = PhpArray::new();
+    for (index, part) in parts.iter().enumerate() {
+        array.insert(Key::Int(index as i64), Value::String(part.clone()));
+    }
+    let filtered = apply_filters(ctx, "wp_title_parts", Value::Array(array), &[]);
+    take_hook_error(ctx)?;
+    let Value::Array(filtered) = filtered else {
+        return unsupported("non-array wp_title_parts results");
+    };
+    let mut parts: Vec<Vec<u8>> = filtered
+        .iter()
+        .map(|(_, v)| match v {
+            Value::String(s) => s.clone(),
+            other => other.to_string_bytes(),
+        })
+        .collect();
+    let glue = [b" ".as_slice(), sep, b" "].concat();
+    let title = if seplocation == b"right" {
+        parts.reverse();
+        let mut text = parts.join(glue.as_slice());
+        text.extend(prefix);
+        text
+    } else {
+        let mut text = prefix;
+        text.extend(parts.join(glue.as_slice()));
+        text
+    };
+    // The default 'wp_title' callbacks (default-filters.php): wptexturize,
+    // convert_chars and esc_html at 10, capital_P_dangit at 11. Other
+    // callbacks would interleave with them.
+    crate::comments::require_unhooked(ctx, &["wp_title"])?;
+    let pcre = |e: &dyn std::fmt::Debug| {
+        ThemeError::Unsupported(format!("regular expression failure: {e:?}"))
+    };
+    let title = wprs_formatting::texturize::wptexturize(ctx, &title).map_err(|e| pcre(&e))?;
+    let title = wprs_formatting::chars::convert_chars(&title).map_err(|e| pcre(&e))?;
+    let title = match wprs_formatting::escaping::esc_html(ctx, &title) {
+        Ok(Value::String(s)) => s,
+        Ok(_) => return unsupported("non-string esc_html results"),
+        Err(e) => return unsupported(format!("esc_html: {e}")),
+    };
+    let title = String::from_utf8_lossy(&title)
+        .replace("Wordpress", "WordPress")
+        .into_bytes();
+    let filtered = apply_filters(
+        ctx,
+        "wp_title",
+        Value::String(title),
+        &[
+            Value::String(sep.to_vec()),
+            Value::String(seplocation.to_vec()),
+        ],
+    );
+    take_hook_error(ctx)?;
+    let title = string(filtered, "wp_title")?;
+    if display {
+        echo(ctx, title);
+        return Ok(None);
+    }
+    Ok(Some(title))
+}

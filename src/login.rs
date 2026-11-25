@@ -107,10 +107,10 @@ pub(crate) fn filter(ctx: &mut Ctx, hook: &str, value: &[u8], args: &[Value]) ->
     bytes(apply_filters(ctx, hook, text(value), args), hook)
 }
 
-fn esc_attr(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn esc_attr(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
     wprs_feeds::content::esc_attr(ctx, value).map_err(|e| e.to_string())
 }
-fn esc_url(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn esc_url(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
     wprs_feeds::content::esc_url(ctx, value).map_err(|e| e.to_string())
 }
 pub(crate) fn esc_html(ctx: &mut Ctx, value: &[u8]) -> Result<Vec<u8>> {
@@ -1631,7 +1631,7 @@ fn determine_locale(ctx: &mut Ctx) -> Result<Vec<u8>> {
 }
 
 /// formatting.php::sanitize_url( $url ): esc_url( $url, null, 'db' ).
-fn sanitize_url(ctx: &mut Ctx, url: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn sanitize_url(ctx: &mut Ctx, url: &[u8]) -> Result<Vec<u8>> {
     let value = wprs_formatting::url::esc_url(ctx, text(url), Value::Null, s("db"))
         .map_err(|e| e.to_string())?;
     bytes(value, "sanitize_url")

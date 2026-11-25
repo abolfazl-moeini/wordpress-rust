@@ -104,7 +104,7 @@ const KNOWN: [&str; 15] = [
 
 /// WP_Theme::translate_header( 'Tags' )'s list: the deprecated tags, then
 /// get_theme_feature_list( false ).
-const TAG_NAMES: &[(&str, &str)] = &[
+pub(crate) const TAG_NAMES: &[(&str, &str)] = &[
     ("black", "Black"),
     ("blue", "Blue"),
     ("brown", "Brown"),

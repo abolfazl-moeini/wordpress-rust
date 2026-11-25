@@ -57,6 +57,18 @@ pub(crate) fn get_theme_root(ctx: &mut Ctx, name: &[u8]) -> Result<Vec<u8>> {
 
 /// get_theme_root_uri( $stylesheet_or_template, $theme_root )
 pub(crate) fn get_theme_root_uri(ctx: &mut Ctx, name: &[u8], theme_root: &[u8]) -> Result<Vec<u8>> {
+    theme_root_uri(ctx, name, theme_root, false)
+}
+
+/// get_theme_root_uri() where `theme_root` may be the registered directory
+/// (`WP_CONTENT_DIR/themes`, as WP_Theme passes it): that root is one of
+/// `$wp_theme_directories` and maps to content_url( '/themes' ).
+pub(crate) fn theme_root_uri(
+    ctx: &mut Ctx,
+    name: &[u8],
+    theme_root: &[u8],
+    root_is_registered: bool,
+) -> Result<Vec<u8>> {
     // PHP truthiness: '' and '0' are falsy.
     let truthy = |v: &[u8]| !v.is_empty() && v != b"0";
     let root = if truthy(name) && !truthy(theme_root) {
@@ -65,9 +77,11 @@ pub(crate) fn get_theme_root_uri(ctx: &mut Ctx, name: &[u8], theme_root: &[u8]) 
         theme_root.to_vec()
     };
     let uri = if truthy(name) && truthy(&root) {
-        // Only the absolute WP_CONTENT_DIR/themes path is a registered
-        // directory; the notional paths used here never equal a root passed in.
-        content_url(ctx, &String::from_utf8_lossy(&root))?
+        if root_is_registered && root == [CONTENT_DIR, b"/themes"].concat() {
+            content_url(ctx, "/themes")?
+        } else {
+            content_url(ctx, &String::from_utf8_lossy(&root))?
+        }
     } else {
         content_url(ctx, "themes")?
     };
@@ -181,4 +195,530 @@ pub(crate) fn locale_stylesheet(ctx: &mut Ctx) -> Result<Vec<u8>> {
 /// get_stylesheet_directory() and get_template_directory().
 pub(crate) fn is_child_theme(ctx: &mut Ctx) -> Result<bool> {
     Ok(get_stylesheet_directory(ctx)? != get_template_directory(ctx)?)
+}
+
+// --- Theme mods and the header/background getters ---------------------------
+
+use wprs_php::PhpArray;
+use wprs_theme::classic::{mods, supports};
+
+fn theme_err(e: wprs_theme::ThemeError) -> String {
+    e.to_string()
+}
+
+/// get_theme_mods()
+pub(crate) fn get_theme_mods(ctx: &mut Ctx) -> Result<PhpArray> {
+    mods::get_theme_mods(ctx).map_err(theme_err)
+}
+
+/// A PHP `sprintf( $format, $template_uri, $stylesheet_uri )` for formats that
+/// only use `%s`, `%N$s` and `%%`.
+pub(crate) fn sprintf_uris(format: &[u8], args: &[Vec<u8>; 2]) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut next = 0;
+    let mut i = 0;
+    while i < format.len() {
+        if format[i] != b'%' {
+            out.push(format[i]);
+            i += 1;
+            continue;
+        }
+        i += 1;
+        match format.get(i) {
+            Some(b'%') => {
+                out.push(b'%');
+                i += 1;
+            }
+            Some(b's') => {
+                out.extend_from_slice(args.get(next).ok_or("ArgumentCountError")?);
+                next += 1;
+                i += 1;
+            }
+            Some(d) if d.is_ascii_digit() => {
+                let start = i;
+                while format.get(i).is_some_and(u8::is_ascii_digit) {
+                    i += 1;
+                }
+                let n: usize = std::str::from_utf8(&format[start..i])
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
+                if format.get(i) == Some(&b'$') && format.get(i + 1) == Some(&b's') && n >= 1 {
+                    out.extend_from_slice(args.get(n - 1).ok_or("ArgumentCountError")?);
+                    i += 2;
+                } else if format.get(i) == Some(&b's') {
+                    // `%5s`: the next argument, padded on the left to the width.
+                    let arg = args.get(next).ok_or("ArgumentCountError")?;
+                    next += 1;
+                    out.extend(std::iter::repeat_n(b' ', n.saturating_sub(arg.len())));
+                    out.extend_from_slice(arg);
+                    i += 1;
+                } else {
+                    return Err("sprintf specifier in a theme mod default".into());
+                }
+            }
+            // A trailing lone `%` was already removed by get_theme_mod().
+            _ => return Err("sprintf specifier in a theme mod default".into()),
+        }
+    }
+    Ok(out)
+}
+
+/// get_theme_mod( $name, $default_value )
+pub(crate) fn get_theme_mod(ctx: &mut Ctx, name: &str, default: Value) -> Result<Value> {
+    let default = match default {
+        Value::String(text) if mods::has_uri_placeholder(&text) => {
+            // Only reached for the default: a stored mod is returned as is.
+            let stored = get_theme_mods(ctx)?
+                .get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()))
+                .is_some_and(|v| *v != Value::Null);
+            if stored {
+                Value::String(text)
+            } else {
+                // preg_replace( '#(?<!%)%$#', '', $default )
+                let mut text = text;
+                if text.last() == Some(&b'%') && (text.len() < 2 || text[text.len() - 2] != b'%') {
+                    text.pop();
+                }
+                let template = get_template_directory_uri(ctx)?;
+                let stylesheet = get_stylesheet_directory_uri(ctx)?;
+                Value::String(sprintf_uris(&text, &[template, stylesheet])?)
+            }
+        }
+        other => other,
+    };
+    mods::get_theme_mod(ctx, name, default).map_err(theme_err)
+}
+
+/// set_theme_mod( $name, $value )
+pub(crate) fn set_theme_mod(ctx: &mut Ctx, name: &str, value: Value) -> Result<bool> {
+    mods::set_theme_mod(ctx, name, value).map_err(theme_err)
+}
+
+/// remove_theme_mod( $name )
+pub(crate) fn remove_theme_mod(ctx: &mut Ctx, name: &str) -> Result<()> {
+    mods::remove_theme_mod(ctx, name).map_err(theme_err)
+}
+
+/// remove_theme_mods()
+pub(crate) fn remove_theme_mods(ctx: &mut Ctx) -> Result<()> {
+    mods::remove_theme_mods(ctx).map_err(theme_err)
+}
+
+fn support(ctx: &mut Ctx, feature: &str, arg: &str) -> Value {
+    supports::get_theme_support(ctx, feature, &[Value::String(arg.as_bytes().to_vec())])
+}
+
+/// get_header_textcolor()
+pub(crate) fn get_header_textcolor(ctx: &mut Ctx) -> Result<Value> {
+    let default = support(ctx, "custom-header", "default-text-color");
+    get_theme_mod(ctx, "header_textcolor", default)
+}
+
+/// display_header_text()
+pub(crate) fn display_header_text(ctx: &mut Ctx) -> Result<bool> {
+    let header_text = [Value::String(b"header-text".to_vec())];
+    if !supports::current_theme_supports(ctx, "custom-header", &header_text).map_err(theme_err)? {
+        return Ok(false);
+    }
+    Ok(get_header_textcolor(ctx)? != Value::String(b"blank".to_vec()))
+}
+
+/// get_background_image()
+pub(crate) fn get_background_image(ctx: &mut Ctx) -> Result<Value> {
+    let default = support(ctx, "custom-background", "default-image");
+    get_theme_mod(ctx, "background_image", default)
+}
+
+/// get_background_color()
+pub(crate) fn get_background_color(ctx: &mut Ctx) -> Result<Value> {
+    let default = support(ctx, "custom-background", "default-color");
+    get_theme_mod(ctx, "background_color", default)
+}
+
+/// echo of a theme mod value: PHP string conversion.
+pub(crate) fn echo_value(value: &Value) -> Result<Vec<u8>> {
+    match value {
+        Value::String(s) => Ok(s.clone()),
+        Value::Bool(false) | Value::Null => Ok(Vec::new()),
+        Value::Bool(true) => Ok(b"1".to_vec()),
+        Value::Int(n) => Ok(n.to_string().into_bytes()),
+        _ => Err("echo of a non-scalar theme mod".into()),
+    }
+}
+
+/// _get_random_header_data() and get_random_header_image() when no default or
+/// uploaded headers exist: an empty object, so ''.
+pub(crate) fn get_random_header_image(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let header_image_mod = get_theme_mod(ctx, "header_image", Value::String(Vec::new()))?;
+    if header_image_mod == Value::String(b"random-uploaded-image".to_vec()) {
+        return Err("get_uploaded_header_images()".into());
+    }
+    Ok(Vec::new())
+}
+
+/// is_random_header_image( $type )
+pub(crate) fn is_random_header_image(ctx: &mut Ctx, kind: &str) -> Result<bool> {
+    let default = support(ctx, "custom-header", "default-image");
+    let header_image_mod = get_theme_mod(ctx, "header_image", default)?;
+    let empty = !header_image_mod.to_bool();
+    let named = |n: &str| header_image_mod == Value::String(n.as_bytes().to_vec());
+    if kind == "any" {
+        if named("random-default-image")
+            || named("random-uploaded-image")
+            || (empty && !get_random_header_image(ctx)?.is_empty())
+        {
+            return Ok(true);
+        }
+    } else if named(&format!("random-{kind}-image"))
+        || (kind == "default" && empty && !get_random_header_image(ctx)?.is_empty())
+    {
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+/// get_header_image(): `None` is PHP's false.
+pub(crate) fn get_header_image(ctx: &mut Ctx) -> Result<Option<Vec<u8>>> {
+    let default = support(ctx, "custom-header", "default-image");
+    let mut url = get_theme_mod(ctx, "header_image", default)?;
+    if url == Value::String(b"remove-header".to_vec()) {
+        return Ok(None);
+    }
+    if is_random_header_image(ctx, "any")? {
+        url = Value::String(get_random_header_image(ctx)?);
+    }
+    let url = wprs_hooks::apply_filters(ctx, "get_header_image", url, &[]);
+    let Value::String(url) = url else {
+        return Ok(None);
+    };
+    // trim(): " \n\r\t\v\0"
+    let is_trim = |c: &u8| b" \n\r\t\x0b\0".contains(c);
+    let start = url.iter().position(|c| !is_trim(c)).unwrap_or(url.len());
+    let end = url
+        .iter()
+        .rposition(|c| !is_trim(c))
+        .map_or(start, |p| p + 1);
+    let url = crate::login::set_url_scheme(ctx, &url[start..end], None)?;
+    Ok(Some(crate::login::sanitize_url(ctx, &url)?))
+}
+
+/// has_header_image()
+pub(crate) fn has_header_image(ctx: &mut Ctx) -> Result<bool> {
+    Ok(get_header_image(ctx)?.is_some_and(|url| !url.is_empty() && url != b"0"))
+}
+
+/// header_image(): the markup it prints.
+pub(crate) fn header_image(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    match get_header_image(ctx)? {
+        Some(image) if !image.is_empty() && image != b"0" => crate::login::esc_url(ctx, &image),
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// wp_clean_themes_cache( $clear_update_cache ): the `update_themes`
+/// transient, then search_theme_directories( true ), which refreshes the
+/// remembered theme roots.
+pub(crate) fn wp_clean_themes_cache(ctx: &mut Ctx, clear_update_cache: bool) -> Result<()> {
+    if clear_update_cache {
+        wprs_options::site_transients::delete(ctx, "update_themes").map_err(|e| e.to_string())?;
+    }
+    crate::admin::themes::installed(ctx)?;
+    Ok(())
+}
+
+/// sanitize_html_class( $classname )
+fn sanitize_html_class(value: &[u8]) -> Vec<u8> {
+    // Remove percent-encoded octets, then keep [A-Za-z0-9_-].
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < value.len() {
+        if value[i] == b'%'
+            && value.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+            && value.get(i + 2).is_some_and(u8::is_ascii_hexdigit)
+        {
+            i += 3;
+            continue;
+        }
+        if value[i].is_ascii_alphanumeric() || value[i] == b'_' || value[i] == b'-' {
+            out.push(value[i]);
+        }
+        i += 1;
+    }
+    out
+}
+
+fn value_text(value: &Value) -> Vec<u8> {
+    match value {
+        Value::String(s) => s.clone(),
+        Value::Null | Value::Bool(false) => Vec::new(),
+        other => other.to_string_bytes(),
+    }
+}
+
+/// _custom_background_cb(): the markup it prints.
+pub(crate) fn custom_background_cb(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let image = get_background_image(ctx)?;
+    let background = crate::login::set_url_scheme(ctx, &value_text(&image), None)?;
+    let background_present = !background.is_empty() && background != b"0";
+    let mut color = get_background_color(ctx)?;
+    if support(ctx, "custom-background", "default-color") == color {
+        color = Value::Bool(false);
+    }
+    if !background_present && !color.to_bool() {
+        if wprs_theme::customize_preview::is_active(ctx) {
+            return Ok(b"<style id=\"custom-background-css\"></style>".to_vec());
+        }
+        return Ok(Vec::new());
+    }
+    let mut style = Vec::new();
+    if color.to_bool() {
+        style.extend_from_slice(b"background-color: ");
+        style.extend(wprs_formatting::strings::maybe_hash_hex_color(&value_text(
+            &color,
+        )));
+        style.push(b';');
+    }
+    if background_present {
+        style.extend_from_slice(b" background-image: url(\"");
+        style.extend(crate::login::sanitize_url(ctx, &background)?);
+        style.extend_from_slice(b"\");");
+        let choose = |ctx: &mut Ctx,
+                      name: &str,
+                      support_key: &str,
+                      allowed: &[&str],
+                      fallback: &str|
+         -> Result<String> {
+            let default = support(ctx, "custom-background", support_key);
+            let value = get_theme_mod(ctx, name, default)?;
+            Ok(match &value {
+                Value::String(s) if allowed.iter().any(|a| a.as_bytes() == s.as_slice()) => {
+                    String::from_utf8_lossy(s).into_owned()
+                }
+                _ => fallback.to_string(),
+            })
+        };
+        let x = choose(
+            ctx,
+            "background_position_x",
+            "default-position-x",
+            &["left", "center", "right"],
+            "left",
+        )?;
+        let y = choose(
+            ctx,
+            "background_position_y",
+            "default-position-y",
+            &["top", "center", "bottom"],
+            "top",
+        )?;
+        style.extend(format!(" background-position: {x} {y};").into_bytes());
+        let size = choose(
+            ctx,
+            "background_size",
+            "default-size",
+            &["auto", "contain", "cover"],
+            "auto",
+        )?;
+        style.extend(format!(" background-size: {size};").into_bytes());
+        let repeat = choose(
+            ctx,
+            "background_repeat",
+            "default-repeat",
+            &["repeat-x", "repeat-y", "repeat", "no-repeat"],
+            "repeat",
+        )?;
+        style.extend(format!(" background-repeat: {repeat};").into_bytes());
+        let default = support(ctx, "custom-background", "default-attachment");
+        let attachment = get_theme_mod(ctx, "background_attachment", default)?;
+        let attachment = if attachment == Value::String(b"fixed".to_vec()) {
+            "fixed"
+        } else {
+            "scroll"
+        };
+        style.extend(format!(" background-attachment: {attachment};").into_bytes());
+    }
+    let trim = |bytes: &[u8]| {
+        let ws = b" \n\r\t\x0b\0";
+        let start = bytes
+            .iter()
+            .position(|c| !ws.contains(c))
+            .unwrap_or(bytes.len());
+        let end = bytes
+            .iter()
+            .rposition(|c| !ws.contains(c))
+            .map_or(start, |p| p + 1);
+        bytes[start..end].to_vec()
+    };
+    let content = [
+        b"body.custom-background { ".as_slice(),
+        &trim(&style),
+        b" }",
+    ]
+    .concat();
+    let mut processor = wprs_html::tag_processor::TagProcessor::new(
+        &b"<style id=\"custom-background-css\"></style>"[..],
+    );
+    processor.next_tag(None);
+    processor.set_modifiable_text(&[b"\n".as_slice(), &content, b"\n"].concat());
+    let mut html = processor.get_updated_html();
+    html.push(b'\n');
+    Ok(html)
+}
+
+/// _custom_logo_header_styles(): the markup it prints.
+pub(crate) fn custom_logo_header_styles(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let header_text = [Value::String(b"header-text".to_vec())];
+    let supports_text =
+        supports::current_theme_supports(ctx, "custom-header", &header_text).map_err(theme_err)?;
+    let logo_text = supports::get_theme_support(ctx, "custom-logo", &header_text);
+    if supports_text
+        || !logo_text.to_bool()
+        || get_theme_mod(ctx, "header_text", Value::Bool(true))?.to_bool()
+    {
+        return Ok(Vec::new());
+    }
+    let classes: Vec<Vec<u8>> = match &logo_text {
+        Value::Array(list) => list
+            .iter()
+            .map(|(_, v)| sanitize_html_class(&value_text(v)))
+            .collect(),
+        other => vec![sanitize_html_class(&value_text(other))],
+    };
+    let mut selector = b".".to_vec();
+    selector.extend(classes.join(&b", ."[..]));
+    // The template's own whitespace around the tags.
+    Ok([
+        b"\n\t\t<!-- Custom Logo: hide header text -->\n\t\t<style id=\"custom-logo-css\">\n\t\t\t".as_slice(),
+        &selector,
+        b" {\n\t\t\t\tposition: absolute;\n\t\t\t\tclip-path: inset(50%);\n\t\t\t}\n\t\t</style>\n\t\t",
+    ]
+    .concat())
+}
+
+/// file_exists( "$theme_dir/$file" ) for an installed theme: compiled classic
+/// themes list their files, bundled block themes serve theirs from `file`.
+fn theme_dir_has(ctx: &mut Ctx, stylesheet: &str, file: &str) -> bool {
+    if theme_has_file(ctx, stylesheet, file) {
+        return true;
+    }
+    // A bundled theme embeds style.css, the editor styles its functions.php
+    // adds, and its block templates and parts.
+    wprs_theme::bundled::by_stylesheet(stylesheet).is_some_and(|bundled| {
+        let template = file
+            .strip_prefix("templates/")
+            .map(|name| ("templates", name))
+            .or_else(|| file.strip_prefix("parts/").map(|name| ("parts", name)));
+        file == "style.css"
+            || bundled.editor_styles.contains(&file)
+            || template.is_some_and(|(kind, name)| {
+                name.strip_suffix(".html")
+                    .is_some_and(|slug| (bundled.file)(kind, slug).is_some())
+            })
+    })
+}
+
+fn is_admin_request(ctx: &Ctx) -> bool {
+    ctx.request_uri.starts_with(b"/wp-admin/")
+}
+
+/// add_editor_style( $stylesheet ).
+pub(crate) fn add_editor_style(ctx: &mut Ctx, stylesheet: &[Vec<u8>]) -> Result<()> {
+    let sheets: Vec<String> = stylesheet
+        .iter()
+        .map(|s| String::from_utf8_lossy(s).into_owned())
+        .collect();
+    wprs_theme::classic::add_editor_style(ctx, &sheets).map_err(theme_err)
+}
+
+/// remove_editor_styles()
+pub(crate) fn remove_editor_styles(ctx: &mut Ctx) -> Result<bool> {
+    let is_admin = is_admin_request(ctx);
+    wprs_theme::classic::remove_editor_styles(ctx, is_admin).map_err(theme_err)
+}
+
+/// get_editor_stylesheets(): the URLs, through `editor_stylesheets`.
+pub(crate) fn get_editor_stylesheets(ctx: &mut Ctx) -> Result<Value> {
+    use wprs_theme::ThemeContext;
+    let mut stylesheets: Vec<Value> = Vec::new();
+    let styles = ctx.theme_state().classic.editor_styles.clone();
+    if !styles.is_empty() {
+        // array_unique( array_filter( $editor_styles ) ): first of each string.
+        let mut kept: Vec<Vec<u8>> = Vec::new();
+        for style in styles {
+            let bytes = style.into_bytes();
+            if !bytes.is_empty() && bytes != b"0" && !kept.contains(&bytes) {
+                kept.push(bytes);
+            }
+        }
+        let style_uri = get_stylesheet_directory_uri(ctx)?;
+        let mut local = Vec::new();
+        for file in kept {
+            let remote = file.starts_with(b"//")
+                || file.starts_with(b"http://")
+                || file.starts_with(b"https://");
+            if remote {
+                let url = crate::login::sanitize_url(ctx, &file)?;
+                stylesheets.push(Value::String(url));
+            } else {
+                local.push(file);
+            }
+        }
+        let stylesheet = String::from_utf8_lossy(&get_stylesheet(ctx)?).into_owned();
+        if is_child_theme(ctx)? {
+            let template = String::from_utf8_lossy(&get_template(ctx)?).into_owned();
+            let template_uri = get_template_directory_uri(ctx)?;
+            for file in &local {
+                let name = String::from_utf8_lossy(file).into_owned();
+                if theme_dir_has(ctx, &template, &name) {
+                    stylesheets.push(Value::String(
+                        [template_uri.as_slice(), b"/", file].concat(),
+                    ));
+                }
+            }
+        }
+        for file in &local {
+            let name = String::from_utf8_lossy(file).into_owned();
+            if theme_dir_has(ctx, &stylesheet, &name) {
+                stylesheets.push(Value::String([style_uri.as_slice(), b"/", file].concat()));
+            }
+        }
+    }
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "editor_stylesheets",
+        {
+            let mut list = PhpArray::new();
+            for (index, url) in stylesheets.into_iter().enumerate() {
+                list.insert(wprs_php::Key::Int(index as i64), url);
+            }
+            Value::Array(list)
+        },
+        &[],
+    ))
+}
+
+/// require_if_theme_supports( $feature, $file ): requiring a PHP file is not
+/// supported, so only an unsupported feature is answered.
+pub(crate) fn require_if_theme_supports(ctx: &mut Ctx, feature: &str) -> Result<bool> {
+    if supports::current_theme_supports(ctx, feature, &[]).map_err(theme_err)? {
+        return Err("require_if_theme_supports of a supported feature".into());
+    }
+    Ok(false)
+}
+
+/// the_custom_header_markup(): the markup it prints. Enqueueing the header
+/// script for a video header is not supported.
+pub(crate) fn the_custom_header_markup(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let markup = crate::custom_header::get_custom_header_markup(ctx)?;
+    if markup.is_empty() || markup == b"0" {
+        return Ok(Vec::new());
+    }
+    if crate::custom_header::is_header_video_active(ctx)?.to_bool()
+        && (crate::custom_header::has_header_video(ctx)?
+            || wprs_theme::customize_preview::is_active(ctx))
+    {
+        return Err("the_custom_header_markup enqueueing wp-custom-header".into());
+    }
+    Ok(markup)
 }
