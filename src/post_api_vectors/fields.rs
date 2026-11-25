@@ -14,10 +14,10 @@ use wprs_model::post_attachments::{
     wp_get_attachment_metadata,
 };
 use wprs_model::post_read::{
-    PostApiContext, get_enclosed, get_post_custom_keys, get_post_custom_values, get_post_field,
-    get_post_mime_type, get_post_status, get_post_type, get_pung, is_post_publicly_viewable,
-    new_wp_post, sanitize_post, sanitize_post_field, wp_get_post_parent_id, wp_post_from_row,
-    wp_transition_post_status,
+    PostApiContext, get_enclosed, get_page_uri, get_post_ancestors, get_post_custom_keys,
+    get_post_custom_values, get_post_field, get_post_mime_type, get_post_status, get_post_type,
+    get_pung, get_to_ping, is_post_publicly_viewable, new_wp_post, sanitize_post,
+    sanitize_post_field, wp_get_post_parent_id, wp_post_from_row, wp_transition_post_status,
 };
 use wprs_php::{Key, PhpArray, Value};
 
@@ -34,6 +34,7 @@ impl std::error::Error for VecErr {}
 struct FieldCtx {
     hooks: Hooks<Self>,
     entities: EntityTables,
+    protocols: wprs_formatting::protocols::ProtocolState,
     utf8_cache: Option<bool>,
     posts: HashMap<i64, PhpArray>,
     trash_status: HashMap<i64, Value>,
@@ -58,6 +59,18 @@ impl Utf8Context for FieldCtx {
     }
     fn blog_charset(&mut self) -> Result<Value, Self::Error> {
         Ok(Value::String(b"UTF-8".to_vec()))
+    }
+}
+
+impl wprs_formatting::protocols::ProtocolContext for FieldCtx {
+    fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+        &mut self.protocols
+    }
+}
+
+impl wprs_formatting::url::UrlContext for FieldCtx {
+    fn url_entity_tables(&self) -> &EntityTables {
+        &self.entities
     }
 }
 
@@ -369,6 +382,18 @@ pub(super) fn replay(function: &str, input: &Json) -> Result<Json, String> {
         "get_enclosed" => {
             let post_id = value_in(input.get("post_id").ok_or("missing post_id")?)?;
             get_enclosed(&mut ctx, &post_id)
+        }
+        "get_page_uri" => {
+            let arg = post_arg(input.get("arg").ok_or("missing arg")?)?;
+            get_page_uri(&mut ctx, &arg)
+        }
+        "get_post_ancestors" => {
+            let arg = post_arg(input.get("arg").ok_or("missing arg")?)?;
+            get_post_ancestors(&mut ctx, &arg)
+        }
+        "get_to_ping" => {
+            let arg = post_arg(input.get("arg").ok_or("missing arg")?)?;
+            get_to_ping(&mut ctx, &arg)
         }
         "get_pung" => {
             let arg = post_arg(input.get("arg").ok_or("missing arg")?)?;

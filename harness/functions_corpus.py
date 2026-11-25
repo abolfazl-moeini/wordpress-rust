@@ -146,6 +146,7 @@ COUNTS = {
     'get_attached_file': 64, 'wp_get_attachment_caption': 48, 'wp_get_attachment_metadata': 64, 'wp_attachment_is': 128,
     'get_post_custom_keys': 48, 'get_post_custom_values': 64, 'get_enclosed': 48, 'get_pung': 64,
     'is_post_publicly_viewable': 96, 'wp_transition_post_status': 96,
+    'get_page_uri': 96, 'get_post_ancestors': 96, 'get_to_ping': 64,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -207,7 +208,7 @@ POST = {
     'get_post_type_labels', 'get_post_type_capabilities', '_post_type_meta_capabilities',
     'get_attached_file', 'wp_get_attachment_caption', 'wp_get_attachment_metadata', 'wp_attachment_is',
     'get_post_custom_keys', 'get_post_custom_values', 'get_enclosed', 'get_pung', 'is_post_publicly_viewable',
-    'wp_transition_post_status',
+    'wp_transition_post_status', 'get_page_uri', 'get_post_ancestors', 'get_to_ping',
 }
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
@@ -609,6 +610,24 @@ def meta_all_set(rng):
 
 PINGED = ['', 'http://a.test/', '  http://a.test/ \n http://b.test/\r\n', 'a\tb  c', '\x0chttp://f.test/\x0c', ' ', 'x\ny\n\nz',
           '0', 'http://a.test/\x0bhttp://b.test/']
+
+
+TO_PING = ['', 'http://a.test/x', ' http://a.test/  https://B.test/?q=1&b=2\n', 'ftp://nope.test javascript:alert(1)',
+           'HTTP://UP.test/a b', 'http://', 'https://x.test/<script>', 'a\thttp://t.test/\r\nhttps://u.test/', 'http://a.test/\x0bx']
+
+
+def page_set(rng):
+    """Pages whose parents point anywhere (loops are fine: get_post_ancestors breaks them)."""
+    ids = list(range(9100001, 9100001 + rng.randint(2, 5)))
+    posts = []
+    for pid in ids:
+        parent = rng.choice([0, 0, rng.choice(ids), hx(str(rng.choice(ids))), 9200001])
+        posts.append({'id': pid, 'row': post_row(rng, pid, post_type=hx('page'), post_status=hx('publish'),
+                                                 post_parent=parent,
+                                                 post_name=hx(rng.choice(['about', 'team', '', '0', 'x-y', 'caf\u00e9'])),
+                                                 to_ping=hx(rng.choice(TO_PING))),
+                      'trash_status': None})
+    return posts, ids
 
 
 def programs(function):
@@ -2788,6 +2807,9 @@ def programs(function):
                      ('post_status', hx(rng.choice(sts)))]
             item = {'new': rng.choice(sts).encode().hex(), 'old': rng.choice(sts).encode().hex(),
                     'post': {'obj': {'class': rng.choice(['WP_Post', 'stdClass']), 'props': tarr(props)}}}
+        elif function in ('get_page_uri', 'get_post_ancestors', 'get_to_ping'):
+            posts, ids = page_set(rng)
+            item = {'posts': posts, 'arg': post_arg(rng, ids), 'global': post_object(rng, ids) if rng.random() < .25 else None}
         elif function in ('taxonomy_exists', 'is_taxonomy_hierarchical'):
             vals = [
                 {'hex': b'category'.hex()}, {'hex': b'post_tag'.hex()},

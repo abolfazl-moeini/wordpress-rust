@@ -3563,7 +3563,8 @@ foreach ($inputs['cases'] as $case) {
         'sanitize_post_field', 'sanitize_post', 'get_post_field', 'get_post_status', 'get_post_type',
         'get_post_mime_type', 'wp_get_post_parent_id', 'get_attached_file', 'wp_get_attachment_caption',
         'wp_get_attachment_metadata', 'wp_attachment_is', 'get_post_custom_keys', 'get_post_custom_values',
-        'get_enclosed', 'get_pung', 'is_post_publicly_viewable', 'wp_transition_post_status' => (static function () use ($in, $function) {
+        'get_enclosed', 'get_pung', 'is_post_publicly_viewable', 'wp_transition_post_status', 'get_page_uri',
+        'get_post_ancestors', 'get_to_ping' => (static function () use ($in, $function) {
             $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
             $GLOBALS['wp_filter'] = [];
             $had_rich = array_key_exists('wp_rich_edit', $GLOBALS);
@@ -3621,6 +3622,15 @@ foreach ($inputs['cases'] as $case) {
                         break;
                     case 'get_enclosed':
                         $res = get_enclosed(wprs_value_in($in['post_id']));
+                        break;
+                    case 'get_page_uri':
+                        $res = get_page_uri(wprs_post_arg($in['arg']));
+                        break;
+                    case 'get_post_ancestors':
+                        $res = get_post_ancestors(wprs_post_arg($in['arg']));
+                        break;
+                    case 'get_to_ping':
+                        $res = get_to_ping(wprs_post_arg($in['arg']));
                         break;
                     case 'get_pung':
                         $res = get_pung(wprs_post_arg($in['arg']));
@@ -4261,7 +4271,7 @@ $post_fns = [
     'get_post_type_labels', 'get_post_type_capabilities', '_post_type_meta_capabilities',
     'get_attached_file', 'wp_get_attachment_caption', 'wp_get_attachment_metadata', 'wp_attachment_is',
     'get_post_custom_keys', 'get_post_custom_values', 'get_enclosed', 'get_pung', 'is_post_publicly_viewable',
-    'wp_transition_post_status',
+    'wp_transition_post_status', 'get_page_uri', 'get_post_ancestors', 'get_to_ping',
 ];
 $taxonomy_fns = [
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',

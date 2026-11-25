@@ -549,6 +549,9 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         | "get_post_custom_values"
         | "get_enclosed"
         | "get_pung"
+        | "get_page_uri"
+        | "get_post_ancestors"
+        | "get_to_ping"
         | "is_post_publicly_viewable"
         | "wp_transition_post_status" => fields::replay(function, input),
         "get_post_type_labels" | "get_post_type_capabilities" | "_post_type_meta_capabilities" => {

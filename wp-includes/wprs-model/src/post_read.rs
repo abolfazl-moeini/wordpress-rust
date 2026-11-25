@@ -647,3 +647,104 @@ pub fn wp_transition_post_status<C: HookContext>(
         );
     }
 }
+
+/// `wp-includes/post.php::get_post_ancestors( $post )`: the parent chain as a
+/// list, stopping at a loop. The IDs keep the type `post_parent` has.
+pub fn get_post_ancestors<C: PostApiContext>(ctx: &mut C, post: &Value) -> PostResult<C, Value> {
+    let mut ancestors = PhpArray::new();
+    let Some(post) = get_post(ctx, post)? else {
+        return Ok(Value::Array(ancestors));
+    };
+    let parent = prop(&post, "post_parent").cloned().unwrap_or(Value::Null);
+    let post_id = prop(&post, "ID").cloned().unwrap_or(Value::Null);
+    if php_empty(&parent) || parent == post_id {
+        return Ok(Value::Array(ancestors));
+    }
+    let mut seen = vec![parent.clone()];
+    ancestors.insert(Key::Int(0), parent.clone());
+    let mut id = parent;
+    while let Some(ancestor) = get_post(ctx, &id)? {
+        let next = prop(&ancestor, "post_parent")
+            .cloned()
+            .unwrap_or(Value::Null);
+        if php_empty(&next) || next == post_id || seen.contains(&next) {
+            break;
+        }
+        ancestors.insert(Key::Int(seen.len() as i64), next.clone());
+        seen.push(next.clone());
+        id = next;
+    }
+    Ok(Value::Array(ancestors))
+}
+
+/// `wp-includes/post.php::get_page_uri( $page = 0 )`.
+pub fn get_page_uri<C: PostApiContext>(ctx: &mut C, page: &Value) -> PostResult<C, Value> {
+    let page = if is_wp_post(page) {
+        page.clone()
+    } else {
+        match get_post(ctx, page)? {
+            Some(page) => page,
+            None => return Ok(Value::Bool(false)),
+        }
+    };
+    let mut uri = prop(&page, "post_name").cloned().unwrap_or(Value::Null);
+    // `$page->ancestors` runs get_post_ancestors() and sanitizes with the page's filter.
+    let Value::Array(ancestors) = get_post_ancestors(ctx, &page)? else {
+        unreachable!()
+    };
+    let filter = prop(&page, "filter").cloned().unwrap_or(Value::Null);
+    let page_id = prop(&page, "ID").cloned().unwrap_or(Value::Null);
+    for (_, parent) in ancestors.iter() {
+        let parent = if filter.to_bool() {
+            let mut single = PhpArray::new();
+            single.insert(Key::Int(0), parent.clone());
+            let sanitized = sanitize_post_field(
+                ctx,
+                b"ancestors",
+                Value::Array(single),
+                &page_id,
+                &filter.to_string_bytes(),
+            )?;
+            match sanitized {
+                Value::Array(list) => list.get(&Key::Int(0)).cloned().unwrap_or(Value::Null),
+                other => other,
+            }
+        } else {
+            parent.clone()
+        };
+        if let Some(parent) = get_post(ctx, &parent)? {
+            let name = prop(&parent, "post_name").cloned().unwrap_or(Value::Null);
+            if name.to_bool() {
+                let mut joined = name.to_string_bytes();
+                joined.push(b'/');
+                joined.extend_from_slice(&uri.to_string_bytes());
+                uri = Value::String(joined);
+            }
+        }
+    }
+    Ok(apply_filters(ctx, "get_page_uri", uri, &[page]))
+}
+
+/// `wp-includes/post.php::get_to_ping( $post )`.
+pub fn get_to_ping<C: PostApiContext + wprs_formatting::url::UrlContext>(
+    ctx: &mut C,
+    post: &Value,
+) -> PostResult<C, Value> {
+    let Some(post) = get_post(ctx, post)? else {
+        return Ok(Value::Bool(false));
+    };
+    let to_ping = prop(&post, "to_ping")
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let sanitized = wprs_formatting::links::sanitize_trackback_urls(ctx, &to_ping)
+        .map_err(|_| EscapeError::Unsupported("sanitize_trackback_urls"))?;
+    let mut list = PhpArray::new();
+    let sanitized = sanitized.to_string_bytes();
+    let parts = sanitized
+        .split(|b| matches!(b, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'))
+        .filter(|part| !part.is_empty());
+    for (next, part) in parts.enumerate() {
+        list.insert(Key::Int(next as i64), Value::String(part.to_vec()));
+    }
+    Ok(apply_filters(ctx, "get_to_ping", Value::Array(list), &[]))
+}
