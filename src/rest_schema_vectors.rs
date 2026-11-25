@@ -16,6 +16,10 @@ use wprs_model::rest_schema::{
     rest_validate_boolean_value_from_schema, rest_validate_json_schema_pattern,
     rest_validate_null_value_from_schema,
 };
+use wprs_model::rest_schema::{
+    RestTypeInfo, rest_get_route_for_post, rest_get_route_for_post_type_items,
+    rest_get_route_for_taxonomy_items, rest_get_route_for_term,
+};
 use wprs_php::{Key, PhpArray, Value};
 use wprs_rest::request::{RequestError, WpRestRequest};
 use wprs_rest::rest_misc::{
@@ -463,6 +467,63 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 request.get_route().clone(),
                 request.get_attributes().clone(),
             ])))
+        }
+        "rest_get_route_for_post_type_items"
+        | "rest_get_route_for_taxonomy_items"
+        | "rest_get_route_for_post"
+        | "rest_get_route_for_term" => {
+            let calls: Calls = Arc::default();
+            let mut ctx = CommentVecCtx::default();
+            let hook = match function {
+                "rest_get_route_for_post_type_items" => "rest_route_for_post_type_items",
+                "rest_get_route_for_taxonomy_items" => "rest_route_for_taxonomy_items",
+                "rest_get_route_for_post" => "rest_route_for_post",
+                _ => "rest_route_for_term",
+            };
+            install_filter(&mut ctx, hook, field(input, "filter")?, 1, &calls)?;
+            let info = match field(input, "ty")? {
+                Json::Null => None,
+                ty => Some(RestTypeInfo {
+                    name: hex_bytes(field(ty, "name")?)?,
+                    show_in_rest: value_in(field(ty, "show_in_rest")?)?.to_bool(),
+                    rest_namespace: match field(ty, "ns")? {
+                        Json::Null => Value::Null,
+                        v => value_in(v)?,
+                    },
+                    rest_base: match field(ty, "base")? {
+                        Json::Null => Value::Null,
+                        v => value_in(v)?,
+                    },
+                }),
+            };
+            let item = |ctx: &mut CommentVecCtx, post: bool| {
+                let exists = input.get("exists").and_then(Json::as_bool).unwrap_or(true);
+                let matches = input
+                    .get("type_matches")
+                    .and_then(Json::as_bool)
+                    .unwrap_or(true);
+                if !exists {
+                    return Value::String(Vec::new());
+                }
+                let id = input.get("id").and_then(Json::as_i64).unwrap_or(0);
+                let info = if matches { info.as_ref() } else { None };
+                if post {
+                    rest_get_route_for_post(ctx, id, info)
+                } else {
+                    rest_get_route_for_term(ctx, id, info)
+                }
+            };
+            let result = match function {
+                "rest_get_route_for_post_type_items" => {
+                    rest_get_route_for_post_type_items(&mut ctx, info.as_ref())
+                }
+                "rest_get_route_for_taxonomy_items" => {
+                    rest_get_route_for_taxonomy_items(&mut ctx, info.as_ref())
+                }
+                "rest_get_route_for_post" => item(&mut ctx, true),
+                _ => item(&mut ctx, false),
+            };
+            Ok(observed(&result, &calls))
         }
         _ => Err(format!("unknown rest_schema vector {function}")),
     }

@@ -66,9 +66,13 @@ WIDGET2_METHODS = ['wp_register_sidebar_widget', 'wp_unregister_sidebar_widget',
 COUNTS.update({name: 48 for name in WIDGET_METHODS})
 WIDGET3_METHODS = ['_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor']
 COUNTS.update({name: 48 for name in WIDGET2_METHODS})
+ROUTE_METHODS = ['rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post',
+                 'rest_get_route_for_term']
+COUNTS.update({name: 64 for name in ROUTE_METHODS})
 COUNTS.update({name: 96 for name in WIDGET3_METHODS})
 SOURCES = {name: (REQ if name.startswith('WP_REST_Request::') else REST) for name in REST_COUNTS}
 SOURCES.update({name: WIDGETS for name in WIDGET_METHODS + WIDGET2_METHODS + WIDGET3_METHODS})
+SOURCES.update({name: REST for name in ROUTE_METHODS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -571,6 +575,20 @@ def widget3_program(rng, function):
     return {'sidebars': [hx(x) for x in registered], 'widgets': [hx(w) for w in widgets], 'existing': existing, 'mod': mod}
 
 
+def route_program(rng, function):
+    ty = None
+    if rng.random() < .9:
+        ty = {'name': hx(rng.choice(['wprs_t1', 'book', 'x'])), 'show_in_rest': rng.choice([True, True, False, 1, 0, None]),
+              'ns': rng.choice([None, hx(''), hx('my/v1'), hx('0'), hx('wp/v3')]),
+              'base': rng.choice([None, hx(''), hx('books'), hx('0'), hx('a-b')])}
+    item = {'ty': ty, 'filter': filter_spec(rng, [hx('/x/y'), hx(''), None, 5])}
+    if function in ('rest_get_route_for_post', 'rest_get_route_for_term'):
+        item['id'] = rng.choice([1, 5, 99, 12345678])
+        item['exists'] = rng.random() < .85
+        item['type_matches'] = rng.random() < .85
+    return item
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -805,6 +823,8 @@ def programs(function):
             item = widget_program(rng, function)
         elif function in WIDGET2_METHODS:
             item = widget2_program(rng, function)
+        elif function in ROUTE_METHODS:
+            item = route_program(rng, function)
         elif function in WIDGET3_METHODS:
             item = widget3_program(rng, function)
         else:

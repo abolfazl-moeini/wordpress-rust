@@ -149,6 +149,41 @@ function wprs_widget_misc(string $function, array $in) {
     }
 }
 
+
+/** rest_get_route_for_* helpers against a throwaway post type / taxonomy registered in the globals. */
+function wprs_route_program(string $function, array $in) {
+    $is_post = in_array($function, ['rest_get_route_for_post_type_items', 'rest_get_route_for_post'], true);
+    $global = $is_post ? 'wp_post_types' : 'wp_taxonomies';
+    $saved = $GLOBALS[$global];
+    $name = 'wprs_t1';
+    if (null !== $in['ty']) {
+        $registered = $in['ty']['name'] === ['hex' => bin2hex('wprs_t1')] ? 'wprs_t1' : hex2bin($in['ty']['name']['hex']);
+        $obj = (object) ['name' => hex2bin($in['ty']['name']['hex']), 'show_in_rest' => $in['ty']['show_in_rest']];
+        if (null !== $in['ty']['ns']) { $obj->rest_namespace = wprs_value_in($in['ty']['ns']); }
+        if (null !== $in['ty']['base']) { $obj->rest_base = wprs_value_in($in['ty']['base']); }
+        $GLOBALS[$global][$obj->name] = $obj;
+        $name = $obj->name;
+    }
+    $filter_hook = [
+        'rest_get_route_for_post_type_items' => 'rest_route_for_post_type_items', 'rest_get_route_for_taxonomy_items' => 'rest_route_for_taxonomy_items',
+        'rest_get_route_for_post' => 'rest_route_for_post', 'rest_get_route_for_term' => 'rest_route_for_term'][$function];
+    try {
+        return wprs_comment_run([], $in['filter'], $filter_hook, 1, [], static function () use ($function, $in, $name) {
+            $target = ($in['type_matches'] ?? true) ? $name : 'wprs_missing';
+            switch ($function) {
+                case 'rest_get_route_for_post_type_items': return rest_get_route_for_post_type_items($name);
+                case 'rest_get_route_for_taxonomy_items': return rest_get_route_for_taxonomy_items($name);
+                case 'rest_get_route_for_post':
+                    return $in['exists'] ? rest_get_route_for_post((object) ['ID' => $in['id'], 'post_type' => $target]) : rest_get_route_for_post(0);
+                default:
+                    return $in['exists'] ? rest_get_route_for_term((object) ['term_id' => $in['id'], 'taxonomy' => $target]) : rest_get_route_for_term(0);
+            }
+        });
+    } finally {
+        $GLOBALS[$global] = $saved;
+    }
+}
+
 /** Run one WP_REST_Request program: build the request, apply each op, record every result. */
 function wprs_request_program(array $in) {
     $opts = ['permalink_structure' => $in['permalink'] ? '/%postname%/' : ''];
@@ -537,6 +572,7 @@ foreach ($inputs['cases'] as $case) {
             $r = rest_ensure_request(wprs_value_in($in['value']));
             return wprs_url_transport([$r->get_method(), $r->get_route(), $r->get_attributes()]);
         })(),
+        'rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post', 'rest_get_route_for_term' => wprs_route_program($function, $in),
         '_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor' => wprs_widget_misc($function, $in),
         default => str_starts_with($function, 'WP_REST_Request::') ? wprs_request_program($in) : (in_array($function, ['register_sidebar', 'register_sidebars', 'unregister_sidebar', 'is_registered_sidebar', 'wp_get_widget_defaults', '_get_widget_id_base', 'wp_parse_widget_id', 'wp_widget_description', 'wp_register_sidebar_widget', 'wp_unregister_sidebar_widget', 'wp_register_widget_control', 'wp_unregister_widget_control', '_register_widget_update_callback', '_register_widget_form_callback', 'wp_get_sidebars_widgets', 'wp_set_sidebars_widgets', 'wp_assign_widget_to_sidebar', 'is_dynamic_sidebar', 'is_active_sidebar', 'is_active_widget'], true) ? wprs_widget_program($in) : throw new RuntimeException('Unknown comment-golden function ' . $function)),
     };

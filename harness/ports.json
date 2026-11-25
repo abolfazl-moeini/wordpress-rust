@@ -30977,5 +30977,72 @@
     "cases": [
       "suite:wp_use_widgets_block_editor"
     ]
+  },
+  "function:wp-includes/rest-api.php:rest_get_route_for_post_type_items": {
+    "rust": "wprs_model::rest_schema::rest_get_route_for_post_type_items",
+    "cases": [
+      "suite:rest_get_route_for_post_type_items"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_get_route_for_taxonomy_items": {
+    "rust": "wprs_model::rest_schema::rest_get_route_for_taxonomy_items",
+    "cases": [
+      "suite:rest_get_route_for_taxonomy_items"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_get_route_for_post": {
+    "rust": "wprs_model::rest_schema::rest_get_route_for_post",
+    "cases": [
+      "suite:rest_get_route_for_post"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_get_route_for_term": {
+    "rust": "wprs_model::rest_schema::rest_get_route_for_term",
+    "cases": [
+      "suite:rest_get_route_for_term"
+    ]
+  },
+  "hook:wp-includes/rest-api.php:rest_route_for_post_type_items": {
+    "rust": "wprs_model::rest_schema / wprs_rest::request",
+    "cases": [
+      "suite:rest_get_route_for_post_type_items"
+    ]
+  },
+  "hook:wp-includes/rest-api.php:rest_route_for_taxonomy_items": {
+    "rust": "wprs_model::rest_schema / wprs_rest::request",
+    "cases": [
+      "suite:rest_get_route_for_taxonomy_items"
+    ]
+  },
+  "hook:wp-includes/rest-api.php:rest_route_for_post": {
+    "rust": "wprs_model::rest_schema / wprs_rest::request",
+    "cases": [
+      "suite:rest_get_route_for_post"
+    ]
+  },
+  "hook:wp-includes/rest-api.php:rest_route_for_term": {
+    "rust": "wprs_model::rest_schema / wprs_rest::request",
+    "cases": [
+      "suite:rest_get_route_for_term"
+    ]
+  },
+  "hook:wp-includes/rest-api.php:rest_url_prefix": {
+    "rust": "wprs_model::rest_schema / wprs_rest::request",
+    "cases": [
+      "suite:rest_get_url_prefix"
+    ]
+  },
+  "hook:wp-includes/rest-api.php:rest_avatar_sizes": {
+    "rust": "wprs_model::rest_schema / wprs_rest::request",
+    "cases": [
+      "suite:rest_get_avatar_sizes"
+    ]
+  },
+  "hook:wp-includes/rest-api/class-wp-rest-request.php:rest_request_parameter_order": {
+    "rust": "wprs_rest::request::WpRestRequest::get_parameter_order",
+    "cases": [
+      "suite:WP_REST_Request::get_parameter_order",
+      "suite:WP_REST_Request::get_param"
+    ]
   }
 }

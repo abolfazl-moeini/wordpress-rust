@@ -480,3 +480,100 @@ pub fn rest_validate_boolean_value_from_schema(
         Err(invalid_type(param, "boolean"))
     }
 }
+
+/// The registry fields the `rest_get_route_for_*` helpers read from a post type
+/// or taxonomy object.
+#[derive(Clone, Debug)]
+pub struct RestTypeInfo {
+    pub name: Vec<u8>,
+    pub show_in_rest: bool,
+    pub rest_namespace: Value,
+    pub rest_base: Value,
+}
+
+fn rest_collection_route<C: HookContext>(
+    ctx: &mut C,
+    info: Option<&RestTypeInfo>,
+    filter: &str,
+) -> Value {
+    let empty = Value::String(Vec::new());
+    let Some(info) = info else {
+        return empty;
+    };
+    if !info.show_in_rest {
+        return empty;
+    }
+    let non_empty = |v: &Value| match v {
+        Value::Null => false,
+        Value::String(s) => !(s.is_empty() || s == b"0"),
+        other => other.to_bool(),
+    };
+    let namespace = if non_empty(&info.rest_namespace) {
+        info.rest_namespace.to_string_bytes()
+    } else {
+        b"wp/v2".to_vec()
+    };
+    let base = if non_empty(&info.rest_base) {
+        info.rest_base.to_string_bytes()
+    } else {
+        info.name.clone()
+    };
+    let route = [b"/".as_slice(), &namespace, b"/", &base].concat();
+    let placeholder = Value::Object {
+        class: "stdClass".into(),
+        properties: PhpArray::new(),
+    };
+    apply_filters(ctx, filter, Value::String(route), &[placeholder])
+}
+
+/// rest_get_route_for_post_type_items( $post_type ).
+pub fn rest_get_route_for_post_type_items<C: HookContext>(
+    ctx: &mut C,
+    post_type: Option<&RestTypeInfo>,
+) -> Value {
+    rest_collection_route(ctx, post_type, "rest_route_for_post_type_items")
+}
+
+/// rest_get_route_for_taxonomy_items( $taxonomy ).
+pub fn rest_get_route_for_taxonomy_items<C: HookContext>(
+    ctx: &mut C,
+    taxonomy: Option<&RestTypeInfo>,
+) -> Value {
+    rest_collection_route(ctx, taxonomy, "rest_route_for_taxonomy_items")
+}
+
+fn rest_item_route<C: HookContext>(ctx: &mut C, collection: Value, id: i64, filter: &str) -> Value {
+    let truthy = match &collection {
+        Value::String(s) => !(s.is_empty() || s == b"0"),
+        other => other.to_bool(),
+    };
+    if !truthy {
+        return Value::String(Vec::new());
+    }
+    let route = [collection.to_string_bytes(), format!("/{id}").into_bytes()].concat();
+    let placeholder = Value::Object {
+        class: "stdClass".into(),
+        properties: PhpArray::new(),
+    };
+    apply_filters(ctx, filter, Value::String(route), &[placeholder])
+}
+
+/// rest_get_route_for_post( $post ) for an existing post of the given type.
+pub fn rest_get_route_for_post<C: HookContext>(
+    ctx: &mut C,
+    post_id: i64,
+    post_type: Option<&RestTypeInfo>,
+) -> Value {
+    let collection = rest_get_route_for_post_type_items(ctx, post_type);
+    rest_item_route(ctx, collection, post_id, "rest_route_for_post")
+}
+
+/// rest_get_route_for_term( $term ) for an existing term of the given taxonomy.
+pub fn rest_get_route_for_term<C: HookContext>(
+    ctx: &mut C,
+    term_id: i64,
+    taxonomy: Option<&RestTypeInfo>,
+) -> Value {
+    let collection = rest_get_route_for_taxonomy_items(ctx, taxonomy);
+    rest_item_route(ctx, collection, term_id, "rest_route_for_term")
+}
