@@ -32185,5 +32185,47 @@
     "cases": [
       "suite:WP_REST_Response::get_curies"
     ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::__construct": {
+    "rust": "wprs_rest::server_registry::RestServerRegistry",
+    "cases": [
+      "suite:WP_REST_Server::__construct"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::register_route": {
+    "rust": "wprs_rest::server_registry::RestServerRegistry",
+    "cases": [
+      "suite:WP_REST_Server::register_route"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_routes": {
+    "rust": "wprs_rest::server_registry::RestServerRegistry",
+    "cases": [
+      "suite:WP_REST_Server::get_routes"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_namespaces": {
+    "rust": "wprs_rest::server_registry::RestServerRegistry",
+    "cases": [
+      "suite:WP_REST_Server::get_namespaces"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_route_options": {
+    "rust": "wprs_rest::server_registry::RestServerRegistry",
+    "cases": [
+      "suite:WP_REST_Server::get_route_options"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::is_dispatching": {
+    "rust": "wprs_rest::server_registry::RestServerRegistry",
+    "cases": [
+      "suite:WP_REST_Server::is_dispatching"
+    ]
+  },
+  "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::get_json_encode_options": {
+    "rust": "wprs_rest::server_registry::RestServerRegistry",
+    "cases": [
+      "suite:WP_REST_Server::get_json_encode_options"
+    ]
   }
 }

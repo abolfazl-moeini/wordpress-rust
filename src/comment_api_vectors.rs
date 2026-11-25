@@ -99,7 +99,7 @@ pub(crate) fn field<'a>(input: &'a Json, name: &str) -> Result<&'a Json, String>
 
 #[derive(Default)]
 pub(crate) struct CommentVecCtx {
-    hooks: Hooks<Self>,
+    pub(crate) hooks: Hooks<Self>,
     cache: ObjectCache,
     meta_registry: MetaRegistry,
     lazyloader: MetadataLazyloader,

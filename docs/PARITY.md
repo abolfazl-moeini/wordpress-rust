@@ -14981,7 +14981,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Response::remove_link | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::remove_link |
 | method | WP_REST_Response::set_matched_handler | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::set_matched_handler |
 | method | WP_REST_Response::set_matched_route | wp-includes/rest-api/class-wp-rest-response.php | verified | wprs_rest::response::WpRestResponse; suite:WP_REST_Response::set_matched_route |
-| method | WP_REST_Server::__construct | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
+| method | WP_REST_Server::__construct | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry; suite:WP_REST_Server::__construct |
 | method | WP_REST_Server::add_active_theme_link_to_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::should_add_active_theme_link; http:rest-admin-index, http:rest-subscriber-index, http:rest-index |
 | method | WP_REST_Server::add_image_to_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::add_image (zero IDs); http:rest-index |
 | method | WP_REST_Server::add_site_icon_to_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::add_site_icon (no icon set); http:rest-index, http:rest-index-fields |
@@ -14996,20 +14996,20 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_REST_Server::get_data_for_routes | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::data_for_routes (generated per-route data, runtime self links); http:rest-index, http:rest-index-fields, http:rest-index-routes-field, http:rest-namespace-wp |
 | method | WP_REST_Server::get_headers | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | method | WP_REST_Server::get_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::get_index (anonymous, view context); http:rest-index, http:rest-index-fields, http:rest-index-routes-field |
-| method | WP_REST_Server::get_json_encode_options | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
+| method | WP_REST_Server::get_json_encode_options | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry; suite:WP_REST_Server::get_json_encode_options |
 | method | WP_REST_Server::get_json_last_error | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | method | WP_REST_Server::get_max_batch_size | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::batch::MAX_BATCH_SIZE (unfiltered); http:rest-batch-requests-at-limit, http:rest-batch-requests-over-limit |
 | method | WP_REST_Server::get_namespace_index | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::index::get_namespace_index; http:rest-namespace-wp, http:rest-namespace-oembed, http:rest-namespace-site-health, http:rest-namespace-block-editor, http:rest-namespace-abilities, http:rest-namespace-param, http:rest-namespace-invalid |
-| method | WP_REST_Server::get_namespaces | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
+| method | WP_REST_Server::get_namespaces | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry; suite:WP_REST_Server::get_namespaces |
 | method | WP_REST_Server::get_raw_data | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | method | WP_REST_Server::get_response_links | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::compact_links; http:rest-users, http:rest-post, http:rest-posts |
-| method | WP_REST_Server::get_route_options | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
-| method | WP_REST_Server::get_routes | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
+| method | WP_REST_Server::get_route_options | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry; suite:WP_REST_Server::get_route_options |
+| method | WP_REST_Server::get_routes | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry; suite:WP_REST_Server::get_routes |
 | method | WP_REST_Server::get_target_hints_for_link | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::target_hints for core-built self links; http:rest-users, http:rest-post, http:rest-posts |
-| method | WP_REST_Server::is_dispatching | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
+| method | WP_REST_Server::is_dispatching | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry; suite:WP_REST_Server::is_dispatching |
 | method | WP_REST_Server::json_error | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | method | WP_REST_Server::match_request_to_handler | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::match_route over the pinned 133-route table; http:rest-unknown, http:rest-users, http:rest-post, http:rest-posts |
-| method | WP_REST_Server::register_route | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
+| method | WP_REST_Server::register_route | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs_rest::server_registry::RestServerRegistry; suite:WP_REST_Server::register_route |
 | method | WP_REST_Server::remove_header | wp-includes/rest-api/class-wp-rest-server.php | not started |  |
 | method | WP_REST_Server::respond_to_request | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::dispatch permission and handler calls for ported handlers; http:rest-users, http:rest-post, http:rest-posts |
 | method | WP_REST_Server::response_to_data | wp-includes/rest-api/class-wp-rest-server.php | verified | wprs-rest::serve/embed_request; http:rest-post-embed, http:rest-posts-embed, http:rest-comment-embed |

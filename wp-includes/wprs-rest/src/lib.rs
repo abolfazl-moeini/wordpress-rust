@@ -28,6 +28,7 @@ pub mod request;
 pub mod response;
 pub mod rest_misc;
 pub mod schema;
+pub mod server_registry;
 pub use cron::wp_cron;
 mod abilities;
 mod cron_core_hooks;

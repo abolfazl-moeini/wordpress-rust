@@ -90,6 +90,12 @@ SOURCES = {name: (REQ if name.startswith('WP_REST_Request::') else REST) for nam
 SOURCES.update({name: WIDGETS for name in WIDGET_METHODS + WIDGET2_METHODS + WIDGET3_METHODS + WIDGET4_METHODS + WIDGET5_METHODS})
 SOURCES.update({name: REST for name in ROUTE_METHODS + FILTER_CTX + ROUTE_METHODS_EXTRA + AUTH_METHODS})
 SOURCES.update({name: ('wp-includes/class-wp-http-response.php' if name.startswith('WP_HTTP') else 'wp-includes/rest-api/class-wp-rest-response.php') for name in RESP_FUNCS})
+SERVER = 'wp-includes/rest-api/class-wp-rest-server.php'
+SERVER_METHODS = ['__construct', 'register_route', 'get_routes', 'get_namespaces', 'get_route_options', 'is_dispatching',
+                  'get_json_encode_options']
+SERVER_FUNCS = ['WP_REST_Server::' + m for m in SERVER_METHODS]
+COUNTS.update({name: 48 for name in SERVER_FUNCS})
+SOURCES.update({name: SERVER for name in SERVER_FUNCS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -782,6 +788,56 @@ def resp_program(rng, function):
             'curie_filter': filter_spec(rng, [arr([(0, arr([('name', 'x'), ('href', 'http://x/{rel}')]))]), arr([]), arr([('k', 1)])]) if rng.random() < .3 else None}
 
 
+def server_program(rng, function):
+    focus = function.split('::')[1]
+    nss = ['wp/v2', 'my/v1', 'wp/v2', 'x', '0', '']
+    routes = ['/wp/v2/posts', '/my/v1/items', '/my/v1/items/(?P<id>[\\d]+)', '/x/y', '/0', '', '/wp/v2/posts']
+
+    def handler():
+        return arr([('methods', hx(rng.choice(['GET', 'POST', 'GET, post', 'put,DELETE', ' ', '']))),
+                    ('callback', hx('cb')), ('permission_callback', hx('pc'))] +
+                   ([('show_in_index', False)] if rng.random() < .3 else []) +
+                   ([('args', arr([('id', arr([('type', hx('integer'))]))]))] if rng.random() < .4 else []))
+
+    def route_args():
+        pick = rng.random()
+        if pick < .35:
+            return arr([(0, handler())])
+        if pick < .55:
+            return arr([(0, handler()), (1, handler())])
+        if pick < .8:
+            return arr([('callback', hx('cb')), ('methods', hx('GET'))] + ([('schema', hx('s'))] if rng.random() < .5 else []))
+        return arr([(0, handler()), ('schema', hx('route-schema'))])
+
+    def op(name):
+        ns = rng.choice(nss)
+        if name == 'register_route':
+            return ['register_route', hx(ns), hx(rng.choice(routes)), route_args(), rng.choice([False, False, True])]
+        if name == 'get_routes':
+            return ['get_routes', hx(rng.choice(nss))]
+        if name == 'get_route_options':
+            return ['get_route_options', hx(rng.choice(routes + ['/', '/batch/v1', '/my/v1', '/wp/v2']))]
+        if name == 'get_json_encode_options':
+            return ['get_json_encode_options', rng.choice([True, False])]
+        if name == 'set_dispatching':
+            return ['set_dispatching', rng.choice([0, 1, 2])]
+        return [name]
+    ops = [op('register_route') for _ in range(rng.choice([0, 1, 2, 3, 5]))]
+    if focus == 'is_dispatching':
+        ops.append(op('set_dispatching'))
+    if focus not in ('__construct',):
+        ops.append(op(focus))
+    ops.append(op(rng.choice(['get_routes', 'get_namespaces'])))
+    pick = rng.random()
+    hook = None
+    if pick < .5:
+        hook = rng.choice(['rest_endpoints', 'rest_get_max_batch_size', 'rest_json_encode_options'])
+    rets = {'rest_endpoints': [arr([('/a', arr([('callback', hx('cb')), ('namespace', hx('z'))]))]), arr([])],
+            'rest_get_max_batch_size': [5, hx('9'), 0], 'rest_json_encode_options': [128, 0, hx('x')]}
+    return {'ops': ops, 'filter_hook': hook,
+            'filter': filter_spec(rng, rets[hook]) if hook else None}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -1034,6 +1090,8 @@ def programs(function):
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
+        elif function in SERVER_FUNCS:
+            item = server_program(rng, function)
         elif function in WIDGET3_METHODS:
             item = widget3_program(rng, function)
         elif function in WIDGET4_METHODS or function in WIDGET5_METHODS:

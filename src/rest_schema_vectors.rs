@@ -415,6 +415,9 @@ fn response_program(input: &Json) -> Result<Json, String> {
 }
 
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if function.starts_with("WP_REST_Server::") {
+        return crate::rest_server_vectors::replay(input);
+    }
     if function.starts_with("WP_REST_Response::") || function.starts_with("WP_HTTP_Response::") {
         return response_program(input);
     }
