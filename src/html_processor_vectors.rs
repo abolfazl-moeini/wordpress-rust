@@ -81,12 +81,13 @@ fn merge(mut base: Json, extra: Json) -> Json {
     base
 }
 
-fn walk(p: Option<Processor>) -> Json {
+fn walk(p: Option<Processor>, notices: &mut Vec<Json>) -> Json {
     let Some(mut p) = p else { return Json::Null };
     let mut tokens = Vec::new();
     while tokens.len() < 100 && p.next_token() {
         tokens.push(state(&mut p));
     }
+    notices.extend(diagnostics(&p));
     merge(
         json!({"tokens": tokens, "paused": p.paused_at_incomplete_token()}),
         error(&p),
@@ -117,7 +118,7 @@ fn parse_query(value: &Json) -> Result<Option<Query>, String> {
 }
 
 fn diagnostics(p: &Processor) -> Vec<Json> {
-    p.diagnostics
+    p.diagnostics()
         .iter()
         .map(|d| json!([d.function, d.message]))
         .collect()
@@ -128,11 +129,17 @@ fn processor_case(input: &Json) -> Result<Json, String> {
     let mut all_diagnostics: Vec<Json> = Vec::new();
     let mut out = serde_json::Map::new();
     let fragment = |html: &[u8]| Processor::create_fragment(html, b"<body>", "UTF-8");
-    out.insert("fragment".into(), walk(fragment(&html)));
+    out.insert(
+        "fragment".into(),
+        walk(fragment(&html), &mut all_diagnostics),
+    );
     if input["full"].as_bool() == Some(true) {
         out.insert(
             "full".into(),
-            walk(Processor::create_full_parser(html.clone(), "UTF-8")),
+            walk(
+                Processor::create_full_parser(html.clone(), "UTF-8"),
+                &mut all_diagnostics,
+            ),
         );
         let mut full = Processor::create_full_parser(html.clone(), "UTF-8").ok_or("no parser")?;
         out.insert("full_serialize".into(), hex_opt(full.serialize()));
@@ -164,6 +171,7 @@ fn processor_case(input: &Json) -> Result<Json, String> {
         "query".into(),
         merge(json!({"matches": matches}), error(&p)),
     );
+    all_diagnostics.extend(diagnostics(&p));
 
     out.insert(
         "api".into(),
@@ -206,6 +214,7 @@ fn processor_case(input: &Json) -> Result<Json, String> {
         "edit".into(),
         json!({"results": results, "html": hex(p.get_updated_html())}),
     );
+    all_diagnostics.extend(diagnostics(&p));
 
     // Seek only to bookmarks that exist: seeking to a missing one is a PHP warning path.
     let seek_from = input["seek_from"].as_u64().ok_or("seek_from")? as usize;
@@ -215,6 +224,7 @@ fn processor_case(input: &Json) -> Result<Json, String> {
     while count < 100 && p.next_token() {
         count += 1;
     }
+    all_diagnostics.extend(diagnostics(&p));
     let mut seek = serde_json::Map::new();
     seek.insert("count".into(), count.into());
     if count > 0 {

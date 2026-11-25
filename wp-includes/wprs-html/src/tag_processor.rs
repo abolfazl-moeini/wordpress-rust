@@ -92,6 +92,13 @@ pub(crate) enum SeekPrep {
     Advance,
 }
 
+/// A notice PHP raises through `_doing_it_wrong` or `wp_trigger_error`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnostic {
+    pub function: &'static str,
+    pub message: String,
+}
+
 /// An attribute read: absent, boolean (`true`), or a decoded string.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Attribute {
@@ -145,6 +152,8 @@ pub struct TagProcessor {
     seek_count: usize,
     skip_newline_at: Option<usize>,
     max_bookmarks: usize,
+    /// Notices PHP would raise, in order.
+    pub diagnostics: Vec<Diagnostic>,
     /// Set when set_modifiable_text reached an unported branch.
     pub unsupported_modifiable_text: bool,
 }
@@ -249,6 +258,7 @@ impl TagProcessor {
             seek_count: 0,
             skip_newline_at: None,
             max_bookmarks: MAX_BOOKMARKS,
+            diagnostics: Vec::new(),
             unsupported_modifiable_text: false,
         }
     }
@@ -435,6 +445,10 @@ impl TagProcessor {
         }
         let exists = self.bookmarks.iter().any(|(n, _)| n == name);
         if !exists && self.bookmarks.len() >= self.max_bookmarks {
+            self.notice(
+                "WP_HTML_Tag_Processor::set_bookmark",
+                "Too many bookmarks: cannot create any more.",
+            );
             return false;
         }
         let span = Span {
@@ -505,6 +519,12 @@ impl TagProcessor {
     /// wp_hoist_late_printed_styles() reads through `get_span()`.
     pub fn current_token_span(&self) -> Option<(usize, usize)> {
         Some((self.token_starts_at?, self.token_length?))
+    }
+    pub(crate) fn notice(&mut self, function: &'static str, message: &str) {
+        self.diagnostics.push(Diagnostic {
+            function,
+            message: message.to_string(),
+        });
     }
     /// WP_HTML_Processor::MAX_BOOKMARKS overrides the base class constant.
     pub(crate) fn set_max_bookmarks(&mut self, max: usize) {
@@ -1291,6 +1311,7 @@ impl TagProcessor {
             .find(|(n, _)| n == name)
             .map(|(_, s)| *s)
         else {
+            self.notice("WP_HTML_Tag_Processor::seek", "Unknown bookmark name.");
             return SeekPrep::Return(false);
         };
         if self.token_starts_at == Some(bookmark.start)
@@ -1300,6 +1321,10 @@ impl TagProcessor {
         }
         self.seek_count += 1;
         if self.seek_count > MAX_SEEK_OPS {
+            self.notice(
+                "WP_HTML_Tag_Processor::seek",
+                "Too many calls to seek() - this can lead to performance issues.",
+            );
             return SeekPrep::Return(false);
         }
         self.get_updated_html();
@@ -1705,6 +1730,10 @@ impl TagProcessor {
             || name.iter().any(|c| b"\"'>&</ =".contains(c) || *c < 0x20)
             || has_noncharacters(name)
         {
+            self.notice(
+                "WP_HTML_Tag_Processor::set_attribute",
+                "Invalid attribute name.",
+            );
             return false;
         }
         let updated = match value {

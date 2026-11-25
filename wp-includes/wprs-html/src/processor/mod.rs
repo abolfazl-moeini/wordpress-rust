@@ -25,6 +25,7 @@ pub use tokens::{
 use tokens::{H1_THROUGH_H6, ProcessorState, ReleaseQueue, is_h1_to_h6};
 
 use crate::doctype::{CompatibilityMode, DoctypeInfo};
+pub use crate::tag_processor::Diagnostic;
 use crate::tag_processor::{
     Attribute, AttributeValue, CommentType, SeekPrep, State as ParserState, TagProcessor,
     TextClassification,
@@ -62,13 +63,6 @@ pub struct UnsupportedException {
     pub active_formatting_elements: Vec<Vec<u8>>,
 }
 
-/// A notice PHP would raise through `_doing_it_wrong` or `wp_trigger_error`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Diagnostic {
-    pub function: &'static str,
-    pub message: String,
-}
-
 /// The `$query` of next_tag().
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Query {
@@ -90,7 +84,66 @@ pub struct Processor {
     breadcrumbs: Vec<Vec<u8>>,
     current_element: Option<StackEvent>,
     context_node: Option<Tok>,
-    pub diagnostics: Vec<Diagnostic>,
+}
+
+/// get_next_char() of PHP's ext/standard/html.c for UTF-8: the length of the
+/// valid character at the start of `rest`, or the number of bytes PHP skips
+/// for the invalid sequence there.
+fn php_utf8_char(rest: &[u8]) -> Result<usize, usize> {
+    let lead = |c: u8| c < 0x80 || (0xC2..=0xF4).contains(&c);
+    let trail = |c: u8| (0x80..=0xBF).contains(&c);
+    let avail = rest.len();
+    let c = rest[0];
+    if c < 0xC2 {
+        Err(1)
+    } else if c < 0xE0 {
+        if avail < 2 {
+            return Err(1);
+        }
+        if !trail(rest[1]) {
+            return Err(if lead(rest[1]) { 1 } else { 2 });
+        }
+        Ok(2)
+    } else if c < 0xF0 {
+        if avail < 3 || !trail(rest[1]) || !trail(rest[2]) {
+            return Err(if avail < 2 || lead(rest[1]) {
+                1
+            } else if avail < 3 || lead(rest[2]) {
+                2
+            } else {
+                3
+            });
+        }
+        let cp = (u32::from(c & 0x0f) << 12)
+            | (u32::from(rest[1] & 0x3f) << 6)
+            | u32::from(rest[2] & 0x3f);
+        if cp < 0x800 || (0xD800..=0xDFFF).contains(&cp) {
+            return Err(3);
+        }
+        Ok(3)
+    } else if c < 0xF5 {
+        if avail < 4 || !trail(rest[1]) || !trail(rest[2]) || !trail(rest[3]) {
+            return Err(if avail < 2 || lead(rest[1]) {
+                1
+            } else if avail < 3 || lead(rest[2]) {
+                2
+            } else if avail < 4 || lead(rest[3]) {
+                3
+            } else {
+                4
+            });
+        }
+        let cp = (u32::from(c & 0x07) << 18)
+            | (u32::from(rest[1] & 0x3f) << 12)
+            | (u32::from(rest[2] & 0x3f) << 6)
+            | u32::from(rest[3] & 0x3f);
+        if !(0x10000..=0x10FFFF).contains(&cp) {
+            return Err(4);
+        }
+        Ok(4)
+    } else {
+        Err(1)
+    }
 }
 
 fn strip_ws(label: &[u8]) -> &[u8] {
@@ -121,12 +174,16 @@ impl Processor {
             breadcrumbs: Vec::new(),
             current_element: None,
             context_node: None,
-            diagnostics: Vec::new(),
         }
     }
 
+    /// Notices PHP would raise, in order (the tag processor's and this class's).
+    pub fn diagnostics(&self) -> &[Diagnostic] {
+        &self.tp.diagnostics
+    }
+
     fn doing_it_wrong(&mut self, function: &'static str, message: impl Into<String>) {
-        self.diagnostics.push(Diagnostic {
+        self.tp.diagnostics.push(Diagnostic {
             function,
             message: message.into(),
         });
@@ -590,14 +647,14 @@ impl Processor {
     pub fn normalize_with(html: &[u8], diagnostics: &mut Vec<Diagnostic>) -> Option<Vec<u8>> {
         let mut processor = Self::create_fragment(html, b"<body>", "UTF-8")?;
         let result = processor.serialize();
-        diagnostics.append(&mut processor.diagnostics);
+        diagnostics.append(&mut processor.tp.diagnostics);
         result
     }
 
     /// WP_HTML_Processor::serialize
     pub fn serialize(&mut self) -> Option<Vec<u8>> {
         if self.tp.parser_state() != ParserState::Ready {
-            self.diagnostics.push(Diagnostic {
+            self.tp.diagnostics.push(Diagnostic {
                 function: "WP_HTML_Processor::serialize",
                 message: "An HTML Processor which has already started processing cannot serialize its contents. Serialize immediately after creating the instance.".into(),
             });
@@ -608,7 +665,7 @@ impl Processor {
             html.extend(self.serialize_token());
         }
         if let Some(error) = self.get_last_error() {
-            self.diagnostics.push(Diagnostic {
+            self.tp.diagnostics.push(Diagnostic {
                 function: "WP_HTML_Processor::serialize",
                 message: format!("Cannot serialize HTML Processor with parsing error: {error}."),
             });
@@ -770,32 +827,33 @@ impl Processor {
         let mut out = Vec::with_capacity(text.len());
         let mut i = 0;
         while i < text.len() {
-            // ENT_SUBSTITUTE replaces each invalid UTF-8 sequence with U+FFFD.
-            let rest = &text[i..];
-            let valid = match std::str::from_utf8(rest) {
-                Ok(s) => s.len(),
-                Err(e) => e.valid_up_to(),
-            };
-            for &c in &rest[..valid] {
-                match c {
-                    b'&' => out.extend_from_slice(b"&amp;"),
-                    b'"' => out.extend_from_slice(b"&quot;"),
-                    b'\'' => out.extend_from_slice(b"&apos;"),
-                    b'<' => out.extend_from_slice(b"&lt;"),
-                    b'>' => out.extend_from_slice(b"&gt;"),
-                    b'\r' => out.extend_from_slice(b"&#xD;"),
-                    0 => out.extend_from_slice("\u{fffd}".as_bytes()),
-                    c => out.push(c),
+            let c = text[i];
+            if c >= 0x80 {
+                match php_utf8_char(&text[i..]) {
+                    Ok(length) => {
+                        out.extend_from_slice(&text[i..i + length]);
+                        i += length;
+                    }
+                    // ENT_SUBSTITUTE: one U+FFFD per invalid sequence, advancing by
+                    // however many bytes PHP's decoder consumed for the failure.
+                    Err(length) => {
+                        out.extend_from_slice("\u{fffd}".as_bytes());
+                        i += length;
+                    }
                 }
+                continue;
             }
-            i += valid;
-            if i < text.len() {
-                out.extend_from_slice("\u{fffd}".as_bytes());
-                i += match std::str::from_utf8(&text[i..]) {
-                    Err(e) => e.error_len().unwrap_or(text.len() - i),
-                    Ok(_) => 0,
-                };
+            match c {
+                b'&' => out.extend_from_slice(b"&amp;"),
+                b'"' => out.extend_from_slice(b"&quot;"),
+                b'\'' => out.extend_from_slice(b"&apos;"),
+                b'<' => out.extend_from_slice(b"&lt;"),
+                b'>' => out.extend_from_slice(b"&gt;"),
+                b'\r' => out.extend_from_slice(b"&#xD;"),
+                0 => out.extend_from_slice("\u{fffd}".as_bytes()),
+                c => out.push(c),
             }
+            i += 1;
         }
         out
     }

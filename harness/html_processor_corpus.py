@@ -154,6 +154,25 @@ QUERIES = [
 ]
 
 
+BIG = ['<b>' * 10100, '<div>' * 10040, '<p>x</p>' * 5000 + '<i>a</i>' * 3000]
+
+
+INVALID = [b'\xff', b'\xc3', b'\xe2\x82', b'\xf0\x9f', b'\x80', b'\xed\xa0\x80', b'\xef\xbf\xbe', b'\xf4\x90\x80\x80',
+           b'\xc0\x80', b'\xe0\x80\x80']
+
+
+def invalid_utf8(rng, data):
+    """Insert malformed UTF-8 after `=`, quotes, `>` or spaces (text, attribute names and values)."""
+    data = bytearray(data)
+    for _ in range(rng.randrange(1, 4)):
+        spots = [i for i, ch in enumerate(data) if ch in b'=\"> ']
+        if not spots:
+            break
+        at = rng.choice(spots) + 1
+        data[at:at] = rng.choice(INVALID)
+    return bytes(data)
+
+
 def edit_ops(rng):
     ops = []
     for _ in range(rng.randrange(0, 3)):
@@ -172,16 +191,24 @@ def edit_ops(rng):
 def programs():
     rng = random.Random(20261126)
     out = []
-    for i in range(COUNT):
+    for i in range(COUNT - len(BIG)):
         html = program(rng, deep=i % 3 == 0)
+        data = html.encode('utf-8', 'surrogatepass')
+        if i % 5 == 4:
+            data = invalid_utf8(rng, data)
         out.append({
-            'hex': html.encode('utf-8', 'surrogatepass').hex(),
+            'hex': data.hex(),
             'full': i % 4 == 1,
             'query': rng.choice(QUERIES),
             'seek_from': rng.randrange(0, 6),
             'seek_to': rng.randrange(0, 12),
             'ops': edit_ops(rng),
         })
+    # Deep documents walked to the end: PHP stops at 10,000 bookmarks
+    # (exceeded-max-bookmarks) but releases the bookmarks of finished tokens.
+    for html in BIG:
+        out.append({'hex': html.encode().hex(), 'full': False, 'query': {'tag_name': 'zzz'},
+                    'seek_from': 3, 'seek_to': 9, 'ops': []})
     return out
 
 

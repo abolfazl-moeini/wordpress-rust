@@ -48,6 +48,13 @@ capabilities) and M5 (REST reads).
 - Foundations: PHP value semantics, stored-value JSON codec, database
   session, hooks, object cache, options, transients, sanitizers, escaping,
   KSES, UTF-8, URL parsing, HTML decoder and tag processor, block parser.
+- HTML API: `wprs-html::processor` ports class-wp-html-processor.php and its
+  stack, formatting, state and doctype classes (fragment and full parser,
+  breadcrumbs, seek, serialize/normalize, same bailouts as PHP). Replayed from
+  pinned PHP by the `WP_HTML_Processor::next_token`, `::is_special` and
+  `WP_HTML_Doctype_Info::from_doctype_token` goldens. PHP's `_doing_it_wrong`
+  notices are recorded in `Processor::diagnostics()`, not raised. Not ported:
+  `__wakeup` guards and the deprecated `has_element_in_select_scope`.
 - Main queries handle dates, page paths, authors, attachments, tax and meta
   queries, and title, comment count, password, comment status and ping status.
   WP_User_Query backs the REST users collection.
