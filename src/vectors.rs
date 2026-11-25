@@ -244,6 +244,18 @@ const VECTORS: &[(&str, Replay)] = &[
             input,
         )?)
     }),
+    ("_wp_filter_post_meta_footnotes", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "_wp_filter_post_meta_footnotes",
+            input,
+        )?)
+    }),
+    ("_wp_footnotes_kses_init", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "_wp_footnotes_kses_init",
+            input,
+        )?)
+    }),
     ("do_blocks", |_, input| {
         Ok(crate::render_vectors::replay(input)?)
     }),

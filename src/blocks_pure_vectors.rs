@@ -254,6 +254,9 @@ pub fn replay(function: &str, input: Json) -> Result<Json, String> {
             )
             .map_err(|e| e.to_string())?))
         }
+        "_wp_filter_post_meta_footnotes" | "_wp_footnotes_kses_init" => {
+            crate::block_vectors::replay_footnotes(function, input)?
+        }
         "get_dynamic_block_names" => json!(
             wprs_blocks::registry::registration_order()
                 .filter(|block_type| block_type.dynamic)

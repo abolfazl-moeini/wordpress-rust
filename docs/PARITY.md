@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 10 |
 | cli-command | 415 | 0 |
-| function | 4383 | 70 |
+| function | 4383 | 75 |
 | hook | 3110 | 0 |
 | method | 7528 | 202 |
 | rest-route | 257 | 0 |
@@ -2793,11 +2793,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _restore_wpautop_hook | wp-includes/blocks.php | implemented | wprs-feeds::content; http:feed |
 | function | _wp_apply_block_content_filters | wp-includes/blocks.php | not started |  |
 | function | _wp_enqueue_auto_register_blocks | wp-includes/blocks.php | not started |  |
-| function | _wp_filter_post_meta_footnotes | wp-includes/blocks.php | not started |  |
-| function | _wp_footnotes_force_filtered_html_on_import_filter | wp-includes/blocks.php | not started |  |
-| function | _wp_footnotes_kses_init | wp-includes/blocks.php | not started |  |
-| function | _wp_footnotes_kses_init_filters | wp-includes/blocks.php | not started |  |
-| function | _wp_footnotes_remove_filters | wp-includes/blocks.php | not started |  |
+| function | _wp_filter_post_meta_footnotes | wp-includes/blocks.php | verified | wprs-formatting::footnotes::filter_post_meta_footnotes; suite:_wp_filter_post_meta_footnotes |
+| function | _wp_footnotes_force_filtered_html_on_import_filter | wp-includes/blocks.php | verified | wprs-formatting::footnotes::footnotes_force_filtered_html_on_import_filter; suite:_wp_footnotes_kses_init |
+| function | _wp_footnotes_kses_init | wp-includes/blocks.php | verified | wprs-formatting::footnotes::footnotes_kses_init; suite:_wp_footnotes_kses_init |
+| function | _wp_footnotes_kses_init_filters | wp-includes/blocks.php | verified | wprs-formatting::footnotes::footnotes_kses_init_filters; suite:_wp_footnotes_kses_init |
+| function | _wp_footnotes_remove_filters | wp-includes/blocks.php | verified | wprs-formatting::footnotes::footnotes_remove_filters; suite:_wp_footnotes_kses_init |
 | function | apply_block_hooks_to_content | wp-includes/blocks.php | verified | wprs-blocks::hooked_blocks::apply_block_hooks_to_content; suite:apply_block_hooks_to_content |
 | function | apply_block_hooks_to_content_from_post_object | wp-includes/blocks.php | not started |  |
 | function | block_has_support | wp-includes/blocks.php | implemented | wprs-blocks::registry::block_has_support; suite:do_blocks |

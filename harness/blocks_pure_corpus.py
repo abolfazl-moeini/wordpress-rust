@@ -19,6 +19,8 @@ COUNTS = {
     'set_ignored_hooked_blocks_metadata': 192,
     'get_hooked_blocks': 1,
     'get_dynamic_block_names': 1,
+    '_wp_filter_post_meta_footnotes': 256,
+    '_wp_footnotes_kses_init': 64,
 }
 GOLDENS = {name: (SOURCE, count) for name, count in COUNTS.items()}
 
@@ -83,6 +85,45 @@ def hook_filters(rng):
     return filters
 
 
+FOOTNOTES = [
+    [{'id': 'a1', 'content': 'text'}], [{'id': 'A B', 'content': '<b>bold</b><script>x</script>'}],
+    [{'id': 'x', 'content': ''}, {'id': '', 'content': 'y'}, {'id': 'ok', 'content': 'fine'}],
+    [{'id': 'q', 'content': 'say "hi" \\ it\'s <a href="javascript:x">l</a>'}], [], {}, 'x', 5, None,
+    [{'id': 1, 'content': 'n'}], [{'id': 0, 'content': 'z'}], [{'id': '9', 'content': '0'}], ['str', 3, None],
+    [{'id': 'é!', 'content': 'ünï <em>c</em>'}], {'k': {'id': 'a', 'content': 'b'}}, [{'content': 'no id'}, {'id': 'no content'}],
+    [{'id': 'm', 'content': '<p onclick="x">p</p><img src=x onerror=y>'}], [{'id': 'U_1-x', 'content': '&amp; &lt; &#8212;'}],
+]
+
+
+def footnote_programs(count, rng):
+    out = []
+    while len(out) < count:
+        value = rng.choice(FOOTNOTES)
+        import json
+        text = json.dumps(value) if rng.random() < 0.9 else rng.choice(['', 'not json', '[', '{"a":', 'null', 'true', '"str"'])
+        out.append({'hex': text.encode().hex()})
+    return out
+
+
+def footnote_init_programs(count, rng):
+    out = []
+    while len(out) < count:
+        ops = []
+        for _ in range(rng.randrange(2, 8)):
+            kind = rng.choice(['init', 'init', 'remove', 'force', 'has', 'apply'])
+            if kind == 'init':
+                ops.append({'op': 'init', 'can': rng.choice([True, False])})
+            elif kind == 'force':
+                ops.append({'op': 'force', 'arg': rng.choice([True, False, 0, 1, '', 'x', None, []])})
+            elif kind == 'apply':
+                import json
+                ops.append({'op': 'apply', 'hex': json.dumps(rng.choice(FOOTNOTES)).encode().hex()})
+            else:
+                ops.append({'op': kind})
+        out.append({'ops': ops})
+    return out
+
+
 def programs_for(function):
     rng = random.Random(f'blocks-{function}')
     count = COUNTS[function]
@@ -131,6 +172,10 @@ def programs_for(function):
             hooked = {anchor: {position: rng.sample(HOOK_TYPES, rng.randrange(0, 4))}}
             out.append({'hex': rng.choice(HOOK_CONTENTS[:5] + HOOK_CONTENTS[7:]).encode().hex(), 'filters': hook_filters(rng),
                         'position': position, 'hooked': hooked})
+    elif function == '_wp_filter_post_meta_footnotes':
+        out = footnote_programs(count, rng)
+    elif function == '_wp_footnotes_kses_init':
+        out = footnote_init_programs(count, rng)
     elif function in ('get_hooked_blocks', 'get_dynamic_block_names'):
         out.append({})
     else:

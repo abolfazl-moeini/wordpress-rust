@@ -93,6 +93,24 @@ foreach ($inputs['cases'] as $case) {
             return bin2hex(traverse_and_serialize_block($block, wprs_bp_callback($in['pre'], 'pre'), wprs_bp_callback($in['post'], 'post')));
         })(),
         'apply_block_hooks_to_content' => bin2hex(apply_block_hooks_to_content($text, null, $in['callback'])),
+        '_wp_filter_post_meta_footnotes' => bin2hex(_wp_filter_post_meta_footnotes($text)),
+        '_wp_footnotes_kses_init' => (static function () use ($in) {
+            _wp_footnotes_remove_filters();
+            $results = [];
+            foreach ($in['ops'] as $op) {
+                switch ($op['op']) {
+                    case 'init': wp_set_current_user($op['can'] ? 1 : 0); _wp_footnotes_kses_init(); $r = null; break;
+                    case 'remove': _wp_footnotes_remove_filters(); $r = null; break;
+                    case 'force': $r = wprs_url_transport(_wp_footnotes_force_filtered_html_on_import_filter($op['arg'])); break;
+                    case 'has': $r = has_filter('sanitize_post_meta_footnotes', '_wp_filter_post_meta_footnotes'); break;
+                    default: $r = bin2hex(apply_filters('sanitize_post_meta_footnotes', hex2bin($op['hex'])));
+                }
+                $results[] = $r;
+            }
+            _wp_footnotes_remove_filters();
+            wp_set_current_user(0);
+            return $results;
+        })(),
         'get_dynamic_block_names' => get_dynamic_block_names(),
         'get_hooked_blocks' => wprs_url_transport(get_hooked_blocks()),
         'insert_hooked_blocks', 'set_ignored_hooked_blocks_metadata' => (static function () use ($function, $in, $text) {
