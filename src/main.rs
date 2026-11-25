@@ -55,10 +55,10 @@ mod transient_vectors;
 mod url_vectors;
 mod user_auth;
 mod vectors;
-mod wp_theme;
 mod widget_class_vectors;
 mod widget_factory_vectors;
 mod widgets_api_vectors;
+mod wp_theme;
 mod wxr;
 mod xmlrpc;
 
