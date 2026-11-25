@@ -1,0 +1,675 @@
+//! `wp-includes/post.php` readers over the posts table: `get_posts`,
+//! `get_children`, `get_page_by_path`, `get_all_page_ids`,
+//! `wp_get_recent_posts`, `get_available_post_mime_types`,
+//! `wp_count_attachments`, `_get_last_post_time`, `get_lastpostdate` and
+//! `get_lastpostmodified`.
+
+use wprs_formatting::{query_arg::wp_parse_args, strings::sanitize_key};
+use wprs_hooks::apply_filters;
+use wprs_php::{Key, PhpArray, Value, functions_php::wp_parse_id_list};
+
+use crate::{
+    QueryContext, QueryError, Row, cache, quote,
+    wp_query::{WpQuery, post_field},
+};
+
+fn put(arr: &mut PhpArray, key: &str, value: Value) {
+    arr.insert(Key::from_bytes(key.as_bytes().to_vec()), value);
+}
+
+fn text(s: &str) -> Value {
+    Value::String(s.as_bytes().to_vec())
+}
+
+fn get<'a>(arr: &'a PhpArray, key: &str) -> Option<&'a Value> {
+    arr.get_bytes(key.as_bytes())
+}
+
+fn empty(value: Option<&Value>) -> bool {
+    value.is_none_or(|v| !v.to_bool())
+}
+
+/// A `posts` row as `WP_Post::get_instance()` returns it: the declared
+/// properties in order, the integer fields cast by `sanitize_post( 'raw' )`
+/// and `filter` set to `raw`.
+pub fn wp_post_value(row: &Row) -> Value {
+    let mut properties = PhpArray::new();
+    for (name, value) in row {
+        let value = match (name.as_str(), value) {
+            ("ID" | "post_parent" | "menu_order", Some(v)) => {
+                Value::Int(Value::String(v.clone()).to_int())
+            }
+            (_, Some(v)) => Value::String(v.clone()),
+            (_, None) => Value::Null,
+        };
+        put(&mut properties, name, value);
+    }
+    put(&mut properties, "filter", text("raw"));
+    Value::Object {
+        class: "WP_Post".to_owned(),
+        properties,
+    }
+}
+
+/// `get_object_vars( $post )` for a `WP_Post` value.
+pub fn post_vars(post: &Value) -> PhpArray {
+    match post {
+        Value::Object { properties, .. } => properties.clone(),
+        _ => PhpArray::new(),
+    }
+}
+
+/// `wp-includes/post.php::get_posts( $args )`. Only the default field set
+/// (whole posts) is supported; `fields` results other than whole posts are
+/// an explicit refusal.
+pub fn get_posts<C: QueryContext>(ctx: &mut C, args: &Value) -> Result<Vec<Row>, QueryError> {
+    let mut defaults = PhpArray::new();
+    put(&mut defaults, "numberposts", Value::Int(5));
+    put(&mut defaults, "category", Value::Int(0));
+    put(&mut defaults, "orderby", text("date"));
+    put(&mut defaults, "order", text("DESC"));
+    put(&mut defaults, "include", Value::Array(PhpArray::new()));
+    put(&mut defaults, "exclude", Value::Array(PhpArray::new()));
+    put(&mut defaults, "meta_key", text(""));
+    put(&mut defaults, "meta_value", text(""));
+    put(&mut defaults, "post_type", text("post"));
+    put(&mut defaults, "suppress_filters", Value::Bool(true));
+    let mut parsed = wp_parse_args(ctx, args, &Value::Array(defaults));
+
+    if empty(get(&parsed, "post_status")) {
+        let attachment =
+            matches!(get(&parsed, "post_type"), Some(Value::String(t)) if t == b"attachment");
+        put(
+            &mut parsed,
+            "post_status",
+            text(if attachment { "inherit" } else { "publish" }),
+        );
+    }
+    if !empty(get(&parsed, "numberposts")) && empty(get(&parsed, "posts_per_page")) {
+        let n = get(&parsed, "numberposts").cloned().unwrap_or(Value::Null);
+        put(&mut parsed, "posts_per_page", n);
+    }
+    if !empty(get(&parsed, "category")) {
+        let c = get(&parsed, "category").cloned().unwrap_or(Value::Null);
+        put(&mut parsed, "cat", c);
+    }
+    if !empty(get(&parsed, "include")) {
+        let ids = wp_parse_id_list(get(&parsed, "include").unwrap_or(&Value::Null));
+        put(
+            &mut parsed,
+            "posts_per_page",
+            Value::Int(ids.iter().count() as i64),
+        );
+        put(&mut parsed, "post__in", Value::Array(ids));
+    } else if !empty(get(&parsed, "exclude")) {
+        let ids = wp_parse_id_list(get(&parsed, "exclude").unwrap_or(&Value::Null));
+        put(&mut parsed, "post__not_in", Value::Array(ids));
+    }
+    put(&mut parsed, "ignore_sticky_posts", Value::Bool(true));
+    put(&mut parsed, "no_found_rows", Value::Bool(true));
+    if let Some(fields) = get(&parsed, "fields")
+        && fields.to_bool()
+        && !matches!(fields, Value::String(f) if f == b"all")
+    {
+        return Err(QueryError::Unsupported("get_posts with a fields argument"));
+    }
+    let mut query = WpQuery::default();
+    query.query(ctx, parsed)?;
+    Ok(query.posts)
+}
+
+/// `wp-includes/post.php::wp_get_recent_posts( $args, $output = ARRAY_A )`.
+/// Returns `Value::Bool( false )` for no results with `OBJECT` output.
+pub fn wp_get_recent_posts<C: QueryContext>(
+    ctx: &mut C,
+    args: &Value,
+    output_array: bool,
+) -> Result<Value, QueryError> {
+    if args.numeric_value().is_some() {
+        return Err(QueryError::Unsupported(
+            "wp_get_recent_posts with an integer argument",
+        ));
+    }
+    let mut defaults = PhpArray::new();
+    put(&mut defaults, "numberposts", Value::Int(10));
+    put(&mut defaults, "offset", Value::Int(0));
+    put(&mut defaults, "category", Value::Int(0));
+    put(&mut defaults, "orderby", text("post_date"));
+    put(&mut defaults, "order", text("DESC"));
+    put(&mut defaults, "include", text(""));
+    put(&mut defaults, "exclude", text(""));
+    put(&mut defaults, "meta_key", text(""));
+    put(&mut defaults, "meta_value", text(""));
+    put(&mut defaults, "post_type", text("post"));
+    put(
+        &mut defaults,
+        "post_status",
+        text("draft, publish, future, pending, private"),
+    );
+    put(&mut defaults, "suppress_filters", Value::Bool(true));
+    let parsed = wp_parse_args(ctx, args, &Value::Array(defaults));
+    let results = get_posts(ctx, &Value::Array(parsed))?;
+    let mut list = PhpArray::new();
+    for (i, row) in results.iter().enumerate() {
+        let post = wp_post_value(row);
+        list.insert(
+            Key::Int(i as i64),
+            if output_array {
+                Value::Array(post_vars(&post))
+            } else {
+                post
+            },
+        );
+    }
+    if output_array {
+        return Ok(Value::Array(list));
+    }
+    Ok(if results.is_empty() {
+        Value::Bool(false)
+    } else {
+        Value::Array(list)
+    })
+}
+
+/// The shape `get_post( $id, $output )` takes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Output {
+    Object,
+    ArrayA,
+    ArrayN,
+}
+
+/// `get_post( $id, $output )` for an ID: the post as an object, associative
+/// array or list, `Null` when missing.
+pub fn get_post_output<C: QueryContext>(
+    ctx: &mut C,
+    id: i64,
+    output: Output,
+) -> Result<Value, QueryError> {
+    let Some(row) = cache::get_post(ctx, id)? else {
+        return Ok(Value::Null);
+    };
+    let post = wp_post_value(&row);
+    if output == Output::Object {
+        return Ok(post);
+    }
+    // WP_Post::to_array(): the object vars plus the four magic properties
+    // (WP_Post::__isset() is true for all of them).
+    let mut vars = post_vars(&post);
+    let post_id = post_field(&row, "ID").map_or(0, |v| Value::String(v.to_vec()).to_int());
+    let ancestors = post_ancestors(ctx, &row)?;
+    let mut list = PhpArray::new();
+    for (i, a) in ancestors.into_iter().enumerate() {
+        list.insert(Key::Int(i as i64), Value::Int(a));
+    }
+    put(&mut vars, "ancestors", Value::Array(list));
+    let prefix = ctx.table_prefix();
+    let template = ctx.query_column(&format!(
+        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {post_id} AND meta_key = '_wp_page_template' ORDER BY meta_id ASC LIMIT 1"
+    ))?;
+    put(
+        &mut vars,
+        "page_template",
+        Value::String(template.into_iter().next().unwrap_or_default()),
+    );
+    // A post without term relationships has no categories or tags.
+    put(&mut vars, "post_category", Value::Array(PhpArray::new()));
+    put(&mut vars, "tags_input", Value::Array(PhpArray::new()));
+    Ok(shape(
+        &Value::Object {
+            class: "WP_Post".to_owned(),
+            properties: vars,
+        },
+        output,
+    ))
+}
+
+/// `get_post_ancestors( $post )` for a post row.
+fn post_ancestors<C: QueryContext>(ctx: &mut C, row: &Row) -> Result<Vec<i64>, QueryError> {
+    let int = |row: &Row, name: &str| {
+        post_field(row, name).map_or(0, |v| Value::String(v.to_vec()).to_int())
+    };
+    let (id, parent) = (int(row, "ID"), int(row, "post_parent"));
+    if parent == 0 || parent == id {
+        return Ok(Vec::new());
+    }
+    let mut ancestors = vec![parent];
+    let mut current = parent;
+    while let Some(ancestor) = cache::get_post(ctx, current)? {
+        let next = int(&ancestor, "post_parent");
+        if next == 0 || next == id || ancestors.contains(&next) {
+            break;
+        }
+        ancestors.push(next);
+        current = next;
+    }
+    Ok(ancestors)
+}
+
+fn shape(post: &Value, output: Output) -> Value {
+    match output {
+        Output::Object => post.clone(),
+        Output::ArrayA => Value::Array(post_vars(post)),
+        Output::ArrayN => {
+            let mut list = PhpArray::new();
+            for (i, (_, v)) in post_vars(post).iter().enumerate() {
+                list.insert(Key::Int(i as i64), v.clone());
+            }
+            Value::Array(list)
+        }
+    }
+}
+
+/// `wp-includes/post.php::get_children( $args = '', $output = OBJECT )` for an
+/// argument that is a parent ID, a query array/string or a post object. An
+/// empty argument depends on `$GLOBALS['post']`, passed as `global_parent`.
+pub fn get_children<C: QueryContext>(
+    ctx: &mut C,
+    args: &Value,
+    output: Output,
+    global_parent: Option<i64>,
+) -> Result<Value, QueryError> {
+    let kids = Value::Array(PhpArray::new());
+    let args = if !args.to_bool() {
+        match global_parent {
+            Some(parent) => {
+                let mut a = PhpArray::new();
+                put(&mut a, "post_parent", Value::Int(parent));
+                Value::Array(a)
+            }
+            None => return Ok(kids),
+        }
+    } else if let Value::Object { properties, .. } = args {
+        let mut a = PhpArray::new();
+        put(
+            &mut a,
+            "post_parent",
+            Value::Int(get(properties, "post_parent").map_or(0, Value::to_int)),
+        );
+        Value::Array(a)
+    } else if args.numeric_value().is_some() {
+        let mut a = PhpArray::new();
+        put(&mut a, "post_parent", Value::Int(args.to_int()));
+        Value::Array(a)
+    } else {
+        args.clone()
+    };
+    let mut defaults = PhpArray::new();
+    put(&mut defaults, "numberposts", Value::Int(-1));
+    put(&mut defaults, "post_type", text("any"));
+    put(&mut defaults, "post_status", text("any"));
+    put(&mut defaults, "post_parent", Value::Int(0));
+    let parsed = wp_parse_args(ctx, &args, &Value::Array(defaults));
+    let fields = get(&parsed, "fields").is_some_and(Value::to_bool);
+    let children = get_posts(ctx, &Value::Array(parsed))?;
+    if children.is_empty() {
+        return Ok(kids);
+    }
+    if fields {
+        return Err(QueryError::Unsupported(
+            "get_children with a fields argument",
+        ));
+    }
+    cache::update_post_cache(ctx, &children);
+    let mut out = PhpArray::new();
+    for row in &children {
+        let id = crate::wp_query::post_id(row);
+        out.insert(Key::Int(id), shape(&wp_post_value(row), output));
+    }
+    Ok(Value::Array(out))
+}
+
+/// `wp-includes/post.php::get_page_by_path( $page_path, $output = OBJECT, $post_type = 'page' )`
+/// without the salted `post-queries` cache entry.
+pub fn get_page_by_path<C: QueryContext>(
+    ctx: &mut C,
+    page_path: &[u8],
+    output: Output,
+    post_types: &PostTypes,
+) -> Result<Value, QueryError> {
+    let decoded = wprs_php::functions::urldecode(page_path);
+    let encoded = wprs_formatting::query_arg::rawurlencode(&decoded);
+    let encoded = replace(&replace(&encoded, b"%2F", b"/"), b"%20", b" ");
+    let trimmed: &[u8] = {
+        let start = encoded
+            .iter()
+            .position(|b| *b != b'/')
+            .unwrap_or(encoded.len());
+        let end = encoded
+            .iter()
+            .rposition(|b| *b != b'/')
+            .map_or(start, |i| i + 1);
+        &encoded[start..end.max(start)]
+    };
+    let mut parts: Vec<Vec<u8>> = Vec::new();
+    for part in trimmed.split(|b| *b == b'/') {
+        let title = sanitize_title_for_query(ctx, part)?;
+        parts.push(title);
+    }
+    let in_string = parts
+        .iter()
+        .map(|p| quote(p))
+        .collect::<Result<Vec<_>, _>>()?
+        .join(",");
+    let types: Vec<Vec<u8>> = match post_types {
+        PostTypes::One(t) => vec![t.clone(), b"attachment".to_vec()],
+        PostTypes::Many(list) => list.clone(),
+    };
+    let type_in = types
+        .iter()
+        .map(|t| quote(t))
+        .collect::<Result<Vec<_>, _>>()?
+        .join(",");
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT ID, post_name, post_parent, post_type FROM {prefix}posts WHERE post_name IN ({in_string}) AND post_type IN ({type_in})"
+    ))?;
+    // OBJECT_K: keyed by ID, a repeated ID keeps its first position.
+    let mut pages: Vec<(i64, Row)> = Vec::new();
+    for row in rows {
+        let id = Value::String(post_field(&row, "ID").unwrap_or_default().to_vec()).to_int();
+        match pages.iter().position(|(k, _)| *k == id) {
+            Some(i) => pages[i].1 = row,
+            None => pages.push((id, row)),
+        }
+    }
+    let revparts: Vec<&Vec<u8>> = parts.iter().rev().collect();
+    let name = |row: &Row| post_field(row, "post_name").unwrap_or_default().to_vec();
+    let parent_of = |row: &Row| {
+        Value::String(post_field(row, "post_parent").unwrap_or_default().to_vec()).to_int()
+    };
+    let mut found_id = 0;
+    for (_, page) in &pages {
+        if name(page) != *revparts[0] {
+            continue;
+        }
+        let mut count = 0;
+        let mut p = page;
+        while parent_of(p) != 0 {
+            let parent_id = parent_of(p);
+            let Some((_, parent)) = pages.iter().find(|(k, _)| *k == parent_id) else {
+                break;
+            };
+            count += 1;
+            if count >= revparts.len() || name(parent) != *revparts[count] {
+                break;
+            }
+            p = parent;
+        }
+        if parent_of(p) == 0 && revparts.len() == count + 1 && name(p) == *revparts[count] {
+            found_id = Value::String(post_field(page, "ID").unwrap_or_default().to_vec()).to_int();
+            let page_type = post_field(page, "post_type").unwrap_or_default();
+            if let PostTypes::One(t) = post_types
+                && page_type == t.as_slice()
+            {
+                break;
+            }
+        }
+    }
+    if found_id != 0 {
+        return get_post_output(ctx, found_id, output);
+    }
+    Ok(Value::Null)
+}
+
+/// The `$post_type` argument of `get_page_by_path`.
+pub enum PostTypes {
+    One(Vec<u8>),
+    Many(Vec<Vec<u8>>),
+}
+
+fn replace(subject: &[u8], search: &[u8], with: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(subject.len());
+    let mut i = 0;
+    while i < subject.len() {
+        if subject[i..].starts_with(search) {
+            out.extend_from_slice(with);
+            i += search.len();
+        } else {
+            out.push(subject[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// `sanitize_title_for_query( $title )`: `sanitize_title( $title, '', 'query' )`.
+fn sanitize_title_for_query<C: QueryContext>(
+    ctx: &mut C,
+    title: &[u8],
+) -> Result<Vec<u8>, QueryError> {
+    wprs_formatting::slug::sanitize_title_for_query::<C, ()>(ctx, title)
+        .map_err(|_| QueryError::Unsupported("sanitize_title_for_query"))
+}
+
+/// `wp-includes/post.php::get_all_page_ids()`.
+pub fn get_all_page_ids<C: QueryContext>(ctx: &mut C) -> Result<Vec<Vec<u8>>, QueryError> {
+    let key = Value::String(b"all_page_ids".to_vec());
+    if let Ok(lookup) = ctx.cache().get(&key, b"posts", false)
+        && lookup.found
+        && let Value::Array(list) = lookup.value
+    {
+        return Ok(list.iter().map(|(_, v)| v.to_string_bytes()).collect());
+    }
+    let prefix = ctx.table_prefix();
+    let ids = ctx.query_column(&format!(
+        "SELECT ID FROM {prefix}posts WHERE post_type = 'page'"
+    ))?;
+    let mut list = PhpArray::new();
+    for (i, id) in ids.iter().enumerate() {
+        list.insert(Key::Int(i as i64), Value::String(id.clone()));
+    }
+    let _ = ctx.cache().add(&key, Value::Array(list), b"posts", 0);
+    Ok(ids)
+}
+
+/// `wp-includes/post.php::get_available_post_mime_types( $type = 'attachment' )`.
+pub fn get_available_post_mime_types<C: QueryContext>(
+    ctx: &mut C,
+    kind: &[u8],
+) -> Result<Vec<Vec<u8>>, QueryError> {
+    let filtered = apply_filters(
+        ctx,
+        "pre_get_available_post_mime_types",
+        Value::Null,
+        &[Value::String(kind.to_vec())],
+    );
+    let mime_types: Vec<Vec<u8>> = if let Value::Array(list) = &filtered {
+        list.iter().map(|(_, v)| v.to_string_bytes()).collect()
+    } else {
+        let prefix = ctx.table_prefix();
+        ctx.query_column(&format!(
+            "SELECT DISTINCT post_mime_type FROM {prefix}posts WHERE post_type = {} AND post_mime_type != ''",
+            quote(kind)?
+        ))?
+    };
+    Ok(mime_types
+        .into_iter()
+        .filter(|m| !m.is_empty() && m.as_slice() != b"0")
+        .collect())
+}
+
+/// `wp-includes/post.php::wp_count_attachments( $mime_type = '' )`: the counts
+/// object's properties (`trash` last).
+pub fn wp_count_attachments<C: QueryContext>(
+    ctx: &mut C,
+    mime_type: &Value,
+) -> Result<Value, QueryError> {
+    let suffix = if mime_type.to_bool() {
+        let parts: Vec<Vec<u8>> = match mime_type {
+            Value::Array(list) => list.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+            other => vec![other.to_string_bytes()],
+        };
+        let mut key = b":".to_vec();
+        key.extend(replace(&parts.join(&b'-'), b"/", b"_"));
+        key
+    } else {
+        Vec::new()
+    };
+    let mut cache_key = b"attachments".to_vec();
+    cache_key.extend(suffix);
+    let key = Value::String(cache_key);
+    let cached = match ctx.cache().get(&key, b"counts", false) {
+        Ok(l) if l.found => Some(l.value),
+        _ => None,
+    };
+    let counts = match cached {
+        Some(Value::Object { properties, .. }) => properties,
+        _ => {
+            let and = wprs_model::post_api::wp_post_mime_type_where(mime_type, b"");
+            let and = String::from_utf8_lossy(&and).into_owned();
+            let prefix = ctx.table_prefix();
+            let rows = ctx.query_rows(&format!(
+                "SELECT post_mime_type, COUNT( * ) AS num_posts FROM {prefix}posts WHERE post_type = 'attachment' AND post_status != 'trash' {and} GROUP BY post_mime_type"
+            ))?;
+            let mut counts = PhpArray::new();
+            for row in rows {
+                let mime = post_field(&row, "post_mime_type")
+                    .unwrap_or_default()
+                    .to_vec();
+                let num = post_field(&row, "num_posts").unwrap_or_default().to_vec();
+                counts.insert(Key::from_bytes(mime), Value::String(num));
+            }
+            let trash = ctx.query_column(&format!(
+                "SELECT COUNT( * ) FROM {prefix}posts WHERE post_type = 'attachment' AND post_status = 'trash' {and}"
+            ))?;
+            put(
+                &mut counts,
+                "trash",
+                trash.into_iter().next().map_or(Value::Null, Value::String),
+            );
+            let _ = ctx.cache().set(
+                &key,
+                Value::Object {
+                    class: "stdClass".to_owned(),
+                    properties: counts.clone(),
+                },
+                b"counts",
+                0,
+            );
+            counts
+        }
+    };
+    Ok(apply_filters(
+        ctx,
+        "wp_count_attachments",
+        Value::Object {
+            class: "stdClass".to_owned(),
+            properties: counts,
+        },
+        std::slice::from_ref(mime_type),
+    ))
+}
+
+/// `wp-includes/post.php::_get_last_post_time( $timezone, $field, $post_type = 'any' )`.
+pub fn get_last_post_time<C: QueryContext>(
+    ctx: &mut C,
+    timezone: &[u8],
+    field: &[u8],
+    post_type: &[u8],
+) -> Result<Value, QueryError> {
+    if field != b"date" && field != b"modified" {
+        return Ok(Value::Bool(false));
+    }
+    let timezone = timezone.to_ascii_lowercase();
+    let field_str = String::from_utf8_lossy(field).into_owned();
+    let tz_str = String::from_utf8_lossy(&timezone).into_owned();
+    let mut key = format!("lastpost{field_str}:{tz_str}").into_bytes();
+    if post_type != b"any" {
+        key.push(b':');
+        key.extend(match sanitize_key(ctx, post_type) {
+            Value::String(s) => s,
+            other => other.to_string_bytes(),
+        });
+    }
+    let cache_key = Value::String(key.clone());
+    if let Ok(lookup) = ctx.cache().get(&cache_key, b"timeinfo", false)
+        && lookup.found
+    {
+        return Ok(lookup.value);
+    }
+    let post_types = if post_type == b"any" {
+        "'post', 'page', 'attachment'".to_owned()
+    } else {
+        let sanitized = match sanitize_key(ctx, post_type) {
+            Value::String(s) => s,
+            other => other.to_string_bytes(),
+        };
+        format!("'{}'", String::from_utf8_lossy(&sanitized))
+    };
+    let prefix = ctx.table_prefix();
+    let sql = match timezone.as_slice() {
+        b"gmt" => format!(
+            "SELECT post_{field_str}_gmt FROM {prefix}posts WHERE post_status = 'publish' AND post_type IN ({post_types}) ORDER BY post_{field_str}_gmt DESC LIMIT 1"
+        ),
+        b"blog" => format!(
+            "SELECT post_{field_str} FROM {prefix}posts WHERE post_status = 'publish' AND post_type IN ({post_types}) ORDER BY post_{field_str}_gmt DESC LIMIT 1"
+        ),
+        b"server" => format!(
+            "SELECT DATE_ADD(post_{field_str}_gmt, INTERVAL '0' SECOND) FROM {prefix}posts WHERE post_status = 'publish' AND post_type IN ({post_types}) ORDER BY post_{field_str}_gmt DESC LIMIT 1"
+        ),
+        _ => return Ok(Value::Bool(false)),
+    };
+    let date = ctx.query_column(&sql)?.into_iter().next();
+    match date {
+        Some(date) if Value::String(date.clone()).to_bool() => {
+            let value = Value::String(date);
+            let _ = ctx.cache().set(&cache_key, value.clone(), b"timeinfo", 0);
+            Ok(value)
+        }
+        _ => Ok(Value::Bool(false)),
+    }
+}
+
+/// `wp-includes/post.php::get_lastpostdate( $timezone = 'server', $post_type = 'any' )`.
+pub fn get_lastpostdate<C: QueryContext>(
+    ctx: &mut C,
+    timezone: &[u8],
+    post_type: &[u8],
+) -> Result<Value, QueryError> {
+    let date = get_last_post_time(ctx, timezone, b"date", post_type)?;
+    Ok(apply_filters(
+        ctx,
+        "get_lastpostdate",
+        date,
+        &[Value::String(timezone.to_vec()), text("date")],
+    ))
+}
+
+/// `wp-includes/post.php::get_lastpostmodified( $timezone = 'server', $post_type = 'any' )`.
+pub fn get_lastpostmodified<C: QueryContext>(
+    ctx: &mut C,
+    timezone: &[u8],
+    post_type: &[u8],
+) -> Result<Value, QueryError> {
+    let timezone = timezone.to_ascii_lowercase();
+    let pre = apply_filters(
+        ctx,
+        "pre_get_lastpostmodified",
+        Value::Bool(false),
+        &[
+            Value::String(timezone.clone()),
+            Value::String(post_type.to_vec()),
+        ],
+    );
+    if !matches!(pre, Value::Bool(false)) {
+        return Ok(pre);
+    }
+    let lastpostdate = get_lastpostdate(ctx, &timezone, post_type)?;
+    let mut modified = get_last_post_time(ctx, &timezone, b"modified", post_type)?;
+    // `$lastpostdate > $lastpostmodified`: PHP compares the date strings
+    // (false against a string compares as a boolean).
+    let newer = match (&lastpostdate, &modified) {
+        (Value::String(a), Value::String(b)) => a > b,
+        (a, b) => a.to_bool() && !b.to_bool(),
+    };
+    if newer {
+        modified = lastpostdate;
+    }
+    Ok(apply_filters(
+        ctx,
+        "get_lastpostmodified",
+        modified,
+        &[Value::String(timezone), Value::String(post_type.to_vec())],
+    ))
+}
