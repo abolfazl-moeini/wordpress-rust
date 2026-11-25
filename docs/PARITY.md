@@ -12013,15 +12013,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Customize_Control::to_json | wp-includes/class-wp-customize-control.php | verified | src/admin/customize.rs (render_pane_settings); admin:core |
 | method | WP_Customize_Control::value | wp-includes/class-wp-customize-control.php | verified | src/admin/customize.rs (register_controls); admin:core, admin:core-writes |
 | method | WP_Customize_Manager::__construct | wp-includes/class-wp-customize-manager.php | verified | src/admin/customize.rs (CustomizeManager, serve); admin:core, admin:core-writes |
-| method | WP_Customize_Manager::_cmp_priority | wp-includes/class-wp-customize-manager.php | not started |  |
+| method | WP_Customize_Manager::_cmp_priority | wp-includes/class-wp-customize-manager.php | verified | wprs_model::customize_manager; suite:WP_Customize_Manager::_cmp_priority |
 | method | WP_Customize_Manager::_filter_revision_post_has_changed | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::_publish_changeset_values | wp-includes/class-wp-customize-manager.php | verified | src/admin/customize_ajax.rs (publish_changeset_values); admin:core-writes |
 | method | WP_Customize_Manager::_render_custom_logo_partial | wp-includes/class-wp-customize-manager.php | not started |  |
-| method | WP_Customize_Manager::_sanitize_background_setting | wp-includes/class-wp-customize-manager.php | not started |  |
-| method | WP_Customize_Manager::_sanitize_external_header_video | wp-includes/class-wp-customize-manager.php | not started |  |
-| method | WP_Customize_Manager::_sanitize_header_textcolor | wp-includes/class-wp-customize-manager.php | not started |  |
+| method | WP_Customize_Manager::_sanitize_background_setting | wp-includes/class-wp-customize-manager.php | verified | wprs_model::customize_manager; suite:WP_Customize_Manager::_sanitize_background_setting |
+| method | WP_Customize_Manager::_sanitize_external_header_video | wp-includes/class-wp-customize-manager.php | verified | wprs_model::customize_manager; suite:WP_Customize_Manager::_sanitize_external_header_video |
+| method | WP_Customize_Manager::_sanitize_header_textcolor | wp-includes/class-wp-customize-manager.php | verified | wprs_model::customize_manager; suite:WP_Customize_Manager::_sanitize_header_textcolor |
 | method | WP_Customize_Manager::_save_starter_content_changeset | wp-includes/class-wp-customize-manager.php | not started |  |
-| method | WP_Customize_Manager::_validate_external_header_video | wp-includes/class-wp-customize-manager.php | not started |  |
+| method | WP_Customize_Manager::_validate_external_header_video | wp-includes/class-wp-customize-manager.php | verified | wprs_model::customize_manager; suite:WP_Customize_Manager::_validate_external_header_video |
 | method | WP_Customize_Manager::_validate_header_video | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::add_control | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::add_customize_screen_to_heartbeat_settings | wp-includes/class-wp-customize-manager.php | not started |  |
@@ -12041,15 +12041,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Customize_Manager::controls | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::current_theme | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::customize_pane_settings | wp-includes/class-wp-customize-manager.php | verified | src/admin/customize.rs (CustomizeManager::render_pane_settings); admin:core, admin:core-writes |
-| method | WP_Customize_Manager::customize_preview_base | wp-includes/class-wp-customize-manager.php | not started |  |
-| method | WP_Customize_Manager::customize_preview_html5 | wp-includes/class-wp-customize-manager.php | not started |  |
+| method | WP_Customize_Manager::customize_preview_base | wp-includes/class-wp-customize-manager.php | verified | wprs_model::customize_manager; suite:WP_Customize_Manager::customize_preview_base |
+| method | WP_Customize_Manager::customize_preview_html5 | wp-includes/class-wp-customize-manager.php | verified | wprs_model::customize_manager; suite:WP_Customize_Manager::customize_preview_html5 |
 | method | WP_Customize_Manager::customize_preview_init | wp-includes/class-wp-customize-manager.php | verified | src/front.rs (setup_customize_preview); admin:core-writes |
 | method | WP_Customize_Manager::customize_preview_loading_style | wp-includes/class-wp-customize-manager.php | verified | wp-includes/wprs-theme/src/customize_preview.rs (loading_style); admin:core-writes |
 | method | WP_Customize_Manager::customize_preview_override_404_status | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::customize_preview_settings | wp-includes/class-wp-customize-manager.php | verified | wp-includes/wprs-theme/src/customize_preview.rs (preview_settings_script); admin:core-writes |
-| method | WP_Customize_Manager::customize_preview_signature | wp-includes/class-wp-customize-manager.php | not started |  |
+| method | WP_Customize_Manager::customize_preview_signature | wp-includes/class-wp-customize-manager.php | verified | wprs_model::customize_manager; suite:WP_Customize_Manager::customize_preview_signature |
 | method | WP_Customize_Manager::dismiss_user_auto_draft_changesets | wp-includes/class-wp-customize-manager.php | not started |  |
-| method | WP_Customize_Manager::doing_ajax | wp-includes/class-wp-customize-manager.php | not started |  |
+| method | WP_Customize_Manager::doing_ajax | wp-includes/class-wp-customize-manager.php | verified | wprs_model::customize_manager; suite:WP_Customize_Manager::doing_ajax |
 | method | WP_Customize_Manager::enqueue_control_scripts | wp-includes/class-wp-customize-manager.php | verified | src/admin/customize.rs (enqueue_css_code_editor, localize_customize_controls); admin:core, admin:core-writes |
 | method | WP_Customize_Manager::establish_loaded_changeset | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::export_header_video_settings | wp-includes/class-wp-customize-manager.php | not started |  |
@@ -12101,7 +12101,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Customize_Manager::remove_control | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::remove_frameless_preview_messenger_channel | wp-includes/class-wp-customize-manager.php | verified | wp-includes/wprs-theme/src/customize_preview.rs (remove_frameless_script); admin:core-writes |
 | method | WP_Customize_Manager::remove_panel | wp-includes/class-wp-customize-manager.php | not started |  |
-| method | WP_Customize_Manager::remove_preview_signature | wp-includes/class-wp-customize-manager.php | not started |  |
+| method | WP_Customize_Manager::remove_preview_signature | wp-includes/class-wp-customize-manager.php | verified | wprs_model::customize_manager; suite:WP_Customize_Manager::remove_preview_signature |
 | method | WP_Customize_Manager::remove_section | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::remove_setting | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::render_control_templates | wp-includes/class-wp-customize-manager.php | verified | src/admin/customize.rs (serve); admin:core |
@@ -12110,13 +12110,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Customize_Manager::save | wp-includes/class-wp-customize-manager.php | verified | src/admin/customize_ajax.rs (handle_save); admin:core-writes |
 | method | WP_Customize_Manager::save_changeset_post | wp-includes/class-wp-customize-manager.php | verified | src/admin/customize_ajax.rs (handle_save); admin:core-writes |
 | method | WP_Customize_Manager::sections | wp-includes/class-wp-customize-manager.php | not started |  |
-| method | WP_Customize_Manager::set_autofocus | wp-includes/class-wp-customize-manager.php | not started |  |
+| method | WP_Customize_Manager::set_autofocus | wp-includes/class-wp-customize-manager.php | verified | wprs_model::customize_manager; suite:WP_Customize_Manager::set_autofocus |
 | method | WP_Customize_Manager::set_changeset_lock | wp-includes/class-wp-customize-manager.php | verified | src/admin/customize.rs (set_changeset_lock); admin:core-writes |
 | method | WP_Customize_Manager::set_post_value | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::set_preview_url | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::set_return_url | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::settings | wp-includes/class-wp-customize-manager.php | not started |  |
-| method | WP_Customize_Manager::settings_previewed | wp-includes/class-wp-customize-manager.php | not started |  |
+| method | WP_Customize_Manager::settings_previewed | wp-includes/class-wp-customize-manager.php | verified | wprs_model::customize_manager; suite:WP_Customize_Manager::settings_previewed |
 | method | WP_Customize_Manager::setup_theme | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::start_previewing_theme | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::stop_previewing_theme | wp-includes/class-wp-customize-manager.php | not started |  |
@@ -12128,7 +12128,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Customize_Manager::wp_die | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::wp_die_handler | wp-includes/class-wp-customize-manager.php | not started |  |
 | method | WP_Customize_Manager::wp_loaded | wp-includes/class-wp-customize-manager.php | not started |  |
-| method | WP_Customize_Manager::wp_redirect_status | wp-includes/class-wp-customize-manager.php | not started |  |
+| method | WP_Customize_Manager::wp_redirect_status | wp-includes/class-wp-customize-manager.php | verified | wprs_model::customize_manager; suite:WP_Customize_Manager::wp_redirect_status |
 | method | WP_Customize_Nav_Menus::__construct | wp-includes/class-wp-customize-nav-menus.php | verified | src/admin/customize.rs (register_nav_menus); admin:core, admin:core-writes |
 | method | WP_Customize_Nav_Menus::ajax_insert_auto_draft_post | wp-includes/class-wp-customize-nav-menus.php | not started |  |
 | method | WP_Customize_Nav_Menus::ajax_load_available_items | wp-includes/class-wp-customize-nav-menus.php | not started |  |

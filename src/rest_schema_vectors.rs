@@ -442,6 +442,9 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     {
         return crate::core_widgets_vectors::replay(function, input);
     }
+    if function.starts_with("WP_Customize_Manager::") {
+        return crate::customize_manager_vectors::replay(input);
+    }
     if function.starts_with("WP_Customize_Widgets::") {
         return crate::customize_widgets_vectors::replay(input);
     }

@@ -148,6 +148,13 @@ CW_METHODS = ['get_setting_id', 'parse_widget_id', 'parse_widget_setting_id', 'g
 CW_FUNCS = ['WP_Customize_Widgets::' + m for m in CW_METHODS]
 COUNTS.update({name: 40 for name in CW_FUNCS})
 SOURCES.update({name: 'wp-includes/class-wp-customize-widgets.php' for name in CW_FUNCS})
+CM_METHODS = ['_sanitize_header_textcolor', '_sanitize_background_setting', '_validate_external_header_video',
+              '_sanitize_external_header_video', '_cmp_priority', 'customize_preview_html5', 'customize_preview_base',
+              'customize_preview_signature', 'remove_preview_signature', 'wp_redirect_status', 'set_autofocus',
+              'settings_previewed', 'doing_ajax']
+CM_FUNCS = ['WP_Customize_Manager::' + m for m in CM_METHODS]
+COUNTS.update({name: 32 for name in CM_FUNCS})
+SOURCES.update({name: 'wp-includes/class-wp-customize-manager.php' for name in CM_FUNCS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -1294,6 +1301,36 @@ def cw_program(rng, function):
     return {'ops': ops, 'supports': rng.random() < .6, 'filter_hook': hook if spec else None, 'filter': spec}
 
 
+def cm_program(rng, function):
+    focus = function.split('::')[1]
+    n = rng.choice([1, 2, 3])
+    urls = ['https://www.youtube.com/watch?v=x', 'http://youtu.be/abc', 'https://vimeo.com/1', ' https://youtube.com/watch ', '',
+            'javascript:alert(1)', 'youtube.com/watch', 'https://www.youtu.be/q', 'HTTPS://youtube.com/watch', 'example.com/a b']
+    ops = {
+        '_sanitize_header_textcolor': lambda: ['header_textcolor', hx(rng.choice(['blank', 'fff', '#abc', 'ABCDEF', 'xyz', '', '##123', '0', '1234'])),
+                                               # add_theme_support() defines HEADER_TEXTCOLOR once per process: one default only.
+                                               rng.choice([None, hx('333')])],
+        '_sanitize_background_setting': lambda: ['background', hx(rng.choice(['repeat', 'repeat-x', 'fixed', 'left', 'top', 'cover', 'fit', 'bogus',
+                                                                               'http://x.test/a b.png', '', 'javascript:x'])),
+                                                 hx(rng.choice(['background_repeat', 'background_attachment', 'background_position_x', 'background_position_y',
+                                                                'background_size', 'background_preset', 'background_image', 'background_image_thumb', 'other']))],
+        '_validate_external_header_video': lambda: ['external_valid', hx(rng.choice(urls))],
+        '_sanitize_external_header_video': lambda: ['external_sanitize', hx(rng.choice(urls))],
+        '_cmp_priority': lambda: ['cmp', rng.choice([10, 20, 10]), rng.choice([1, 2, 3]), rng.choice([10, 5, 30]), rng.choice([1, 4])],
+        'customize_preview_html5': lambda: ['stub', hx('customize_preview_html5')],
+        'customize_preview_base': lambda: ['stub', hx('customize_preview_base')],
+        'customize_preview_signature': lambda: ['stub', hx('customize_preview_signature')],
+        'remove_preview_signature': lambda: ['remove_sig', rng.choice([None, hx('cb'), arr([(0, 'a')])])],
+        'wp_redirect_status': lambda: ['redirect_status', rng.choice([302, 301, hx('307')]), rng.choice([True, False])],
+        'set_autofocus': lambda: ['autofocus', rng.choice([arr([('panel', 'p'), ('section', 5), ('control', 'c'), ('x', 'y')]), arr([]),
+                                                            arr([('control', 'c'), ('panel', arr([]))]), arr([('section', 's')])])],
+        'settings_previewed': lambda: ['settings_previewed'],
+        'doing_ajax': lambda: ['doing_ajax', rng.choice([None, hx('save'), hx(''), hx('other')]), rng.choice([True, False, True]),
+                               rng.choice([None, hx('save'), hx('sa\\ve'), hx('other')])],
+    }
+    return {'ops': [ops[focus]() for _ in range(n)]}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -1546,6 +1583,8 @@ def programs(function):
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
+        elif function in CM_FUNCS:
+            item = cm_program(rng, function)
         elif function in CW_FUNCS:
             item = cw_program(rng, function)
         elif function in CORE_WIDGET_FUNCS:

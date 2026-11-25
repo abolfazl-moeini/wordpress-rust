@@ -986,6 +986,37 @@ const VECTORS: &[(&str, Replay)] = &[
         "WP_Customize_Widgets::capture_filter_pre_get_option",
         rest_schema,
     ),
+    (
+        "WP_Customize_Manager::_sanitize_header_textcolor",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Manager::_sanitize_background_setting",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Manager::_validate_external_header_video",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Manager::_sanitize_external_header_video",
+        rest_schema,
+    ),
+    ("WP_Customize_Manager::_cmp_priority", rest_schema),
+    ("WP_Customize_Manager::customize_preview_html5", rest_schema),
+    ("WP_Customize_Manager::customize_preview_base", rest_schema),
+    (
+        "WP_Customize_Manager::customize_preview_signature",
+        rest_schema,
+    ),
+    (
+        "WP_Customize_Manager::remove_preview_signature",
+        rest_schema,
+    ),
+    ("WP_Customize_Manager::wp_redirect_status", rest_schema),
+    ("WP_Customize_Manager::set_autofocus", rest_schema),
+    ("WP_Customize_Manager::settings_previewed", rest_schema),
+    ("WP_Customize_Manager::doing_ajax", rest_schema),
     ("WP_HTTP_Response::__construct", rest_schema),
     ("WP_HTTP_Response::get_data", rest_schema),
     ("WP_HTTP_Response::get_headers", rest_schema),

@@ -20,6 +20,7 @@ mod core_widgets_vectors;
 mod cron;
 mod ctx;
 mod custom_header;
+mod customize_manager_vectors;
 mod customize_widgets_vectors;
 mod deprecated_vectors;
 mod escaping_vectors;
