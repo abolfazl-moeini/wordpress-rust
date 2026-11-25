@@ -31213,5 +31213,80 @@
     "cases": [
       "theme-api:header"
     ]
+  },
+  "function:wp-includes/general-template.php:the_date": {
+    "rust": "wprs-theme::classic::datetime::the_date",
+    "cases": [
+      "theme:tags-datetime2"
+    ]
+  },
+  "function:wp-includes/general-template.php:the_weekday_date": {
+    "rust": "wprs-theme::classic::datetime::the_weekday_date",
+    "cases": [
+      "theme:tags-datetime2"
+    ]
+  },
+  "function:wp-includes/general-template.php:has_custom_logo": {
+    "rust": "wprs-theme::classic::mods::has_custom_logo",
+    "cases": [
+      "theme:tags-logo",
+      "theme:tags-logo-post",
+      "theme:tags-logo-page",
+      "theme:tags-logo-paged"
+    ]
+  },
+  "function:wp-includes/general-template.php:get_custom_logo": {
+    "rust": "wprs-theme::classic::mods::get_custom_logo",
+    "cases": [
+      "theme:tags-logo",
+      "theme:tags-logo-post",
+      "theme:tags-logo-page",
+      "theme:tags-logo-paged"
+    ]
+  },
+  "function:wp-includes/general-template.php:the_custom_logo": {
+    "rust": "wprs-theme::classic::mods::the_custom_logo",
+    "cases": [
+      "theme:tags-logo",
+      "theme:tags-logo-post",
+      "theme:tags-logo-page",
+      "theme:tags-logo-paged"
+    ]
+  },
+  "function:wp-includes/general-template.php:wp_admin_css_uri": {
+    "rust": "src/general_template.rs::wp_admin_css_uri",
+    "cases": [
+      "theme:tags-logo",
+      "theme:tags-logo-post",
+      "theme:tags-logo-page",
+      "theme:tags-logo-paged"
+    ]
+  },
+  "function:wp-includes/general-template.php:wp_heartbeat_settings": {
+    "rust": "src/general_template.rs::wp_heartbeat_settings (logged-out requests; the nonce for a logged-in user is Unsupported)",
+    "cases": [
+      "theme:tags-logo",
+      "theme:tags-logo-post",
+      "theme:tags-logo-page",
+      "theme:tags-logo-paged"
+    ]
+  },
+  "function:wp-includes/general-template.php:wp_head": {
+    "rust": "wprs-theme::classic::head::wp_head",
+    "cases": [
+      "http:home"
+    ]
+  },
+  "function:wp-includes/general-template.php:wp_footer": {
+    "rust": "wprs-theme::classic::head::wp_footer",
+    "cases": [
+      "http:home"
+    ]
+  },
+  "function:wp-includes/general-template.php:wp_body_open": {
+    "rust": "wprs-theme::classic::head::wp_body_open",
+    "cases": [
+      "http:home"
+    ]
   }
 }

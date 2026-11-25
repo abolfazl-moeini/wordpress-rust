@@ -351,3 +351,39 @@ pub(crate) fn wp_resource_hints(ctx: &mut Ctx) -> Result<Vec<u8>> {
 fn esc_url_display(ctx: &mut Ctx, url: &[u8]) -> Result<Vec<u8>> {
     crate::login::esc_url(ctx, url)
 }
+
+/// wp_admin_css_uri( $file ): WP_INSTALLING is not defined on a served site.
+pub(crate) fn wp_admin_css_uri(ctx: &mut Ctx, file: &str) -> Result<Vec<u8>> {
+    let url = crate::login::admin_url(ctx, &format!("{file}.css"), "admin")?;
+    let version = wprs_theme::classic::general::get_bloginfo_filtered(ctx, "version", "raw")
+        .map_err(|e| e.to_string())?;
+    let url = crate::login::add_query_arg(ctx, &[("version", Value::String(version))], &url)?;
+    match wprs_hooks::apply_filters(
+        ctx,
+        "wp_admin_css_uri",
+        Value::String(url),
+        &[Value::String(file.as_bytes().to_vec())],
+    ) {
+        Value::String(s) => Ok(s),
+        _ => Err("non-string wp_admin_css_uri result".into()),
+    }
+}
+
+/// wp_heartbeat_settings( $settings ): the nonce needs a session token, so a
+/// logged-in request is not supported.
+pub(crate) fn wp_heartbeat_settings(ctx: &mut Ctx, settings: Value) -> Result<Value> {
+    use wprs_auth::capabilities::CapabilityContext;
+    let mut array = match settings {
+        Value::Array(array) => array,
+        Value::Null => PhpArray::new(),
+        _ => return Err("wp_heartbeat_settings of a non-array".into()),
+    };
+    if !ctx.request_uri.starts_with(b"/wp-admin/") {
+        let url = crate::login::admin_url(ctx, "admin-ajax.php", "relative")?;
+        array.insert(Key::String(b"ajaxurl".to_vec()), Value::String(url));
+    }
+    if ctx.current_user_id() != 0 {
+        return Err("wp_heartbeat_settings for a logged-in user".into());
+    }
+    Ok(Value::Array(array))
+}

@@ -45,6 +45,10 @@ fn call(ctx: &mut Ctx, call: &Json) -> Json {
     }
 }
 
+pub(crate) fn json_of_value(value: &Value) -> Json {
+    json_of(value)
+}
+
 fn json_of(value: &Value) -> Json {
     match value {
         Value::Null => Json::Null,
