@@ -202,6 +202,48 @@ const VECTORS: &[(&str, Replay)] = &[
             input,
         )?)
     }),
+    ("wp_js_dataset_name", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "wp_js_dataset_name",
+            input,
+        )?)
+    }),
+    ("wp_html_custom_data_attribute_name", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "wp_html_custom_data_attribute_name",
+            input,
+        )?)
+    }),
+    ("wp_prototype_before_jquery", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "wp_prototype_before_jquery",
+            input,
+        )?)
+    }),
+    ("_wp_normalize_relative_css_links", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "_wp_normalize_relative_css_links",
+            input,
+        )?)
+    }),
+    ("wp_scripts_get_suffix", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "wp_scripts_get_suffix",
+            input,
+        )?)
+    }),
+    ("wp_should_load_separate_core_block_assets", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "wp_should_load_separate_core_block_assets",
+            input,
+        )?)
+    }),
+    ("wp_should_load_block_assets_on_demand", |_, input| {
+        Ok(crate::scripts_pure_vectors::replay(
+            "wp_should_load_block_assets_on_demand",
+            input,
+        )?)
+    }),
     ("do_blocks", |_, input| {
         Ok(crate::render_vectors::replay(input)?)
     }),
