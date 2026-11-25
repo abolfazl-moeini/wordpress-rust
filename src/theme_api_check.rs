@@ -223,9 +223,84 @@ fn mods_op(ctx: &mut Ctx, op: &Json) -> Json {
     }
 }
 
+fn theme_op(ctx: &mut Ctx, theme: &crate::wp_theme::WpTheme, op: &Json) -> Json {
+    use crate::wp_theme::WpTheme;
+    let str_of = |key: &str| op[key].as_str().unwrap_or("").to_string();
+    let value = |r: Result<Value, String>| match r {
+        Ok(v) => json_of(&v),
+        Err(e) => json!({"error": e}),
+    };
+    let bytes = |b: Vec<u8>| text(b);
+    match op["op"].as_str() {
+        Some("errors") => theme
+            .errors()
+            .map_or(json!(false), |e| json!(["error", e.code, e.message])),
+        Some("exists") => json!(theme.exists()),
+        Some("parent") => json!(theme.parent().is_some()),
+        Some("get_stylesheet") => bytes(theme.get_stylesheet().to_vec()),
+        Some("get_template") => bytes(theme.get_template().to_vec()),
+        Some("get_theme_root") => bytes(theme.get_theme_root().to_vec()),
+        Some("get_theme_root_uri") => finish(theme.get_theme_root_uri(ctx)),
+        Some("get_stylesheet_directory") => bytes(theme.get_stylesheet_directory()),
+        Some("get_template_directory") => bytes(theme.get_template_directory()),
+        Some("get_stylesheet_directory_uri") => finish(theme.get_stylesheet_directory_uri(ctx)),
+        Some("get_template_directory_uri") => finish(theme.get_template_directory_uri(ctx)),
+        Some("is_block_theme") => json!(theme.is_block_theme()),
+        Some("get_block_template_folders") => {
+            let mut map = serde_json::Map::new();
+            for (k, v) in theme.get_block_template_folders() {
+                map.insert(k.to_string(), json!(v));
+            }
+            Json::Object(map)
+        }
+        Some("is_allowed") => json!(theme.is_allowed()),
+        Some("to_string") => finish(theme.to_string(ctx)),
+        Some("core_default_theme") => match WpTheme::get_core_default_theme(ctx) {
+            Ok(Some(t)) => json!(["theme", String::from_utf8_lossy(t.get_stylesheet())]),
+            Ok(None) => json!(false),
+            Err(e) => json!({"error": e}),
+        },
+        Some("get") => value(theme.get(ctx, &str_of("header"))),
+        Some("display") => value(theme.display(
+            ctx,
+            &str_of("header"),
+            op["markup"].as_bool().unwrap_or(true),
+        )),
+        Some("offset_get") => value(theme.offset_get(ctx, &str_of("key"))),
+        Some("offset_exists") => json!(WpTheme::offset_exists(&str_of("key"))),
+        Some("magic_get") => value(theme.magic_get(ctx, &str_of("key"))),
+        Some("isset") => json!(WpTheme::isset(&str_of("key"))),
+        Some("get_screenshot") => {
+            match theme.get_screenshot(ctx, op["uri"].as_str() == Some("relative")) {
+                Ok(Some(s)) => text(s),
+                Ok(None) => json!(false),
+                Err(e) => json!({"error": e}),
+            }
+        }
+        Some("get_file_path") => finish(theme.get_file_path(ctx, str_of("file").as_bytes())),
+        other => json!({"error": format!("unknown op {other:?}")}),
+    }
+}
+
 /// Run each program of the suite and return one result list per program.
 pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
     let programs = input["programs"].as_array().cloned().unwrap_or_default();
+    if input["suite"].as_str() == Some("theme-api:theme") {
+        return Json::Array(
+            programs
+                .iter()
+                .map(|program| {
+                    let slug = program["slug"].as_str().unwrap_or("").as_bytes().to_vec();
+                    let theme = match crate::wp_theme::wp_get_theme(ctx, &slug) {
+                        Ok(theme) => theme,
+                        Err(e) => return json!([{"error": e}]),
+                    };
+                    let ops = program["ops"].as_array().cloned().unwrap_or_default();
+                    Json::Array(ops.iter().map(|op| theme_op(ctx, &theme, op)).collect())
+                })
+                .collect(),
+        );
+    }
     if input["suite"].as_str() == Some("theme-api:mods") {
         wprs_hooks::do_action(ctx, "wp_loaded", &[]);
         let saved = ctx.theme_state().classic.supports.clone();

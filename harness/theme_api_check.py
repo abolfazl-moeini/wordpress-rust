@@ -154,12 +154,49 @@ def mods_programs():
     return out
 
 
+THEME_SLUGS = ['twentytwentyfive', 'twentytwentyfour', 'twentytwentythree', 'nope', 'a<b>&c', '', '0', 'twentytwentyfive/x']
+THEME_HEADERS = ['Name', 'ThemeURI', 'Description', 'Author', 'AuthorURI', 'Version', 'Template', 'Status', 'Tags',
+                 'TextDomain', 'DomainPath', 'RequiresWP', 'RequiresPHP', 'UpdateURI', 'bogus', 'name']
+THEME_OFFSETS = ['Name', 'Version', 'Status', 'Title', 'Author', 'Author Name', 'Author URI', 'Description', 'Template',
+                 'Stylesheet', 'Template Dir', 'Stylesheet Dir', 'Screenshot', 'Tags', 'Theme Root', 'Theme Root URI',
+                 'Parent Theme', 'nope']
+THEME_PROPS = ['name', 'title', 'version', 'parent_theme', 'template_dir', 'stylesheet_dir', 'template', 'stylesheet',
+               'screenshot', 'description', 'author', 'tags', 'theme_root', 'theme_root_uri', 'Name', 'zzz']
+
+
+def theme_programs():
+    out = []
+    for slug in THEME_SLUGS:
+        calls = [{'op': name} for name in (
+            'errors', 'exists', 'parent', 'get_stylesheet', 'get_template', 'get_theme_root', 'get_theme_root_uri',
+            'get_stylesheet_directory', 'get_template_directory', 'get_stylesheet_directory_uri',
+            'get_template_directory_uri', 'is_block_theme', 'get_block_template_folders', 'is_allowed', 'to_string',
+            'core_default_theme')]
+        for header in THEME_HEADERS:
+            calls.append({'op': 'get', 'header': header})
+            for markup in (True, False):
+                calls.append({'op': 'display', 'header': header, 'markup': markup})
+        for key in THEME_OFFSETS:
+            calls.append({'op': 'offset_get', 'key': key})
+            calls.append({'op': 'offset_exists', 'key': key})
+        for prop in THEME_PROPS:
+            calls.append({'op': 'magic_get', 'key': prop})
+            calls.append({'op': 'isset', 'key': prop})
+        for uri in ('uri', 'relative'):
+            calls.append({'op': 'get_screenshot', 'uri': uri})
+        for file in ('', '/', 'style.css', '/templates/index.html', '0', 'a/b'):
+            calls.append({'op': 'get_file_path', 'file': file})
+        out.append({'slug': slug, 'ops': calls})
+    return out
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'theme-api:paths', programs())
             + run_suite(native, root, local, binary, config, selected, 'theme-api:supports', support_programs(),
                         key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:mods', mods_programs(), key='ops',
                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
+            + run_suite(native, root, local, binary, config, selected, 'theme-api:theme', theme_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:features', feature_programs(),
                         key='ops'))
 

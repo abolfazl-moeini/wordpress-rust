@@ -57,6 +57,18 @@ pub(crate) fn get_theme_root(ctx: &mut Ctx, name: &[u8]) -> Result<Vec<u8>> {
 
 /// get_theme_root_uri( $stylesheet_or_template, $theme_root )
 pub(crate) fn get_theme_root_uri(ctx: &mut Ctx, name: &[u8], theme_root: &[u8]) -> Result<Vec<u8>> {
+    theme_root_uri(ctx, name, theme_root, false)
+}
+
+/// get_theme_root_uri() where `theme_root` may be the registered directory
+/// (`WP_CONTENT_DIR/themes`, as WP_Theme passes it): that root is one of
+/// `$wp_theme_directories` and maps to content_url( '/themes' ).
+pub(crate) fn theme_root_uri(
+    ctx: &mut Ctx,
+    name: &[u8],
+    theme_root: &[u8],
+    root_is_registered: bool,
+) -> Result<Vec<u8>> {
     // PHP truthiness: '' and '0' are falsy.
     let truthy = |v: &[u8]| !v.is_empty() && v != b"0";
     let root = if truthy(name) && !truthy(theme_root) {
@@ -65,9 +77,11 @@ pub(crate) fn get_theme_root_uri(ctx: &mut Ctx, name: &[u8], theme_root: &[u8]) 
         theme_root.to_vec()
     };
     let uri = if truthy(name) && truthy(&root) {
-        // Only the absolute WP_CONTENT_DIR/themes path is a registered
-        // directory; the notional paths used here never equal a root passed in.
-        content_url(ctx, &String::from_utf8_lossy(&root))?
+        if root_is_registered && root == [CONTENT_DIR, b"/themes"].concat() {
+            content_url(ctx, "/themes")?
+        } else {
+            content_url(ctx, &String::from_utf8_lossy(&root))?
+        }
     } else {
         content_url(ctx, "themes")?
     };

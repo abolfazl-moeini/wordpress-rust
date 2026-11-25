@@ -35,6 +35,7 @@ function wprs_theme_supports_program(array $program): array {
     return $results;
 }
 function wprs_theme_plain($value) {
+    if ($value instanceof WP_Theme) { return ['theme', $value->get_stylesheet()]; }
     if ($value instanceof WP_Error) { return ['error', $value->get_error_code(), $value->get_error_message()]; }
     if (is_object($value)) { return '<callable>'; }
     if (is_array($value)) { return array_map('wprs_theme_plain', $value); }
@@ -87,7 +88,47 @@ function wprs_theme_mods_program(array $program): array {
     }
     return $results;
 }
+function wprs_theme_object_program(array $program): array {
+    $t = wp_get_theme($program['slug']);
+    $results = [];
+    foreach ($program['ops'] as $c) {
+        switch ($c['op']) {
+            case 'errors': $r = $t->errors(); break;
+            case 'exists': $r = $t->exists(); break;
+            case 'parent': $r = $t->parent(); break;
+            case 'get_stylesheet': $r = $t->get_stylesheet(); break;
+            case 'get_template': $r = $t->get_template(); break;
+            case 'get_theme_root': $r = $t->get_theme_root(); break;
+            case 'get_theme_root_uri': $r = $t->get_theme_root_uri(); break;
+            case 'get_stylesheet_directory': $r = $t->get_stylesheet_directory(); break;
+            case 'get_template_directory': $r = $t->get_template_directory(); break;
+            case 'get_stylesheet_directory_uri': $r = $t->get_stylesheet_directory_uri(); break;
+            case 'get_template_directory_uri': $r = $t->get_template_directory_uri(); break;
+            case 'is_block_theme': $r = $t->is_block_theme(); break;
+            case 'get_block_template_folders': $r = $t->get_block_template_folders(); break;
+            case 'is_allowed': $r = $t->is_allowed(); break;
+            case 'to_string': $r = (string) $t; break;
+            case 'core_default_theme': $r = WP_Theme::get_core_default_theme(); break;
+            case 'get': $r = $t->get($c['header']); break;
+            case 'display': $r = $t->display($c['header'], $c['markup']); break;
+            case 'offset_get': $r = $t->offsetGet($c['key']); break;
+            case 'offset_exists': $r = $t->offsetExists($c['key']); break;
+            case 'magic_get': $r = $t->__get($c['key']); break;
+            case 'isset': $r = $t->__isset($c['key']); break;
+            case 'get_screenshot': $r = $t->get_screenshot($c['uri']); break;
+            case 'get_file_path': $r = $t->get_file_path($c['file']); break;
+            default: $r = '__skip__';
+        }
+        $results[] = wprs_theme_norm(wprs_theme_plain($r));
+    }
+    return $results;
+}
 $out = [];
+if ('theme-api:theme' === $suite) {
+    foreach ($programs as $program) { $out[] = wprs_theme_object_program($program); }
+    echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+    return;
+}
 if ('theme-api:mods' === $suite) {
     $features = $GLOBALS['_wp_theme_features'];
     foreach ($programs as $program) { $out[] = wprs_theme_mods_program($program); }

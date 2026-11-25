@@ -45,6 +45,7 @@ mod tooling;
 mod transient_vectors;
 mod url_vectors;
 mod vectors;
+mod wp_theme;
 mod wxr;
 mod xmlrpc;
 
