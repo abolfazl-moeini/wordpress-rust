@@ -26,6 +26,28 @@ pub struct CustomizePreview {
     pub active_controls: Vec<(String, bool)>,
 }
 
+/// _wp_customize_changeset_filter_insert_post_data( $post_data, $supplied_post_data ):
+/// keeps a changeset's `post_name` when the insert data dropped it.
+pub fn changeset_filter_insert_post_data(post_data: Value, supplied: &Value) -> Value {
+    let Value::Array(mut data) = post_data else {
+        return post_data;
+    };
+    let name = Key::String(b"post_name".to_vec());
+    let is_changeset = matches!(
+        data.get(&Key::String(b"post_type".to_vec())),
+        Some(Value::String(kind)) if kind == b"customize_changeset"
+    );
+    if is_changeset
+        && !data.get(&name).is_some_and(Value::to_bool)
+        && let Value::Array(supplied) = supplied
+        && let Some(supplied_name) = supplied.get(&name)
+        && supplied_name.to_bool()
+    {
+        data.insert(name, supplied_name.clone());
+    }
+    Value::Array(data)
+}
+
 /// `is_customize_preview()` (wp-includes/theme.php).
 pub fn is_active<C: ThemeContext>(ctx: &mut C) -> bool {
     ctx.theme_state()

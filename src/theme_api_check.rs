@@ -218,6 +218,53 @@ fn header_op(ctx: &mut Ctx, op: &Json) -> Json {
         Some("require_if_theme_supports") => {
             flag(t::require_if_theme_supports(ctx, "x-never-supported"))
         }
+        Some("get_theme_starter_content") => {
+            value(crate::starter_content::get_theme_starter_content(ctx))
+        }
+        Some("wp_get_custom_css" | "wp_get_custom_css_post" | "wp_custom_css_cb") => {
+            let requested = op["stylesheet"].as_str().unwrap_or("").to_string();
+            let active = match t::get_stylesheet(ctx) {
+                Ok(s) => String::from_utf8_lossy(&s).into_owned(),
+                Err(e) => return json!({"error": e}),
+            };
+            let stylesheet = if requested.is_empty() {
+                active.clone()
+            } else {
+                requested
+            };
+            let current = stylesheet == active;
+            let theme_error = |e: wprs_theme::ThemeError| json!({"error": e.to_string()});
+            match op["op"].as_str() {
+                Some("wp_get_custom_css") => {
+                    match wprs_theme::classic::head::wp_get_custom_css(ctx, &stylesheet, current) {
+                        Ok(css) => text(css),
+                        Err(e) => theme_error(e),
+                    }
+                }
+                Some("wp_get_custom_css_post") => {
+                    match wprs_theme::classic::head::wp_get_custom_css_post(
+                        ctx,
+                        &stylesheet,
+                        current,
+                    ) {
+                        Ok(Some(post)) => json!([
+                            wprs_query::wp_query::post_id(&post),
+                            String::from_utf8_lossy(&wprs_feeds::content::field(
+                                &post,
+                                "post_status"
+                            ))
+                        ]),
+                        Ok(None) => Json::Null,
+                        Err(e) => theme_error(e),
+                    }
+                }
+                // wp_custom_css_cb() always reads the active stylesheet.
+                _ => match wprs_theme::classic::head::wp_custom_css_cb_markup(ctx, &active) {
+                    Ok(markup) => text(markup.unwrap_or_default()),
+                    Err(e) => theme_error(e),
+                },
+            }
+        }
         Some("_custom_background_cb") => echoed(t::custom_background_cb(ctx)),
         Some("_custom_logo_header_styles") => echoed(t::custom_logo_header_styles(ctx)),
         _ => mods_op(ctx, op),
@@ -304,7 +351,7 @@ fn mods_op(ctx: &mut Ctx, op: &Json) -> Json {
     }
 }
 
-fn theme_op(ctx: &mut Ctx, theme: &crate::wp_theme::WpTheme, op: &Json) -> Json {
+fn theme_op(ctx: &mut Ctx, theme: &mut crate::wp_theme::WpTheme, op: &Json) -> Json {
     use crate::wp_theme::WpTheme;
     let str_of = |key: &str| op[key].as_str().unwrap_or("").to_string();
     let value = |r: Result<Value, String>| match r {
@@ -335,6 +382,31 @@ fn theme_op(ctx: &mut Ctx, theme: &crate::wp_theme::WpTheme, op: &Json) -> Json 
             Json::Object(map)
         }
         Some("is_allowed") => json!(theme.is_allowed()),
+        Some("cache_delete") => match theme.cache_delete(ctx) {
+            Ok(()) => Json::Null,
+            Err(e) => json!({"error": e}),
+        },
+        Some("offset_set" | "offset_unset") => {
+            theme.offset_set();
+            theme.offset_unset();
+            Json::Null
+        }
+        Some("network_enable_theme") => {
+            WpTheme::network_enable_theme();
+            Json::Null
+        }
+        Some("get_allowed_on_network") => match WpTheme::get_allowed_on_network(ctx) {
+            Ok(a) => json_of(&Value::Array(a)),
+            Err(e) => json!({"error": e}),
+        },
+        Some("get_allowed_on_site") => match WpTheme::get_allowed_on_site(ctx) {
+            Ok(a) => json_of(&Value::Array(a)),
+            Err(e) => json!({"error": e}),
+        },
+        Some("get_allowed") => match WpTheme::get_allowed(ctx) {
+            Ok(a) => json_of(&Value::Array(a)),
+            Err(e) => json!({"error": e}),
+        },
         Some("to_string") => finish(theme.to_string(ctx)),
         Some("core_default_theme") => match WpTheme::get_core_default_theme(ctx) {
             Ok(Some(t)) => json!(["theme", String::from_utf8_lossy(t.get_stylesheet())]),
@@ -379,6 +451,18 @@ fn active_op(ctx: &mut Ctx, op: &Json) -> Json {
         _ => None,
     };
     match op["op"].as_str() {
+        Some("validate_current_theme") => {
+            // An invalid theme makes PHP switch themes: only the valid ones run.
+            if crate::theme_functions::get_template(ctx)
+                .is_ok_and(|t| w::wp_get_theme(ctx, &t).is_ok_and(|theme| !theme.exists()))
+            {
+                return json!("__skip__");
+            }
+            match crate::theme_functions::validate_current_theme(ctx) {
+                Ok(b) => json!(b),
+                Err(e) => json!({"error": e}),
+            }
+        }
         Some("wp_is_block_theme") => match w::wp_is_block_theme(ctx) {
             Ok(b) => json!(b),
             Err(e) => json!({"error": e}),
@@ -450,6 +534,52 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
                     };
                     json!([result, echoed])
                 }
+                Err(e) => json!({"error": e}),
+            }
+        }
+        Some("admin_colors") => match op["step"].as_str() {
+            Some("reset") => {
+                g::reset_admin_css_colors(ctx);
+                Json::Null
+            }
+            Some("add") => match g::wp_admin_css_color(
+                ctx,
+                &value("key"),
+                value("name"),
+                value("url"),
+                value("colors"),
+                value("icons"),
+            ) {
+                Ok(()) => Json::Null,
+                Err(e) => json!({"error": e}),
+            },
+            Some("register") => match g::register_admin_color_schemes(ctx) {
+                Ok(()) => Json::Null,
+                Err(e) => json!({"error": e}),
+            },
+            _ => json_of(&g::admin_css_colors_value(ctx)),
+        },
+        Some("style_loader_src") => {
+            let src = value("src").to_string_bytes();
+            let handle = value("handle").to_string_bytes();
+            match g::wp_style_loader_src(ctx, &src, &handle) {
+                Ok(result) => json_of(&result),
+                Err(e) => json!({"error": e}),
+            }
+        }
+        Some("tooltip") => {
+            let args = match value("args") {
+                Value::Array(a) => a,
+                _ => wprs_php::PhpArray::new(),
+            };
+            let content = value("content");
+            let result = match op["fn"].as_str() {
+                Some("wp_get_tooltip") => g::wp_get_tooltip(ctx, &content, args, "tooltip"),
+                Some("wp_get_toggletip") => g::wp_get_tooltip(ctx, &content, args, "toggletip"),
+                _ => g::wp_get_tooltip_helper(ctx, &content, args),
+            };
+            match result {
+                Ok(html) => text(html),
                 Err(e) => json!({"error": e}),
             }
         }
@@ -599,6 +729,33 @@ fn part_op(ctx: &mut Ctx, op: &Json) -> Json {
     }
 }
 
+/// The theme-mod options the header, custom CSS and mods suites rewrite.
+const MODS_OPTIONS: &[&str] = &["theme_mods_twentytwentyfive", "mods_Twenty Twenty-Five"];
+
+/// The stored value of each option, `false` when it is absent.
+fn snapshot_options(ctx: &mut Ctx, names: &[&'static str]) -> Vec<(&'static str, Value)> {
+    names
+        .iter()
+        .map(|name| {
+            (
+                *name,
+                wprs_options::get(ctx, name, None).unwrap_or(Value::Bool(false)),
+            )
+        })
+        .collect()
+}
+
+/// Puts the options back as `snapshot_options` read them.
+fn restore_options(ctx: &mut Ctx, saved: Vec<(&'static str, Value)>) {
+    for (name, value) in saved {
+        if value == Value::Bool(false) {
+            let _ = wprs_options::delete(ctx, name);
+        } else {
+            let _ = wprs_options::update(ctx, name, value, &Value::Null);
+        }
+    }
+}
+
 /// Run each program of the suite and return one result list per program.
 pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
     let programs = input["programs"].as_array().cloned().unwrap_or_default();
@@ -636,24 +793,90 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
         }
         return Json::Array(out);
     }
+    if input["suite"]
+        .as_str()
+        .is_some_and(|s| s.starts_with("theme-api:allowed"))
+    {
+        use crate::wp_theme::WpTheme;
+        let names = ["allowedthemes", "allowed_themes"];
+        let saved: Vec<(&str, Value)> = names
+            .iter()
+            .map(|n| {
+                (
+                    *n,
+                    wprs_options::get(ctx, n, None).unwrap_or(Value::Bool(false)),
+                )
+            })
+            .collect();
+        let out = programs
+            .iter()
+            .map(|program| {
+                for name in names {
+                    match program["setup"].get(name) {
+                        Some(value) => {
+                            let _ = wprs_options::update(
+                                ctx,
+                                name,
+                                Value::from_json(value.clone()),
+                                &Value::Null,
+                            );
+                        }
+                        None => {
+                            let _ = wprs_options::delete(ctx, name);
+                        }
+                    }
+                }
+                let ops = program["ops"].as_array().cloned().unwrap_or_default();
+                Json::Array(
+                    ops.iter()
+                        .map(|op| {
+                            let result = match op["op"].as_str() {
+                                Some("get_allowed_on_network") => {
+                                    WpTheme::get_allowed_on_network(ctx)
+                                }
+                                Some("get_allowed_on_site") => WpTheme::get_allowed_on_site(ctx),
+                                _ => WpTheme::get_allowed(ctx),
+                            };
+                            match result {
+                                Ok(a) => json_of(&Value::Array(a)),
+                                Err(e) => json!({"error": e}),
+                            }
+                        })
+                        .collect(),
+                )
+            })
+            .collect();
+        for (name, value) in saved {
+            if value == Value::Bool(false) {
+                let _ = wprs_options::delete(ctx, name);
+            } else {
+                let _ = wprs_options::update(ctx, name, value, &Value::Null);
+            }
+        }
+        return Json::Array(out);
+    }
     if input["suite"].as_str() == Some("theme-api:theme") {
         return Json::Array(
             programs
                 .iter()
                 .map(|program| {
                     let slug = program["slug"].as_str().unwrap_or("").as_bytes().to_vec();
-                    let theme = match crate::wp_theme::wp_get_theme(ctx, &slug) {
+                    let mut theme = match crate::wp_theme::wp_get_theme(ctx, &slug) {
                         Ok(theme) => theme,
                         Err(e) => return json!([{"error": e}]),
                     };
                     let ops = program["ops"].as_array().cloned().unwrap_or_default();
-                    Json::Array(ops.iter().map(|op| theme_op(ctx, &theme, op)).collect())
+                    Json::Array(ops.iter().map(|op| theme_op(ctx, &mut theme, op)).collect())
                 })
                 .collect(),
         );
     }
-    if input["suite"].as_str() == Some("theme-api:header") {
+    if matches!(
+        input["suite"].as_str(),
+        Some("theme-api:header" | "theme-api:custom-css")
+    ) {
         wprs_hooks::do_action(ctx, "wp_loaded", &[]);
+        let saved_options = snapshot_options(ctx, MODS_OPTIONS);
         let saved = ctx.theme_state().classic.supports.clone();
         let out = programs
             .iter()
@@ -669,10 +892,12 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
             .collect();
         ctx.theme_state().classic.supports = saved;
         crate::custom_header::reset_default_headers(ctx);
+        restore_options(ctx, saved_options);
         return Json::Array(out);
     }
     if input["suite"].as_str() == Some("theme-api:mods") {
         wprs_hooks::do_action(ctx, "wp_loaded", &[]);
+        let saved_options = snapshot_options(ctx, MODS_OPTIONS);
         let saved = ctx.theme_state().classic.supports.clone();
         let out = programs
             .iter()
@@ -684,6 +909,7 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
             })
             .collect();
         ctx.theme_state().classic.supports = saved;
+        restore_options(ctx, saved_options);
         return Json::Array(out);
     }
     if input["suite"].as_str() == Some("theme-api:features") {

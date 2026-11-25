@@ -186,8 +186,31 @@ def theme_programs():
             calls.append({'op': 'get_screenshot', 'uri': uri})
         for file in ('', '/', 'style.css', '/templates/index.html', '0', 'a/b'):
             calls.append({'op': 'get_file_path', 'file': file})
+        for name in ('offset_set', 'offset_unset', 'network_enable_theme', 'cache_delete', 'exists', 'errors', 'get_stylesheet',
+                     'is_block_theme', 'get_screenshot'):
+            calls.append({'op': name, 'uri': 'uri'})
+        calls += [{'op': 'get', 'header': 'Name'}, {'op': 'get', 'header': 'Version'}]
         out.append({'slug': slug, 'ops': calls})
     return out
+
+
+ALLOWED_SETUPS = [
+    {},
+    {'allowedthemes': {'twentytwentyfive': True, 'twentytwentyfour': True}},
+    {'allowedthemes': {'twentytwentyfive': True}, 'allowed_themes': {'Twenty Twenty-Four': True}},
+    {'allowedthemes': []},
+    {'allowedthemes': 'twentytwentyfive'},
+    {'allowed_themes': {'Twenty Twenty-Five': True, 'Twenty Twenty-Three': True, 'Nope': True}},
+    {'allowed_themes': []},
+    {'allowed_themes': 'x'},
+    {'allowedthemes': {'a': 1, 'b': 0}},
+]
+
+
+def allowed_suites():
+    ops = [{'op': 'get_allowed_on_network'}, {'op': 'get_allowed_on_site'}, {'op': 'get_allowed'},
+           {'op': 'get_allowed_on_site'}, {'op': 'get_allowed_on_network'}]
+    return [(f'theme-api:allowed-{i}', [{'setup': setup, 'ops': ops}]) for i, setup in enumerate(ALLOWED_SETUPS)]
 
 
 ACTIVE_THEMES = [
@@ -199,7 +222,7 @@ ACTIVE_THEMES = [
 
 
 def active_programs():
-    calls = [{'op': 'wp_is_block_theme'}]
+    calls = [{'op': 'wp_is_block_theme'}, {'op': 'validate_current_theme'}]
     for slug in THEME_SLUGS:
         calls.append({'op': 'validate_theme_requirements', 'slug': slug})
     for errors in (False, True, None):
@@ -244,6 +267,19 @@ def resource_programs():
     return out
 
 
+ADMIN_SRCS = ['wp-admin/css/colors.css', 'wp-admin/css/colors.css?ver=7.1.4', 'colors.css?a=1&b=two&a=3', 'http://h.test/p?x[]=1&x[]=2#f',
+              '?only=q', 'colors.css?', 'a b?c=d e&f=%20g+h', '', '//cdn.test/c.css?v=1', 'colors.css?k']
+
+TOOLTIP_ARGS = [
+    {}, {'id': 'my-id'}, {'id': ''}, {'class': 'extra cls'}, {'class': ''}, {'icon': 'dashicons-info'}, {'icon': '  padded  '}, {'icon': ''},
+    {'label': 'Custom label'}, {'label': ''}, {'close_label': 'Dismiss'}, {'type': 'toggletip'}, {'type': 'tooltip'}, {'type': 'other'},
+    {'button': '<button class="b">X</button>'}, {'button': '<button aria-label="own"><i></i></button>'},
+    {'button': '<a href="#x">link</a>'}, {'button': '<div>not a button</div>'}, {'button': '<button><span></span></button>'},
+    {'id': 'a"b', 'class': 'x"y', 'label': '<l>'}, {'button': '<a href="#x"><span>s</span></a>', 'icon': 'i-x'},
+    {'unknown': 1}, {'button': ''}, {'button': '0'}, {'icon': '0'},
+]
+
+
 def general_programs():
     rng = random.Random(20261204)
     ops = []
@@ -255,6 +291,23 @@ def general_programs():
     for num in list(range(-16, 17)) + [0.5, -0.5, 6.999, 7.0, 14.25, 1e3, -1e3]:
         ops.append({'op': 'week_mod', 'num': num})
     ops += [{'op': 'allowed_tags'}, {'op': 'strict_referrer'}, {'op': 'calendar_cache'}]
+    ops += [{'op': 'admin_colors', 'step': 'reset'}, {'op': 'admin_colors', 'step': 'dump'}]
+    for src in ADMIN_SRCS:
+        ops.append({'op': 'style_loader_src', 'src': src, 'handle': 'colors'})
+    ops += [{'op': 'admin_colors', 'step': 'add', 'key': 'modern', 'name': 'Mine', 'url': 'http://x.test/c.css', 'colors': ['#111'], 'icons': {}},
+            {'op': 'admin_colors', 'step': 'dump'}]
+    for src in ADMIN_SRCS:
+        ops.append({'op': 'style_loader_src', 'src': src, 'handle': 'colors'})
+    ops += [{'op': 'admin_colors', 'step': 'register'}, {'op': 'admin_colors', 'step': 'dump'},
+            {'op': 'admin_colors', 'step': 'add', 'key': 'zzz', 'name': 'Z', 'url': False, 'colors': [], 'icons': []},
+            {'op': 'admin_colors', 'step': 'dump'}]
+    for src in ADMIN_SRCS:
+        ops.append({'op': 'style_loader_src', 'src': src, 'handle': 'colors'})
+        ops.append({'op': 'style_loader_src', 'src': src, 'handle': 'dashicons'})
+    for content in ('Help text', '  padded  ', '', '   ', '0', 'a <b>bold</b> & "q"', 'multi\nline', 0, None, 'é', '<script>x</script>'):
+        for fn in ('wp_get_tooltip', 'wp_get_toggletip', 'wp_get_tooltip_helper'):
+            for args in TOOLTIP_ARGS:
+                ops.append({'op': 'tooltip', 'fn': fn, 'content': content, 'args': args})
     # get_header/get_footer/get_sidebar fall back to wp-includes/theme-compat, whose output
     # is not part of this suite.
     for fn, slug in (('get_template_part', 'content'),
@@ -266,6 +319,23 @@ def general_programs():
     return [{'ops': ops}]
 
 
+STARTER_CONFIGS = [
+    {},
+    {'options': {'show_on_front': 'page', 'page_on_front': '{{home}}'}, 'theme_mods': {'x': 1}},
+    {'widgets': {'sidebar-1': ['text_business_info', 'search', {'title': 'Mine'}, 'nope', ['bad']],
+                 'sidebar-2': {'archives': {'title': 'Custom archives'}, 'x': {'a': 1}, 'meta': 'ignored-string-key-value',
+                               'text_about': {'text': 'Override'}}}},
+    {'nav_menus': {'primary': {'name': 'Primary', 'items': ['link_home', 'page_about', {'title': 'Own', 'url': '/x'},
+                                                          'link_github', 'bogus', 'page_news']},
+                   'social': {'items': {'link_facebook': {'title': 'FB'}, 'link_yelp': 'link_yelp', 'zzz': {'url': 'u'}}}}},
+    {'posts': {'home': {'post_title': 'Custom home', 'thumbnail': '{{image-x}}', 'junk': 1}, 'about': 'about', 'blog': 'blog',
+               'custom': {'post_type': 'page', 'post_title': 'Mine', 'post_name': 'mine', 'menu_order': 3, 'template': 'x.php', 'post_excerpt': None},
+               'contact': 'contact', 'nonesuch': 'nonesuch', 'homepage-section': {}}},
+    {'attachments': {'image-x': {'post_title': 'X', 'file': 'img/x.jpg'}, 'no-file': {'post_title': 'Y'}, 'zero': {'file': '0'}}},
+    {'widgets': {'s': ['calendar']}, 'nav_menus': {'m': {'items': ['link_twitter', 'link_youtube']}},
+     'posts': ['home', 'about'], 'options': {'a': 'b'}, 'bogus': {'x': 1}},
+]
+
 HEADER_SUPPORTS = [
     [], [('custom-header', [{'default-image': '%s/img/a.jpg', 'width': 100, 'height': 50, 'video': True}])],
     [('custom-header', [{'default-image': 'http://x.test/d.png', 'width': 20, 'header-text': True}])],
@@ -274,6 +344,8 @@ HEADER_SUPPORTS = [
     [('custom-background', [{'default-color': 'f1f1f1', 'default-image': '%s/bg.png', 'default-position-x': 'center', 'default-repeat': 'no-repeat'}])],
     [('custom-background', [])],
     [('custom-logo', [{'header-text': ['site-title', 'a b']}])],
+    *[[('starter-content', [config])] for config in STARTER_CONFIGS],
+    [('starter-content', [])],
     [('custom-logo', [{'header-text': 'solo'}]), ('custom-background', [{'default-color': 'abc', 'default-attachment': 'fixed', 'default-size': 'cover'}])],
 ]
 DEFAULT_HEADERS = [
@@ -310,7 +382,7 @@ def header_programs():
                                'the_header_video_url', 'is_header_video_active', 'get_header_video_settings',
                                'get_header_image_tag', 'the_header_image_tag', 'get_custom_header_markup',
                                'get_uploaded_header_images', 'get_header_image', 'unregister', '_custom_background_cb', '_custom_logo_header_styles',
-                               'add_editor_style', 'add_editor_style', 'remove_editor_styles', 'get_editor_stylesheets', 'get_editor_stylesheets',
+                               'add_editor_style', 'add_editor_style', 'remove_editor_styles', 'get_editor_stylesheets', 'get_editor_stylesheets', 'get_theme_starter_content', 'get_theme_starter_content',
                                'the_custom_header_markup', 'require_if_theme_supports'])
             op = {'op': kind}
             if kind in ('get_header_image_tag', 'the_header_image_tag'):
@@ -324,15 +396,78 @@ def header_programs():
     return out
 
 
+CUSTOM_CSS_POSTS = [
+    # (ID, post_name, post_status, post_date, post_content)
+    (900001, 'twentytwentyfive', 'publish', '2024-01-01 00:00:00', 'body { color: red; }'),
+    (900004, 'twentytwentyfive', 'publish', '2025-01-01 00:00:00', 'a{}</style><b>x</b>'),
+    (900002, 'other-theme', 'draft', '2024-02-02 00:00:00', 'x{y:z}'),
+    (900003, 'twentytwentyfour', 'trash', '2024-03-03 00:00:00', ''),
+    (900005, 'twentytwentythree', 'publish', '2024-04-04 00:00:00', '0'),
+]
+CSS_OPS = ['wp_get_custom_css', 'wp_get_custom_css_post', 'wp_custom_css_cb']
+CSS_STYLESHEETS = ['', 'twentytwentyfive', 'other-theme', 'twentytwentyfour', 'twentytwentythree', 'nope']
+
+
+def custom_css_programs():
+    rng = random.Random(20261207)
+    out = []
+    for _ in range(60):
+        ops = []
+        if rng.random() < 0.7:
+            ops.append({'op': 'set', 'name': 'custom_css_post_id',
+                        'value': rng.choice([-1, 900001, 900004, 900002, 900003, 999, 0, '900001', 'x', False])})
+        for _ in range(rng.randrange(2, 6)):
+            ops.append({'op': rng.choice(CSS_OPS), 'stylesheet': rng.choice(CSS_STYLESHEETS)})
+        out.append({'ops': ops})
+    return out
+
+
+_COUNTERS = {}
+
+
+def seed_custom_css(native, insert):
+    import db_seed
+    import instance
+    for database in (instance.REFERENCE_DB, instance.TARGET_DB):
+        if insert:
+            _COUNTERS[database] = db_seed.auto_increment(native, database, 'wp_posts')
+        native.sql(f"DELETE FROM `{database}`.wp_posts WHERE ID BETWEEN 900001 AND 900005")
+        if not insert:
+            db_seed.restore_auto_increment(native, database, 'wp_posts', _COUNTERS[database])
+            continue
+        for post_id, name, status, date, content in CUSTOM_CSS_POSTS:
+            native.sql(
+                f"INSERT INTO `{database}`.wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt,"
+                f" post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt,"
+                f" post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES"
+                f" ({post_id}, 1, '{date}', '{date}', '{content}', '{name}', '', '{status}', 'closed', 'closed', '', '{name}', '', '',"
+                f" '{date}', '{date}', '', 0, '', 0, 'custom_css', '', 0)")
+
+
+def custom_css_suite(native, root, local, binary, config, selected):
+    if selected is not None and selected != 'theme-api:custom-css':
+        return []
+    seed_custom_css(native, True)
+    try:
+        return run_suite(native, root, local, binary, config, selected, 'theme-api:custom-css', custom_css_programs(), key='ops',
+                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
+    finally:
+        seed_custom_css(native, False)
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'theme-api:paths', programs())
             + run_suite(native, root, local, binary, config, selected, 'theme-api:supports', support_programs(),
                         key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:mods', mods_programs(), key='ops',
                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
+            + [r for suite, corpus in allowed_suites()
+               for r in run_suite(native, root, local, binary, config, selected, suite, corpus, key='ops',
+                                  options=('allowedthemes', 'allowed_themes'))]
             + run_suite(native, root, local, binary, config, selected, 'theme-api:theme', theme_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:active', active_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'general-template:funcs', general_programs(), key='ops')
+            + custom_css_suite(native, root, local, binary, config, selected)
             + run_suite(native, root, local, binary, config, selected, 'theme-api:header', header_programs(), key='ops',
                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
             + run_suite(native, root, local, binary, config, selected, 'theme-api:features', feature_programs(),

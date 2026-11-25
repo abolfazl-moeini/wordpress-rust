@@ -40,7 +40,8 @@ from deprecated_corpus import programs as deprecated_programs, FUNCTIONS as DEPR
 import html_processor_corpus
 import blocks_pure_corpus
 import scripts_pure_corpus
-GOLDEN_MODULES = [(html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php')]
+import theme_pure_corpus
+GOLDEN_MODULES = [(html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php'), (theme_pure_corpus, 'harness/php/theme-pure-golden.php')]
 from shortcodes_corpus import programs as shortcodes_programs, FUNCTIONS as SHORTCODES_FUNCTIONS
 from autop_corpus import programs as autop_programs, FUNCTIONS as AUTOP_FUNCTIONS
 from render_corpus import programs as render_programs, FUNCTION as RENDER_FUNCTION, SOURCE as RENDER_SOURCE, COUNT as RENDER_COUNT
@@ -87,6 +88,7 @@ GOLDENS = {
     **html_processor_corpus.GOLDENS,
     **blocks_pure_corpus.GOLDENS,
     **scripts_pure_corpus.GOLDENS,
+    **theme_pure_corpus.GOLDENS,
     **SHORTCODES_FUNCTIONS,
     **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
     'wp_allowed_protocols': ('wp-includes/functions.php', 18),

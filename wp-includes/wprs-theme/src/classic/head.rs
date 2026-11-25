@@ -1002,18 +1002,25 @@ fn register_default_styles<C: ThemeContext>(ctx: &mut C) {
     );
 }
 
-/// wp_custom_css_cb(): the Additional CSS of the active stylesheet.
-fn custom_css_cb<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    let Some((stylesheet, _)) = super::loaded(ctx) else {
-        return Ok(());
-    };
-    // wp_get_custom_css_post( get_stylesheet() ).
-    let post_id = super::mods::get_theme_mod(ctx, "custom_css_post_id", Value::Bool(false))?;
+/// wp_get_custom_css_post( $stylesheet ): the `custom_css` post, or `None`.
+/// `current` is `get_stylesheet() === $stylesheet`.
+pub fn wp_get_custom_css_post<C: ThemeContext>(
+    ctx: &mut C,
+    stylesheet: &str,
+    current: bool,
+) -> Result<Option<wprs_query::Row>, ThemeError> {
     let mut post = None;
-    if post_id.to_int() > 0 {
-        post = crate::comments::get_post(ctx, post_id.to_int())?;
-    }
-    if post.is_none() && post_id != Value::Int(-1) {
+    let post_id = if current {
+        let id = super::mods::get_theme_mod(ctx, "custom_css_post_id", Value::Bool(false))?;
+        if id.to_int() > 0 {
+            post = crate::comments::get_post(ctx, id.to_int())?;
+        }
+        Some(id)
+    } else {
+        None
+    };
+    // `-1` indicates no post exists; no query necessary.
+    if post.is_none() && post_id != Some(Value::Int(-1)) {
         // The WP_Query (any registered status, name = sanitize_title(),
         // newest first), cached in the custom_css_post_id theme mod.
         if !stylesheet
@@ -1027,11 +1034,23 @@ fn custom_css_cb<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
             "SELECT ID FROM {p}posts WHERE post_type = 'custom_css' AND post_name = '{stylesheet}' ORDER BY post_date DESC LIMIT 1"
         ))?;
         let found = rows.first().map(wprs_query::wp_query::post_id);
-        super::mods::set_theme_mod(ctx, "custom_css_post_id", Value::Int(found.unwrap_or(-1)))?;
+        if current {
+            super::mods::set_theme_mod(ctx, "custom_css_post_id", Value::Int(found.unwrap_or(-1)))?;
+        }
         if let Some(id) = found {
             post = crate::comments::get_post(ctx, id)?;
         }
     }
+    Ok(post)
+}
+
+/// wp_get_custom_css( $stylesheet ): the CSS through `wp_get_custom_css`.
+pub fn wp_get_custom_css<C: ThemeContext>(
+    ctx: &mut C,
+    stylesheet: &str,
+    current: bool,
+) -> Result<Vec<u8>, ThemeError> {
+    let post = wp_get_custom_css_post(ctx, stylesheet, current)?;
     let css = post
         .map(|post| wprs_feeds::content::field(&post, "post_content"))
         .unwrap_or_default();
@@ -1045,23 +1064,40 @@ fn custom_css_cb<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     let Value::String(css) = css else {
         return unsupported("non-string wp_get_custom_css results");
     };
-    if css.is_empty() || css == b"0" {
-        return Ok(());
+    Ok(css)
+}
+
+/// wp_custom_css_cb(): the markup it prints for the active stylesheet, or
+/// `None` when it prints nothing.
+pub fn wp_custom_css_cb_markup<C: ThemeContext>(
+    ctx: &mut C,
+    stylesheet: &str,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let styles = wp_get_custom_css(ctx, stylesheet, true)?;
+    let empty = styles.is_empty() || styles == b"0";
+    if empty && !crate::customize_preview::is_active(ctx) {
+        return Ok(None);
     }
-    // WP_HTML_Tag_Processor::set_modifiable_text() rejects a closing tag.
-    let lower = css.to_ascii_lowercase();
-    if lower.windows(7).any(|w| w == b"</style") {
-        return unsupported("custom CSS containing a closing style tag");
-    }
-    echo(
-        ctx,
-        [
-            b"<style id=\"wp-custom-css\">\n".as_slice(),
-            &css,
-            b"\n</style>\n",
-        ]
-        .concat(),
+    let mut processor = wprs_html::tag_processor::TagProcessor::new(b"<style></style>".to_vec());
+    processor.next_tag(None);
+    processor.set_attribute(
+        b"id",
+        wprs_html::tag_processor::AttributeValue::Text(b"wp-custom-css".to_vec()),
     );
+    processor.set_modifiable_text(&[b"\n".as_slice(), &styles, b"\n"].concat());
+    let mut html = processor.get_updated_html();
+    html.push(b'\n');
+    Ok(Some(html))
+}
+
+/// wp_custom_css_cb(): the Additional CSS of the active stylesheet.
+fn custom_css_cb<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let Some((stylesheet, _)) = super::loaded(ctx) else {
+        return Ok(());
+    };
+    if let Some(markup) = wp_custom_css_cb_markup(ctx, stylesheet)? {
+        echo(ctx, markup);
+    }
     Ok(())
 }
 

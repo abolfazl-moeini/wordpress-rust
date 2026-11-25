@@ -387,3 +387,362 @@ pub(crate) fn wp_heartbeat_settings(ctx: &mut Ctx, settings: Value) -> Result<Va
     }
     Ok(Value::Array(array))
 }
+
+/// wp_get_tooltip( $content, $args ) and wp_get_toggletip( $content, $args ):
+/// `kind` is the `type` they force.
+pub(crate) fn wp_get_tooltip(
+    ctx: &mut Ctx,
+    content: &Value,
+    mut args: PhpArray,
+    kind: &str,
+) -> Result<Vec<u8>> {
+    args.insert(
+        Key::String(b"type".to_vec()),
+        Value::String(kind.as_bytes().to_vec()),
+    );
+    wp_get_tooltip_helper(ctx, content, args)
+}
+
+/// wp_get_tooltip_helper( $content, $args )
+pub(crate) fn wp_get_tooltip_helper(
+    ctx: &mut Ctx,
+    content: &Value,
+    args: PhpArray,
+) -> Result<Vec<u8>> {
+    use wprs_html::tag_processor::{AttributeValue, Query, TagProcessor};
+    let content = php_string(content)?;
+    let content = content.trim_ascii_matching();
+    if content.is_empty() {
+        return Ok(Vec::new());
+    }
+    let truthy = |value: &Value| value.to_bool();
+    // $defaults: wp_unique_id() runs on every call.
+    let default_id = wprs_theme::wp_unique_id(ctx, b"wp-tooltip-");
+    let mut merged = PhpArray::new();
+    let text = |s: &str| Value::String(s.as_bytes().to_vec());
+    for (name, value) in [
+        ("id", Value::String(default_id.clone())),
+        ("button", text("")),
+        ("label", text("Help")),
+        ("close_label", text("Close")),
+        ("icon", text("dashicons-editor-help")),
+        ("class", text("")),
+        ("type", text("tooltip")),
+    ] {
+        merged.insert(Key::String(name.as_bytes().to_vec()), value);
+    }
+    for (name, value) in args.iter() {
+        merged.insert(name.clone(), value.clone());
+    }
+    let arg = |name: &str| {
+        merged
+            .get(&Key::String(name.as_bytes().to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let kind = arg("type");
+    let is_tooltip = kind == text("tooltip");
+    let mut classes = if is_tooltip {
+        b"wp-tooltip wp-is-tooltip".to_vec()
+    } else {
+        b"wp-tooltip wp-is-toggletip".to_vec()
+    };
+    if arg("class") != text("") {
+        classes.push(b' ');
+        classes.extend(php_string(&arg("class"))?);
+    }
+    let icon_arg = arg("icon");
+    let icon = if truthy(&icon_arg) {
+        php_string(&icon_arg)?.trim_ascii_matching().to_vec()
+    } else {
+        b"dashicons-editor-help".to_vec()
+    };
+    let id_arg = arg("id");
+    let id = if truthy(&id_arg) {
+        php_string(&id_arg)?
+    } else {
+        default_id
+    };
+    let label = if is_tooltip {
+        wprs_formatting::text::strip_all_tags::<String>(&Value::String(content.to_vec()), true)
+            .map_err(|_| "wp_strip_all_tags failed".to_string())?
+    } else {
+        php_string(&arg("label"))?
+    };
+
+    let default_button = b"<button type=\"button\"><span></span></button>".to_vec();
+    let button_arg = arg("button");
+    let mut is_default = !truthy(&button_arg);
+    let mut button = if truthy(&button_arg) {
+        php_string(&button_arg)?
+    } else {
+        default_button.clone()
+    };
+    let query = |tag: &[u8]| Query {
+        tag_name: Some(tag.to_vec()),
+        ..Default::default()
+    };
+    let mut processor = TagProcessor::new(button.clone());
+    let mut tag: Option<&[u8]> = None;
+    if processor.next_tag(Some(&query(b"button"))) {
+        tag = Some(b"button");
+    } else {
+        processor = TagProcessor::new(button.clone());
+        if is_tooltip && processor.next_tag(Some(&query(b"a"))) {
+            tag = Some(b"a");
+        }
+    }
+    if tag.is_none() {
+        is_default = true;
+        button = default_button;
+        processor = TagProcessor::new(button.clone());
+        processor.next_tag(Some(&query(b"button")));
+        tag = Some(b"button");
+    }
+    if processor.get_attribute(b"aria-label").is_none() {
+        processor.set_attribute(b"aria-label", AttributeValue::Text(label.clone()));
+    }
+    processor.add_class(b"wp-tooltip__toggle");
+    if tag == Some(b"button") && !is_tooltip {
+        processor.set_attribute(b"popovertarget", AttributeValue::Text(id.clone()));
+        processor.set_attribute(b"aria-haspopup", AttributeValue::Text(b"dialog".to_vec()));
+    }
+    if is_default && processor.next_tag(Some(&query(b"span"))) {
+        let mut class = b"dashicons ".to_vec();
+        class.extend(&icon);
+        processor.set_attribute(b"class", AttributeValue::Text(class));
+        processor.set_attribute(b"aria-hidden", AttributeValue::Text(b"true".to_vec()));
+    }
+    let button = processor.get_updated_html();
+
+    let classes = crate::login::esc_attr(ctx, &classes)?;
+    let id = crate::login::esc_attr(ctx, &id)?;
+    let label = crate::login::esc_attr(ctx, &label)?;
+    let content = crate::login::esc_html(ctx, content)?;
+    if is_tooltip {
+        return Ok([
+            b"<span class=\"".as_slice(),
+            &classes,
+            b"\">\n\t\t\t\t",
+            &button,
+            b"\n\t\t\t\t<span popover=\"hint\" id=\"",
+            &id,
+            b"\" class=\"wp-tooltip__bubble\" role=\"tooltip\"><span id=\"",
+            &id,
+            b"-text\" class=\"wp-tooltip__text\">",
+            &content,
+            b"</span></span></span>",
+        ]
+        .concat());
+    }
+    let close = crate::login::esc_attr(ctx, &php_string(&arg("close_label"))?)?;
+    Ok([
+        b"<span class=\"".as_slice(),
+        &classes,
+        b"\">\n\t\t\t\t",
+        &button,
+        b"\n\t\t\t\t<span popover=\"auto\" id=\"",
+        &id,
+        b"\" class=\"wp-tooltip__bubble\" role=\"dialog\" aria-label=\"",
+        &label,
+        b"\" tabindex=\"-1\" autofocus><span id=\"",
+        &id,
+        b"-text\" class=\"wp-tooltip__text\">",
+        &content,
+        b"</span><button type=\"button\" class=\"wp-tooltip__close\" popovertarget=\"",
+        &id,
+        b"\" popovertargetaction=\"hide\" aria-label=\"",
+        &close,
+        b"\"><span class=\"dashicons dashicons-no-alt\" aria-hidden=\"true\"></span></button></span></span>",
+    ]
+    .concat())
+}
+
+/// PHP trim(): " \t\n\r\0\x0B".
+trait TrimPhp {
+    fn trim_ascii_matching(&self) -> &[u8];
+}
+
+impl TrimPhp for [u8] {
+    fn trim_ascii_matching(&self) -> &[u8] {
+        let ws = b" \t\n\r\0\x0b";
+        let start = self
+            .iter()
+            .position(|c| !ws.contains(c))
+            .unwrap_or(self.len());
+        let end = self
+            .iter()
+            .rposition(|c| !ws.contains(c))
+            .map_or(start, |p| p + 1);
+        &self[start..end]
+    }
+}
+
+impl TrimPhp for Vec<u8> {
+    fn trim_ascii_matching(&self) -> &[u8] {
+        self.as_slice().trim_ascii_matching()
+    }
+}
+
+/// `$_wp_admin_css_colors`: key => the scheme's name, url, colors and
+/// icon_colors (a stdClass in PHP), `None` while it is unset.
+#[derive(Debug, Default)]
+struct AdminCssColors {
+    colors: Option<PhpArray>,
+}
+
+fn admin_css_colors(ctx: &mut Ctx) -> &mut AdminCssColors {
+    use wprs_theme::ThemeContext;
+    ctx.theme_state().features.get_mut::<AdminCssColors>()
+}
+
+/// Unsets `$_wp_admin_css_colors`.
+pub(crate) fn reset_admin_css_colors(ctx: &mut Ctx) {
+    admin_css_colors(ctx).colors = None;
+}
+
+/// wp_admin_css_color( $key, $name, $url, $colors, $icons )
+pub(crate) fn wp_admin_css_color(
+    ctx: &mut Ctx,
+    key: &Value,
+    name: Value,
+    url: Value,
+    colors: Value,
+    icons: Value,
+) -> Result<()> {
+    let key = match key {
+        Value::String(s) => Key::from_bytes(s.clone()),
+        Value::Int(n) => Key::Int(*n),
+        _ => return Err("a non-string admin color key".into()),
+    };
+    let mut scheme = PhpArray::new();
+    for (field, value) in [
+        ("name", name),
+        ("url", url),
+        ("colors", colors),
+        ("icon_colors", icons),
+    ] {
+        scheme.insert(Key::String(field.as_bytes().to_vec()), value);
+    }
+    let state = admin_css_colors(ctx);
+    let mut all = state.colors.take().unwrap_or_default();
+    all.insert(key, Value::Array(scheme));
+    state.colors = Some(all);
+    Ok(())
+}
+
+/// register_admin_color_schemes(): the nine core schemes.
+pub(crate) fn register_admin_color_schemes(ctx: &mut Ctx) -> Result<()> {
+    for (key, name, dir, palette, icons) in crate::admin::profile::SCHEMES {
+        let url = match dir {
+            Some(dir) => Value::String(crate::login::admin_url(
+                ctx,
+                &format!("css/colors/{dir}/colors.min.css"),
+                "admin",
+            )?),
+            None => Value::Bool(false),
+        };
+        let palette = {
+            let mut list = PhpArray::new();
+            for (index, color) in palette.iter().enumerate() {
+                list.insert(
+                    Key::Int(index as i64),
+                    Value::String(color.as_bytes().to_vec()),
+                );
+            }
+            Value::Array(list)
+        };
+        let icons = {
+            let mut map = PhpArray::new();
+            for (field, color) in ["base", "focus", "current"].iter().zip(icons.iter()) {
+                map.insert(
+                    Key::String(field.as_bytes().to_vec()),
+                    Value::String(color.as_bytes().to_vec()),
+                );
+            }
+            Value::Array(map)
+        };
+        wp_admin_css_color(
+            ctx,
+            &Value::String(key.as_bytes().to_vec()),
+            Value::String(name.as_bytes().to_vec()),
+            url,
+            palette,
+            icons,
+        )?;
+    }
+    Ok(())
+}
+
+/// `$_wp_admin_css_colors` as it stands.
+pub(crate) fn admin_css_colors_value(ctx: &mut Ctx) -> Value {
+    admin_css_colors(ctx)
+        .colors
+        .clone()
+        .map_or(Value::Null, Value::Array)
+}
+
+/// wp_style_loader_src( $src, $handle ): WP_INSTALLING is not defined.
+pub(crate) fn wp_style_loader_src(ctx: &mut Ctx, src: &[u8], handle: &[u8]) -> Result<Value> {
+    use wprs_auth::capabilities::CapabilityContext;
+    if handle != b"colors" {
+        return Ok(Value::String(src.to_vec()));
+    }
+    let user = ctx.current_user_id();
+    let chosen = if user == 0 {
+        Value::Bool(false)
+    } else {
+        crate::admin::page::user_option(ctx, user, "admin_color")?
+    };
+    let registered = admin_css_colors(ctx).colors.clone();
+    let scheme_key = |value: &Value| match value {
+        Value::String(s) => Some(Key::from_bytes(s.clone())),
+        Value::Int(n) => Some(Key::Int(*n)),
+        _ => None,
+    };
+    let known = chosen.to_bool()
+        && scheme_key(&chosen)
+            .is_some_and(|k| registered.as_ref().is_some_and(|all| all.get(&k).is_some()));
+    let key = if known {
+        scheme_key(&chosen).ok_or("an unusable admin color")?
+    } else {
+        Key::String(b"modern".to_vec())
+    };
+    let url = registered
+        .as_ref()
+        .and_then(|all| all.get(&key))
+        .and_then(|scheme| match scheme {
+            Value::Array(scheme) => scheme.get(&Key::String(b"url".to_vec())).cloned(),
+            _ => None,
+        })
+        .unwrap_or(Value::String(Vec::new()));
+    if !url.to_bool() {
+        return Ok(Value::Bool(false));
+    }
+    let Value::String(url) = url else {
+        return Err("a non-string admin color url".into());
+    };
+    let query = wprs_formatting::url_parse::wp_parse_url(src, 6);
+    if let Value::String(query) = query
+        && !query.is_empty()
+        && query != b"0"
+    {
+        let Value::Array(args) = wprs_formatting::query_arg::wp_parse_str(ctx, &query) else {
+            return Err("a non-array wp_parse_str result".into());
+        };
+        let args: Vec<(Vec<u8>, Value)> = args
+            .iter()
+            .map(|(k, v)| {
+                let name = match k {
+                    Key::String(s) => s.clone(),
+                    Key::Int(n) => n.to_string().into_bytes(),
+                };
+                (name, v.clone())
+            })
+            .collect();
+        let out = wprs_formatting::query_arg::add_query_arg(ctx, &args, &url)
+            .map_err(|e| e.0.to_string())?;
+        return Ok(Value::String(out));
+    }
+    Ok(Value::String(url))
+}

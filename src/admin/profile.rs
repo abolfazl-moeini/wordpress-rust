@@ -96,14 +96,14 @@ fn selected(a: &[u8], b: &[u8]) -> &'static str {
 
 /// The admin color schemes register_admin_color_schemes() defines:
 /// key, name, stylesheet directory (None for Fresh), palette, icon colors.
-type Scheme = (
+pub(crate) type Scheme = (
     &'static str,
     &'static str,
     Option<&'static str>,
     &'static [&'static str],
     [&'static str; 3],
 );
-const SCHEMES: &[Scheme] = &[
+pub(crate) const SCHEMES: &[Scheme] = &[
     (
         "modern",
         "Default",
