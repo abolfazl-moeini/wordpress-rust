@@ -23,6 +23,7 @@ COUNTS = {
     'get_comment_pages_count': 160,
     'wp_maybe_disable_outgoing_pings_for_environment': 12,
     'wp_defer_comment_counting': 64,
+    'wp_check_comment_flood': 160,
     'wp_update_comment_count': 96,
 }
 REST = 'wp-includes/rest-api.php'
@@ -762,6 +763,14 @@ def programs(function):
             item['query_comments'] = [val(c) for c in item['query_comments']]
         elif function == 'wp_maybe_disable_outgoing_pings_for_environment':
             item = {'filter': filter_spec(rng, [True, False, None, 1, 0, hx('')])}
+        elif function == 'wp_check_comment_flood':
+            base = 1_700_000_000
+            lasttime = rng.choice([None, None, '', '0', *[
+                '2023-11-14 22:13:%02d' % sec for sec in (0, 5, 20, 30, 59)]])
+            new = rng.choice(['2023-11-14 22:13:20', '2023-11-14 22:13:00', '2023-11-14 22:14:30', '2023-11-14 22:20:00', '2023-11-14 22:12:00'])
+            item = {'is_flood': rng.choice([False, True, 0, None, hx('x'), 1, hx('0')]), 'can_moderate': False,
+                    'avoid_die': True, 'date': hx(new), 'lasttime': None if lasttime is None else hx(lasttime),
+                    'filter': filter_spec(rng, [True, False, None, 1, 0]), 'listen': rng.random() < .5}
         elif function in ('wp_defer_comment_counting', 'wp_update_comment_count'):
             steps = []
             for _ in range(rng.choice([1, 2, 3, 5, 7])):

@@ -7530,9 +7530,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | comment_cookie_lifetime | wp-includes/comment.php | not started |  |
 | hook | comment_duplicate_message | wp-includes/comment.php | not started |  |
 | hook | comment_duplicate_trigger | wp-includes/comment.php | not started |  |
-| hook | comment_flood_filter | wp-includes/comment.php | not started |  |
+| hook | comment_flood_filter | wp-includes/comment.php | verified | wprs_model::comment_api::wp_check_comment_flood; suite:wp_check_comment_flood, comment:submission |
 | hook | comment_flood_message | wp-includes/comment.php | not started |  |
-| hook | comment_flood_trigger | wp-includes/comment.php | not started |  |
+| hook | comment_flood_trigger | wp-includes/comment.php | verified | wprs_model::comment_api::wp_check_comment_flood; suite:wp_check_comment_flood, comment:submission |
 | hook | comment_id_not_found | wp-includes/comment.php | not started |  |
 | hook | comment_max_links_url | wp-includes/comment.php | not started |  |
 | hook | comment_on_draft | wp-includes/comment.php | not started |  |

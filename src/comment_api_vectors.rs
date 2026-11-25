@@ -9,13 +9,13 @@ use wprs_cache::ObjectCache;
 use wprs_hooks::{Callback, HookContext, Hooks};
 use wprs_model::{
     comment_api::{
-        CloseCheckPost, CommentCounting, CommentPagesInput, DisallowedListSubject,
+        CloseCheckPost, CommentCounting, CommentPagesInput, DisallowedListSubject, FloodCheck,
         close_comments_for_old_post, close_comments_for_old_posts, get_comment_pages_count,
         get_comment_statuses, get_default_comment_status, modified_cache_keys_to_clear,
         privacy_ping_filter, separate_comments, wp_cache_set_comments_last_changed,
         wp_check_comment_data_max_lengths, wp_check_comment_disallowed_list,
-        wp_defer_comment_counting, wp_get_comment_fields_max_lengths, wp_lazyload_comment_meta,
-        wp_maybe_disable_outgoing_pings_for_environment,
+        wp_check_comment_flood, wp_defer_comment_counting, wp_get_comment_fields_max_lengths,
+        wp_lazyload_comment_meta, wp_maybe_disable_outgoing_pings_for_environment,
         wp_maybe_disable_xmlrpc_pingback_for_environment, wp_should_disable_pings_for_environment,
         wp_throttle_comment_flood, wp_transition_comment_status, wp_update_comment_count,
     },
@@ -777,6 +777,48 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
             wp_defer_comment_counting(&mut state, Some(false), &mut update_now);
             let calls = log.lock().expect("log").clone();
             Ok(json!({"results": results, "calls": calls}))
+        }
+        "wp_check_comment_flood" => {
+            ctx.hooks.add(
+                "comment_flood_filter",
+                "wp_throttle_comment_flood",
+                10,
+                Callback {
+                    function: Arc::new(|_, args| {
+                        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+                        wp_throttle_comment_flood(&arg(0), &arg(1), &arg(2))
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            install_filter(
+                &mut ctx,
+                "comment_flood_filter",
+                field(input, "filter")?,
+                3,
+                &calls,
+            )?;
+            if field(input, "listen")?.as_bool() == Some(true) {
+                install_action(&mut ctx, "comment_flood_trigger", 2, &calls);
+            }
+            let is_flood = value_in(field(input, "is_flood")?)?;
+            let date = hex_bytes(field(input, "date")?)?;
+            let lasttime = match field(input, "lasttime")? {
+                Json::Null => None,
+                v => Some(hex_bytes(v)?),
+            };
+            let result = wp_check_comment_flood(
+                &mut ctx,
+                &FloodCheck {
+                    is_flood: &is_flood,
+                    can_moderate: field(input, "can_moderate")?.as_bool().unwrap_or(false),
+                    avoid_die: field(input, "avoid_die")?.as_bool().unwrap_or(false),
+                    date: &date,
+                    lasttime: lasttime.as_deref(),
+                },
+            )
+            .map_err(|_| "wp_die reached".to_string())?;
+            Ok(observed(&result, &calls))
         }
         _ => Err(format!("unknown comment_api vector {function}")),
     }

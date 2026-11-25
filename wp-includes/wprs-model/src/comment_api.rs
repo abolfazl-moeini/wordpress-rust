@@ -624,3 +624,64 @@ pub fn wp_update_comment_count(
         Value::Null
     }
 }
+
+/// What `wp_check_comment_flood()` reads besides its hooks: the caller's
+/// capability and the `comment_date_gmt` its database query returned.
+pub struct FloodCheck<'a> {
+    /// `$is_flood`.
+    pub is_flood: &'a Value,
+    /// `current_user_can( 'manage_options' ) || current_user_can( 'moderate_comments' )`.
+    pub can_moderate: bool,
+    /// `$avoid_die`.
+    pub avoid_die: bool,
+    /// `$date`, the new comment's `comment_date`.
+    pub date: &'a [u8],
+    /// The `comment_date_gmt` of the author's latest comment in the past hour.
+    pub lasttime: Option<&'a [u8]>,
+}
+
+/// `wp_die( $comment_flood_message, 429 )` after a flood.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FloodDie {
+    pub message: Value,
+}
+
+/// wp-includes/comment.php::wp_check_comment_flood(), with the database read done by the
+/// caller and the site timezone UTC (`mysql2date( 'U', ... )`).
+pub fn wp_check_comment_flood<C: HookContext>(
+    ctx: &mut C,
+    check: &FloodCheck<'_>,
+) -> Result<Value, FloodDie> {
+    if matches!(check.is_flood, Value::Bool(true)) {
+        return Ok(check.is_flood.clone());
+    }
+    if check.can_moderate {
+        return Ok(Value::Bool(false));
+    }
+    if let Some(lasttime) = check.lasttime
+        && !empty_string(lasttime)
+    {
+        let last = Value::Int(wprs_php::date::parse_mysql_gmt(lasttime).unwrap_or(0));
+        let new = Value::Int(wprs_php::date::parse_mysql_gmt(check.date).unwrap_or(0));
+        let flood_die = apply_filters(
+            ctx,
+            "comment_flood_filter",
+            Value::Bool(false),
+            &[last.clone(), new.clone()],
+        );
+        if flood_die.to_bool() {
+            do_action(ctx, "comment_flood_trigger", &[last, new]);
+            if check.avoid_die {
+                return Ok(Value::Bool(true));
+            }
+            let message = apply_filters(
+                ctx,
+                "comment_flood_message",
+                bytes("You are posting comments too quickly. Slow down."),
+                &[],
+            );
+            return Err(FloodDie { message });
+        }
+    }
+    Ok(Value::Bool(false))
+}

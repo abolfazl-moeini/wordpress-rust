@@ -572,6 +572,25 @@ foreach ($inputs['cases'] as $case) {
             $r = rest_ensure_request(wprs_value_in($in['value']));
             return wprs_url_transport([$r->get_method(), $r->get_route(), $r->get_attributes()]);
         })(),
+        'wp_check_comment_flood' => (static function () use ($in) {
+            $lasttime = $in['lasttime'] ? hex2bin($in['lasttime']['hex']) : null;
+            $rewrite = static function ($query) use ($lasttime) {
+                if (str_contains($query, 'SELECT `comment_date_gmt` FROM')) {
+                    return null === $lasttime ? "SELECT NULL" : "SELECT '" . esc_sql($lasttime) . "'";
+                }
+                return $query;
+            };
+            add_filter('query', $rewrite);
+            try {
+                return wprs_comment_run(
+                    ['timezone_string' => 'UTC', 'gmt_offset' => 0],
+                    $in['filter'], 'comment_flood_filter', 3, $in['listen'] ? ['comment_flood_trigger' => 2] : [],
+                    static fn() => wp_check_comment_flood(wprs_value_in($in['is_flood']), '127.0.0.1', 'a@example.test', hex2bin($in['date']['hex']), true)
+                );
+            } finally {
+                remove_filter('query', $rewrite);
+            }
+        })(),
         'rest_filter_response_by_context' => wprs_url_transport(rest_filter_response_by_context(wprs_value_in($in['data']), wprs_value_in($in['schema']), hex2bin($in['context']['hex']))),
         'rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post', 'rest_get_route_for_term' => wprs_route_program($function, $in),
         '_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor' => wprs_widget_misc($function, $in),
