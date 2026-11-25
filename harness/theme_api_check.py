@@ -288,6 +288,10 @@ HEADER_MODS = [
 HEADER_ATTRS = [{}, {'class': 'hdr'}, {'alt': 'Logo "q"', 'loading': 'eager'}, {'width': 5, 'sizes': 'x'}, {'src': 'http://other.test/o.jpg'}]
 
 
+EDITOR_SHEETS = ['assets/css/editor-style.css', 'style.css', 'missing.css', '//fonts.test/x.css', 'https://x.test/a b.css',
+                 '', '0', ['style.css', 'assets/css/editor-style.css'], ['a.css', 'a.css'], 'http://h.test/e.css?a=1&b=2', 'javascript:alert(1)']
+
+
 def header_programs():
     rng = random.Random(20261206)
     out = []
@@ -305,10 +309,14 @@ def header_programs():
             kind = rng.choice(['get_custom_header', 'has_custom_header', 'has_header_video', 'get_header_video_url',
                                'the_header_video_url', 'is_header_video_active', 'get_header_video_settings',
                                'get_header_image_tag', 'the_header_image_tag', 'get_custom_header_markup',
-                               'get_uploaded_header_images', 'get_header_image', 'unregister', '_custom_background_cb', '_custom_logo_header_styles'])
+                               'get_uploaded_header_images', 'get_header_image', 'unregister', '_custom_background_cb', '_custom_logo_header_styles',
+                               'add_editor_style', 'add_editor_style', 'remove_editor_styles', 'get_editor_stylesheets', 'get_editor_stylesheets',
+                               'the_custom_header_markup', 'require_if_theme_supports'])
             op = {'op': kind}
             if kind in ('get_header_image_tag', 'the_header_image_tag'):
                 op['attr'] = rng.choice(HEADER_ATTRS)
+            if kind == 'add_editor_style':
+                op['sheet'] = rng.choice(EDITOR_SHEETS)
             if kind == 'unregister':
                 op = {'op': 'unregister_default_headers', 'header': rng.choice(['one', 'two', 'zzz', ['one', 'three']])}
             ops.append(op)

@@ -31183,5 +31183,35 @@
     "cases": [
       "theme-api:header"
     ]
+  },
+  "function:wp-includes/theme.php:add_editor_style": {
+    "rust": "wprs-theme::classic::add_editor_style",
+    "cases": [
+      "theme-api:header"
+    ]
+  },
+  "function:wp-includes/theme.php:remove_editor_styles": {
+    "rust": "wprs-theme::classic::remove_editor_styles",
+    "cases": [
+      "theme-api:header"
+    ]
+  },
+  "function:wp-includes/theme.php:get_editor_stylesheets": {
+    "rust": "src/theme_functions.rs::get_editor_stylesheets",
+    "cases": [
+      "theme-api:header"
+    ]
+  },
+  "function:wp-includes/theme.php:the_custom_header_markup": {
+    "rust": "src/theme_functions.rs::the_custom_header_markup (video header enqueue is Unsupported)",
+    "cases": [
+      "theme-api:header"
+    ]
+  },
+  "function:wp-includes/theme.php:require_if_theme_supports": {
+    "rust": "src/theme_functions.rs::require_if_theme_supports (supported feature is Unsupported)",
+    "cases": [
+      "theme-api:header"
+    ]
   }
 }

@@ -236,6 +236,7 @@ if ('theme-api:theme' === $suite) {
 function wprs_theme_header_program(array $program): array {
     $GLOBALS['_wp_theme_features'] = [];
     $GLOBALS['_wp_default_headers'] = [];
+    $GLOBALS['editor_styles'] = [];
     $slug = get_option('stylesheet');
     delete_option("theme_mods_$slug");
     delete_option('mods_' . wp_get_theme()->get('Name'));
@@ -258,6 +259,11 @@ function wprs_theme_header_program(array $program): array {
             case 'get_custom_header_markup': $r = get_custom_header_markup(); break;
             case 'get_uploaded_header_images': $r = get_uploaded_header_images(); break;
             case 'get_header_image': $r = get_header_image(); break;
+            case 'add_editor_style': add_editor_style($c['sheet']); $r = null; break;
+            case 'remove_editor_styles': $r = remove_editor_styles(); break;
+            case 'get_editor_stylesheets': $r = get_editor_stylesheets(); break;
+            case 'the_custom_header_markup': ob_start(); the_custom_header_markup(); $r = ob_get_clean(); break;
+            case 'require_if_theme_supports': $r = require_if_theme_supports('x-never-supported', '/dev/null'); break;
             case '_custom_background_cb': ob_start(); _custom_background_cb(); $r = ob_get_clean(); break;
             case '_custom_logo_header_styles': ob_start(); _custom_logo_header_styles(); $r = ob_get_clean(); break;
             default: $r = '__skip__';

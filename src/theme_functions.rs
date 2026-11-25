@@ -595,3 +595,130 @@ pub(crate) fn custom_logo_header_styles(ctx: &mut Ctx) -> Result<Vec<u8>> {
     ]
     .concat())
 }
+
+/// file_exists( "$theme_dir/$file" ) for an installed theme: compiled classic
+/// themes list their files, bundled block themes serve theirs from `file`.
+fn theme_dir_has(ctx: &mut Ctx, stylesheet: &str, file: &str) -> bool {
+    if theme_has_file(ctx, stylesheet, file) {
+        return true;
+    }
+    // A bundled theme embeds style.css, the editor styles its functions.php
+    // adds, and its block templates and parts.
+    wprs_theme::bundled::by_stylesheet(stylesheet).is_some_and(|bundled| {
+        let template = file
+            .strip_prefix("templates/")
+            .map(|name| ("templates", name))
+            .or_else(|| file.strip_prefix("parts/").map(|name| ("parts", name)));
+        file == "style.css"
+            || bundled.editor_styles.contains(&file)
+            || template.is_some_and(|(kind, name)| {
+                name.strip_suffix(".html")
+                    .is_some_and(|slug| (bundled.file)(kind, slug).is_some())
+            })
+    })
+}
+
+fn is_admin_request(ctx: &Ctx) -> bool {
+    ctx.request_uri.starts_with(b"/wp-admin/")
+}
+
+/// add_editor_style( $stylesheet ).
+pub(crate) fn add_editor_style(ctx: &mut Ctx, stylesheet: &[Vec<u8>]) -> Result<()> {
+    let sheets: Vec<String> = stylesheet
+        .iter()
+        .map(|s| String::from_utf8_lossy(s).into_owned())
+        .collect();
+    wprs_theme::classic::add_editor_style(ctx, &sheets).map_err(theme_err)
+}
+
+/// remove_editor_styles()
+pub(crate) fn remove_editor_styles(ctx: &mut Ctx) -> Result<bool> {
+    let is_admin = is_admin_request(ctx);
+    wprs_theme::classic::remove_editor_styles(ctx, is_admin).map_err(theme_err)
+}
+
+/// get_editor_stylesheets(): the URLs, through `editor_stylesheets`.
+pub(crate) fn get_editor_stylesheets(ctx: &mut Ctx) -> Result<Value> {
+    use wprs_theme::ThemeContext;
+    let mut stylesheets: Vec<Value> = Vec::new();
+    let styles = ctx.theme_state().classic.editor_styles.clone();
+    if !styles.is_empty() {
+        // array_unique( array_filter( $editor_styles ) ): first of each string.
+        let mut kept: Vec<Vec<u8>> = Vec::new();
+        for style in styles {
+            let bytes = style.into_bytes();
+            if !bytes.is_empty() && bytes != b"0" && !kept.contains(&bytes) {
+                kept.push(bytes);
+            }
+        }
+        let style_uri = get_stylesheet_directory_uri(ctx)?;
+        let mut local = Vec::new();
+        for file in kept {
+            let remote = file.starts_with(b"//")
+                || file.starts_with(b"http://")
+                || file.starts_with(b"https://");
+            if remote {
+                let url = crate::login::sanitize_url(ctx, &file)?;
+                stylesheets.push(Value::String(url));
+            } else {
+                local.push(file);
+            }
+        }
+        let stylesheet = String::from_utf8_lossy(&get_stylesheet(ctx)?).into_owned();
+        if is_child_theme(ctx)? {
+            let template = String::from_utf8_lossy(&get_template(ctx)?).into_owned();
+            let template_uri = get_template_directory_uri(ctx)?;
+            for file in &local {
+                let name = String::from_utf8_lossy(file).into_owned();
+                if theme_dir_has(ctx, &template, &name) {
+                    stylesheets.push(Value::String(
+                        [template_uri.as_slice(), b"/", file].concat(),
+                    ));
+                }
+            }
+        }
+        for file in &local {
+            let name = String::from_utf8_lossy(file).into_owned();
+            if theme_dir_has(ctx, &stylesheet, &name) {
+                stylesheets.push(Value::String([style_uri.as_slice(), b"/", file].concat()));
+            }
+        }
+    }
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "editor_stylesheets",
+        {
+            let mut list = PhpArray::new();
+            for (index, url) in stylesheets.into_iter().enumerate() {
+                list.insert(wprs_php::Key::Int(index as i64), url);
+            }
+            Value::Array(list)
+        },
+        &[],
+    ))
+}
+
+/// require_if_theme_supports( $feature, $file ): requiring a PHP file is not
+/// supported, so only an unsupported feature is answered.
+pub(crate) fn require_if_theme_supports(ctx: &mut Ctx, feature: &str) -> Result<bool> {
+    if supports::current_theme_supports(ctx, feature, &[]).map_err(theme_err)? {
+        return Err("require_if_theme_supports of a supported feature".into());
+    }
+    Ok(false)
+}
+
+/// the_custom_header_markup(): the markup it prints. Enqueueing the header
+/// script for a video header is not supported.
+pub(crate) fn the_custom_header_markup(ctx: &mut Ctx) -> Result<Vec<u8>> {
+    let markup = crate::custom_header::get_custom_header_markup(ctx)?;
+    if markup.is_empty() || markup == b"0" {
+        return Ok(Vec::new());
+    }
+    if crate::custom_header::is_header_video_active(ctx)?.to_bool()
+        && (crate::custom_header::has_header_video(ctx)?
+            || wprs_theme::customize_preview::is_active(ctx))
+    {
+        return Err("the_custom_header_markup enqueueing wp-custom-header".into());
+    }
+    Ok(markup)
+}

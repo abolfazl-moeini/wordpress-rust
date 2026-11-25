@@ -194,6 +194,26 @@ fn header_op(ctx: &mut Ctx, op: &Json) -> Json {
         Some("get_custom_header_markup") => echoed(h::get_custom_header_markup(ctx)),
         Some("get_uploaded_header_images") => value(h::get_uploaded_header_images(ctx)),
         Some("get_header_image") => optional(t::get_header_image(ctx)),
+        Some("add_editor_style") => {
+            let sheets: Vec<Vec<u8>> = match &op["sheet"] {
+                Json::Array(list) => list
+                    .iter()
+                    .filter_map(|s| s.as_str())
+                    .map(|s| s.as_bytes().to_vec())
+                    .collect(),
+                other => vec![other.as_str().unwrap_or("").as_bytes().to_vec()],
+            };
+            match t::add_editor_style(ctx, &sheets) {
+                Ok(()) => Json::Null,
+                Err(e) => json!({"error": e}),
+            }
+        }
+        Some("remove_editor_styles") => flag(t::remove_editor_styles(ctx)),
+        Some("get_editor_stylesheets") => value(t::get_editor_stylesheets(ctx)),
+        Some("the_custom_header_markup") => echoed(t::the_custom_header_markup(ctx)),
+        Some("require_if_theme_supports") => {
+            flag(t::require_if_theme_supports(ctx, "x-never-supported"))
+        }
         Some("_custom_background_cb") => echoed(t::custom_background_cb(ctx)),
         Some("_custom_logo_header_styles") => echoed(t::custom_logo_header_styles(ctx)),
         _ => mods_op(ctx, op),
@@ -635,6 +655,7 @@ pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
             .iter()
             .map(|program| {
                 ctx.theme_state().classic.supports.clear();
+                ctx.theme_state().classic.editor_styles.clear();
                 crate::custom_header::register_default_headers(ctx, &Value::Null);
                 crate::custom_header::reset_default_headers(ctx);
                 let _ = wprs_theme::classic::mods::remove_theme_mods(ctx);
