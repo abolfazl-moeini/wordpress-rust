@@ -331,7 +331,7 @@ def user_setup(rng):
         uid = U + n
         login = rng.choice(['alice', 'bob', 'carol', 'dave', 'erin', 'frank']) + str(n)
         reg = '%04d-%02d-%02d %02d:%02d:%02d' % (rng.randint(2015, 2025), rng.randint(1, 12), rng.randint(1, 28), 1, 2, 3)
-        rows.append(f"({uid},{esc(login)},'x',{esc(login)},{esc(login + '@example.test')},'',{esc(reg)},'',0,{esc(login.title())})")
+        rows.append(f"({uid},{esc(login)},'$wp$2y$10$y4l6RoXqKeFhxsLK/f6s0uMEsB9qWaLEYZSBwfyUeR.ctKZMTr10W',{esc(login)},{esc(login + '@example.test')},'',{esc(reg)},'',0,{esc(login.title())})")
         role = rng.choice(roles)
         meta.append(f"({uid},'nickname',{esc(login.title())})")
         meta.append(f"({uid},'first_name',{esc(rng.choice(['Al', 'Bo', '']))})")
@@ -410,6 +410,18 @@ def user_calls(rng):
         call('delete_user_option', uid, 'capabilities', uids=[uid])
         call('delete_user_option', uid, 'nickname', True, uids=[uid])
         call('delete_user_option', uid, 'missing', uids=[uid])
+    secret = '$wp$2y$10$y4l6RoXqKeFhxsLK/f6s0uMEsB9qWaLEYZSBwfyUeR.ctKZMTr10W'
+    site = {'pre_option_siteurl': 'http://site.test', 'pre_option_home': 'http://site.test'}
+    for fn in ('wp_authenticate_username_password', 'wp_authenticate_email_password'):
+        for first in (None, {'user': 3}, {'error': [['pre', 'Earlier error']]}):
+            for login in ('wprs_admin', 'ALICE1', 'alice1@example.test', 'nobody', '', '0', ' alice1 ', '<b>x</b>', "o'x", 'nobody@example.test', 'not-an-email'):
+                for pw in ('secret', 'wrong', '', '0', 'x' * 5000):
+                    call(fn, first, login, pw, filters=site)
+    call('wp_authenticate_spam_check', None)
+    call('wp_authenticate_spam_check', {'user': 3})
+    call('wp_is_application_passwords_supported')
+    call('wp_is_application_passwords_available')
+    call('wp_is_application_passwords_available', filters={'wp_is_application_passwords_available': True})
     call('add_user_meta', 'x', 'k', 'v', uids=[])
     call('add_user_meta', 0, 'k', 'v', uids=[])
     call('update_user_meta', -3, 'k', 'v', uids=[3])

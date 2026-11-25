@@ -66,6 +66,18 @@ function wprs_dump_users($ids) {
     }
     return $out;
 }
+function wprs_auth_arg($a) {
+    if (null === $a) { return null; }
+    if (isset($a['user'])) { return new WP_User((int) $a['user']); }
+    $e = new WP_Error();
+    foreach ($a['error'] as [$code, $msg]) { $e->add($code, $msg); }
+    return $e;
+}
+function wprs_auth_result($r) {
+    if ($r instanceof WP_User) { return ['class' => 'WP_User', 'id' => (int) $r->ID]; }
+    if ($r instanceof WP_Error) { return ['class' => 'WP_Error', 'errors' => $r->errors]; }
+    return $r;
+}
 function wprs_term_result($r) { return $r instanceof WP_Error ? ['__class' => 'WP_Error', 'errors' => $r->errors, 'error_data' => $r->error_data] : $r; }
 function wprs_post_result($r) { return $r instanceof WP_Post ? true : $r; }
 if (isset($input['queries'])) {
@@ -189,6 +201,11 @@ foreach ($input['calls'] as $call) {
             'wp_set_post_tags' => wprs_term_result(wp_set_post_tags($a[0], $a[1], $a[2] ?? false)),
             'wp_add_post_tags' => wprs_term_result(wp_add_post_tags($a[0], $a[1])),
             'wp_set_post_categories' => wprs_term_result(wp_set_post_categories($a[0], $a[1], $a[2] ?? false)),
+            'wp_authenticate_username_password' => wprs_auth_result(wp_authenticate_username_password(wprs_auth_arg($a[0]), $a[1], $a[2])),
+            'wp_authenticate_email_password' => wprs_auth_result(wp_authenticate_email_password(wprs_auth_arg($a[0]), $a[1], $a[2])),
+            'wp_authenticate_spam_check' => wprs_auth_result(wp_authenticate_spam_check(wprs_auth_arg($a[0]))),
+            'wp_is_application_passwords_supported' => wp_is_application_passwords_supported(),
+            'wp_is_application_passwords_available' => wp_is_application_passwords_available(),
             'validate_username' => validate_username($a[0]),
             'wp_get_password_hint' => wp_get_password_hint(),
             'wp_get_user_contact_methods' => wp_get_user_contact_methods($a[0] ?? null),

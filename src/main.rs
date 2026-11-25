@@ -42,6 +42,7 @@ mod theme_tags;
 mod tooling;
 mod transient_vectors;
 mod url_vectors;
+mod user_auth;
 mod vectors;
 mod wxr;
 mod xmlrpc;

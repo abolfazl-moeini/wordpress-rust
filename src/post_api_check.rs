@@ -287,6 +287,49 @@ fn write_call(
         )
         .map_err(rest)?,
         "get_users" => wprs_rest::user_api::get_users(ctx, &arg(0)).map_err(rest)?,
+        "wp_authenticate_username_password" | "wp_authenticate_email_password" => {
+            let user = match args.first() {
+                Some(Json::Null) | None => crate::user_auth::UserArg::None,
+                Some(value) if value.get("user").is_some() => {
+                    crate::user_auth::UserArg::User(value["user"].as_i64().unwrap_or(0))
+                }
+                Some(value) => crate::user_auth::UserArg::Error(
+                    value["error"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|pair| {
+                            (
+                                pair[0].as_str().unwrap_or_default().to_owned(),
+                                pair[1].as_str().unwrap_or_default().as_bytes().to_vec(),
+                            )
+                        })
+                        .collect(),
+                ),
+            };
+            let login = bytes_arg(args, 1, "");
+            let password = bytes_arg(args, 2, "");
+            let result = if name == "wp_authenticate_email_password" {
+                crate::user_auth::wp_authenticate_email_password(ctx, &user, &login, &password)
+            } else {
+                crate::user_auth::wp_authenticate_username_password(ctx, &user, &login, &password)
+            };
+            result.map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_authenticate_spam_check" => crate::user_auth::wp_authenticate_spam_check(&match args
+            .first()
+            .and_then(|v| v.get("user"))
+            .and_then(Json::as_i64)
+        {
+            Some(id) => crate::user_auth::UserArg::User(id),
+            None => crate::user_auth::UserArg::None,
+        }),
+        "wp_is_application_passwords_supported" => {
+            Value::Bool(crate::user_auth::wp_is_application_passwords_supported())
+        }
+        "wp_is_application_passwords_available" => {
+            crate::user_auth::wp_is_application_passwords_available(ctx)
+        }
         "delete_post_meta_by_key" => {
             wprs_rest::post_api_writes::delete_post_meta_by_key(ctx, &bytes_arg(args, 0, ""))
                 .map_err(rest)?
