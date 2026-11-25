@@ -676,6 +676,51 @@ pub(crate) fn serve(
         let state = wprs_theme::ThemeContext::theme_state(ctx);
         state.sent_404 = wp.status == 404 || error == 404;
     }
+    // WP::send_headers' conditional GET for feeds: it runs after the query and
+    // handle_404, so the response carries the 404 nocache headers and the
+    // singular X-Pingback / password nocache headers.
+    let (if_none_match, if_modified_since) = wprs_feeds::FeedContext::conditional_headers(ctx);
+    if (if_none_match.is_some() || if_modified_since.is_some())
+        && let Some(mut response) = wprs_feeds::rss2::conditional_get(
+            ctx,
+            &wp.query_vars,
+            if_none_match.as_deref(),
+            if_modified_since.as_deref(),
+        )
+        .map_err(|e| e.to_string())?
+    {
+        let nocache = [
+            ("Expires", "Wed, 11 Jan 1984 05:00:00 GMT"),
+            (
+                "Cache-Control",
+                "no-cache, must-revalidate, max-age=0, no-store, private",
+            ),
+        ];
+        if wprs_theme::ThemeContext::theme_state(ctx).sent_404 {
+            response
+                .headers
+                .extend(nocache.map(|(n, v)| (n.to_string(), v.to_string())));
+        } else if main.flags.is_singular
+            && let Some(post) = main.posts.first()
+        {
+            if let Some(header) =
+                wprs_theme::comment_feed::pingback_header(ctx, post).map_err(|e| e.to_string())?
+            {
+                response.headers.push(header);
+            }
+            if !wprs_feeds::content::field(post, "post_password").is_empty() {
+                response.headers.retain(|(name, _)| name != "Last-Modified");
+                response
+                    .headers
+                    .extend(nocache.map(|(n, v)| (n.to_string(), v.to_string())));
+            }
+        }
+        // is_user_logged_in(): wp_get_nocache_headers() on every response.
+        if ctx.current_user != 0 {
+            add_nocache_headers(&mut response);
+        }
+        return Ok(Some(response));
+    }
     if trackback_entry {
         return wprs_theme::trackback_entry(ctx, &main)
             .map(Some)
@@ -736,9 +781,12 @@ pub(crate) fn serve(
         Some(wprs_php::Value::String(feed)) if feed == b"rdf" || feed == b"rss"
     );
     if main.flags.is_comment_feed && !posts_template {
-        return wprs_theme::comment_feed::serve(ctx, &wp, &main)
-            .map(Some)
-            .map_err(|e| e.to_string());
+        let mut response =
+            wprs_theme::comment_feed::serve(ctx, &wp, &main).map_err(|e| e.to_string())?;
+        if ctx.current_user != 0 {
+            add_nocache_headers(&mut response);
+        }
+        return Ok(Some(response));
     }
     if main.flags.is_404
         || main.flags.is_search
@@ -756,17 +804,34 @@ pub(crate) fn serve(
     let links = wprs_theme::page::link_headers(ctx, &main).map_err(|e| e.to_string())?;
     wprs_feeds::FeedContext::feed_state(ctx).link_headers = Some(links);
     let mut response = wprs_feeds::rss2::serve(ctx, &wp, &main).map_err(|e| e.to_string())?;
+    if ctx.current_user != 0 {
+        add_nocache_headers(&mut response);
+    }
     if wprs_theme::customize_preview::is_active(ctx) {
-        response
-            .headers
-            .push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
-        response.headers.push((
-            "Cache-Control".into(),
-            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
-        ));
+        add_nocache_headers(&mut response);
         response
             .headers
             .push(("X-Robots-Tag".into(), "noindex, nofollow, noarchive".into()));
     }
     Ok(Some(response))
+}
+
+/// wp_get_nocache_headers() for a logged-in viewer. WP::send_headers sets the
+/// feed's Last-Modified and ETag after it, so those stay; a response that
+/// already carries the headers (password post, 404) is left as it is.
+fn add_nocache_headers(response: &mut wprs_feeds::Response) {
+    if response
+        .headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("Cache-Control"))
+    {
+        return;
+    }
+    response
+        .headers
+        .push(("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()));
+    response.headers.push((
+        "Cache-Control".into(),
+        "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+    ));
 }

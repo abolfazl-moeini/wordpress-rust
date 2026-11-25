@@ -218,6 +218,7 @@ fn all<C: RestContext + 'static>() -> Vec<Handler<C>> {
         crate::comments::handlers(),
         crate::discovery::handlers(),
         crate::font_families::handlers(),
+        crate::gated::handlers(),
         crate::global_styles::handlers(),
         crate::icons::handlers(),
         crate::index::handlers(),

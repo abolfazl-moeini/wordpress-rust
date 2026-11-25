@@ -315,6 +315,16 @@ switch ($program) {
         break;
     case 'do-pings-empty':
         update_option('ping_sites', '');
+        // "Empty" means nothing to send: a post another family left behind
+        // with links in its content (media-upload's "Sized image post") would
+        // make the reference fetch URLs mid-case. Only those posts lose their
+        // flags; the fixture's link-free _pingme/_encloseme rows stay.
+        global $wpdb;
+        foreach ($wpdb->get_col("SELECT DISTINCT pm.post_id FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key IN ('_pingme', '_encloseme', '_trackbackme') AND p.post_content LIKE '%//%'") as $linked) {
+            foreach (['_pingme', '_encloseme', '_trackbackme'] as $key) {
+                delete_post_meta((int) $linked, $key);
+            }
+        }
         $single($now - 60, 'do_pings');
         break;
     case 'importer-cleanup':

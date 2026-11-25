@@ -69,6 +69,32 @@ pub(crate) const WP_PATTERN_CATEGORY: Taxonomy = Taxonomy {
     menus: false,
 };
 
+/// wp_template_part_area: only reached as the taxonomy of a term it shares
+/// with wp_pattern_category (the term cache keeps the last taxonomy row).
+const WP_TEMPLATE_PART_AREA: Taxonomy = Taxonomy {
+    name: "wp_template_part_area",
+    rest_base: "",
+    hierarchical: false,
+    query_var: "",
+    object_types: &["/wp/v2/template-parts"],
+    edit_terms: b"manage_categories",
+    assign_terms: b"edit_posts",
+    menus: false,
+};
+
+/// The taxonomy `$term->taxonomy` names: the request's, or for a term the
+/// cache resolved to another of its taxonomy rows, that one.
+fn row_taxonomy<'a>(tax: &'a Taxonomy, term: &Row) -> Result<&'a Taxonomy, RestError> {
+    let name = field(term, "taxonomy");
+    if name.is_empty() || name == tax.name.as_bytes() {
+        Ok(tax)
+    } else if name == WP_TEMPLATE_PART_AREA.name.as_bytes() {
+        Ok(&WP_TEMPLATE_PART_AREA)
+    } else {
+        crate::unsupported("terms shared with taxonomies other than wp_template_part_area")
+    }
+}
+
 /// nav_menu: not public, query_var false, edit_theme_options for every
 /// term capability; its object type is nav_menu_item (/wp/v2/menu-items).
 pub(crate) const NAV_MENU: Taxonomy = Taxonomy {
@@ -169,16 +195,6 @@ pub(crate) fn get_item_permission<C: RestContext>(
     Ok(Ok(()))
 }
 
-/// Whether the term's term_id has more than one term_taxonomy row.
-fn shared_term<C: RestContext>(ctx: &mut C, term: &Row) -> Result<bool, RestError> {
-    let id = int(&field(term, "term_id"));
-    let prefix = ctx.table_prefix();
-    let rows = ctx.query_column(&format!(
-        "SELECT COUNT(*) FROM {prefix}term_taxonomy WHERE term_id = {id}"
-    ))?;
-    Ok(rows.first().is_some_and(|n| int(n) > 1))
-}
-
 /// taxonomy.php::get_term_link on plain permalinks.
 pub(crate) fn term_link<C: RestContext>(
     ctx: &mut C,
@@ -189,7 +205,10 @@ pub(crate) fn term_link<C: RestContext>(
         return Ok(wprs_feeds::permalinks::get_term_link(ctx, term)?);
     }
     require_unhooked(ctx, "pre_term_link")?;
-    if tax.query_var.is_empty() && (tax.name != "wp_pattern_category" || shared_term(ctx, term)?) {
+    let tax = row_taxonomy(tax, term)?;
+    if tax.query_var.is_empty()
+        && !matches!(tax.name, "wp_pattern_category" | "wp_template_part_area")
+    {
         // get_term_link reads $taxonomy->query_var of a taxonomy whose
         // get_taxonomy() lookup fails for non-public ones: PHP warnings.
         return crate::unsupported("term links for taxonomies without a query var");
@@ -262,7 +281,14 @@ pub(crate) fn prepare_item<C: RestContext>(
     fields.extend([
         ("name", text(&field(term, "name"))),
         ("slug", text(&field(term, "slug"))),
-        ("taxonomy", text(tax.name.as_bytes())),
+        ("taxonomy", {
+            let name = field(term, "taxonomy");
+            text(if name.is_empty() {
+                tax.name.as_bytes()
+            } else {
+                &name
+            })
+        }),
     ]);
     if tax.hierarchical {
         fields.push(("parent", Value::Int(int(&field(term, "parent")))));
@@ -426,17 +452,23 @@ fn prepare_links<C: RestContext>(
     tax: &Taxonomy,
     term: &Row,
 ) -> Result<Links, RestError> {
-    if tax.query_var.is_empty() && (tax.name != "wp_pattern_category" || shared_term(ctx, term)?) {
-        // A shared term can resolve to another (even unregistered)
-        // taxonomy through the term cache, making rest_get_route_for_term()
-        // '' (the self link is the API root): not ported. A registered
-        // pattern category's links are the ordinary ones.
+    // $term->taxonomy: a shared term resolves to the last of its taxonomy
+    // rows through the term cache.
+    let term_tax = row_taxonomy(tax, term)?;
+    if tax.query_var.is_empty() && tax.name != "wp_pattern_category" {
         return crate::unsupported("links of terms in non-public taxonomies");
     }
     let id = int(&field(term, "term_id"));
     let base = format!("/wp/v2/{}", tax.rest_base);
     let mut links = Links::new();
-    let href = rest_url(ctx, format!("{base}/{id}").as_bytes())?;
+    // rest_get_route_for_term(): '' (the API root) for a taxonomy that is
+    // not in REST.
+    let route = if std::ptr::eq(term_tax, tax) {
+        format!("{base}/{id}")
+    } else {
+        String::new()
+    };
+    let href = rest_url(ctx, route.as_bytes())?;
     add_link(&mut links, "self", href, Vec::new());
     let href = rest_url(ctx, base.as_bytes())?;
     add_link(&mut links, "collection", href, Vec::new());
@@ -444,7 +476,7 @@ fn prepare_links<C: RestContext>(
     add_link(&mut links, "about", href, Vec::new());
     let parent = int(&field(term, "parent"));
     if parent != 0
-        && let Some(parent) = get_term(ctx, tax, parent)?
+        && let Some(parent) = get_term(ctx, term_tax, parent)?
     {
         let parent_id = int(&field(&parent, "term_id"));
         let href = rest_url(ctx, format!("{base}/{parent_id}").as_bytes())?;
@@ -455,7 +487,7 @@ fn prepare_links<C: RestContext>(
             vec![("embeddable".into(), Value::Bool(true))],
         );
     }
-    for route in tax.object_types {
+    for route in term_tax.object_types {
         let collection = rest_url(ctx, route.as_bytes())?;
         let href = add_query_arg(
             ctx,
@@ -877,19 +909,24 @@ pub(crate) fn get_items<C: RestContext>(
     let requested = crate::params::requested_fields(&q.raw)?;
     let mut items = Vec::new();
     for id in &ids {
-        if let Some(term) = rows.iter().find(|r| int(&field(r, "term_id")) == *id) {
+        // _prime_term_caches() stores one object per term_id: the last
+        // taxonomy row of a shared term wins.
+        if let Some(term) = rows.iter().rfind(|r| int(&field(r, "term_id")) == *id) {
             if q.edit {
-                // map_meta_cap's get_term( $id ) reads the term cache that
-                // get_terms primed by term_id, where the last taxonomy row
-                // of a shared term wins: not ported.
-                let prefix = ctx.table_prefix();
-                let rows = ctx.query_column(&format!(
-                    "SELECT COUNT(*) FROM {prefix}term_taxonomy WHERE term_id = {id}"
-                ))?;
-                if rows.first().is_some_and(|n| int(n) > 1) {
-                    return crate::unsupported("edit-context term lists with shared terms");
+                // map_meta_cap's get_term( $id ) reads that primed cache
+                // entry, so a shared term is checked with the capabilities
+                // of the taxonomy of that row.
+                // get_taxonomy( $term->taxonomy ) fails: do_not_allow.
+                if !wprs_auth::capabilities::taxonomy_registered(&field(term, "taxonomy")) {
+                    continue;
                 }
-                if !crate::can(ctx, b"edit_term", &[Value::Int(*id)])? {
+                let term_tax = row_taxonomy(tax, term)?;
+                let allowed = if std::ptr::eq(term_tax, tax) {
+                    crate::can(ctx, b"edit_term", &[Value::Int(*id)])?
+                } else {
+                    crate::can(ctx, term_tax.edit_terms, &[Value::Int(*id)])?
+                };
+                if !allowed {
                     continue;
                 }
             }

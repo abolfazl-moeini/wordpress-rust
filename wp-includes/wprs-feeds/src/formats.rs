@@ -1,6 +1,6 @@
 //! wp-includes/feed-atom.php, feed-rdf.php and feed-rss.php: the Atom,
 //! RSS 1.0 (RDF) and RSS 0.92 posts feeds. Headers come from
-//! [`crate::rss2::serve`]; enclosures, site icons and feed actions refuse.
+//! [`crate::rss2::serve`]; site icons and feed actions refuse.
 use crate::content::{self, field, get_the_content_feed, get_the_title_rss};
 use crate::rss2::{
     FeedKind, bloginfo_rss, bytes, categories, comments_number, comments_open, document_title,

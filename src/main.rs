@@ -563,19 +563,21 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         },
         |hint| hint.as_bytes() == b"?1",
     );
-    // Conditional GETs (304 handling) are not ported yet.
-    let conditional = request.headers().contains_key("if-none-match")
-        || request.headers().contains_key("if-modified-since");
-    let request_headers: Vec<(String, Vec<u8>)> =
-        ["content-disposition", "content-md5", "authorization"]
-            .iter()
-            .filter_map(|name| {
-                request
-                    .headers()
-                    .get(*name)
-                    .map(|value| (name.to_string(), value.as_bytes().to_vec()))
-            })
-            .collect();
+    let request_headers: Vec<(String, Vec<u8>)> = [
+        "content-disposition",
+        "content-md5",
+        "authorization",
+        "if-none-match",
+        "if-modified-since",
+    ]
+    .iter()
+    .filter_map(|name| {
+        request
+            .headers()
+            .get(*name)
+            .map(|value| (name.to_string(), value.as_bytes().to_vec()))
+    })
+    .collect();
     let content_type = request
         .headers()
         .get("content-type")
@@ -643,10 +645,6 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         match ie {
             Some(ie) => ctx.theme.is_ie = ie,
             None => ctx.theme.chrome_frame = true,
-        }
-        if conditional {
-            let _ = sender.send(not_implemented("dispatch_entry_point"));
-            return;
         }
         let installing = state.setup.as_ref().is_some_and(install::Setup::pending);
         if !installing && let Err(error) = admin::theme_switch::wp_widgets_init(&mut ctx) {

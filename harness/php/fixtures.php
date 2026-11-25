@@ -42,6 +42,18 @@ foreach (['published', 'second', 'third', 'private', 'draft', 'future', 'passwor
     $ids[$kind] = $ensure_post('wprs-' . $kind, $data);
 }
 stick_post($ids['published']);
+// Feed enclosures (rss_enclosure, atom_enclosure): well formed, padded with an
+// extra mime word, a one line value, and a swapped length/type pair whose
+// text/html type is only allowed with unfiltered_html.
+delete_post_meta($ids['second'], 'enclosure');
+foreach ([
+    "http://example.org/wprs/a.mp3\n12345\naudio/mpeg\n",
+    "https://example.org/b.mp4\n 99 \nvideo/mp4 codecs=x\n",
+    "https://example.org/one-line.ogg",
+    "https://example.org/c.html?x=1&y=2\ntext/html\n77\n",
+] as $enclosure) {
+    add_post_meta($ids['second'], 'enclosure', $enclosure);
+}
 $ids['page'] = $ensure_post('wprs-page', ['post_type' => 'page']);
 $category = term_exists('wprs-category', 'category');
 if (!$category) { $category = wp_insert_term('Harness category', 'category', ['slug' => 'wprs-category']); }
@@ -101,6 +113,56 @@ $add('comments-feed-atom-page', get_post_comments_feed_link($ids['page'], 'atom'
 $add('feed-paged-404', $base . '/?feed=rss2&paged=9');
 $add('feed-atom-paged-404', $base . '/?feed=atom&paged=9');
 $add('feed-invalid-type', $base . '/?feed=wprs-nothing');
+// Conditional GET (WP::send_headers): a client cache newer than the feed ends
+// the request with a bodiless 304; a stale or mismatched one gets the feed.
+$feed_etag = '"' . md5(mysql2date('D, d M Y H:i:s', get_lastpostmodified('GMT'), false) . ' GMT') . '"';
+$add('feed-304-modified', get_feed_link('rss2'));
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Sat, 15 Aug 2099 12:30:45 GMT'];
+$add('feed-304-old-date', get_feed_link('rss2'));
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Tue, 06 Nov 2001 08:49:37 GMT'];
+$add('feed-304-etag', get_feed_link('rss2'));
+$corpus[array_key_last($corpus)]['headers'] = ['If-None-Match' => $feed_etag];
+$add('feed-304-both', get_feed_link('rss2'));
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT', 'If-None-Match' => $feed_etag];
+$add('feed-304-both-etag-mismatch', get_feed_link('rss2'));
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT', 'If-None-Match' => '"wprs-stale"'];
+$add('feed-304-stale', get_feed_link('rss2'));
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Mon, 01 Jan 2001 00:00:00 GMT', 'If-None-Match' => '"wprs-stale"'];
+$add('feed-304-atom', get_feed_link('atom'));
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT'];
+$add('feed-304-rdf', get_feed_link('rdf'));
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 +0000'];
+$add('feed-304-rss', $base . '/?feed=rss');
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT'];
+$add('feed-304-feed-alias', $base . '/?feed=feed');
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT'];
+$add('feed-304-paged-404', $base . '/?feed=rss2&paged=9');
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT'];
+$add('feed-304-invalid-type', $base . '/?feed=wprs-nothing');
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT'];
+$add('comments-feed-304', get_post_comments_feed_link($ids['published']));
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT'];
+$add('comments-feed-304-site', get_feed_link('comments_rss2'));
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT'];
+$add('feed-304-post-feed', $base . '/?p=' . $ids['published'] . '&feed=rss2');
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT'];
+$add('feed-304-without-comments', $base . '/?p=' . $ids['published'] . '&feed=rss2&withoutcomments=1');
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT'];
+$add('feed-304-password', $base . '/?p=' . $ids['password'] . '&feed=rss2');
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT'];
+$add('feed-304-page', $base . '/?page_id=' . $ids['page'] . '&feed=rss2');
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT'];
+$add('home-conditional-ignored', $base . '/');
+$corpus[array_key_last($corpus)]['headers'] = ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT', 'If-None-Match' => $feed_etag];
+// Per-author, per-tag, search and date feeds and RSS 0.92.
+$add('feed-rss092', $base . '/?feed=rss');
+$add('feed-author', $base . '/?author=1&feed=rss2');
+$add('feed-author-atom', $base . '/?author=1&feed=atom');
+$add('feed-tag', $base . '/?tag=wprs-tag&feed=atom');
+$add('feed-search', $base . '/?s=fixture&feed=rss2');
+$add('feed-search-atom', $base . '/?s=fixture&feed=atom');
+$add('feed-date', $base . '/?m=202402&feed=rss2');
+$add('feed-rdf-author', $base . '/?author=1&feed=rdf');
 $add('search-empty', $base . '/?s=');
 $add('page-two', add_query_arg('paged', 2, $base . '/'));
 $add('sitemap', get_sitemap_url('index'));
@@ -118,6 +180,15 @@ $corpus[array_key_last($corpus)]['option_overrides'] = ['blog_public' => '0'];
 $add('sitemap-stylesheet', $base . '/?sitemap-stylesheet=sitemap');
 $add('sitemap-stylesheet-index', $base . '/?sitemap-stylesheet=index');
 $add('sitemap-stylesheet-invalid', $base . '/?sitemap-stylesheet=wprs-missing');
+// wp_robots on HTML pages: a private site (wp_robots_noindex) and comment reply
+// or unapproved-comment query arguments (wp_robots_no_robots).
+foreach (['home-private' => $base . '/', 'post-private-site' => get_permalink($ids['published']), 'search-private' => get_search_link('fixture')] as $case => $url) {
+    $add($case, $url);
+    $corpus[array_key_last($corpus)]['option_overrides'] = ['blog_public' => '0'];
+}
+$add('post-replytocom', $base . '/?p=' . $ids['published'] . '&replytocom=1');
+$add('post-unapproved-preview', $base . '/?p=' . $ids['published'] . '&unapproved=1&moderation-hash=wprs');
+$corpus[array_key_last($corpus)]['same_second'] = true;
 $add('robots', $base . '/robots.txt');
 // Plain permalinks do not register the robots.txt rewrite; exercise the body
 // through its actual query variable as well as retaining the path/redirect case.
@@ -211,6 +282,25 @@ foreach ([
 $session_token = 'wprs-harness-session-token-0000000000000000';
 update_user_meta(1, 'session_tokens', [hash('sha256', $session_token) => ['expiration' => 2000000000, 'ip' => '127.0.0.1', 'ua' => 'wprs-harness', 'login' => 1700000000]]);
 $logged_in_cookie = LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie(1, 2000000000, 'logged_in', $session_token));
+// Feeds requested by a logged-in viewer: WP::send_headers adds the nocache
+// headers, and the conditional GET still answers 304 when the cache is fresh.
+foreach ([
+    'feed-logged-in' => [get_feed_link('rss2'), []],
+    'feed-logged-in-atom' => [get_feed_link('atom'), []],
+    'comments-feed-logged-in' => [get_post_comments_feed_link($ids['published']), []],
+    'comments-feed-logged-in-site' => [get_feed_link('comments_rss2'), []],
+    'comments-feed-logged-in-atom' => [get_post_comments_feed_link($ids['second'], 'atom'), []],
+    'comments-feed-logged-in-304' => [get_post_comments_feed_link($ids['published']), ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT']],
+    'feed-logged-in-author' => [$base . '/?author=1&feed=rss2', []],
+    'feed-logged-in-search' => [$base . '/?s=fixture&feed=atom', []],
+    'feed-logged-in-304-modified' => [get_feed_link('rss2'), ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT']],
+    'feed-logged-in-304-etag' => [get_feed_link('rss2'), ['If-None-Match' => $feed_etag]],
+    'feed-logged-in-304-stale' => [get_feed_link('rss2'), ['If-Modified-Since' => 'Mon, 01 Jan 2001 00:00:00 GMT']],
+    'feed-logged-in-304-paged-404' => [$base . '/?feed=rss2&paged=9', ['If-Modified-Since' => 'Fri, 01 Jan 2100 00:00:00 GMT']],
+] as $feed_case => [$feed_url, $feed_headers]) {
+    $add($feed_case, $feed_url);
+    $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $logged_in_cookie] + $feed_headers;
+}
 $add('rest-cookie-no-nonce', $base . '/?rest_route=/wp/v2/users');
 $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $logged_in_cookie];
 $add('rest-cookie-bad-nonce', $base . '/?rest_route=/wp/v2/users');
@@ -240,9 +330,24 @@ foreach (['administrator', 'editor', 'author', 'subscriber'] as $front_role) {
     $front_token = $front_role === 'administrator' ? $session_token : ($front_role === 'subscriber' ? $subscriber_token : 'wprs-harness-front-' . $front_role . '-token-00000000');
     update_user_meta($front_user->ID, 'session_tokens', [hash('sha256', $front_token) => ['expiration' => 2000000000, 'ip' => '127.0.0.1', 'ua' => 'wprs-harness', 'login' => 1700000000]]);
     $front_cookie = LOGGED_IN_COOKIE . '=' . rawurlencode(wp_generate_auth_cookie($front_user->ID, 2000000000, 'logged_in', $front_token));
+    $role_cookies[$front_role] = $front_cookie;
     foreach (['home' => $base . '/', 'post' => get_permalink($ids['published']), 'page' => get_permalink($ids['page']), 'archive' => get_term_link((int)$category['term_id'], 'category'), 'search' => get_search_link('fixture'), '404' => $base . '/?p=999999999'] as $front_kind => $front_url) {
         $add('front-' . $front_role . '-' . $front_kind, $front_url);
         $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $front_cookie];
+    }
+}
+// Feeds requested by each non-administrator role: the nocache headers are the
+// same, but read_private_posts decides whether the private post is listed.
+foreach (['editor', 'author', 'subscriber'] as $feed_role) {
+    foreach ([
+        'feed' => get_feed_link('rss2'),
+        'feed-atom' => get_feed_link('atom'),
+        'comments-feed' => get_feed_link('comments_rss2'),
+        'comments-feed-private' => get_post_comments_feed_link($ids['private']),
+        'feed-private-post' => $base . '/?p=' . $ids['private'] . '&feed=rss2',
+    ] as $feed_kind => $feed_url) {
+        $add($feed_kind . '-logged-in-' . $feed_role, $feed_url);
+        $corpus[array_key_last($corpus)]['headers'] = ['Cookie' => $role_cookies[$feed_role]];
     }
 }
 foreach (['mobile-agent' => ['User-Agent' => 'Mobile'], 'mobile-hint' => ['Sec-CH-UA-Mobile' => '?1'], 'desktop-hint' => ['Sec-CH-UA-Mobile' => '?0', 'User-Agent' => 'Mobile']] as $mobile_case => $mobile_headers) {
