@@ -64,9 +64,11 @@ WIDGET2_METHODS = ['wp_register_sidebar_widget', 'wp_unregister_sidebar_widget',
                    'wp_get_sidebars_widgets', 'wp_set_sidebars_widgets', 'wp_assign_widget_to_sidebar',
                    'is_dynamic_sidebar', 'is_active_sidebar', 'is_active_widget']
 COUNTS.update({name: 48 for name in WIDGET_METHODS})
+WIDGET3_METHODS = ['_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor']
 COUNTS.update({name: 48 for name in WIDGET2_METHODS})
+COUNTS.update({name: 96 for name in WIDGET3_METHODS})
 SOURCES = {name: (REQ if name.startswith('WP_REST_Request::') else REST) for name in REST_COUNTS}
-SOURCES.update({name: WIDGETS for name in WIDGET_METHODS + WIDGET2_METHODS})
+SOURCES.update({name: WIDGETS for name in WIDGET_METHODS + WIDGET2_METHODS + WIDGET3_METHODS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -533,6 +535,42 @@ def widget2_program(rng, function):
     return {'ops': ops, 'defaults_filter': None, 'ext': True}
 
 
+MAP_SIDEBARS = ['sidebar-1', 'sidebar-2', 'footer', 'primary', 'header-widgets', 'left-bar', 'main', 'bottom', 'top-area', 'x']
+MAP_WIDGETS = ['text-2', 'rss-3', 'meta-4', 'calendar-5', 'search-6', 'x-7']
+
+
+def map_lists(rng, names):
+    pairs = []
+    for name in names:
+        pairs.append((name, {'array': [[i, hx(w)] for i, w in enumerate(rng.sample(MAP_WIDGETS, rng.choice([0, 1, 2, 3])))]}))
+    return pairs
+
+
+def widget3_program(rng, function):
+    registered = rng.sample(MAP_SIDEBARS, rng.choice([0, 1, 1, 2, 3, 4]))
+    widgets = rng.sample(MAP_WIDGETS, rng.choice([0, 3, 4, 6]))
+    if function == 'wp_use_widgets_block_editor':
+        return {'support': rng.choice(['absent', True, False, 'array']),
+                'filter': filter_spec(rng, [True, False, None, hx('x'), 1])}
+    if function == 'wp_get_sidebar':
+        return {'sidebars': [hx(x) for x in registered], 'id': rng.choice([hx(x) for x in MAP_SIDEBARS + ['wp_inactive_widgets', '']] + [0, None])}
+    existing_names = rng.sample(MAP_SIDEBARS + ['wp_inactive_widgets', 'orphaned_widgets_1'], rng.choice([0, 1, 1, 2, 3, 4]))
+    existing = {'array': [[hx(k), v] for k, v in map_lists(rng, existing_names)]}
+    if rng.random() < .08:
+        existing = rng.choice([None, hx('x'), {'array': []}])
+    if function == '_wp_remove_unregistered_widgets':
+        allowed = [hx(w) for w in rng.sample(MAP_WIDGETS, rng.choice([0, 0, 2, 3]))]
+        sidebars = existing if isinstance(existing, dict) and 'array' in existing else {'array': []}
+        if rng.random() < .15:
+            sidebars['array'].append([hx('bad'), hx('notalist')])
+        return {'lists': sidebars, 'allowed': allowed, 'widgets': [hx(w) for w in widgets]}
+    mod = None
+    if rng.random() < .45:
+        data = {'array': [[hx(k), v] for k, v in map_lists(rng, rng.sample(MAP_SIDEBARS + ['orphaned_widgets_2'], rng.choice([1, 2, 3])))]}
+        mod = {'array': [[hx('time'), 5], [hx('data'), data]]}
+    return {'sidebars': [hx(x) for x in registered], 'widgets': [hx(w) for w in widgets], 'existing': existing, 'mod': mod}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -767,6 +805,8 @@ def programs(function):
             item = widget_program(rng, function)
         elif function in WIDGET2_METHODS:
             item = widget2_program(rng, function)
+        elif function in WIDGET3_METHODS:
+            item = widget3_program(rng, function)
         else:
             raise ValueError(function)
         out.append(item)

@@ -105,6 +105,50 @@ function wprs_widget_program(array $in) {
     }
 }
 
+
+/** widgets.php helpers that read the registries and theme mods. */
+function wprs_widget_misc(string $function, array $in) {
+    $saved = [$GLOBALS['wp_registered_sidebars'] ?? [], $GLOBALS['wp_registered_widgets'] ?? [], $GLOBALS['_wp_theme_features']['widgets-block-editor'] ?? '__absent__'];
+    $GLOBALS['wp_registered_sidebars'] = [];
+    foreach ($in['sidebars'] ?? [] as $s) {
+        $id = wprs_value_in($s);
+        $GLOBALS['wp_registered_sidebars'][$id] = ['id' => $id, 'name' => $id];
+    }
+    $GLOBALS['wp_registered_widgets'] = [];
+    foreach ($in['widgets'] ?? [] as $w) {
+        $id = wprs_value_in($w);
+        $GLOBALS['wp_registered_widgets'][$id] = ['id' => $id];
+    }
+    $opts = [];
+    if ('wp_map_sidebars_widgets' === $function) {
+        $mods = [];
+        if (null !== $in['mod']) { $mods['sidebars_widgets'] = wprs_value_in($in['mod']); }
+        $opts['theme_mods_' . get_option('stylesheet')] = $mods;
+    }
+    try {
+        return wprs_comment_run($opts, $in['filter'] ?? null, 'use_widgets_block_editor', 1, [], static function () use ($function, $in) {
+            switch ($function) {
+                case '_wp_remove_unregistered_widgets':
+                    return _wp_remove_unregistered_widgets(wprs_value_in($in['lists']), array_map('wprs_value_in', $in['allowed']));
+                case 'wp_get_sidebar':
+                    return wp_get_sidebar(wprs_value_in($in['id']));
+                case 'wp_map_sidebars_widgets':
+                    return wp_map_sidebars_widgets(wprs_value_in($in['existing']));
+                default:
+                    unset($GLOBALS['_wp_theme_features']['widgets-block-editor']);
+                    if ('absent' !== $in['support']) {
+                        $GLOBALS['_wp_theme_features']['widgets-block-editor'] = 'array' === $in['support'] ? ['x' => 1] : $in['support'];
+                    }
+                    return wp_use_widgets_block_editor();
+            }
+        });
+    } finally {
+        $GLOBALS['wp_registered_sidebars'] = $saved[0];
+        $GLOBALS['wp_registered_widgets'] = $saved[1];
+        if ('__absent__' === $saved[2]) { unset($GLOBALS['_wp_theme_features']['widgets-block-editor']); } else { $GLOBALS['_wp_theme_features']['widgets-block-editor'] = $saved[2]; }
+    }
+}
+
 /** Run one WP_REST_Request program: build the request, apply each op, record every result. */
 function wprs_request_program(array $in) {
     $opts = ['permalink_structure' => $in['permalink'] ? '/%postname%/' : ''];
@@ -493,6 +537,7 @@ foreach ($inputs['cases'] as $case) {
             $r = rest_ensure_request(wprs_value_in($in['value']));
             return wprs_url_transport([$r->get_method(), $r->get_route(), $r->get_attributes()]);
         })(),
+        '_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor' => wprs_widget_misc($function, $in),
         default => str_starts_with($function, 'WP_REST_Request::') ? wprs_request_program($in) : (in_array($function, ['register_sidebar', 'register_sidebars', 'unregister_sidebar', 'is_registered_sidebar', 'wp_get_widget_defaults', '_get_widget_id_base', 'wp_parse_widget_id', 'wp_widget_description', 'wp_register_sidebar_widget', 'wp_unregister_sidebar_widget', 'wp_register_widget_control', 'wp_unregister_widget_control', '_register_widget_update_callback', '_register_widget_form_callback', 'wp_get_sidebars_widgets', 'wp_set_sidebars_widgets', 'wp_assign_widget_to_sidebar', 'is_dynamic_sidebar', 'is_active_sidebar', 'is_active_widget'], true) ? wprs_widget_program($in) : throw new RuntimeException('Unknown comment-golden function ' . $function)),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

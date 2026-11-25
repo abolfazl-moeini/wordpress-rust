@@ -10,15 +10,96 @@ use wprs_model::widgets_api::{
     WidgetArgs, WidgetRegistry, get_widget_id_base, is_active_sidebar, is_active_widget,
     is_dynamic_sidebar, is_registered_sidebar, register_sidebar, register_sidebars,
     register_widget_form_callback, register_widget_update_callback, unregister_sidebar,
-    wp_assign_widget_to_sidebar, wp_get_sidebars_widgets, wp_get_widget_defaults,
-    wp_parse_widget_id, wp_register_sidebar_widget, wp_register_widget_control,
-    wp_set_sidebars_widgets, wp_unregister_sidebar_widget, wp_unregister_widget_control,
+    wp_assign_widget_to_sidebar, wp_get_sidebar, wp_get_sidebars_widgets, wp_get_widget_defaults,
+    wp_map_sidebars_widgets, wp_parse_widget_id, wp_register_sidebar_widget,
+    wp_register_widget_control, wp_remove_unregistered_widgets, wp_set_sidebars_widgets,
+    wp_unregister_sidebar_widget, wp_unregister_widget_control, wp_use_widgets_block_editor,
     wp_widget_description,
 };
 use wprs_php::{Key, PhpArray, Value};
 
+fn misc_registry(input: &Json) -> Result<WidgetRegistry, String> {
+    let mut registry = WidgetRegistry::default();
+    for (field_name, widgets) in [("sidebars", false), ("widgets", true)] {
+        let Some(list) = input.get(field_name).and_then(Json::as_array) else {
+            continue;
+        };
+        for item in list {
+            let id = value_in(item)?;
+            let k = Key::from_bytes(id.to_string_bytes());
+            let mut entry = PhpArray::new();
+            entry.insert(Key::from_bytes(b"id".to_vec()), id.clone());
+            if !widgets {
+                entry.insert(Key::from_bytes(b"name".to_vec()), id);
+                registry.sidebars.insert(k, Value::Array(entry));
+            } else {
+                registry.widgets.insert(k, Value::Array(entry));
+            }
+        }
+    }
+    Ok(registry)
+}
+
+fn misc(function: &str, input: &Json) -> Result<Json, String> {
+    let calls: Calls = Arc::default();
+    let mut ctx = CommentVecCtx::default();
+    let registry = misc_registry(input)?;
+    let result = match function {
+        "_wp_remove_unregistered_widgets" => {
+            let Value::Array(lists) = value_in(field(input, "lists")?)? else {
+                return Err("lists".into());
+            };
+            let allowed: Vec<Value> = field(input, "allowed")?
+                .as_array()
+                .ok_or("allowed")?
+                .iter()
+                .map(value_in)
+                .collect::<Result<_, _>>()?;
+            Value::Array(wp_remove_unregistered_widgets(&registry, &lists, &allowed))
+        }
+        "wp_get_sidebar" => {
+            wp_get_sidebar(&registry, &value_in(field(input, "id")?)?).unwrap_or(Value::Null)
+        }
+        "wp_map_sidebars_widgets" => {
+            let mod_value = match field(input, "mod")? {
+                Json::Null => Value::Null,
+                other => value_in(other)?,
+            };
+            wp_map_sidebars_widgets(&registry, &value_in(field(input, "existing")?)?, &mod_value)
+        }
+        _ => {
+            install_filter(
+                &mut ctx,
+                "use_widgets_block_editor",
+                field(input, "filter")?,
+                1,
+                &calls,
+            )?;
+            let support = match field(input, "support")?.as_str() {
+                Some("absent") => Value::Bool(false),
+                Some("array") => {
+                    let mut a = PhpArray::new();
+                    a.insert(Key::from_bytes(b"x".to_vec()), Value::Int(1));
+                    Value::Array(a)
+                }
+                _ => Value::Bool(field(input, "support")?.as_bool().unwrap_or(false)),
+            };
+            wp_use_widgets_block_editor(&mut ctx, support)
+        }
+    };
+    Ok(observed(&result, &calls))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
-    let _ = function;
+    if matches!(
+        function,
+        "_wp_remove_unregistered_widgets"
+            | "wp_get_sidebar"
+            | "wp_map_sidebars_widgets"
+            | "wp_use_widgets_block_editor"
+    ) {
+        return misc(function, input);
+    }
     let calls: Calls = Arc::default();
     let mut ctx = CommentVecCtx::default();
     install_filter(

@@ -764,3 +764,306 @@ pub fn is_active_widget<C: EscapeContext>(
     }
     None
 }
+
+fn key_text(k: &Key) -> Vec<u8> {
+    match k {
+        Key::Int(n) => n.to_string().into_bytes(),
+        Key::String(s) => s.clone(),
+    }
+}
+
+fn key_value(k: &Key) -> Value {
+    match k {
+        Key::Int(n) => Value::Int(*n),
+        Key::String(s) => Value::String(s.clone()),
+    }
+}
+
+/// wp-includes/widgets.php::_wp_remove_unregistered_widgets(): `allowed` empty means the
+/// registered widget IDs.
+pub fn wp_remove_unregistered_widgets(
+    registry: &WidgetRegistry,
+    sidebars_widgets: &PhpArray,
+    allowed: &[Value],
+) -> PhpArray {
+    let allowed: Vec<Vec<u8>> = if allowed.is_empty() {
+        registry.widgets.iter().map(|(k, _)| key_text(k)).collect()
+    } else {
+        allowed.iter().map(Value::to_string_bytes).collect()
+    };
+    let mut out = PhpArray::new();
+    for (sidebar, widgets) in sidebars_widgets.iter() {
+        let kept = match widgets {
+            Value::Array(list) => {
+                let mut kept = PhpArray::new();
+                for (k, w) in list.iter() {
+                    if allowed.contains(&w.to_string_bytes()) {
+                        kept.insert(k.clone(), w.clone());
+                    }
+                }
+                Value::Array(kept)
+            }
+            other => other.clone(),
+        };
+        out.insert(sidebar.clone(), kept);
+    }
+    out
+}
+
+/// wp-includes/widgets.php::wp_get_sidebar( $id ): `None` is null.
+pub fn wp_get_sidebar(registry: &WidgetRegistry, id: &Value) -> Option<Value> {
+    for (_, sidebar) in registry.sidebars.iter() {
+        if let Value::Array(s) = sidebar
+            && s.get_bytes(b"id").is_some_and(|v| strict_same(v, id))
+        {
+            return Some(sidebar.clone());
+        }
+    }
+    if matches!(id, Value::String(s) if s == b"wp_inactive_widgets") {
+        let mut inactive = PhpArray::new();
+        inactive.insert(key("id"), bytes("wp_inactive_widgets"));
+        inactive.insert(key("name"), bytes("Inactive widgets"));
+        return Some(Value::Array(inactive));
+    }
+    None
+}
+
+fn stripos_found(haystack: &[u8], needle: &[u8]) -> bool {
+    let h = haystack.to_ascii_lowercase();
+    let n = needle.to_ascii_lowercase();
+    n.is_empty() || h.windows(n.len()).any(|w| w == &n[..])
+}
+
+fn as_list(value: &Value) -> Vec<Value> {
+    match value {
+        Value::Array(a) => a.iter().map(|(_, v)| v.clone()).collect(),
+        Value::Null => Vec::new(),
+        other => vec![other.clone()],
+    }
+}
+
+fn append_all(target: &mut PhpArray, items: &[Value]) {
+    let start = target
+        .iter()
+        .filter_map(|(k, _)| if let Key::Int(n) = k { Some(*n) } else { None })
+        .max()
+        .map_or(0, |n| n + 1);
+    for (offset, item) in items.iter().enumerate() {
+        target.insert(Key::Int(start + offset as i64), item.clone());
+    }
+}
+
+/// `array_merge( $a, (array) $b )` for widget ID lists.
+fn merge_lists(a: &Value, b: &[Value]) -> Value {
+    let mut out = PhpArray::new();
+    append_all(&mut out, &as_list(a));
+    append_all(&mut out, b);
+    Value::Array(out)
+}
+
+/// wp-includes/widgets.php::wp_map_sidebars_widgets( $existing_sidebars_widgets ).
+/// `theme_mod` is `get_theme_mod( 'sidebars_widgets' )` (`Null` when unset).
+pub fn wp_map_sidebars_widgets(
+    registry: &WidgetRegistry,
+    existing_sidebars_widgets: &Value,
+    theme_mod: &Value,
+) -> Value {
+    let mut new_sw = PhpArray::new();
+    new_sw.insert(key("wp_inactive_widgets"), Value::Array(PhpArray::new()));
+    let Value::Array(existing_in) = existing_sidebars_widgets else {
+        return Value::Array(new_sw);
+    };
+    if existing_in.iter().next().is_none() {
+        return Value::Array(new_sw);
+    }
+    let mut existing = existing_in.clone();
+    for (sidebar, widgets) in existing_in.iter() {
+        let name = key_text(sidebar);
+        if name == b"wp_inactive_widgets" || name.starts_with(b"orphaned_widgets") {
+            let merged = merge_lists(
+                new_sw
+                    .get_bytes(b"wp_inactive_widgets")
+                    .unwrap_or(&Value::Null),
+                &as_list(widgets),
+            );
+            new_sw.insert(key("wp_inactive_widgets"), merged);
+            existing.remove(sidebar);
+        }
+    }
+    if existing.iter().count() == 1 && registry.sidebars.iter().count() == 1 {
+        let first = registry
+            .sidebars
+            .iter()
+            .next()
+            .map(|(k, _)| k.clone())
+            .expect("one");
+        let (last_key, last) = existing
+            .iter()
+            .last()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .expect("one");
+        existing.remove(&last_key);
+        new_sw.insert(first, last);
+        return Value::Array(new_sw);
+    }
+    let existing_keys: Vec<Key> = existing.iter().map(|(k, _)| k.clone()).collect();
+    for (sidebar, _) in registry.sidebars.iter() {
+        if existing_keys.contains(sidebar) {
+            let value = existing.get(sidebar).cloned().unwrap_or(Value::Null);
+            new_sw.insert(sidebar.clone(), value);
+            existing.remove(sidebar);
+        } else if new_sw.get(sidebar).is_none() {
+            new_sw.insert(sidebar.clone(), Value::Array(PhpArray::new()));
+        }
+    }
+    if existing.iter().next().is_some() {
+        let groups: [&[&str]; 4] = [
+            &["sidebar", "primary", "main", "right"],
+            &["second", "left"],
+            &["sidebar-2", "footer", "bottom"],
+            &["header", "top"],
+        ];
+        for group in groups {
+            // `$slug` is shared by the outer and the innermost loop.
+            let mut slug: &str;
+            for outer in group {
+                slug = outer;
+                'new_sidebars: for (new_sidebar, _) in registry.sidebars.iter() {
+                    let new_name = key_text(new_sidebar);
+                    if !stripos_found(&new_name, slug.as_bytes())
+                        && !stripos_found(slug.as_bytes(), &new_name)
+                    {
+                        continue;
+                    }
+                    let snapshot: Vec<(Key, Value)> = existing
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect();
+                    for (sidebar, _) in snapshot {
+                        let sidebar_name = key_text(&sidebar);
+                        for inner in group {
+                            slug = inner;
+                            if !stripos_found(&sidebar_name, slug.as_bytes())
+                                && !stripos_found(slug.as_bytes(), &sidebar_name)
+                            {
+                                continue;
+                            }
+                            if existing.get(&sidebar).is_some_and(|v| !php_empty(v)) {
+                                let current =
+                                    existing.get(&sidebar).cloned().unwrap_or(Value::Null);
+                                let merged = merge_lists(
+                                    new_sw.get(new_sidebar).unwrap_or(&Value::Null),
+                                    &as_list(&current),
+                                );
+                                new_sw.insert(new_sidebar.clone(), merged);
+                                existing.remove(&sidebar);
+                                continue 'new_sidebars;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (_, widgets) in existing.iter() {
+        if matches!(widgets, Value::Array(_)) && !php_empty(widgets) {
+            let merged = merge_lists(
+                new_sw
+                    .get_bytes(b"wp_inactive_widgets")
+                    .unwrap_or(&Value::Null),
+                &as_list(widgets),
+            );
+            new_sw.insert(key("wp_inactive_widgets"), merged);
+        }
+    }
+    let old_data = match theme_mod {
+        Value::Array(m) => m
+            .get_bytes(b"data")
+            .filter(|v| !matches!(v, Value::Null))
+            .cloned(),
+        _ => None,
+    };
+    if let Some(Value::Array(old_all)) = old_data {
+        let mut old = PhpArray::new();
+        for (k, v) in old_all.iter() {
+            if !php_empty(v) {
+                old.insert(k.clone(), v.clone());
+            }
+        }
+        for (new_sidebar, new_widgets) in new_sw.clone().iter() {
+            if old.get(new_sidebar).is_some() && !php_empty(new_widgets) {
+                old.remove(new_sidebar);
+            }
+        }
+        for (sidebar, _) in old.clone().iter() {
+            if key_text(sidebar).starts_with(b"orphaned_widgets") {
+                old.remove(sidebar);
+            }
+        }
+        let mut old = wp_remove_unregistered_widgets(registry, &old, &[]);
+        for (k, v) in new_sw.clone().iter() {
+            if !matches!(v, Value::Array(_)) {
+                new_sw.insert(k.clone(), Value::Array(PhpArray::new()));
+            }
+        }
+        if old.iter().next().is_some() {
+            for (old_sidebar, old_widgets) in old.clone().iter() {
+                for (new_sidebar, new_widgets) in new_sw.clone().iter() {
+                    let Value::Array(old_list) = old_widgets else {
+                        continue;
+                    };
+                    for (list_key, widget_id) in old_list.iter() {
+                        let active = match new_widgets {
+                            Value::Array(nw) => nw
+                                .iter()
+                                .find(|(_, w)| strict_same(w, widget_id))
+                                .map(|(k, _)| k.clone()),
+                            _ => None,
+                        };
+                        if let Some(active_key) = active {
+                            if matches!(new_sidebar, Key::String(s) if s == b"wp_inactive_widgets")
+                            {
+                                if let Some(Value::Array(inactive)) =
+                                    new_sw.get_bytes(b"wp_inactive_widgets").cloned()
+                                {
+                                    let mut inactive = inactive;
+                                    inactive.remove(&active_key);
+                                    new_sw
+                                        .insert(key("wp_inactive_widgets"), Value::Array(inactive));
+                                }
+                            } else if let Some(Value::Array(mut list)) =
+                                old.get(old_sidebar).cloned()
+                            {
+                                list.remove(list_key);
+                                old.insert(old_sidebar.clone(), Value::Array(list));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // array_merge: string keys overwrite, integer keys renumber.
+        let mut merged = PhpArray::new();
+        let mut next = 0i64;
+        for part in [&new_sw, &old] {
+            for (k, v) in part.iter() {
+                match k {
+                    Key::Int(_) => {
+                        merged.insert(Key::Int(next), v.clone());
+                        next += 1;
+                    }
+                    Key::String(_) => merged.insert(k.clone(), v.clone()),
+                }
+            }
+        }
+        new_sw = merged;
+    }
+    let _ = key_value;
+    Value::Array(new_sw)
+}
+
+/// wp-includes/widgets.php::wp_use_widgets_block_editor(): the `use_widgets_block_editor`
+/// filter over `get_theme_support( 'widgets-block-editor' )`.
+pub fn wp_use_widgets_block_editor<C: EscapeContext>(ctx: &mut C, theme_support: Value) -> Value {
+    apply_filters(ctx, "use_widgets_block_editor", theme_support, &[])
+}
