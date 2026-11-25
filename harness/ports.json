@@ -4631,6 +4631,7 @@
   "function:wp-includes/script-loader.php:wp_get_script_tag": {
     "rust": "wprs-scripts::wp_get_script_tag",
     "cases": [
+      "general-template:funcs",
       "http:login",
       "http:login-loggedout",
       "http:login-interim",
@@ -4639,8 +4640,9 @@
     ]
   },
   "function:wp-includes/script-loader.php:wp_get_inline_script_tag": {
-    "rust": "wprs-scripts::wp_get_inline_script_tag (JavaScript content)",
+    "rust": "wprs-scripts::wp_get_inline_script_tag",
     "cases": [
+      "general-template:funcs",
       "http:login",
       "http:login-lostpassword",
       "http:login-lostpassword-invalidkey",
@@ -32366,6 +32368,24 @@
   },
   "function:wp-includes/script-loader.php:wp_style_loader_src": {
     "rust": "src/general_template.rs::wp_style_loader_src (WP_INSTALLING undefined; the user option read needs a logged-in session)",
+    "cases": [
+      "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/script-loader.php:wp_print_script_tag": {
+    "rust": "wprs-scripts::wp_get_script_tag (echoed)",
+    "cases": [
+      "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/script-loader.php:wp_print_inline_script_tag": {
+    "rust": "wprs-scripts::wp_get_inline_script_tag (echoed)",
+    "cases": [
+      "general-template:funcs"
+    ]
+  },
+  "function:wp-includes/script-loader.php:wp_get_script_polyfill": {
+    "rust": "wprs-scripts::wp_get_script_polyfill (handles in the wprs default registry)",
     "cases": [
       "general-template:funcs"
     ]

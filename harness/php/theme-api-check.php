@@ -171,6 +171,15 @@ function wprs_general_program(array $program): array {
                 $echo = ob_get_clean();
                 $r = [$r, $echo];
                 break;
+            case 'script_tag':
+                switch ($c['fn']) {
+                    case 'wp_get_script_tag': $r = wp_get_script_tag($c['attrs']); break;
+                    case 'wp_print_script_tag': ob_start(); wp_print_script_tag($c['attrs']); $r = ob_get_clean(); break;
+                    case 'wp_get_inline_script_tag': $r = wp_get_inline_script_tag($c['data'], $c['attrs']); break;
+                    default: ob_start(); wp_print_inline_script_tag($c['data'], $c['attrs']); $r = ob_get_clean();
+                }
+                break;
+            case 'polyfill': $r = wp_get_script_polyfill(wp_scripts(), $c['tests']); break;
             case 'admin_colors':
                 switch ($c['step']) {
                     case 'reset': unset($GLOBALS['_wp_admin_css_colors']); $r = null; break;

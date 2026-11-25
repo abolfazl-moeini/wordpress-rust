@@ -267,6 +267,22 @@ def resource_programs():
     return out
 
 
+SCRIPT_DATA = ['var a = 1;', '  \n\r padded \r\n ', '', 'x</script>y', 'a<!--b', 'a<script>b', 'a</SCRIPT >b', '<scripts', '{"k":"</script>"}',
+               'multi\nline();\n', 'é', '0', '</script', '<!-- <script> --></script>']
+SCRIPT_ATTRS = [
+    {}, {'type': 'module'}, {'type': 'text/javascript'}, {'type': 'application/json'}, {'type': 'application/ld+json'},
+    {'type': 'importmap'}, {'type': 'speculationrules'}, {'type': 'text/plain'}, {'type': 'TEXT/JAVASCRIPT'}, {'language': 'javascript'},
+    {'id': 'x'}, {'src': 'a.js', 'async': True}, {'defer': None}, {'data-x': '<>&"\''}, {'src': 'http://x.test/a?b=1&c=2'},
+    {'ID': 'up', 'Id': 'dup'}, {'nonce': 'abc', 'id': 'n'}, {'async': False, 'src': 's.js'}, {'type': 'application/x-foo', 'id': 'q'},
+    {'type': ''}, {'class': 'a b', 'type': 'module', 'src': 'm.js'},
+]
+
+POLYFILL_TESTS = [
+    {}, {'window.fetch': 'wp-hooks'}, {'a': 'wp-i18n', 'b': 'wp-a11y', 'c': 'nonexistent-handle'},
+    {"'x' in window": 'jquery-core', 'y': 'jquery-migrate'}, {'z': 'utils', 'w': 'wp-dom-ready'},
+    {'t&u': 'wp-hooks', 'q"r': 'wp-i18n'}, {'k': 'jquery'},
+]
+
 ADMIN_SRCS = ['wp-admin/css/colors.css', 'wp-admin/css/colors.css?ver=7.1.4', 'colors.css?a=1&b=two&a=3', 'http://h.test/p?x[]=1&x[]=2#f',
               '?only=q', 'colors.css?', 'a b?c=d e&f=%20g+h', '', '//cdn.test/c.css?v=1', 'colors.css?k']
 
@@ -291,6 +307,16 @@ def general_programs():
     for num in list(range(-16, 17)) + [0.5, -0.5, 6.999, 7.0, 14.25, 1e3, -1e3]:
         ops.append({'op': 'week_mod', 'num': num})
     ops += [{'op': 'allowed_tags'}, {'op': 'strict_referrer'}, {'op': 'calendar_cache'}]
+    rng_tags = random.Random(20261208)
+    for data in SCRIPT_DATA:
+        for fn in ('wp_get_inline_script_tag', 'wp_print_inline_script_tag'):
+            for attrs in rng_tags.sample(SCRIPT_ATTRS, 8):
+                ops.append({'op': 'script_tag', 'fn': fn, 'data': data, 'attrs': attrs})
+    for attrs in SCRIPT_ATTRS:
+        for fn in ('wp_get_script_tag', 'wp_print_script_tag'):
+            ops.append({'op': 'script_tag', 'fn': fn, 'data': '', 'attrs': attrs})
+    for tests in POLYFILL_TESTS:
+        ops.append({'op': 'polyfill', 'tests': tests})
     ops += [{'op': 'admin_colors', 'step': 'reset'}, {'op': 'admin_colors', 'step': 'dump'}]
     for src in ADMIN_SRCS:
         ops.append({'op': 'style_loader_src', 'src': src, 'handle': 'colors'})

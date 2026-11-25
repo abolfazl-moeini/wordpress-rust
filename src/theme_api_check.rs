@@ -537,6 +537,42 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
                 Err(e) => json!({"error": e}),
             }
         }
+        Some("script_tag") => {
+            let attrs: Vec<(String, Value)> = match &op["attrs"] {
+                Json::Object(map) => map
+                    .iter()
+                    .map(|(k, v)| (k.clone(), Value::from_json(v.clone())))
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let inline = op["fn"].as_str().is_some_and(|f| f.contains("inline"));
+            let result = if inline {
+                wprs_scripts::wp_get_inline_script_tag(
+                    ctx,
+                    op["data"].as_str().unwrap_or(""),
+                    attrs,
+                )
+            } else {
+                wprs_scripts::wp_get_script_tag(ctx, attrs)
+            };
+            match result {
+                Ok(html) => text(html),
+                Err(e) => json!({"error": e.to_string()}),
+            }
+        }
+        Some("polyfill") => {
+            let tests: Vec<(String, String)> = match &op["tests"] {
+                Json::Object(map) => map
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string()))
+                    .collect(),
+                _ => Vec::new(),
+            };
+            match g::wp_get_script_polyfill(ctx, &tests) {
+                Ok(out) => text(out),
+                Err(e) => json!({"error": e}),
+            }
+        }
         Some("admin_colors") => match op["step"].as_str() {
             Some("reset") => {
                 g::reset_admin_css_colors(ctx);
