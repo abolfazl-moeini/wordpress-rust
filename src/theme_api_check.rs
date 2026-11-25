@@ -542,6 +542,21 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
                 Err(e) => json!({"error": e}),
             }
         }
+        Some("jit") => {
+            let result = wprs_theme::classic::head::custom_header_background_just_in_time(ctx);
+            if let Err(e) = result {
+                return json!({"error": e.to_string()});
+            }
+            use wprs_theme::classic::supports as s;
+            let header = s::get_theme_support(ctx, "custom-header", &[]);
+            let background = s::get_theme_support(ctx, "custom-background", &[]);
+            use wprs_hooks::HookContext;
+            let hooked = ctx
+                .hooks()
+                .has("wp_head", Some("_custom_background_cb"), None);
+            ctx.hooks().remove("wp_head", "_custom_background_cb", 10);
+            json!([json_of(&header), json_of(&background), json_of(&hooked)])
+        }
         Some("code_editor") => {
             let args = match value("args") {
                 Value::Array(a) => a,

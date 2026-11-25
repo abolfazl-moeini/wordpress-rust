@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 11 |
 | cli-command | 415 | 0 |
-| function | 4383 | 179 |
+| function | 4383 | 180 |
 | hook | 3110 | 0 |
 | method | 7528 | 216 |
 | rest-route | 257 | 0 |
@@ -5830,7 +5830,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_set_unique_slug_on_create_template_part | wp-includes/theme-templates.php | not started |  |
 | function | _add_default_theme_supports | wp-includes/theme.php | not started |  |
 | function | _custom_background_cb | wp-includes/theme.php | verified | src/theme_functions.rs::custom_background_cb; theme-api:header |
-| function | _custom_header_background_just_in_time | wp-includes/theme.php | not started |  |
+| function | _custom_header_background_just_in_time | wp-includes/theme.php | verified | wprs-theme::classic::head::custom_header_background_just_in_time (default wp-head callbacks; a theme callback is Unsupported); theme-api:header |
 | function | _custom_logo_header_styles | wp-includes/theme.php | verified | src/theme_functions.rs::custom_logo_header_styles; theme-api:header |
 | function | _delete_attachment_theme_mod | wp-includes/theme.php | implemented | wprs-rest::media_writes::delete_attachment_theme_mods (site logo, custom logo, fixed header and background); media:upload |
 | function | _get_random_header_data | wp-includes/theme.php | verified | src/custom_header.rs (no uploaded header attachments, no random pick)::_get_random_header_data; theme-api:header |

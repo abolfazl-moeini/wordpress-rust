@@ -32413,5 +32413,11 @@
     "cases": [
       "theme:tags-title-tag-bare"
     ]
+  },
+  "function:wp-includes/theme.php:_custom_header_background_just_in_time": {
+    "rust": "wprs-theme::classic::head::custom_header_background_just_in_time (default wp-head callbacks; a theme callback is Unsupported)",
+    "cases": [
+      "theme-api:header"
+    ]
   }
 }

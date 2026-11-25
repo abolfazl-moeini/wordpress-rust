@@ -173,6 +173,11 @@ function wprs_general_program(array $program): array {
                 $echo = ob_get_clean();
                 $r = [$r, $echo];
                 break;
+            case 'jit':
+                _custom_header_background_just_in_time();
+                $r = [get_theme_support('custom-header'), get_theme_support('custom-background'), has_action('wp_head', '_custom_background_cb')];
+                remove_action('wp_head', '_custom_background_cb');
+                break;
             case 'code_editor': $r = wp_get_code_editor_settings($c['args']); break;
             case 'script_tag':
                 switch ($c['fn']) {

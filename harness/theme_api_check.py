@@ -427,7 +427,7 @@ def header_programs():
                                'get_header_image_tag', 'the_header_image_tag', 'get_custom_header_markup',
                                'get_uploaded_header_images', 'get_header_image', 'unregister', '_custom_background_cb', '_custom_logo_header_styles',
                                'add_editor_style', 'add_editor_style', 'remove_editor_styles', 'get_editor_stylesheets', 'get_editor_stylesheets', 'get_theme_starter_content', 'get_theme_starter_content',
-                               'the_custom_header_markup', 'require_if_theme_supports'])
+                               'the_custom_header_markup', 'require_if_theme_supports', 'jit'])
             op = {'op': kind}
             if kind in ('get_header_image_tag', 'the_header_image_tag'):
                 op['attr'] = rng.choice(HEADER_ATTRS)
