@@ -56,6 +56,138 @@ fn set_attr(block: &mut Block, key: &str, value: Value) {
     }
 }
 
+type FilterFn = std::sync::Arc<dyn Fn(&mut HookCtx, &[Value]) -> Value + Send + Sync>;
+
+struct HookCtx {
+    hooks: wprs_hooks::Hooks<Self>,
+}
+
+impl wprs_hooks::HookContext for HookCtx {
+    fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
+        &mut self.hooks
+    }
+}
+
+fn hook_ctx(filters: &Json) -> HookCtx {
+    use std::sync::Arc;
+    use wprs_hooks::Callback;
+    let mut ctx = HookCtx {
+        hooks: wprs_hooks::Hooks::default(),
+    };
+    let text = |v: &Json| v.as_str().unwrap_or("").as_bytes().to_vec();
+    for (n, f) in filters
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .enumerate()
+    {
+        let priority = f["priority"].as_i64().unwrap_or(10);
+        let id = format!("test-filter-{n}");
+        let kind = f["kind"].as_str().unwrap_or("").to_string();
+        let anchor = text(&f["anchor"]);
+        let position = text(&f["position"]);
+        let ty = text(&f["type"]);
+        let add: Vec<Vec<u8>> = f["add"]
+            .as_array()
+            .map(|a| a.iter().map(&text).collect())
+            .unwrap_or_default();
+        let attrs = Value::from_json(f["attrs"].clone());
+        let html = text(&f["html"]);
+        let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+        let function: FilterFn = Arc::new(move |_, args| {
+            let first = args.first().cloned().unwrap_or(Value::Null);
+            match kind.as_str() {
+                "types" => {
+                    if args.get(2) == Some(&Value::String(anchor.clone()))
+                        && args.get(1) == Some(&Value::String(position.clone()))
+                    {
+                        let Value::Array(types) = first else {
+                            return first;
+                        };
+                        let merged = types
+                            .iter()
+                            .map(|(_, v)| v.clone())
+                            .chain(add.iter().map(|a| Value::String(a.clone())));
+                        let mut out = PhpArray::new();
+                        for (next, v) in (0..).zip(merged) {
+                            out.insert(Key::Int(next), v);
+                        }
+                        return Value::Array(out);
+                    }
+                    first
+                }
+                "types_clear" => {
+                    if args.get(2) == Some(&Value::String(anchor.clone())) {
+                        Value::Array(PhpArray::new())
+                    } else {
+                        first
+                    }
+                }
+                "block_attrs" => {
+                    if args.get(1) == Some(&Value::String(ty.clone()))
+                        && let Value::Array(mut block) = first.clone()
+                    {
+                        block.insert(key("attrs"), attrs.clone());
+                        return Value::Array(block);
+                    }
+                    first
+                }
+                "block_null" => {
+                    if args.get(1) == Some(&Value::String(ty.clone())) {
+                        Value::Null
+                    } else {
+                        first
+                    }
+                }
+                _ => {
+                    // PHP turns a null block into an array on assignment.
+                    let mut block = match first.clone() {
+                        Value::Array(block) => block,
+                        Value::Null => PhpArray::new(),
+                        other => return other,
+                    };
+                    block.insert(key("innerHTML"), Value::String(html.clone()));
+                    let mut content = PhpArray::new();
+                    if !html.is_empty() {
+                        content.insert(Key::Int(0), Value::String(html.clone()));
+                    }
+                    block.insert(key("innerContent"), Value::Array(content));
+                    Value::Array(block)
+                }
+            }
+        });
+        let (hook, accepted) = match f["kind"].as_str() {
+            Some("types" | "types_clear") => ("hooked_block_types".to_string(), 3),
+            Some("block_attrs" | "block_null") => ("hooked_block".to_string(), 2),
+            _ => (
+                format!(
+                    "hooked_block_{}",
+                    String::from_utf8_lossy(&text(&f["type"]))
+                ),
+                1,
+            ),
+        };
+        ctx.hooks.add(
+            &hook,
+            &id,
+            priority,
+            Callback {
+                accepted_args: accepted,
+                function,
+            },
+        );
+    }
+    ctx
+}
+
+fn hooked_blocks_value(value: &Json) -> PhpArray {
+    match Value::from_json(value.clone()) {
+        Value::Array(a) => a,
+        _ => PhpArray::new(),
+    }
+}
+
 pub fn replay(function: &str, input: Json) -> Result<Json, String> {
     let text = || crate::url_vectors::bytes(&input["hex"]);
     Ok(match function {
@@ -121,6 +253,69 @@ pub fn replay(function: &str, input: Json) -> Result<Json, String> {
                 post.as_deref_mut().map(|c| c as serialize::Visitor<'_>),
             )
             .map_err(|e| e.to_string())?))
+        }
+        "get_dynamic_block_names" => json!(
+            wprs_blocks::registry::registration_order()
+                .filter(|block_type| block_type.dynamic)
+                .map(|block_type| block_type.name)
+                .collect::<Vec<_>>()
+        ),
+        "get_hooked_blocks" => crate::url_vectors::transport(&Value::Array(
+            wprs_blocks::hooked_blocks::get_hooked_blocks(),
+        )),
+        "apply_block_hooks_to_content" => {
+            use wprs_blocks::hooked_blocks::{HookCallback, apply_block_hooks_to_content};
+            let callback = match input["callback"].as_str() {
+                Some("set_ignored_hooked_blocks_metadata") => {
+                    HookCallback::SetIgnoredHookedBlocksMetadata
+                }
+                Some("insert_hooked_blocks_and_set_ignored_hooked_blocks_metadata") => {
+                    HookCallback::InsertHookedBlocksAndSetIgnoredHookedBlocksMetadata
+                }
+                _ => HookCallback::InsertHookedBlocks,
+            };
+            let mut ctx = hook_ctx(&input["filters"]);
+            // get_stylesheet() of the reference run.
+            let out = apply_block_hooks_to_content(
+                &mut ctx,
+                &text()?,
+                &Value::Null,
+                callback,
+                b"twentytwentyfive",
+            )
+            .map_err(|e| e.to_string())?;
+            json!(hex(out))
+        }
+        "insert_hooked_blocks" | "set_ignored_hooked_blocks_metadata" => {
+            let blocks = Parser::new(&text()?).parse();
+            let Some(mut anchor) = blocks.into_iter().next() else {
+                return Ok(Json::Null);
+            };
+            let mut ctx = hook_ctx(&input["filters"]);
+            let hooked = hooked_blocks_value(&input["hooked"]);
+            let position = input["position"].as_str().ok_or("position")?;
+            let markup = if function == "insert_hooked_blocks" {
+                wprs_blocks::hooked_blocks::insert_hooked_blocks(
+                    &mut ctx,
+                    &mut anchor,
+                    position,
+                    &hooked,
+                    &Value::Null,
+                )
+                .map_err(|e| e.to_string())?
+            } else {
+                wprs_blocks::hooked_blocks::set_ignored_hooked_blocks_metadata(
+                    &mut ctx,
+                    &mut anchor,
+                    position,
+                    &hooked,
+                    &Value::Null,
+                )
+            };
+            json!({
+                "markup": hex(markup),
+                "anchor": crate::url_vectors::transport(&wprs_blocks::render::block_value(&anchor)),
+            })
         }
         other => return Err(format!("Unknown blocks vector {other}")),
     })

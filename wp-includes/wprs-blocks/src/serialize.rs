@@ -238,20 +238,67 @@ pub fn blocks(blocks: &[Block]) -> Result<Vec<u8>, SerializeError> {
 /// previous (pre) or next (post) sibling.
 pub type Visitor<'a> = &'a mut dyn FnMut(&mut Block, Option<&mut Block>, Option<&Block>) -> Vec<u8>;
 
+/// The pre and post callbacks of a traversal as one object, for visitors that
+/// share state (a hook context).
+pub trait Visit {
+    /// `None` when there is no (callable) pre callback.
+    fn pre(
+        &mut self,
+        block: &mut Block,
+        parent: Option<&mut Block>,
+        prev: Option<&Block>,
+    ) -> Option<Vec<u8>>;
+    /// `None` when there is no (callable) post callback.
+    fn post(
+        &mut self,
+        block: &mut Block,
+        parent: Option<&mut Block>,
+        next: Option<&Block>,
+    ) -> Option<Vec<u8>>;
+}
+
+struct Closures<'a, 'b> {
+    pre: Option<Visitor<'a>>,
+    post: Option<Visitor<'b>>,
+}
+
+impl Visit for Closures<'_, '_> {
+    fn pre(
+        &mut self,
+        block: &mut Block,
+        parent: Option<&mut Block>,
+        prev: Option<&Block>,
+    ) -> Option<Vec<u8>> {
+        self.pre.as_mut().map(|f| f(block, parent, prev))
+    }
+    fn post(
+        &mut self,
+        block: &mut Block,
+        parent: Option<&mut Block>,
+        next: Option<&Block>,
+    ) -> Option<Vec<u8>> {
+        self.post.as_mut().map(|f| f(block, parent, next))
+    }
+}
+
 /// blocks.php::traverse_and_serialize_block
 pub fn traverse_and_serialize_block(
     block: &Block,
-    mut pre: Option<Visitor<'_>>,
-    mut post: Option<Visitor<'_>>,
+    pre: Option<Visitor<'_>>,
+    post: Option<Visitor<'_>>,
 ) -> Result<Vec<u8>, SerializeError> {
-    traverse_block(block.clone(), &mut pre, &mut post)
+    traverse_block(block.clone(), &mut Closures { pre, post })
 }
 
-fn traverse_block(
-    mut block: Block,
-    pre: &mut Option<Visitor<'_>>,
-    post: &mut Option<Visitor<'_>>,
+/// traverse_and_serialize_block with a [`Visit`] object.
+pub fn traverse_and_serialize_block_with(
+    block: &Block,
+    visitor: &mut dyn Visit,
 ) -> Result<Vec<u8>, SerializeError> {
+    traverse_block(block.clone(), visitor)
+}
+
+fn traverse_block(mut block: Block, visitor: &mut dyn Visit) -> Result<Vec<u8>, SerializeError> {
     let mut content = Vec::new();
     let mut index = 0;
     // The foreach iterates a copy of innerContent.
@@ -266,17 +313,16 @@ fn traverse_block(
             .get(index)
             .ok_or(SerializeError::MissingInnerBlock)?
             .clone();
-        if let Some(pre) = pre.as_mut() {
-            let prev = (index > 0).then(|| block.inner_blocks[index - 1].clone());
-            content.extend(pre(&mut inner, Some(&mut block), prev.as_ref()));
+        let prev = (index > 0).then(|| block.inner_blocks[index - 1].clone());
+        if let Some(markup) = visitor.pre(&mut inner, Some(&mut block), prev.as_ref()) {
+            content.extend(markup);
         }
-        let mut post_markup = Vec::new();
-        if let Some(post) = post.as_mut() {
-            let next = (block.inner_blocks.len() - 1 != index)
-                .then(|| block.inner_blocks[index + 1].clone());
-            post_markup = post(&mut inner, Some(&mut block), next.as_ref());
-        }
-        content.extend(traverse_block(inner, pre, post)?);
+        let next =
+            (block.inner_blocks.len() - 1 != index).then(|| block.inner_blocks[index + 1].clone());
+        let post_markup = visitor
+            .post(&mut inner, Some(&mut block), next.as_ref())
+            .unwrap_or_default();
+        content.extend(traverse_block(inner, visitor)?);
         content.extend(post_markup);
         index += 1;
     }
@@ -292,22 +338,29 @@ fn traverse_block(
 /// blocks.php::traverse_and_serialize_blocks
 pub fn traverse_and_serialize_blocks(
     blocks: &[Block],
-    mut pre: Option<Visitor<'_>>,
-    mut post: Option<Visitor<'_>>,
+    pre: Option<Visitor<'_>>,
+    post: Option<Visitor<'_>>,
+) -> Result<Vec<u8>, SerializeError> {
+    traverse_and_serialize_blocks_with(blocks, &mut Closures { pre, post })
+}
+
+/// traverse_and_serialize_blocks with a [`Visit`] object.
+pub fn traverse_and_serialize_blocks_with(
+    blocks: &[Block],
+    visitor: &mut dyn Visit,
 ) -> Result<Vec<u8>, SerializeError> {
     let mut result = Vec::new();
     for (index, original) in blocks.iter().enumerate() {
         let mut block = original.clone();
-        if let Some(pre) = pre.as_mut() {
-            let prev = (index > 0).then(|| blocks[index - 1].clone());
-            result.extend(pre(&mut block, None, prev.as_ref()));
+        let prev = (index > 0).then(|| blocks[index - 1].clone());
+        if let Some(markup) = visitor.pre(&mut block, None, prev.as_ref()) {
+            result.extend(markup);
         }
-        let mut post_markup = Vec::new();
-        if let Some(post) = post.as_mut() {
-            let next = (blocks.len() - 1 != index).then(|| blocks[index + 1].clone());
-            post_markup = post(&mut block, None, next.as_ref());
-        }
-        result.extend(traverse_block(block, &mut pre, &mut post)?);
+        let next = (blocks.len() - 1 != index).then(|| blocks[index + 1].clone());
+        let post_markup = visitor
+            .post(&mut block, None, next.as_ref())
+            .unwrap_or_default();
+        result.extend(traverse_block(block, visitor)?);
         result.extend(post_markup);
     }
     Ok(result)

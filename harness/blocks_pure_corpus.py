@@ -14,6 +14,11 @@ COUNTS = {
     'get_block_metadata_i18n_schema': 1,
     'traverse_and_serialize_block': 256,
     'traverse_and_serialize_blocks': 256,
+    'apply_block_hooks_to_content': 384,
+    'insert_hooked_blocks': 192,
+    'set_ignored_hooked_blocks_metadata': 192,
+    'get_hooked_blocks': 1,
+    'get_dynamic_block_names': 1,
 }
 GOLDENS = {name: (SOURCE, count) for name, count in COUNTS.items()}
 
@@ -44,6 +49,38 @@ METADATA = [
     {'name': 'my/b', 'supports': None}, {'name': 'my/b', 'supports': []}, {'name': 'a<b>', 'supports': {'fontSize': 0}},
     {'name': 'my/b', 'supports': {'fontSize': None}}, {'name': 'my/b', 'supports': {'typography': {}, 'fontSize': []}},
 ]
+
+
+HOOK_CONTENTS = [
+    '<!-- wp:group --><div><!-- wp:paragraph --><p>a</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>b</p><!-- /wp:paragraph --></div><!-- /wp:group -->',
+    '<!-- wp:template-part {"slug":"header"} /--><!-- wp:post-content /--><!-- wp:template-part {"slug":"footer","theme":"other"} /-->',
+    '<!-- wp:paragraph /--><!-- wp:more /--><!-- wp:navigation /-->',
+    '<!-- wp:paragraph {"metadata":{"ignoredHookedBlocks":["x/a"]}} /-->',
+    '<!-- wp:group --><!-- wp:group --><!-- wp:paragraph /--><!-- /wp:group --><!-- /wp:group -->',
+    'plain text only', '', '<!-- wp:more --><!--more--><!-- /wp:more --><!-- wp:paragraph /-->',
+    '<!-- wp:columns --><div><!-- wp:column --><!-- wp:paragraph /--><!-- /wp:column --><!-- wp:column /--></div><!-- /wp:columns -->',
+]
+ANCHORS = ['core/paragraph', 'core/group', 'core/template-part', 'core/post-content', 'core/column', 'core/columns', 'core/more']
+POSITIONS = ['before', 'after', 'first_child', 'last_child']
+HOOK_TYPES = ['x/a', 'x/b', 'core/paragraph', 'core/more', 'core/navigation', 'x/c']
+
+
+def hook_filters(rng):
+    filters = []
+    for _ in range(rng.randrange(0, 4)):
+        kind = rng.choice(['types', 'types', 'types', 'types_clear', 'block_attrs', 'block_null', 'specific'])
+        if kind == 'types':
+            filters.append({'kind': kind, 'anchor': rng.choice(ANCHORS), 'position': rng.choice(POSITIONS),
+                            'add': rng.sample(HOOK_TYPES, rng.randrange(1, 3)), 'priority': rng.choice([5, 10, 20])})
+        elif kind == 'types_clear':
+            filters.append({'kind': kind, 'anchor': rng.choice(ANCHORS), 'priority': rng.choice([10, 30])})
+        elif kind == 'block_attrs':
+            filters.append({'kind': kind, 'type': rng.choice(HOOK_TYPES), 'attrs': rng.choice([{'k': 'v'}, {'n': 1}, {}])})
+        elif kind == 'block_null':
+            filters.append({'kind': kind, 'type': rng.choice(HOOK_TYPES)})
+        else:
+            filters.append({'kind': kind, 'type': rng.choice(HOOK_TYPES), 'html': rng.choice(['<p>x</p>', ''])})
+    return filters
 
 
 def programs_for(function):
@@ -81,6 +118,20 @@ def programs_for(function):
         while len(out) < count:
             out.append({'metadata': rng.choice(METADATA)})
     elif function == 'get_block_metadata_i18n_schema':
+        out.append({})
+    elif function == 'apply_block_hooks_to_content':
+        while len(out) < count:
+            out.append({'hex': rng.choice(HOOK_CONTENTS).encode().hex(), 'filters': hook_filters(rng),
+                        'callback': rng.choice(['insert_hooked_blocks', 'insert_hooked_blocks', 'set_ignored_hooked_blocks_metadata',
+                                                'insert_hooked_blocks_and_set_ignored_hooked_blocks_metadata'])})
+    elif function in ('insert_hooked_blocks', 'set_ignored_hooked_blocks_metadata'):
+        while len(out) < count:
+            anchor = rng.choice(ANCHORS)
+            position = rng.choice(POSITIONS)
+            hooked = {anchor: {position: rng.sample(HOOK_TYPES, rng.randrange(0, 4))}}
+            out.append({'hex': rng.choice(HOOK_CONTENTS[:5] + HOOK_CONTENTS[7:]).encode().hex(), 'filters': hook_filters(rng),
+                        'position': position, 'hooked': hooked})
+    elif function in ('get_hooked_blocks', 'get_dynamic_block_names'):
         out.append({})
     else:
         while len(out) < count:

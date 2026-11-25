@@ -30874,5 +30874,53 @@
     "cases": [
       "suite:traverse_and_serialize_blocks"
     ]
+  },
+  "function:wp-includes/blocks.php:apply_block_hooks_to_content": {
+    "rust": "wprs-blocks::hooked_blocks::apply_block_hooks_to_content",
+    "cases": [
+      "suite:apply_block_hooks_to_content"
+    ]
+  },
+  "function:wp-includes/blocks.php:insert_hooked_blocks": {
+    "rust": "wprs-blocks::hooked_blocks::insert_hooked_blocks",
+    "cases": [
+      "suite:insert_hooked_blocks"
+    ]
+  },
+  "function:wp-includes/blocks.php:set_ignored_hooked_blocks_metadata": {
+    "rust": "wprs-blocks::hooked_blocks::set_ignored_hooked_blocks_metadata",
+    "cases": [
+      "suite:set_ignored_hooked_blocks_metadata"
+    ]
+  },
+  "function:wp-includes/blocks.php:get_hooked_blocks": {
+    "rust": "wprs-blocks::hooked_blocks::get_hooked_blocks (no bundled block declares blockHooks)",
+    "cases": [
+      "suite:get_hooked_blocks"
+    ]
+  },
+  "function:wp-includes/blocks.php:make_before_block_visitor": {
+    "rust": "wprs-blocks::hooked_blocks::make_before_block_visitor",
+    "cases": [
+      "suite:apply_block_hooks_to_content"
+    ]
+  },
+  "function:wp-includes/blocks.php:make_after_block_visitor": {
+    "rust": "wprs-blocks::hooked_blocks::make_after_block_visitor",
+    "cases": [
+      "suite:apply_block_hooks_to_content"
+    ]
+  },
+  "function:wp-includes/blocks.php:insert_hooked_blocks_and_set_ignored_hooked_blocks_metadata": {
+    "rust": "wprs-blocks::hooked_blocks::insert_hooked_blocks_and_set_ignored_hooked_blocks_metadata",
+    "cases": [
+      "suite:apply_block_hooks_to_content"
+    ]
+  },
+  "function:wp-includes/blocks.php:get_dynamic_block_names": {
+    "rust": "wprs-blocks::registry (is_dynamic)::get_dynamic_block_names",
+    "cases": [
+      "suite:get_dynamic_block_names"
+    ]
   }
 }

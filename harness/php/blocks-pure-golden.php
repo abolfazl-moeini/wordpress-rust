@@ -22,6 +22,50 @@ function wprs_bp_callback(string $kind, string $label) {
     };
 }
 
+function wprs_bp_add_filters(array $filters): void {
+    foreach ($filters as $f) {
+        $priority = $f['priority'] ?? 10;
+        switch ($f['kind']) {
+            case 'types':
+                add_filter('hooked_block_types', static function ($types, $position, $anchor) use ($f) {
+                    if ($anchor === $f['anchor'] && $position === $f['position']) { return array_merge($types, $f['add']); }
+                    return $types;
+                }, $priority, 3);
+                break;
+            case 'types_clear':
+                add_filter('hooked_block_types', static function ($types, $position, $anchor) use ($f) {
+                    return $anchor === $f['anchor'] ? array() : $types;
+                }, $priority, 3);
+                break;
+            case 'block_attrs':
+                add_filter('hooked_block', static function ($block, $type) use ($f) {
+                    if ($type === $f['type']) { $block['attrs'] = $f['attrs']; }
+                    return $block;
+                }, 10, 2);
+                break;
+            case 'block_null':
+                add_filter('hooked_block', static function ($block, $type) use ($f) {
+                    return $type === $f['type'] ? null : $block;
+                }, 10, 2);
+                break;
+            case 'specific':
+                add_filter('hooked_block_' . $f['type'], static function ($block) use ($f) {
+                    $block['innerHTML'] = $f['html'];
+                    $block['innerContent'] = '' === $f['html'] ? array() : array($f['html']);
+                    return $block;
+                }, 10, 1);
+                break;
+        }
+    }
+}
+function wprs_bp_remove_filters(): void {
+    remove_all_filters('hooked_block_types');
+    remove_all_filters('hooked_block');
+    foreach (['x/a', 'x/b', 'core/paragraph', 'core/more', 'core/navigation', 'x/c'] as $type) {
+        remove_all_filters('hooked_block_' . $type);
+    }
+}
+
 $diagnostics = [];
 add_action('doing_it_wrong_run', static function ($f, $m, $v) use (&$diagnostics) { $diagnostics[] = [$f, $m]; }, 10, 3);
 add_filter('doing_it_wrong_trigger_error', '__return_false');
@@ -31,6 +75,7 @@ foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
     $diagnostics = [];
     $text = isset($in['hex']) ? hex2bin($in['hex']) : null;
+    if (isset($in['filters'])) { wprs_bp_add_filters($in['filters']); }
     $value = match ($function) {
         'remove_block_asset_path_prefix' => bin2hex(remove_block_asset_path_prefix($text)),
         'generate_block_asset_handle' => $in['index'] > 0 || true
@@ -47,8 +92,19 @@ foreach ($inputs['cases'] as $case) {
             $block = $blocks[$in['index'] % count($blocks)];
             return bin2hex(traverse_and_serialize_block($block, wprs_bp_callback($in['pre'], 'pre'), wprs_bp_callback($in['post'], 'post')));
         })(),
+        'apply_block_hooks_to_content' => bin2hex(apply_block_hooks_to_content($text, null, $in['callback'])),
+        'get_dynamic_block_names' => get_dynamic_block_names(),
+        'get_hooked_blocks' => wprs_url_transport(get_hooked_blocks()),
+        'insert_hooked_blocks', 'set_ignored_hooked_blocks_metadata' => (static function () use ($function, $in, $text) {
+            $blocks = parse_blocks($text);
+            $anchor = $blocks[0] ?? null;
+            if (null === $anchor) { return null; }
+            $markup = $function($anchor, $in['position'], $in['hooked'], null);
+            return ['markup' => bin2hex($markup), 'anchor' => wprs_url_transport($anchor)];
+        })(),
         'traverse_and_serialize_blocks' => bin2hex(traverse_and_serialize_blocks(parse_blocks($text), wprs_bp_callback($in['pre'], 'pre'), wprs_bp_callback($in['post'], 'post'))),
     };
+    if (isset($in['filters'])) { wprs_bp_remove_filters(); }
     if ('wp_migrate_old_typography_shape' === $function) { $value['notices'] = $diagnostics; }
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
 }

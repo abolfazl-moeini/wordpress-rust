@@ -172,6 +172,36 @@ const VECTORS: &[(&str, Replay)] = &[
             input,
         )?)
     }),
+    ("apply_block_hooks_to_content", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "apply_block_hooks_to_content",
+            input,
+        )?)
+    }),
+    ("insert_hooked_blocks", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "insert_hooked_blocks",
+            input,
+        )?)
+    }),
+    ("set_ignored_hooked_blocks_metadata", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "set_ignored_hooked_blocks_metadata",
+            input,
+        )?)
+    }),
+    ("get_dynamic_block_names", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "get_dynamic_block_names",
+            input,
+        )?)
+    }),
+    ("get_hooked_blocks", |_, input| {
+        Ok(crate::blocks_pure_vectors::replay(
+            "get_hooked_blocks",
+            input,
+        )?)
+    }),
     ("do_blocks", |_, input| {
         Ok(crate::render_vectors::replay(input)?)
     }),
