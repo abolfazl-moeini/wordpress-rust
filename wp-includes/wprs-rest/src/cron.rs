@@ -1479,7 +1479,7 @@ pub fn clear_hook<C: RestContext>(ctx: &mut C, hook: &str) -> Result<(), RestErr
 }
 
 /// Check support: every event of `$hook` as `[ key, schedule, interval, args,
-/// near_now ]`, in `_get_cron_array()` order (timestamps are not comparable
+/// near_now, timestamp unless near now ]`, in `_get_cron_array()` order (timestamps are not comparable
 /// between runs, so only whether each is within 100 seconds of now remains).
 pub fn scheduled_events<C: RestContext>(ctx: &mut C, hook: &str) -> Result<Value, RestError> {
     let now = wprs_auth::cookie::AuthContext::now(ctx);
@@ -1506,7 +1506,16 @@ pub fn scheduled_events<C: RestContext>(ctx: &mut C, hook: &str) -> Result<Value
                     event.get(&key(name)).cloned().unwrap_or(Value::Null),
                 );
             }
-            row.insert(Key::Int(4), Value::Bool((timestamp - now).abs() < 100));
+            let near = (timestamp - now).abs() < 100;
+            row.insert(Key::Int(4), Value::Bool(near));
+            row.insert(
+                Key::Int(5),
+                if near {
+                    Value::Null
+                } else {
+                    Value::Int(timestamp)
+                },
+            );
             let n = out.iter().count() as i64;
             out.insert(Key::Int(n), Value::Array(row));
         }

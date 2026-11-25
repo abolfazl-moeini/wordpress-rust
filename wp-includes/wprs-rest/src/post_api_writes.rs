@@ -1145,3 +1145,198 @@ pub fn wp_untrash_post_comments<C: RestContext>(
     wprs_hooks::do_action(ctx, "untrashed_post_comments", &[Value::Int(id)]);
     Ok(Value::Null)
 }
+
+fn row_text(row: &wprs_query::Row, name: &str) -> Vec<u8> {
+    wprs_query::wp_query::post_field(row, name)
+        .unwrap_or_default()
+        .to_vec()
+}
+
+/// `_transition_post_status( $new_status, $old_status, $post )`.
+pub fn _transition_post_status<C: RestContext>(
+    ctx: &mut C,
+    new_status: &[u8],
+    old_status: &[u8],
+    post_id: i64,
+) -> Result<(), RestError> {
+    // A missing post still clears the status caches, with an empty post type.
+    let post = crate::posts::get_post(ctx, post_id)?;
+    let id = post.as_ref().map_or(0, wprs_query::wp_query::post_id);
+    let post_type = post
+        .as_ref()
+        .map(|post| row_text(post, "post_type"))
+        .unwrap_or_default();
+    if let (Some(post), true) = (&post, old_status != b"publish" && new_status == b"publish") {
+        // Reset GUID if transitioning to publish and it is empty.
+        if row_text(post, "guid").is_empty() {
+            let link = wprs_feeds::permalinks::get_permalink(ctx, post)
+                .map_err(|_| RestError::Database)?;
+            ctx.update_rows(
+                "posts",
+                &[("guid", Field::Text(link))],
+                &[("ID", Field::Int(id))],
+            )
+            .map_err(model_error)?;
+        }
+        crate::require_unhooked(ctx, "private_to_published")?;
+    }
+    // If published posts changed clear the lastpostmodified cache.
+    if new_status == b"publish" || old_status == b"publish" {
+        for timezone in ["server", "gmt", "blog"] {
+            for key in [
+                format!("lastpostmodified:{timezone}"),
+                format!("lastpostdate:{timezone}"),
+                format!(
+                    "lastpostdate:{timezone}:{}",
+                    String::from_utf8_lossy(&post_type)
+                ),
+            ] {
+                let _ = ctx
+                    .cache()
+                    .delete(&Value::String(key.into_bytes()), b"timeinfo");
+            }
+        }
+    }
+    if new_status != old_status {
+        for perm in [&b""[..], b"readable"] {
+            // `readable` only differs for a logged-in user without read_private_posts.
+            let uid = wprs_query::QueryContext::current_user_id(ctx);
+            let can_read = match wprs_auth::capabilities::post_type(&post_type) {
+                Some(caps) => wprs_auth::capabilities::current_user_can(
+                    ctx,
+                    caps.get("read_private_posts")
+                        .unwrap_or("read_private_posts")
+                        .as_bytes(),
+                    &[],
+                )
+                .map_err(|_| RestError::Database)?,
+                None => false,
+            };
+            let key = wprs_model::post_api::_count_posts_cache_key(&post_type, perm, uid, can_read);
+            let _ = ctx.cache().delete(&Value::String(key), b"counts");
+        }
+    }
+    // Always clears the hook in case the post status bounced from future to draft.
+    if post.is_some() {
+        crate::cron::clear_scheduled_hook(ctx, "publish_future_post", &[id])?;
+    }
+    Ok(())
+}
+
+/// `_publish_post_hook( $post_id )` outside XML-RPC and imports.
+pub fn _publish_post_hook<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<(), RestError> {
+    let uid = u64::try_from(post_id).unwrap_or(0);
+    if wprs_options::get(ctx, "default_pingback_flag", None)?.to_bool() {
+        meta::add(
+            ctx,
+            MetaType::Post,
+            uid,
+            b"_pingme",
+            Value::String(b"1".to_vec()),
+            true,
+        )
+        .map_err(model_error)?;
+    }
+    meta::add(
+        ctx,
+        MetaType::Post,
+        uid,
+        b"_encloseme",
+        Value::String(b"1".to_vec()),
+        true,
+    )
+    .map_err(model_error)?;
+    // get_to_ping( $post_id ): the sanitized to_ping URLs, filtered.
+    let to_ping = match crate::posts::get_post(ctx, post_id)? {
+        None => Value::Bool(false),
+        Some(post) => {
+            let raw = row_text(&post, "to_ping");
+            let sanitized = wprs_formatting::links::sanitize_trackback_urls(ctx, &raw)
+                .map_err(|_| RestError::Database)?
+                .to_string_bytes();
+            let mut list = PhpArray::new();
+            for part in sanitized
+                .split(|b| matches!(b, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'))
+                .filter(|part| !part.is_empty())
+            {
+                let next = list.iter().count() as i64;
+                list.insert(Key::Int(next), Value::String(part.to_vec()));
+            }
+            apply_filters(ctx, "get_to_ping", Value::Array(list), &[])
+        }
+    };
+    if matches!(&to_ping, Value::Array(list) if list.iter().next().is_some()) {
+        meta::add(
+            ctx,
+            MetaType::Post,
+            uid,
+            b"_trackbackme",
+            Value::String(b"1".to_vec()),
+            false,
+        )
+        .map_err(model_error)?;
+    }
+    if !crate::cron::next_scheduled(ctx, "do_pings", &[])? {
+        let now = wprs_auth::cookie::AuthContext::now(ctx);
+        crate::cron::schedule_single_event(ctx, now, "do_pings", &[])?;
+    }
+    Ok(())
+}
+
+/// `_future_post_hook( $deprecated, $post )`.
+pub fn _future_post_hook<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<(), RestError> {
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(());
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    crate::cron::clear_scheduled_hook(ctx, "publish_future_post", &[id])?;
+    let gmt = crate::post_save::gmt_from_date(ctx, &row_text(&post, "post_date"))?;
+    let at = crate::post_save::timestamp(&gmt)?;
+    crate::cron::schedule_single_event(ctx, at, "publish_future_post", &[id])
+}
+
+/// `_update_term_count_on_transition_post_status( $new_status, $old_status, $post )`.
+pub fn _update_term_count_on_transition_post_status<C: RestContext>(
+    ctx: &mut C,
+    new_status: &[u8],
+    old_status: &[u8],
+    post_id: i64,
+) -> Result<(), RestError> {
+    if new_status == old_status {
+        return Ok(());
+    }
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(());
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    let post_type = String::from_utf8_lossy(&row_text(&post, "post_type")).into_owned();
+    crate::require_unhooked(ctx, "update_post_term_count_statuses")?;
+    for taxonomy in wprs_model::registry::object_taxonomies(&post_type) {
+        // The default counted statuses are just `publish`.
+        if (old_status == b"publish") == (new_status == b"publish") {
+            continue;
+        }
+        let tt_ids = crate::post_save::object_tt_ids(ctx, id, taxonomy)?;
+        crate::post_save::update_term_count(ctx, &tt_ids, taxonomy)?;
+    }
+    Ok(())
+}
+
+/// Check support: the named post.php transition callback.
+pub fn wp_transition_hooks<C: RestContext>(
+    ctx: &mut C,
+    which: &str,
+    new_status: &[u8],
+    old_status: &[u8],
+    post_id: i64,
+) -> Result<(), RestError> {
+    match which {
+        "_transition_post_status" => _transition_post_status(ctx, new_status, old_status, post_id),
+        "_publish_post_hook" => _publish_post_hook(ctx, post_id),
+        "_future_post_hook" => _future_post_hook(ctx, post_id),
+        "_update_term_count_on_transition_post_status" => {
+            _update_term_count_on_transition_post_status(ctx, new_status, old_status, post_id)
+        }
+        _ => Err(RestError::Unsupported("unknown transition callback".into())),
+    }
+}

@@ -31567,5 +31567,29 @@
     "cases": [
       "post-api:writes"
     ]
+  },
+  "function:wp-includes/post.php:_transition_post_status": {
+    "rust": "wprs_rest::post_api_writes::_transition_post_status",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/post.php:_publish_post_hook": {
+    "rust": "wprs_rest::post_api_writes::_publish_post_hook",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/post.php:_future_post_hook": {
+    "rust": "wprs_rest::post_api_writes::_future_post_hook",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/post.php:_update_term_count_on_transition_post_status": {
+    "rust": "wprs_rest::post_api_writes::_update_term_count_on_transition_post_status",
+    "cases": [
+      "post-api:writes"
+    ]
   }
 }

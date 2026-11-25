@@ -226,7 +226,8 @@ def write_setup(rng):
              (208, 'Plain', 'plain', 'publish', 'post'), (209, 'Dup', 'dup-slug', 'trash', 'post'),
              (210, 'Dup', 'dup-slug', 'trash', 'page'), (211, 'Dup', 'dup-slug', 'publish', 'post'),
              (212, 'Dup', 'dup-slug', 'trash', 'attachment'), (213, 'Done', 'gone__trashed', 'trash', 'post'),
-             (214, 'Pic', 'pic', 'inherit', 'attachment', 'image/jpeg'), (215, 'Pdf', 'pdf', 'inherit', 'attachment', 'application/pdf')]
+             (214, 'Pic', 'pic', 'inherit', 'attachment', 'image/jpeg'), (215, 'Pdf', 'pdf', 'inherit', 'attachment', 'application/pdf'),
+             (216, 'Fut', 'fut', 'future', 'post'), (217, 'Ping', 'ping', 'draft', 'post'), (218, 'Guid', 'guid-empty', 'draft', 'post')]
     values = ','.join(
         f"({B + pid},1,'2022-01-01 00:00:00','2022-01-01 00:00:00','',{esc(title)},'',{esc(status)},'open','open','',"
         f"{esc(name)},'','','2022-01-02 00:00:00','2022-01-02 00:00:00','',0,{esc('http://example.test/?p=%d' % (B + pid))},0,"
@@ -235,6 +236,9 @@ def write_setup(rng):
                  'post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,'
                  'post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,'
                  'comment_count) VALUES ' + values)
+    setup.append("UPDATE {prefix}posts SET post_date = '2030-05-06 07:08:09', post_date_gmt = '2030-05-06 07:08:09' WHERE ID = %d" % (B + 216))
+    setup.append("UPDATE {prefix}posts SET to_ping = 'http://a.test/ping\nnot-a-url  https://b.test/x?y=1 ftp://c.test/' WHERE ID = %d" % (B + 217))
+    setup.append("UPDATE {prefix}posts SET guid = '' WHERE ID IN (%d, %d)" % (B + 216, B + 218))
     comments = [(1, 200, '1'), (2, 200, '0'), (3, 200, 'spam'), (4, 201, '1'), (5, 201, 'trash'), (6, 202, 'post-trashed'),
                 (7, 202, '1'), (8, 203, '0')]
     setup.append('INSERT INTO {prefix}comments (comment_ID,comment_post_ID,comment_author,comment_author_email,'
@@ -294,6 +298,23 @@ def write_calls(rng, info):
     call('wp_update_attachment_metadata', 999999, {'a': 1}, ids=[])
     call('wp_update_attachment_metadata', B + atts[8], {'width': 10, 'height': 5}, ids=[atts[8]])
     pic = B + 214
+    seeds = [['lastpostmodified:server', 'timeinfo'], ['lastpostdate:gmt', 'timeinfo'], ['lastpostdate:blog:post', 'timeinfo'],
+             ['posts-post', 'counts'], ['posts-post_readable', 'counts'], ['posts-page', 'counts'], ['other', 'timeinfo']]
+    for flag in (0, 1, 0):
+        call('set_option', 'default_pingback_flag', flag)
+        for pid in (217, 218, 217, 999999):
+            call('transition_op', '_publish_post_hook', 'publish', 'draft', B + pid if pid < B else pid, {}, ids=[pid])
+            call('cron_events', 'do_pings')
+    call('wp_set_post_tags', B + 217, 'alpha,beta', False, ids=[217])
+    for new, old in (('publish', 'draft'), ('draft', 'publish'), ('publish', 'publish'), ('pending', 'draft'), ('trash', 'publish'), ('future', 'draft'), ('publish', 'future')):
+        for pid in (217, 216, 218):
+            p = B + pid
+            call('transition_op', '_transition_post_status', new, old, p, {'seed': seeds}, ids=[pid], filters=SITE)
+            call('transition_op', '_update_term_count_on_transition_post_status', new, old, p, {}, ids=[pid])
+            call('cron_events', 'publish_future_post')
+    for pid in (216, 217, 218):
+        call('transition_op', '_future_post_hook', 'future', 'draft', B + pid if pid < B else pid, {}, ids=[pid], filters=SITE)
+        call('cron_events', 'publish_future_post')
     for clear in (False, True, False, True, True, False):
         call('wp_schedule_update_user_counts', clear)
     call('wp_get_attachment_thumb_url', pic, ids=[214])

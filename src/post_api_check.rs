@@ -614,6 +614,49 @@ fn write_call(
             out.insert(Key::Int(1), events);
             Value::Array(out)
         }
+        "cron_events" => {
+            wprs_rest::cron_scheduled_events(ctx, &String::from_utf8_lossy(&bytes_arg(args, 0, "")))
+                .map_err(rest)?
+        }
+        "transition_op" => {
+            let which = String::from_utf8_lossy(&bytes_arg(args, 0, "")).into_owned();
+            let new = bytes_arg(args, 1, "");
+            let old = bytes_arg(args, 2, "");
+            let post_id = args.get(3).and_then(Json::as_i64).unwrap_or(0);
+            let seed: Vec<(Vec<u8>, Vec<u8>)> = args
+                .get(4)
+                .and_then(|o| o["seed"].as_array())
+                .into_iter()
+                .flatten()
+                .map(|pair| {
+                    (
+                        pair[0].as_str().unwrap_or_default().as_bytes().to_vec(),
+                        pair[1].as_str().unwrap_or_default().as_bytes().to_vec(),
+                    )
+                })
+                .collect();
+            for (key, group) in &seed {
+                ctx.cache
+                    .set(
+                        &Value::String(key.clone()),
+                        Value::String(b"seed".to_vec()),
+                        group,
+                        0,
+                    )
+                    .ok();
+            }
+            let api = wprs_rest::post_api_writes::wp_transition_hooks;
+            api(ctx, &which, &new, &old, post_id).map_err(rest)?;
+            let mut out = PhpArray::new();
+            for (i, (key, group)) in seed.iter().enumerate() {
+                let value = ctx
+                    .cache
+                    .get(&Value::String(key.clone()), group, false)
+                    .map_or(Value::Bool(false), |l| l.value);
+                out.insert(Key::Int(i as i64), value);
+            }
+            Value::Array(out)
+        }
         "wp_trash_post_comments" => {
             wprs_rest::post_api_writes::wp_trash_post_comments(ctx, id).map_err(rest)?
         }

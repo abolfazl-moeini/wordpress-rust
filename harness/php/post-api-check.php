@@ -281,9 +281,29 @@ foreach ($input['calls'] as $call) {
                 wp_schedule_update_user_counts();
                 $events = [];
                 foreach (_get_cron_array() as $ts => $hooks) {
-                    foreach (($hooks['wp_update_user_counts'] ?? []) as $k => $e) { $events[] = [$k, $e['schedule'], $e['interval'], $e['args'], abs($ts - time()) < 100]; }
+                    foreach (($hooks['wp_update_user_counts'] ?? []) as $k => $e) { $events[] = [$k, $e['schedule'], $e['interval'] ?? null, $e['args'], abs($ts - time()) < 100, abs($ts - time()) < 100 ? null : $ts]; }
                 }
                 return [$before, $events];
+            })(),
+            'cron_events' => (function () use ($a) {
+                $events = [];
+                foreach (_get_cron_array() as $ts => $hooks) {
+                    foreach (($hooks[$a[0]] ?? []) as $k => $e) { $events[] = [$k, $e['schedule'], $e['interval'] ?? null, $e['args'], abs($ts - time()) < 100, abs($ts - time()) < 100 ? null : $ts]; }
+                }
+                return $events;
+            })(),
+            'transition_op' => (function () use ($a) {
+                [$fn, $new, $old, $id] = $a;
+                $seed = $a[4]['seed'] ?? [];
+                foreach ($seed as [$k, $g]) { wp_cache_set($k, 'seed', $g); }
+                $post = get_post($id);
+                switch ($fn) {
+                    case '_transition_post_status': _transition_post_status($new, $old, $post); break;
+                    case '_publish_post_hook': _publish_post_hook($id); break;
+                    case '_future_post_hook': _future_post_hook(null, $post); break;
+                    case '_update_term_count_on_transition_post_status': _update_term_count_on_transition_post_status($new, $old, $post); break;
+                }
+                return array_map(static fn($s) => wp_cache_get($s[0], $s[1]), $seed);
             })(),
             'wp_trash_post_comments' => wp_trash_post_comments($a[0]),
             'wp_untrash_post_comments' => wp_untrash_post_comments($a[0]),
