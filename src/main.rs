@@ -9,6 +9,7 @@ mod cap_check;
 mod cli;
 mod comment_api_vectors;
 mod comment_notify;
+mod comment_object_vectors;
 mod comment_post;
 pub mod config;
 mod cron;

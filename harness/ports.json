@@ -32266,5 +32266,41 @@
     "cases": [
       "suite:WP_REST_Server::get_data_for_routes"
     ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::__construct": {
+    "rust": "wprs_model::comment_object::WpComment",
+    "cases": [
+      "suite:WP_Comment::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::to_array": {
+    "rust": "wprs_model::comment_object::WpComment",
+    "cases": [
+      "suite:WP_Comment::to_array"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::add_child": {
+    "rust": "wprs_model::comment_object::WpComment",
+    "cases": [
+      "suite:WP_Comment::add_child"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::get_child": {
+    "rust": "wprs_model::comment_object::WpComment",
+    "cases": [
+      "suite:WP_Comment::get_child"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::get_children": {
+    "rust": "wprs_model::comment_object::WpComment",
+    "cases": [
+      "suite:WP_Comment::get_children"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::populated_children": {
+    "rust": "wprs_model::comment_object::WpComment",
+    "cases": [
+      "suite:WP_Comment::populated_children"
+    ]
   }
 }

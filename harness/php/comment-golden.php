@@ -246,6 +246,34 @@ function wprs_sconv($v) {
 
 function wprs_server_schema() { return ['title' => 'S', 'type' => 'object']; }
 
+/** A WP_Comment handle becomes ['__object' => 'WP_Comment', 'comment_ID' => id], recursively. */
+function wprs_wc($v) {
+    if ($v instanceof WP_Comment) { return ['__object' => 'WP_Comment', 'comment_ID' => $v->comment_ID]; }
+    if (is_array($v)) { foreach ($v as $k => $x) { $v[$k] = wprs_wc($x); } }
+    return $v;
+}
+
+/** One WP_Comment object program. */
+function wprs_wpcomment_program(array $in) {
+    $objs = [];
+    foreach ($in['comments'] as $props) { $objs[] = new WP_Comment((object) wprs_value_in($props)); }
+    $out = [];
+    foreach ($in['ops'] as $op) {
+        $name = array_shift($op);
+        $idx = array_shift($op);
+        $a = array_map('wprs_value_in', $op);
+        $o = $objs[$idx];
+        $out[] = wprs_wc(match ($name) {
+            'populated_children' => $o->populated_children($a[0]),
+            'add_child' => $o->add_child($objs[$a[0]]),
+            'get_child' => $o->get_child($a[0]),
+            'get_children' => $o->get_children($a[0]),
+            'to_array' => $o->to_array(),
+        });
+    }
+    return wprs_url_transport(['results' => $out, 'all' => array_map(static fn($o) => wprs_wc($o->to_array()), $objs)]);
+}
+
 /** One WP_REST_Server registry program against a fresh server. */
 function wprs_server_program(array $in) {
     $calls = [];
@@ -750,7 +778,7 @@ foreach ($inputs['cases'] as $case) {
         'rest_filter_response_by_context' => wprs_url_transport(rest_filter_response_by_context(wprs_value_in($in['data']), wprs_value_in($in['schema']), hex2bin($in['context']['hex']))),
         'rest_get_route_for_post_type_items', 'rest_get_route_for_taxonomy_items', 'rest_get_route_for_post', 'rest_get_route_for_term' => wprs_route_program($function, $in),
         '_wp_remove_unregistered_widgets', 'wp_get_sidebar', 'wp_map_sidebars_widgets', 'wp_use_widgets_block_editor' => wprs_widget_misc($function, $in),
-        default => str_starts_with($function, 'WP_REST_Server::') ? wprs_server_program($in) : ((str_starts_with($function, 'WP_REST_Response::') || str_starts_with($function, 'WP_HTTP_Response::')) ? wprs_response_program($in) : (str_starts_with($function, 'WP_REST_Request::') ? wprs_request_program($in) : (in_array($function, ['register_sidebar', 'register_sidebars', 'unregister_sidebar', 'is_registered_sidebar', 'wp_get_widget_defaults', '_get_widget_id_base', 'wp_parse_widget_id', 'wp_widget_description', 'wp_register_sidebar_widget', 'wp_unregister_sidebar_widget', 'wp_register_widget_control', 'wp_unregister_widget_control', '_register_widget_update_callback', '_register_widget_form_callback', 'wp_get_sidebars_widgets', 'wp_set_sidebars_widgets', 'wp_assign_widget_to_sidebar', 'is_dynamic_sidebar', 'is_active_sidebar', 'is_active_widget', 'wp_convert_widget_settings', 'wp_sidebar_description'], true) ? wprs_widget_program($in) : throw new RuntimeException('Unknown comment-golden function ' . $function)))),
+        default => str_starts_with($function, 'WP_Comment::') ? wprs_wpcomment_program($in) : (str_starts_with($function, 'WP_REST_Server::') ? wprs_server_program($in) : ((str_starts_with($function, 'WP_REST_Response::') || str_starts_with($function, 'WP_HTTP_Response::')) ? wprs_response_program($in) : (str_starts_with($function, 'WP_REST_Request::') ? wprs_request_program($in) : (in_array($function, ['register_sidebar', 'register_sidebars', 'unregister_sidebar', 'is_registered_sidebar', 'wp_get_widget_defaults', '_get_widget_id_base', 'wp_parse_widget_id', 'wp_widget_description', 'wp_register_sidebar_widget', 'wp_unregister_sidebar_widget', 'wp_register_widget_control', 'wp_unregister_widget_control', '_register_widget_update_callback', '_register_widget_form_callback', 'wp_get_sidebars_widgets', 'wp_set_sidebars_widgets', 'wp_assign_widget_to_sidebar', 'is_dynamic_sidebar', 'is_active_sidebar', 'is_active_widget', 'wp_convert_widget_settings', 'wp_sidebar_description'], true) ? wprs_widget_program($in) : throw new RuntimeException('Unknown comment-golden function ' . $function))))),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
 }

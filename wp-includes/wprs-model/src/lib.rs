@@ -3,6 +3,7 @@
 //! Only the paths the fresh installer needs are ported; each entry point
 //! documents its scope and unported branches fail explicitly.
 pub mod comment_api;
+pub mod comment_object;
 pub mod meta;
 pub mod meta_api;
 pub mod meta_lazyloader;

@@ -11979,15 +11979,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Comment_Query::parse_query | wp-includes/class-wp-comment-query.php | not started |  |
 | method | WP_Comment_Query::query | wp-includes/class-wp-comment-query.php | not started |  |
 | method | WP_Comment_Query::set_found_comments | wp-includes/class-wp-comment-query.php | not started |  |
-| method | WP_Comment::__construct | wp-includes/class-wp-comment.php | not started |  |
+| method | WP_Comment::__construct | wp-includes/class-wp-comment.php | verified | wprs_model::comment_object::WpComment; suite:WP_Comment::__construct |
 | method | WP_Comment::__get | wp-includes/class-wp-comment.php | not started |  |
 | method | WP_Comment::__isset | wp-includes/class-wp-comment.php | not started |  |
-| method | WP_Comment::add_child | wp-includes/class-wp-comment.php | not started |  |
-| method | WP_Comment::get_child | wp-includes/class-wp-comment.php | not started |  |
-| method | WP_Comment::get_children | wp-includes/class-wp-comment.php | not started |  |
+| method | WP_Comment::add_child | wp-includes/class-wp-comment.php | verified | wprs_model::comment_object::WpComment; suite:WP_Comment::add_child |
+| method | WP_Comment::get_child | wp-includes/class-wp-comment.php | verified | wprs_model::comment_object::WpComment; suite:WP_Comment::get_child |
+| method | WP_Comment::get_children | wp-includes/class-wp-comment.php | verified | wprs_model::comment_object::WpComment; suite:WP_Comment::get_children |
 | method | WP_Comment::get_instance | wp-includes/class-wp-comment.php | not started |  |
-| method | WP_Comment::populated_children | wp-includes/class-wp-comment.php | not started |  |
-| method | WP_Comment::to_array | wp-includes/class-wp-comment.php | not started |  |
+| method | WP_Comment::populated_children | wp-includes/class-wp-comment.php | verified | wprs_model::comment_object::WpComment; suite:WP_Comment::populated_children |
+| method | WP_Comment::to_array | wp-includes/class-wp-comment.php | verified | wprs_model::comment_object::WpComment; suite:WP_Comment::to_array |
 | method | WP_Connector_Registry::get_all_registered | wp-includes/class-wp-connector-registry.php | not started |  |
 | method | WP_Connector_Registry::get_instance | wp-includes/class-wp-connector-registry.php | not started |  |
 | method | WP_Connector_Registry::get_registered | wp-includes/class-wp-connector-registry.php | not started |  |

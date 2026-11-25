@@ -100,6 +100,11 @@ SERVER2_METHODS = ['get_headers', 'get_data_for_route', 'get_data_for_routes']
 SERVER2_FUNCS = ['WP_REST_Server::' + m for m in SERVER2_METHODS]
 COUNTS.update({name: 64 for name in SERVER2_FUNCS})
 SOURCES.update({name: SERVER for name in SERVER2_FUNCS})
+WPC = 'wp-includes/class-wp-comment.php'
+WPC_METHODS = ['__construct', 'to_array', 'add_child', 'get_child', 'get_children', 'populated_children']
+WPC_FUNCS = ['WP_Comment::' + m for m in WPC_METHODS]
+COUNTS.update({name: 64 for name in WPC_FUNCS})
+SOURCES.update({name: WPC for name in WPC_FUNCS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -889,6 +894,47 @@ def server2_program(rng, function):
     return {'ops': ops, 'filter_hook': hook, 'filter': filter_spec(rng, rets[hook]) if hook else None}
 
 
+def wpc_program(rng, function):
+    focus = function.split('::')[1]
+    n = rng.choice([1, 2, 3, 4, 5])
+    comments = []
+    for i in range(n):
+        props = [('comment_ID', rng.choice([i + 1, hx(str(i + 1)), i + 10, hx('7'), None, 0]))]
+        for name, pool in [('comment_post_ID', [hx('3'), 4, hx('0')]), ('comment_content', [hx('Hi'), hx('')]),
+                           ('comment_approved', [hx('1'), hx('0'), hx('spam')]), ('user_id', [5, hx('2')]),
+                           ('extra_x', [1, hx('dyn')]), ('comment_author', [hx('A'), hx('é')]),
+                           ('zeta', [True, None])]:
+            if rng.random() < .4:
+                props.append((name, rng.choice(pool)))
+        rng.shuffle(props)
+        comments.append(arr(props))
+    ops = []
+    populated_focus = focus == 'populated_children'
+    if not populated_focus:
+        ops += [['populated_children', i, True] for i in range(n)]
+    for _ in range(rng.choice([0, 1, 2, 4])):
+        if n > 1:
+            parent = rng.randrange(n - 1)
+            ops.append(['add_child', parent, rng.randrange(parent + 1, n)])
+    if populated_focus:
+        for _ in range(rng.choice([1, 2, 3])):
+            ops.append(['populated_children', rng.randrange(n), rng.choice([True, False, 0, 1, hx('0'), hx('a'), None, arr([])])])
+        ops += [['to_array', i] for i in range(n)]
+    elif focus == 'get_child':
+        for _ in range(rng.choice([1, 2, 3])):
+            ops.append(['get_child', rng.randrange(n), rng.choice([1, 2, hx('2'), hx('02'), None, True, 10, hx('7'), 0, hx(''), 3, -1])])
+    elif focus == 'get_children':
+        for _ in range(rng.choice([1, 2, 3])):
+            args = rng.choice([arr([]), arr([('format', hx('flat'))]), arr([('format', hx('tree'))]), arr([('format', hx('FLAT'))]),
+                               arr([('format', hx('flat')), ('status', hx('approve'))]), hx('format=flat'), hx('')])
+            ops.append(['get_children', rng.randrange(n), args])
+    elif focus == 'to_array' or focus == 'add_child':
+        ops += [['to_array', i] for i in range(n)]
+    else:
+        ops += [['to_array', rng.randrange(n)]]
+    return {'comments': comments, 'ops': ops}
+
+
 def programs(function):
     rng = random.Random(20261125 + list(COUNTS).index(function))
     out = []
@@ -1141,6 +1187,8 @@ def programs(function):
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
+        elif function in WPC_FUNCS:
+            item = wpc_program(rng, function)
         elif function in SERVER_FUNCS:
             item = server_program(rng, function)
         elif function in SERVER2_FUNCS:
