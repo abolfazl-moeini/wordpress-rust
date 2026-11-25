@@ -31387,5 +31387,11 @@
     "cases": [
       "theme-api:paths"
     ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::generate_cache_key": {
+    "rust": "wprs_query::query_tags::generate_cache_key",
+    "cases": [
+      "post-api:reads"
+    ]
   }
 }

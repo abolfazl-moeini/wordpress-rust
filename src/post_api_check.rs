@@ -145,6 +145,20 @@ fn call(
             &bytes_arg(args, 0, "server"),
             &bytes_arg(args, 1, "any"),
         )?,
+        "generate_cache_key" => {
+            let mut query = wprs_query::wp_query::WpQuery::default();
+            query.flags.is_attachment = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+            query.flags.is_page = args.get(3).and_then(Json::as_bool).unwrap_or(false);
+            let key = wprs_query::query_tags::generate_cache_key(
+                &query,
+                &match arg(0) {
+                    Value::Array(a) => a,
+                    _ => PhpArray::new(),
+                },
+                &bytes_arg(args, 1, ""),
+            )?;
+            Value::String(key.into_bytes())
+        }
         _ => return write_call(ctx, name, args),
     })
 }

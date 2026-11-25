@@ -205,6 +205,14 @@ foreach ($input['calls'] as $call) {
                 try { return get_children($a[0] ?? '', $outputs[$a[1] ?? 'OBJECT']); } finally { unset($GLOBALS['post']); }
             })(),
             'get_page_by_path' => get_page_by_path($a[0] ?? '', $outputs[$a[1] ?? 'OBJECT'], $a[2] ?? 'page'),
+            'generate_cache_key' => (function () use ($a) {
+                $q = new WP_Query();
+                $q->is_attachment = (bool) ($a[2] ?? false);
+                $q->is_page = (bool) ($a[3] ?? false);
+                $m = new ReflectionMethod('WP_Query', 'generate_cache_key');
+                $m->setAccessible(true);
+                return $m->invoke($q, $a[0], $a[1]);
+            })(),
             'get_all_page_ids' => get_all_page_ids(),
             'get_available_post_mime_types' => $a ? get_available_post_mime_types($a[0]) : get_available_post_mime_types(),
             'wp_count_attachments' => wp_count_attachments($a[0] ?? ''),

@@ -177,6 +177,15 @@ def calls(rng):
             for opts in ({}, {'prep': ids[:2], 'pages': True}, {'prep': posts_ids, 'probe': page_ids}, {'term': False}, {'meta': False},
                          {'type': 'any'}, {'type': ['post', 'page']}, {'type': ''}, {'term': False, 'meta': False, 'prep': ids}):
                 out.append({'fn': 'cache_op', 'args': [name, ids, opts]})
+    for _ in range(80):
+        args = get_posts_args(rng)
+        if rng.random() < .3:
+            args['post_name__in'] = rng.choice([['b', 'a', 'a'], ['x'], [], ['10', '9']])
+        if rng.random() < .3:
+            args['post_parent__in'] = rng.choice([['3', 1, -2, 1], [], [5]])
+        if rng.random() < .2:
+            args.update({'cache_results': True, 'fields': 'ids', 'lazy_load_term_meta': False, 'update_post_meta_cache': False, 'suppress_filters': True})
+        out.append({'fn': 'generate_cache_key', 'args': [args, rng.choice(['SELECT 1', 'SELECT * FROM x WHERE a LIKE "%b%"', '']), rng.random() < .3, rng.random() < .3]})
     out.append({'fn': 'get_all_page_ids', 'args': []})
     for kind in ('attachment', 'post', 'page', 'nope', '', 'book'):
         out.append({'fn': 'get_available_post_mime_types', 'args': [kind]})
