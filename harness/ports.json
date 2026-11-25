@@ -35354,5 +35354,83 @@
     "cases": [
       "general-template:modules"
     ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::prepare": {
+    "rust": "wprs-php::wpdb (prepare; connected utf8mb4 wpdb)",
+    "cases": [
+      "suite:wpdb::prepare"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::esc_like": {
+    "rust": "wprs-php::wpdb (esc_like; connected utf8mb4 wpdb)",
+    "cases": [
+      "suite:wpdb::esc_like"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::_real_escape": {
+    "rust": "wprs-php::wpdb (_real_escape; connected utf8mb4 wpdb)",
+    "cases": [
+      "suite:wpdb::_real_escape"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::_escape": {
+    "rust": "wprs-php::wpdb (_escape; connected utf8mb4 wpdb)",
+    "cases": [
+      "suite:wpdb::_escape"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::escape": {
+    "rust": "wprs-php::wpdb (escape; connected utf8mb4 wpdb)",
+    "cases": [
+      "suite:wpdb::escape"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::_weak_escape": {
+    "rust": "wprs-php::wpdb (_weak_escape; connected utf8mb4 wpdb)",
+    "cases": [
+      "suite:wpdb::_weak_escape"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::escape_by_ref": {
+    "rust": "wprs-php::wpdb (escape_by_ref; connected utf8mb4 wpdb)",
+    "cases": [
+      "suite:wpdb::escape_by_ref"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::quote_identifier": {
+    "rust": "wprs-php::wpdb (quote_identifier; connected utf8mb4 wpdb)",
+    "cases": [
+      "suite:wpdb::quote_identifier"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::get_table_from_query": {
+    "rust": "wprs-php::wpdb (get_table_from_query; connected utf8mb4 wpdb)",
+    "cases": [
+      "suite:wpdb::get_table_from_query"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::check_ascii": {
+    "rust": "wprs-php::wpdb (check_ascii; connected utf8mb4 wpdb)",
+    "cases": [
+      "suite:wpdb::check_ascii"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::_escape_identifier_value": {
+    "rust": "wprs-php::wpdb::quote_identifier",
+    "cases": [
+      "suite:wpdb::quote_identifier"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::add_placeholder_escape": {
+    "rust": "wprs-php::wpdb (placeholder escape added and removed: identity)",
+    "cases": [
+      "suite:wpdb::prepare"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::remove_placeholder_escape": {
+    "rust": "wprs-php::wpdb (placeholder escape added and removed: identity)",
+    "cases": [
+      "suite:wpdb::prepare"
+    ]
   }
 }

@@ -5,9 +5,11 @@ pub mod functions;
 pub mod functions_php;
 pub mod json;
 pub mod pcre;
+pub mod sprintf;
 pub mod storage;
 pub mod tags;
 pub mod value;
+pub mod wpdb;
 
 pub use functions::{absint, wp_validate_boolean};
 pub use storage::{

@@ -244,6 +244,42 @@ const VECTORS: &[(&str, Replay)] = &[
             input,
         )?)
     }),
+    ("wpdb::prepare", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::prepare", input)?)
+    }),
+    ("wpdb::esc_like", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::esc_like", input)?)
+    }),
+    ("wpdb::_real_escape", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::_real_escape", input)?)
+    }),
+    ("wpdb::_escape", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::_escape", input)?)
+    }),
+    ("wpdb::escape", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::escape", input)?)
+    }),
+    ("wpdb::_weak_escape", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::_weak_escape", input)?)
+    }),
+    ("wpdb::escape_by_ref", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::escape_by_ref", input)?)
+    }),
+    ("wpdb::quote_identifier", |_, input| {
+        Ok(crate::wpdb_vectors::replay(
+            "wpdb::quote_identifier",
+            input,
+        )?)
+    }),
+    ("wpdb::get_table_from_query", |_, input| {
+        Ok(crate::wpdb_vectors::replay(
+            "wpdb::get_table_from_query",
+            input,
+        )?)
+    }),
+    ("wpdb::check_ascii", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::check_ascii", input)?)
+    }),
     ("wp_js_dataset_name", |_, input| {
         Ok(crate::scripts_pure_vectors::replay(
             "wp_js_dataset_name",
