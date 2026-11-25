@@ -119,6 +119,11 @@ fn call(
                 args.first().cloned().unwrap_or(Json::String(String::new())),
             ),
         )?),
+        "wp_post_revision_title" => value_json(classic::post_template::wp_post_revision_title(
+            ctx,
+            &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null)),
+            arg_bool(args, 1, true),
+        )?),
         "the_meta" => {
             classic::post_template::the_meta(ctx)?;
             Json::Null

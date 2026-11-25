@@ -36359,5 +36359,11 @@
     "cases": [
       "theme:tags-post-template"
     ]
+  },
+  "function:wp-includes/post-template.php:wp_post_revision_title": {
+    "rust": "wprs_theme::classic::post_template::wp_post_revision_title (unlinked; editors refused)",
+    "cases": [
+      "theme:tags-post-template"
+    ]
   }
 }

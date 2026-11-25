@@ -77,7 +77,7 @@ SUITES = {
         _op('the_title_attribute', {'post': 999999, 'echo': False}), _op('has_excerpt'), _op('has_excerpt', 5), _op('has_excerpt', 12),
         _op('has_post_parent'), _op('has_post_parent', 12), _op('has_post_parent', 0), _op('get_page_template_slug'),
         _op('get_page_template_slug', 12), _op('get_page_template_slug', 999999), _op('post_custom', 'nope'), _op('post_custom', '_edit_lock'),
-        _op('the_meta'), _op('post_custom', 'wprs_structured'), _op('post_custom', 'wprs_json_string'),
+        _op('the_meta'), *[_op('wp_post_revision_title', i) for i in (5, 12, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 13, 14, 15, 999999)], _op('wp_post_revision_title', 5, False), _op('post_custom', 'wprs_structured'), _op('post_custom', 'wprs_json_string'),
     ], True),
     'theme:tags-bloginfo': ([
         *[_op('get_bloginfo', show) for show in SHOWS],

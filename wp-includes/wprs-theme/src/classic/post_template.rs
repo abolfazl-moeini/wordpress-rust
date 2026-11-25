@@ -181,3 +181,40 @@ pub fn the_meta<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     }
     Ok(())
 }
+
+/// `wp_post_revision_title( $revision, $link )`: the revision date, linked to
+/// its edit screen for users who may edit it, marked as the current revision
+/// or an autosave. `false` for other types; `null` without a post.
+pub fn wp_post_revision_title<C: ThemeContext>(
+    ctx: &mut C,
+    revision: &Value,
+    link: bool,
+) -> Result<Value, ThemeError> {
+    let Some(post) = wprs_query::cache::get_post(ctx, revision.to_int())? else {
+        return Ok(Value::Null);
+    };
+    let post_type = wprs_feeds::content::field(&post, "post_type");
+    if !matches!(post_type.as_slice(), b"post" | b"page" | b"revision") {
+        return Ok(Value::Bool(false));
+    }
+    let id = wprs_query::wp_query::post_id(&post);
+    let modified =
+        crate::date::post_datetime(ctx, &wprs_feeds::content::field(&post, "post_modified"))?;
+    let mut date = crate::date::format(ctx, &modified, "F j, Y @ H:i:s")?.into_bytes();
+    if link && ctx.theme_can("edit_post", &[Value::Int(id)])? {
+        return Err(ThemeError::Unsupported(
+            "linked revision titles for editors".into(),
+        ));
+    }
+    if post_type != b"revision" {
+        date = [date.as_slice(), b" [Current Revision]"].concat();
+    } else {
+        // wp_is_post_autosave(): a revision named "{parent}-autosave-v1".
+        let name = wprs_feeds::content::field(&post, "post_name");
+        let parent = wprs_feeds::content::field(&post, "post_parent");
+        if name == [parent.as_slice(), b"-autosave-v1"].concat() {
+            date = [date.as_slice(), b" [Autosave]"].concat();
+        }
+    }
+    Ok(Value::String(date))
+}
