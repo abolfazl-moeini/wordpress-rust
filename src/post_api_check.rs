@@ -505,6 +505,39 @@ fn write_call(
         }
         "cache_op" => cache_op(ctx, args)?,
         "user_cache_op" => user_cache_op(ctx, args)?,
+        "wp_add_trashed_suffix_to_post_name_for_post" => Value::String(
+            wprs_rest::post_api_writes::wp_add_trashed_suffix_to_post_name_for_post(ctx, id)
+                .map_err(rest)?,
+        ),
+        "wp_add_trashed_suffix_to_post_name_for_trashed_posts" => {
+            wprs_rest::post_api_writes::wp_add_trashed_suffix_to_post_name_for_trashed_posts(
+                ctx,
+                &bytes_arg(args, 0, ""),
+                args.get(1).and_then(Json::as_i64).unwrap_or(0),
+            )
+            .map_err(rest)?;
+            Value::Null
+        }
+        "wp_get_attachment_thumb_url" => {
+            wprs_rest::query_api::wp_get_attachment_thumb_url(ctx, id).map_err(rest)?
+        }
+        "get_page" => {
+            if wprs_query::cache::get_post(ctx, id)?.is_some() {
+                Value::Bool(true)
+            } else {
+                Value::Null
+            }
+        }
+        "is_local_attachment" => Value::Bool(
+            wprs_rest::query_api::is_local_attachment(ctx, &bytes_arg(args, 0, ""))
+                .map_err(rest)?,
+        ),
+        "wp_trash_post_comments" => {
+            wprs_rest::post_api_writes::wp_trash_post_comments(ctx, id).map_err(rest)?
+        }
+        "wp_untrash_post_comments" => {
+            wprs_rest::post_api_writes::wp_untrash_post_comments(ctx, id).map_err(rest)?
+        }
         "wp_delete_auto_drafts" => {
             wprs_rest::post_api_writes::wp_delete_auto_drafts(ctx).map_err(rest)?;
             Value::Null
@@ -612,6 +645,9 @@ fn dump(ctx: &mut Ctx, ids: &[i64]) -> Json {
         ),
         format!("SELECT * FROM {prefix}term_taxonomy ORDER BY term_taxonomy_id"),
         format!("SELECT * FROM {prefix}terms ORDER BY term_id"),
+        format!(
+            "SELECT * FROM {prefix}comments WHERE comment_post_ID IN ({list}) ORDER BY comment_ID"
+        ),
     ];
     let mut out = Vec::new();
     for sql in queries {
@@ -1099,6 +1135,16 @@ fn cache_op(ctx: &mut Ctx, args: &[Json]) -> std::result::Result<Value, wprs_que
             .collect()
     };
     let prep = list("prep");
+    for id in list("preparent") {
+        ctx.cache
+            .add(
+                &Value::String(format!("post_parent:{id}").into_bytes()),
+                Value::Int(777),
+                b"posts",
+                0,
+            )
+            .ok();
+    }
     for id in &prep {
         let post = cache::get_post(ctx, *id)?;
         cache::get_meta_all(ctx, wprs_cache::MetaGroup::Post, *id)?;
@@ -1142,6 +1188,10 @@ fn cache_op(ctx: &mut Ctx, args: &[Json]) -> std::result::Result<Value, wprs_que
         "update_post_author_caches" => cache::update_post_author_caches(ctx, &rows)?,
         "update_post_parent_caches" => pf::update_post_parent_caches(ctx, &rows)?,
         "_prime_post_caches" => pf::prime_post_caches_full(ctx, &ids, flag("term"), flag("meta"))?,
+        "_prime_post_parent_id_caches" => {
+            let values: Vec<Value> = ids.iter().map(|id| Value::Int(*id)).collect();
+            pf::prime_post_parent_id_caches(ctx, &values)?;
+        }
         _ => return Err(wprs_query::QueryError::Unsupported("unknown cache_op")),
     }
     let mut probe_ids = ids.clone();
@@ -1198,6 +1248,19 @@ fn cache_op(ctx: &mut Ctx, args: &[Json]) -> std::result::Result<Value, wprs_que
         Key::from_bytes(b"all_page_ids".to_vec()),
         Value::Bool(all_pages),
     );
+    let mut parents = PhpArray::new();
+    for id in &unique {
+        let value = ctx
+            .cache
+            .get(
+                &Value::String(format!("post_parent:{id}").into_bytes()),
+                b"posts",
+                false,
+            )
+            .map_or(Value::Bool(false), |l| l.value);
+        parents.insert(Key::Int(*id), value);
+    }
+    result.insert(Key::from_bytes(b"parents".to_vec()), Value::Array(parents));
     result.insert(
         Key::from_bytes(b"last_changed_updated".to_vec()),
         Value::Bool(after != before),

@@ -79,3 +79,50 @@ pub fn wp_old_slug_redirect_link<C: RestContext>(
     }
     Ok(Some(link.to_string_bytes()))
 }
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    needle.is_empty() || haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+/// `wp-includes/post.php::is_local_attachment( $url )`.
+pub fn is_local_attachment<C: RestContext>(ctx: &mut C, url: &[u8]) -> Result<bool, RestError> {
+    let home =
+        wprs_feeds::links::home_url(ctx, b"", Value::Null).map_err(|_| RestError::Database)?;
+    if !contains(url, &home) {
+        return Ok(false);
+    }
+    let attachment_url = wprs_feeds::links::home_url(ctx, b"/?attachment_id=", Value::Null)
+        .map_err(|_| RestError::Database)?;
+    if contains(url, &attachment_url) {
+        return Ok(true);
+    }
+    let id = crate::oembed::url_to_postid(ctx, url)?;
+    if id != 0
+        && let Some(post) = crate::posts::get_post(ctx, id)?
+    {
+        return Ok(wprs_query::wp_query::post_field(&post, "post_type") == Some(b"attachment"));
+    }
+    Ok(false)
+}
+
+/// `wp-includes/post.php::wp_get_attachment_thumb_url( $post_id )`.
+pub fn wp_get_attachment_thumb_url<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+) -> Result<Value, RestError> {
+    let url = wprs_theme::attachment::wp_get_attachment_image_url_value(
+        ctx,
+        post_id,
+        &Value::String(b"thumbnail".to_vec()),
+        false,
+    )?;
+    let Some(url) = url.filter(|u| !u.is_empty() && u != b"0") else {
+        return Ok(Value::Bool(false));
+    };
+    Ok(apply_filters(
+        ctx,
+        "wp_get_attachment_thumb_url",
+        Value::String(url),
+        &[Value::Int(post_id)],
+    ))
+}

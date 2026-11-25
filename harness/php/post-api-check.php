@@ -32,6 +32,7 @@ function wprs_dump($ids) {
         "SELECT * FROM {$p}term_relationships WHERE object_id IN ($list) ORDER BY object_id, term_taxonomy_id",
         "SELECT * FROM {$p}term_taxonomy ORDER BY term_taxonomy_id",
         "SELECT * FROM {$p}terms ORDER BY term_id",
+        "SELECT * FROM {$p}comments WHERE comment_post_ID IN ($list) ORDER BY comment_ID",
     ];
     $out = [];
     foreach ($queries as $i => $sql) {
@@ -98,7 +99,9 @@ function wprs_cache_probe($ids) {
             false !== wp_cache_get($id, 'category_relationships'), false !== wp_cache_get($id, 'post_tag_relationships'),
             false !== wp_cache_get($id, 'post_format_relationships')];
     }
-    return ['probe' => $out, 'all_page_ids' => false !== wp_cache_get('all_page_ids', 'posts'),
+    $parents = [];
+    foreach ($ids as $id) { $parents[$id] = wp_cache_get("post_parent:$id", 'posts'); }
+    return ['probe' => $out, 'all_page_ids' => false !== wp_cache_get('all_page_ids', 'posts'), 'parents' => $parents,
         'last_changed_updated' => wp_cache_get('last_changed', 'posts') !== 'before'];
 }
 function wprs_term_list($r) {
@@ -267,6 +270,13 @@ foreach ($input['calls'] as $call) {
                 return $out;
             })(),
             'wp_delete_auto_drafts' => (function () { wp_delete_auto_drafts(); return null; })(),
+            'wp_add_trashed_suffix_to_post_name_for_post' => wp_add_trashed_suffix_to_post_name_for_post($a[0]),
+            'wp_add_trashed_suffix_to_post_name_for_trashed_posts' => (function () use ($a) { wp_add_trashed_suffix_to_post_name_for_trashed_posts($a[0], $a[1]); return null; })(),
+            'wp_get_attachment_thumb_url' => wp_get_attachment_thumb_url($a[0]),
+            'get_page' => wprs_post_result(get_page($a[0])),
+            'is_local_attachment' => is_local_attachment($a[0]),
+            'wp_trash_post_comments' => wp_trash_post_comments($a[0]),
+            'wp_untrash_post_comments' => wp_untrash_post_comments($a[0]),
             'user_cache_op' => (function () use ($a) {
                 global $wpdb;
                 foreach ($a[2]['prep'] ?? [] as $id) { get_userdata($id); get_user_meta($id, 'x'); }
@@ -290,6 +300,7 @@ foreach ($input['calls'] as $call) {
             })(),
             'cache_op' => (function () use ($a) {
                 global $wpdb;
+                foreach (($a[2]['preparent'] ?? []) as $pp) { wp_cache_set("post_parent:$pp", 777, 'posts'); }
                 wprs_cache_prep($a[2]['prep'] ?? [], !empty($a[2]['pages']));
                 $ids = $a[1];
                 $rows = $ids ? $wpdb->get_results("SELECT * FROM {$wpdb->posts} WHERE ID IN (" . implode(',', array_map('intval', $ids)) . ') ORDER BY ID') : [];
@@ -299,6 +310,7 @@ foreach ($input['calls'] as $call) {
                     case 'update_post_author_caches': update_post_author_caches($rows); break;
                     case 'update_post_parent_caches': update_post_parent_caches($rows); break;
                     case '_prime_post_caches': _prime_post_caches($ids, $a[2]['term'] ?? true, $a[2]['meta'] ?? true); break;
+                    case '_prime_post_parent_id_caches': _prime_post_parent_id_caches($ids); break;
                 }
                 return wprs_cache_probe(array_values(array_unique(array_merge($ids, $a[2]['prep'] ?? [], $a[2]['probe'] ?? []))));
             })(),

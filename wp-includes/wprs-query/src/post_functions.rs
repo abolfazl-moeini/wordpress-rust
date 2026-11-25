@@ -674,6 +674,62 @@ pub fn get_lastpostmodified<C: QueryContext>(
     ))
 }
 
+/// `wp-includes/post.php::_prime_post_parent_id_caches( $ids )`: caches
+/// `post_parent:<id>` in the `posts` group for the IDs not yet cached.
+pub fn prime_post_parent_id_caches<C: QueryContext>(
+    ctx: &mut C,
+    ids: &[Value],
+) -> Result<(), QueryError> {
+    let mut unique: Vec<i64> = Vec::new();
+    for id in ids {
+        if wprs_hooks::validate_cache_id(ctx, id, false) {
+            let int = id.to_int();
+            if !unique.contains(&int) {
+                unique.push(int);
+            }
+        }
+    }
+    if unique.is_empty() {
+        return Ok(());
+    }
+    let mut missing = Vec::new();
+    for id in &unique {
+        let key = Value::String(format!("post_parent:{id}").into_bytes());
+        let found = ctx
+            .cache()
+            .get(&key, b"posts", false)
+            .map(|l| l.found)
+            .unwrap_or(false);
+        if !found {
+            missing.push(*id);
+        }
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let prefix = ctx.table_prefix();
+    let joined = missing
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let rows = ctx.query_rows(&format!(
+        "SELECT {prefix}posts.ID, {prefix}posts.post_parent FROM {prefix}posts WHERE ID IN ({joined})"
+    ))?;
+    for row in rows {
+        let id = post_field(&row, "ID").map_or(0, |v| Value::String(v.to_vec()).to_int());
+        let parent =
+            post_field(&row, "post_parent").map_or(0, |v| Value::String(v.to_vec()).to_int());
+        let _ = ctx.cache().add(
+            &Value::String(format!("post_parent:{id}").into_bytes()),
+            Value::Int(parent),
+            b"posts",
+            0,
+        );
+    }
+    Ok(())
+}
+
 /// `get_object_taxonomies( $post_type )` for the core types: the taxonomies
 /// registered for `post`; none for the others.
 fn object_taxonomies(post_type: &[u8]) -> &'static [&'static str] {

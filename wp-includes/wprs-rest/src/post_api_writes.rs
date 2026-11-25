@@ -960,3 +960,188 @@ pub fn wp_get_post_tags<C: RestContext>(
 ) -> Result<Value, RestError> {
     wp_get_post_terms(ctx, post_id, b"post_tag", args)
 }
+
+/// `wp_add_trashed_suffix_to_post_name_for_post( $post )`: the post's new
+/// slug. A missing post leaves only the bare suffix, as in PHP.
+pub fn wp_add_trashed_suffix_to_post_name_for_post<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+) -> Result<Vec<u8>, RestError> {
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(b"__trashed".to_vec());
+    };
+    let name = wprs_query::wp_query::post_field(&post, "post_name")
+        .unwrap_or_default()
+        .to_vec();
+    if name.ends_with(b"__trashed") {
+        return Ok(name);
+    }
+    let id = wprs_query::wp_query::post_id(&post);
+    meta::add(
+        ctx,
+        MetaType::Post,
+        u64::try_from(id).unwrap_or(0),
+        b"_wp_desired_post_slug",
+        Value::String(name.clone()),
+        false,
+    )
+    .map_err(model_error)?;
+    let mut new_name = wprs_model::post_api::_truncate_post_slug(&name, 191);
+    new_name.extend_from_slice(b"__trashed");
+    ctx.update_rows(
+        "posts",
+        &[("post_name", Field::Text(new_name.clone()))],
+        &[("ID", Field::Int(id))],
+    )
+    .map_err(model_error)?;
+    wprs_query::post_functions::clean_post_cache(ctx, &Value::Int(id))?;
+    Ok(new_name)
+}
+
+/// `wp_add_trashed_suffix_to_post_name_for_trashed_posts( $post_name, $post_id )`.
+pub fn wp_add_trashed_suffix_to_post_name_for_trashed_posts<C: RestContext>(
+    ctx: &mut C,
+    post_name: &[u8],
+    post_id: i64,
+) -> Result<(), RestError> {
+    let key = |name: &str| Key::from_bytes(name.as_bytes().to_vec());
+    let mut exclude = PhpArray::new();
+    exclude.insert(Key::Int(0), Value::Int(post_id));
+    let mut args = PhpArray::new();
+    args.insert(key("name"), Value::String(post_name.to_vec()));
+    args.insert(key("post_status"), Value::String(b"trash".to_vec()));
+    args.insert(key("post_type"), Value::String(b"any".to_vec()));
+    args.insert(key("nopaging"), Value::Bool(true));
+    args.insert(key("post__not_in"), Value::Array(exclude));
+    let posts = wprs_query::post_functions::get_posts(ctx, &Value::Array(args))?;
+    for post in posts {
+        let id = wprs_query::wp_query::post_id(&post);
+        wp_add_trashed_suffix_to_post_name_for_post(ctx, id)?;
+    }
+    Ok(())
+}
+
+/// `wp_trash_post_comments( $post )`: `Null` when there is nothing to do,
+/// otherwise the rows `$wpdb->update` reports.
+pub fn wp_trash_post_comments<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+) -> Result<Value, RestError> {
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(Value::Null);
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    wprs_hooks::do_action(ctx, "trash_post_comments", &[Value::Int(id)]);
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT comment_ID, comment_approved FROM {prefix}comments WHERE comment_post_ID = {id}"
+    ))?;
+    if rows.is_empty() {
+        return Ok(Value::Null);
+    }
+    let mut statuses = PhpArray::new();
+    let mut comment_ids = Vec::new();
+    for row in &rows {
+        let comment_id = Value::String(
+            wprs_query::wp_query::post_field(row, "comment_ID")
+                .unwrap_or_default()
+                .to_vec(),
+        )
+        .to_int();
+        let approved = wprs_query::wp_query::post_field(row, "comment_approved")
+            .unwrap_or_default()
+            .to_vec();
+        statuses.insert(Key::Int(comment_id), Value::String(approved));
+        comment_ids.push(comment_id);
+    }
+    meta::add(
+        ctx,
+        MetaType::Post,
+        u64::try_from(id).unwrap_or(0),
+        b"_wp_trash_meta_comments_status",
+        Value::Array(statuses.clone()),
+        false,
+    )
+    .map_err(model_error)?;
+    let updated = ctx
+        .update_rows(
+            "comments",
+            &[("comment_approved", Field::text("post-trashed"))],
+            &[("comment_post_ID", Field::Int(id))],
+        )
+        .map_err(model_error)?;
+    crate::require_unhooked(ctx, "clean_comment_cache")?;
+    wprs_query::cache::clean_comment_cache(ctx, &comment_ids);
+    wprs_hooks::do_action(
+        ctx,
+        "trashed_post_comments",
+        &[Value::Int(id), Value::Array(statuses)],
+    );
+    Ok(int_value(updated))
+}
+
+/// `wp_untrash_post_comments( $post )`: `Null` for a missing post or after
+/// restoring, `true` when no statuses were saved.
+pub fn wp_untrash_post_comments<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+) -> Result<Value, RestError> {
+    let Some(post) = crate::posts::get_post(ctx, post_id)? else {
+        return Ok(Value::Null);
+    };
+    let id = wprs_query::wp_query::post_id(&post);
+    crate::require_unhooked(ctx, "get_post_metadata")?;
+    let statuses = meta_list(ctx, id, "_wp_trash_meta_comments_status")?
+        .into_iter()
+        .next()
+        .unwrap_or(Value::Bool(false));
+    let Value::Array(statuses) = statuses else {
+        return Ok(Value::Bool(true));
+    };
+    if statuses.iter().next().is_none() {
+        return Ok(Value::Bool(true));
+    }
+    wprs_hooks::do_action(ctx, "untrash_post_comments", &[Value::Int(id)]);
+    // Group the comment IDs by their saved status, in first-seen order.
+    let mut groups: Vec<(Vec<u8>, Vec<i64>)> = Vec::new();
+    let mut comment_ids = Vec::new();
+    for (comment_id, status) in statuses.iter() {
+        let comment_id = match comment_id {
+            Key::Int(n) => *n,
+            Key::String(s) => Value::String(s.clone()).to_int(),
+        };
+        comment_ids.push(comment_id);
+        let status = status.to_string_bytes();
+        match groups.iter_mut().find(|(s, _)| *s == status) {
+            Some((_, list)) => list.push(comment_id),
+            None => groups.push((status, vec![comment_id])),
+        }
+    }
+    for (status, list) in groups {
+        let status = if status == b"post-trashed" {
+            b"0".to_vec()
+        } else {
+            status
+        };
+        // UPDATE comments SET comment_approved = %s WHERE comment_ID IN (...)
+        for comment_id in list {
+            ctx.update_rows(
+                "comments",
+                &[("comment_approved", Field::Text(status.clone()))],
+                &[("comment_ID", Field::Int(comment_id))],
+            )
+            .map_err(model_error)?;
+        }
+    }
+    crate::require_unhooked(ctx, "clean_comment_cache")?;
+    wprs_query::cache::clean_comment_cache(ctx, &comment_ids);
+    meta::delete(
+        ctx,
+        MetaType::Post,
+        u64::try_from(id).unwrap_or(0),
+        b"_wp_trash_meta_comments_status",
+    )
+    .map_err(model_error)?;
+    wprs_hooks::do_action(ctx, "untrashed_post_comments", &[Value::Int(id)]);
+    Ok(Value::Null)
+}

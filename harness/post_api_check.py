@@ -172,10 +172,11 @@ def calls(rng):
     posts_ids = [B + i for i in (20, 21, 22, 30)]
     page_ids = [B + 1, B + 2, B + 4]
     att_ids = [B + 60, B + 61]
-    for name in ('clean_post_cache', 'update_post_caches', 'update_post_author_caches', 'update_post_parent_caches', '_prime_post_caches'):
+    for name in ('clean_post_cache', 'update_post_caches', 'update_post_author_caches', 'update_post_parent_caches', '_prime_post_caches', '_prime_post_parent_id_caches'):
         for ids in (posts_ids[:2], posts_ids, page_ids, att_ids + posts_ids[:1], [B + 20, 999999], [], page_ids + posts_ids[:1]):
             for opts in ({}, {'prep': ids[:2], 'pages': True}, {'prep': posts_ids, 'probe': page_ids}, {'term': False}, {'meta': False},
-                         {'type': 'any'}, {'type': ['post', 'page']}, {'type': ''}, {'term': False, 'meta': False, 'prep': ids}):
+                         {'type': 'any'}, {'type': ['post', 'page']}, {'type': ''}, {'term': False, 'meta': False, 'prep': ids},
+                         {'preparent': ids[:1]}, {'preparent': ids[1:], 'prep': ids[:1]}):
                 out.append({'fn': 'cache_op', 'args': [name, ids, opts]})
     for _ in range(80):
         args = get_posts_args(rng)
@@ -218,6 +219,29 @@ def write_setup(rng):
     for table in EMPTY:
         setup.append(f'CREATE TEMPORARY TABLE {{prefix}}api_probe_{table} LIKE {{prefix}}{table}')
         setup.append(f'ALTER TABLE {{prefix}}api_probe_{table} RENAME TO {{prefix}}{table}')
+    # Fixed posts for the trashed-suffix and trashed-comment functions.
+    fixed = [(200, 'Cmt', 'cmt-200', 'publish', 'post'), (201, 'Cmt', 'cmt-201', 'publish', 'post'),
+             (202, 'Cmt', 'cmt-202', 'draft', 'post'), (203, 'Cmt', 'cmt-203', 'publish', 'page'),
+             (206, 'Long', 'x' * 200, 'publish', 'post'), (207, 'Long', '%e4%bd%a0' * 30, 'publish', 'post'),
+             (208, 'Plain', 'plain', 'publish', 'post'), (209, 'Dup', 'dup-slug', 'trash', 'post'),
+             (210, 'Dup', 'dup-slug', 'trash', 'page'), (211, 'Dup', 'dup-slug', 'publish', 'post'),
+             (212, 'Dup', 'dup-slug', 'trash', 'attachment'), (213, 'Done', 'gone__trashed', 'trash', 'post'),
+             (214, 'Pic', 'pic', 'inherit', 'attachment', 'image/jpeg'), (215, 'Pdf', 'pdf', 'inherit', 'attachment', 'application/pdf')]
+    values = ','.join(
+        f"({B + pid},1,'2022-01-01 00:00:00','2022-01-01 00:00:00','',{esc(title)},'',{esc(status)},'open','open','',"
+        f"{esc(name)},'','','2022-01-02 00:00:00','2022-01-02 00:00:00','',0,{esc('http://example.test/?p=%d' % (B + pid))},0,"
+        f"{esc(ptype)},{esc((rest or [''])[0])},0)" for pid, title, name, status, ptype, *rest in fixed)
+    setup.append('INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,'
+                 'post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,'
+                 'post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,'
+                 'comment_count) VALUES ' + values)
+    comments = [(1, 200, '1'), (2, 200, '0'), (3, 200, 'spam'), (4, 201, '1'), (5, 201, 'trash'), (6, 202, 'post-trashed'),
+                (7, 202, '1'), (8, 203, '0')]
+    setup.append('INSERT INTO {prefix}comments (comment_ID,comment_post_ID,comment_author,comment_author_email,'
+                 'comment_author_url,comment_author_IP,comment_date,comment_date_gmt,comment_content,comment_karma,'
+                 'comment_approved,comment_agent,comment_type,comment_parent,user_id) VALUES ' + ','.join(
+                     f"({B + cid},{B + pid},'a','','','','2022-01-01 00:00:00','2022-01-01 00:00:00','c',0,{esc(st)},'','comment',0,0)"
+                     for cid, pid, st in comments))
     return setup, info
 
 
@@ -269,6 +293,24 @@ def write_calls(rng, info):
              rng.choice([{'width': 10, 'height': 5}, {'file': 'a.jpg', 'sizes': {'thumbnail': {'file': 'a-150x150.jpg'}}}, [], '', 'x', None]), ids=[pid])
     call('wp_update_attachment_metadata', 999999, {'a': 1}, ids=[])
     call('wp_update_attachment_metadata', B + atts[8], {'width': 10, 'height': 5}, ids=[atts[8]])
+    pic = B + 214
+    call('wp_get_attachment_thumb_url', pic, ids=[214])
+    call('update_attached_file', pic, '/srv/uploads/2026/11/pic.jpg', '/srv/uploads', ids=[214])
+    call('wp_get_attachment_thumb_url', pic, ids=[214])
+    call('wp_update_attachment_metadata', pic, {'width': 300, 'height': 200, 'file': '2026/11/pic.jpg', 'sizes': {
+        'thumbnail': {'file': 'pic-150x150.jpg', 'width': 150, 'height': 150, 'mime-type': 'image/jpeg'}}}, ids=[214])
+    call('wp_get_attachment_thumb_url', pic, ids=[214])
+    call('wp_get_attachment_thumb_url', pic, ids=[214], filters={'wp_get_attachment_thumb_url': 'http://x.test/t.jpg'})
+    call('wp_get_attachment_thumb_url', B + 215, ids=[215])
+    call('wp_get_attachment_thumb_url', 999999, ids=[])
+    call('wp_get_attachment_thumb_url', 0, ids=[])
+    call('wp_get_attachment_thumb_url', B + 20, ids=[20])
+    for pid in (B + 20, B + 1, pic, 999999, 0):
+        call('get_page', pid)
+    for url in ('http://site.test/?attachment_id=%d' % pic, 'http://site.test/?p=%d' % (B + 20), 'http://site.test/?p=%d' % pic,
+                'http://other.test/?attachment_id=5', 'http://site.test/', 'http://site.test/about/', 'http://site.test/?page_id=%d' % (B + 1),
+                'site.test', '', 'http://site.test/?attachment_id=', 'http://site.test/pic/', 'http://site.test/post-21/'):
+        call('is_local_attachment', url, filters=SITE)
     for key in ('color', 'rating', 'nope', '', '0'):
         call('delete_post_meta_by_key', key, ids=posts[:10])
     tag_inputs = ['alpha,beta', ' alpha , gamma ,, ', '', [], ['one', 'two', 'two'], [5, 'seven'], ',,', 'a b', '0', ['0'], 'x' * 3,
@@ -312,6 +354,16 @@ def write_calls(rng, info):
     autos = [i['id'] for i in info if i['status'] == 'auto-draft']
     call('wp_delete_auto_drafts', ids=autos)
     call('wp_delete_auto_drafts', ids=autos)
+    for pid in (200, 201, 202, 203, 200, 999999):
+        call('wp_trash_post_comments', B + pid if pid < B else pid, ids=[pid] if pid < 999999 else [])
+        call('wp_untrash_post_comments', B + pid if pid < B else pid, ids=[pid] if pid < 999999 else [])
+        call('wp_trash_post_comments', B + pid if pid < B else pid, ids=[pid] if pid < 999999 else [])
+    for pid in (200, 201, 202, 203):
+        call('wp_untrash_post_comments', B + pid, ids=[pid])
+    for pid in (206, 207, 208, 208, 212, 213, 211):
+        call('wp_add_trashed_suffix_to_post_name_for_post', B + pid, ids=[pid])
+    for name, skip in (('dup-slug', 209), ('dup-slug', 0), ('none-slug', 0), ('dup-slug', 999999), ('post-%d' % (B + 1), 0)):
+        call('wp_add_trashed_suffix_to_post_name_for_trashed_posts', name, B + skip if 0 < skip < B else skip, ids=[209, 210, 211, 212])
     for pt in ('post', 'page', 'attachment', 'revision', 'nav_menu_item', 'custom_css', 'wp_block', 'wp_template', 'wp_font_family', 'nope', '', 5, ['post']):
         call('use_block_editor_for_post_type', pt)
         call('use_block_editor_for_post_type', pt, filters={'use_block_editor_for_post_type': False})
