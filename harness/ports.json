@@ -31717,5 +31717,11 @@
     "cases": [
       "post-api:users"
     ]
+  },
+  "function:wp-includes/post.php:wp_mime_type_icon": {
+    "rust": "wprs_theme::attachment::wp_mime_type_icon (.png and .svg icons; several matching icons refused)",
+    "cases": [
+      "post-api:writes"
+    ]
   }
 }

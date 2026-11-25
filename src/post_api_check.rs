@@ -721,6 +721,15 @@ fn write_call(
             .map_err(rest)?;
             Value::Null
         }
+        "wp_mime_type_icon" => wprs_rest::query_api::wp_mime_type_icon(
+            ctx,
+            &arg(0),
+            &args.get(1).map_or_else(
+                || Value::String(b".png".to_vec()),
+                |v| Value::from_json(v.clone()),
+            ),
+        )
+        .map_err(rest)?,
         "wp_get_attachment_thumb_url" => {
             wprs_rest::query_api::wp_get_attachment_thumb_url(ctx, id).map_err(rest)?
         }

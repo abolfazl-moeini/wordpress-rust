@@ -126,3 +126,16 @@ pub fn wp_get_attachment_thumb_url<C: RestContext>(
         &[Value::Int(post_id)],
     ))
 }
+
+/// `wp-includes/post.php::wp_mime_type_icon( $mime, $preferred_ext )`.
+pub fn wp_mime_type_icon<C: RestContext>(
+    ctx: &mut C,
+    mime: &Value,
+    preferred_ext: &Value,
+) -> Result<Value, RestError> {
+    Ok(wprs_theme::attachment::wp_mime_type_icon(
+        ctx,
+        mime,
+        preferred_ext,
+    )?)
+}

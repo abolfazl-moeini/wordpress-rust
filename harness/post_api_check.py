@@ -328,6 +328,16 @@ def write_calls(rng, info):
     call('wp_get_attachment_thumb_url', 999999, ids=[])
     call('wp_get_attachment_thumb_url', 0, ids=[])
     call('wp_get_attachment_thumb_url', B + 20, ids=[20])
+    mimes = ['image/jpeg', 'image/png', 'audio/mpeg', 'video/mp4', 'application/pdf', 'text/plain', 'application/zip', 'application/x-gzip',
+             'application/vnd.ms-excel', 'application/msword', 'application/octet-stream', 'text/html', 'application/javascript', 'image', 'audio',
+             'foo', 'bar/baz', 'x-spreadsheet/y', '', '0', 'application/x-shockwave-flash', 'application/vnd.oasis.opendocument.text']
+    for m in mimes + [B + 214, B + 215, B + 60, B + 61, B + 20, 999999, 0, '5', 7, 1.5, True]:
+        # Other extensions list both formats and pick by directory read order, which Rust refuses.
+        for ext in (None, '.svg', '.png', 'svg', 'PNG'):
+            if ext is None:
+                call('wp_mime_type_icon', m, filters=SITE)
+            else:
+                call('wp_mime_type_icon', m, ext, filters=SITE)
     for pid in (B + 20, B + 1, pic, 999999, 0):
         call('get_page', pid)
     for url in ('http://site.test/?attachment_id=%d' % pic, 'http://site.test/?p=%d' % (B + 20), 'http://site.test/?p=%d' % pic,

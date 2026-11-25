@@ -280,6 +280,7 @@ foreach ($input['calls'] as $call) {
             'wp_delete_auto_drafts' => (function () { wp_delete_auto_drafts(); return null; })(),
             'wp_add_trashed_suffix_to_post_name_for_post' => wp_add_trashed_suffix_to_post_name_for_post($a[0]),
             'wp_add_trashed_suffix_to_post_name_for_trashed_posts' => (function () use ($a) { wp_add_trashed_suffix_to_post_name_for_trashed_posts($a[0], $a[1]); return null; })(),
+            'wp_mime_type_icon' => count($a) > 1 ? wp_mime_type_icon($a[0], $a[1]) : wp_mime_type_icon($a[0]),
             'wp_get_attachment_thumb_url' => wp_get_attachment_thumb_url($a[0]),
             'get_page' => wprs_post_result(get_page($a[0])),
             'is_local_attachment' => is_local_attachment($a[0]),
