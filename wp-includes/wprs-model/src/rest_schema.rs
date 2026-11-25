@@ -231,7 +231,7 @@ pub fn rest_stabilize_value(value: &Value) -> Value {
     Value::Array(out)
 }
 
-fn rest_is_boolean(value: &Value) -> bool {
+pub fn rest_is_boolean(value: &Value) -> bool {
     match value {
         Value::Bool(_) => true,
         Value::String(s) => matches!(
@@ -243,7 +243,7 @@ fn rest_is_boolean(value: &Value) -> bool {
     }
 }
 
-fn rest_is_integer(value: &Value) -> bool {
+pub fn rest_is_integer(value: &Value) -> bool {
     match value {
         Value::Int(_) => true,
         Value::String(_) => match value.numeric_value() {

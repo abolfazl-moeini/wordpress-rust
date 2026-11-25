@@ -17,6 +17,14 @@ use wprs_model::rest_schema::{
     rest_validate_null_value_from_schema,
 };
 use wprs_php::{Key, PhpArray, Value};
+use wprs_rest::schema::{
+    WpError, rest_find_any_matching_schema, rest_find_one_matching_schema,
+    rest_handle_multi_type_schema, rest_sanitize_value_from_schema,
+    rest_validate_array_value_from_schema, rest_validate_enum,
+    rest_validate_integer_value_from_schema, rest_validate_number_value_from_schema,
+    rest_validate_object_value_from_schema, rest_validate_string_value_from_schema,
+    rest_validate_value_from_schema,
+};
 
 fn bytes_or_false(value: Option<Vec<u8>>) -> Json {
     value.map_or(json!(false), |v| transport(&Value::String(v)))
@@ -53,6 +61,65 @@ fn validator(result: Result<(), RestSchemaError>) -> Json {
     match result {
         Ok(()) => json!(true),
         Err(error) => error_json(&error),
+    }
+}
+
+/// The oracle's array form of a `WP_Error`.
+fn wp_error_array(error: &WpError) -> Value {
+    let mut out = PhpArray::new();
+    out.insert(
+        Key::from_bytes(b"code".to_vec()),
+        Value::String(error.code.clone().into_bytes()),
+    );
+    out.insert(
+        Key::from_bytes(b"message".to_vec()),
+        Value::String(error.message.clone()),
+    );
+    out.insert(Key::from_bytes(b"data".to_vec()), conv(&error.data));
+    Value::Array(out)
+}
+
+/// `wprs_conv()`: a `WP_Error` becomes `['__wp_error' => [code, message, data]]`.
+fn conv(value: &Value) -> Value {
+    match value {
+        Value::Object { class, properties } if class == "WP_Error" => {
+            let mut inner = PhpArray::new();
+            for name in ["code", "message", "data"] {
+                inner.insert(
+                    Key::from_bytes(name.as_bytes().to_vec()),
+                    conv(
+                        properties
+                            .get_bytes(name.as_bytes())
+                            .unwrap_or(&Value::Null),
+                    ),
+                );
+            }
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"__wp_error".to_vec()), Value::Array(inner));
+            Value::Array(out)
+        }
+        Value::Array(array) => {
+            let mut out = PhpArray::new();
+            for (k, v) in array.iter() {
+                out.insert(k.clone(), conv(v));
+            }
+            Value::Array(out)
+        }
+        other => other.clone(),
+    }
+}
+
+fn check(result: Result<(), WpError>) -> Json {
+    match result {
+        Ok(()) => json!(true),
+        Err(error) => transport(&wp_error_array(&error)),
+    }
+}
+
+fn schema_result(result: Result<PhpArray, WpError>) -> Json {
+    match result {
+        Ok(schema) => transport(&conv(&Value::Array(schema))),
+        Err(error) => transport(&conv(&error.to_value())),
     }
 }
 
@@ -123,6 +190,65 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         "rest_validate_boolean_value_from_schema" => Ok(validator(
             rest_validate_boolean_value_from_schema(&value()?, &hex_bytes(field(input, "param")?)?),
         )),
+        "rest_validate_value_from_schema"
+        | "rest_validate_enum"
+        | "rest_validate_string_value_from_schema"
+        | "rest_validate_integer_value_from_schema"
+        | "rest_validate_number_value_from_schema"
+        | "rest_validate_array_value_from_schema"
+        | "rest_validate_object_value_from_schema" => {
+            let mut ctx = CommentVecCtx::default();
+            let (value, schema, param) = (
+                value()?,
+                array_in(field(input, "schema")?)?,
+                hex_bytes(field(input, "param")?)?,
+            );
+            Ok(check(match function {
+                "rest_validate_value_from_schema" => {
+                    rest_validate_value_from_schema(&mut ctx, &value, &schema, &param)
+                }
+                "rest_validate_enum" => rest_validate_enum(&mut ctx, &value, &schema, &param),
+                "rest_validate_string_value_from_schema" => {
+                    rest_validate_string_value_from_schema(&mut ctx, &value, &schema, &param)
+                }
+                "rest_validate_integer_value_from_schema" => {
+                    rest_validate_integer_value_from_schema(&value, &schema, &param)
+                }
+                "rest_validate_number_value_from_schema" => {
+                    rest_validate_number_value_from_schema(&value, &schema, &param)
+                }
+                "rest_validate_array_value_from_schema" => {
+                    rest_validate_array_value_from_schema(&mut ctx, &value, &schema, &param)
+                }
+                _ => rest_validate_object_value_from_schema(&mut ctx, &value, &schema, &param),
+            }))
+        }
+        "rest_sanitize_value_from_schema" => {
+            let mut ctx = CommentVecCtx::default();
+            let result = rest_sanitize_value_from_schema(
+                &mut ctx,
+                &value()?,
+                &array_in(field(input, "schema")?)?,
+                &hex_bytes(field(input, "param")?)?,
+            );
+            Ok(transport(&conv(&result)))
+        }
+        "rest_find_any_matching_schema" | "rest_find_one_matching_schema" => {
+            let mut ctx = CommentVecCtx::default();
+            let (value, schema, param) = (
+                value()?,
+                array_in(field(input, "schema")?)?,
+                hex_bytes(field(input, "param")?)?,
+            );
+            Ok(schema_result(if function.contains("any") {
+                rest_find_any_matching_schema(&mut ctx, &value, &schema, &param)
+            } else {
+                rest_find_one_matching_schema(&mut ctx, &value, &schema, &param)
+            }))
+        }
+        "rest_handle_multi_type_schema" => Ok(transport(&Value::String(
+            rest_handle_multi_type_schema(&value()?, &array_in(field(input, "schema")?)?),
+        ))),
         _ => Err(format!("unknown rest_schema vector {function}")),
     }
 }

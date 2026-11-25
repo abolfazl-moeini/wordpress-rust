@@ -26,6 +26,18 @@ function wprs_rest_result($r) {
     return wprs_url_transport($r);
 }
 
+
+/** Replace a WP_Error anywhere in a value by ['__wp_error' => [code, message, data]]. */
+function wprs_conv($v) {
+    if (is_wp_error($v)) {
+        return ['__wp_error' => ['code' => $v->get_error_code(), 'message' => $v->get_error_message(), 'data' => wprs_conv($v->get_error_data())]];
+    }
+    if (is_array($v)) {
+        foreach ($v as $k => $x) { $v[$k] = wprs_conv($x); }
+    }
+    return $v;
+}
+
 /** Run $fn with the given pre_option_* values, a filter spec on $hook and observers on actions; restore all after. */
 function wprs_comment_run(array $options, ?array $spec, ?string $hook, int $accepted, array $actions, callable $fn): array {
     $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
@@ -316,6 +328,20 @@ foreach ($inputs['cases'] as $case) {
         'rest_get_url_prefix' => wprs_comment_run([], $in['filter'], 'rest_url_prefix', 1, [], static fn() => rest_get_url_prefix()),
         'rest_validate_null_value_from_schema' => wprs_rest_result(rest_validate_null_value_from_schema(wprs_value_in($in['value']), hex2bin($in['param']['hex']))),
         'rest_validate_boolean_value_from_schema' => wprs_rest_result(rest_validate_boolean_value_from_schema(wprs_value_in($in['value']), hex2bin($in['param']['hex']))),
+        'rest_validate_value_from_schema', 'rest_validate_enum', 'rest_validate_string_value_from_schema',
+        'rest_validate_integer_value_from_schema', 'rest_validate_number_value_from_schema',
+        'rest_validate_array_value_from_schema', 'rest_validate_object_value_from_schema' => wprs_rest_result(
+            $function(wprs_value_in($in['value']), wprs_value_in($in['schema']), hex2bin($in['param']['hex']))
+        ),
+        'rest_sanitize_value_from_schema' => wprs_url_transport(wprs_conv(
+            rest_sanitize_value_from_schema(wprs_value_in($in['value']), wprs_value_in($in['schema']), hex2bin($in['param']['hex']))
+        )),
+        'rest_find_any_matching_schema', 'rest_find_one_matching_schema' => wprs_url_transport(wprs_conv(
+            $function(wprs_value_in($in['value']), wprs_value_in($in['schema']), hex2bin($in['param']['hex']))
+        )),
+        'rest_handle_multi_type_schema' => wprs_url_transport(rest_handle_multi_type_schema(
+            wprs_value_in($in['value']), wprs_value_in($in['schema']), hex2bin($in['param']['hex'])
+        )),
         default => throw new RuntimeException('Unknown comment-golden function ' . $function),
     };
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

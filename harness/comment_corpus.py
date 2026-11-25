@@ -35,6 +35,13 @@ REST_COUNTS = {
     'rest_get_url_prefix': 8, 'rest_validate_null_value_from_schema': 32,
     'rest_validate_boolean_value_from_schema': 48,
 }
+REST_COUNTS.update({
+    'rest_validate_value_from_schema': 400, 'rest_sanitize_value_from_schema': 320, 'rest_validate_enum': 96,
+    'rest_validate_string_value_from_schema': 96, 'rest_validate_integer_value_from_schema': 96,
+    'rest_validate_number_value_from_schema': 128, 'rest_validate_array_value_from_schema': 128,
+    'rest_validate_object_value_from_schema': 128, 'rest_handle_multi_type_schema': 64,
+    'rest_find_any_matching_schema': 96, 'rest_find_one_matching_schema': 96,
+})
 COUNTS.update(REST_COUNTS)
 SOURCES = {name: REST for name in REST_COUNTS}
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
@@ -160,6 +167,137 @@ def schema(rng, depth=0):
     if rng.random() < .3:
         pairs.append(('description', hx('d')))
     return {'array': [[hx(k), v] for k, v in pairs]}
+
+
+NUMS = [0, 1, -1, 5, 10, 11, 100, 2.5, 3.0, hx('7'), hx('2.5'), hx('abc'), hx(' 4 '), hx('1e2'), True, None]
+STRS = ['', 'a', 'abc', 'abcdef', 'héllo', 'a@b.co', 'not an email', '#fff', '#ggg', '2020-01-01T00:00:00', 'nope',
+        '127.0.0.1', '::1', '1.2.3', 'f47ac10b-58cc-4372-a716-446655440000', 'xyz', 'a b', '<b>x</b>', 'x\ty',
+        'http://example.com', 'javascript:alert(1)', 'one', 'two', 'three', 'a#b', 'foo_1']
+FORMATS = ['hex-color', 'date-time', 'email', 'ip', 'uuid', 'uri', 'text-field', 'textarea-field', 'bogus']
+SIMPLE_TYPES = ['string', 'integer', 'number', 'boolean', 'null', 'array', 'object']
+
+
+def vval(rng, kind, depth=0):
+    if kind == 'string':
+        return hx(rng.choice(STRS))
+    if kind in ('integer', 'number'):
+        return rng.choice(NUMS)
+    if kind == 'boolean':
+        return rng.choice([True, False, hx('true'), hx('false'), 0, 1, hx('0'), hx('1'), hx('yes'), 2, None])
+    if kind == 'null':
+        return rng.choice([None, None, 0, hx(''), False])
+    if kind == 'array':
+        n = rng.choice([0, 1, 2, 3, 4])
+        items = [vval(rng, rng.choice(['string', 'integer', 'boolean'])) for _ in range(n)]
+        if items and rng.random() < .3:
+            items.append(items[0])
+        if rng.random() < .15:
+            return hx(rng.choice(['a,b', '1,2', '']))
+        return {'array': [[i, v] for i, v in enumerate(items)]}
+    if kind == 'object':
+        if rng.random() < .1:
+            return {'array': []}
+        keys = rng.sample(['a', 'b', 'c', 'xk', 'zz', 'name'], rng.choice([0, 1, 2, 3]))
+        return {'array': [[hx(k), vval(rng, rng.choice(['string', 'integer', 'boolean']))] for k in keys]}
+    return rv(rng, depth)
+
+
+def vschema(rng, depth=0, kind=None):
+    kind = kind or rng.choice(SIMPLE_TYPES + ['string', 'integer', 'object', 'array'])
+    pairs = []
+    if rng.random() < .1:
+        t = rng.sample(SIMPLE_TYPES + ['bogus'], rng.choice([2, 3]))
+        pairs.append(('type', {'array': [[i, hx(x)] for i, x in enumerate(t)]}))
+    elif rng.random() < .04:
+        pass
+    else:
+        pairs.append(('type', hx(kind)))
+    if kind in ('integer', 'number'):
+        if rng.random() < .5:
+            pairs.append(('minimum', rng.choice([0, 1, 5, 10, 2.5])))
+        if rng.random() < .5:
+            pairs.append(('maximum', rng.choice([10, 11, 100, 50, 7.5])))
+        if rng.random() < .3:
+            pairs.append(('exclusiveMinimum', rng.choice([True, False])))
+        if rng.random() < .3:
+            pairs.append(('exclusiveMaximum', rng.choice([True, False])))
+        if rng.random() < .25:
+            pairs.append(('multipleOf', rng.choice([1, 2, 5, 0.5, 0, hx('3')])))
+    if kind == 'string':
+        if rng.random() < .4:
+            pairs.append(('minLength', rng.choice([0, 1, 2, 3, hx('2')])))
+        if rng.random() < .4:
+            pairs.append(('maxLength', rng.choice([1, 2, 3, 5, 10])))
+        if rng.random() < .25:
+            pairs.append(('pattern', hx(rng.choice(['^a', '[a-z]+', '^\\d+$', 'é', 'a#b', '^x']))))
+        if rng.random() < .3:
+            pairs.append(('format', hx(rng.choice(FORMATS))))
+    if kind == 'array' and depth < 2:
+        if rng.random() < .6:
+            pairs.append(('items', vschema(rng, depth + 1)))
+        if rng.random() < .3:
+            pairs.append(('minItems', rng.choice([0, 1, 2, 3])))
+        if rng.random() < .3:
+            pairs.append(('maxItems', rng.choice([1, 2, 3])))
+        if rng.random() < .3:
+            pairs.append(('uniqueItems', rng.choice([True, False])))
+    if kind == 'object' and depth < 2:
+        names = rng.sample(['a', 'b', 'c', 'name'], rng.choice([1, 2, 3]))
+        if rng.random() < .8:
+            props = []
+            for k in names:
+                sub = vschema(rng, depth + 1)
+                if rng.random() < .2:
+                    sub['array'].append([hx('required'), True])
+                props.append([hx(k), sub])
+            pairs.append(('properties', {'array': props}))
+        if rng.random() < .3:
+            pairs.append(('required', {'array': [[i, hx(k)] for i, k in enumerate(rng.sample(['a', 'b', 'name'], rng.choice([1, 2])))]}))
+        if rng.random() < .25:
+            pairs.append(('patternProperties', {'array': [[hx('^x'), vschema(rng, depth + 1, 'string')]]}))
+        if rng.random() < .35:
+            pairs.append(('additionalProperties', rng.choice([True, False, vschema(rng, depth + 1, 'string')])))
+        if rng.random() < .2:
+            pairs.append(('minProperties', rng.choice([1, 2])))
+        if rng.random() < .2:
+            pairs.append(('maxProperties', rng.choice([1, 2])))
+    if rng.random() < .15:
+        pairs.append(('enum', {'array': [[i, v] for i, v in enumerate(
+            [vval(rng, kind if kind in ('string', 'integer', 'number', 'boolean') else 'string') for _ in range(rng.choice([1, 2, 3]))])]}))
+    if rng.random() < .1:
+        pairs.append(('title', hx(rng.choice(['Alpha', 'Beta', 'Gamma']))))
+    return {'array': [[hx(k), v] for k, v in pairs]}
+
+
+def combo_schema(rng, keyword):
+    subs = []
+    for i in range(rng.choice([1, 2, 3])):
+        sub = vschema(rng, 1, rng.choice(['string', 'integer', 'number', 'boolean', 'object', 'array']))
+        if rng.random() < .5:
+            sub['array'].append([hx('title'), hx(rng.choice(['Alpha', 'Beta', 'Gamma', 'Delta']))])
+        subs.append(sub)
+    pairs = [[hx(keyword), {'array': [[i, sub] for i, sub in enumerate(subs)]}]]
+    if rng.random() < .2:
+        pairs.append([hx('type'), hx(rng.choice(['string', 'integer', 'object']))])
+    return {'array': pairs}
+
+
+def pick_schema_value(rng):
+    roll = rng.random()
+    if roll < .12:
+        schema = combo_schema(rng, rng.choice(['anyOf', 'oneOf']))
+        kinds = ['string', 'integer', 'number', 'boolean', 'object', 'array']
+        return schema, vval(rng, rng.choice(kinds))
+    kind = rng.choice(SIMPLE_TYPES + ['string', 'integer', 'object', 'array', 'string'])
+    schema = vschema(rng, 0, kind)
+    if rng.random() < .85:
+        value = vval(rng, kind)
+    else:
+        value = vval(rng, rng.choice(SIMPLE_TYPES))
+    keys = [pair[0]['hex'] for pair in schema['array']]
+    if b'format'.hex() in keys and b'type'.hex() not in keys and not (isinstance(value, dict) and 'hex' in value):
+        value = hx('abc')
+    return schema, value
 
 
 def programs(function):
@@ -335,6 +473,27 @@ def programs(function):
             item = {'filter': filter_spec(rng, [hx('api'), hx(''), None, hx('wp-json/'), 5])}
         elif function in ('rest_validate_null_value_from_schema', 'rest_validate_boolean_value_from_schema'):
             item = {'value': rv(rng), 'param': hx(rng.choice(['name', 'a[b]', '', 'é', 'x y', '<b>']))}
+        elif function in ('rest_validate_value_from_schema', 'rest_sanitize_value_from_schema', 'rest_validate_enum'):
+            schema_, value = pick_schema_value(rng)
+            if function == 'rest_validate_enum' and not any(p[0]['hex'] == b'enum'.hex() for p in schema_['array']):
+                schema_['array'].append([hx('enum'), {'array': [[0, hx('abc')], [1, 5], [2, hx('5')]]}])
+            if rng.random() < .1:
+                schema_ = {'array': [[hx('type'), hx('string')]] if False else schema_['array']}
+            item = {'value': value, 'schema': schema_, 'param': hx(rng.choice(['p', 'param', 'a[b]', '']))}
+        elif function.startswith('rest_validate_') and function.endswith('_value_from_schema'):
+            kind = function.split('_')[2]
+            schema_ = vschema(rng, 0, kind)
+            schema_['array'] = [p for p in schema_['array'] if p[0]['hex'] != b'type'.hex()] + [[hx('type'), hx(kind)]]
+            item = {'value': vval(rng, kind if rng.random() < .8 else rng.choice(SIMPLE_TYPES)), 'schema': schema_,
+                    'param': hx(rng.choice(['p', 'q[0]']))}
+        elif function == 'rest_handle_multi_type_schema':
+            t = rng.sample(SIMPLE_TYPES + ['bogus', 'weird'], rng.choice([1, 2, 3, 4]))
+            item = {'value': vval(rng, rng.choice(SIMPLE_TYPES)),
+                    'schema': {'array': [[hx('type'), {'array': [[i, hx(x)] for i, x in enumerate(t)]}]]}, 'param': hx('p')}
+        elif function in ('rest_find_any_matching_schema', 'rest_find_one_matching_schema'):
+            keyword = 'anyOf' if 'any' in function else 'oneOf'
+            item = {'value': vval(rng, rng.choice(['string', 'integer', 'number', 'boolean', 'array'])),
+                    'schema': combo_schema(rng, keyword), 'param': hx(rng.choice(['p', 'q']))}
         else:
             raise ValueError(function)
         out.append(item)

@@ -2455,9 +2455,10 @@
     ]
   },
   "function:wp-includes/rest-api.php:rest_validate_number_value_from_schema": {
-    "rust": "wprs-rest::params::validate_int (minimum/maximum)",
+    "rust": "wprs-rest::params::validate_int (minimum/maximum); wprs_rest::schema::rest_validate_number_value_from_schema",
     "cases": [
-      "http:rest-posts-per-page-zero"
+      "http:rest-posts-per-page-zero",
+      "suite:rest_validate_number_value_from_schema"
     ]
   },
   "method:wp-includes/rest-api/class-wp-rest-server.php:WP_REST_Server::embed_links": {
@@ -2690,10 +2691,11 @@
     ]
   },
   "function:wp-includes/rest-api.php:rest_validate_enum": {
-    "rust": "wprs-rest::params Enum validation",
+    "rust": "wprs-rest::params Enum validation; wprs_rest::schema::rest_validate_enum",
     "cases": [
       "http:rest-posts-order-bad",
-      "http:rest-posts-orderby-bad"
+      "http:rest-posts-orderby-bad",
+      "suite:rest_validate_enum"
     ]
   },
   "function:wp-includes/formatting.php:wp_sprintf_l": {
@@ -20664,10 +20666,11 @@
     ]
   },
   "function:wp-includes/rest-api.php:rest_sanitize_value_from_schema": {
-    "rust": "wp-includes/wprs-rest/src/themes.rs::sanitize_scalar",
+    "rust": "wp-includes/wprs-rest/src/themes.rs::sanitize_scalar; wprs_rest::schema::rest_sanitize_value_from_schema",
     "cases": [
       "http:rest-themes-all",
-      "http:rest-themes-active-item"
+      "http:rest-themes-active-item",
+      "suite:rest_sanitize_value_from_schema"
     ]
   },
   "function:wp-includes/rewrite.php:flush_rewrite_rules": {
@@ -30406,6 +30409,69 @@
     "rust": "wprs_model::rest_schema::rest_validate_boolean_value_from_schema",
     "cases": [
       "suite:rest_validate_boolean_value_from_schema"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_validate_value_from_schema": {
+    "rust": "wprs_model::rest_schema::rest_validate_value_from_schema; wprs_rest::schema::rest_validate_value_from_schema",
+    "cases": [
+      "suite:rest_validate_value_from_schema",
+      "suite:rest_validate_value_from_schema"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_validate_string_value_from_schema": {
+    "rust": "wprs_rest::schema::rest_validate_string_value_from_schema",
+    "cases": [
+      "suite:rest_validate_string_value_from_schema"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_validate_integer_value_from_schema": {
+    "rust": "wprs_rest::schema::rest_validate_integer_value_from_schema",
+    "cases": [
+      "suite:rest_validate_integer_value_from_schema"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_validate_array_value_from_schema": {
+    "rust": "wprs_rest::schema::rest_validate_array_value_from_schema",
+    "cases": [
+      "suite:rest_validate_array_value_from_schema"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_validate_object_value_from_schema": {
+    "rust": "wprs_rest::schema::rest_validate_object_value_from_schema",
+    "cases": [
+      "suite:rest_validate_object_value_from_schema"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_handle_multi_type_schema": {
+    "rust": "wprs_rest::schema::rest_handle_multi_type_schema",
+    "cases": [
+      "suite:rest_handle_multi_type_schema"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_find_any_matching_schema": {
+    "rust": "wprs_rest::schema::rest_find_any_matching_schema",
+    "cases": [
+      "suite:rest_find_any_matching_schema"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_find_one_matching_schema": {
+    "rust": "wprs_rest::schema::rest_find_one_matching_schema",
+    "cases": [
+      "suite:rest_find_one_matching_schema"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_format_combining_operation_error": {
+    "rust": "wprs_rest::schema (format_combining_error / combining_error)",
+    "cases": [
+      "suite:rest_find_any_matching_schema",
+      "suite:rest_find_one_matching_schema"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_get_combining_operation_error": {
+    "rust": "wprs_rest::schema (format_combining_error / combining_error)",
+    "cases": [
+      "suite:rest_find_any_matching_schema",
+      "suite:rest_find_one_matching_schema"
     ]
   }
 }

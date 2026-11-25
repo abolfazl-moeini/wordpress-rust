@@ -103,6 +103,46 @@ pub(crate) struct CommentVecCtx {
     cache: ObjectCache,
     meta_registry: MetaRegistry,
     lazyloader: MetadataLazyloader,
+    utf8: Option<bool>,
+    protocols: wprs_formatting::protocols::ProtocolState,
+    entities: wprs_formatting::entities::EntityTables,
+}
+
+#[derive(Debug)]
+pub(crate) struct VecErr;
+impl std::fmt::Display for VecErr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("vector context error")
+    }
+}
+impl std::error::Error for VecErr {}
+
+impl wprs_formatting::utf8::Utf8Context for CommentVecCtx {
+    type Error = VecErr;
+    fn cached_utf8_charset(&mut self) -> &mut Option<bool> {
+        &mut self.utf8
+    }
+    fn blog_charset(&mut self) -> Result<Value, Self::Error> {
+        Ok(Value::String(b"UTF-8".to_vec()))
+    }
+}
+
+impl wprs_formatting::protocols::ProtocolContext for CommentVecCtx {
+    fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+        &mut self.protocols
+    }
+}
+
+impl wprs_formatting::url::UrlContext for CommentVecCtx {
+    fn url_entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.entities
+    }
+}
+
+impl wprs_formatting::escaping::EscapeContext for CommentVecCtx {
+    fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+        &self.entities
+    }
 }
 
 impl HookContext for CommentVecCtx {
