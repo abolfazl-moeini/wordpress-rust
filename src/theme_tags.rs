@@ -162,6 +162,10 @@ fn call(
                 args.first().cloned().unwrap_or(Json::String(String::new())),
             ),
         )?),
+        "get_the_guid" => text_json(classic::post_template::get_the_guid(
+            ctx,
+            &json_php(args.first().unwrap_or(&Json::Null)),
+        )?),
         "wp_post_revision_title_expanded" => {
             value_json(classic::post_template::wp_post_revision_title_expanded(
                 ctx,

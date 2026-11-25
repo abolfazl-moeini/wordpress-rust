@@ -21810,7 +21810,8 @@
       "http:rest-comments",
       "http:rest-index",
       "http:rest-posts",
-      "http:rest-users"
+      "http:rest-users",
+      "theme:tags-post-template"
     ]
   },
   "hook:wp-includes/post-template.php:post_class": {
@@ -36454,6 +36455,12 @@
     "rust": "wprs_theme::classic::post_template::wp_post_revision_title_expanded (dispatches wp_post_revision_title_expanded)",
     "cases": [
       "theme:tags-revisions"
+    ]
+  },
+  "function:wp-includes/post-template.php:get_the_guid": {
+    "rust": "wprs_theme::classic::post_template::get_the_guid",
+    "cases": [
+      "theme:tags-post-template"
     ]
   }
 }

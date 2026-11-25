@@ -197,9 +197,7 @@ pub fn wp_get_attachment_url<C: ThemeContext>(
         return Ok(None);
     };
     let url = if attachment.file.is_empty() || attachment.file == b"0" {
-        // get_the_guid( $post->ID ).
-        require_unhooked(ctx, &["get_the_guid"])?;
-        content::field(&attachment.post, "guid")
+        crate::classic::post_template::get_the_guid(ctx, &Value::Int(id))?
     } else {
         attachment_url(ctx, &attachment)?
     };

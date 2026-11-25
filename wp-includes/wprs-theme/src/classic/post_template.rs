@@ -648,3 +648,22 @@ pub fn wp_list_post_revisions<C: ThemeContext>(
     echo(ctx, b"</ul>");
     Ok(())
 }
+
+/// `get_the_guid( $post )`: the stored GUID through the `get_the_guid`
+/// filter ('' and 0 without a post).
+pub fn get_the_guid<C: ThemeContext>(ctx: &mut C, post: &Value) -> Result<Vec<u8>, ThemeError> {
+    let row = match post {
+        p if !p.to_bool() => global(ctx),
+        p => wprs_query::cache::get_post(ctx, p.to_int())?,
+    };
+    let (guid, id) = match &row {
+        Some(row) => (
+            wprs_feeds::content::field(row, "guid"),
+            Value::Int(wprs_query::wp_query::post_id(row)),
+        ),
+        None => (Vec::new(), Value::Int(0)),
+    };
+    let filtered = wprs_hooks::apply_filters(ctx, "get_the_guid", Value::String(guid), &[id]);
+    take_hook_error(ctx)?;
+    Ok(filtered.to_string_bytes())
+}
