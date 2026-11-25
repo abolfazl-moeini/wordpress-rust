@@ -359,6 +359,9 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
             wprs_query::wp_query::WpQuery::default()
         };
         // WP_Query::__construct() runs the query only for a non-empty argument.
+        let snapshot = case["snapshot"].as_bool().unwrap_or(false);
+        let mut state = wprs_query::loop_state::LoopState::default();
+        let mut data = wprs_query::loop_state::Postdata::default();
         let built = if vars.is_empty() {
             Ok(())
         } else {
@@ -379,7 +382,39 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                 });
                 continue;
             }
+            use wprs_query::loop_state as lp;
             let value: std::result::Result<Value, wprs_query::QueryError> = match name {
+                "have_posts" => Ok(Value::Bool(lp::have_posts(ctx, &query, &mut state))),
+                "in_the_loop" => Ok(Value::Bool(state.in_the_loop)),
+                "rewind_posts" => {
+                    lp::rewind_posts(&query, &mut state);
+                    Ok(Value::Null)
+                }
+                "the_post" => {
+                    lp::the_post(ctx, &query, &mut state, &mut data).map(|()| Value::Null)
+                }
+                "next_post" => Ok(
+                    lp::next_post(&query, &mut state).map_or(Value::Null, |row| {
+                        identify(wprs_query::post_functions::wp_post_value(&row))
+                    }),
+                ),
+                "wp_reset_postdata" | "wp_reset_query" => {
+                    lp::reset_postdata(ctx, &query, &state, &mut data).map(|()| Value::Null)
+                }
+                "setup_postdata" | "generate_postdata" => {
+                    let id = arg(0).to_int();
+                    match wprs_query::cache::get_post(ctx, id) {
+                        Ok(Some(row)) if name == "setup_postdata" => {
+                            data.post = data.post.clone();
+                            lp::setup_postdata(ctx, &query, &mut data, &row).map(Value::Bool)
+                        }
+                        Ok(Some(row)) => {
+                            lp::generate_postdata(ctx, &query, &row).map(|d| elements(&d))
+                        }
+                        Ok(None) => Ok(Value::Bool(false)),
+                        Err(error) => Err(error),
+                    }
+                }
                 "is_single" => tags::is_single(ctx, &query, &arg(0)).map(Value::Bool),
                 "is_page" => tags::is_page(ctx, &query, &arg(0)).map(Value::Bool),
                 "is_attachment" => tags::is_attachment(ctx, &query, &arg(0)).map(Value::Bool),
@@ -407,6 +442,13 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                 "get_queried_object" => tags::queried_object_value(ctx, &query).map(identify),
                 flagged => Ok(Value::Bool(tags::flag(&query, flagged))),
             };
+            if snapshot && let Ok(v) = &value {
+                results.push(json!({
+                    "v": crate::url_vectors::transport(&plain(v)),
+                    "g": globals(&data, &state),
+                }));
+                continue;
+            }
             results.push(match value {
                 Ok(v) => crate::url_vectors::transport(&plain(&v)),
                 Err(wprs_query::QueryError::Database) => json!("database error"),
@@ -460,4 +502,119 @@ fn identify(value: Value) -> Value {
         put("type", Value::String(text("post_type")));
     }
     Value::Array(out)
+}
+
+fn text_or_false(value: &Value) -> Value {
+    value.clone()
+}
+
+/// `generate_postdata()`'s elements as the oracle returns them.
+fn elements(data: &wprs_query::loop_state::Postdata) -> Value {
+    let mut out = PhpArray::new();
+    let mut put = |k: &str, v: Value| out.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+    put("id", Value::Int(data.id.unwrap_or(0)));
+    put(
+        "authordata",
+        data.authordata.map_or(Value::Bool(false), Value::Int),
+    );
+    put("currentday", text_or_false(&data.currentday));
+    put("currentmonth", text_or_false(&data.currentmonth));
+    put("page", data.page.clone());
+    put("pages", string_list(&data.pages));
+    put("multipage", Value::Int(data.multipage));
+    put("more", Value::Int(data.more));
+    put("numpages", Value::Int(data.numpages));
+    Value::Array(out)
+}
+
+fn string_list(list: &[Vec<u8>]) -> Value {
+    let mut out = PhpArray::new();
+    for (i, p) in list.iter().enumerate() {
+        out.insert(Key::Int(i as i64), Value::String(p.clone()));
+    }
+    Value::Array(out)
+}
+
+/// The globals and loop counters after a call, as the oracle's snapshot.
+fn globals(
+    data: &wprs_query::loop_state::Postdata,
+    state: &wprs_query::loop_state::LoopState,
+) -> Json {
+    let mut out = PhpArray::new();
+    let mut put = |k: &str, v: Value| out.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+    let set = data.set;
+    put(
+        "post",
+        data.post.as_ref().map_or(Value::Null, |row| {
+            Value::Int(wprs_query::wp_query::post_id(row))
+        }),
+    );
+    put(
+        "id",
+        if set {
+            Value::Int(data.id.unwrap_or(0))
+        } else {
+            Value::Null
+        },
+    );
+    put(
+        "authordata",
+        if set {
+            data.authordata.map_or(Value::Bool(false), Value::Int)
+        } else {
+            Value::Null
+        },
+    );
+    put(
+        "currentday",
+        if set {
+            data.currentday.clone()
+        } else {
+            Value::Null
+        },
+    );
+    put(
+        "currentmonth",
+        if set {
+            data.currentmonth.clone()
+        } else {
+            Value::Null
+        },
+    );
+    put("page", if set { data.page.clone() } else { Value::Null });
+    put(
+        "pages",
+        if set {
+            string_list(&data.pages)
+        } else {
+            Value::Null
+        },
+    );
+    put(
+        "multipage",
+        if set {
+            Value::Int(data.multipage)
+        } else {
+            Value::Null
+        },
+    );
+    put(
+        "more",
+        if set {
+            Value::Int(data.more)
+        } else {
+            Value::Null
+        },
+    );
+    put(
+        "numpages",
+        if set {
+            Value::Int(data.numpages)
+        } else {
+            Value::Null
+        },
+    );
+    put("current_post", Value::Int(state.current_post));
+    put("in_the_loop", Value::Bool(state.in_the_loop));
+    crate::url_vectors::transport(&Value::Array(out))
 }

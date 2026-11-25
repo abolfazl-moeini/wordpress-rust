@@ -55,6 +55,7 @@ if (isset($input['queries'])) {
     $out = [];
     foreach ($input['queries'] as $qc) {
         wp_cache_flush();
+        foreach (['post', 'id', 'authordata', 'currentday', 'currentmonth', 'page', 'pages', 'multipage', 'more', 'numpages'] as $gk) { unset($GLOBALS[$gk]); }
         $GLOBALS['wp_the_query'] = new WP_Query();
         $q = new WP_Query($qc['vars']);
         if ($qc['main']) { $GLOBALS['wp_the_query'] = $q; }
@@ -78,9 +79,36 @@ if (isset($input['queries'])) {
                     'get_query_var' => count($a) > 1 ? get_query_var($a[0], $a[1]) : get_query_var($a[0]),
                     'set_query_var' => (function () use ($a) { set_query_var($a[0], $a[1]); return null; })(),
                     'get_queried_object_id' => get_queried_object_id(),
+                    'have_posts' => have_posts(),
+                    'the_post' => (function () { the_post(); return null; })(),
+                    'in_the_loop' => in_the_loop(),
+                    'rewind_posts' => (function () { rewind_posts(); return null; })(),
+                    'next_post' => (function () use ($q) { return wprs_identity($q->next_post()); })(),
+                    'wp_reset_postdata' => (function () { wp_reset_postdata(); return null; })(),
+                    'wp_reset_query' => (function () { wp_reset_query(); return null; })(),
+                    'setup_postdata' => setup_postdata((int) $a[0]),
+                    'generate_postdata' => (function () use ($a) {
+                        $e = generate_postdata((int) $a[0]);
+                        if (is_array($e) && $e['authordata'] instanceof WP_User) { $e['authordata'] = (int) $e['authordata']->ID; }
+                        return $e;
+                    })(),
                     'get_queried_object' => wprs_identity(get_queried_object()),
                     default => throw new RuntimeException('unknown call'),
                 };
+                $snapshot = null;
+                if (!empty($qc['snapshot'])) {
+                    $g = $GLOBALS;
+                    $snapshot = wprs_url_transport([
+                        'post' => isset($g['post']) ? (int) $g['post']->ID : null, 'id' => $g['id'] ?? null,
+                        'authordata' => isset($g['authordata']) ? ($g['authordata'] ? (int) $g['authordata']->ID : false) : null,
+                        'currentday' => $g['currentday'] ?? null, 'currentmonth' => $g['currentmonth'] ?? null,
+                        'page' => $g['page'] ?? null, 'pages' => $g['pages'] ?? null, 'multipage' => $g['multipage'] ?? null,
+                        'more' => $g['more'] ?? null, 'numpages' => $g['numpages'] ?? null,
+                        'current_post' => $q->current_post, 'in_the_loop' => $q->in_the_loop,
+                    ]);
+                    $results[] = ['v' => wprs_url_transport($value), 'g' => $snapshot];
+                    continue;
+                }
                 $results[] = $wpdb->last_error ? 'database error' : wprs_url_transport($value);
             } catch (Throwable $error) {
                 $results[] = 'php: ' . get_class($error);

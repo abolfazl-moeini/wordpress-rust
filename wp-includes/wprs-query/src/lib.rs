@@ -6,6 +6,7 @@
 //! logged-in visibility) fail explicitly rather than guessing.
 pub mod cache;
 pub mod date_query;
+pub mod loop_state;
 pub mod meta_query;
 pub mod post_functions;
 pub mod query_tags;

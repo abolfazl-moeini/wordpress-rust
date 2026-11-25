@@ -49,7 +49,7 @@ def dataset(rng):
     for pid in range(20, 56):
         add(pid, rng.choice(['Alpha post', 'Beta', 'gamma', 'Delta & Co', "O'Neil", 'Zeta ' + str(pid), 'Éclair']) + str(pid % 7),
             'post-%d' % pid, rng.choice(statuses), 'post', rng.choice([0, 0, 0, 1, 20]), author=rng.randint(1, 3),
-            order=rng.randint(0, 3), content=rng.choice(['hello world', 'lorem ipsum dolor', 'the quick fox', '']),
+            order=rng.randint(0, 3), content=rng.choice(['hello world', 'lorem ipsum dolor', 'the quick fox', '', 'a<!--nextpage-->b', 'p1\n<!--nextpage-->\np2<!--nextpage-->p3', '<!--nextpage-->start', 'x<!-- wp:nextpage -->y<!-- /wp:nextpage -->z']),
             excerpt=rng.choice(['', 'short']), comment_count=rng.randint(0, 5))
     mimes = ['image/jpeg', 'image/png', 'image/gif', 'application/pdf', 'audio/mpeg', 'video/mp4', 'text/plain', '']
     for pid in range(60, 78):
@@ -318,15 +318,48 @@ def query_cases(rng):
 
 def cases(native, root, local, binary, config, selected, fetch=None):
     return run_queries('post-api:query-tags', native, root, local, binary, config, selected) + \
+        run_loop('post-api:loop', native, root, local, binary, config, selected) + \
         run('post-api:reads', native, root, local, binary, config, selected, False) + \
         run('post-api:writes', native, root, local, binary, config, selected, True)
 
 
-def run_queries(suite, native, root, local, binary, config, selected):
+LOOP_VARS = [{'post_type': 'post', 'posts_per_page': 5}, {'post_type': 'page', 'posts_per_page': -1},
+             {'p': B + 20}, {'p': B + 21, 'page': 2}, {'post_type': 'any', 'post_status': 'any', 'posts_per_page': 3, 'orderby': 'ID'},
+             {'page_id': B + 1}, {'name': 'post-22'}, {'post_type': 'post', 'posts_per_page': 2, 'paged': 2},
+             {'s': 'alpha', 'post_type': 'post'}, {'post_type': 'nope'}, {'feed': 'rss2', 'post_type': 'post', 'posts_per_page': 2},
+             {'post_type': 'post', 'posts_per_page': 1, 'post_status': 'any', 'author': 2}, {'p': B + 99999}]
+
+
+def loop_cases(rng, setup_info):
+    out = []
+    ids = [i['id'] for i in setup_info if i['type'] == 'post'][:6]
+    for vars_ in LOOP_VARS:
+        calls = [{'fn': 'in_the_loop', 'args': []}]
+        for _ in range(8):
+            calls += [{'fn': 'have_posts', 'args': []}, {'fn': 'the_post', 'args': []}, {'fn': 'in_the_loop', 'args': []}]
+        calls += [{'fn': 'have_posts', 'args': []}, {'fn': 'in_the_loop', 'args': []}, {'fn': 'rewind_posts', 'args': []},
+                  {'fn': 'next_post', 'args': []}, {'fn': 'wp_reset_postdata', 'args': []}, {'fn': 'the_post', 'args': []},
+                  {'fn': 'wp_reset_postdata', 'args': []}, {'fn': 'wp_reset_query', 'args': []}]
+        for pid in ids + [999999]:
+            calls += [{'fn': 'generate_postdata', 'args': [B + pid if pid < B else pid]},
+                      {'fn': 'setup_postdata', 'args': [B + pid if pid < B else pid]}]
+        out.append({'vars': vars_, 'main': True, 'snapshot': True, 'calls': calls})
+    return out
+
+
+def run_loop(suite, native, root, local, binary, config, selected):
     if selected is not None and selected != suite:
         return []
     rng = random.Random(SEED)
-    payload = {'queries': query_cases(rng)}
+    setup, info = dataset(rng)
+    return run_queries(suite, native, root, local, binary, config, selected, payload={'setup': setup, 'queries': loop_cases(rng, info)})
+
+
+def run_queries(suite, native, root, local, binary, config, selected, payload=None):
+    if selected is not None and selected != suite:
+        return []
+    rng = random.Random(SEED)
+    payload = payload or {'queries': query_cases(rng)}
     inputs = local / f'post-api-q-{os.getpid()}.json'
     inputs.write_text(json.dumps(payload))
     try:
@@ -341,7 +374,7 @@ def run_queries(suite, native, root, local, binary, config, selected):
     differences = []
     for case, want, got in zip(payload['queries'], expected, actual):
         for call, a, b in zip(case['calls'], want, got):
-            if a != b:
+            if mask(a) != mask(b):
                 differences.append({'call': {'fn': call['fn'], 'args': call['args'], 'vars': case['vars'], 'main': case['main']},
                                     'reference': {'value': a}, 'wprs': {'value': b}})
     if len(expected) != len(actual):

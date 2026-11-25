@@ -30125,5 +30125,95 @@
     "cases": [
       "post-api:query-tags"
     ]
+  },
+  "function:wp-includes/query.php:have_posts": {
+    "rust": "wprs_query::loop_state::have_posts",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "function:wp-includes/query.php:in_the_loop": {
+    "rust": "wprs_query::loop_state::LoopState",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "function:wp-includes/query.php:rewind_posts": {
+    "rust": "wprs_query::loop_state::rewind_posts",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "function:wp-includes/query.php:the_post": {
+    "rust": "wprs_query::loop_state::the_post",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "function:wp-includes/query.php:setup_postdata": {
+    "rust": "wprs_query::loop_state::setup_postdata",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "function:wp-includes/query.php:generate_postdata": {
+    "rust": "wprs_query::loop_state::generate_postdata",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "function:wp-includes/query.php:wp_reset_postdata": {
+    "rust": "wprs_query::loop_state::reset_postdata",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "function:wp-includes/query.php:wp_reset_query": {
+    "rust": "wprs_query::loop_state::reset_postdata",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::have_posts": {
+    "rust": "wprs_query::loop_state::have_posts",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::the_post": {
+    "rust": "wprs_query::loop_state::the_post",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::next_post": {
+    "rust": "wprs_query::loop_state::next_post",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::rewind_posts": {
+    "rust": "wprs_query::loop_state::rewind_posts",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::setup_postdata": {
+    "rust": "wprs_query::loop_state::setup_postdata",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::generate_postdata": {
+    "rust": "wprs_query::loop_state::generate_postdata",
+    "cases": [
+      "post-api:loop"
+    ]
+  },
+  "method:wp-includes/class-wp-query.php:WP_Query::reset_postdata": {
+    "rust": "wprs_query::loop_state::reset_postdata",
+    "cases": [
+      "post-api:loop"
+    ]
   }
 }
