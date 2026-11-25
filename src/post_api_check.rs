@@ -316,6 +316,16 @@ fn write_call(
             };
             result.map_err(|_| wprs_query::QueryError::Database)?
         }
+        "sanitize_user_field" => crate::user_auth::sanitize_user_field(
+            ctx,
+            &bytes_arg(args, 0, ""),
+            arg(1),
+            &arg(2),
+            &bytes_arg(args, 3, ""),
+        )
+        .map_err(|_| wprs_query::QueryError::Unsupported("sanitize_user_field"))?,
+        "setup_userdata" => crate::user_auth::setup_userdata(ctx, arg(0).to_int())
+            .map_err(|_| wprs_query::QueryError::Database)?,
         "wp_authenticate_spam_check" => crate::user_auth::wp_authenticate_spam_check(&match args
             .first()
             .and_then(|v| v.get("user"))

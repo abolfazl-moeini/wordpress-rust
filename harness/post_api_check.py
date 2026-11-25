@@ -442,6 +442,28 @@ def user_calls(rng):
             for login in ('wprs_admin', 'ALICE1', 'alice1@example.test', 'nobody', '', '0', ' alice1 ', '<b>x</b>', "o'x", 'nobody@example.test', 'not-an-email'):
                 for pw in ('secret', 'wrong', '', '0', 'x' * 5000):
                     call(fn, first, login, pw, filters=site)
+    for uid in (0, 1, 2, 4, 10, U + 1, U + 5, 99999, -1):
+        call('setup_userdata', uid)
+    values = ['plain', '<b>x</b> & "q" \'s', 'http://a.test/?a=1&b=2', 'javascript:alert(1)', '', '0', 'caf\u00e9', 12, '12abc', ['arr'], None, True,
+              'line1\nline2', 'a\\b']
+    # Core's default filters (kses, sanitize_email, ...) are not registered on this side, so fields
+    # that have them are checked in the contexts that do not reach them.
+    neutral = ('ID', 'foo', 'user_foo', 'xuser_y')
+    defaulted = ('description', 'user_url', 'nickname', 'user_login', 'display_name', 'user_email')
+    for field in neutral + defaulted:
+        for context in ('raw', 'edit', 'db', 'display', 'attribute', 'js', 'other', ''):
+            if field in defaulted and context in ('db', 'display', 'other', ''):
+                continue
+            if field == 'user_email' and context in ('attribute', 'js'):
+                continue
+            for value in rng.sample(values, 5):
+                call('sanitize_user_field', field, value, rng.choice([0, 3, '5']), context)
+    call('sanitize_user_field', 'user_url', 'http://a.test/', 3, 'display', filters={'user_url': 'http://f2.test/'})
+    call('sanitize_user_field', 'foo', 'x', 3, 'display', filters={'user_foo': 'shown'})
+    call('sanitize_user_field', 'user_foo', 'x', 3, 'display', filters={'user_foo': 'shown2'})
+    call('sanitize_user_field', 'description', 'text', 3, 'edit', filters={'edit_user_description': 'ed'})
+    call('sanitize_user_field', 'foo', 'text', 3, 'db', filters={'pre_user_foo': 'dbval'})
+    call('sanitize_user_field', 'user_foo', 'text', 3, 'db', filters={'pre_user_foo': 'dbval2'})
     call('wp_authenticate_spam_check', None)
     call('wp_authenticate_spam_check', {'user': 3})
     call('wp_is_application_passwords_supported')

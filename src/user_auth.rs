@@ -216,3 +216,120 @@ pub(crate) fn wp_is_application_passwords_available(ctx: &mut Ctx) -> Value {
         &[],
     )
 }
+
+/// `sanitize_user_field( $field, $value, $user_id, $context )`.
+pub(crate) fn sanitize_user_field(
+    ctx: &mut Ctx,
+    field: &[u8],
+    value: Value,
+    user_id: &Value,
+    context: &[u8],
+) -> Result<Value> {
+    use wprs_formatting::escaping::{esc_attr_value, esc_html_value, esc_js};
+    let is_int = field == b"ID";
+    let mut value = value;
+    if is_int {
+        value = Value::Int(value.to_int());
+    }
+    if context == b"raw" {
+        return Ok(value);
+    }
+    if !matches!(
+        value,
+        Value::String(_) | Value::Int(_) | Value::Float(_) | Value::Bool(_)
+    ) || matches!(&value, Value::Bool(_))
+    {
+        return Ok(value);
+    }
+    let field_str = String::from_utf8_lossy(field).into_owned();
+    let prefixed = field.windows(5).any(|w| w == b"user_");
+    let id_arg = std::slice::from_ref(user_id);
+    if context == b"edit" {
+        let hook = if prefixed {
+            format!("edit_{field_str}")
+        } else {
+            format!("edit_user_{field_str}")
+        };
+        value = wprs_hooks::apply_filters(ctx, &hook, value, id_arg);
+        value = if field == b"description" {
+            esc_html_value(ctx, value)
+        } else {
+            esc_attr_value(ctx, value)
+        }
+        .map_err(|e| format!("{e}"))?;
+    } else if context == b"db" {
+        let hook = if prefixed {
+            format!("pre_{field_str}")
+        } else {
+            format!("pre_user_{field_str}")
+        };
+        value = wprs_hooks::apply_filters(ctx, &hook, value, &[]);
+    } else {
+        let hook = if prefixed {
+            field_str.clone()
+        } else {
+            format!("user_{field_str}")
+        };
+        value = wprs_hooks::apply_filters(ctx, &hook, value, &[user_id.clone(), text(context)]);
+    }
+    if field == b"user_url" {
+        value = wprs_formatting::url::esc_url(ctx, value, Value::Null, text(b"display"))
+            .map_err(|e| format!("{e}"))?;
+    }
+    if context == b"attribute" {
+        value = esc_attr_value(ctx, value).map_err(|e| format!("{e}"))?;
+    } else if context == b"js" {
+        value = esc_js(ctx, &value.to_string_bytes()).map_err(|e| format!("{e}"))?;
+    }
+    if is_int {
+        value = Value::Int(value.to_int());
+    }
+    Ok(value)
+}
+
+/// The globals `setup_userdata( $for_user_id )` sets.
+pub(crate) fn setup_userdata(ctx: &mut Ctx, for_user_id: i64) -> Result<Value> {
+    use wprs_query::QueryContext;
+    let mut out = PhpArray::new();
+    let mut put = |k: &str, v: Value| out.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+    let prefix = ctx.table_prefix();
+    let id = if for_user_id == 0 { 0 } else { for_user_id };
+    let rows = if id == 0 {
+        Vec::new()
+    } else {
+        ctx.query_rows(&format!(
+            "SELECT * FROM {prefix}users WHERE ID = {id} LIMIT 1"
+        ))?
+    };
+    let Some(row) = rows.into_iter().next() else {
+        put("user_ID", Value::Int(0));
+        put("user_level", Value::Int(0));
+        put("userdata", Value::Null);
+        put("user_login", text(b""));
+        put("user_email", text(b""));
+        put("user_url", text(b""));
+        put("user_identity", text(b""));
+        return Ok(Value::Array(out));
+    };
+    let field = |name: &str| {
+        row.iter()
+            .find(|(k, _)| k == name)
+            .and_then(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let level = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '{prefix}user_level' ORDER BY umeta_id ASC LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+        .map_or(0, |v| Value::String(v).to_int());
+    put("user_ID", Value::Int(Value::String(field("ID")).to_int()));
+    put("user_level", Value::Int(level));
+    put("userdata", Value::Int(Value::String(field("ID")).to_int()));
+    put("user_login", Value::String(field("user_login")));
+    put("user_email", Value::String(field("user_email")));
+    put("user_url", Value::String(field("user_url")));
+    put("user_identity", Value::String(field("display_name")));
+    Ok(Value::Array(out))
+}

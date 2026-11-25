@@ -244,6 +244,15 @@ foreach ($input['calls'] as $call) {
             'wp_set_post_categories' => wprs_term_result(wp_set_post_categories($a[0], $a[1], $a[2] ?? false)),
             'wp_authenticate_username_password' => wprs_auth_result(wp_authenticate_username_password(wprs_auth_arg($a[0]), $a[1], $a[2])),
             'wp_authenticate_email_password' => wprs_auth_result(wp_authenticate_email_password(wprs_auth_arg($a[0]), $a[1], $a[2])),
+            'sanitize_user_field' => sanitize_user_field($a[0], $a[1], $a[2], $a[3]),
+            'setup_userdata' => (function () use ($a) {
+                foreach (['user_login', 'userdata', 'user_level', 'user_ID', 'user_email', 'user_url', 'user_identity'] as $g) { unset($GLOBALS[$g]); }
+                setup_userdata($a[0]);
+                $g = $GLOBALS;
+                return ['user_ID' => $g['user_ID'], 'user_level' => $g['user_level'],
+                    'userdata' => $g['userdata'] ? (int) $g['userdata']->ID : null, 'user_login' => $g['user_login'],
+                    'user_email' => $g['user_email'], 'user_url' => $g['user_url'], 'user_identity' => $g['user_identity']];
+            })(),
             'wp_authenticate_spam_check' => wprs_auth_result(wp_authenticate_spam_check(wprs_auth_arg($a[0]))),
             'wp_is_application_passwords_supported' => wp_is_application_passwords_supported(),
             'wp_is_application_passwords_available' => wp_is_application_passwords_available(),

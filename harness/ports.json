@@ -30389,5 +30389,17 @@
     "cases": [
       "post-api:reads"
     ]
+  },
+  "function:wp-includes/user.php:sanitize_user_field": {
+    "rust": "src/user_auth.rs::sanitize_user_field",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:setup_userdata": {
+    "rust": "src/user_auth.rs::setup_userdata",
+    "cases": [
+      "post-api:users"
+    ]
   }
 }
