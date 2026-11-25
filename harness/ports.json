@@ -31405,5 +31405,23 @@
     "cases": [
       "post-api:writes"
     ]
+  },
+  "function:wp-includes/user.php:wp_list_users": {
+    "rust": "wprs_rest::user_api::wp_list_users",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:_wp_privacy_account_request_confirmed_message": {
+    "rust": "wprs_rest::user_api::wp_privacy_account_request_confirmed_message",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/user.php:_wp_privacy_account_request_confirmed": {
+    "rust": "wprs_rest::user_api::wp_privacy_account_request_confirmed",
+    "cases": [
+      "post-api:users"
+    ]
   }
 }

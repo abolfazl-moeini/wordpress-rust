@@ -462,6 +462,22 @@ fn write_call(
             out.insert(Key::from_bytes(b"valid".to_vec()), valid);
             Value::Array(out)
         }
+        "wp_list_users" => {
+            let mut list = match arg(0) {
+                Value::Array(list) => list,
+                _ => PhpArray::new(),
+            };
+            list.insert(Key::from_bytes(b"echo".to_vec()), Value::Bool(false));
+            wprs_rest::user_api::wp_list_users(ctx, &Value::Array(list)).map_err(rest)?
+        }
+        "_wp_privacy_account_request_confirmed_message" => {
+            wprs_rest::user_api::wp_privacy_account_request_confirmed_message(ctx, id)
+                .map_err(rest)?
+        }
+        "_wp_privacy_account_request_confirmed" => {
+            wprs_rest::user_api::wp_privacy_account_request_confirmed(ctx, id).map_err(rest)?;
+            Value::Null
+        }
         "wp_authenticate_spam_check" => crate::user_auth::wp_authenticate_spam_check(&match args
             .first()
             .and_then(|v| v.get("user"))

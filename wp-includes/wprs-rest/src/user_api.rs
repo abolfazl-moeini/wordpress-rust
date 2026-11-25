@@ -327,3 +327,193 @@ pub fn get_users<C: RestContext>(ctx: &mut C, args: &Value) -> Result<Value, Res
     }
     Ok(Value::Array(out))
 }
+
+fn user_row_field(row: &wprs_query::Row, name: &str) -> Vec<u8> {
+    row.iter()
+        .find(|(k, _)| k == name)
+        .and_then(|(_, v)| v.clone())
+        .unwrap_or_default()
+}
+
+/// `wp_list_users( $args )` with `echo` off, for the HTML list without feed
+/// links (feeds need the author feed URLs).
+pub fn wp_list_users<C: RestContext>(ctx: &mut C, args: &Value) -> Result<Value, RestError> {
+    let mut defaults = PhpArray::new();
+    for (name, value) in [
+        ("orderby", text("name")),
+        ("order", text("ASC")),
+        ("number", text("")),
+        ("exclude_admin", Value::Bool(true)),
+        ("show_fullname", Value::Bool(false)),
+        ("feed", text("")),
+        ("feed_image", text("")),
+        ("feed_type", text("")),
+        ("echo", Value::Bool(true)),
+        ("style", text("list")),
+        ("html", Value::Bool(true)),
+        ("exclude", text("")),
+        ("include", text("")),
+    ] {
+        put(&mut defaults, name, value);
+    }
+    let parsed = wprs_formatting::query_arg::wp_parse_args(ctx, args, &Value::Array(defaults));
+    let get = |name: &str| {
+        parsed
+            .get_bytes(name.as_bytes())
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    if get("feed").to_bool() || get("feed_image").to_bool() {
+        return Err(RestError::Unsupported("wp_list_users feed links".into()));
+    }
+    if get("echo").to_bool() {
+        return Err(RestError::Unsupported("wp_list_users echo".into()));
+    }
+    let mut query_args = PhpArray::new();
+    for name in ["orderby", "order", "number", "exclude", "include"] {
+        if parsed.get_bytes(name.as_bytes()).is_some() {
+            put(&mut query_args, name, get(name));
+        }
+    }
+    put(&mut query_args, "fields", text("ID"));
+    let query_args = apply_filters(
+        ctx,
+        "wp_list_users_args",
+        Value::Array(query_args),
+        &[Value::Array(parsed.clone())],
+    );
+    let users = get_users(ctx, &query_args)?;
+    let Value::Array(users) = users else {
+        return Ok(text(""));
+    };
+    let prefix = ctx.table_prefix();
+    let mut out: Vec<u8> = Vec::new();
+    for (_, id) in users.iter() {
+        let id = id.to_int();
+        let Some(user) = ctx
+            .query_rows(&format!(
+                "SELECT * FROM {prefix}users WHERE ID = {id} LIMIT 1"
+            ))?
+            .into_iter()
+            .next()
+        else {
+            continue;
+        };
+        let display_name = user_row_field(&user, "display_name");
+        if get("exclude_admin").to_bool() && display_name == b"admin" {
+            continue;
+        }
+        let meta = |ctx: &mut C, key: &str| -> Result<Vec<u8>, RestError> {
+            Ok(ctx
+                .query_column(&format!(
+                    "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {id} AND meta_key = '{key}' ORDER BY umeta_id ASC LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+                .unwrap_or_default())
+        };
+        let name = if get("show_fullname").to_bool() {
+            let first = meta(ctx, "first_name")?;
+            let last = meta(ctx, "last_name")?;
+            if !first.is_empty() && !last.is_empty() {
+                [first, b" ".to_vec(), last].concat()
+            } else {
+                display_name
+            }
+        } else {
+            display_name
+        };
+        if !get("html").to_bool() {
+            out.extend_from_slice(&name);
+            out.extend_from_slice(b", ");
+            continue;
+        }
+        let list = matches!(get("style"), Value::String(s) if s == b"list");
+        if list {
+            out.extend_from_slice(b"<li>");
+        }
+        out.extend_from_slice(&name);
+        out.extend_from_slice(if list { b"</li>" } else { b", " });
+    }
+    while out.last().is_some_and(|b| *b == b',' || *b == b' ') {
+        out.pop();
+    }
+    Ok(Value::String(out))
+}
+
+/// `_wp_privacy_account_request_confirmed_message( $request_id )`.
+pub fn wp_privacy_account_request_confirmed_message<C: RestContext>(
+    ctx: &mut C,
+    request_id: i64,
+) -> Result<Value, RestError> {
+    let prefix = ctx.table_prefix();
+    let action = ctx
+        .query_column(&format!(
+            "SELECT post_name FROM {prefix}posts WHERE ID = {} AND post_type = 'user_request' LIMIT 1",
+            request_id.abs()
+        ))?
+        .into_iter()
+        .next();
+    let mut message = b"<p class=\"success\">Action has been confirmed.</p><p>The site administrator has been notified and will fulfill your request as soon as possible.</p>".to_vec();
+    match action.as_deref() {
+        Some(b"export_personal_data") => {
+            message = b"<p class=\"success\">Thanks for confirming your export request.</p><p>The site administrator has been notified. You will receive a link to download your export via email when they fulfill your request.</p>".to_vec();
+        }
+        Some(b"remove_personal_data") => {
+            message = b"<p class=\"success\">Thanks for confirming your erasure request.</p><p>The site administrator has been notified. You will receive an email confirmation when they erase your data.</p>".to_vec();
+        }
+        _ => {}
+    }
+    Ok(apply_filters(
+        ctx,
+        "user_request_action_confirmed_message",
+        Value::String(message),
+        &[Value::Int(request_id)],
+    ))
+}
+
+/// `_wp_privacy_account_request_confirmed( $request_id )`.
+pub fn wp_privacy_account_request_confirmed<C: RestContext>(
+    ctx: &mut C,
+    request_id: i64,
+) -> Result<(), RestError> {
+    let prefix = ctx.table_prefix();
+    let status = ctx
+        .query_column(&format!(
+            "SELECT post_status FROM {prefix}posts WHERE ID = {} AND post_type = 'user_request' LIMIT 1",
+            request_id.abs()
+        ))?
+        .into_iter()
+        .next();
+    let Some(status) = status else {
+        return Ok(());
+    };
+    if status != b"request-pending" && status != b"request-failed" {
+        return Ok(());
+    }
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    meta::update_value(
+        ctx,
+        MetaType::Post,
+        user_id_u64(request_id),
+        b"_wp_user_request_confirmed_timestamp",
+        Value::Int(now),
+    )
+    .map_err(model_error)?;
+    let local = crate::post_writes::site_time(ctx, now)?;
+    ctx.update_rows(
+        "posts",
+        &[
+            ("post_status", wprs_db::Field::text("request-confirmed")),
+            ("post_modified", wprs_db::Field::Text(local)),
+            (
+                "post_modified_gmt",
+                wprs_db::Field::Text(wprs_php::date::gmdate_mysql(now).into_bytes()),
+            ),
+        ],
+        &[("ID", wprs_db::Field::Int(request_id))],
+    )
+    .map_err(model_error)?;
+    wprs_query::cache::clean_post_cache(ctx, &[request_id]);
+    Ok(())
+}

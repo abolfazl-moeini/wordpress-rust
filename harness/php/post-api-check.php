@@ -322,6 +322,9 @@ foreach ($input['calls'] as $call) {
                 $r = wp_validate_user_request_key($a[0], $key);
                 return ['key_length' => strlen($key), 'valid' => $r instanceof WP_Error ? ['class' => 'WP_Error', 'errors' => $r->errors] : $r];
             })(),
+            'wp_list_users' => wp_list_users(array_merge($a[0] ?? [], ['echo' => false])),
+            '_wp_privacy_account_request_confirmed_message' => _wp_privacy_account_request_confirmed_message($a[0]),
+            '_wp_privacy_account_request_confirmed' => (function () use ($a) { _wp_privacy_account_request_confirmed($a[0]); return null; })(),
             'wp_authenticate_spam_check' => wprs_auth_result(wp_authenticate_spam_check(wprs_auth_arg($a[0]))),
             'wp_is_application_passwords_supported' => wp_is_application_passwords_supported(),
             'wp_is_application_passwords_available' => wp_is_application_passwords_available(),

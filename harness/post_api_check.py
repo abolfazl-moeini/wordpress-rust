@@ -579,8 +579,21 @@ def user_calls(rng):
     call('wp_validate_user_request_key', 1304, '', ids=[1304])
     call('set_request_key', 1305, 'k', 5, 'request-pending', ids=[1305])
     call('wp_validate_user_request_key', 1305, 'k', ids=[1305], filters={'user_request_key_expiration': 2})
-    for rid in (1301, 1302, 1306):
+    for rid in (1306,):
         call('wp_generate_user_request_key', rid, ids=[rid])
+    for rid in (1301, 1302, 1303, 1304, 999999):
+        call('_wp_privacy_account_request_confirmed_message', rid, ids=[rid])
+    call('_wp_privacy_account_request_confirmed_message', 1301, filters={'user_request_action_confirmed_message': 'x'})
+    for rid, status in ((1301, 'request-pending'), (1302, 'request-failed'), (1303, 'request-completed'), (1304, 'request-confirmed'), (999999, 'x')):
+        if rid < 9999:
+            call('set_request_key', rid, 'k', 5, status, ids=[rid])
+        call('_wp_privacy_account_request_confirmed', rid, ids=[rid])
+        call('_wp_privacy_account_request_confirmed', rid, ids=[rid])
+    for opts in ({}, {'html': False}, {'style': 'plain'}, {'show_fullname': True}, {'exclude_admin': False}, {'orderby': 'ID', 'order': 'DESC', 'number': 5},
+                 {'include': [1, 2, 3, U + 1]}, {'exclude': [1, 2]}, {'show_fullname': True, 'html': False, 'number': 4},
+                 {'orderby': 'registered', 'style': 'x'}, {'orderby': 'login', 'number': 3}):
+        call('wp_list_users', opts)
+        call('wp_list_users', opts, filters={'wp_list_users_args': {'fields': 'ID', 'orderby': 'ID', 'number': 2}})
     call('wp_authenticate_spam_check', None)
     call('wp_authenticate_spam_check', {'user': 3})
     call('wp_is_application_passwords_supported')
