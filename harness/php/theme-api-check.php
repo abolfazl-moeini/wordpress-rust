@@ -171,6 +171,13 @@ function wprs_general_program(array $program): array {
                 $echo = ob_get_clean();
                 $r = [$r, $echo];
                 break;
+            case 'tooltip':
+                switch ($c['fn']) {
+                    case 'wp_get_tooltip': $r = wp_get_tooltip($c['content'], $c['args']); break;
+                    case 'wp_get_toggletip': $r = wp_get_toggletip($c['content'], $c['args']); break;
+                    default: $r = wp_get_tooltip_helper($c['content'], $c['args']);
+                }
+                break;
             case 'week_mod': $r = calendar_week_mod($c['num']); break;
             case 'allowed_tags': $r = allowed_tags(); break;
             case 'strict_referrer': ob_start(); wp_strict_cross_origin_referrer(); $r = ob_get_clean(); break;

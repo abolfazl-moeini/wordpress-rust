@@ -387,3 +387,199 @@ pub(crate) fn wp_heartbeat_settings(ctx: &mut Ctx, settings: Value) -> Result<Va
     }
     Ok(Value::Array(array))
 }
+
+/// wp_get_tooltip( $content, $args ) and wp_get_toggletip( $content, $args ):
+/// `kind` is the `type` they force.
+pub(crate) fn wp_get_tooltip(
+    ctx: &mut Ctx,
+    content: &Value,
+    mut args: PhpArray,
+    kind: &str,
+) -> Result<Vec<u8>> {
+    args.insert(
+        Key::String(b"type".to_vec()),
+        Value::String(kind.as_bytes().to_vec()),
+    );
+    wp_get_tooltip_helper(ctx, content, args)
+}
+
+/// wp_get_tooltip_helper( $content, $args )
+pub(crate) fn wp_get_tooltip_helper(
+    ctx: &mut Ctx,
+    content: &Value,
+    args: PhpArray,
+) -> Result<Vec<u8>> {
+    use wprs_html::tag_processor::{AttributeValue, Query, TagProcessor};
+    let content = php_string(content)?;
+    let content = content.trim_ascii_matching();
+    if content.is_empty() {
+        return Ok(Vec::new());
+    }
+    let truthy = |value: &Value| value.to_bool();
+    // $defaults: wp_unique_id() runs on every call.
+    let default_id = wprs_theme::wp_unique_id(ctx, b"wp-tooltip-");
+    let mut merged = PhpArray::new();
+    let text = |s: &str| Value::String(s.as_bytes().to_vec());
+    for (name, value) in [
+        ("id", Value::String(default_id.clone())),
+        ("button", text("")),
+        ("label", text("Help")),
+        ("close_label", text("Close")),
+        ("icon", text("dashicons-editor-help")),
+        ("class", text("")),
+        ("type", text("tooltip")),
+    ] {
+        merged.insert(Key::String(name.as_bytes().to_vec()), value);
+    }
+    for (name, value) in args.iter() {
+        merged.insert(name.clone(), value.clone());
+    }
+    let arg = |name: &str| {
+        merged
+            .get(&Key::String(name.as_bytes().to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let kind = arg("type");
+    let is_tooltip = kind == text("tooltip");
+    let mut classes = if is_tooltip {
+        b"wp-tooltip wp-is-tooltip".to_vec()
+    } else {
+        b"wp-tooltip wp-is-toggletip".to_vec()
+    };
+    if arg("class") != text("") {
+        classes.push(b' ');
+        classes.extend(php_string(&arg("class"))?);
+    }
+    let icon_arg = arg("icon");
+    let icon = if truthy(&icon_arg) {
+        php_string(&icon_arg)?.trim_ascii_matching().to_vec()
+    } else {
+        b"dashicons-editor-help".to_vec()
+    };
+    let id_arg = arg("id");
+    let id = if truthy(&id_arg) {
+        php_string(&id_arg)?
+    } else {
+        default_id
+    };
+    let label = if is_tooltip {
+        wprs_formatting::text::strip_all_tags::<String>(&Value::String(content.to_vec()), true)
+            .map_err(|_| "wp_strip_all_tags failed".to_string())?
+    } else {
+        php_string(&arg("label"))?
+    };
+
+    let default_button = b"<button type=\"button\"><span></span></button>".to_vec();
+    let button_arg = arg("button");
+    let mut is_default = !truthy(&button_arg);
+    let mut button = if truthy(&button_arg) {
+        php_string(&button_arg)?
+    } else {
+        default_button.clone()
+    };
+    let query = |tag: &[u8]| Query {
+        tag_name: Some(tag.to_vec()),
+        ..Default::default()
+    };
+    let mut processor = TagProcessor::new(button.clone());
+    let mut tag: Option<&[u8]> = None;
+    if processor.next_tag(Some(&query(b"button"))) {
+        tag = Some(b"button");
+    } else {
+        processor = TagProcessor::new(button.clone());
+        if is_tooltip && processor.next_tag(Some(&query(b"a"))) {
+            tag = Some(b"a");
+        }
+    }
+    if tag.is_none() {
+        is_default = true;
+        button = default_button;
+        processor = TagProcessor::new(button.clone());
+        processor.next_tag(Some(&query(b"button")));
+        tag = Some(b"button");
+    }
+    if processor.get_attribute(b"aria-label").is_none() {
+        processor.set_attribute(b"aria-label", AttributeValue::Text(label.clone()));
+    }
+    processor.add_class(b"wp-tooltip__toggle");
+    if tag == Some(b"button") && !is_tooltip {
+        processor.set_attribute(b"popovertarget", AttributeValue::Text(id.clone()));
+        processor.set_attribute(b"aria-haspopup", AttributeValue::Text(b"dialog".to_vec()));
+    }
+    if is_default && processor.next_tag(Some(&query(b"span"))) {
+        let mut class = b"dashicons ".to_vec();
+        class.extend(&icon);
+        processor.set_attribute(b"class", AttributeValue::Text(class));
+        processor.set_attribute(b"aria-hidden", AttributeValue::Text(b"true".to_vec()));
+    }
+    let button = processor.get_updated_html();
+
+    let classes = crate::login::esc_attr(ctx, &classes)?;
+    let id = crate::login::esc_attr(ctx, &id)?;
+    let label = crate::login::esc_attr(ctx, &label)?;
+    let content = crate::login::esc_html(ctx, content)?;
+    if is_tooltip {
+        return Ok([
+            b"<span class=\"".as_slice(),
+            &classes,
+            b"\">\n\t\t\t\t",
+            &button,
+            b"\n\t\t\t\t<span popover=\"hint\" id=\"",
+            &id,
+            b"\" class=\"wp-tooltip__bubble\" role=\"tooltip\"><span id=\"",
+            &id,
+            b"-text\" class=\"wp-tooltip__text\">",
+            &content,
+            b"</span></span></span>",
+        ]
+        .concat());
+    }
+    let close = crate::login::esc_attr(ctx, &php_string(&arg("close_label"))?)?;
+    Ok([
+        b"<span class=\"".as_slice(),
+        &classes,
+        b"\">\n\t\t\t\t",
+        &button,
+        b"\n\t\t\t\t<span popover=\"auto\" id=\"",
+        &id,
+        b"\" class=\"wp-tooltip__bubble\" role=\"dialog\" aria-label=\"",
+        &label,
+        b"\" tabindex=\"-1\" autofocus><span id=\"",
+        &id,
+        b"-text\" class=\"wp-tooltip__text\">",
+        &content,
+        b"</span><button type=\"button\" class=\"wp-tooltip__close\" popovertarget=\"",
+        &id,
+        b"\" popovertargetaction=\"hide\" aria-label=\"",
+        &close,
+        b"\"><span class=\"dashicons dashicons-no-alt\" aria-hidden=\"true\"></span></button></span></span>",
+    ]
+    .concat())
+}
+
+/// PHP trim(): " \t\n\r\0\x0B".
+trait TrimPhp {
+    fn trim_ascii_matching(&self) -> &[u8];
+}
+
+impl TrimPhp for [u8] {
+    fn trim_ascii_matching(&self) -> &[u8] {
+        let ws = b" \t\n\r\0\x0b";
+        let start = self
+            .iter()
+            .position(|c| !ws.contains(c))
+            .unwrap_or(self.len());
+        let end = self
+            .iter()
+            .rposition(|c| !ws.contains(c))
+            .map_or(start, |p| p + 1);
+        &self[start..end]
+    }
+}
+
+impl TrimPhp for Vec<u8> {
+    fn trim_ascii_matching(&self) -> &[u8] {
+        self.as_slice().trim_ascii_matching()
+    }
+}

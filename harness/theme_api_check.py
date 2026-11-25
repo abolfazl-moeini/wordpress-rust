@@ -267,6 +267,16 @@ def resource_programs():
     return out
 
 
+TOOLTIP_ARGS = [
+    {}, {'id': 'my-id'}, {'id': ''}, {'class': 'extra cls'}, {'class': ''}, {'icon': 'dashicons-info'}, {'icon': '  padded  '}, {'icon': ''},
+    {'label': 'Custom label'}, {'label': ''}, {'close_label': 'Dismiss'}, {'type': 'toggletip'}, {'type': 'tooltip'}, {'type': 'other'},
+    {'button': '<button class="b">X</button>'}, {'button': '<button aria-label="own"><i></i></button>'},
+    {'button': '<a href="#x">link</a>'}, {'button': '<div>not a button</div>'}, {'button': '<button><span></span></button>'},
+    {'id': 'a"b', 'class': 'x"y', 'label': '<l>'}, {'button': '<a href="#x"><span>s</span></a>', 'icon': 'i-x'},
+    {'unknown': 1}, {'button': ''}, {'button': '0'}, {'icon': '0'},
+]
+
+
 def general_programs():
     rng = random.Random(20261204)
     ops = []
@@ -278,6 +288,10 @@ def general_programs():
     for num in list(range(-16, 17)) + [0.5, -0.5, 6.999, 7.0, 14.25, 1e3, -1e3]:
         ops.append({'op': 'week_mod', 'num': num})
     ops += [{'op': 'allowed_tags'}, {'op': 'strict_referrer'}, {'op': 'calendar_cache'}]
+    for content in ('Help text', '  padded  ', '', '   ', '0', 'a <b>bold</b> & "q"', 'multi\nline', 0, None, 'é', '<script>x</script>'):
+        for fn in ('wp_get_tooltip', 'wp_get_toggletip', 'wp_get_tooltip_helper'):
+            for args in TOOLTIP_ARGS:
+                ops.append({'op': 'tooltip', 'fn': fn, 'content': content, 'args': args})
     # get_header/get_footer/get_sidebar fall back to wp-includes/theme-compat, whose output
     # is not part of this suite.
     for fn, slug in (('get_template_part', 'content'),

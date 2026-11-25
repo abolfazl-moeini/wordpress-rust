@@ -4461,8 +4461,9 @@
     ]
   },
   "function:wp-includes/general-template.php:wp_get_toggletip": {
-    "rust": "src/login.rs toggletip (default button)",
+    "rust": "src/general_template.rs::wp_get_tooltip (toggletip type); src/login.rs toggletip",
     "cases": [
+      "general-template:funcs",
       "http:login",
       "http:login-loggedout",
       "http:login-interim",
@@ -4472,8 +4473,9 @@
     ]
   },
   "function:wp-includes/general-template.php:wp_get_tooltip_helper": {
-    "rust": "src/login.rs toggletip (toggletip type, default button)",
+    "rust": "src/general_template.rs::wp_get_tooltip_helper",
     "cases": [
+      "general-template:funcs",
       "http:login",
       "http:login-loggedout",
       "http:login-interim",
@@ -31359,6 +31361,12 @@
     "rust": "src/theme_functions.rs::validate_current_theme (valid themes; an invalid theme that would switch themes is Unsupported)",
     "cases": [
       "theme-api:active"
+    ]
+  },
+  "function:wp-includes/general-template.php:wp_get_tooltip": {
+    "rust": "src/general_template.rs::wp_get_tooltip",
+    "cases": [
+      "general-template:funcs"
     ]
   }
 }

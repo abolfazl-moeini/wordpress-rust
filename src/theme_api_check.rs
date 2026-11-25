@@ -490,6 +490,22 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
                 Err(e) => json!({"error": e}),
             }
         }
+        Some("tooltip") => {
+            let args = match value("args") {
+                Value::Array(a) => a,
+                _ => wprs_php::PhpArray::new(),
+            };
+            let content = value("content");
+            let result = match op["fn"].as_str() {
+                Some("wp_get_tooltip") => g::wp_get_tooltip(ctx, &content, args, "tooltip"),
+                Some("wp_get_toggletip") => g::wp_get_tooltip(ctx, &content, args, "toggletip"),
+                _ => g::wp_get_tooltip_helper(ctx, &content, args),
+            };
+            match result {
+                Ok(html) => text(html),
+                Err(e) => json!({"error": e}),
+            }
+        }
         Some("week_mod") => {
             let num = op["num"].as_f64().unwrap_or(0.0);
             json!(g::calendar_week_mod(num))

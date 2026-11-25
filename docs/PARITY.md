@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 10 |
 | cli-command | 415 | 0 |
-| function | 4383 | 144 |
+| function | 4383 | 145 |
 | hook | 3110 | 0 |
 | method | 7528 | 211 |
 | rest-route | 257 | 0 |
@@ -4256,9 +4256,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_archives | wp-includes/general-template.php | verified | wprs-theme::archives::wp_get_archives (type/format/show_post_count); theme:tags-archives |
 | function | wp_get_code_editor_settings | wp-includes/general-template.php | not started |  |
 | function | wp_get_document_title | wp-includes/general-template.php | implemented | wprs-feeds::rss2 (posts feed branch only); http:feed |
-| function | wp_get_toggletip | wp-includes/general-template.php | implemented | src/login.rs toggletip (default button); http:login, http:login-loggedout, http:login-interim, http:login-registration-disabled, http:login-redirect-to, http:login-unknown-action |
-| function | wp_get_tooltip | wp-includes/general-template.php | not started |  |
-| function | wp_get_tooltip_helper | wp-includes/general-template.php | implemented | src/login.rs toggletip (toggletip type, default button); http:login, http:login-loggedout, http:login-interim, http:login-registration-disabled, http:login-redirect-to, http:login-unknown-action |
+| function | wp_get_toggletip | wp-includes/general-template.php | implemented | src/general_template.rs::wp_get_tooltip (toggletip type); src/login.rs toggletip; general-template:funcs, http:login, http:login-loggedout, http:login-interim, http:login-registration-disabled, http:login-redirect-to, http:login-unknown-action |
+| function | wp_get_tooltip | wp-includes/general-template.php | verified | src/general_template.rs::wp_get_tooltip; general-template:funcs |
+| function | wp_get_tooltip_helper | wp-includes/general-template.php | implemented | src/general_template.rs::wp_get_tooltip_helper; general-template:funcs, http:login, http:login-loggedout, http:login-interim, http:login-registration-disabled, http:login-redirect-to, http:login-unknown-action |
 | function | wp_head | wp-includes/general-template.php | implemented | wprs-theme::classic::head::wp_head; http:home |
 | function | wp_heartbeat_settings | wp-includes/general-template.php | verified | src/general_template.rs::wp_heartbeat_settings (logged-out requests; the nonce for a logged-in user is Unsupported); theme:tags-logo, theme:tags-logo-post, theme:tags-logo-page, theme:tags-logo-paged |
 | function | wp_login_form | wp-includes/general-template.php | implemented | wp-includes/wprs-theme/src/loginout.rs::login_form; theme:dynamic-blocks |
