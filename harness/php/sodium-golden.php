@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/golden-output.php';
 require_once ABSPATH . WPINC . '/sodium_compat/autoload.php';
+require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
 
 // Always test the pinned pure-PHP sodium_compat implementation, not ext-sodium.
 ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = true;
@@ -562,6 +563,56 @@ function wprs_lib_load(): void {
     }
 }
 
+class Wprs_SMTP extends \PHPMailer\PHPMailer\SMTP {
+    public function wprs_set(string $prop, $v): void { $this->$prop = $v; }
+    public function wprs_get(string $prop) { return $this->$prop; }
+    public function wprs_call(string $m, array $a) {
+        $r = new ReflectionMethod(\PHPMailer\PHPMailer\SMTP::class, $m);
+        $r->setAccessible(true);
+        return $r->invokeArgs($this, $a);
+    }
+}
+
+function wprs_smtp_program(array $spec): array {
+    $smtp = new Wprs_SMTP();
+    $results = [];
+    foreach ($spec['ops'] as $step) {
+        try {
+            $val = match ($step[0]) {
+                'set' => (static function () use ($smtp, $step) { $smtp->wprs_set($step[1], wprs_sodium_in($step[2])); return null; })(),
+                'call' => (static function () use ($smtp, $step) {
+                    $args = array_map('wprs_sodium_in', array_slice($step, 2));
+                    if ($step[1] === 'iterateLines') {
+                        return iterator_to_array($smtp->wprs_call('iterateLines', $args), false);
+                    }
+                    if ($step[1] === 'edebug') {
+                        ob_start();
+                        try { $smtp->wprs_call('edebug', $args); } finally { $o = ob_get_clean(); }
+                        return preg_replace('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/m', 'TS', $o);
+                    }
+                    if ($step[1] === 'errorHandler') {
+                        ob_start();
+                        try { $smtp->wprs_call('errorHandler', $args); } finally { $o = ob_get_clean(); }
+                        return preg_replace('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/m', 'TS', $o);
+                    }
+                    return $smtp->wprs_call($step[1], $args);
+                })(),
+                'state' => (static function () use ($smtp) {
+                    $o = [];
+                    foreach (['do_debug', 'Debugoutput', 'do_verp', 'do_smtputf8', 'Timeout', 'Timelimit', 'last_smtp_transaction_id', 'error', 'helo_rply', 'server_caps', 'last_reply'] as $p) {
+                        $o[$p] = wprs_curve_out($smtp->wprs_get($p));
+                    }
+                    return $o;
+                })(),
+            };
+            $results[] = ['ok' => in_array($step[0], ['state'], true) ? $val : wprs_curve_out($val)];
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        }
+    }
+    return ['results' => $results];
+}
+
 function wprs_curve_limbs(ParagonIE_Sodium_Core_Curve25519_Fe $v): array {
     return [$v->e0, $v->e1, $v->e2, $v->e3, $v->e4, $v->e5, $v->e6, $v->e7, $v->e8, $v->e9];
 }
@@ -867,7 +918,9 @@ $is_method = str_contains($function, '::');
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
-    if (isset($in['curve'])) {
+    if (isset($in['smtp'])) {
+        $value = ['ok' => wprs_smtp_program($in['smtp'])];
+    } elseif (isset($in['curve'])) {
         $value = wprs_sodium_curve($in['curve']);
     } elseif (isset($in['aegis'])) {
         $value = wprs_sodium_aegis($in['aegis']);

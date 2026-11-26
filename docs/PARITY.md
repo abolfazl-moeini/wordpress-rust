@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2461 |
 | hook | 3110 | 524 |
-| method | 7528 | 2875 |
+| method | 7528 | 2897 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -10745,39 +10745,39 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | PHPMailer\PHPMailer\SMTP::connect | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | PHPMailer\PHPMailer\SMTP::connected | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | PHPMailer\PHPMailer\SMTP::data | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::edebug | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::errorHandler | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::getDebugLevel | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::getDebugOutput | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::getError | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::getLastReply | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::getLastTransactionID | wp-includes/PHPMailer/SMTP.php | not started |  |
+| method | PHPMailer\PHPMailer\SMTP::edebug | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (edebug); suite:PHPMailer\PHPMailer\SMTP::edebug |
+| method | PHPMailer\PHPMailer\SMTP::errorHandler | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (errorHandler); suite:PHPMailer\PHPMailer\SMTP::errorHandler |
+| method | PHPMailer\PHPMailer\SMTP::getDebugLevel | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (getDebugLevel); suite:PHPMailer\PHPMailer\SMTP::getDebugLevel |
+| method | PHPMailer\PHPMailer\SMTP::getDebugOutput | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (getDebugOutput); suite:PHPMailer\PHPMailer\SMTP::getDebugOutput |
+| method | PHPMailer\PHPMailer\SMTP::getError | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (getError); suite:PHPMailer\PHPMailer\SMTP::getError |
+| method | PHPMailer\PHPMailer\SMTP::getLastReply | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (getLastReply); suite:PHPMailer\PHPMailer\SMTP::getLastReply |
+| method | PHPMailer\PHPMailer\SMTP::getLastTransactionID | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (getLastTransactionID); suite:PHPMailer\PHPMailer\SMTP::getLastTransactionID |
 | method | PHPMailer\PHPMailer\SMTP::getSMTPConnection | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::getSMTPUTF8 | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::getServerExt | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::getServerExtList | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::getTimeout | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::getVerp | wp-includes/PHPMailer/SMTP.php | not started |  |
+| method | PHPMailer\PHPMailer\SMTP::getSMTPUTF8 | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (getSMTPUTF8); suite:PHPMailer\PHPMailer\SMTP::getSMTPUTF8 |
+| method | PHPMailer\PHPMailer\SMTP::getServerExt | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (getServerExt); suite:PHPMailer\PHPMailer\SMTP::getServerExt |
+| method | PHPMailer\PHPMailer\SMTP::getServerExtList | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (getServerExtList); suite:PHPMailer\PHPMailer\SMTP::getServerExtList |
+| method | PHPMailer\PHPMailer\SMTP::getTimeout | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (getTimeout); suite:PHPMailer\PHPMailer\SMTP::getTimeout |
+| method | PHPMailer\PHPMailer\SMTP::getVerp | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (getVerp); suite:PHPMailer\PHPMailer\SMTP::getVerp |
 | method | PHPMailer\PHPMailer\SMTP::get_lines | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | PHPMailer\PHPMailer\SMTP::hello | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::hmac | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::iterateLines | wp-includes/PHPMailer/SMTP.php | not started |  |
+| method | PHPMailer\PHPMailer\SMTP::hmac | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (hmac); suite:PHPMailer\PHPMailer\SMTP::hmac |
+| method | PHPMailer\PHPMailer\SMTP::iterateLines | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (iterateLines); suite:PHPMailer\PHPMailer\SMTP::iterateLines |
 | method | PHPMailer\PHPMailer\SMTP::mail | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | PHPMailer\PHPMailer\SMTP::noop | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::parseHelloFields | wp-includes/PHPMailer/SMTP.php | not started |  |
+| method | PHPMailer\PHPMailer\SMTP::parseHelloFields | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (parseHelloFields); suite:PHPMailer\PHPMailer\SMTP::parseHelloFields |
 | method | PHPMailer\PHPMailer\SMTP::quit | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | PHPMailer\PHPMailer\SMTP::recipient | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::recordLastTransactionID | wp-includes/PHPMailer/SMTP.php | not started |  |
+| method | PHPMailer\PHPMailer\SMTP::recordLastTransactionID | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (recordLastTransactionID); suite:PHPMailer\PHPMailer\SMTP::recordLastTransactionID |
 | method | PHPMailer\PHPMailer\SMTP::reset | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | PHPMailer\PHPMailer\SMTP::sendAndMail | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | PHPMailer\PHPMailer\SMTP::sendCommand | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | PHPMailer\PHPMailer\SMTP::sendHello | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::setDebugLevel | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::setDebugOutput | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::setError | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::setSMTPUTF8 | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::setTimeout | wp-includes/PHPMailer/SMTP.php | not started |  |
-| method | PHPMailer\PHPMailer\SMTP::setVerp | wp-includes/PHPMailer/SMTP.php | not started |  |
+| method | PHPMailer\PHPMailer\SMTP::setDebugLevel | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (setDebugLevel); suite:PHPMailer\PHPMailer\SMTP::setDebugLevel |
+| method | PHPMailer\PHPMailer\SMTP::setDebugOutput | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (setDebugOutput); suite:PHPMailer\PHPMailer\SMTP::setDebugOutput |
+| method | PHPMailer\PHPMailer\SMTP::setError | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (setError); suite:PHPMailer\PHPMailer\SMTP::setError |
+| method | PHPMailer\PHPMailer\SMTP::setSMTPUTF8 | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (setSMTPUTF8); suite:PHPMailer\PHPMailer\SMTP::setSMTPUTF8 |
+| method | PHPMailer\PHPMailer\SMTP::setTimeout | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (setTimeout); suite:PHPMailer\PHPMailer\SMTP::setTimeout |
+| method | PHPMailer\PHPMailer\SMTP::setVerp | wp-includes/PHPMailer/SMTP.php | verified | wprs_mail::smtp_state::Smtp (setVerp); suite:PHPMailer\PHPMailer\SMTP::setVerp |
 | method | PHPMailer\PHPMailer\SMTP::startTLS | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | PHPMailer\PHPMailer\SMTP::turn | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | PHPMailer\PHPMailer\SMTP::verify | wp-includes/PHPMailer/SMTP.php | not started |  |

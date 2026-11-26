@@ -2114,7 +2114,202 @@ fn replay_compat(spec: &Json) -> Result<Json, String> {
     })
 }
 
+/// A PHP value as the golden JSON transport: strings are `{"hex": ...}`, lists are arrays,
+/// other arrays are objects.
+fn smtp_value_json(v: &Value) -> Json {
+    match v {
+        Value::Null => Json::Null,
+        Value::Bool(b) => json!(b),
+        Value::Int(i) => json!(i),
+        Value::Float(f) => json!(f),
+        Value::String(b) => json!({"hex": hex_encode(b)}),
+        Value::Array(a) => {
+            let items: Vec<(&Key, &Value)> = a.iter().collect();
+            let is_list = items
+                .iter()
+                .enumerate()
+                .all(|(i, (k, _))| matches!(k, Key::Int(n) if *n == i as i64));
+            if is_list {
+                Json::Array(items.iter().map(|(_, v)| smtp_value_json(v)).collect())
+            } else {
+                let mut map = serde_json::Map::new();
+                for (k, v) in items {
+                    let key = match k {
+                        Key::Int(i) => i.to_string(),
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    };
+                    map.insert(key, smtp_value_json(v));
+                }
+                Json::Object(map)
+            }
+        }
+        Value::Object { .. } => Json::Null,
+    }
+}
+
+fn smtp_normalize_output(out: &[u8]) -> Vec<u8> {
+    // `TS` stands for the timestamp the PHP prints (it differs between runs).
+    let mut result = Vec::with_capacity(out.len());
+    let mut at_line_start = true;
+    let mut i = 0;
+    while i < out.len() {
+        if at_line_start
+            && i + 19 <= out.len()
+            && out[i..i + 19].iter().enumerate().all(|(k, &c)| match k {
+                4 | 7 => c == b'-',
+                10 => c == b' ',
+                13 | 16 => c == b':',
+                _ => c.is_ascii_digit(),
+            })
+        {
+            result.extend_from_slice(b"TS");
+            i += 19;
+        } else {
+            result.push(out[i]);
+            at_line_start = out[i] == b'\n';
+            i += 1;
+        }
+    }
+    result
+}
+
+fn replay_smtp(spec: &Json) -> Result<Json, String> {
+    use wprs_mail::smtp_state::Smtp;
+    let mut smtp = Smtp::new();
+    let steps = spec["ops"].as_array().ok_or("smtp ops")?;
+    let mut results = Vec::with_capacity(steps.len());
+    for step in steps {
+        let a = step.as_array().ok_or("smtp step")?;
+        let name = a[0].as_str().unwrap_or("");
+        let args: Vec<Value> = a.iter().skip(2).map(value_in).collect::<Result<_, _>>()?;
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        let or_default = |i: usize, d: Value| args.get(i).cloned().unwrap_or(d);
+        let r: Json = match name {
+            "set" => {
+                let v = value_in(&a[2])?;
+                match a[1].as_str().unwrap_or("") {
+                    "do_debug" => smtp.do_debug = v,
+                    "Debugoutput" => smtp.debugoutput = v,
+                    "do_verp" => smtp.do_verp = v,
+                    "do_smtputf8" => smtp.do_smtputf8 = v,
+                    "Timeout" => smtp.timeout = v,
+                    "Timelimit" => smtp.timelimit = v,
+                    "helo_rply" => smtp.helo_rply = v,
+                    "server_caps" => smtp.server_caps = v,
+                    "last_reply" => smtp.last_reply = v,
+                    other => return Err(format!("unknown smtp property {other}")),
+                }
+                Json::Null
+            }
+            "state" => json!({
+                "do_debug": smtp_value_json(&smtp.do_debug),
+                "Debugoutput": smtp_value_json(&smtp.debugoutput),
+                "do_verp": smtp_value_json(&smtp.do_verp),
+                "do_smtputf8": smtp_value_json(&smtp.do_smtputf8),
+                "Timeout": smtp_value_json(&smtp.timeout),
+                "Timelimit": smtp_value_json(&smtp.timelimit),
+                "last_smtp_transaction_id": smtp_value_json(&smtp.last_smtp_transaction_id),
+                "error": smtp_value_json(&smtp.error),
+                "helo_rply": smtp_value_json(&smtp.helo_rply),
+                "server_caps": smtp_value_json(&smtp.server_caps),
+                "last_reply": smtp_value_json(&smtp.last_reply),
+            }),
+            "call" => {
+                let method = a[1].as_str().unwrap_or("");
+                let v = match method {
+                    "getDebugLevel" => smtp.get_debug_level(),
+                    "setDebugLevel" => {
+                        smtp.set_debug_level(or_default(0, Value::Int(0)));
+                        Value::Null
+                    }
+                    "getDebugOutput" => smtp.get_debug_output(),
+                    "setDebugOutput" => {
+                        smtp.set_debug_output(or_default(0, Value::String(b"echo".to_vec())));
+                        Value::Null
+                    }
+                    "getVerp" => smtp.get_verp(),
+                    "setVerp" => {
+                        smtp.set_verp(or_default(0, Value::Bool(false)));
+                        Value::Null
+                    }
+                    "getSMTPUTF8" => smtp.get_smtputf8(),
+                    "setSMTPUTF8" => {
+                        smtp.set_smtputf8(or_default(0, Value::Bool(false)));
+                        Value::Null
+                    }
+                    "getTimeout" => smtp.get_timeout(),
+                    "setTimeout" => {
+                        smtp.set_timeout(or_default(0, Value::Int(0)));
+                        Value::Null
+                    }
+                    "getError" => smtp.get_error(),
+                    "setError" => {
+                        let empty = Value::String(Vec::new());
+                        smtp.set_error(
+                            arg(0),
+                            or_default(1, empty.clone()),
+                            or_default(2, empty.clone()),
+                            or_default(3, empty),
+                        );
+                        Value::Null
+                    }
+                    "getServerExtList" => smtp.get_server_ext_list(),
+                    "getServerExt" => smtp.get_server_ext(&arg(0)),
+                    "getLastReply" => smtp.get_last_reply(),
+                    "getLastTransactionID" => smtp.get_last_transaction_id(),
+                    "recordLastTransactionID" => smtp.record_last_transaction_id(),
+                    "parseHelloFields" => {
+                        smtp.parse_hello_fields(&arg(0));
+                        Value::Null
+                    }
+                    "hmac" => Value::String(Smtp::hmac(
+                        &arg(0).to_string_bytes(),
+                        &arg(1).to_string_bytes(),
+                    )),
+                    "iterateLines" => Value::Array({
+                        let mut list = PhpArray::new();
+                        for (i, line) in Smtp::iterate_lines(&arg(0).to_string_bytes())
+                            .into_iter()
+                            .enumerate()
+                        {
+                            list.insert(Key::Int(i as i64), Value::String(line));
+                        }
+                        list
+                    }),
+                    "edebug" => {
+                        smtp.edebug(
+                            &arg(0).to_string_bytes(),
+                            or_default(1, Value::Int(0)).to_int(),
+                            0,
+                        );
+                        Value::String(smtp_normalize_output(&std::mem::take(&mut smtp.output)))
+                    }
+                    "errorHandler" => {
+                        let empty = Value::String(Vec::new());
+                        smtp.error_handler(
+                            &arg(0),
+                            &arg(1),
+                            &or_default(2, empty),
+                            &or_default(3, Value::Int(0)),
+                            0,
+                        );
+                        Value::String(smtp_normalize_output(&std::mem::take(&mut smtp.output)))
+                    }
+                    other => return Err(format!("unknown smtp method {other}")),
+                };
+                smtp_value_json(&v)
+            }
+            other => return Err(format!("unknown smtp op {other}")),
+        };
+        results.push(json!({"ok": r}));
+    }
+    Ok(json!({"ok": {"results": results}}))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if let Some(spec) = input.get("smtp") {
+        return replay_smtp(spec);
+    }
     if let Some(spec) = input.get("curve") {
         if matches!(
             spec.get("op").and_then(Json::as_str),

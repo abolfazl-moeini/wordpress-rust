@@ -201,6 +201,16 @@ register(None, 'lib/stream-xchacha20.php', ['sodium_crypto_stream_xchacha20', 's
 register(None, 'lib/php84compat.php', ['sodium_crypto_aead_aegis128l_decrypt', 'sodium_crypto_aead_aegis128l_encrypt', 'sodium_crypto_aead_aegis256_decrypt', 'sodium_crypto_aead_aegis256_encrypt'], 64)
 LIB_TABLE = json.loads(r'''{"sodium_add": ["add", 2, "php72compat.php"], "sodium_base642bin": ["base642bin", 3, "php72compat.php"], "sodium_bin2base64": ["bin2base64", 2, "php72compat.php"], "sodium_bin2hex": ["bin2hex", 1, "php72compat.php"], "sodium_compare": ["compare", 2, "php72compat.php"], "sodium_crypto_aead_chacha20poly1305_decrypt": ["crypto_aead_chacha20poly1305_decrypt", 4, "php72compat.php"], "sodium_crypto_aead_chacha20poly1305_encrypt": ["crypto_aead_chacha20poly1305_encrypt", 4, "php72compat.php"], "sodium_crypto_aead_chacha20poly1305_keygen": ["crypto_aead_chacha20poly1305_keygen", 0, "php72compat.php"], "sodium_crypto_aead_chacha20poly1305_ietf_decrypt": ["crypto_aead_chacha20poly1305_ietf_decrypt", 4, "php72compat.php"], "sodium_crypto_aead_chacha20poly1305_ietf_encrypt": ["crypto_aead_chacha20poly1305_ietf_encrypt", 4, "php72compat.php"], "sodium_crypto_aead_chacha20poly1305_ietf_keygen": ["crypto_aead_chacha20poly1305_ietf_keygen", 0, "php72compat.php"], "sodium_crypto_aead_xchacha20poly1305_ietf_decrypt": ["crypto_aead_xchacha20poly1305_ietf_decrypt", 4, "php72compat.php"], "sodium_crypto_aead_xchacha20poly1305_ietf_encrypt": ["crypto_aead_xchacha20poly1305_ietf_encrypt", 4, "php72compat.php"], "sodium_crypto_aead_xchacha20poly1305_ietf_keygen": ["crypto_aead_xchacha20poly1305_ietf_keygen", 0, "php72compat.php"], "sodium_crypto_auth": ["crypto_auth", 2, "php72compat.php"], "sodium_crypto_auth_keygen": ["crypto_auth_keygen", 0, "php72compat.php"], "sodium_crypto_auth_verify": ["crypto_auth_verify", 3, "php72compat.php"], "sodium_crypto_box": ["crypto_box", 3, "php72compat.php"], "sodium_crypto_box_keypair": ["crypto_box_keypair", 0, "php72compat.php"], "sodium_crypto_box_keypair_from_secretkey_and_publickey": ["crypto_box_keypair_from_secretkey_and_publickey", 2, "php72compat.php"], "sodium_crypto_box_open": ["crypto_box_open", 3, "php72compat.php"], "sodium_crypto_box_publickey": ["crypto_box_publickey", 1, "php72compat.php"], "sodium_crypto_box_publickey_from_secretkey": ["crypto_box_publickey_from_secretkey", 1, "php72compat.php"], "sodium_crypto_box_seal": ["crypto_box_seal", 2, "php72compat.php"], "sodium_crypto_box_seal_open": ["crypto_box_seal_open", 2, "php72compat.php"], "sodium_crypto_box_secretkey": ["crypto_box_secretkey", 1, "php72compat.php"], "sodium_crypto_box_seed_keypair": ["crypto_box_seed_keypair", 1, "php72compat.php"], "sodium_crypto_generichash": ["crypto_generichash", 3, "php72compat.php"], "sodium_crypto_generichash_final": ["crypto_generichash_final", 2, "php72compat.php"], "sodium_crypto_generichash_init": ["crypto_generichash_init", 2, "php72compat.php"], "sodium_crypto_generichash_keygen": ["crypto_generichash_keygen", 0, "php72compat.php"], "sodium_crypto_generichash_update": ["crypto_generichash_update", 2, "php72compat.php"], "sodium_crypto_kdf_keygen": ["crypto_kdf_keygen", 0, "php72compat.php"], "sodium_crypto_kdf_derive_from_key": ["crypto_kdf_derive_from_key", 4, "php72compat.php"], "sodium_crypto_kx": ["crypto_kx", 4, "php72compat.php"], "sodium_crypto_kx_seed_keypair": ["crypto_kx_seed_keypair", 1, "php72compat.php"], "sodium_crypto_kx_keypair": ["crypto_kx_keypair", 0, "php72compat.php"], "sodium_crypto_kx_client_session_keys": ["crypto_kx_client_session_keys", 2, "php72compat.php"], "sodium_crypto_kx_server_session_keys": ["crypto_kx_server_session_keys", 2, "php72compat.php"], "sodium_crypto_kx_secretkey": ["crypto_kx_secretkey", 1, "php72compat.php"], "sodium_crypto_kx_publickey": ["crypto_kx_publickey", 1, "php72compat.php"], "sodium_crypto_pwhash": ["crypto_pwhash", 6, "php72compat.php"], "sodium_crypto_pwhash_str": ["crypto_pwhash_str", 3, "php72compat.php"], "sodium_crypto_pwhash_str_needs_rehash": ["crypto_pwhash_str_needs_rehash", 3, "php72compat.php"], "sodium_crypto_pwhash_str_verify": ["crypto_pwhash_str_verify", 2, "php72compat.php"], "sodium_crypto_pwhash_scryptsalsa208sha256": ["crypto_pwhash_scryptsalsa208sha256", 5, "php72compat.php"], "sodium_crypto_pwhash_scryptsalsa208sha256_str": ["crypto_pwhash_scryptsalsa208sha256_str", 3, "php72compat.php"], "sodium_crypto_pwhash_scryptsalsa208sha256_str_verify": ["crypto_pwhash_scryptsalsa208sha256_str_verify", 2, "php72compat.php"], "sodium_crypto_scalarmult": ["crypto_scalarmult", 2, "php72compat.php"], "sodium_crypto_scalarmult_base": ["crypto_scalarmult_base", 1, "php72compat.php"], "sodium_crypto_secretbox": ["crypto_secretbox", 3, "php72compat.php"], "sodium_crypto_secretbox_keygen": ["crypto_secretbox_keygen", 0, "php72compat.php"], "sodium_crypto_secretbox_open": ["crypto_secretbox_open", 3, "php72compat.php"], "sodium_crypto_secretstream_xchacha20poly1305_init_push": ["crypto_secretstream_xchacha20poly1305_init_push", 1, "php72compat.php"], "sodium_crypto_secretstream_xchacha20poly1305_push": ["crypto_secretstream_xchacha20poly1305_push", 4, "php72compat.php"], "sodium_crypto_secretstream_xchacha20poly1305_init_pull": ["crypto_secretstream_xchacha20poly1305_init_pull", 2, "php72compat.php"], "sodium_crypto_secretstream_xchacha20poly1305_pull": ["crypto_secretstream_xchacha20poly1305_pull", 3, "php72compat.php"], "sodium_crypto_secretstream_xchacha20poly1305_rekey": ["crypto_secretstream_xchacha20poly1305_rekey", 1, "php72compat.php"], "sodium_crypto_secretstream_xchacha20poly1305_keygen": ["crypto_secretstream_xchacha20poly1305_keygen", 0, "php72compat.php"], "sodium_crypto_shorthash": ["crypto_shorthash", 2, "php72compat.php"], "sodium_crypto_shorthash_keygen": ["crypto_shorthash_keygen", 0, "php72compat.php"], "sodium_crypto_sign": ["crypto_sign", 2, "php72compat.php"], "sodium_crypto_sign_detached": ["crypto_sign_detached", 2, "php72compat.php"], "sodium_crypto_sign_keypair_from_secretkey_and_publickey": ["crypto_sign_keypair_from_secretkey_and_publickey", 2, "php72compat.php"], "sodium_crypto_sign_keypair": ["crypto_sign_keypair", 0, "php72compat.php"], "sodium_crypto_sign_open": ["crypto_sign_open", 2, "php72compat.php"], "sodium_crypto_sign_publickey": ["crypto_sign_publickey", 1, "php72compat.php"], "sodium_crypto_sign_publickey_from_secretkey": ["crypto_sign_publickey_from_secretkey", 1, "php72compat.php"], "sodium_crypto_sign_secretkey": ["crypto_sign_secretkey", 1, "php72compat.php"], "sodium_crypto_sign_seed_keypair": ["crypto_sign_seed_keypair", 1, "php72compat.php"], "sodium_crypto_sign_verify_detached": ["crypto_sign_verify_detached", 3, "php72compat.php"], "sodium_crypto_sign_ed25519_pk_to_curve25519": ["crypto_sign_ed25519_pk_to_curve25519", 1, "php72compat.php"], "sodium_crypto_sign_ed25519_sk_to_curve25519": ["crypto_sign_ed25519_sk_to_curve25519", 1, "php72compat.php"], "sodium_crypto_stream": ["crypto_stream", 3, "php72compat.php"], "sodium_crypto_stream_keygen": ["crypto_stream_keygen", 0, "php72compat.php"], "sodium_crypto_stream_xor": ["crypto_stream_xor", 3, "php72compat.php"], "sodium_hex2bin": ["hex2bin", 2, "php72compat.php"], "sodium_increment": ["increment", 1, "php72compat.php"], "sodium_library_version_major": ["library_version_major", 0, "php72compat.php"], "sodium_library_version_minor": ["library_version_minor", 0, "php72compat.php"], "sodium_version_string": ["version_string", 0, "php72compat.php"], "sodium_memcmp": ["memcmp", 2, "php72compat.php"], "sodium_memzero": ["memzero", 1, "php72compat.php"], "sodium_pad": ["pad", 2, "php72compat.php"], "sodium_unpad": ["unpad", 2, "php72compat.php"], "sodium_randombytes_buf": ["randombytes_buf", 1, "php72compat.php"], "sodium_randombytes_uniform": ["randombytes_uniform", 1, "php72compat.php"], "sodium_randombytes_random16": ["randombytes_random16", 0, "php72compat.php"], "Sodium\\bin2hex": ["bin2hex", 1, "sodium_compat.php"], "Sodium\\compare": ["compare", 2, "sodium_compat.php"], "Sodium\\crypto_aead_chacha20poly1305_decrypt": ["crypto_aead_chacha20poly1305_decrypt", 4, "sodium_compat.php"], "Sodium\\crypto_aead_chacha20poly1305_encrypt": ["crypto_aead_chacha20poly1305_encrypt", 4, "sodium_compat.php"], "Sodium\\crypto_aead_chacha20poly1305_ietf_decrypt": ["crypto_aead_chacha20poly1305_ietf_decrypt", 4, "sodium_compat.php"], "Sodium\\crypto_aead_chacha20poly1305_ietf_encrypt": ["crypto_aead_chacha20poly1305_ietf_encrypt", 4, "sodium_compat.php"], "Sodium\\crypto_auth": ["crypto_auth", 2, "sodium_compat.php"], "Sodium\\crypto_auth_verify": ["crypto_auth_verify", 3, "sodium_compat.php"], "Sodium\\crypto_box": ["crypto_box", 3, "sodium_compat.php"], "Sodium\\crypto_box_keypair": ["crypto_box_keypair", 0, "sodium_compat.php"], "Sodium\\crypto_box_keypair_from_secretkey_and_publickey": ["crypto_box_keypair_from_secretkey_and_publickey", 2, "sodium_compat.php"], "Sodium\\crypto_box_open": ["crypto_box_open", 3, "sodium_compat.php"], "Sodium\\crypto_box_publickey": ["crypto_box_publickey", 1, "sodium_compat.php"], "Sodium\\crypto_box_publickey_from_secretkey": ["crypto_box_publickey_from_secretkey", 1, "sodium_compat.php"], "Sodium\\crypto_box_seal": ["crypto_box_seal", 2, "sodium_compat.php"], "Sodium\\crypto_box_seal_open": ["crypto_box_seal_open", 2, "sodium_compat.php"], "Sodium\\crypto_box_secretkey": ["crypto_box_secretkey", 1, "sodium_compat.php"], "Sodium\\crypto_generichash": ["crypto_generichash", 3, "sodium_compat.php"], "Sodium\\crypto_generichash_final": ["crypto_generichash_final", 2, "sodium_compat.php"], "Sodium\\crypto_generichash_init": ["crypto_generichash_init", 2, "sodium_compat.php"], "Sodium\\crypto_generichash_update": ["crypto_generichash_update", 2, "sodium_compat.php"], "Sodium\\crypto_kx": ["crypto_kx", 4, "sodium_compat.php"], "Sodium\\crypto_pwhash": ["crypto_pwhash", 5, "sodium_compat.php"], "Sodium\\crypto_pwhash_str": ["crypto_pwhash_str", 3, "sodium_compat.php"], "Sodium\\crypto_pwhash_str_verify": ["crypto_pwhash_str_verify", 2, "sodium_compat.php"], "Sodium\\crypto_pwhash_scryptsalsa208sha256": ["crypto_pwhash_scryptsalsa208sha256", 5, "sodium_compat.php"], "Sodium\\crypto_pwhash_scryptsalsa208sha256_str": ["crypto_pwhash_scryptsalsa208sha256_str", 3, "sodium_compat.php"], "Sodium\\crypto_pwhash_scryptsalsa208sha256_str_verify": ["crypto_pwhash_scryptsalsa208sha256_str_verify", 2, "sodium_compat.php"], "Sodium\\crypto_scalarmult": ["crypto_scalarmult", 2, "sodium_compat.php"], "Sodium\\crypto_scalarmult_base": ["crypto_scalarmult_base", 1, "sodium_compat.php"], "Sodium\\crypto_secretbox": ["crypto_secretbox", 3, "sodium_compat.php"], "Sodium\\crypto_secretbox_open": ["crypto_secretbox_open", 3, "sodium_compat.php"], "Sodium\\crypto_shorthash": ["crypto_shorthash", 2, "sodium_compat.php"], "Sodium\\crypto_sign": ["crypto_sign", 2, "sodium_compat.php"], "Sodium\\crypto_sign_detached": ["crypto_sign_detached", 2, "sodium_compat.php"], "Sodium\\crypto_sign_keypair": ["crypto_sign_keypair", 0, "sodium_compat.php"], "Sodium\\crypto_sign_open": ["crypto_sign_open", 2, "sodium_compat.php"], "Sodium\\crypto_sign_publickey": ["crypto_sign_publickey", 1, "sodium_compat.php"], "Sodium\\crypto_sign_publickey_from_secretkey": ["crypto_sign_publickey_from_secretkey", 1, "sodium_compat.php"], "Sodium\\crypto_sign_secretkey": ["crypto_sign_secretkey", 1, "sodium_compat.php"], "Sodium\\crypto_sign_seed_keypair": ["crypto_sign_seed_keypair", 1, "sodium_compat.php"], "Sodium\\crypto_sign_verify_detached": ["crypto_sign_verify_detached", 3, "sodium_compat.php"], "Sodium\\crypto_sign_ed25519_pk_to_curve25519": ["crypto_sign_ed25519_pk_to_curve25519", 1, "sodium_compat.php"], "Sodium\\crypto_sign_ed25519_sk_to_curve25519": ["crypto_sign_ed25519_sk_to_curve25519", 1, "sodium_compat.php"], "Sodium\\crypto_stream": ["crypto_stream", 3, "sodium_compat.php"], "Sodium\\crypto_stream_xor": ["crypto_stream_xor", 3, "sodium_compat.php"], "Sodium\\hex2bin": ["hex2bin", 1, "sodium_compat.php"], "Sodium\\memcmp": ["memcmp", 2, "sodium_compat.php"], "Sodium\\memzero": ["memzero", 1, "sodium_compat.php"], "Sodium\\randombytes_buf": ["randombytes_buf", 1, "sodium_compat.php"], "Sodium\\randombytes_uniform": ["randombytes_uniform", 1, "sodium_compat.php"], "Sodium\\randombytes_random16": ["randombytes_random16", 0, "sodium_compat.php"], "sodium_crypto_core_ristretto255_add": ["ristretto255_add", 2, "ristretto255.php"], "sodium_crypto_core_ristretto255_from_hash": ["ristretto255_from_hash", 1, "ristretto255.php"], "sodium_crypto_core_ristretto255_is_valid_point": ["ristretto255_is_valid_point", 1, "ristretto255.php"], "sodium_crypto_core_ristretto255_random": ["ristretto255_random", 0, "ristretto255.php"], "sodium_crypto_core_ristretto255_scalar_add": ["ristretto255_scalar_add", 2, "ristretto255.php"], "sodium_crypto_core_ristretto255_scalar_complement": ["ristretto255_scalar_complement", 1, "ristretto255.php"], "sodium_crypto_core_ristretto255_scalar_invert": ["ristretto255_scalar_invert", 1, "ristretto255.php"], "sodium_crypto_core_ristretto255_scalar_mul": ["ristretto255_scalar_mul", 2, "ristretto255.php"], "sodium_crypto_core_ristretto255_scalar_negate": ["ristretto255_scalar_negate", 1, "ristretto255.php"], "sodium_crypto_core_ristretto255_scalar_random": ["ristretto255_scalar_random", 0, "ristretto255.php"], "sodium_crypto_core_ristretto255_scalar_reduce": ["ristretto255_scalar_reduce", 1, "ristretto255.php"], "sodium_crypto_core_ristretto255_scalar_sub": ["ristretto255_scalar_sub", 2, "ristretto255.php"], "sodium_crypto_core_ristretto255_sub": ["ristretto255_sub", 2, "ristretto255.php"], "sodium_crypto_scalarmult_ristretto255": ["scalarmult_ristretto255", 2, "ristretto255.php"], "sodium_crypto_scalarmult_ristretto255_base": ["scalarmult_ristretto255_base", 1, "ristretto255.php"], "sodium_crypto_stream_xchacha20": ["crypto_stream_xchacha20", 3, "stream-xchacha20.php"], "sodium_crypto_stream_xchacha20_keygen": ["crypto_stream_xchacha20_keygen", 0, "stream-xchacha20.php"], "sodium_crypto_stream_xchacha20_xor": ["crypto_stream_xchacha20_xor", 3, "stream-xchacha20.php"], "sodium_crypto_stream_xchacha20_xor_ic": ["crypto_stream_xchacha20_xor_ic", 4, "stream-xchacha20.php"], "sodium_crypto_aead_aegis128l_decrypt": ["crypto_aead_aegis128l_decrypt", 4, "php84compat.php"], "sodium_crypto_aead_aegis128l_encrypt": ["crypto_aead_aegis128l_encrypt", 4, "php84compat.php"], "sodium_crypto_aead_aegis256_decrypt": ["crypto_aead_aegis256_decrypt", 4, "php84compat.php"], "sodium_crypto_aead_aegis256_encrypt": ["crypto_aead_aegis256_encrypt", 4, "php84compat.php"]}''')
 
+
+# Slice 13: PHPMailer\SMTP state and pure helpers (22 methods)
+SMTP_METHODS = ['getDebugLevel', 'setDebugLevel', 'getDebugOutput', 'setDebugOutput', 'getVerp', 'setVerp', 'getSMTPUTF8', 'setSMTPUTF8',
+                'getTimeout', 'setTimeout', 'getError', 'setError', 'getServerExtList', 'getServerExt', 'getLastReply', 'getLastTransactionID',
+                'recordLastTransactionID', 'parseHelloFields', 'hmac', 'iterateLines', 'errorHandler', 'edebug']
+for _m in SMTP_METHODS:
+    COUNTS['PHPMailer\\PHPMailer\\SMTP::' + _m] = 64
+    SOURCES['PHPMailer\\PHPMailer\\SMTP::' + _m] = 'wp-includes/PHPMailer/SMTP.php'
+
+
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
 
@@ -2667,10 +2677,105 @@ def lib_programs(rng, symbol, n):
     return out
 
 
+def smtp_programs(rng, method, n):
+    def text(maxlen=30):
+        alphabet = 'abcXYZ019 .-_:<>&"\'@/=' + '\r\n'
+        return ''.join(rng.choice(alphabet) for _ in range(rng.randint(0, maxlen)))
+
+    def word():
+        return rng.choice(['EHLO', 'HELO', 'SIZE', 'AUTH', 'STARTTLS', '8BITMIME', 'PIPELINING', 'x', '123', '0', '', 'ehlo'])
+
+    def helo_reply():
+        lines = []
+        for i in range(rng.randint(0, 6)):
+            code = rng.choice(['250-', '250 ', '250', '25', '', '250-250-'])
+            body = rng.choice(['smtp.example.com Hello [1.2.3.4]', 'SIZE 35882577', 'SIZE', '8BITMIME', 'AUTH LOGIN PLAIN CRAM-MD5', 'AUTH',
+                               'STARTTLS', 'PIPELINING', 'HELP', '0', ' ', '', '123 456', 'SIZE 0', 'X-FOO a b c', 'ENHANCEDSTATUSCODES'])
+            lines.append(code + body)
+        return hx(rng.choice(['\r\n', '\n', '\n', '\r']).join(lines))
+
+    def server_caps():
+        r = rng.random()
+        if r < 0.15:
+            return None
+        if r < 0.3:
+            return seq([])
+        pairs = []
+        for _ in range(rng.randint(1, 4)):
+            pairs.append((rng.choice(['EHLO', 'HELO', 'SIZE', 'AUTH', 'STARTTLS', '8BITMIME', '25']), rng.choice([True, False, 1, hx('x'), hx('35882577'), seq([hx('LOGIN')])])))
+        return arr(pairs)
+
+    def last_reply():
+        return hx(rng.choice(['', '0', '250 2.0.0 Ok: queued as ABC123', '250 OK id=1xYzAb-0001-Kz', '250 Ok 0102018c-abcd', '250 2.0.0 xyz Message accepted',
+                              '250 2.0.0 OK:' + 'a1B2c3' * 8, '250 Message Queued (token)', '250 2.0.0 OK mid.1.2 - gsmtp', 'garbage', '354 go ahead',
+                              '250 2.1.0 user@host Queued mail for delivery', '250 Message queued as q1w2', '250 OK queued as 9f8e', '250 Ok: queued as 5x5x  ']))
+
+    setups = []
+
+    def setup_common():
+        ops = []
+        if rng.random() < 0.5:
+            ops.append(['set', 'do_debug', rng.choice([0, 1, 2, 3, 4, 5, -1])])
+        if rng.random() < 0.5:
+            ops.append(['set', 'Debugoutput', hx(rng.choice(['echo', 'html', 'bogus', 'ECHO', '']))])
+        return ops
+
+    out = []
+    for i in range(n):
+        ops = setup_common()
+        call = None
+        if method in ('getDebugLevel', 'getDebugOutput', 'getVerp', 'getSMTPUTF8', 'getTimeout', 'getError', 'getServerExtList', 'getLastReply', 'getLastTransactionID'):
+            if method == 'getServerExtList':
+                ops.append(['set', 'server_caps', server_caps()])
+            if method == 'getLastReply':
+                ops.append(['set', 'last_reply', last_reply()])
+            if method == 'getError' and rng.random() < 0.5:
+                ops.append(['call', 'setError', hx(text(10)), hx(text(8)), hx('550'), hx('5.7.1')])
+            if method == 'getLastTransactionID' and rng.random() < 0.6:
+                ops.append(['set', 'last_reply', last_reply()])
+                ops.append(['call', 'recordLastTransactionID'])
+            call = ['call', method]
+        elif method in ('setDebugLevel', 'setVerp', 'setSMTPUTF8', 'setTimeout'):
+            vals = {'setDebugLevel': [0, 1, 2, 3, 4, 5, -1], 'setVerp': [True, False, 1, 0], 'setSMTPUTF8': [True, False, 1, 0], 'setTimeout': [0, 1, 30, 300, -5]}[method]
+            call = ['call', method] + ([rng.choice(vals)] if rng.random() < 0.85 else [])
+        elif method == 'setDebugOutput':
+            call = ['call', method] + ([hx(rng.choice(['echo', 'html', 'bogus', '', 'x y']))] if rng.random() < 0.85 else [])
+        elif method == 'setError':
+            a = [hx(text(12)), hx(text(8)), hx(rng.choice(['', '550', '421'])), hx(rng.choice(['', '5.7.1']))]
+            call = ['call', method] + a[:rng.choice([1, 2, 3, 4])]
+        elif method == 'getServerExt':
+            ops.append(['set', 'server_caps', server_caps()])
+            call = ['call', method, rng.choice([hx('EHLO'), hx('HELO'), hx('SIZE'), hx('AUTH'), hx('STARTTLS'), hx('NOPE'), hx('25'), 25, None, hx('')])]
+        elif method == 'recordLastTransactionID':
+            ops.append(['set', 'last_reply', last_reply()])
+            call = ['call', method]
+        elif method == 'parseHelloFields':
+            ops.append(['set', 'helo_rply', helo_reply() if rng.random() < 0.9 else None])
+            call = ['call', method, hx(rng.choice(['EHLO', 'HELO', 'X', '25', '']))]
+        elif method == 'hmac':
+            call = ['call', method, hx(text(60)), hx(text(80) if rng.random() < 0.9 else '')]
+        elif method == 'iterateLines':
+            call = ['call', method, hx(text(40))]
+        elif method == 'errorHandler':
+            call = ['call', method, rng.choice([2, 8, 256, 0, 1024]), hx(text(30)), hx(rng.choice(['', '/path/x.php', 'f'])), rng.choice([0, 12, 999])]
+            call = call[:rng.choice([4, 5, 6])] if rng.random() < 0.5 else call
+        elif method == 'edebug':
+            call = ['call', method, hx(text(50)), rng.choice([0, 1, 2, 3, 4, 5])]
+            call = call[:3] if rng.random() < 0.2 else call
+        else:
+            raise KeyError(method)
+        ops.append(call)
+        ops.append(['state'])
+        out.append({'smtp': {'ops': ops}})
+    return out
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
     cls, method = function.split('::', 1) if '::' in function else ('', function)
+    if function.startswith('PHPMailer\\PHPMailer\\SMTP::'):
+        return smtp_programs(rng, method, n)
     if function in LIB_TABLE:
         return lib_programs(rng, function, n)
     if cls == 'ParagonIE_Sodium_Core_Util':
