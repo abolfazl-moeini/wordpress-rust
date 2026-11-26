@@ -3396,6 +3396,10 @@ const VECTORS: &[(&str, Replay)] = &[
     ("block_core_tabs_generate_tabs_list", block_helpers),
     ("block_core_tabs_provide_context", block_helpers),
     ("block_core_tab_panel_render", block_helpers),
+    (
+        "WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag",
+        interactivity_directives,
+    ),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),
@@ -3574,6 +3578,10 @@ fn theme_patterns(function: &str, input: Json) -> Result<Json> {
 
 fn block_helpers(function: &str, input: Json) -> Result<Json> {
     crate::block_helpers_vectors::evaluate(function, &input)
+}
+
+fn interactivity_directives(function: &str, input: Json) -> Result<Json> {
+    crate::interactivity_directives_vectors::evaluate(function, &input)
 }
 
 fn tinymce(function: &str, input: Json) -> Result<Json> {

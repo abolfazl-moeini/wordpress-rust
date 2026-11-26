@@ -51,6 +51,8 @@ mod hook_vectors;
 mod html_processor_vectors;
 mod html_vectors;
 mod install;
+mod interactivity_directives;
+mod interactivity_directives_vectors;
 mod link_template;
 mod link_template_check;
 mod load_env_vectors;

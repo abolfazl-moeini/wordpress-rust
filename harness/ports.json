@@ -48224,5 +48224,59 @@
     "cases": [
       "suite:block_core_tab_panel_render"
     ]
+  },
+  "method:wp-includes/interactivity-api/class-wp-interactivity-api-directives-processor.php:WP_Interactivity_API_Directives_Processor::get_content_between_balanced_template_tags": {
+    "rust": "src/interactivity_directives.rs::DirectivesProcessor::get_content_between_balanced_template_tags",
+    "cases": [
+      "suite:WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag"
+    ]
+  },
+  "method:wp-includes/interactivity-api/class-wp-interactivity-api-directives-processor.php:WP_Interactivity_API_Directives_Processor::set_content_between_balanced_tags": {
+    "rust": "src/interactivity_directives.rs::DirectivesProcessor::set_content_between_balanced_tags",
+    "cases": [
+      "suite:WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag"
+    ]
+  },
+  "method:wp-includes/interactivity-api/class-wp-interactivity-api-directives-processor.php:WP_Interactivity_API_Directives_Processor::append_content_after_template_tag_closer": {
+    "rust": "src/interactivity_directives.rs::DirectivesProcessor::append_content_after_template_tag_closer",
+    "cases": [
+      "suite:WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag"
+    ]
+  },
+  "method:wp-includes/interactivity-api/class-wp-interactivity-api-directives-processor.php:WP_Interactivity_API_Directives_Processor::get_after_opener_tag_and_before_closer_tag_positions": {
+    "rust": "src/interactivity_directives.rs::DirectivesProcessor::positions",
+    "cases": [
+      "suite:WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag"
+    ]
+  },
+  "method:wp-includes/interactivity-api/class-wp-interactivity-api-directives-processor.php:WP_Interactivity_API_Directives_Processor::get_balanced_tag_bookmarks": {
+    "rust": "src/interactivity_directives.rs::DirectivesProcessor::get_balanced_tag_bookmarks",
+    "cases": [
+      "suite:WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag"
+    ]
+  },
+  "method:wp-includes/interactivity-api/class-wp-interactivity-api-directives-processor.php:WP_Interactivity_API_Directives_Processor::skip_to_tag_closer": {
+    "rust": "src/interactivity_directives.rs::DirectivesProcessor::skip_to_tag_closer",
+    "cases": [
+      "suite:WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag"
+    ]
+  },
+  "method:wp-includes/interactivity-api/class-wp-interactivity-api-directives-processor.php:WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag": {
+    "rust": "src/interactivity_directives.rs::DirectivesProcessor::next_balanced_tag_closer_tag",
+    "cases": [
+      "suite:WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag"
+    ]
+  },
+  "method:wp-includes/interactivity-api/class-wp-interactivity-api-directives-processor.php:WP_Interactivity_API_Directives_Processor::has_and_visits_its_closer_tag": {
+    "rust": "src/interactivity_directives.rs::DirectivesProcessor::has_and_visits_its_closer_tag",
+    "cases": [
+      "suite:WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag"
+    ]
+  },
+  "class:wp-includes/interactivity-api/class-wp-interactivity-api-directives-processor.php:WP_Interactivity_API_Directives_Processor": {
+    "rust": "src/interactivity_directives.rs (DirectivesProcessor)",
+    "cases": [
+      "suite:WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag"
+    ]
   }
 }
