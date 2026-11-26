@@ -94,6 +94,30 @@ function wprs_rq_run(callable $fn) {
         restore_error_handler();
     }
 }
+/** One PHPMailer program: a fresh object, each op (a method call or a property write), then the object state. */
+function wprs_rq_mailer_program(array $spec) {
+    $cls = \PHPMailer\PHPMailer\PHPMailer::class;
+    (static function () { self::$validator = 'php'; self::$language = []; })->bindTo(null, $cls)();
+    $m = new $cls(wprs_rq_in($spec['exceptions'] ?? null));
+    $results = [];
+    foreach ($spec['ops'] as $op) {
+        if (isset($op['prop'])) {
+            $value = wprs_rq_in($op['value']);
+            (function () use ($op, $value) { $this->{$op['prop']} = $value; })->call($m);
+            $results[] = ['ok' => null];
+            continue;
+        }
+        $a = array_map('wprs_rq_in', $op['a'] ?? []);
+        $results[] = wprs_rq_run(Closure::bind(fn() => $this->{$op['m']}(...$a), $m, $cls));
+    }
+    $state = (function () { return get_object_vars($this); })->call($m);
+    $statics = (static function () { return [self::$validator, self::$language]; })->bindTo(null, $cls)();
+    $state['::validator'] = $statics[0];
+    $state['::language_count'] = count($statics[1]);
+    $state['::invalid_address'] = $statics[1]['invalid_address'] ?? null;
+    (static function () { self::$validator = 'php'; self::$language = []; })->bindTo(null, $cls)();
+    return ['results' => $results, 'state' => wprs_rq_out($state)];
+}
 /** One dictionary/headers program: constructor, then each op; reports every result and the final contents. */
 function wprs_rq_program(array $in) {
     $cls = $in['headers'] ? \WpOrg\Requests\Response\Headers::class : \WpOrg\Requests\Utility\CaseInsensitiveDictionary::class;
@@ -1105,6 +1129,11 @@ foreach ($inputs['cases'] as $case) {
     }
     if (isset($in['ops'])) {
         $value = wprs_rq_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['mailer'])) {
+        $value = wprs_rq_mailer_program($in['mailer']);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
         continue;
     }

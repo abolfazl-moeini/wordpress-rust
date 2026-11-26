@@ -3014,7 +3014,58 @@ fn ai_tok_exc_program(input: &Json) -> Result<Json, String> {
     }
 }
 
+/// One PHPMailer program: a fresh object, each op (a method call, a property
+/// write or an ini write), then the object state.
+fn mailer_program(spec: &Json) -> Result<Json, String> {
+    use wprs_mail::mailer_obj::MailerObject;
+    let exceptions = match spec.get("exceptions") {
+        Some(v) => value_in(v)?,
+        None => Value::Null,
+    };
+    let mut mailer = MailerObject::new(&exceptions);
+    let mut results = Vec::new();
+    for op in spec.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        if let Some(prop) = op.get("prop").and_then(Json::as_str) {
+            mailer.assign(prop, value_in(op.get("value").ok_or("value")?)?);
+            results.push(json!({"ok": null}));
+            continue;
+        }
+        let name = op.get("m").and_then(Json::as_str).ok_or("m")?;
+        let args: Vec<Value> = match op.get("a").and_then(Json::as_array) {
+            Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        let result = mailer.call(name, &args).map_err(|e| Thrown {
+            class: e.class,
+            message: e.message,
+        });
+        results.push(reply(result));
+    }
+    let mut state = mailer.properties();
+    let text = |bytes: &[u8]| Value::String(bytes.to_vec());
+    let put = |state: &mut wprs_php::PhpArray, name: &str, value: Value| {
+        state.insert(wprs_php::Key::String(name.as_bytes().to_vec()), value);
+    };
+    put(&mut state, "::validator", mailer.validator.clone());
+    put(
+        &mut state,
+        "::language_count",
+        Value::Int(mailer.language_count()),
+    );
+    put(
+        &mut state,
+        "::invalid_address",
+        mailer
+            .language_entry(b"invalid_address")
+            .map_or(Value::Null, |v| text(&v)),
+    );
+    Ok(json!({"results": results, "state": value_out(&Value::Array(state))}))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if let Some(spec) = input.get("mailer") {
+        return mailer_program(spec);
+    }
     if input.get("ai_enum").is_some() {
         return ai_enum_program(input);
     }
