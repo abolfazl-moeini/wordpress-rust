@@ -307,12 +307,101 @@ fn write_call(
             .map_err(rest)?;
             Value::Bool(done)
         }
+        "wp_insert_post" | "wp_update_post" => {
+            let Value::Array(postarr) = arg(0) else {
+                return Err(wprs_query::QueryError::Unsupported("non-array postarr"));
+            };
+            match wprs_rest::wp_save_post_array(ctx, &postarr, name == "wp_update_post")
+                .map_err(rest)?
+            {
+                Ok(id) => Value::Int(id),
+                Err(message) => {
+                    let mut error = PhpArray::new();
+                    error.insert(
+                        Key::from_bytes(b"error".to_vec()),
+                        Value::String(message.as_bytes().to_vec()),
+                    );
+                    Value::Array(error)
+                }
+            }
+        }
         "wp_delete_post" => {
             if wprs_query::cache::get_post(ctx, id)?.is_none() {
                 return Ok(Value::Null);
             }
             let force = args.get(1).and_then(Json::as_bool).unwrap_or(false);
             Value::Bool(wprs_rest::wp_delete_post(ctx, id, force).map_err(rest)?)
+        }
+        "wp_delete_attachment" => {
+            let Some(post) = wprs_query::cache::get_post(ctx, id)? else {
+                return Ok(Value::Null);
+            };
+            let post_type = post
+                .iter()
+                .find(|(k, _)| k == "post_type")
+                .and_then(|(_, v)| v.as_deref())
+                .unwrap_or_default();
+            if post_type != b"attachment" {
+                return Ok(Value::Bool(false));
+            }
+            let done = wprs_rest::media_writes::wp_delete_attachment(ctx, id).map_err(rest)?;
+            Value::Bool(done)
+        }
+        "wp_get_original_image_path" => {
+            let unfiltered = args.get(1).and_then(Json::as_bool).unwrap_or(false);
+            let basedir = args
+                .get(2)
+                .and_then(Json::as_str)
+                .unwrap_or("/srv/uploads")
+                .as_bytes();
+            wprs_rest::query_api::wp_get_original_image_path(ctx, id, unfiltered, Some(basedir))
+                .map_err(rest)?
+        }
+        "count_users" => {
+            let strategy = args
+                .first()
+                .and_then(Json::as_str)
+                .unwrap_or("time")
+                .as_bytes()
+                .to_vec();
+            let site_id = args
+                .get(1)
+                .and_then(Json::as_i64)
+                .map_or(Value::Null, Value::Int);
+            let pre = wprs_hooks::apply_filters(
+                ctx,
+                "pre_count_users",
+                Value::Null,
+                &[Value::String(strategy), site_id],
+            );
+            if !matches!(pre, Value::Null) {
+                pre
+            } else {
+                return Err(wprs_query::QueryError::Unsupported(
+                    "unfiltered count_users in post_api_check",
+                ));
+            }
+        }
+        "count_many_users_posts" => {
+            let users = arg(0);
+            let post_type = args
+                .get(1)
+                .map(|v| Value::from_json(v.clone()))
+                .unwrap_or_else(|| Value::String(b"post".to_vec()));
+            let public_only = Value::Bool(args.get(2).and_then(Json::as_bool).unwrap_or(false));
+            let pre = wprs_hooks::apply_filters(
+                ctx,
+                "pre_count_many_users_posts",
+                Value::Null,
+                &[users, post_type, public_only],
+            );
+            if !matches!(pre, Value::Null) {
+                pre
+            } else {
+                return Err(wprs_query::QueryError::Unsupported(
+                    "unfiltered count_many_users_posts in post_api_check",
+                ));
+            }
         }
         "set_post_type" => {
             wprs_rest::post_api_writes::set_post_type(ctx, id, &bytes_arg(args, 1, ""))
@@ -401,6 +490,9 @@ fn write_call(
         .map_err(rest)?,
         "get_user" => wprs_rest::user_api::get_user(ctx, &arg(0)).map_err(rest)?,
         "user_query_info" => wprs_rest::user_api::user_query_info(ctx, &arg(0)).map_err(rest)?,
+        "wp_insert_user" => wp_insert_user_case(ctx, &arg(0))?,
+        "wp_update_user" => wp_update_user_case(ctx, &arg(0), &arg(1))?,
+        "user_query_ops" => user_query_ops(ctx, &arg(0), &arg(1))?,
         "get_users" => wprs_rest::user_api::get_users(ctx, &arg(0)).map_err(rest)?,
         "_wp_get_current_user" => {
             let state = match args.first().and_then(|v| v["kind"].as_str()) {
@@ -875,6 +967,56 @@ fn write_call(
             done.map_err(|_| wprs_query::QueryError::Database)?;
             Value::Null
         }
+        "rewrite_method" => {
+            // A fresh WP_Rewrite: rewrite_rules() has not set `$matches` yet.
+            let mut rw = (*wprs_query::rewrite::Rewrite::load(ctx)?).clone();
+            rw.matches = false;
+            let name = args.first().and_then(Json::as_str).unwrap_or_default();
+            let string = |found: Option<String>| match found {
+                Some(text) => Value::String(text.into_bytes()),
+                None => Value::Bool(false),
+            };
+            match name {
+                "using_permalinks" => Value::Bool(rw.using_permalinks()),
+                "using_index_permalinks" => Value::Bool(rw.using_index_permalinks()),
+                "using_mod_rewrite_permalinks" => {
+                    Value::Bool(rw.using_permalinks() && !rw.using_index_permalinks())
+                }
+                "get_date_permastruct" | "get_day_permastruct" => string(rw.date_permastruct()),
+                "get_year_permastruct" => string(rw.year_permastruct()),
+                "get_month_permastruct" => string(rw.month_permastruct()),
+                "get_category_permastruct" => {
+                    string(rw.extra_permastruct("category").map(str::to_owned))
+                }
+                "get_tag_permastruct" => {
+                    string(rw.extra_permastruct("post_tag").map(str::to_owned))
+                }
+                "get_extra_permastruct" => {
+                    let wanted = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                    string(rw.extra_permastruct(wanted).map(str::to_owned))
+                }
+                "get_author_permastruct" => string(rw.author_permastruct()),
+                "get_search_permastruct" => string(rw.search_permastruct()),
+                "get_page_permastruct" => string(rw.page_permastruct()),
+                "get_feed_permastruct" => string(rw.feed_permastruct()),
+                "get_comment_feed_permastruct" => string(rw.comment_feed_permastruct()),
+                "generate_rewrite_rule" => {
+                    let structure = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                    let walk = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+                    wprs_query::rewrite::rules_to_value(
+                        &rw.generate_rewrite_rules(structure, 0, false, false, false, walk),
+                    )
+                }
+                "page_rewrite_rules" => {
+                    wprs_query::rewrite::rules_to_value(&rw.page_rewrite_rules())
+                }
+                _ => {
+                    return Err(wprs_query::QueryError::Unsupported(
+                        "unknown rewrite method",
+                    ));
+                }
+            }
+        }
         "rewrite_rules_op" => {
             let rw = wprs_query::rewrite::Rewrite::load(ctx)?;
             let rules = wprs_query::rewrite::rewrite_rules_filtered(ctx, &rw)?;
@@ -1255,6 +1397,41 @@ fn run(
                 },
             );
         }
+        let counters: Vec<(String, Arc<std::sync::atomic::AtomicUsize>)> = case["counts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Json::as_str)
+            .map(|hook| (hook.to_string(), Arc::default()))
+            .collect();
+        for (hook, count) in &counters {
+            let count = Arc::clone(count);
+            let (hook_name, priority) = hook_spec(hook);
+            registry.add(
+                hook_name,
+                "count",
+                priority,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, args: &[Value]| {
+                        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 9,
+                },
+            );
+        }
+        registry.add(
+            "wp_trigger_error_always_run",
+            "count",
+            10,
+            wprs_hooks::Callback {
+                function: Arc::new(move |_, _: &[Value]| {
+                    TRIGGERS.with(|t| t.set(t.get() + 1));
+                    Value::Null
+                }),
+                accepted_args: 9,
+            },
+        );
         ctx.hooks = wprs_hooks::Hooks::new(Arc::new(registry));
         let name = case["fn"].as_str().unwrap_or_default();
         let args: Vec<Json> = case["args"].as_array().cloned().unwrap_or_default();
@@ -1269,8 +1446,23 @@ fn run(
             Err(wprs_query::QueryError::Database) => json!({ "error": "database error" }),
             Err(error) => json!({ "error": error.to_string() }),
         };
+        if !counters.is_empty() {
+            let mut map = serde_json::Map::new();
+            for (hook, count) in &counters {
+                map.insert(
+                    hook.clone(),
+                    json!(count.load(std::sync::atomic::Ordering::SeqCst)),
+                );
+            }
+            row["counts"] = Json::Object(map);
+        }
         if let Some(ids) = ids {
             row["dump"] = dump(&mut ctx, &ids);
+        }
+        if case["dump_result"].as_bool().unwrap_or(false)
+            && let Some(id) = row["value"].as_i64()
+        {
+            row["dump"] = dump(&mut ctx, &[id]);
         }
         if let Some(uids) = case["uids"].as_array() {
             let uids: Vec<i64> = uids.iter().filter_map(Json::as_i64).collect();
@@ -1302,7 +1494,32 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                 },
             );
         }
+        // `counts`: hooks whose firings the case counts, as `hook_counts` reports.
+        let counters: Vec<(String, Arc<std::sync::atomic::AtomicUsize>)> = case["counts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Json::as_str)
+            .map(|hook| (hook.to_string(), Arc::default()))
+            .collect();
+        for (hook, count) in &counters {
+            let count = Arc::clone(count);
+            let (hook_name, priority) = hook_spec(hook);
+            registry.add(
+                hook_name,
+                "count",
+                priority,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, args: &[Value]| {
+                        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 9,
+                },
+            );
+        }
         ctx.hooks = wprs_hooks::Hooks::new(Arc::new(registry));
+        ctx.current_user = case["user_id"].as_u64().unwrap_or(0);
         let vars = match Value::from_json(case["vars"].clone()) {
             Value::Array(vars) => vars,
             _ => PhpArray::new(),
@@ -1413,6 +1630,16 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                 }
                 "is_singular" => tags::is_singular(ctx, &query, &arg(0)).map(Value::Bool),
                 "is_feed" => Ok(Value::Bool(tags::is_feed(&query, &arg(0)))),
+                "hook_counts" => {
+                    let mut counts = PhpArray::new();
+                    for (hook, count) in &counters {
+                        counts.insert(
+                            wprs_php::Key::from_bytes(hook.as_bytes().to_vec()),
+                            Value::Int(count.load(std::sync::atomic::Ordering::SeqCst) as i64),
+                        );
+                    }
+                    Ok(Value::Array(counts))
+                }
                 "is_main_query" => Ok(Value::Bool(tags::is_main_query(&query))),
                 "get_query_var" => Ok(tags::get_query_var(
                     &query,
@@ -1997,4 +2224,297 @@ fn user_cache_op(
         Value::Bool(ctx.cache.get_last_changed(b"users") != before),
     );
     Ok(Value::Array(result))
+}
+
+thread_local! {
+    /// Firings of `wp_trigger_error_always_run` during the current call.
+    static TRIGGERS: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+/// `{ new WP_User_Query( $args ); ops }`: each op's value and how many errors it triggered.
+fn user_query_ops(
+    ctx: &mut Ctx,
+    args: &Value,
+    ops: &Value,
+) -> std::result::Result<Value, wprs_query::QueryError> {
+    use wprs_query::user_query::UserQueryObject;
+    TRIGGERS.with(|t| t.set(0));
+    let args = match args {
+        Value::Array(a) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    let mut query = UserQueryObject::new(ctx, &args)?;
+    let mut out = PhpArray::new();
+    let Value::Array(ops) = ops else {
+        return Ok(Value::Array(out));
+    };
+    for (i, op) in ops.iter().enumerate() {
+        let Value::Array(op) = op.1 else { continue };
+        let part = |at: i64| op.get(&Key::Int(at)).cloned().unwrap_or(Value::Null);
+        let name = part(0).to_string_bytes();
+        let (x, y) = (part(1), part(2));
+        let before = TRIGGERS.with(std::cell::Cell::get);
+        let value = match name.as_slice() {
+            b"get" => query.get(&x),
+            b"set" => {
+                query.set(&x, y);
+                Value::Null
+            }
+            b"__get" => query.magic_get(ctx, &x.to_string_bytes()),
+            b"__set" => {
+                query.magic_set(ctx, &x.to_string_bytes(), y);
+                Value::Null
+            }
+            b"__isset" => Value::Bool(query.magic_isset(ctx, &x.to_string_bytes())),
+            b"__unset" => {
+                query.magic_unset(ctx, &x.to_string_bytes());
+                Value::Null
+            }
+            b"__call" => query.magic_call(&x.to_string_bytes()),
+            b"groups" => {
+                let args = match &x {
+                    Value::Array(a) => a.clone(),
+                    _ => PhpArray::new(),
+                };
+                let full = wprs_query::user_query::fill_query_vars(&args);
+                Value::Int(UserQueryObject::cache_last_changed_groups(&full).len() as i64)
+            }
+            b"vars" => Value::Array(query.query_vars.clone()),
+            _ => return Err(wprs_query::QueryError::Unsupported("unknown op")),
+        };
+        let after = TRIGGERS.with(std::cell::Cell::get);
+        let mut row = PhpArray::new();
+        row.insert(Key::Int(0), value);
+        row.insert(Key::Int(1), Value::Int(after - before));
+        out.insert(Key::Int(i as i64), Value::Array(row));
+    }
+    Ok(Value::Array(out))
+}
+
+/// `wp_insert_user( $userdata )` for the fields the port supports, and the
+/// stored `users` row and usermeta of the new user.
+fn wp_insert_user_case(
+    ctx: &mut Ctx,
+    data: &Value,
+) -> std::result::Result<Value, wprs_query::QueryError> {
+    use wprs_query::QueryContext;
+    let Value::Array(data) = data else {
+        return Err(wprs_query::QueryError::Unsupported("non-array userdata"));
+    };
+    let text = |name: &str| -> Option<Vec<u8>> {
+        data.get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .map(Value::to_string_bytes)
+    };
+    for (key, _) in data.iter() {
+        let name = match key {
+            Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+            Key::Int(i) => i.to_string(),
+        };
+        if ![
+            "user_login",
+            "user_pass",
+            "user_email",
+            "user_nicename",
+            "user_url",
+            "nickname",
+            "first_name",
+            "last_name",
+            "display_name",
+            "description",
+            "locale",
+            "role",
+            "user_registered",
+        ]
+        .contains(&name.as_str())
+        {
+            return Err(wprs_query::QueryError::Unsupported("unported userdata key"));
+        }
+    }
+    let (login, password, email) = (
+        text("user_login").unwrap_or_default(),
+        text("user_pass").unwrap_or_default(),
+        text("user_email").unwrap_or_default(),
+    );
+    let (nicename, url, nickname, first, last, display, description, locale, role, registered) = (
+        text("user_nicename"),
+        text("user_url"),
+        text("nickname"),
+        text("first_name"),
+        text("last_name"),
+        text("display_name"),
+        text("description"),
+        text("locale"),
+        text("role"),
+        text("user_registered"),
+    );
+    let new_user = wprs_model::user::NewUser {
+        login: &login,
+        password: &password,
+        email: &email,
+        nicename: nicename.as_deref(),
+        url: url.as_deref(),
+        nickname: nickname.as_deref(),
+        first_name: first.as_deref(),
+        last_name: last.as_deref(),
+        display_name: display.as_deref(),
+        description: description.as_deref(),
+        locale: locale.as_deref(),
+        role: role.as_deref(),
+        user_registered: registered.as_deref(),
+        ..wprs_model::user::NewUser::default()
+    };
+    let mut out = PhpArray::new();
+    let id = match wprs_model::user::insert_new_user(ctx, &new_user) {
+        Ok(id) => id,
+        Err(wprs_model::ModelError::Invalid(code, _)) => {
+            out.insert(
+                Key::Int(0),
+                Value::String(format!("error:{code}").into_bytes()),
+            );
+            out.insert(Key::Int(1), Value::Array(PhpArray::new()));
+            out.insert(Key::Int(2), Value::Array(PhpArray::new()));
+            return Ok(Value::Array(out));
+        }
+        Err(wprs_model::ModelError::Unsupported(why)) => {
+            return Err(wprs_query::QueryError::Unsupported(why));
+        }
+        Err(_) => return Err(wprs_query::QueryError::Database),
+    };
+    let prefix = ctx.table_prefix();
+    let rows_to_list = |rows: Vec<wprs_query::Row>| {
+        let mut list = PhpArray::new();
+        for (i, row) in rows.iter().enumerate() {
+            let mut cells = PhpArray::new();
+            for (j, (_, value)) in row.iter().enumerate() {
+                cells.insert(
+                    Key::Int(j as i64),
+                    value.clone().map_or(Value::Null, Value::String),
+                );
+            }
+            list.insert(Key::Int(i as i64), Value::Array(cells));
+        }
+        list
+    };
+    let user = ctx.query_rows(&format!(
+        "SELECT user_login, user_nicename, user_email, user_url, user_registered, user_activation_key, user_status, display_name, user_pass FROM {prefix}users WHERE ID = {id}"
+    ))?;
+    let meta = ctx.query_rows(&format!(
+        "SELECT meta_key, meta_value FROM {prefix}usermeta WHERE user_id = {id} ORDER BY umeta_id"
+    ))?;
+    out.insert(Key::Int(0), Value::Int(id as i64));
+    out.insert(
+        Key::Int(1),
+        rows_to_list(user)
+            .get(&Key::Int(0))
+            .cloned()
+            .unwrap_or(Value::Array(PhpArray::new())),
+    );
+    out.insert(Key::Int(2), Value::Array(rows_to_list(meta)));
+    Ok(Value::Array(out))
+}
+
+/// `wp_update_user( array( 'ID' => $id ) + $fields )` for the fields the port
+/// supports, and the stored `users` row and usermeta afterwards.
+fn wp_update_user_case(
+    ctx: &mut Ctx,
+    id: &Value,
+    fields: &Value,
+) -> std::result::Result<Value, wprs_query::QueryError> {
+    use wprs_query::QueryContext;
+    let Value::Array(fields) = fields else {
+        return Err(wprs_query::QueryError::Unsupported("non-array userdata"));
+    };
+    let mut text: std::collections::HashMap<String, Vec<u8>> = Default::default();
+    for (key, value) in fields.iter() {
+        let name = match key {
+            Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+            Key::Int(i) => i.to_string(),
+        };
+        if ![
+            "user_pass",
+            "user_nicename",
+            "user_email",
+            "display_name",
+            "first_name",
+            "last_name",
+            "nickname",
+            "description",
+            "user_url",
+            "locale",
+            "role",
+            "user_registered",
+            "rich_editing",
+        ]
+        .contains(&name.as_str())
+        {
+            return Err(wprs_query::QueryError::Unsupported("unported userdata key"));
+        }
+        text.insert(name, value.to_string_bytes());
+    }
+    let get = |name: &str| text.get(name).map(Vec::as_slice);
+    let update = wprs_model::user::UserUpdate {
+        password: get("user_pass"),
+        nicename: get("user_nicename"),
+        email: get("user_email"),
+        display_name: get("display_name"),
+        first_name: get("first_name"),
+        last_name: get("last_name"),
+        nickname: get("nickname"),
+        description: get("description"),
+        url: get("user_url"),
+        locale: get("locale"),
+        role: get("role"),
+        user_registered: get("user_registered"),
+        rich_editing: get("rich_editing"),
+        ..wprs_model::user::UserUpdate::default()
+    };
+    let user_id = id.to_int().max(0) as u64;
+    let mut out = PhpArray::new();
+    match wprs_model::user::update_user(ctx, user_id, &update) {
+        Ok(()) => {}
+        Err(wprs_model::ModelError::Invalid(code, _)) => {
+            out.insert(
+                Key::Int(0),
+                Value::String(format!("error:{code}").into_bytes()),
+            );
+            out.insert(Key::Int(1), Value::Array(PhpArray::new()));
+            out.insert(Key::Int(2), Value::Array(PhpArray::new()));
+            return Ok(Value::Array(out));
+        }
+        Err(wprs_model::ModelError::Unsupported(why)) => {
+            return Err(wprs_query::QueryError::Unsupported(why));
+        }
+        Err(_) => return Err(wprs_query::QueryError::Database),
+    }
+    let prefix = ctx.table_prefix();
+    let cells = |rows: Vec<wprs_query::Row>| {
+        let mut list = PhpArray::new();
+        for (i, row) in rows.iter().enumerate() {
+            let mut line = PhpArray::new();
+            for (j, (_, value)) in row.iter().enumerate() {
+                line.insert(
+                    Key::Int(j as i64),
+                    value.clone().map_or(Value::Null, Value::String),
+                );
+            }
+            list.insert(Key::Int(i as i64), Value::Array(line));
+        }
+        list
+    };
+    let user = ctx.query_rows(&format!(
+        "SELECT user_login, user_nicename, user_email, user_url, user_registered, user_activation_key, user_status, display_name, user_pass FROM {prefix}users WHERE ID = {user_id}"
+    ))?;
+    let meta = ctx.query_rows(&format!(
+        "SELECT meta_key, meta_value FROM {prefix}usermeta WHERE user_id = {user_id} ORDER BY umeta_id"
+    ))?;
+    out.insert(Key::Int(0), Value::Int(user_id as i64));
+    out.insert(
+        Key::Int(1),
+        cells(user)
+            .get(&Key::Int(0))
+            .cloned()
+            .unwrap_or(Value::Array(PhpArray::new())),
+    );
+    out.insert(Key::Int(2), Value::Array(cells(meta)));
+    Ok(Value::Array(out))
 }

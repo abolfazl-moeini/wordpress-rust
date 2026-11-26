@@ -180,12 +180,9 @@ fn append_queries(meta: &mut MetaQuery, extra: Value) {
     }
 }
 
-/// new WP_User_Query( $args ) on the current (only) site.
-pub fn query<C: QueryContext>(ctx: &mut C, args: &PhpArray) -> Result<UserQueryResult, QueryError> {
-    // `pre_get_users` (the query object by reference; its query vars are
-    // filled again afterwards, which this fill stands for).
-    wprs_hooks::do_action(ctx, "pre_get_users", &[]);
-    // fill_query_vars: wp_parse_args over the defaults.
+/// `WP_User_Query::fill_query_vars( $args )` on a single site: `wp_parse_args`
+/// over the defaults.
+pub fn fill_query_vars(args: &PhpArray) -> PhpArray {
     let mut qv = PhpArray::new();
     let empty = || Value::Array(PhpArray::new());
     for (name, value) in [
@@ -225,6 +222,15 @@ pub fn query<C: QueryContext>(ctx: &mut C, args: &PhpArray) -> Result<UserQueryR
     for (k, v) in args.iter() {
         qv.insert(k.clone(), v.clone());
     }
+    qv
+}
+
+/// new WP_User_Query( $args ) on the current (only) site.
+pub fn query<C: QueryContext>(ctx: &mut C, args: &PhpArray) -> Result<UserQueryResult, QueryError> {
+    // `pre_get_users` (the query object by reference; its query vars are
+    // filled again afterwards, which this fill stands for).
+    wprs_hooks::do_action(ctx, "pre_get_users", &[]);
+    let mut qv = fill_query_vars(args);
     let prefix = ctx.table_prefix();
     let users = format!("{prefix}users");
     match get(&qv, "fields") {
@@ -725,4 +731,171 @@ pub fn generate_cache_key(request: &str) -> String {
         "get_users:{}",
         wprs_php::functions::md5_hex(request.as_bytes())
     )
+}
+
+/// A `WP_User_Query` object's accessors: the public `$query_vars`, the
+/// `results` and `total_users` compat fields, and the magic methods around
+/// them. The query itself runs through [`query`].
+#[derive(Debug, Clone)]
+pub struct UserQueryObject {
+    pub query_vars: PhpArray,
+    results: Option<Value>,
+    total_users: Option<i64>,
+}
+
+/// `E_USER_DEPRECATED`.
+const E_USER_DEPRECATED: i64 = 16384;
+
+impl UserQueryObject {
+    /// `new WP_User_Query( $query )`: a non-empty query is prepared and run.
+    pub fn new<C: QueryContext>(ctx: &mut C, query: &PhpArray) -> Result<Self, QueryError> {
+        let mut object = Self {
+            query_vars: PhpArray::new(),
+            results: Some(Value::Null),
+            total_users: Some(0),
+        };
+        if !query.is_empty() {
+            object.query_vars = fill_query_vars(query);
+            let result = self::query(ctx, query)?;
+            let mut ids = PhpArray::new();
+            for (i, id) in result.ids.iter().enumerate() {
+                ids.insert(
+                    Key::Int(i as i64),
+                    Value::String(id.to_string().into_bytes()),
+                );
+            }
+            object.results = Some(Value::Array(ids));
+            object.total_users = Some(result.total);
+        }
+        Ok(object)
+    }
+
+    /// `WP_User_Query::get( $query_var )`.
+    pub fn get(&self, query_var: &Value) -> Value {
+        self.query_vars
+            .get(&Key::from_bytes(query_var.to_string_bytes()))
+            .cloned()
+            .unwrap_or(Value::Null)
+    }
+
+    /// `WP_User_Query::set( $query_var, $value )`.
+    pub fn set(&mut self, query_var: &Value, value: Value) {
+        self.query_vars
+            .insert(Key::from_bytes(query_var.to_string_bytes()), value);
+    }
+
+    fn compat(name: &[u8]) -> bool {
+        name == b"results" || name == b"total_users"
+    }
+
+    fn deprecated<C: QueryContext>(ctx: &mut C, method: &str, what: &str, name: &[u8]) {
+        let message = format!(
+            "{what} `{}` is not declared. {} a dynamic property is deprecated since version 6.4.0! Instead, declare the property on the class.",
+            String::from_utf8_lossy(name),
+            match method {
+                "__get" => "Getting",
+                "__set" => "Setting",
+                "__isset" => "Checking `isset()` on",
+                _ => "Unsetting",
+            }
+        );
+        let _ = wprs_hooks::wp_trigger_error(
+            ctx,
+            format!("WP_User_Query::{method}").as_bytes(),
+            message.as_bytes(),
+            E_USER_DEPRECATED,
+            false,
+            |_, text| text.to_vec(),
+        );
+    }
+
+    /// `WP_User_Query::__get( $name )`.
+    pub fn magic_get<C: QueryContext>(&mut self, ctx: &mut C, name: &[u8]) -> Value {
+        if Self::compat(name) {
+            return if name == b"results" {
+                self.results.clone().unwrap_or(Value::Null)
+            } else {
+                self.total_users.map_or(Value::Null, Value::Int)
+            };
+        }
+        Self::deprecated(ctx, "__get", "The property", name);
+        Value::Null
+    }
+
+    /// `WP_User_Query::__set( $name, $value )`.
+    pub fn magic_set<C: QueryContext>(&mut self, ctx: &mut C, name: &[u8], value: Value) {
+        if Self::compat(name) {
+            if name == b"results" {
+                self.results = Some(value);
+            } else {
+                self.total_users = Some(value.to_int());
+            }
+            return;
+        }
+        Self::deprecated(ctx, "__set", "The property", name);
+    }
+
+    /// `WP_User_Query::__isset( $name )`.
+    pub fn magic_isset<C: QueryContext>(&mut self, ctx: &mut C, name: &[u8]) -> bool {
+        if Self::compat(name) {
+            let value = if name == b"results" {
+                self.results.as_ref()
+            } else {
+                None
+            };
+            return if name == b"results" {
+                value.is_some_and(|v| !matches!(v, Value::Null))
+            } else {
+                self.total_users.is_some()
+            };
+        }
+        Self::deprecated(ctx, "__isset", "The property", name);
+        false
+    }
+
+    /// `WP_User_Query::__unset( $name )`.
+    pub fn magic_unset<C: QueryContext>(&mut self, ctx: &mut C, name: &[u8]) {
+        if Self::compat(name) {
+            if name == b"results" {
+                self.results = None;
+            } else {
+                self.total_users = None;
+            }
+            return;
+        }
+        Self::deprecated(ctx, "__unset", "A property", name);
+    }
+
+    /// `WP_User_Query::__call( $name, $arguments )` for names other than
+    /// `get_search_sql`, which returns false.
+    pub fn magic_call(&self, name: &[u8]) -> Value {
+        let _ = name;
+        Value::Bool(false)
+    }
+
+    /// `WP_User_Query::get_cache_last_changed( $args )`: how many
+    /// `last_changed` tokens the cache key mixes in (users, and posts when
+    /// the query counts published posts or orders by `post_count`).
+    pub fn cache_last_changed_groups(args: &PhpArray) -> Vec<&'static str> {
+        let mut groups = vec!["users"];
+        let orderby = get(args, "orderby");
+        let ordersby: Vec<Vec<u8>> = if !orderby.to_bool() {
+            vec![b"user_login".to_vec()]
+        } else if let Value::Array(list) = orderby {
+            list.iter().map(|(_, v)| v.to_string_bytes()).collect()
+        } else {
+            orderby
+                .to_string_bytes()
+                .split(|b| *b == b',' || b.is_ascii_whitespace())
+                .filter(|part| !part.is_empty())
+                .map(<[u8]>::to_vec)
+                .collect()
+        };
+        if get(args, "has_published_posts").to_bool()
+            || ordersby.iter().any(|o| o.as_slice() == b"post_count")
+        {
+            groups.push("posts");
+        }
+        groups
+    }
 }

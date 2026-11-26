@@ -1594,10 +1594,7 @@ pub fn wp_mime_type_icon<C: ThemeContext>(
         "text",
         "video",
     ];
-    require_unhooked(
-        ctx,
-        &["icon_dir", "icon_dir_uri", "icon_dirs", "includes_url"],
-    )?;
+    require_unhooked(ctx, &["includes_url"])?;
     // A preferred extension without its leading dot gets one (lower-cased).
     let preferred = match preferred_ext {
         Value::String(text) if !text.is_empty() && text != b"0" => {
@@ -1679,10 +1676,41 @@ pub fn wp_mime_type_icon<C: ThemeContext>(
         return unsupported("mime type icons with several matches");
     }
     let icon = matched.first().copied().unwrap_or("default");
-    let Value::String(mut site) = wprs_options::get(ctx, "siteurl", None)? else {
+    let Value::String(mut default_uri) = wprs_options::get(ctx, "siteurl", None)? else {
         return unsupported("non-string siteurl");
     };
-    site.extend(format!("/wp-includes/images/media/{icon}.{ext}").as_bytes());
+    default_uri.extend(b"/wp-includes/images/media");
+    const DEFAULT_ICON_DIR: &[u8] = b"__wprs_default_icon_dir__";
+    let icon_dir = wprs_hooks::apply_filters(
+        ctx,
+        "icon_dir",
+        Value::String(DEFAULT_ICON_DIR.to_vec()),
+        &[],
+    );
+    let icon_dir_uri =
+        wprs_hooks::apply_filters(ctx, "icon_dir_uri", Value::String(default_uri), &[]);
+    let mut dirs_arr = PhpArray::new();
+    dirs_arr.insert(Key::from_bytes(icon_dir.to_string_bytes()), icon_dir_uri);
+    let dirs = wprs_hooks::apply_filters(ctx, "icon_dirs", Value::Array(dirs_arr), &[]);
+    let mut resolved_uri: Option<Vec<u8>> = None;
+    if let Value::Array(dirs) = dirs {
+        for (k, v) in dirs.iter() {
+            let dir_bytes = match k {
+                Key::String(b) => b.as_slice(),
+                Key::Int(_) => continue,
+            };
+            if dir_bytes == DEFAULT_ICON_DIR {
+                let mut uri = v.to_string_bytes();
+                uri.extend(format!("/{icon}.{ext}").as_bytes());
+                resolved_uri = Some(uri);
+                break;
+            }
+        }
+    }
+    let icon_value = match resolved_uri {
+        Some(uri) => Value::String(uri),
+        None => Value::Bool(false),
+    };
     // apply_filters( 'wp_mime_type_icon', $icon, $mime, $post_id ): $mime is the
     // post's mime type (or 0 without a post) for a numeric argument.
     let (filter_mime, post_id) = match mime.numeric_value() {
@@ -1698,7 +1726,7 @@ pub fn wp_mime_type_icon<C: ThemeContext>(
     Ok(wprs_hooks::apply_filters(
         ctx,
         "wp_mime_type_icon",
-        Value::String(site),
+        icon_value,
         &[filter_mime, post_id],
     ))
 }

@@ -1300,6 +1300,15 @@ pub fn update_user<C: UserContext>(
                 class: "WP_User".into(),
                 properties: old,
             },
+            Value::Array(userdata.clone()),
+        ],
+    );
+    do_action(
+        ctx,
+        "wp_update_user",
+        &[
+            Value::Int(user_id as i64),
+            Value::Array(userdata.clone()),
             Value::Array(userdata),
         ],
     );

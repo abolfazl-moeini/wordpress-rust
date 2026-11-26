@@ -278,6 +278,39 @@ impl FunctionCall {
     pub fn json_serialize(&self) -> Value {
         convert_empty_arrays_to_objects(Value::Array(self.to_array()), &Self::get_json_schema())
     }
+
+    pub fn to_value(&self) -> Value {
+        Value::Object {
+            class: Self::CLASS.to_owned(),
+            properties: kv(&[
+                ("args", self.args.clone()),
+                ("id", self.id.clone().map_or(Value::Null, Value::String)),
+                ("name", self.name.clone().map_or(Value::Null, Value::String)),
+            ]),
+        }
+    }
+
+    pub fn from_value(v: &Value) -> Option<Self> {
+        let Value::Object { class, properties } = v else {
+            return None;
+        };
+        if class != Self::CLASS {
+            return None;
+        }
+        let id = match properties.get(&key(b"id")) {
+            Some(Value::String(b)) => Some(b.clone()),
+            _ => None,
+        };
+        let name = match properties.get(&key(b"name")) {
+            Some(Value::String(b)) => Some(b.clone()),
+            _ => None,
+        };
+        let args = properties
+            .get(&key(b"args"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        Some(Self { id, name, args })
+    }
 }
 
 // ============================================================================
@@ -415,6 +448,39 @@ impl FunctionResponse {
 
     pub fn json_serialize(&self) -> Value {
         convert_empty_arrays_to_objects(Value::Array(self.to_array()), &Self::get_json_schema())
+    }
+
+    pub fn to_value(&self) -> Value {
+        Value::Object {
+            class: Self::CLASS.to_owned(),
+            properties: kv(&[
+                ("id", self.id.clone().map_or(Value::Null, Value::String)),
+                ("name", self.name.clone().map_or(Value::Null, Value::String)),
+                ("response", self.response.clone()),
+            ]),
+        }
+    }
+
+    pub fn from_value(v: &Value) -> Option<Self> {
+        let Value::Object { class, properties } = v else {
+            return None;
+        };
+        if class != Self::CLASS {
+            return None;
+        }
+        let id = match properties.get(&key(b"id")) {
+            Some(Value::String(b)) => Some(b.clone()),
+            _ => None,
+        };
+        let name = match properties.get(&key(b"name")) {
+            Some(Value::String(b)) => Some(b.clone()),
+            _ => None,
+        };
+        let response = properties
+            .get(&key(b"response"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        Some(Self { id, name, response })
     }
 }
 

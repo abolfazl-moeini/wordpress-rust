@@ -530,13 +530,6 @@ pub fn determine_current_user_grace<C: AuthContext + SessionStore>(
     is_admin: bool,
     grace: bool,
 ) -> Result<(u64, bool), AuthError> {
-    if ctx
-        .hooks()
-        .has("determine_current_user", None, None)
-        .to_bool()
-    {
-        return Err(AuthError::Unsupported("determine_current_user callbacks"));
-    }
     let auth = auth_cookie.filter(|c| !c.is_empty() && *c != b"0");
     let user = match auth {
         Some(cookie) => validate_auth_cookie(ctx, cookie, "auth", grace)?,
@@ -545,16 +538,31 @@ pub fn determine_current_user_grace<C: AuthContext + SessionStore>(
             None
         }
     };
-    if let Some(found) = user {
-        return Ok(found);
-    }
-    let logged_in = logged_in_cookie.filter(|c| !c.is_empty() && *c != b"0");
-    match logged_in {
-        Some(cookie) if !is_admin => {
-            Ok(validate_auth_cookie(ctx, cookie, "logged_in", grace)?.unwrap_or((0, false)))
+    let (cookie_uid, grace_used) = if let Some(found) = user {
+        found
+    } else {
+        let logged_in = logged_in_cookie.filter(|c| !c.is_empty() && *c != b"0");
+        match logged_in {
+            Some(cookie) if !is_admin => {
+                validate_auth_cookie(ctx, cookie, "logged_in", grace)?.unwrap_or((0, false))
+            }
+            _ => (0, false),
         }
-        _ => Ok((0, false)),
+    };
+    if ctx
+        .hooks()
+        .has("determine_current_user", None, None)
+        .to_bool()
+    {
+        let initial = if cookie_uid == 0 {
+            Value::Bool(false)
+        } else {
+            Value::Int(cookie_uid as i64)
+        };
+        let filtered = apply_filters(ctx, "determine_current_user", initial, &[]);
+        return Ok((filtered.to_int().max(0) as u64, grace_used));
     }
+    Ok((cookie_uid, grace_used))
 }
 
 /// wp_get_session_token from the logged-in cookie.
