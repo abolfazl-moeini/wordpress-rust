@@ -207,6 +207,35 @@ fn rewrite_snapshot(ctx: &mut Ctx, state: &PostTypeState, feeds: &[String]) -> J
     })
 }
 
+fn hex_out(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The wpdb string helpers (class-wpdb.php), as the oracle script returns them.
+fn wpdb_helper(function: &str, input: &Json) -> Result<Json, String> {
+    use wprs_db::helpers;
+    let bytes = hex_bytes(input.get("hex").ok_or("missing hex")?)?;
+    Ok(match function {
+        "wpdb::esc_like" => json!(hex_out(&helpers::esc_like(&bytes))),
+        "wpdb::quote_identifier" => json!(hex_out(&helpers::quote_identifier(&bytes))),
+        "wpdb::_escape_identifier_value" => {
+            json!(hex_out(&helpers::escape_identifier_value(&bytes)))
+        }
+        "wpdb::_weak_escape" => json!(hex_out(&helpers::weak_escape(&bytes))),
+        "wpdb::check_ascii" => json!(helpers::check_ascii(&bytes)),
+        "wpdb::parse_db_host" => match helpers::parse_db_host(&bytes) {
+            None => json!(false),
+            Some(host) => json!([
+                hex_out(&host.host),
+                host.port,
+                host.socket.as_deref().map(hex_out),
+                host.is_ipv6
+            ]),
+        },
+        other => return Err(format!("unknown wpdb helper {other}")),
+    })
+}
+
 fn counter(ctx: &mut Ctx, hook: &str, accepted: i64) -> Arc<AtomicUsize> {
     let count = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&count);
@@ -252,6 +281,9 @@ fn error_json(code: &str, message: &str) -> Json {
 }
 
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if function.starts_with("wpdb::") {
+        return wpdb_helper(function, input);
+    }
     if function == "_wp_filter_taxonomy_base" {
         let base = hex_bytes(input.get("hex").ok_or("missing hex")?)?;
         let base = String::from_utf8(base).map_err(|e| e.to_string())?;

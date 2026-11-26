@@ -151,6 +151,8 @@ COUNTS = {
     'wp_get_attachment_url': 128, 'wp_get_original_image_url': 96,
     'register_post_type': 96, 'unregister_post_type': 48, 'create_initial_post_types': 6,
     'add_rewrite_endpoint': 64, '_wp_filter_taxonomy_base': 64, 'wp_queue_posts_for_term_meta_lazyload': 64,
+    'wpdb::esc_like': 64, 'wpdb::quote_identifier': 64, 'wpdb::_escape_identifier_value': 64, 'wpdb::_weak_escape': 64,
+    'wpdb::check_ascii': 64, 'wpdb::parse_db_host': 128,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -217,6 +219,7 @@ POST = {
     'wp_get_attachment_url', 'wp_get_original_image_url',
     'register_post_type', 'unregister_post_type', 'create_initial_post_types', 'wp_queue_posts_for_term_meta_lazyload',
 }
+WPDB = {'wpdb::esc_like', 'wpdb::quote_identifier', 'wpdb::_escape_identifier_value', 'wpdb::_weak_escape', 'wpdb::check_ascii', 'wpdb::parse_db_host'}
 REWRITE = {'add_rewrite_endpoint', '_wp_filter_taxonomy_base'}
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
@@ -240,6 +243,7 @@ FUNCTIONS = {
            'wp-includes/meta.php' if name in META else
            'wp-includes/load.php' if name in LOAD else
            'wp-includes/post.php' if name in POST else
+           'wp-includes/class-wpdb.php' if name in WPDB else
            'wp-includes/rewrite.php' if name in REWRITE else
            'wp-includes/taxonomy.php' if name in TAXONOMY else SOURCE, count)
     for name, count in COUNTS.items()
@@ -3004,6 +3008,11 @@ def programs(function):
             posts, ids = url_set(rng)
             item = {'posts': posts, 'id': rng.choice(ids + ids + [9200001, 0]), 'upload': url_upload(rng),
                     'global': post_object(rng, ids) if rng.random() < .25 else None}
+        elif function.startswith('wpdb::'):
+            alphabet = ['a', 'Z', '0', '1', '9', '_', '%', '\\', "'", '"', '`', '\n', ' ', '\u00e9', '\x00', '\x1a', '-', '.']
+            if function == 'wpdb::parse_db_host':
+                alphabet = ['localhost', '127.0.0.1', ':', ':', '/', '[', ']', '3306', '0', 'ab', 'ff', '::1', 'tmp/mysql.sock', '.', '99999999999999999999', '-', ' ', 'x']
+            item = {'hex': pieces(rng, alphabet, 7).hex()}
         elif function == 'wp_queue_posts_for_term_meta_lazyload':
             types = ['post', 'page', 'attachment', 'wp_template', 'wp_template_part', 'wp_block', 'nope', 'nav_menu_item', 'revision']
             posts = [{'id': rng.randint(900000, 900040), 'type': rng.choice(types).encode().hex(), 'kind': rng.choice(['post', 'post', 'post', 'array', 'int'])}

@@ -3933,6 +3933,23 @@ foreach ($inputs['cases'] as $case) {
             return ['results' => $results, 'state' => wprs_rw_snapshot(array_values(array_unique($feeds)))];
         }),
         '_wp_filter_taxonomy_base' => bin2hex(_wp_filter_taxonomy_base(hex2bin($in['hex']))),
+        'wpdb::esc_like' => bin2hex($GLOBALS['wpdb']->esc_like(hex2bin($in['hex']))),
+        'wpdb::quote_identifier' => bin2hex($GLOBALS['wpdb']->quote_identifier(hex2bin($in['hex']))),
+        'wpdb::_escape_identifier_value' => (function () use ($in) {
+            $m = new ReflectionMethod('wpdb', '_escape_identifier_value');
+            $m->setAccessible(true);
+            return bin2hex($m->invoke($GLOBALS['wpdb'], hex2bin($in['hex'])));
+        })(),
+        'wpdb::_weak_escape' => bin2hex($GLOBALS['wpdb']->_weak_escape(hex2bin($in['hex']))),
+        'wpdb::check_ascii' => (function () use ($in) {
+            $m = new ReflectionMethod('wpdb', 'check_ascii');
+            $m->setAccessible(true);
+            return $m->invoke($GLOBALS['wpdb'], hex2bin($in['hex']));
+        })(),
+        'wpdb::parse_db_host' => (function () use ($in) {
+            $r = $GLOBALS['wpdb']->parse_db_host(hex2bin($in['hex']));
+            return false === $r ? false : [bin2hex($r[0]), $r[1], null === $r[2] ? null : bin2hex($r[2]), $r[3]];
+        })(),
         'register_post_type', 'unregister_post_type' => wprs_pt_run($in, static function () use ($in) {
             $counts = ['registered' => 0, 'dynamic' => 0, 'unregistered' => 0];
             add_action('registered_post_type', function () use (&$counts) { $counts['registered']++; }, 10, 2);
@@ -4530,6 +4547,7 @@ $post_fns = [
     'register_post_type', 'unregister_post_type', 'create_initial_post_types', 'wp_queue_posts_for_term_meta_lazyload',
 ];
 $rewrite_fns = ['add_rewrite_endpoint', '_wp_filter_taxonomy_base'];
+$wpdb_fns = ['wpdb::esc_like', 'wpdb::quote_identifier', 'wpdb::_escape_identifier_value', 'wpdb::_weak_escape', 'wpdb::check_ascii', 'wpdb::parse_db_host'];
 $taxonomy_fns = [
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
     'get_taxonomies', 'is_object_in_taxonomy', 'register_taxonomy',
@@ -4550,9 +4568,10 @@ $ref_file = in_array($function, $plugin_fns, true) ? 'wp-includes/plugin.php::'
     : (in_array($function, $meta_fns, true) ? 'wp-includes/meta.php::'
     : (in_array($function, $load_fns, true) ? 'wp-includes/load.php::'
     : (in_array($function, $post_fns, true) ? 'wp-includes/post.php::'
+    : (in_array($function, $wpdb_fns, true) ? 'wp-includes/class-wpdb.php::'
     : (in_array($function, $rewrite_fns, true) ? 'wp-includes/rewrite.php::'
     : (in_array($function, $taxonomy_fns, true) ? 'wp-includes/taxonomy.php::'
-    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::')))))))));
+    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::'))))))))));
 
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
     'reference' => $ref_file . $function, 'cases' => $output]);
