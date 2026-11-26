@@ -6,6 +6,7 @@ require_once ABSPATH . WPINC . '/ID3/getid3.lib.php';
 require_once ABSPATH . WPINC . '/PHPMailer/PHPMailer.php';
 require_once ABSPATH . WPINC . '/PHPMailer/Exception.php';
 require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
+require_once ABSPATH . WPINC . '/class-IXR.php';
 // Test oracle only. Runs the real pinned classes of wp-includes/Requests/src.
 class Wprs_Rq_Stringable { public function __toString(): string { return 'stringable'; } }
 class Wprs_Rq_ArrayAccess implements ArrayAccess {
@@ -32,6 +33,13 @@ function wprs_rq_in($v) {
     }
     if (isset($v['dict'])) { return new \WpOrg\Requests\Utility\CaseInsensitiveDictionary(wprs_rq_in($v['dict'])); }
     if (isset($v['cb'])) { return new Wprs_Rq_Cb(wprs_rq_in($v['cb'])); }
+    if (array_key_exists('ixr_date', $v)) { return new IXR_Date(wprs_rq_in($v['ixr_date'])); }
+    if (array_key_exists('ixr_base64', $v)) { return new IXR_Base64(wprs_rq_in($v['ixr_base64'])); }
+    if (array_key_exists('stdclass', $v)) {
+        $o = new stdClass();
+        foreach ($v['stdclass'] as [$name, $item]) { $o->{wprs_rq_in($name)} = wprs_rq_in($item); }
+        return $o;
+    }
     if (isset($v['obj'])) {
         return match ($v['obj']) {
             'stringable' => new Wprs_Rq_Stringable(),
@@ -400,6 +408,22 @@ class Wprs_Sp_Response implements \SimplePie\HTTP\Response {
     public function get_header_line(string $name): string { return $this->headers[$name] ?? ''; }
     public function get_body_content(): string { return $this->body; }
 }
+/** An IXR object graph in tagged form (IXR objects with their properties, other objects by class and variables). */
+function wprs_ixr_dump($v) {
+    if (is_object($v)) {
+        $class = get_class($v);
+        if (in_array($class, ['IXR_Value', 'IXR_Date', 'IXR_Base64', 'IXR_Error', 'IXR_Request'], true)) {
+            return ['ixr' => $class, 'props' => wprs_ixr_dump(get_object_vars($v))];
+        }
+        return ['object' => $class, 'vars' => wprs_ixr_dump(get_object_vars($v))];
+    }
+    if (is_array($v)) {
+        $out = [];
+        foreach ($v as $k => $x) { $out[] = [is_string($k) ? ['hex' => bin2hex($k)] : $k, wprs_ixr_dump($x)]; }
+        return ['array' => $out];
+    }
+    return wprs_rq_out($v);
+}
 /** One SimplePie parser program: constructor, property presets, then each op; reports every result and the final properties. */
 function wprs_rq_spobj_program(array $in) {
     $kind = $in['spobj'];
@@ -438,7 +462,7 @@ function wprs_rq_spobj_program(array $in) {
             return (function () use ($method, $a) { return $this->$method(...$a); })->call($o);
         });
     }
-    $props = $kind === 'sniffer' ? null : wprs_rq_out((function () { return get_object_vars($this); })->call($o));
+    $props = $kind === 'sniffer' ? null : ($kind === 'ixr' ? wprs_ixr_dump($o) : wprs_rq_out((function () { return get_object_vars($this); })->call($o)));
     return ['results' => $results, 'props' => $props];
 }
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);

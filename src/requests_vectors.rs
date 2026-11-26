@@ -41,6 +41,24 @@ pub(crate) fn value_in(v: &Json) -> Result<Value, String> {
     if let Some(kind) = v.get("obj").and_then(Json::as_str) {
         return Ok(object(kind));
     }
+    if let Some(time) = v.get("ixr_date") {
+        return wprs_http_client::ixr_classes::new_date(&value_in(time)?).map_err(|e| e.message);
+    }
+    if let Some(data) = v.get("ixr_base64") {
+        return Ok(wprs_http_client::ixr_classes::new_base64(&value_in(data)?));
+    }
+    if let Some(items) = v.get("stdclass").and_then(Json::as_array) {
+        let mut properties = PhpArray::new();
+        for pair in items {
+            let pair = pair.as_array().ok_or("stdclass pair")?;
+            let name = value_in(&pair[0])?.to_string_bytes();
+            properties.insert(Key::from_bytes(name), value_in(&pair[1])?);
+        }
+        return Ok(Value::Object {
+            class: "stdClass".to_owned(),
+            properties,
+        });
+    }
     if let Some(c) = v.get("cookie") {
         let field = |n: &str| value_in(c.get(n).ok_or("cookie field")?);
         let attributes = field("attrs")?;
@@ -1314,6 +1332,42 @@ fn spobj_text(value: &Json, field: &str) -> Result<Vec<u8>, String> {
     Ok(value_in(value.get(field).ok_or(field.to_owned())?)?.to_string_bytes())
 }
 
+/// An IXR object graph as the golden's `wprs_ixr_dump()` writes it.
+fn ixr_dump(v: &Value) -> Json {
+    let array_json = |a: &PhpArray| {
+        let entries: Vec<Json> = a
+            .iter()
+            .map(|(k, v)| {
+                let key = match k {
+                    Key::Int(i) => json!(i),
+                    Key::String(s) => json!({"hex": crate::comment_api_vectors::hex_out(s)}),
+                };
+                json!([key, ixr_dump(v)])
+            })
+            .collect();
+        json!({ "array": entries })
+    };
+    match v {
+        Value::Object { class, properties }
+            if [
+                "IXR_Value",
+                "IXR_Date",
+                "IXR_Base64",
+                "IXR_Error",
+                "IXR_Request",
+            ]
+            .contains(&class.as_str()) =>
+        {
+            json!({"ixr": class, "props": array_json(properties)})
+        }
+        Value::Object { class, properties } => {
+            json!({"object": class, "vars": array_json(properties)})
+        }
+        Value::Array(a) => array_json(a),
+        other => value_out(other),
+    }
+}
+
 /// One program over a SimplePie parser object: constructor, property presets, then each op.
 fn spobj_program(input: &Json) -> Result<Json, String> {
     use wprs_http_client::simplepie::{gzdecode, http_parser, sniffer, xml_declaration};
@@ -1531,6 +1585,67 @@ fn spobj_program(input: &Json) -> Result<Json, String> {
                 results.push(reply(result));
             }
             Ok(json!({"results": results, "props": value_out(&p.properties())}))
+        }
+        "ixr" => {
+            use wprs_http_client::ixr_classes as ixr;
+            let class = input.get("class").and_then(Json::as_str).ok_or("class")?;
+            let build = |ctor: &[Value]| -> Result<Value, Thrown> {
+                let arg = |i: usize| ctor.get(i).cloned().unwrap_or(Value::Null);
+                match class {
+                    "IXR_Value" => ixr::new_value(&arg(0), ctor.get(1)),
+                    "IXR_Base64" => Ok(ixr::new_base64(&arg(0))),
+                    "IXR_Error" => ixr::new_error(&arg(0), &arg(1)),
+                    "IXR_Date" => ixr::new_date(&arg(0)),
+                    "IXR_Request" => ixr::new_request(&arg(0), &arg(1)),
+                    other => Err(Thrown {
+                        class: "Error",
+                        message: format!("Class \"{other}\" not found"),
+                    }),
+                }
+            };
+            let mut object = match build(&ctor) {
+                Ok(o) => o,
+                Err(e) => return Ok(thrown_ctor(e)),
+            };
+            let mut results = Vec::new();
+            for op in &ops {
+                let method = method_of(op);
+                let arg = |i: usize| arg_of(op, i);
+                let result: Result<Value, Thrown> = match (class, method.as_str()) {
+                    (_, m) if m == class => match build(&op[1..]) {
+                        Ok(rebuilt) => {
+                            object = rebuilt;
+                            Ok(Value::Null)
+                        }
+                        Err(e) => Err(e),
+                    },
+                    ("IXR_Value", "calculateType") => Ok(ixr::value_calculate_type(&mut object)),
+                    ("IXR_Value", "getXml") => ixr::value_get_xml(&object),
+                    ("IXR_Value", "isStruct") => Ok(Value::Bool(ixr::is_struct(&arg(0)))),
+                    ("IXR_Base64", "getXml") => ixr::base64_get_xml(&object),
+                    ("IXR_Error", "getXml") => ixr::error_get_xml(&object),
+                    ("IXR_Date", "parseTimestamp") => {
+                        ixr::date_parse_timestamp(&mut object, &arg(0)).map(|()| Value::Null)
+                    }
+                    ("IXR_Date", "parseIso") => {
+                        ixr::date_parse_iso(&mut object, &arg(0)).map(|()| Value::Null)
+                    }
+                    ("IXR_Date", "getIso") => Ok(Value::String(ixr::date_get_iso(&object))),
+                    ("IXR_Date", "getXml") => Ok(ixr::date_get_xml(&object)),
+                    ("IXR_Date", "getTimestamp") => ixr::date_get_timestamp(&object),
+                    ("IXR_Request", "getLength") => Ok(ixr::request_get_length(&object)),
+                    ("IXR_Request", "getXml") => Ok(match &object {
+                        Value::Object { properties, .. } => properties
+                            .get(&Key::from_bytes(b"xml".to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                        _ => Value::Null,
+                    }),
+                    (_, other) => return Err(format!("unknown ixr op {other}")),
+                };
+                results.push(reply(result));
+            }
+            Ok(json!({"results": results, "props": ixr_dump(&object)}))
         }
         "valueobj" => {
             use wprs_http_client::simplepie::value_classes;

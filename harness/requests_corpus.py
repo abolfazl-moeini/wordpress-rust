@@ -154,6 +154,17 @@ for _cls, (_path, _methods) in VALUE_CLASSES.items():
     for _m in _methods:
         COUNTS[f'SimplePie\\{_cls}::{_m}'] = 64
         SOURCES[f'SimplePie\\{_cls}::{_m}'] = f'wp-includes/SimplePie/src/{_path}'
+IXR_CLASSES = {
+    'IXR_Value': ('class-IXR-value.php', ['__construct', 'IXR_Value', 'calculateType', 'getXml', 'isStruct']),
+    'IXR_Base64': ('class-IXR-base64.php', ['__construct', 'IXR_Base64', 'getXml']),
+    'IXR_Error': ('class-IXR-error.php', ['__construct', 'IXR_Error', 'getXml']),
+    'IXR_Date': ('class-IXR-date.php', ['__construct', 'IXR_Date', 'parseTimestamp', 'parseIso', 'getIso', 'getXml', 'getTimestamp']),
+    'IXR_Request': ('class-IXR-request.php', ['__construct', 'IXR_Request', 'getLength', 'getXml']),
+}
+for _cls, (_path, _methods) in IXR_CLASSES.items():
+    for _m in _methods:
+        COUNTS[f'{_cls}::{_m}'] = 128
+        SOURCES[f'{_cls}::{_m}'] = f'wp-includes/IXR/{_path}'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -1515,11 +1526,103 @@ def valueobj_program(rng, function):
     return {'spobj': 'valueobj', 'class': cls, 'ctor': ctor, 'ops': ops}
 
 
+IXR_STRINGS = ['', 'plain', '0', 'a < b & c > "d" \'e\'', 'café € \U0001f600', 'line\nbreak', '<tag>', '&amp;', '5', '1.5', ' ', 'null\x00byte']
+IXR_ISO = ['20240102T03:04:05', '20240102T03:04:05Z', '20240102T03:04:05+0100', '19991231T23:59:59', '', 'abc', '2024', '2024-01-02T03:04:05', '20240102', '99991231T23:59:59', '00000101T00:00:00',
+           '20241301T25:61:61', '20240230T00:00:00', '19700101T00:00:00', '20240102T03:04:05.123', '20240102 03:04:05', 'ab240102T03:04:05', '2024010aT03:04:05']
+IXR_TIMES = [0, 1, 86399, 86400, 1700000000, 1704164645, -1, -86400, -1e9, 2147483647, 2147483648, 4102444800, 253402300799, 1.0, 1700000000.0, hx('0'), hx('1700000000'), hx(' 42'), hx('1e3'), hx('-5'), hx('12.0'), 951782400]
+
+
+def ixr_date_value(rng):
+    if rng.random() < .55:
+        return {'ixr_date': rng.choice(IXR_TIMES)}
+    return {'ixr_date': hx(rng.choice(IXR_ISO))}
+
+
+def ixr_data(rng, depth=0):
+    r = rng.random()
+    if r < .12:
+        return rng.choice([True, False, None])
+    if r < .24:
+        return rng.choice([0, 1, -1, 42, 2**31, 2**53, 9223372036854775807, -9223372036854775807])
+    if r < .34:
+        return rng.choice([0.0, 1.5, -2.25, 0.30000000000000004, 1e25, 3.0, 1 / 3, 1e-10, 123456789.123456789, -0.0])
+    if r < .52:
+        return hx(rng.choice(IXR_STRINGS)) if rng.random() < .93 else hx(rng.choice([b'\xff', b'a\xc3', b'\xe2\x82', b'x\x80y']))
+    if depth < 2 and r < .72:
+        return seq([ixr_data(rng, depth + 1) for _ in range(rng.randint(0, 3))])
+    if depth < 2 and r < .86:
+        keys = [hx('a'), hx('b<c'), hx('1'), 1, 0, hx(''), hx('k&v')]
+        return arr([(rng.choice(keys), ixr_data(rng, depth + 1)) for _ in range(rng.randint(0, 3))])
+    if depth < 2 and r < .91:
+        return {'stdclass': [[hx(rng.choice(['x', 'y', 'name'])), ixr_data(rng, depth + 1)] for _ in range(rng.randint(0, 3))]}
+    if r < .96:
+        return ixr_date_value(rng)
+    return {'ixr_base64': hx(rng.choice(['', 'binary\x00data', 'café', 'abc']))}
+
+
+def ixr_program(rng, function):
+    cls, method = function.split('::')
+    ops = [[method]]
+    if cls == 'IXR_Value':
+        data = ixr_data(rng)
+        ctor = [data]
+        if rng.random() < .2:
+            ctor.append(rng.choice([hx('string'), hx('int'), hx('double'), hx('boolean'), hx('struct'), hx('array'), hx('date'), hx('base64'), hx('bogus'), False, None, 0]))
+        if method in ('__construct',):
+            return {'spobj': 'ixr', 'class': cls, 'ctor': ctor, 'ops': [['getXml']] if rng.random() < .6 else []}
+        if method == 'IXR_Value':
+            ops = [['IXR_Value', ixr_data(rng)], ['getXml']]
+        elif method == 'isStruct':
+            ops = [['isStruct', ixr_data(rng)]]
+        elif method == 'calculateType':
+            ops = [['calculateType'], ['getXml']]
+        return {'spobj': 'ixr', 'class': cls, 'ctor': ctor, 'ops': ops}
+    if cls == 'IXR_Base64':
+        data = hx(rng.choice(['', 'a', 'binary\x00\xff', 'café', 'x' * 100, '0'])) if rng.random() < .9 else rng.choice([None, 5, 1.5, True, seq([hx('a')])])
+        if method == 'IXR_Base64':
+            ops = [['IXR_Base64', hx(rng.choice(['', 'a', 'binary\x00\xff', 'caf\u00e9', 'x' * 50, '0']))], ['getXml']]
+        return {'spobj': 'ixr', 'class': cls, 'ctor': [data], 'ops': ops if method != '__construct' else ([['getXml']] if rng.random() < .5 else [])}
+    if cls == 'IXR_Error':
+        code = rng.choice([-32700, -32601, 0, 403, hx('4'), 1.5, None, True, hx('x<y'), seq([])])
+        message = hx(rng.choice(['', 'Bad <thing> & "quote" \'s', 'café', 'plain'])) if rng.random() < .9 else rng.choice([None, 5, 1.5, True, hx(b'\xff\xfe'), hx(b'a\xc3b'), seq([])])
+        if method == 'IXR_Error':
+            ops = [['IXR_Error', rng.choice([-32700, 0, 403, hx('4'), 1.5, None, True, hx('x<y')]), hx(rng.choice(['', 'Bad <thing> & "quote" \'s', 'caf\u00e9', 'plain']))], ['getXml']]
+        return {'spobj': 'ixr', 'class': cls, 'ctor': [code, message], 'ops': ops if method != '__construct' else ([['getXml']] if rng.random() < .5 else [])}
+    if cls == 'IXR_Date':
+        time = rng.choice(IXR_TIMES) if rng.random() < .5 else hx(rng.choice(IXR_ISO))
+        if rng.random() < .04:
+            time = rng.choice([None, True, False])
+        ctor = [time]
+        if method == 'IXR_Date':
+            ops = [['IXR_Date', rng.choice(IXR_TIMES) if rng.random() < .5 else hx(rng.choice(IXR_ISO))], ['getIso']]
+        elif method == 'parseTimestamp':
+            ops = [['parseTimestamp', rng.choice(IXR_TIMES)], ['getIso']]
+        elif method == 'parseIso':
+            ops = [['parseIso', hx(rng.choice(IXR_ISO))], ['getIso']]
+        elif method == '__construct':
+            ops = [['getIso']] if rng.random() < .6 else []
+        elif method == 'getTimestamp' and rng.random() < .3:
+            ops = [['getTimestamp'], ['parseIso', hx(rng.choice(IXR_ISO))], ['getTimestamp']]
+        return {'spobj': 'ixr', 'class': cls, 'ctor': ctor, 'ops': ops}
+    if cls == 'IXR_Request':
+        method_name = hx(rng.choice(['demo.sayHello', 'wp.getPosts', '', 'a<b>&c', 'méthode', 'x.y.z']))
+        args = seq([ixr_data(rng) for _ in range(rng.randint(0, 3))]) if rng.random() < .9 else rng.choice([None, hx('str'), 5])
+        if method == 'IXR_Request':
+            ops = [['IXR_Request', hx(rng.choice(['re.run', '', 'a<b>&c', 'm\u00e9thode'])), seq([ixr_data(rng) for _ in range(rng.randint(0, 3))])], ['getXml']]
+        elif method == '__construct':
+            ops = [['getXml']] if rng.random() < .5 else []
+        return {'spobj': 'ixr', 'class': cls, 'ctor': [method_name, args], 'ops': ops}
+    raise KeyError(function)
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
+    for _ic in IXR_CLASSES:
+        if function.startswith(f'{_ic}::'):
+            return [ixr_program(rng, function) for _ in range(n)]
     for _vc in VALUE_CLASSES:
         if function.startswith(f'SimplePie\\{_vc}::'):
             return [valueobj_program(rng, function) for _ in range(n)]

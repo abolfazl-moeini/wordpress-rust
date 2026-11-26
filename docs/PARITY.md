@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2166 |
 | hook | 3110 | 509 |
-| method | 7528 | 1901 |
+| method | 7528 | 1923 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -10528,9 +10528,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_lyrics3::Lyrics3LyricsTimestampParse | wp-includes/ID3/module.tag.lyrics3.php | not started |  |
 | method | getid3_lyrics3::Lyrics3Timestamp2Seconds | wp-includes/ID3/module.tag.lyrics3.php | not started |  |
 | method | getid3_lyrics3::getLyrics3Data | wp-includes/ID3/module.tag.lyrics3.php | not started |  |
-| method | IXR_Base64::IXR_Base64 | wp-includes/IXR/class-IXR-base64.php | not started |  |
-| method | IXR_Base64::__construct | wp-includes/IXR/class-IXR-base64.php | not started |  |
-| method | IXR_Base64::getXml | wp-includes/IXR/class-IXR-base64.php | not started |  |
+| method | IXR_Base64::IXR_Base64 | wp-includes/IXR/class-IXR-base64.php | verified | wprs_http_client::ixr_classes::IXR_Base64; suite:IXR_Base64::IXR_Base64 |
+| method | IXR_Base64::__construct | wp-includes/IXR/class-IXR-base64.php | verified | wprs_http_client::ixr_classes::__construct; suite:IXR_Base64::__construct |
+| method | IXR_Base64::getXml | wp-includes/IXR/class-IXR-base64.php | verified | wprs_http_client::ixr_classes::getXml; suite:IXR_Base64::getXml |
 | method | IXR_Client::IXR_Client | wp-includes/IXR/class-IXR-client.php | not started |  |
 | method | IXR_Client::__construct | wp-includes/IXR/class-IXR-client.php | not started |  |
 | method | IXR_Client::getErrorCode | wp-includes/IXR/class-IXR-client.php | not started |  |
@@ -10542,16 +10542,16 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | IXR_ClientMulticall::__construct | wp-includes/IXR/class-IXR-clientmulticall.php | not started |  |
 | method | IXR_ClientMulticall::addCall | wp-includes/IXR/class-IXR-clientmulticall.php | not started |  |
 | method | IXR_ClientMulticall::query | wp-includes/IXR/class-IXR-clientmulticall.php | not started |  |
-| method | IXR_Date::IXR_Date | wp-includes/IXR/class-IXR-date.php | not started |  |
-| method | IXR_Date::__construct | wp-includes/IXR/class-IXR-date.php | not started |  |
-| method | IXR_Date::getIso | wp-includes/IXR/class-IXR-date.php | not started |  |
-| method | IXR_Date::getTimestamp | wp-includes/IXR/class-IXR-date.php | not started |  |
-| method | IXR_Date::getXml | wp-includes/IXR/class-IXR-date.php | not started |  |
-| method | IXR_Date::parseIso | wp-includes/IXR/class-IXR-date.php | not started |  |
-| method | IXR_Date::parseTimestamp | wp-includes/IXR/class-IXR-date.php | not started |  |
-| method | IXR_Error::IXR_Error | wp-includes/IXR/class-IXR-error.php | not started |  |
-| method | IXR_Error::__construct | wp-includes/IXR/class-IXR-error.php | not started |  |
-| method | IXR_Error::getXml | wp-includes/IXR/class-IXR-error.php | not started |  |
+| method | IXR_Date::IXR_Date | wp-includes/IXR/class-IXR-date.php | verified | wprs_http_client::ixr_classes::IXR_Date; suite:IXR_Date::IXR_Date |
+| method | IXR_Date::__construct | wp-includes/IXR/class-IXR-date.php | verified | wprs_http_client::ixr_classes::__construct; suite:IXR_Date::__construct |
+| method | IXR_Date::getIso | wp-includes/IXR/class-IXR-date.php | verified | wprs_http_client::ixr_classes::getIso; suite:IXR_Date::getIso |
+| method | IXR_Date::getTimestamp | wp-includes/IXR/class-IXR-date.php | verified | wprs_http_client::ixr_classes::getTimestamp; suite:IXR_Date::getTimestamp |
+| method | IXR_Date::getXml | wp-includes/IXR/class-IXR-date.php | verified | wprs_http_client::ixr_classes::getXml; suite:IXR_Date::getXml |
+| method | IXR_Date::parseIso | wp-includes/IXR/class-IXR-date.php | verified | wprs_http_client::ixr_classes::parseIso; suite:IXR_Date::parseIso |
+| method | IXR_Date::parseTimestamp | wp-includes/IXR/class-IXR-date.php | verified | wprs_http_client::ixr_classes::parseTimestamp; suite:IXR_Date::parseTimestamp |
+| method | IXR_Error::IXR_Error | wp-includes/IXR/class-IXR-error.php | verified | wprs_http_client::ixr_classes::IXR_Error; suite:IXR_Error::IXR_Error |
+| method | IXR_Error::__construct | wp-includes/IXR/class-IXR-error.php | verified | wprs_http_client::ixr_classes::__construct; suite:IXR_Error::__construct |
+| method | IXR_Error::getXml | wp-includes/IXR/class-IXR-error.php | verified | wprs_http_client::ixr_classes::getXml; suite:IXR_Error::getXml |
 | method | IXR_IntrospectionServer::IXR_IntrospectionServer | wp-includes/IXR/class-IXR-introspectionserver.php | not started |  |
 | method | IXR_IntrospectionServer::__construct | wp-includes/IXR/class-IXR-introspectionserver.php | not started |  |
 | method | IXR_IntrospectionServer::addCallback | wp-includes/IXR/class-IXR-introspectionserver.php | not started |  |
@@ -10564,10 +10564,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | IXR_Message::parse | wp-includes/IXR/class-IXR-message.php | not started |  |
 | method | IXR_Message::tag_close | wp-includes/IXR/class-IXR-message.php | not started |  |
 | method | IXR_Message::tag_open | wp-includes/IXR/class-IXR-message.php | not started |  |
-| method | IXR_Request::IXR_Request | wp-includes/IXR/class-IXR-request.php | not started |  |
-| method | IXR_Request::__construct | wp-includes/IXR/class-IXR-request.php | not started |  |
-| method | IXR_Request::getLength | wp-includes/IXR/class-IXR-request.php | not started |  |
-| method | IXR_Request::getXml | wp-includes/IXR/class-IXR-request.php | not started |  |
+| method | IXR_Request::IXR_Request | wp-includes/IXR/class-IXR-request.php | verified | wprs_http_client::ixr_classes::IXR_Request; suite:IXR_Request::IXR_Request |
+| method | IXR_Request::__construct | wp-includes/IXR/class-IXR-request.php | verified | wprs_http_client::ixr_classes::__construct; suite:IXR_Request::__construct |
+| method | IXR_Request::getLength | wp-includes/IXR/class-IXR-request.php | verified | wprs_http_client::ixr_classes::getLength; suite:IXR_Request::getLength |
+| method | IXR_Request::getXml | wp-includes/IXR/class-IXR-request.php | verified | wprs_http_client::ixr_classes::getXml; suite:IXR_Request::getXml |
 | method | IXR_Server::IXR_Server | wp-includes/IXR/class-IXR-server.php | not started |  |
 | method | IXR_Server::__construct | wp-includes/IXR/class-IXR-server.php | not started |  |
 | method | IXR_Server::call | wp-includes/IXR/class-IXR-server.php | not started |  |
@@ -10580,11 +10580,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | IXR_Server::serve | wp-includes/IXR/class-IXR-server.php | not started |  |
 | method | IXR_Server::setCallbacks | wp-includes/IXR/class-IXR-server.php | not started |  |
 | method | IXR_Server::setCapabilities | wp-includes/IXR/class-IXR-server.php | not started |  |
-| method | IXR_Value::IXR_Value | wp-includes/IXR/class-IXR-value.php | not started |  |
-| method | IXR_Value::__construct | wp-includes/IXR/class-IXR-value.php | not started |  |
-| method | IXR_Value::calculateType | wp-includes/IXR/class-IXR-value.php | not started |  |
-| method | IXR_Value::getXml | wp-includes/IXR/class-IXR-value.php | not started |  |
-| method | IXR_Value::isStruct | wp-includes/IXR/class-IXR-value.php | not started |  |
+| method | IXR_Value::IXR_Value | wp-includes/IXR/class-IXR-value.php | verified | wprs_http_client::ixr_classes::IXR_Value; suite:IXR_Value::IXR_Value |
+| method | IXR_Value::__construct | wp-includes/IXR/class-IXR-value.php | verified | wprs_http_client::ixr_classes::__construct; suite:IXR_Value::__construct |
+| method | IXR_Value::calculateType | wp-includes/IXR/class-IXR-value.php | verified | wprs_http_client::ixr_classes::calculateType; suite:IXR_Value::calculateType |
+| method | IXR_Value::getXml | wp-includes/IXR/class-IXR-value.php | verified | wprs_http_client::ixr_classes::getXml; suite:IXR_Value::getXml |
+| method | IXR_Value::isStruct | wp-includes/IXR/class-IXR-value.php | verified | wprs_http_client::ixr_classes::isStruct; suite:IXR_Value::isStruct |
 | method | PHPMailer\PHPMailer\DSNConfigurator::applyConfig | wp-includes/PHPMailer/DSNConfigurator.php | not started |  |
 | method | PHPMailer\PHPMailer\DSNConfigurator::configure | wp-includes/PHPMailer/DSNConfigurator.php | not started |  |
 | method | PHPMailer\PHPMailer\DSNConfigurator::configureOptions | wp-includes/PHPMailer/DSNConfigurator.php | not started |  |

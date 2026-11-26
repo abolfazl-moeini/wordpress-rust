@@ -7,6 +7,7 @@
 
 pub mod cookie;
 pub mod ixr;
+pub mod ixr_classes;
 pub mod oembed;
 pub mod proxy;
 pub mod requests;
