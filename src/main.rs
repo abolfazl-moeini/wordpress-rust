@@ -847,6 +847,7 @@ fn boot(
     wprs_formatting::kses::register_defaults(&mut hooks);
     wprs_blocks::render::register_defaults(&mut hooks);
     wprs_feeds::content::register_defaults(&mut hooks);
+    wprs_theme::classic::post_template::register_defaults(&mut hooks);
     wprs_auth::capabilities::register_defaults(&mut hooks, database.prefix());
     // user_register's wp_maybe_update_user_counts (registration).
     wprs_model::user::register_defaults(&mut hooks);

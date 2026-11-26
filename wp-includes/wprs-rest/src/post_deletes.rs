@@ -92,8 +92,21 @@ pub(crate) fn delete<C: RestContext + 'static>(
 const REVISION: posts::PostType = posts::site_type("revision", "", &[], true);
 const OEMBED_CACHE: posts::PostType = posts::site_type("oembed_cache", "", &[], false);
 const USER_REQUEST: posts::PostType = posts::site_type("user_request", "", &[], false);
+const NAV_MENU_ITEM: posts::PostType = posts::site_type("nav_menu_item", "", &[], false);
 const CUSTOMIZE_CHANGESET: posts::PostType =
     posts::site_type("customize_changeset", "", &[], false);
+
+/// The refusals of force-deleting a menu item, without any write.
+pub(crate) fn menu_item_delete_checks<C: RestContext>(
+    ctx: &mut C,
+    item: i64,
+) -> Result<(), RestError> {
+    let status = match posts::get_post(ctx, item)? {
+        Some(post) => field(&post, "post_status"),
+        None => return Ok(()),
+    };
+    delete_checks_with(ctx, &NAV_MENU_ITEM, item, &status, true)
+}
 
 /// wp_delete_post( $id, $force ), as WP-CLI's
 /// `wp post delete` calls it: without force a post that is not in the
@@ -121,16 +134,10 @@ pub fn wp_delete_post<C: RestContext>(
         b"oembed_cache" => &OEMBED_CACHE,
         b"user_request" => &USER_REQUEST,
         b"customize_changeset" => &CUSTOMIZE_CHANGESET,
-        // wp_delete_post() on a menu item: its menu relationship, children
-        // and meta go (see term_writes).
-        b"nav_menu_item" => {
-            crate::term_writes::delete_menu_item_post(ctx, id)?;
-            return Ok(true);
-        }
+        b"nav_menu_item" => &NAV_MENU_ITEM,
         // wp_delete_attachment(): MEDIA_TRASH is off, so it always deletes.
         b"attachment" => {
-            crate::media_writes::wp_delete_attachment(ctx, id)?;
-            return Ok(true);
+            return crate::media_writes::wp_delete_attachment(ctx, id);
         }
         // The font types run their own before/after delete callbacks.
         b"wp_font_family" | b"wp_font_face" => {
@@ -405,7 +412,6 @@ pub fn wp_untrash_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, Res
         _ => return unsupported("wp_untrash_post outside posts and pages"),
     };
     for hook in [
-        "add_trashed_suffix_to_trashed_posts",
         "wp_insert_post_parent",
         "wp_insert_post_data",
         "save_post",
@@ -479,6 +485,20 @@ pub fn wp_untrash_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, Res
     } else {
         field(&post, "post_name")
     };
+    // wp_insert_post(): other trashed posts holding the slug give it up.
+    if !slug.is_empty() {
+        let add = wprs_hooks::apply_filters(
+            ctx,
+            "add_trashed_suffix_to_trashed_posts",
+            Value::Bool(true),
+            &[Value::String(slug.clone()), Value::Int(id)],
+        );
+        if add.to_bool() {
+            crate::post_api_writes::wp_add_trashed_suffix_to_post_name_for_trashed_posts(
+                ctx, &slug, id,
+            )?;
+        }
+    }
     let parent = Value::String(field(&post, "post_parent")).to_int();
     let slug = crate::post_save::unique_post_slug(ctx, slug, id, b"draft", ty, parent)?;
     let now = wprs_auth::cookie::AuthContext::now(ctx);
@@ -625,9 +645,6 @@ fn delete_checks_with<C: RestContext>(
         "transition_post_status",
         "wp_insert_post_data",
         "wp_after_insert_post",
-        "pre_wp_unique_post_slug",
-        "wp_unique_post_slug",
-        "add_trashed_suffix_to_trashed_posts",
     ] {
         crate::require_unhooked(ctx, hook)?;
     }

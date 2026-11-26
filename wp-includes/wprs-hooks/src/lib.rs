@@ -293,6 +293,17 @@ impl<C> Hooks<C> {
             .map_or(Value::Bool(false), |(priority, _)| Value::Int(*priority))
     }
 
+    /// The lowest priority a callback is attached at, if any.
+    pub fn lowest_priority(&mut self, name: &str) -> Option<i64> {
+        let id = self.lookup(name)?;
+        self.instances[id]
+            .callbacks
+            .iter()
+            .filter(|(_, group)| !group.is_empty())
+            .map(|(priority, _)| *priority)
+            .min()
+    }
+
     /// The number of callbacks attached to a hook, over all priorities.
     pub fn callback_count(&mut self, name: &str) -> usize {
         let Some(id) = self.lookup(name) else {

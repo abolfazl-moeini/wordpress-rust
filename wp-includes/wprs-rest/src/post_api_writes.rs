@@ -677,8 +677,21 @@ pub fn get_private_posts_cap_sql<C: RestContext>(
         let read_private = caps
             .get("read_private_posts")
             .unwrap_or("read_private_posts");
-        let can = wprs_auth::capabilities::current_user_can(ctx, read_private.as_bytes(), &[])
-            .map_err(|_| RestError::Database)?;
+        let filtered = wprs_hooks::apply_filters_deprecated(
+            ctx,
+            "pub_priv_sql_capability",
+            &[Value::String(Vec::new())],
+            b"3.2.0",
+            b"",
+            b"",
+            false,
+        );
+        let can = if filtered.to_bool() {
+            true
+        } else {
+            wprs_auth::capabilities::current_user_can(ctx, read_private.as_bytes(), &[])
+                .map_err(|_| RestError::Database)?
+        };
         let mut status_sql = "post_status = 'publish'".to_owned();
         if can {
             status_sql.push_str(" OR post_status = 'private'");
@@ -1178,7 +1191,15 @@ pub fn _transition_post_status<C: RestContext>(
             )
             .map_err(model_error)?;
         }
-        crate::require_unhooked(ctx, "private_to_published")?;
+        wprs_hooks::do_action_deprecated(
+            ctx,
+            "private_to_published",
+            &[Value::Int(id)],
+            b"2.3.0",
+            b"private_to_publish",
+            b"",
+            false,
+        );
     }
     // If published posts changed clear the lastpostmodified cache.
     if new_status == b"publish" || old_status == b"publish" {
@@ -1310,10 +1331,12 @@ pub fn _update_term_count_on_transition_post_status<C: RestContext>(
     };
     let id = wprs_query::wp_query::post_id(&post);
     let post_type = String::from_utf8_lossy(&row_text(&post, "post_type")).into_owned();
-    crate::require_unhooked(ctx, "update_post_term_count_statuses")?;
     for taxonomy in wprs_model::registry::object_taxonomies(&post_type) {
-        // The default counted statuses are just `publish`.
-        if (old_status == b"publish") == (new_status == b"publish") {
+        let counted = crate::post_save::counted_post_statuses(ctx, taxonomy);
+        // Recount only when exactly one of the two statuses is counted.
+        let old_counted = counted.iter().any(|s| s == old_status);
+        let new_counted = counted.iter().any(|s| s == new_status);
+        if old_counted == new_counted {
             continue;
         }
         let tt_ids = crate::post_save::object_tt_ids(ctx, id, taxonomy)?;
@@ -1515,4 +1538,98 @@ pub fn unstick_post<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<(), Res
         wprs_hooks::do_action(ctx, "post_unstuck", &[Value::Int(post_id)]);
     }
     Ok(())
+}
+
+/// `wp_count_posts( $type, $perm )`: a stdClass of status => count, from the
+/// `counts` cache group when it is there.
+pub fn wp_count_posts<C: RestContext>(
+    ctx: &mut C,
+    post_type: &[u8],
+    perm: &[u8],
+) -> Result<Value, RestError> {
+    let type_value = Value::String(post_type.to_vec());
+    if !wprs_model::post_api::post_type_exists(&type_value) {
+        return Ok(Value::Object {
+            class: "stdClass".into(),
+            properties: PhpArray::new(),
+        });
+    }
+    let uid = wprs_query::QueryContext::current_user_id(ctx);
+    let can_read = match wprs_auth::capabilities::post_type(post_type) {
+        Some(caps) if uid > 0 => wprs_auth::capabilities::current_user_can(
+            ctx,
+            caps.get("read_private_posts")
+                .unwrap_or("read_private_posts")
+                .as_bytes(),
+            &[],
+        )
+        .map_err(|_| RestError::Database)?,
+        _ => false,
+    };
+    let cache_key = Value::String(wprs_model::post_api::_count_posts_cache_key(
+        post_type, perm, uid, can_read,
+    ));
+    let stati: Vec<&str> = wprs_model::registry::POST_STATUSES
+        .iter()
+        .map(|s| s.name)
+        .collect();
+    let cached = ctx
+        .cache()
+        .get(&cache_key, b"counts", false)
+        .ok()
+        .filter(|l| l.found)
+        .map(|l| l.value);
+    let counts = match cached {
+        Some(Value::Object {
+            class,
+            mut properties,
+        }) => {
+            for status in &stati {
+                let key = Key::from_bytes(status.as_bytes().to_vec());
+                if properties.get(&key).is_none() {
+                    properties.insert(key, Value::Int(0));
+                }
+            }
+            Value::Object { class, properties }
+        }
+        _ => {
+            let prefix = ctx.table_prefix();
+            let quoted = String::from_utf8_lossy(&wprs_db::esc_sql(post_type)).into_owned();
+            let mut sql = format!(
+                "SELECT post_status, COUNT( * ) AS num_posts FROM {prefix}posts WHERE post_type = '{quoted}'"
+            );
+            if perm == b"readable" && uid > 0 && !can_read {
+                sql.push_str(&format!(
+                    " AND (post_status != 'private' OR ( post_author = {uid} AND post_status = 'private' ))"
+                ));
+            }
+            sql.push_str(" GROUP BY post_status");
+            let rows = ctx.query_rows(&sql)?;
+            let mut properties = PhpArray::new();
+            for status in &stati {
+                properties.insert(Key::from_bytes(status.as_bytes().to_vec()), Value::Int(0));
+            }
+            for row in &rows {
+                properties.insert(
+                    Key::from_bytes(row_text(row, "post_status")),
+                    Value::String(row_text(row, "num_posts")),
+                );
+            }
+            let counts = Value::Object {
+                class: "stdClass".into(),
+                properties,
+            };
+            let _ = ctx.cache().set(&cache_key, counts.clone(), b"counts", 0);
+            counts
+        }
+    };
+    Ok(apply_filters(
+        ctx,
+        "wp_count_posts",
+        counts,
+        &[
+            Value::String(post_type.to_vec()),
+            Value::String(perm.to_vec()),
+        ],
+    ))
 }

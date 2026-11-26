@@ -197,9 +197,7 @@ pub fn wp_get_attachment_url<C: ThemeContext>(
         return Ok(None);
     };
     let url = if attachment.file.is_empty() || attachment.file == b"0" {
-        // get_the_guid( $post->ID ).
-        require_unhooked(ctx, &["get_the_guid"])?;
-        content::field(&attachment.post, "guid")
+        crate::classic::post_template::get_the_guid(ctx, &Value::Int(id))?
     } else {
         attachment_url(ctx, &attachment)?
     };
@@ -1329,13 +1327,7 @@ pub fn wp_mime_type_icon<C: ThemeContext>(
     ];
     require_unhooked(
         ctx,
-        &[
-            "wp_mime_type_icon",
-            "icon_dir",
-            "icon_dir_uri",
-            "icon_dirs",
-            "includes_url",
-        ],
+        &["icon_dir", "icon_dir_uri", "icon_dirs", "includes_url"],
     )?;
     // A preferred extension without its leading dot gets one (lower-cased).
     let preferred = match preferred_ext {
@@ -1422,7 +1414,24 @@ pub fn wp_mime_type_icon<C: ThemeContext>(
         return unsupported("non-string siteurl");
     };
     site.extend(format!("/wp-includes/images/media/{icon}.{ext}").as_bytes());
-    Ok(Value::String(site))
+    // apply_filters( 'wp_mime_type_icon', $icon, $mime, $post_id ): $mime is the
+    // post's mime type (or 0 without a post) for a numeric argument.
+    let (filter_mime, post_id) = match mime.numeric_value() {
+        Some(numeric) => match crate::comments::get_post(ctx, numeric.to_int())? {
+            Some(post) => (
+                Value::String(content::field(&post, "post_mime_type")),
+                Value::Int(Value::String(content::field(&post, "ID")).to_int()),
+            ),
+            None => (Value::Int(0), Value::Int(0)),
+        },
+        None => (mime.clone(), Value::Int(0)),
+    };
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "wp_mime_type_icon",
+        Value::String(site),
+        &[filter_mime, post_id],
+    ))
 }
 
 /// `(url, width, height, is_intermediate)` returned by `image_downsize()` and

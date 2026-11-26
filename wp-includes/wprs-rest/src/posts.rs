@@ -598,9 +598,53 @@ fn post_class<C: RestContext>(
         classes.push(b"status-sticky".to_vec());
     }
     classes.push(b"hentry".to_vec());
-    require_unhooked(ctx, "post_class_taxonomies")?;
-    // get_taxonomies(['public' => true]) filtered by is_object_in_taxonomy.
-    for taxonomy in ty.taxonomies.iter().map(|(t, _)| t.as_bytes()) {
+    // get_taxonomies(['public' => true]), the post_class_taxonomies filter,
+    // then is_object_in_taxonomy over the type's registrations.
+    let mut public = PhpArray::new();
+    for name in ["category", "post_tag", "post_format"] {
+        public.insert(
+            wprs_php::Key::String(name.as_bytes().to_vec()),
+            text(name.as_bytes()),
+        );
+    }
+    let current = list(classes.iter().map(|c| text(c)).collect());
+    let names = match apply_filters(
+        ctx,
+        "post_class_taxonomies",
+        Value::Array(public),
+        &[Value::Int(id), current, list(Vec::new())],
+    ) {
+        Value::Array(names) => names.iter().map(|(_, v)| v.clone()).collect(),
+        Value::Null => Vec::new(),
+        other => vec![other],
+    };
+    let mut taxonomies: Vec<&'static [u8]> = Vec::new();
+    for name in names {
+        let Value::String(name) = name else {
+            return unsupported("non-string post_class_taxonomies entries");
+        };
+        let known = [
+            "category",
+            "post_tag",
+            "post_format",
+            "nav_menu",
+            "link_category",
+            "wp_theme",
+            "wp_template_part_area",
+            "wp_pattern_category",
+        ];
+        if !known.iter().any(|k| k.as_bytes() == name.as_slice()) {
+            return unsupported("post_class_taxonomies with a custom taxonomy");
+        }
+        if let Some((t, _)) = ty
+            .taxonomies
+            .iter()
+            .find(|(t, _)| t.as_bytes() == name.as_slice())
+        {
+            taxonomies.push(t.as_bytes());
+        }
+    }
+    for taxonomy in taxonomies {
         let terms: Vec<(i64, Vec<u8>)> = data
             .terms(taxonomy)
             .map(|t| (t.id, t.slug.clone()))

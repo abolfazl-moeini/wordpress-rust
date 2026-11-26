@@ -708,18 +708,19 @@ pub fn update_term_count<C: RestContext>(
         .map(|t| format!("'{t}'"))
         .collect::<Vec<_>>()
         .join(", ");
-    for hook in [
-        "update_post_term_count_statuses",
-        "edit_term_taxonomy",
-        "edited_term_taxonomy",
-    ] {
+    for hook in ["edit_term_taxonomy", "edited_term_taxonomy"] {
         require_unhooked(ctx, hook)?;
     }
+    let statuses = counted_post_statuses(ctx, taxonomy)
+        .iter()
+        .map(|status| format!("'{}'", String::from_utf8_lossy(&wprs_db::esc_sql(status))))
+        .collect::<Vec<_>>()
+        .join(", ");
     let prefix = ctx.table_prefix();
     for tt_id in tt_ids.iter().filter(|id| **id != 0) {
         let count = ctx
             .query_column(&format!(
-                "SELECT COUNT(*) FROM {prefix}term_relationships, {prefix}posts WHERE {prefix}posts.ID = {prefix}term_relationships.object_id AND post_status IN ('publish') AND post_type IN ({types}) AND term_taxonomy_id = {tt_id}"
+                "SELECT COUNT(*) FROM {prefix}term_relationships, {prefix}posts WHERE {prefix}posts.ID = {prefix}term_relationships.object_id AND post_status IN ({statuses}) AND post_type IN ({types}) AND term_taxonomy_id = {tt_id}"
             ))?
             .first()
             .map(|count| Value::String(count.clone()).to_int())
@@ -732,6 +733,31 @@ pub fn update_term_count<C: RestContext>(
         .map_err(model_error)?;
     }
     Ok(())
+}
+
+/// apply_filters( 'update_post_term_count_statuses', array( 'publish' ), $taxonomy ):
+/// the statuses whose posts a term count includes.
+pub(crate) fn counted_post_statuses<C: RestContext>(ctx: &mut C, taxonomy: &str) -> Vec<Vec<u8>> {
+    let mut props = PhpArray::new();
+    props.insert(
+        wprs_php::Key::from_bytes(b"name".to_vec()),
+        Value::String(taxonomy.as_bytes().to_vec()),
+    );
+    let mut list = PhpArray::new();
+    list.insert(wprs_php::Key::Int(0), Value::String(b"publish".to_vec()));
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "update_post_term_count_statuses",
+        Value::Array(list),
+        &[Value::Object {
+            class: "WP_Taxonomy".into(),
+            properties: props,
+        }],
+    );
+    match filtered {
+        Value::Array(list) => list.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+        other => vec![other.to_string_bytes()],
+    }
 }
 
 /// wp_set_object_terms( $id, $term_ids, $taxonomy ) with integer IDs.
@@ -1139,12 +1165,27 @@ fn insert_post_inner<C: RestContext>(
     if wprs_options::get(ctx, "use_balanceTags", None)?.to_bool() {
         return unsupported("REST post writes with automatic tag balancing");
     }
+    // post_updated's core callbacks (priorities 10 and 12) and wp_after_insert_post's
+    // (9) run inline: other callbacks must come after them.
+    if ctx
+        .hooks()
+        .lowest_priority("post_updated")
+        .is_some_and(|p| p < 12)
+    {
+        return unsupported("post_updated callbacks before the core ones");
+    }
+    if !after_insert {
+        // The REST controller fires wp_after_insert_post itself, after its meta.
+        require_unhooked(ctx, "wp_after_insert_post")?;
+    } else if ctx
+        .hooks()
+        .lowest_priority("wp_after_insert_post")
+        .is_some_and(|p| p < 9)
+    {
+        return unsupported("wp_after_insert_post callbacks before the core one");
+    }
     for hook in [
         "sanitize_title",
-        "transition_post_status",
-        "post_updated",
-        "wp_after_insert_post",
-        "add_trashed_suffix_to_trashed_posts",
         "default_category_post_types",
         "post_stuck",
         "post_unstuck",
@@ -1287,16 +1328,16 @@ fn insert_post_inner<C: RestContext>(
     )
     .to_int();
     if !post_name.is_empty() && status != b"trash" {
-        // wp_add_trashed_suffix_to_post_name_for_trashed_posts.
-        let prefix = ctx.table_prefix();
-        if !ctx
-            .query_column(&format!(
-                "SELECT ID FROM {prefix}posts WHERE post_name = {} AND post_status = 'trash' AND ID != {id} LIMIT 1",
-                quoted(&post_name)
-            ))?
-            .is_empty()
-        {
-            return unsupported("REST writes whose slug matches a trashed post");
+        let add = wprs_hooks::apply_filters(
+            ctx,
+            "add_trashed_suffix_to_trashed_posts",
+            Value::Bool(true),
+            &[Value::String(post_name.clone()), Value::Int(id)],
+        );
+        if add.to_bool() {
+            crate::post_api_writes::wp_add_trashed_suffix_to_post_name_for_trashed_posts(
+                ctx, &post_name, id,
+            )?;
         }
     }
     let post_name = unique_post_slug(ctx, post_name, id, &status, ty, parent)?;
@@ -1441,6 +1482,13 @@ fn insert_post_inner<C: RestContext>(
         // the revision (wp_save_post_revision_on_insert).
         check_for_changed_slugs(ctx, ty, id, &after, before)?;
         check_for_changed_dates(ctx, ty, id, &after, before)?;
+        let after_value = wprs_query::post_functions::wp_post_value(&after);
+        let before_value = wprs_query::post_functions::wp_post_value(before);
+        wprs_hooks::do_action(
+            ctx,
+            "post_updated",
+            &[Value::Int(id), after_value, before_value],
+        );
     }
     let three = [Value::Int(id), post_value, Value::Bool(update)];
     wprs_hooks::do_action(ctx, &format!("save_post_{}", ty.name), &three);
@@ -1450,8 +1498,25 @@ fn insert_post_inner<C: RestContext>(
         .delete(&Value::String(b"get_calendar".to_vec()), b"calendar");
     wprs_hooks::do_action(ctx, "save_post", &three);
     wprs_hooks::do_action(ctx, "wp_insert_post", &three);
-    if update && after_insert && !doing_autosave {
-        after_insert_revision(ctx, id)?;
+    if after_insert {
+        // wp_after_insert_post( $post, $update, $post_before ).
+        if update && !doing_autosave {
+            after_insert_revision(ctx, id)?;
+        }
+        let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+        let before_value = before
+            .as_ref()
+            .map_or(Value::Null, wprs_query::post_functions::wp_post_value);
+        wprs_hooks::do_action(
+            ctx,
+            "wp_after_insert_post",
+            &[
+                Value::Int(id),
+                wprs_query::post_functions::wp_post_value(&post),
+                Value::Bool(update),
+                before_value,
+            ],
+        );
     }
     Ok(Ok(id))
 }
@@ -1503,8 +1568,26 @@ fn transition_post_status<C: RestContext>(
 ) -> Result<(), RestError> {
     let new_name = String::from_utf8_lossy(new).into_owned();
     let old_name = String::from_utf8_lossy(old).into_owned();
-    require_unhooked(ctx, &format!("{old_name}_to_{new_name}"))?;
-    require_unhooked(ctx, &format!("{new_name}_{}", ty.name))?;
+    let type_hook = format!("{new_name}_{}", ty.name);
+    // The core callbacks below run inline; other callbacks run after them,
+    // which matches PHP only when none is registered before the last core one.
+    let core_type_priority = match type_hook.as_str() {
+        "publish_post" | "publish_page" => 10,
+        _ if new == b"future" => 5,
+        _ => i64::MIN,
+    };
+    for (hook, last_core) in [
+        ("transition_post_status", 20),
+        (type_hook.as_str(), core_type_priority),
+    ] {
+        if ctx
+            .hooks()
+            .lowest_priority(hook)
+            .is_some_and(|p| p < last_core)
+        {
+            return unsupported("transition callbacks before the core ones");
+        }
+    }
     // _transition_post_status.
     if old != b"publish" && new == b"publish" {
         let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
@@ -1551,6 +1634,23 @@ fn transition_post_status<C: RestContext>(
             &Value::Null,
         )?;
     }
+    let post_value = wprs_query::post_functions::wp_post_value(
+        &posts::get_post(ctx, id)?.ok_or(RestError::Database)?,
+    );
+    wprs_hooks::do_action(
+        ctx,
+        "transition_post_status",
+        &[
+            Value::String(new.to_vec()),
+            Value::String(old.to_vec()),
+            post_value.clone(),
+        ],
+    );
+    wprs_hooks::do_action(
+        ctx,
+        &format!("{old_name}_to_{new_name}"),
+        std::slice::from_ref(&post_value),
+    );
     if new == b"publish" && matches!(ty.name, "post" | "page") {
         // _delete_option_fresh_site (publish_post and publish_page).
         wprs_options::update(
@@ -1570,6 +1670,11 @@ fn transition_post_status<C: RestContext>(
         cron::clear_scheduled_hook(ctx, "publish_future_post", &[id])?;
         cron::schedule_single_event(ctx, timestamp(&gmt)?, "publish_future_post", &[id])?;
     }
+    wprs_hooks::do_action(
+        ctx,
+        &type_hook,
+        &[Value::Int(id), post_value, Value::String(old.to_vec())],
+    );
     Ok(())
 }
 
