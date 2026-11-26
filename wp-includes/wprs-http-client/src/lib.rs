@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod cookie;
+pub mod ixr;
 pub mod oembed;
 pub mod proxy;
 pub mod requests;

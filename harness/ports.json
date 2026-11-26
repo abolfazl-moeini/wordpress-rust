@@ -37894,5 +37894,17 @@
     "cases": [
       "suite:SimplePie\\IRI::to_uri"
     ]
+  },
+  "function:wp-includes/comment.php:weblog_ping": {
+    "rust": "src/comment_pings.rs::weblog_ping",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "function:wp-includes/comment.php:generic_ping": {
+    "rust": "src/comment_pings.rs::generic_ping",
+    "cases": [
+      "theme:tags-pings"
+    ]
   }
 }

@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 230 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2170 |
+| function | 4383 | 2172 |
 | hook | 3110 | 509 |
 | method | 7528 | 1738 |
 | rest-route | 257 | 255 |
@@ -3358,7 +3358,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | do_all_pings | wp-includes/comment.php | verified | wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported); cron:wp-cron |
 | function | do_all_trackbacks | wp-includes/comment.php | verified | src/comment_pings.rs::do_all_trackbacks; theme:tags-pings |
 | function | do_trackbacks | wp-includes/comment.php | verified | src/comment_pings.rs::do_trackbacks; theme:tags-pings |
-| function | generic_ping | wp-includes/comment.php | not started |  |
+| function | generic_ping | wp-includes/comment.php | verified | src/comment_pings.rs::generic_ping; theme:tags-pings |
 | function | get_approved_comments | wp-includes/comment.php | verified | wprs-theme::comment_tags::get_approved_comments (order, number, offset arguments); theme:tags-comment-db |
 | function | get_comment | wp-includes/comment.php | verified | wprs_query::cache::get_comment; wprs-theme::comments::get_comment; theme:comment-blocks, http:rest-comment, http:rest-comment-reply |
 | function | get_comment_count | wp-includes/comment.php | verified | wprs-theme::comment_tags::get_comment_count; theme:tags-comment-db |
@@ -3377,7 +3377,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | trackback | wp-includes/comment.php | verified | src/comment_pings.rs::trackback; theme:tags-pings |
 | function | update_comment_cache | wp-includes/comment.php | verified | wprs_query::cache::update_comment_cache (no eager meta priming, as lazy-loaded since 6.3); http:rest-comments, cli:comment:list |
 | function | update_comment_meta | wp-includes/comment.php | verified | src/cli/comment_meta.rs (Comment_Meta_Command::update); wprs_rest::post_save::update_metadata (comment notes); cli:comment:meta, http:rest-comment-note-update-meta |
-| function | weblog_ping | wp-includes/comment.php | not started |  |
+| function | weblog_ping | wp-includes/comment.php | verified | src/comment_pings.rs::weblog_ping; theme:tags-pings |
 | function | wp_allow_comment | wp-includes/comment.php | verified | src/comment_post.rs::allow_comment; comment:submission |
 | function | wp_cache_set_comments_last_changed | wp-includes/comment.php | verified | wprs_model::comment_api::wp_cache_set_comments_last_changed; suite:wp_cache_set_comments_last_changed |
 | function | wp_check_comment_data | wp-includes/comment.php | verified | src/comment_post.rs::check_comment_data; comment:submission |
