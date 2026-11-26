@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 0 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
-| class | 824 | 11 |
+| class | 824 | 13 |
 | cli-command | 415 | 0 |
-| function | 4383 | 44 |
-| hook | 3110 | 0 |
-| method | 7528 | 104 |
+| function | 4383 | 53 |
+| hook | 3110 | 6 |
+| method | 7528 | 113 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -756,8 +756,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | Walker_Category | wp-includes/class-walker-category.php | implemented | src/category_template.rs::WalkerCategory; theme-api:category-template |
 | class | Walker_Comment | wp-includes/class-walker-comment.php | implemented | wprs_theme::classic::comment_walker; theme:tags-list-comments |
 | class | Walker_Nav_Menu | wp-includes/class-walker-nav-menu.php | verified | src/nav_menu_walker.rs::WalkerNavMenu; suite:Walker_Nav_Menu::start_el |
-| class | Walker_PageDropdown | wp-includes/class-walker-page-dropdown.php | not started |  |
-| class | Walker_Page | wp-includes/class-walker-page.php | not started |  |
+| class | Walker_PageDropdown | wp-includes/class-walker-page-dropdown.php | verified | src/page_walkers.rs (WalkerPageDropdown); suite:Walker_PageDropdown::start_el |
+| class | Walker_Page | wp-includes/class-walker-page.php | verified | src/page_walkers.rs (WalkerPage); suite:Walker_Page::start_el |
 | class | WP_Admin_Bar | wp-includes/class-wp-admin-bar.php | not started |  |
 | class | WP_Ajax_Response | wp-includes/class-wp-ajax-response.php | implemented | src/admin/comment_ajax.rs / src/admin/post_ajax.rs; admin:core-writes |
 | class | WP_Application_Passwords | wp-includes/class-wp-application-passwords.php | not started |  |
@@ -3873,7 +3873,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | map_deep | wp-includes/formatting.php | implemented | wprs-formatting::deep::map_deep; suite:map_deep |
 | function | maybe_hash_hex_color | wp-includes/formatting.php | implemented | wprs-formatting::strings::maybe_hash_hex_color; suite:maybe_hash_hex_color |
 | function | normalize_whitespace | wp-includes/formatting.php | implemented | wprs-formatting::strings::normalize_whitespace; admin:core, admin:core-writes, suite:normalize_whitespace |
-| function | print_emoji_detection_script | wp-includes/formatting.php | not started |  |
+| function | print_emoji_detection_script | wp-includes/formatting.php | verified | src/page_walkers.rs::print_emoji_detection_script; suite:print_emoji_detection_script |
 | function | rawurlencode_deep | wp-includes/formatting.php | implemented | wprs-formatting::deep::rawurlencode_deep; suite:rawurlencode_deep |
 | function | remove_accents | wp-includes/formatting.php | implemented | wprs-formatting::accents::remove_accents (locale passed explicitly); suite:remove_accents |
 | function | sanitize_email | wp-includes/formatting.php | implemented | wprs-formatting::email::sanitize_email (byte-string API; deprecated is_email argument adapter remains open); suite:sanitize_email |
@@ -3909,7 +3909,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_basename | wp-includes/formatting.php | implemented | wprs-formatting::strings::wp_basename; suite:wp_basename |
 | function | wp_check_invalid_utf8 | wp-includes/formatting.php | implemented | wprs-formatting::utf8::wp_check_invalid_utf8 (byte-string checker API); suite:wp_check_invalid_utf8 |
 | function | wp_encode_emoji | wp-includes/formatting.php | implemented | wprs-formatting::emoji::wp_encode_emoji; suite:wp_encode_emoji |
-| function | wp_enqueue_emoji_styles | wp-includes/formatting.php | not started |  |
+| function | wp_enqueue_emoji_styles | wp-includes/formatting.php | verified | src/page_walkers.rs::wp_enqueue_emoji_styles; suite:wp_enqueue_emoji_styles |
 | function | wp_html_excerpt | wp-includes/formatting.php | implemented | wprs-formatting::strings::wp_html_excerpt; admin:edit-comments, admin:comment-moderation, suite:wp_html_excerpt |
 | function | wp_html_split | wp-includes/formatting.php | implemented | wprs-formatting::autop; suite:wpautop |
 | function | wp_init_targeted_link_rel_filters | wp-includes/formatting.php | implemented | wprs-formatting::rel::wp_init_targeted_link_rel_filters; suite:wp_init_targeted_link_rel_filters |
@@ -4450,7 +4450,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | adjacent_posts_rel_link_wp_head | wp-includes/link-template.php | implemented | wprs-theme::adjacent_posts::adjacent_posts_rel_link_wp_head; link-template:adjacent |
 | function | admin_url | wp-includes/link-template.php | implemented | src/login.rs::admin_url; link-template:site-urls |
 | function | content_url | wp-includes/link-template.php | implemented | src/login.rs::content_url; link-template:site-urls |
-| function | edit_bookmark_link | wp-includes/link-template.php | not started |  |
+| function | edit_bookmark_link | wp-includes/link-template.php | verified | src/page_walkers.rs::edit_bookmark_link; suite:edit_bookmark_link |
 | function | edit_comment_link | wp-includes/link-template.php | implemented | wprs-theme::classic::comment_template::edit_comment_link; link-template:echo |
 | function | edit_post_link | wp-includes/link-template.php | implemented | wprs-theme::classic::post::edit_post_link; http:front-administrator-post, http:front-administrator-page, http:front-editor-post, http:front-editor-page |
 | function | edit_tag_link | wp-includes/link-template.php | implemented | wprs-theme::link_echo::edit_tag_link; link-template:echo |
@@ -4486,7 +4486,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_next_posts_page_link | wp-includes/link-template.php | implemented | wprs-theme::posts_links::get_next_posts_page_link; link-template:posts-nav |
 | function | get_page_link | wp-includes/link-template.php | implemented | wprs-feeds::permalinks::get_page_link; link-template:urls |
 | function | get_pagenum_link | wp-includes/link-template.php | implemented | wprs-theme::query_loop::pagenum_link (plain permalinks, paged-only requests); theme:dynamic-blocks |
-| function | get_parent_theme_file_path | wp-includes/link-template.php | not started |  |
+| function | get_parent_theme_file_path | wp-includes/link-template.php | verified | src/page_walkers.rs::get_parent_theme_file_path; suite:get_parent_theme_file_path |
 | function | get_parent_theme_file_uri | wp-includes/link-template.php | implemented | src/login.rs::get_parent_theme_file_uri; link-template:site-urls |
 | function | get_permalink | wp-includes/link-template.php | implemented | wprs-feeds::permalinks::get_permalink_leavename; link-template:urls |
 | function | get_post_comments_feed_link | wp-includes/link-template.php | implemented | wprs-feeds::permalinks::get_post_comments_feed_link_for; http:comments-feed, http:comments-feed-atom-post, link-template:urls |
@@ -4507,14 +4507,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_site_url | wp-includes/link-template.php | implemented | src/login.rs::site_url; link-template:site-urls |
 | function | get_tag_feed_link | wp-includes/link-template.php | implemented | wprs-feeds::permalinks::get_term_feed_link (post_tag); link-template:urls, http:tag |
 | function | get_term_feed_link | wp-includes/link-template.php | implemented | wprs-feeds::permalinks::get_term_feed_link; http:category, http:tag, http:feed-atom-category, link-template:urls |
-| function | get_the_comments_navigation | wp-includes/link-template.php | not started |  |
-| function | get_the_comments_pagination | wp-includes/link-template.php | not started |  |
+| function | get_the_comments_navigation | wp-includes/link-template.php | verified | src/page_walkers.rs::get_the_comments_navigation; suite:get_the_comments_navigation |
+| function | get_the_comments_pagination | wp-includes/link-template.php | verified | src/page_walkers.rs::get_the_comments_pagination; suite:get_the_comments_pagination |
 | function | get_the_permalink | wp-includes/link-template.php | implemented | wprs-feeds::permalinks::get_permalink; link-template:urls |
 | function | get_the_post_navigation | wp-includes/link-template.php | implemented | wprs-theme::adjacent_posts::get_the_post_navigation; link-template:adjacent |
 | function | get_the_posts_navigation | wp-includes/link-template.php | implemented | wprs-theme::posts_links::get_the_posts_navigation; link-template:posts-nav |
 | function | get_the_posts_pagination | wp-includes/link-template.php | implemented | wprs-theme::posts_links::get_the_posts_pagination; link-template:posts-nav |
 | function | get_the_privacy_policy_link | wp-includes/link-template.php | implemented | wprs-theme::classic::general::get_the_privacy_policy_link; link-template:misc |
-| function | get_theme_file_path | wp-includes/link-template.php | not started |  |
+| function | get_theme_file_path | wp-includes/link-template.php | verified | src/page_walkers.rs::get_theme_file_path; suite:get_theme_file_path |
 | function | get_theme_file_uri | wp-includes/link-template.php | implemented | src/login.rs::get_theme_file_uri; link-template:site-urls |
 | function | get_year_link | wp-includes/link-template.php | implemented | wprs-feeds::permalinks::get_year_link; link-template:urls |
 | function | home_url | wp-includes/link-template.php | implemented | wprs-feeds::links::home_url; link-template:site-urls |
@@ -4542,8 +4542,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | self_admin_url | wp-includes/link-template.php | implemented | src/login.rs::self_admin_url; link-template:site-urls |
 | function | set_url_scheme | wp-includes/link-template.php | implemented | src/login.rs::set_url_scheme; link-template:site-urls |
 | function | site_url | wp-includes/link-template.php | implemented | src/login.rs::site_url; link-template:site-urls |
-| function | the_comments_navigation | wp-includes/link-template.php | not started |  |
-| function | the_comments_pagination | wp-includes/link-template.php | not started |  |
+| function | the_comments_navigation | wp-includes/link-template.php | verified | src/page_walkers.rs::the_comments_navigation; suite:get_the_comments_navigation |
+| function | the_comments_pagination | wp-includes/link-template.php | verified | src/page_walkers.rs::the_comments_pagination; suite:get_the_comments_pagination |
 | function | the_feed_link | wp-includes/link-template.php | implemented | wprs-theme::link_echo::the_feed_link; link-template:echo |
 | function | the_permalink | wp-includes/link-template.php | implemented | wprs-theme::classic::post::the_permalink; link-template:echo |
 | function | the_post_navigation | wp-includes/link-template.php | implemented | wprs-theme::adjacent_posts::get_the_post_navigation; link-template:adjacent |
@@ -7067,9 +7067,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | nav_menu_submenu_css_class | wp-includes/class-walker-nav-menu.php | not started |  |
 | hook | the_title | wp-includes/class-walker-nav-menu.php | implemented | src/admin/nav_menus.rs, wp-includes/wprs-rest/src/templates.rs (dispatches the_title); admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu, http:rest-comments, http:rest-index, http:rest-posts, http:rest-users |
 | hook | walker_nav_menu_start_el | wp-includes/class-walker-nav-menu.php | not started |  |
-| hook | list_pages | wp-includes/class-walker-page-dropdown.php | not started |  |
-| hook | page_css_class | wp-includes/class-walker-page.php | not started |  |
-| hook | page_menu_link_attributes | wp-includes/class-walker-page.php | not started |  |
+| hook | list_pages | wp-includes/class-walker-page-dropdown.php | verified | src/page_walkers.rs::WalkerPageDropdown::start_el; suite:Walker_PageDropdown::start_el |
+| hook | page_css_class | wp-includes/class-walker-page.php | verified | src/page_walkers.rs::WalkerPage::start_el; suite:Walker_Page::start_el |
+| hook | page_menu_link_attributes | wp-includes/class-walker-page.php | verified | src/page_walkers.rs::WalkerPage::start_el; suite:Walker_Page::start_el |
 | hook | the_title | wp-includes/class-walker-page.php | implemented | src/admin/nav_menus.rs, wp-includes/wprs-rest/src/templates.rs (dispatches the_title); admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu, http:rest-comments, http:rest-index, http:rest-posts, http:rest-users |
 | hook | add_admin_bar_menus | wp-includes/class-wp-admin-bar.php | not started |  |
 | hook | admin_bar_init | wp-includes/class-wp-admin-bar.php | not started |  |
@@ -7995,7 +7995,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | dynamic: "get_{$adjacent}_post_where", $where_prepared, $in_same_term, $excluded_terms, $taxonomy, $post ); /** * Filters the ORDER BY clause in the SQL for an adjacent post query. * * The dynamic portion of the hook name, `$adjacent`, refers to the type * of adjacency, 'next' or 'previous'. * * Possible hook names include: * * - `get_next_post_sort` * - `get_previous_post_sort` * * @since 2.5.0 * @since 4.4.0 Added the `$post` parameter. * @since 4.9.0 Added the `$order` parameter. * @since 6.9.0 Adds ID sort to ensure deterministic ordering for posts with identical dates. * * @param string $order_by The `ORDER BY` clause in the SQL. * @param WP_Post $post WP_Post object. * @param string $order Sort order. 'DESC' for previous post, 'ASC' for next. */ $sort = apply_filters( "get_{$adjacent}_post_sort", "ORDER BY p.post_date $order, p.ID $order LIMIT 1", $post, $order ); $query = "SELECT p.ID FROM $wpdb->posts AS p $join $where $sort"; $key = md5( $query ); $last_changed = (array) wp_cache_get_last_changed( 'posts' ); if ( $in_same_term \|\| ! empty( $excluded_terms ) ) { $last_changed[] = wp_cache_get_last_changed( 'terms' ); } $cache_key = "adjacent_post:$key"; $result = wp_cache_get_salted( $cache_key, 'post-queries', $last_changed ); if ( false !== $result ) { if ( $result ) { $result = get_post( $result | wp-includes/link-template.php | not started |  |
 | hook | dynamic: "{$adjacent}_post_link", $output, $format, $link, $post, $adjacent ); } /** * Displays the adjacent post link. * * Can be either next post link or previous. * * @since 2.5.0 * * @param string $format Link anchor format. * @param string $link Link permalink format. * @param bool $in_same_term Optional. Whether link should be in the same taxonomy term. * Default false. * @param int[]\|string $excluded_terms Optional. Array or comma-separated list of excluded category IDs. * Default empty. * @param bool $previous Optional. Whether to display link to previous or next post. * Default true. * @param string $taxonomy Optional. Taxonomy, if `$in_same_term` is true. Default 'category'. */ function adjacent_post_link( $format, $link, $in_same_term = false, $excluded_terms = '', $previous = true, $taxonomy = 'category' ) { echo get_adjacent_post_link( $format, $link, $in_same_term, $excluded_terms, $previous, $taxonomy ); } /** * Retrieves the link for a page number. * * @since 1.5.0 * * @global WP_Rewrite $wp_rewrite WordPress rewrite component. * * @param int $pagenum Optional. Page number. Default 1. * @param bool $escape Optional. Whether to escape the URL for display, with esc_url(). * If set to false, prepares the URL with sanitize_url(). Default true. * @return string The link URL for the given page number. */ function get_pagenum_link( $pagenum = 1, $escape = true ) { global $wp_rewrite; $pagenum = (int) $pagenum; $request = remove_query_arg( 'paged' ); $home_root = parse_url( home_url( | wp-includes/link-template.php | not started |  |
 | hook | dynamic: "{$adjacent}_post_rel_link", $link ); } /** * Displays the relational links for the posts adjacent to the current post. * * @since 2.8.0 * * @param string $title Optional. Link title format. Default '%title'. * @param bool $in_same_term Optional. Whether link should be in the same taxonomy term. * Default false. * @param int[]\|string $excluded_terms Optional. Array or comma-separated list of excluded term IDs. * Default empty. * @param string $taxonomy Optional. Taxonomy, if `$in_same_term` is true. Default 'category'. */ function adjacent_posts_rel_link( $title = '%title', $in_same_term = false, $excluded_terms = '', $taxonomy = 'category' ) { echo get_adjacent_post_rel_link( $title, $in_same_term, $excluded_terms, true, $taxonomy ); echo get_adjacent_post_rel_link( $title, $in_same_term, $excluded_terms, false, $taxonomy ); } /** * Displays relational links for the posts adjacent to the current post for single post pages. * * This is meant to be attached to actions like 'wp_head'. Do not call this directly in plugins * or theme templates. * * @since 3.0.0 * @since 5.6.0 No longer used in core. * * @see adjacent_posts_rel_link() */ function adjacent_posts_rel_link_wp_head() { if ( ! is_single( | wp-includes/link-template.php | not started |  |
-| hook | edit_bookmark_link | wp-includes/link-template.php | not started |  |
+| hook | edit_bookmark_link | wp-includes/link-template.php | verified | src/page_walkers.rs::edit_bookmark_link; suite:edit_bookmark_link |
 | hook | edit_comment_link | wp-includes/link-template.php | not started |  |
 | hook | edit_post_link | wp-includes/link-template.php | not started |  |
 | hook | edit_profile_url | wp-includes/link-template.php | not started |  |
@@ -8026,7 +8026,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | next_comments_link_attributes | wp-includes/link-template.php | not started |  |
 | hook | next_posts_link_attributes | wp-includes/link-template.php | not started |  |
 | hook | page_link | wp-includes/link-template.php | not started |  |
-| hook | parent_theme_file_path | wp-includes/link-template.php | not started |  |
+| hook | parent_theme_file_path | wp-includes/link-template.php | verified | src/page_walkers.rs::get_parent_theme_file_path; suite:get_parent_theme_file_path |
 | hook | parent_theme_file_uri | wp-includes/link-template.php | not started |  |
 | hook | plugins_url | wp-includes/link-template.php | implemented | wprs-hooks::plugins_url; suite:plugins_url |
 | hook | post_comments_feed_link | wp-includes/link-template.php | not started |  |
@@ -8056,7 +8056,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | the_privacy_policy_link | wp-includes/link-template.php | not started |  |
 | hook | the_shortlink | wp-includes/link-template.php | not started |  |
 | hook | the_title | wp-includes/link-template.php | implemented | src/admin/nav_menus.rs, wp-includes/wprs-rest/src/templates.rs (dispatches the_title); admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu, http:rest-comments, http:rest-index, http:rest-posts, http:rest-users |
-| hook | theme_file_path | wp-includes/link-template.php | not started |  |
+| hook | theme_file_path | wp-includes/link-template.php | verified | src/page_walkers.rs::get_theme_file_path; suite:get_theme_file_path |
 | hook | theme_file_uri | wp-includes/link-template.php | not started |  |
 | hook | user_admin_url | wp-includes/link-template.php | not started |  |
 | hook | user_dashboard_url | wp-includes/link-template.php | not started |  |
@@ -11800,11 +11800,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | Walker_Nav_Menu::end_lvl | wp-includes/class-walker-nav-menu.php | verified | src/nav_menu_walker.rs::WalkerNavMenu::end_lvl; suite:Walker_Nav_Menu::start_el |
 | method | Walker_Nav_Menu::start_el | wp-includes/class-walker-nav-menu.php | verified | src/nav_menu_walker.rs::WalkerNavMenu::start_el; suite:Walker_Nav_Menu::start_el |
 | method | Walker_Nav_Menu::start_lvl | wp-includes/class-walker-nav-menu.php | verified | src/nav_menu_walker.rs::WalkerNavMenu::start_lvl; suite:Walker_Nav_Menu::start_el |
-| method | Walker_PageDropdown::start_el | wp-includes/class-walker-page-dropdown.php | not started |  |
-| method | Walker_Page::end_el | wp-includes/class-walker-page.php | not started |  |
-| method | Walker_Page::end_lvl | wp-includes/class-walker-page.php | not started |  |
-| method | Walker_Page::start_el | wp-includes/class-walker-page.php | not started |  |
-| method | Walker_Page::start_lvl | wp-includes/class-walker-page.php | not started |  |
+| method | Walker_PageDropdown::start_el | wp-includes/class-walker-page-dropdown.php | verified | src/page_walkers.rs::WalkerPageDropdown::start_el; suite:Walker_PageDropdown::start_el |
+| method | Walker_Page::end_el | wp-includes/class-walker-page.php | verified | src/page_walkers.rs::WalkerPage::end_el; suite:Walker_Page::start_el |
+| method | Walker_Page::end_lvl | wp-includes/class-walker-page.php | verified | src/page_walkers.rs::WalkerPage::end_lvl; suite:Walker_Page::start_el |
+| method | Walker_Page::start_el | wp-includes/class-walker-page.php | verified | src/page_walkers.rs::WalkerPage::start_el; suite:Walker_Page::start_el |
+| method | Walker_Page::start_lvl | wp-includes/class-walker-page.php | verified | src/page_walkers.rs::WalkerPage::start_lvl; suite:Walker_Page::start_el |
 | method | WP_Admin_Bar::_bind | wp-includes/class-wp-admin-bar.php | not started |  |
 | method | WP_Admin_Bar::_get_node | wp-includes/class-wp-admin-bar.php | not started |  |
 | method | WP_Admin_Bar::_get_nodes | wp-includes/class-wp-admin-bar.php | not started |  |
@@ -13347,12 +13347,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_View_Config_Data::set | wp-includes/class-wp-view-config-data.php | not started |  |
 | method | WP_View_Config_Data::strip_nulls | wp-includes/class-wp-view-config-data.php | not started |  |
 | method | Walker::display_element | wp-includes/class-wp-walker.php | implemented | src/walker.rs::display_element; theme-api:category-template |
-| method | Walker::end_el | wp-includes/class-wp-walker.php | not started |  |
-| method | Walker::end_lvl | wp-includes/class-wp-walker.php | not started |  |
+| method | Walker::end_el | wp-includes/class-wp-walker.php | verified | src/page_walkers.rs::BaseWalker::end_el; suite:Walker::start_el |
+| method | Walker::end_lvl | wp-includes/class-wp-walker.php | verified | src/page_walkers.rs::BaseWalker::end_lvl; suite:Walker::start_el |
 | method | Walker::get_number_of_root_elements | wp-includes/class-wp-walker.php | implemented | src/walker.rs::get_number_of_root_elements; theme-api:category-template |
 | method | Walker::paged_walk | wp-includes/class-wp-walker.php | implemented | src/walker.rs::paged_walk; theme-api:category-template |
-| method | Walker::start_el | wp-includes/class-wp-walker.php | not started |  |
-| method | Walker::start_lvl | wp-includes/class-wp-walker.php | not started |  |
+| method | Walker::start_el | wp-includes/class-wp-walker.php | verified | src/page_walkers.rs::BaseWalker::start_el; suite:Walker::start_el |
+| method | Walker::start_lvl | wp-includes/class-wp-walker.php | verified | src/page_walkers.rs::BaseWalker::start_lvl; suite:Walker::start_el |
 | method | Walker::unset_children | wp-includes/class-wp-walker.php | implemented | src/walker.rs::unset_children; theme-api:category-template |
 | method | Walker::walk | wp-includes/class-wp-walker.php | implemented | src/admin/terms.rs::walk; admin:edit-tags, admin:term-writes |
 | method | WP_Widget_Factory::WP_Widget_Factory | wp-includes/class-wp-widget-factory.php | implemented | wprs_model::widget_factory::WidgetFactory (deprecated PHP 4 constructor); suite:WP_Widget_Factory::WP_Widget_Factory |

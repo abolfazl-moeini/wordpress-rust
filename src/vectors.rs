@@ -1521,6 +1521,17 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Block_Editor_Context::__construct", block_registries),
     ("WP_Block_Parser::freeform", block_registries),
     ("WP_Block_Type_Registry::register", block_registries),
+    // Walkers, emoji helpers and link-template helpers.
+    ("Walker::start_el", page_walkers),
+    ("Walker_Page::start_el", page_walkers),
+    ("Walker_PageDropdown::start_el", page_walkers),
+    ("wp_enqueue_emoji_styles", page_walkers),
+    ("print_emoji_detection_script", page_walkers),
+    ("get_theme_file_path", page_walkers),
+    ("get_parent_theme_file_path", page_walkers),
+    ("edit_bookmark_link", page_walkers),
+    ("get_the_comments_navigation", page_walkers),
+    ("get_the_comments_pagination", page_walkers),
     // Block metadata, supports, block list, WP_Block, remaining HTML API, and Walker_Nav_Menu.
     (
         "WP_Block_Metadata_Registry::register_collection",
@@ -1631,6 +1642,10 @@ fn requests(function: &str, input: Json) -> Result<Json> {
 
 fn block_registries(function: &str, input: Json) -> Result<Json> {
     crate::block_registries_vectors::evaluate(function, &input)
+}
+
+fn page_walkers(function: &str, input: Json) -> Result<Json> {
+    crate::page_walkers_vectors::evaluate(function, &input)
 }
 
 fn block_objects(function: &str, input: Json) -> Result<Json> {

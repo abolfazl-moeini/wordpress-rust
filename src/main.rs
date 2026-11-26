@@ -50,6 +50,8 @@ mod nav_menu_walker;
 mod opml;
 mod option_api_vectors;
 mod option_vectors;
+mod page_walkers;
+mod page_walkers_vectors;
 mod parity;
 mod post_api_check;
 mod post_api_vectors;

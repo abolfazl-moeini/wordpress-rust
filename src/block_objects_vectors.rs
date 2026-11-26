@@ -29,7 +29,7 @@ fn key(s: &str) -> Key {
     Key::from_bytes(s.as_bytes().to_vec())
 }
 
-fn hex_encode(bytes: &[u8]) -> String {
+pub(crate) fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -40,7 +40,7 @@ fn hex_decode(hex: &str) -> Vec<u8> {
         .collect()
 }
 
-fn bo_in(v: &Json) -> Value {
+pub(crate) fn bo_in(v: &Json) -> Value {
     match v {
         Json::Null => Value::Null,
         Json::Bool(b) => Value::Bool(*b),
@@ -80,7 +80,7 @@ fn bo_in(v: &Json) -> Value {
     }
 }
 
-fn bo_out(v: &Value) -> Json {
+pub(crate) fn bo_out(v: &Value) -> Json {
     match v {
         Value::Null => Json::Null,
         Value::Bool(b) => Json::Bool(*b),
