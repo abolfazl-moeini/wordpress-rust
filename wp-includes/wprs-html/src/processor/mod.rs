@@ -1038,6 +1038,37 @@ impl Processor {
         self.tp.get_updated_html()
     }
 
+    /// `WP_Block::get_block_bindings_processor`'s `replace_rich_text( $rich_text, $inner_block_offsets = array() )`.
+    pub fn replace_rich_text(&mut self, rich_text: &[u8], inner_block_offsets: &[usize]) -> bool {
+        if self.is_tag_closer() || self.expects_closer(None) != Some(true) {
+            return false;
+        }
+        let depth = self.get_current_depth();
+        let tag_name = self.get_tag();
+        self.set_bookmark(b"_wp_block_bindings");
+        let Some((opener_start, opener_len)) = self.tp.bookmark_span(b"__wp_block_bindings") else {
+            return false;
+        };
+        let start = opener_start + opener_len;
+        while self.next_token() && self.get_current_depth() >= depth {}
+        if !self.is_tag_closer() || tag_name != self.get_tag() {
+            return false;
+        }
+        self.set_bookmark(b"_wp_block_bindings");
+        let Some((mut end, _)) = self.tp.bookmark_span(b"__wp_block_bindings") else {
+            return false;
+        };
+        for &inner_block_offset in inner_block_offsets {
+            if inner_block_offset >= start && inner_block_offset < end {
+                end = inner_block_offset;
+                break;
+            }
+        }
+        self.tp
+            .replace_span_signed(start, end as isize - start as isize, rich_text);
+        true
+    }
+
     pub fn release_bookmark(&mut self, bookmark_name: &[u8]) -> bool {
         self.flush_released_bookmarks();
         let mut name = b"_".to_vec();

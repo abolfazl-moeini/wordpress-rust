@@ -12,6 +12,7 @@ pub mod editor;
 pub mod embed;
 pub mod exif;
 pub mod filename;
+pub mod getid3_lib;
 pub mod id3;
 pub mod image;
 pub mod mime;

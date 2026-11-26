@@ -72,6 +72,7 @@ pub struct TaxonomyObject {
     pub rest_base: Value,
     pub rest_namespace: Value,
     pub rest_controller_class: Value,
+    pub rest_controller: Value,
     pub default_term: Value,
     pub sort: Value,
     pub args: Value,
@@ -176,7 +177,11 @@ impl TaxonomyObject {
             "rest_controller_class",
             self.rest_controller_class.clone(),
         );
-        put(&mut properties, "rest_controller", Value::Null);
+        put(
+            &mut properties,
+            "rest_controller",
+            self.rest_controller.clone(),
+        );
         put(&mut properties, "default_term", self.default_term.clone());
         put(&mut properties, "sort", self.sort.clone());
         put(&mut properties, "args", self.args.clone());
@@ -194,6 +199,438 @@ impl TaxonomyObject {
             _ => unreachable!(),
         }
     }
+
+    /// `WP_Taxonomy::__construct( $taxonomy, $object_type, $args = array() )`.
+    pub fn new<C: HookContext>(
+        ctx: &mut C,
+        taxonomy: &[u8],
+        object_type: &Value,
+        args_in: &Value,
+        is_admin: bool,
+        permalink_structure: &[u8],
+    ) -> Self {
+        let mut obj = Self {
+            name: taxonomy.to_vec(),
+            label: Vec::new(),
+            labels: PhpArray::new(),
+            description: Vec::new(),
+            public: true,
+            publicly_queryable: true,
+            hierarchical: false,
+            show_ui: true,
+            show_in_menu: true,
+            show_in_nav_menus: true,
+            show_tagcloud: true,
+            show_in_quick_edit: true,
+            show_admin_column: false,
+            meta_box_cb: Value::Null,
+            meta_box_sanitize_cb: Value::Null,
+            object_type: Vec::new(),
+            cap: PhpArray::new(),
+            rewrite: Value::Bool(true),
+            query_var: Value::String(taxonomy.to_vec()),
+            update_count_callback: Value::String(Vec::new()),
+            show_in_rest: false,
+            rest_base: Value::Bool(false),
+            rest_namespace: Value::Bool(false),
+            rest_controller_class: Value::Bool(false),
+            rest_controller: Value::Null,
+            default_term: Value::Null,
+            sort: Value::Null,
+            args: Value::Null,
+            builtin: false,
+        };
+        obj.set_props(ctx, object_type, args_in, is_admin, permalink_structure);
+        obj
+    }
+
+    /// `WP_Taxonomy::set_props( $object_type, $args )`.
+    pub fn set_props<C: HookContext>(
+        &mut self,
+        ctx: &mut C,
+        object_type: &Value,
+        args_in: &Value,
+        is_admin: bool,
+        permalink_structure: &[u8],
+    ) {
+        let taxonomy = self.name.clone();
+        let parsed_args = wp_parse_args(ctx, args_in, &Value::Array(PhpArray::new()));
+
+        let mut obj_type_arr = PhpArray::new();
+        match object_type {
+            Value::Array(arr) => {
+                for (_, v) in arr.iter() {
+                    push_seq(&mut obj_type_arr, v.clone());
+                }
+            }
+            Value::Null => {}
+            other => push_seq(&mut obj_type_arr, other.clone()),
+        }
+
+        let filtered = apply_filters(
+            ctx,
+            "register_taxonomy_args",
+            Value::Array(parsed_args),
+            &[
+                Value::String(taxonomy.clone()),
+                Value::Array(obj_type_arr.clone()),
+            ],
+        );
+        let dyn_hook = format!(
+            "register_{}_taxonomy_args",
+            String::from_utf8_lossy(&taxonomy)
+        );
+        let filtered = apply_filters(
+            ctx,
+            &dyn_hook,
+            filtered,
+            &[
+                Value::String(taxonomy.clone()),
+                Value::Array(obj_type_arr.clone()),
+            ],
+        );
+
+        let args = match filtered {
+            Value::Array(a) => a,
+            _ => PhpArray::new(),
+        };
+
+        let get_arg = |k: &str| args.get_bytes(k.as_bytes()).cloned();
+
+        let raw_public = get_arg("public").unwrap_or(Value::Bool(true));
+        let public = raw_public.to_bool();
+        let raw_queryable = match get_arg("publicly_queryable") {
+            None | Some(Value::Null) => raw_public,
+            Some(v) => v,
+        };
+        let publicly_queryable = raw_queryable.to_bool();
+        let queryable_not_false = !matches!(raw_queryable, Value::Bool(false));
+        let hierarchical = get_arg("hierarchical").is_some_and(|v| v.to_bool());
+        let description = get_arg("description")
+            .map(|v| v.to_string_bytes())
+            .unwrap_or_default();
+
+        let raw_qv = get_arg("query_var").unwrap_or_else(|| Value::String(taxonomy.clone()));
+        let query_var =
+            if !matches!(raw_qv, Value::Bool(false)) && (is_admin || queryable_not_false) {
+                if matches!(raw_qv, Value::Bool(true)) {
+                    Value::String(taxonomy.clone())
+                } else {
+                    let s = sanitize_title_with_dashes::<()>(&raw_qv.to_string_bytes(), false)
+                        .unwrap_or_default();
+                    Value::String(s)
+                }
+            } else {
+                Value::Bool(false)
+            };
+
+        let raw_rewrite = get_arg("rewrite").unwrap_or(Value::Bool(true));
+        let rewrite = if !matches!(raw_rewrite, Value::Bool(false))
+            && (is_admin || !permalink_structure.is_empty())
+        {
+            let mut rw_defaults = PhpArray::new();
+            put(&mut rw_defaults, "with_front", Value::Bool(true));
+            put(&mut rw_defaults, "hierarchical", Value::Bool(false));
+            put(&mut rw_defaults, "ep_mask", Value::Int(0));
+            let mut rw = wp_parse_args(ctx, &raw_rewrite, &Value::Array(rw_defaults));
+            if is_empty_key(&rw, "slug") {
+                let s = sanitize_title_with_dashes::<()>(&taxonomy, false).unwrap_or_default();
+                put(&mut rw, "slug", Value::String(s));
+            }
+            Value::Array(rw)
+        } else {
+            raw_rewrite
+        };
+
+        let show_ui = match get_arg("show_ui") {
+            None | Some(Value::Null) => public,
+            Some(v) => v.to_bool(),
+        };
+        let show_in_menu = match get_arg("show_in_menu") {
+            None | Some(Value::Null) => show_ui,
+            Some(v) => show_ui && v.to_bool(),
+        };
+        let show_in_nav_menus = match get_arg("show_in_nav_menus") {
+            None | Some(Value::Null) => public,
+            Some(v) => v.to_bool(),
+        };
+        let show_tagcloud = match get_arg("show_tagcloud") {
+            None | Some(Value::Null) => show_ui,
+            Some(v) => v.to_bool(),
+        };
+        let show_in_quick_edit = match get_arg("show_in_quick_edit") {
+            None | Some(Value::Null) => show_ui,
+            Some(v) => v.to_bool(),
+        };
+        let show_admin_column = get_arg("show_admin_column").is_some_and(|v| v.to_bool());
+        let show_in_rest = get_arg("show_in_rest").is_some_and(|v| v.to_bool());
+        let rest_base = get_arg("rest_base").unwrap_or(Value::Bool(false));
+        let mut rest_namespace = get_arg("rest_namespace").unwrap_or(Value::Bool(false));
+        if matches!(rest_namespace, Value::Bool(false)) && show_in_rest {
+            rest_namespace = Value::String(b"wp/v2".to_vec());
+        }
+        let rest_controller_class = get_arg("rest_controller_class").unwrap_or(Value::Bool(false));
+
+        let mut cap = PhpArray::new();
+        put(
+            &mut cap,
+            "manage_terms",
+            Value::String(b"manage_categories".to_vec()),
+        );
+        put(
+            &mut cap,
+            "edit_terms",
+            Value::String(b"manage_categories".to_vec()),
+        );
+        put(
+            &mut cap,
+            "delete_terms",
+            Value::String(b"manage_categories".to_vec()),
+        );
+        put(
+            &mut cap,
+            "assign_terms",
+            Value::String(b"edit_posts".to_vec()),
+        );
+        if let Some(Value::Array(custom_caps)) = get_arg("capabilities") {
+            for (k, v) in custom_caps.iter() {
+                cap.insert(k.clone(), v.clone());
+            }
+        }
+
+        let mut unique_obj_types: Vec<Vec<u8>> = Vec::new();
+        for (_, v) in obj_type_arr.iter() {
+            let s = v.to_string_bytes();
+            if !unique_obj_types.contains(&s) {
+                unique_obj_types.push(s);
+            }
+        }
+
+        let meta_box_cb = match get_arg("meta_box_cb") {
+            None | Some(Value::Null) => {
+                if hierarchical {
+                    Value::String(b"post_categories_meta_box".to_vec())
+                } else {
+                    Value::String(b"post_tags_meta_box".to_vec())
+                }
+            }
+            Some(v) => v,
+        };
+
+        let meta_box_sanitize_cb = match get_arg("meta_box_sanitize_cb") {
+            None | Some(Value::Null) => {
+                if matches!(&meta_box_cb, Value::String(s) if s == b"post_categories_meta_box") {
+                    Value::String(b"taxonomy_meta_box_sanitize_cb_checkboxes".to_vec())
+                } else {
+                    Value::String(b"taxonomy_meta_box_sanitize_cb_input".to_vec())
+                }
+            }
+            Some(v) => v,
+        };
+
+        let default_term = match get_arg("default_term") {
+            Some(v) if v.to_bool() => {
+                let as_arr = match v {
+                    Value::Array(_) => v,
+                    other => {
+                        let mut a = PhpArray::new();
+                        put(&mut a, "name", other);
+                        Value::Array(a)
+                    }
+                };
+                let mut dt_defaults = PhpArray::new();
+                put(&mut dt_defaults, "name", Value::String(Vec::new()));
+                put(&mut dt_defaults, "slug", Value::String(Vec::new()));
+                put(&mut dt_defaults, "description", Value::String(Vec::new()));
+                Value::Array(wp_parse_args(ctx, &as_arr, &Value::Array(dt_defaults)))
+            }
+            Some(v) => v,
+            None => Value::Null,
+        };
+
+        let update_count_callback =
+            get_arg("update_count_callback").unwrap_or_else(|| Value::String(Vec::new()));
+        let sort = get_arg("sort").unwrap_or(Value::Null);
+        let extra_args = get_arg("args").unwrap_or(Value::Null);
+        let builtin = get_arg("_builtin").is_some_and(|v| v.to_bool());
+
+        let labels_arg = match get_arg("labels") {
+            Some(Value::Array(a)) | Some(Value::Object { properties: a, .. }) => a,
+            _ => PhpArray::new(),
+        };
+        let label_arg = get_arg("label")
+            .or_else(|| (!self.label.is_empty()).then(|| Value::String(self.label.clone())));
+        let helps_arg = get_arg("helps");
+        let no_tagcloud_arg = get_arg("no_tagcloud");
+
+        let labels = get_taxonomy_labels(
+            ctx,
+            &taxonomy,
+            label_arg.as_ref(),
+            hierarchical,
+            &labels_arg,
+            helps_arg.as_ref(),
+            no_tagcloud_arg.as_ref(),
+        );
+        let label = labels
+            .get_bytes(b"name")
+            .map(Value::to_string_bytes)
+            .unwrap_or_default();
+
+        self.label = label;
+        self.labels = labels;
+        self.description = description;
+        self.public = public;
+        self.publicly_queryable = publicly_queryable;
+        self.hierarchical = hierarchical;
+        self.show_ui = show_ui;
+        self.show_in_menu = show_in_menu;
+        self.show_in_nav_menus = show_in_nav_menus;
+        self.show_tagcloud = show_tagcloud;
+        self.show_in_quick_edit = show_in_quick_edit;
+        self.show_admin_column = show_admin_column;
+        self.meta_box_cb = meta_box_cb;
+        self.meta_box_sanitize_cb = meta_box_sanitize_cb;
+        self.object_type = unique_obj_types;
+        self.cap = cap;
+        self.rewrite = rewrite;
+        self.query_var = query_var;
+        self.update_count_callback = update_count_callback;
+        self.show_in_rest = show_in_rest;
+        self.rest_base = rest_base;
+        self.rest_namespace = rest_namespace;
+        self.rest_controller_class = rest_controller_class;
+        self.default_term = default_term;
+        self.sort = sort;
+        self.args = extra_args;
+        self.builtin = builtin;
+    }
+
+    /// `WP_Taxonomy::add_hooks()`.
+    pub fn add_hooks<C: HookContext>(&self, ctx: &mut C) {
+        let hook = format!("wp_ajax_add-{}", String::from_utf8_lossy(&self.name));
+        ctx.hooks().add(
+            &hook,
+            "_wp_ajax_add_hierarchical_term",
+            10,
+            wprs_hooks::Callback {
+                accepted_args: 1,
+                function: std::sync::Arc::new(|_, args| {
+                    args.first().cloned().unwrap_or(Value::Null)
+                }),
+            },
+        );
+    }
+
+    /// `WP_Taxonomy::remove_hooks()`.
+    pub fn remove_hooks<C: HookContext>(&self, ctx: &mut C) {
+        let hook = format!("wp_ajax_add-{}", String::from_utf8_lossy(&self.name));
+        ctx.hooks()
+            .remove(&hook, "_wp_ajax_add_hierarchical_term", 10);
+    }
+
+    /// `WP_Taxonomy::get_rest_controller()`.
+    ///
+    /// Returns `Value::Null` if `!show_in_rest`, if the configured class does
+    /// not exist or is not a `WP_REST_Controller` subclass, or if a previously
+    /// cached controller is not an instance of `$class`. Otherwise caches and
+    /// returns the controller object (`Value::Object { class, .. }`).
+    pub fn get_rest_controller(&mut self) -> Value {
+        if !self.show_in_rest {
+            return Value::Null;
+        }
+        let class_name = if self.rest_controller_class.to_bool() {
+            String::from_utf8_lossy(&self.rest_controller_class.to_string_bytes()).into_owned()
+        } else {
+            "WP_REST_Terms_Controller".to_owned()
+        };
+        if !is_rest_controller_subclass(&class_name) {
+            return Value::Null;
+        }
+        if !self.rest_controller.to_bool() {
+            let mut props = PhpArray::new();
+            put(&mut props, "taxonomy", Value::String(self.name.clone()));
+            let ns = if self.rest_namespace.to_bool() {
+                self.rest_namespace.to_string_bytes()
+            } else {
+                b"wp/v2".to_vec()
+            };
+            put(&mut props, "namespace", Value::String(ns));
+            let base = if self.rest_base.to_bool() {
+                self.rest_base.to_string_bytes()
+            } else {
+                self.name.clone()
+            };
+            put(&mut props, "rest_base", Value::String(base));
+            self.rest_controller = Value::Object {
+                class: class_name.clone(),
+                properties: props,
+            };
+        }
+        match &self.rest_controller {
+            Value::Object { class, .. } if class == &class_name => self.rest_controller.clone(),
+            _ => Value::Null,
+        }
+    }
+
+    /// `WP_Taxonomy::get_default_labels()`.
+    pub fn get_default_labels(cache: &mut Option<PhpArray>) -> PhpArray {
+        if let Some(existing) = cache {
+            return existing.clone();
+        }
+        let mut out = PhpArray::new();
+        for (key, non_hier, hier) in default_taxonomy_labels() {
+            let mut pair = PhpArray::new();
+            pair.insert(
+                Key::Int(0),
+                non_hier.map_or(Value::Null, |s| Value::String(s.as_bytes().to_vec())),
+            );
+            pair.insert(
+                Key::Int(1),
+                hier.map_or(Value::Null, |s| Value::String(s.as_bytes().to_vec())),
+            );
+            put(&mut out, key, Value::Array(pair));
+        }
+        *cache = Some(out.clone());
+        out
+    }
+
+    /// `WP_Taxonomy::reset_default_labels()`.
+    pub fn reset_default_labels(cache: &mut Option<PhpArray>) {
+        *cache = None;
+    }
+}
+
+fn is_rest_controller_subclass(class_name: &str) -> bool {
+    matches!(
+        class_name.to_ascii_lowercase().as_str(),
+        "wp_rest_terms_controller"
+            | "wp_rest_posts_controller"
+            | "wp_rest_users_controller"
+            | "wp_rest_comments_controller"
+            | "wp_rest_taxonomies_controller"
+            | "wp_rest_post_types_controller"
+            | "wp_rest_post_statuses_controller"
+            | "wp_rest_attachments_controller"
+            | "wp_rest_revisions_controller"
+            | "wp_rest_menus_controller"
+            | "wp_rest_menu_items_controller"
+            | "wp_rest_menu_locations_controller"
+            | "wp_rest_widgets_controller"
+            | "wp_rest_widget_types_controller"
+            | "wp_rest_sidebars_controller"
+            | "wp_rest_settings_controller"
+            | "wp_rest_themes_controller"
+            | "wp_rest_plugins_controller"
+            | "wp_rest_search_controller"
+            | "wp_rest_block_types_controller"
+            | "wp_rest_blocks_controller"
+            | "wp_rest_templates_controller"
+            | "wp_rest_global_styles_controller"
+            | "wp_rest_navigation_fallback_controller"
+            | "wp_rest_font_families_controller"
+            | "wp_rest_font_faces_controller"
+    )
 }
 
 /// Global `$wp_taxonomies` registry preserving registration order.
@@ -281,6 +718,7 @@ impl TaxonomyRegistry {
                 rest_base,
                 rest_namespace,
                 rest_controller_class: Value::Bool(false),
+                rest_controller: Value::Null,
                 default_term: Value::Null,
                 sort: Value::Null,
                 args: Value::Null,
@@ -865,259 +1303,14 @@ pub fn register_taxonomy<C: HookContext>(
         });
     }
 
-    let parsed_args = wp_parse_args(ctx, args_in, &Value::Array(PhpArray::new()));
-
-    let mut obj_type_arr = PhpArray::new();
-    match object_type {
-        Value::Array(arr) => {
-            for (_, v) in arr.iter() {
-                push_seq(&mut obj_type_arr, v.clone());
-            }
-        }
-        Value::Null => {}
-        other => push_seq(&mut obj_type_arr, other.clone()),
-    }
-
-    let filtered = apply_filters(
-        ctx,
-        "register_taxonomy_args",
-        Value::Array(parsed_args),
-        &[
-            Value::String(taxonomy.to_vec()),
-            Value::Array(obj_type_arr.clone()),
-        ],
-    );
-    let dyn_hook = format!(
-        "register_{}_taxonomy_args",
-        String::from_utf8_lossy(taxonomy)
-    );
-    let filtered = apply_filters(
-        ctx,
-        &dyn_hook,
-        filtered,
-        &[
-            Value::String(taxonomy.to_vec()),
-            Value::Array(obj_type_arr.clone()),
-        ],
-    );
-
-    let args = match filtered {
-        Value::Array(a) => a,
-        _ => PhpArray::new(),
-    };
-
-    let get_arg = |k: &str| args.get_bytes(k.as_bytes()).cloned();
-
-    let raw_public = get_arg("public").unwrap_or(Value::Bool(true));
-    let public = raw_public.to_bool();
-    // `false !== $args['publicly_queryable']` is a strict test on the raw
-    // argument, so the string "0" from a query string still passes it.
-    let raw_queryable = match get_arg("publicly_queryable") {
-        None | Some(Value::Null) => raw_public,
-        Some(v) => v,
-    };
-    let publicly_queryable = raw_queryable.to_bool();
-    let queryable_not_false = !matches!(raw_queryable, Value::Bool(false));
-    let hierarchical = get_arg("hierarchical").is_some_and(|v| v.to_bool());
-    let description = get_arg("description")
-        .map(|v| v.to_string_bytes())
-        .unwrap_or_default();
-
-    let raw_qv = get_arg("query_var").unwrap_or_else(|| Value::String(taxonomy.to_vec()));
-    let query_var = if !matches!(raw_qv, Value::Bool(false)) && (is_admin || queryable_not_false) {
-        if matches!(raw_qv, Value::Bool(true)) {
-            Value::String(taxonomy.to_vec())
-        } else {
-            let s = sanitize_title_with_dashes::<()>(&raw_qv.to_string_bytes(), false)
-                .unwrap_or_default();
-            Value::String(s)
-        }
-    } else {
-        Value::Bool(false)
-    };
-
-    let raw_rewrite = get_arg("rewrite").unwrap_or(Value::Bool(true));
-    let rewrite = if !matches!(raw_rewrite, Value::Bool(false))
-        && (is_admin || !permalink_structure.is_empty())
-    {
-        let mut rw_defaults = PhpArray::new();
-        put(&mut rw_defaults, "with_front", Value::Bool(true));
-        put(&mut rw_defaults, "hierarchical", Value::Bool(false));
-        put(&mut rw_defaults, "ep_mask", Value::Int(0));
-        let mut rw = wp_parse_args(ctx, &raw_rewrite, &Value::Array(rw_defaults));
-        if is_empty_key(&rw, "slug") {
-            let s = sanitize_title_with_dashes::<()>(taxonomy, false).unwrap_or_default();
-            put(&mut rw, "slug", Value::String(s));
-        }
-        Value::Array(rw)
-    } else {
-        raw_rewrite
-    };
-
-    let show_ui = match get_arg("show_ui") {
-        None | Some(Value::Null) => public,
-        Some(v) => v.to_bool(),
-    };
-    let show_in_menu = match get_arg("show_in_menu") {
-        None | Some(Value::Null) => show_ui,
-        Some(v) => show_ui && v.to_bool(),
-    };
-    let show_in_nav_menus = match get_arg("show_in_nav_menus") {
-        None | Some(Value::Null) => public,
-        Some(v) => v.to_bool(),
-    };
-    let show_tagcloud = match get_arg("show_tagcloud") {
-        None | Some(Value::Null) => show_ui,
-        Some(v) => v.to_bool(),
-    };
-    let show_in_quick_edit = match get_arg("show_in_quick_edit") {
-        None | Some(Value::Null) => show_ui,
-        Some(v) => v.to_bool(),
-    };
-    let show_admin_column = get_arg("show_admin_column").is_some_and(|v| v.to_bool());
-    let show_in_rest = get_arg("show_in_rest").is_some_and(|v| v.to_bool());
-    let rest_base = get_arg("rest_base").unwrap_or(Value::Bool(false));
-    let mut rest_namespace = get_arg("rest_namespace").unwrap_or(Value::Bool(false));
-    if matches!(rest_namespace, Value::Bool(false)) && show_in_rest {
-        rest_namespace = Value::String(b"wp/v2".to_vec());
-    }
-    let rest_controller_class = get_arg("rest_controller_class").unwrap_or(Value::Bool(false));
-
-    let mut cap = PhpArray::new();
-    put(
-        &mut cap,
-        "manage_terms",
-        Value::String(b"manage_categories".to_vec()),
-    );
-    put(
-        &mut cap,
-        "edit_terms",
-        Value::String(b"manage_categories".to_vec()),
-    );
-    put(
-        &mut cap,
-        "delete_terms",
-        Value::String(b"manage_categories".to_vec()),
-    );
-    put(
-        &mut cap,
-        "assign_terms",
-        Value::String(b"edit_posts".to_vec()),
-    );
-    if let Some(Value::Array(custom_caps)) = get_arg("capabilities") {
-        for (k, v) in custom_caps.iter() {
-            cap.insert(k.clone(), v.clone());
-        }
-    }
-
-    let mut unique_obj_types: Vec<Vec<u8>> = Vec::new();
-    for (_, v) in obj_type_arr.iter() {
-        let s = v.to_string_bytes();
-        if !unique_obj_types.contains(&s) {
-            unique_obj_types.push(s);
-        }
-    }
-
-    let meta_box_cb = match get_arg("meta_box_cb") {
-        None | Some(Value::Null) => {
-            if hierarchical {
-                Value::String(b"post_categories_meta_box".to_vec())
-            } else {
-                Value::String(b"post_tags_meta_box".to_vec())
-            }
-        }
-        Some(v) => v,
-    };
-
-    let meta_box_sanitize_cb = match get_arg("meta_box_sanitize_cb") {
-        None | Some(Value::Null) => {
-            if matches!(&meta_box_cb, Value::String(s) if s == b"post_categories_meta_box") {
-                Value::String(b"taxonomy_meta_box_sanitize_cb_checkboxes".to_vec())
-            } else {
-                Value::String(b"taxonomy_meta_box_sanitize_cb_input".to_vec())
-            }
-        }
-        Some(v) => v,
-    };
-
-    let default_term = match get_arg("default_term") {
-        Some(v) if v.to_bool() => {
-            let as_arr = match v {
-                Value::Array(_) => v,
-                other => {
-                    let mut a = PhpArray::new();
-                    put(&mut a, "name", other);
-                    Value::Array(a)
-                }
-            };
-            let mut dt_defaults = PhpArray::new();
-            put(&mut dt_defaults, "name", Value::String(Vec::new()));
-            put(&mut dt_defaults, "slug", Value::String(Vec::new()));
-            put(&mut dt_defaults, "description", Value::String(Vec::new()));
-            Value::Array(wp_parse_args(ctx, &as_arr, &Value::Array(dt_defaults)))
-        }
-        Some(v) => v,
-        None => Value::Null,
-    };
-
-    let update_count_callback =
-        get_arg("update_count_callback").unwrap_or_else(|| Value::String(Vec::new()));
-    let sort = get_arg("sort").unwrap_or(Value::Null);
-    let extra_args = get_arg("args").unwrap_or(Value::Null);
-    let builtin = get_arg("_builtin").is_some_and(|v| v.to_bool());
-
-    let labels_arg = match get_arg("labels") {
-        Some(Value::Array(a)) | Some(Value::Object { properties: a, .. }) => a,
-        _ => PhpArray::new(),
-    };
-    let label_arg = get_arg("label");
-    let helps_arg = get_arg("helps");
-    let no_tagcloud_arg = get_arg("no_tagcloud");
-
-    let labels = get_taxonomy_labels(
+    let tax_obj = TaxonomyObject::new(
         ctx,
         taxonomy,
-        label_arg.as_ref(),
-        hierarchical,
-        &labels_arg,
-        helps_arg.as_ref(),
-        no_tagcloud_arg.as_ref(),
+        object_type,
+        args_in,
+        is_admin,
+        permalink_structure,
     );
-    let label = labels
-        .get_bytes(b"name")
-        .map(Value::to_string_bytes)
-        .unwrap_or_default();
-
-    let tax_obj = TaxonomyObject {
-        name: taxonomy.to_vec(),
-        label,
-        labels,
-        description,
-        public,
-        publicly_queryable,
-        hierarchical,
-        show_ui,
-        show_in_menu,
-        show_in_nav_menus,
-        show_tagcloud,
-        show_in_quick_edit,
-        show_admin_column,
-        meta_box_cb,
-        meta_box_sanitize_cb,
-        object_type: unique_obj_types,
-        cap,
-        rewrite,
-        query_var,
-        update_count_callback,
-        show_in_rest,
-        rest_base,
-        rest_namespace,
-        rest_controller_class,
-        default_term,
-        sort,
-        args: extra_args,
-        builtin,
-    };
 
     reg.insert(tax_obj.clone());
 
@@ -1828,6 +2021,147 @@ pub fn new_wp_term(supplied: &PhpArray) -> Value {
         class: "WP_Term".to_owned(),
         properties,
     }
+}
+
+/// `WP_Term::filter( $filter )`.
+pub fn wp_term_filter<C: EscapeContext>(
+    ctx: &mut C,
+    term: Value,
+    filter: &[u8],
+) -> Result<Value, EscapeError<C::Error>> {
+    let taxonomy = match &term {
+        Value::Object { properties, .. } => properties
+            .get_bytes(b"taxonomy")
+            .map(Value::to_string_bytes)
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    sanitize_term(ctx, term, &taxonomy, filter)
+}
+
+/// `WP_Term::to_array()`.
+pub fn wp_term_to_array(term: &Value) -> PhpArray {
+    match term {
+        Value::Object { properties, .. } => properties.clone(),
+        _ => PhpArray::new(),
+    }
+}
+
+/// `WP_Term::__get( $key )`.
+pub fn wp_term_get_property<C: EscapeContext>(
+    ctx: &mut C,
+    term: &Value,
+    key: &[u8],
+) -> Result<Value, EscapeError<C::Error>> {
+    if key != b"data" {
+        return Ok(Value::Null);
+    }
+    let Value::Object { properties, .. } = term else {
+        return Ok(Value::Null);
+    };
+    let mut data_props = PhpArray::new();
+    for column in [
+        "term_id",
+        "name",
+        "slug",
+        "term_group",
+        "term_taxonomy_id",
+        "taxonomy",
+        "description",
+        "parent",
+        "count",
+    ] {
+        let val = properties
+            .get_bytes(column.as_bytes())
+            .cloned()
+            .unwrap_or(Value::Null);
+        put(&mut data_props, column, val);
+    }
+    let taxonomy = data_props
+        .get_bytes(b"taxonomy")
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let data = Value::Object {
+        class: "stdClass".to_owned(),
+        properties: data_props,
+    };
+    sanitize_term(ctx, data, &taxonomy, b"raw")
+}
+
+/// `wp-includes/category.php::_make_cat_compat( &$category )`.
+pub fn _make_cat_compat(category: &mut Value) {
+    match category {
+        Value::Object { class, properties } if class != "WP_Error" => {
+            let term_id = properties
+                .get_bytes(b"term_id")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let count = properties
+                .get_bytes(b"count")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let description = properties
+                .get_bytes(b"description")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let name = properties
+                .get_bytes(b"name")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let slug = properties
+                .get_bytes(b"slug")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let parent = properties
+                .get_bytes(b"parent")
+                .cloned()
+                .unwrap_or(Value::Null);
+            put(properties, "cat_ID", term_id);
+            put(properties, "category_count", count);
+            put(properties, "category_description", description);
+            put(properties, "cat_name", name);
+            put(properties, "category_nicename", slug);
+            put(properties, "category_parent", parent);
+        }
+        Value::Array(arr) if is_isset(arr, "term_id") => {
+            let term_id = arr.get_bytes(b"term_id").cloned().unwrap_or(Value::Null);
+            let count = arr.get_bytes(b"count").cloned().unwrap_or(Value::Null);
+            let description = arr
+                .get_bytes(b"description")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let name = arr.get_bytes(b"name").cloned().unwrap_or(Value::Null);
+            let slug = arr.get_bytes(b"slug").cloned().unwrap_or(Value::Null);
+            let parent = arr.get_bytes(b"parent").cloned().unwrap_or(Value::Null);
+            put(arr, "cat_ID", term_id);
+            put(arr, "category_count", count);
+            put(arr, "category_description", description);
+            put(arr, "cat_name", name);
+            put(arr, "category_nicename", slug);
+            put(arr, "category_parent", parent);
+        }
+        _ => {}
+    }
+}
+
+/// `wp-includes/category.php::sanitize_category( $category, $context = 'display' )`.
+pub fn sanitize_category<C: EscapeContext>(
+    ctx: &mut C,
+    category: Value,
+    context: &[u8],
+) -> Result<Value, EscapeError<C::Error>> {
+    sanitize_term(ctx, category, b"category", context)
+}
+
+/// `wp-includes/category.php::sanitize_category_field( $field, $value, $cat_id, $context )`.
+pub fn sanitize_category_field<C: EscapeContext>(
+    ctx: &mut C,
+    field: &[u8],
+    value: Value,
+    cat_id: i64,
+    context: &[u8],
+) -> Result<Value, EscapeError<C::Error>> {
+    sanitize_term_field(ctx, field, value, cat_id, b"category", context)
 }
 
 fn is_wp_error(value: &Value) -> bool {

@@ -157,6 +157,9 @@ function wprs_theme_active_program(array $program): array {
     }
     return $results;
 }
+class Wprs_Wpdb_Probe extends wpdb {
+    public function probe_table_charset($table) { return $this->get_table_charset($table); }
+}
 function wprs_general_program(array $program): array {
     $results = [];
     foreach ($program['ops'] as $c) {
@@ -177,6 +180,381 @@ function wprs_general_program(array $program): array {
                 _custom_header_background_just_in_time();
                 $r = [get_theme_support('custom-header'), get_theme_support('custom-background'), has_action('wp_head', '_custom_background_cb')];
                 remove_action('wp_head', '_custom_background_cb');
+                break;
+            case 'theme_files':
+                $theme = wp_get_theme($c['stylesheet']);
+                $r = [$theme->get_post_templates(), $theme->get_page_templates(null, $c['post_type'])];
+                break;
+            case 'loader':
+                $hooks = ['wp_default_scripts', 'wp_default_styles', 'print_scripts_array', 'print_styles_array', 'script_loader_src',
+                          'script_loader_tag', 'style_loader_src', 'style_loader_tag', 'wp_script_attributes', 'wp_inline_script_attributes'];
+                $saved_hooks = [];
+                foreach ($hooks as $h) { $saved_hooks[$h] = $GLOBALS['wp_filter'][$h] ?? null; unset($GLOBALS['wp_filter'][$h]); }
+                $saved_globals = [$GLOBALS['wp_scripts'] ?? null, $GLOBALS['wp_styles'] ?? null];
+                $GLOBALS['wp_scripts'] = new WP_Scripts();
+                $GLOBALS['wp_styles'] = new WP_Styles();
+                foreach (['wp_scripts' => ['/wp-admin/js/', '/wp-includes/js/'], 'wp_styles' => ['/wp-admin/', '/wp-includes/css/']] as $g => $dirs) {
+                    $GLOBALS[$g]->base_url = 'http://base.test';
+                    $GLOBALS[$g]->content_url = 'http://base.test/wp-content';
+                    $GLOBALS[$g]->default_version = '7.1.4';
+                    $GLOBALS[$g]->default_dirs = $dirs;
+                }
+                foreach ($c['register'] as $reg) {
+                    $d = 'script' === $reg[0] ? $GLOBALS['wp_scripts'] : $GLOBALS['wp_styles'];
+                    $d->add($reg[1], $reg[2], $reg[3], $reg[4]);
+                    if ($reg[5]) { $d->enqueue($reg[1]); }
+                }
+                $saved_actions = $GLOBALS['wp_actions']['wp_print_styles'] ?? null;
+                $rows = [];
+                foreach ($c['steps'] as $s) {
+                    ob_start();
+                    $v = null;
+                    switch ($s[0]) {
+                        case 'datepicker': wp_localize_jquery_ui_datepicker(); break;
+                        case 'jit': wp_just_in_time_script_localization(); break;
+                        case 'classic': wp_enqueue_classic_theme_styles(); break;
+                        case 'format': wp_enqueue_editor_format_library_assets(); break;
+                        case 'directory': wp_enqueue_editor_block_directory_assets(); break;
+                        case 'should': $v = wp_should_load_block_editor_scripts_and_styles(); break;
+                        case 'code_editor':
+                            $saved_user = get_current_user_id();
+                            wp_set_current_user($s[2]);
+                            $v = wp_enqueue_code_editor($s[1]);
+                            wp_set_current_user($saved_user);
+                            break;
+                        case 'thickbox':
+                            if ($s[1]) {
+                                $GLOBALS['current_screen'] = new class() { public function in_admin($admin = null) { return empty($admin) || 'network' === $admin; } };
+                            }
+                            add_thickbox();
+                            unset($GLOBALS['current_screen']);
+                            $v = has_action('admin_head', '_thickbox_path_admin_subfolder');
+                            remove_action('admin_head', '_thickbox_path_admin_subfolder');
+                            break;
+                        case 'admin_css':
+                            if ($s[3]) { $GLOBALS['wp_actions']['wp_print_styles'] = 1; } else { unset($GLOBALS['wp_actions']['wp_print_styles']); }
+                            wp_admin_css($s[1], $s[2]);
+                            break;
+                    }
+                    $rows[] = [$v, ob_get_clean()];
+                }
+                if (null === $saved_actions) { unset($GLOBALS['wp_actions']['wp_print_styles']); } else { $GLOBALS['wp_actions']['wp_print_styles'] = $saved_actions; }
+                $state = [];
+                foreach (['scripts' => $GLOBALS['wp_scripts'], 'styles' => $GLOBALS['wp_styles']] as $k => $d) {
+                    $reg = [];
+                    foreach ($d->registered as $h => $o) { $reg[] = [$h, $o->src, $o->deps, $o->ver, $o->args, $o->extra]; }
+                    $state[$k] = [$reg, array_values($d->queue), $d->done];
+                }
+                $GLOBALS['wp_scripts'] = $saved_globals[0];
+                $GLOBALS['wp_styles'] = $saved_globals[1];
+                foreach ($saved_hooks as $h => $v) { if (null === $v) { unset($GLOBALS['wp_filter'][$h]); } else { $GLOBALS['wp_filter'][$h] = $v; } }
+                $r = ['rows' => $rows, 'state' => $state];
+                break;
+            case 'vars':
+                // vars.php's request block, run from the pinned file for this $_SERVER.
+                static $vars_code = null;
+                if (null === $vars_code) {
+                    $file = file_get_contents(ABSPATH . WPINC . '/vars.php');
+                    $from = strpos($file, '// On which page are we?');
+                    $head = substr($file, 0, strpos($file, 'function wp_is_mobile'));
+                    $to = strrpos($head, '/**');
+                    $vars_code = 'global $pagenow, $is_lynx, $is_gecko, $is_winIE, $is_macIE, $is_opera, $is_NS4, $is_safari, $is_chrome, $is_iphone, $is_IE, $is_edge, $is_apache, $is_IIS, $is_iis7, $is_nginx, $is_caddy; '
+                        . substr($file, $from, $to - $from);
+                }
+                $saved_server = $_SERVER;
+                $saved_cookie = $_COOKIE;
+                foreach (['PHP_SELF' => 'php_self', 'HTTP_USER_AGENT' => 'ua', 'SERVER_SOFTWARE' => 'software', 'HTTP_SEC_CH_UA_MOBILE' => 'mobile_hint'] as $k => $f) {
+                    if (null === $c[$f]) { unset($_SERVER[$k]); } else { $_SERVER[$k] = $c[$f]; }
+                }
+                $_COOKIE = $c['cookies'];
+                if ($c['area']) {
+                    $GLOBALS['current_screen'] = new class($c['area']) {
+                        public $area;
+                        public function __construct($area) { $this->area = $area; }
+                        public function in_admin($admin = null) { return empty($admin) ? true : ($admin === $this->area); }
+                    };
+                } else {
+                    unset($GLOBALS['current_screen']);
+                }
+                $saved_user = get_current_user_id();
+                wp_set_current_user($c['user']);
+                unset($GLOBALS['_updated_user_settings'], $GLOBALS['wp_rich_edit']);
+                (static function () use ($vars_code) { eval($vars_code); })();
+                $globals = [];
+                foreach (['pagenow', 'is_lynx', 'is_gecko', 'is_winIE', 'is_macIE', 'is_opera', 'is_NS4', 'is_safari', 'is_chrome', 'is_iphone', 'is_IE', 'is_edge', 'is_apache', 'is_IIS', 'is_iis7', 'is_nginx', 'is_caddy'] as $g) {
+                    $globals[$g] = $GLOBALS[$g];
+                }
+                unset($GLOBALS['current_screen']);
+                $mobile = wp_is_mobile();
+                $rich = user_can_richedit();
+                unset($GLOBALS['wp_rich_edit']);
+                $editor = wp_default_editor();
+                ob_start();
+                wp_meta();
+                $meta = ob_get_clean();
+                $saved_filter = $GLOBALS['wp_filter']['wp_default_scripts'] ?? null;
+                unset($GLOBALS['wp_filter']['wp_default_scripts']);
+                $saved_scripts = $GLOBALS['wp_scripts'] ?? null;
+                $GLOBALS['wp_scripts'] = new WP_Scripts();
+                $GLOBALS['wp_scripts']->add('customize-loader', '/wp-includes/js/customize-loader.js');
+                if (null !== $c['loader_data']) { $GLOBALS['wp_scripts']->add_data('customize-loader', 'data', $c['loader_data']); }
+                _wp_customize_loader_settings();
+                $loader = $GLOBALS['wp_scripts']->get_data('customize-loader', 'data');
+                $GLOBALS['wp_scripts'] = $saved_scripts;
+                if (null !== $saved_filter) { $GLOBALS['wp_filter']['wp_default_scripts'] = $saved_filter; }
+                wp_set_current_user($saved_user);
+                $_SERVER = $saved_server;
+                $_COOKIE = $saved_cookie;
+                unset($GLOBALS['_updated_user_settings'], $GLOBALS['wp_rich_edit']);
+                $r = [$globals, $mobile, $rich, $editor, $meta, $loader];
+                break;
+            case 'default_supports':
+                // Start from no support: the boot already ran it once.
+                foreach (['post-thumbnails', 'responsive-embeds', 'editor-styles', 'html5', 'automatic-feed-links'] as $f) {
+                    remove_theme_support($f);
+                }
+                _add_default_theme_supports();
+                $r = [];
+                foreach (['post-thumbnails', 'responsive-embeds', 'editor-styles', 'html5', 'automatic-feed-links'] as $f) {
+                    $r[$f] = get_theme_support($f);
+                }
+                foreach (['should_load_separate_core_block_assets', 'should_load_block_assets_on_demand'] as $h) {
+                    $r[$h] = has_filter($h, '__return_true');
+                }
+                break;
+            case 'cattpl':
+                $plain = static function ($v) use (&$plain) {
+                    if (is_wp_error($v)) { return ['error', $v->get_error_code()]; }
+                    if (is_object($v)) { return ['object', $plain(get_object_vars($v))]; }
+                    if (is_array($v)) { $o = []; foreach ($v as $k => $x) { $o[$k] = $plain($x); } return $o; }
+                    if (is_float($v)) { return ['float', $v]; }
+                    return $v;
+                };
+                $obj = static function ($v) {
+                    return is_array($v) ? (object) $v : $v;
+                };
+                $objs = static function ($v) use ($obj) {
+                    return is_array($v) ? array_map($obj, $v) : $v;
+                };
+                $rows = [];
+                foreach ($c['steps'] as $s) {
+                    ob_start();
+                    switch ($s[0]) {
+                        case 'link': $v = get_category_link($s[1]); break;
+                        case 'tag_link': $v = get_tag_link($s[1]); break;
+                        case 'parents': $v = get_category_parents($s[1], $s[2], $s[3], $s[4]); break;
+                        case 'term_parents': $v = get_term_parents_list($s[1], $s[2], $s[3]); break;
+                        case 'get_category': $v = get_the_category($s[1]); break;
+                        case 'by_id': $v = get_the_category_by_ID($s[1]); break;
+                        case 'cat_list': $v = get_the_category_list($s[1], $s[2], $s[3]); break;
+                        case 'the_category': $v = the_category($s[1], $s[2], $s[3]); break;
+                        case 'in_category': $v = in_category($s[1], $s[2]); break;
+                        case 'cat_desc': $v = category_description($s[1]); break;
+                        case 'tag_desc': $v = tag_description($s[1]); break;
+                        case 'term_desc': $v = term_description($s[1]); break;
+                        case 'terms': $v = get_the_terms($s[1], $s[2]); break;
+                        case 'term_list': $v = get_the_term_list($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'tags': $v = get_the_tags($s[1]); break;
+                        case 'tag_list': $v = get_the_tag_list($s[1], $s[2], $s[3], $s[4]); break;
+                        case 'the_terms': $v = the_terms($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'has_category': $v = has_category($s[1], $s[2]); break;
+                        case 'has_tag': $v = has_tag($s[1], $s[2]); break;
+                        case 'has_term': $v = has_term($s[1], $s[2], $s[3]); break;
+                        case 'scale': $v = default_topic_count_scale($s[1]); break;
+                        case 'name_sort': $v = _wp_object_name_sort_cb($obj($s[1]), $obj($s[2])); break;
+                        case 'count_sort': $v = _wp_object_count_sort_cb($obj($s[1]), $obj($s[2])); break;
+                        case 'cloud': $v = wp_generate_tag_cloud($objs($s[1]), $s[2]); break;
+                        case 'walk': $v = walk_category_tree($objs($s[1]), $s[2], $s[3]); break;
+                        case 'walk_dropdown': $v = walk_category_dropdown_tree($objs($s[1]), $s[2], $s[3]); break;
+                        case 'paged_walk':
+                            $w = 'list' === $s[5] ? new Walker_Category() : new Walker_CategoryDropdown();
+                            $v = [$w->paged_walk($objs($s[1]), $s[2], $s[3], $s[4], $s[6]), $w->max_pages, $w->get_number_of_root_elements($objs($s[1]))];
+                            break;
+                    }
+                    $rows[] = [$plain($v), ob_get_clean()];
+                }
+                $r = $rows;
+                break;
+            case 'wpdb':
+                global $wpdb;
+                $db = new Wprs_Wpdb_Probe(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
+                $db->field_types = $wpdb->field_types;
+                $db->suppress_errors(true);
+                $db->show_errors = false;
+                $dec = static function ($v) use (&$dec) {
+                    if (is_array($v) && 1 === count($v) && isset($v['hex'])) { return hex2bin($v['hex']); }
+                    return is_array($v) ? array_map($dec, $v) : $v;
+                };
+                $plain = static function ($v) use (&$plain) {
+                    if (is_string($v) && !mb_check_encoding($v, 'UTF-8')) { return ['hex', bin2hex($v)]; }
+                    if (is_wp_error($v)) { return ['error', $v->get_error_code()]; }
+                    if (is_object($v)) { return ['object', $plain((array) $v)]; }
+                    if (is_array($v)) { $o = []; foreach ($v as $k => $x) { $o[$k] = $plain($x); } return $o; }
+                    return $v;
+                };
+                $rows = [];
+                foreach ($c['steps'] as $s) {
+                    $s = $dec($s);
+                    switch ($s[0]) {
+                        case 'query': $v = $db->query($s[1]); break;
+                        case 'insert': $v = $db->insert($s[1], $s[2], $s[3]); break;
+                        case 'replace': $v = $db->replace($s[1], $s[2], $s[3]); break;
+                        case 'update': $v = $db->update($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'delete': $v = $db->delete($s[1], $s[2], $s[3]); break;
+                        case 'get_var': $v = $db->get_var($s[1], $s[2], $s[3]); break;
+                        case 'get_row': $v = $db->get_row($s[1], $s[2], $s[3]); break;
+                        case 'get_col': $v = $db->get_col($s[1], $s[2]); break;
+                        case 'get_results': $v = $db->get_results($s[1], $s[2]); break;
+                        case 'table_charset': $v = $db->probe_table_charset($s[1]); break;
+                        case 'col_charset': $v = $db->get_col_charset($s[1], $s[2]); break;
+                        case 'col_length': $v = $db->get_col_length($s[1], $s[2]); break;
+                        case 'strip_col': $v = $db->strip_invalid_text_for_column($s[1], $s[2], $s[3]); break;
+                    }
+                    $rows[] = [$plain($v), $plain($db->last_query), $plain(str_replace(DB_NAME, 'DB', $db->last_error)), (int) $db->insert_id, (int) $db->rows_affected, (int) $db->num_rows];
+                }
+                $db->close();
+                $r = $rows;
+                break;
+            case 'cron':
+                $plain = static function ($v) {
+                    if (is_wp_error($v)) { return ['error', $v->get_error_code(), $v->get_error_message()]; }
+                    if (is_object($v)) { return ['object', (array) $v]; }
+                    return $v;
+                };
+                $filters = [];
+                $rows = [];
+                foreach ($c['steps'] as $s) {
+                    switch ($s[0]) {
+                        case 'set_cron': update_option('cron', $s[1], true); $v = null; break;
+                        case 'single': $v = wp_schedule_single_event($s[1], $s[2], $s[3], $s[4]); break;
+                        case 'event': $v = wp_schedule_event($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'reschedule': $v = wp_reschedule_event($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'unschedule': $v = wp_unschedule_event($s[1], $s[2], $s[3], $s[4]); break;
+                        case 'clear': $v = wp_clear_scheduled_hook($s[1], $s[2], $s[3]); break;
+                        case 'unschedule_hook': $v = wp_unschedule_hook($s[1], $s[2]); break;
+                        case 'get_event': $v = wp_get_scheduled_event($s[1], $s[2], $s[3]); break;
+                        case 'next': $v = wp_next_scheduled($s[1], $s[2]); break;
+                        case 'get_schedule': $v = wp_get_schedule($s[1], $s[2]); break;
+                        case 'ready': $v = wp_get_ready_cron_jobs(); break;
+                        case 'schedules': $v = wp_get_schedules(); break;
+                        case 'get_array': $v = _get_cron_array(); break;
+                        case 'dump': $v = get_option('cron'); break;
+                        case 'filter':
+                            $value = 'wp_error' === $s[2] ? new WP_Error('x', 'y') : $s[2];
+                            remove_all_filters($s[1]);
+                            if (null !== $s[2]) { add_filter($s[1], static fn() => $value); }
+                            $filters[] = $s[1];
+                            $v = null;
+                            break;
+                    }
+                    $rows[] = $plain($v);
+                }
+                foreach ($filters as $h) { remove_all_filters($h); }
+                $r = $rows;
+                break;
+            case 'modules':
+                $saved_scripts = $GLOBALS['wp_scripts'] ?? null;
+                $saved_default = $GLOBALS['wp_filter']['wp_default_scripts'] ?? null;
+                unset($GLOBALS['wp_filter']['wp_default_scripts']);
+                $GLOBALS['wp_scripts'] = null;
+                $data_hooks = [];
+                $m = new WP_Script_Modules();
+                $rows = [];
+                foreach ($c['steps'] as $s) {
+                    ob_start();
+                    $v = null;
+                    switch ($s[0]) {
+                        case 'register': $m->register($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'enqueue': $m->enqueue($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'dequeue': $m->dequeue($s[1]); break;
+                        case 'deregister': $m->deregister($s[1]); break;
+                        case 'set_fetchpriority': $v = $m->set_fetchpriority($s[1], $s[2]); break;
+                        case 'set_in_footer': $v = $m->set_in_footer($s[1], $s[2]); break;
+                        case 'set_translations': $v = $m->set_translations($s[1], $s[2]); break;
+                        case 'get_queue': $v = $m->get_queue(); break;
+                        case 'get_registered': $v = $m->get_registered($s[1]); break;
+                        case 'data':
+                            $value = $s[2];
+                            $data_hooks[] = "script_module_data_{$s[1]}";
+                            remove_all_filters("script_module_data_{$s[1]}");
+                            add_filter("script_module_data_{$s[1]}", static fn() => $value);
+                            break;
+                        case 'classic':
+                            if (!($GLOBALS['wp_scripts'] instanceof WP_Scripts)) { $GLOBALS['wp_scripts'] = new WP_Scripts(); }
+                            $GLOBALS['wp_scripts']->add($s[1], '/x.js', $s[2]);
+                            $GLOBALS['wp_scripts']->add_data($s[1], 'module_dependencies', $s[3]);
+                            if ($s[4]) { $GLOBALS['wp_scripts']->enqueue($s[1]); }
+                            break;
+                        case 'print':
+                            switch ($s[1]) {
+                                case 'import_map': $m->print_import_map(); break;
+                                case 'head': $m->print_head_enqueued_script_modules(); break;
+                                case 'enqueued': $m->print_enqueued_script_modules(); break;
+                                case 'preloads': $m->print_script_module_preloads(); break;
+                                case 'data': $m->print_script_module_data(); break;
+                                case 'a11y': $m->print_a11y_script_module_html(); break;
+                                default: $m->print_script_module_translations();
+                            }
+                            break;
+                    }
+                    $rows[] = [wprs_theme_plain($v), ob_get_clean()];
+                }
+                foreach ($data_hooks as $h) { remove_all_filters($h); }
+                $GLOBALS['wp_scripts'] = $saved_scripts;
+                if (null !== $saved_default) { $GLOBALS['wp_filter']['wp_default_scripts'] = $saved_default; }
+                $r = ['rows' => $rows];
+                break;
+            case 'deps':
+                $hooks = ['wp_default_scripts', 'wp_default_styles', 'print_scripts_array', 'print_styles_array', 'script_loader_src',
+                          'script_loader_tag', 'style_loader_src', 'style_loader_tag', 'wp_script_attributes', 'wp_inline_script_attributes'];
+                $saved_hooks = [];
+                foreach ($hooks as $h) { $saved_hooks[$h] = $GLOBALS['wp_filter'][$h] ?? null; unset($GLOBALS['wp_filter'][$h]); }
+                $d = 'scripts' === $c['kind'] ? new WP_Scripts() : new WP_Styles();
+                // _print_scripts() and _print_styles() read the globals.
+                $saved_globals = [$GLOBALS['wp_scripts'] ?? null, $GLOBALS['wp_styles'] ?? null];
+                $GLOBALS['scripts' === $c['kind'] ? 'wp_scripts' : 'wp_styles'] = $d;
+                $d->base_url = 'http://base.test';
+                $d->content_url = 'http://base.test/wp-content';
+                $d->default_version = '7.1.4';
+                $d->default_dirs = 'scripts' === $c['kind'] ? ['/wp-admin/js/', '/wp-includes/js/'] : ['/wp-admin/', '/wp-includes/css/'];
+                $rows = [];
+                foreach ($c['steps'] as $s) {
+                    ob_start();
+                    switch ($s[0]) {
+                        case 'add': $v = $d->add($s[1], $s[2], $s[3], $s[4], $s[5]); break;
+                        case 'enqueue': $d->enqueue($s[1]); $v = null; break;
+                        case 'dequeue': $d->dequeue($s[1]); $v = null; break;
+                        case 'remove': $d->remove($s[1]); $v = null; break;
+                        case 'add_data': $v = $d->add_data($s[1], $s[2], $s[3]); break;
+                        case 'get_data': $v = $d->get_data($s[1], $s[2]); break;
+                        case 'localize': $v = @$d->localize($s[1], $s[2], $s[3]); break;
+                        case 'add_inline_script': $v = $d->add_inline_script($s[1], $s[2], $s[3]); break;
+                        case 'add_inline_style': $v = $d->add_inline_style($s[1], $s[2]); break;
+                        case 'set_translations': $v = $d->set_translations($s[1], $s[2]); break;
+                        case 'query': $v = $d->query($s[1], $s[2]); $v = is_object($v) ? true : $v; break;
+                        case 'do_items': $v = $d->do_items($s[1], $s[2]); break;
+                        case 'do_head_items': $v = $d->do_head_items(); break;
+                        case 'do_footer_items': $v = $d->do_footer_items(); break;
+                        case 'print_extra_script': $v = $d->print_extra_script($s[1], $s[2]); break;
+                        case 'get_inline_script_data': $v = $d->get_inline_script_data($s[1], $s[2]); break;
+                        case 'get_inline_script_tag': $v = $d->get_inline_script_tag($s[1], $s[2]); break;
+                        case 'print_inline_style': $v = $d->print_inline_style($s[1], $s[2]); break;
+                        case 'get_etag': $v = $d->get_etag($s[1]); break;
+                        case 'all_deps': $v = $d->all_deps($s[1], $s[2], $s[3]); break;
+                        case 'reset': $d->reset(); $v = null; break;
+                        case 'print_concat': if ('scripts' === $c['kind']) { _print_scripts(); } else { _print_styles(); } $v = null; break;
+                        case 'set': $d->{$s[1]} = $s[2]; $v = null; break;
+                    }
+                    $rows[] = [wprs_theme_plain($v), ob_get_clean()];
+                }
+                $state = ['queue' => array_values($d->queue), 'to_do' => array_values($d->to_do), 'done' => $d->done, 'groups' => $d->groups,
+                          'args' => $d->args, 'concat' => $d->concat, 'concat_version' => $d->concat_version, 'print_code' => $d->print_code,
+                          'print_html' => $d->print_html];
+                if ('scripts' === $c['kind']) { $state['in_footer'] = array_values($d->in_footer); $state['ext_handles'] = $d->ext_handles; $state['ext_version'] = $d->ext_version; }
+                $GLOBALS['wp_scripts'] = $saved_globals[0];
+                $GLOBALS['wp_styles'] = $saved_globals[1];
+                foreach ($saved_hooks as $h => $v) { if (null === $v) { unset($GLOBALS['wp_filter'][$h]); } else { $GLOBALS['wp_filter'][$h] = $v; } }
+                $r = ['rows' => $rows, 'state' => $state];
                 break;
             case 'code_editor': $r = wp_get_code_editor_settings($c['args']); break;
             case 'script_tag':
@@ -252,7 +630,7 @@ function wprs_general_program(array $program): array {
     return $results;
 }
 $out = [];
-if ('general-template:funcs' === $suite) {
+if (in_array($suite, ['general-template:funcs', 'general-template:deps', 'general-template:modules', 'theme-api:cron', 'theme-api:wpdb', 'theme-api:category-template', 'theme-api:vars', 'theme-api:theme-files', 'general-template:loader'], true)) {
     foreach ($programs as $program) { $out[] = wprs_general_program($program); }
     echo json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     return;

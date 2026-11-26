@@ -208,6 +208,15 @@ impl Parts {
     }
 }
 
+/// PHP's own `parse_url( $url )` with no component: the ordered parts, or false
+/// when the parser fails.
+pub fn php_parse_url(url: &[u8]) -> Value {
+    match parse(url) {
+        Some(parts) => Value::Array(parts.into_array()),
+        None => Value::Bool(false),
+    }
+}
+
 /// http.php::wp_parse_url. Component -1 returns the ordered parts; invalid
 /// component numbers return null. Parser failure returns false for every mode.
 pub fn wp_parse_url(url: &[u8], component: i64) -> Value {

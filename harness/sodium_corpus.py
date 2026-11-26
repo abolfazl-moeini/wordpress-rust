@@ -1,0 +1,2040 @@
+"""Differential golden inputs for wp-includes/sodium_compat."""
+import random
+
+SCRIPT = 'harness/php/sodium-golden.php'
+COUNTS = {}
+SOURCES = {}
+
+
+def register(cls, path, methods, count):
+    for method in methods:
+        name = f'{cls}::{method}' if cls else method
+        COUNTS[name] = count
+        SOURCES[name] = f'wp-includes/sodium_compat/{path}'
+
+
+def hx(data):
+    if isinstance(data, str):
+        data = data.encode('utf-8')
+    return {'hex': data.hex()}
+
+
+def arr(pairs):
+    def conv(v):
+        return hx(v) if isinstance(v, (str, bytes)) else v
+    return {'array': [[conv(k), conv(v)] for k, v in pairs]}
+
+
+def seq(items):
+    return arr(list(enumerate(items)))
+
+
+def obj(kind='plain'):
+    return {'obj': kind}
+
+
+NON_STRINGS = [None, True, False, 0, 1, -5, 42, 1.5, seq([]), seq([1, 2]), obj('plain'), obj('arrayaccess')]
+
+# Slice 1: Core/Util.php (29 methods) + Core/Base64/{Original,UrlSafe}.php (14 methods)
+register('ParagonIE_Sodium_Core_Util', 'src/Core/Util.php', [
+    'abs', 'andStrings', 'bin2hex', 'bin2hexUpper', 'chrToInt', 'compare',
+    'declareScalarType', 'hashEquals', 'hash_update', 'hex2bin', 'intArrayToString',
+    'intToChr', 'isMbStringOverride', 'load64_le', 'load_3', 'load_4', 'memcmp',
+    'mul', 'numericTo64BitInteger', 'store32_le', 'store64_le', 'store_3', 'store_4',
+    'stringToIntArray', 'strlen', 'substr', 'verify_16', 'verify_32', 'xorStrings',
+], 64)
+
+register('ParagonIE_Sodium_Core_Base64_Original', 'src/Core/Base64/Original.php', [
+    'encode', 'encodeUnpadded', 'doEncode', 'decode', 'decodeNoPadding',
+    'decode6Bits', 'encode6Bits',
+], 64)
+
+register('ParagonIE_Sodium_Core_Base64_UrlSafe', 'src/Core/Base64/UrlSafe.php', [
+    'encode', 'encodeUnpadded', 'doEncode', 'decode', 'decodeNoPadding',
+    'decode6Bits', 'encode6Bits',
+], 64)
+
+# Slice 2: Symmetric Core primitives (39 methods)
+register('ParagonIE_Sodium_Core_SipHash', 'src/Core/SipHash.php', [
+    'add', 'rotl_64', 'sipRound', 'sipHash24',
+], 64)
+
+register('ParagonIE_Sodium_Core_Salsa20', 'src/Core/Salsa20.php', [
+    'rotate', 'core_salsa20', 'salsa20', 'salsa20_xor_ic', 'salsa20_xor',
+], 64)
+
+register('ParagonIE_Sodium_Core_HSalsa20', 'src/Core/HSalsa20.php', ['hsalsa20'], 64)
+register('ParagonIE_Sodium_Core_XSalsa20', 'src/Core/XSalsa20.php', ['xsalsa20', 'xsalsa20_xor'], 64)
+
+register('ParagonIE_Sodium_Core_ChaCha20_Ctx', 'src/Core/ChaCha20/Ctx.php', [
+    '__construct', 'offsetSet', 'offsetExists', 'offsetUnset', 'offsetGet', 'initCounter',
+], 64)
+
+register('ParagonIE_Sodium_Core_ChaCha20_IetfCtx', 'src/Core/ChaCha20/IetfCtx.php', ['__construct'], 64)
+
+register('ParagonIE_Sodium_Core_ChaCha20', 'src/Core/ChaCha20.php', [
+    'rotate', 'quarterRound', 'encryptBytes', 'stream', 'ietfStream', 'ietfStreamXorIc', 'streamXorIc',
+], 64)
+
+register('ParagonIE_Sodium_Core_HChaCha20', 'src/Core/HChaCha20.php', ['hChaCha20', 'hChaCha20Bytes'], 64)
+
+register('ParagonIE_Sodium_Core_XChaCha20', 'src/Core/XChaCha20.php', [
+    'stream', 'ietfStream', 'streamXorIc', 'ietfStreamXorIc',
+], 64)
+
+register('ParagonIE_Sodium_Core_Poly1305_State', 'src/Core/Poly1305/State.php', [
+    '__construct', '__destruct', 'update', 'blocks', 'finish',
+], 64)
+
+register('ParagonIE_Sodium_Core_Poly1305', 'src/Core/Poly1305.php', [
+    'onetimeauth', 'onetimeauth_verify',
+], 64)
+
+# Slice 3: BLAKE2b (21 methods) + SecretStream\State (12 methods)
+register('ParagonIE_Sodium_Core_BLAKE2b', 'src/Core/BLAKE2b.php', [
+    'new64', 'to64', 'add64', 'add364', 'xor64', 'rotr64', 'flatten64',
+    'load64', 'store64', 'pseudoConstructor', 'context', 'compress', 'G',
+    'increment_counter', 'update', 'finish', 'init',
+    'stringToSplFixedArray', 'SplFixedArrayToString', 'contextToString', 'stringToContext',
+], 64)
+
+register('ParagonIE_Sodium_Core_SecretStream_State', 'src/Core/SecretStream/State.php', [
+    '__construct', 'counterReset', 'getKey', 'getCounter', 'getNonce',
+    'getCombinedNonce', 'incrementCounter', 'needsRekey', 'rekey',
+    'xorNonce', 'fromString', 'toString',
+], 64)
+
+# Slice 4: Core\AES + AES\Block + AES\KeySchedule (35 methods)
+register('ParagonIE_Sodium_Core_AES_Block', 'src/Core/AES/Block.php', [
+    '__construct', 'init', 'fromArray', 'offsetSet', 'offsetExists', 'offsetUnset',
+    'offsetGet', '__debugInfo', 'swapN', 'swap2', 'swap4', 'swap8', 'orthogonalize',
+    'shiftRows', 'rotr16', 'mixColumns', 'inverseMixColumns', 'inverseShiftRows',
+], 64)
+
+register('ParagonIE_Sodium_Core_AES_KeySchedule', 'src/Core/AES/KeySchedule.php', [
+    '__construct', 'get', 'getNumRounds', 'getRoundKey', 'expand',
+], 64)
+
+register('ParagonIE_Sodium_Core_AES', 'src/Core/AES.php', [
+    'sbox', 'invSbox', 'processInversion', 'subWord', 'keySchedule', 'addRoundKey',
+    'decryptBlockECB', 'encryptBlockECB', 'bitsliceEncryptBlock', 'aesRound',
+    'doubleRound', 'bitsliceDecryptBlock',
+], 64)
+
+# Slice 5: Core\AEGIS128L + AEGIS256 + AEGIS\State128L + State256 (26 methods)
+for _cls, _path in (('ParagonIE_Sodium_Core_AEGIS128L', 'src/Core/AEGIS128L.php'),
+                    ('ParagonIE_Sodium_Core_AEGIS256', 'src/Core/AEGIS256.php')):
+    register(_cls, _path, ['decrypt', 'encrypt', 'init'], 64)
+for _cls, _path in (('ParagonIE_Sodium_Core_AEGIS_State128L', 'src/Core/AEGIS/State128L.php'),
+                    ('ParagonIE_Sodium_Core_AEGIS_State256', 'src/Core/AEGIS/State256.php')):
+    register(_cls, _path, ['__construct', 'getState', 'initForUnitTests', 'init', 'absorb', 'dec',
+                           'decPartial', 'enc', 'finalize', 'update'], 64)
+
+# Slice 6: Core\Curve25519\Fe + Ge\* constructors + Curve25519 field arithmetic (29 methods)
+register('ParagonIE_Sodium_Core_Curve25519_Fe', 'src/Core/Curve25519/Fe.php', [
+    '__construct', 'fromArray', 'offsetSet', 'offsetExists', 'offsetUnset', 'offsetGet', '__debugInfo',
+], 64)
+for _cls, _file in (('P1p1', 'P1p1'), ('P2', 'P2'), ('P3', 'P3'), ('Cached', 'Cached'), ('Precomp', 'Precomp')):
+    register('ParagonIE_Sodium_Core_Curve25519_Ge_' + _cls, 'src/Core/Curve25519/Ge/%s.php' % _file, ['__construct'], 64)
+register('ParagonIE_Sodium_Core_Curve25519', 'src/Core/Curve25519.php', [
+    'fe_0', 'fe_1', 'fe_add', 'fe_cmov', 'fe_copy', 'fe_frombytes', 'fe_tobytes', 'fe_isnegative',
+    'fe_isnonzero', 'fe_mul', 'fe_neg', 'fe_sq', 'fe_sq2', 'fe_invert', 'fe_pow22523', 'fe_sub',
+    'fe_normalize',
+], 64)
+
+# Slice 7: Core\Curve25519 group/scalar functions (34 methods)
+register('ParagonIE_Sodium_Core_Curve25519', 'src/Core/Curve25519.php', [
+    'ge_add', 'slide', 'ge_frombytes_negate_vartime', 'ge_madd', 'ge_msub', 'ge_p1p1_to_p2', 'ge_p1p1_to_p3',
+    'ge_p2_0', 'ge_p2_dbl', 'ge_p3_0', 'ge_p3_to_cached', 'ge_p3_to_p2', 'ge_p3_tobytes', 'ge_p3_dbl',
+    'ge_precomp_0', 'equal', 'negative', 'cmov', 'ge_cmov_cached', 'ge_cmov8_cached', 'ge_select', 'ge_sub',
+    'ge_tobytes', 'ge_double_scalarmult_vartime', 'ge_scalarmult', 'ge_scalarmult_base', 'sc_muladd',
+    'sc_reduce', 'ge_mul_l', 'sc25519_mul', 'sc25519_sq', 'sc25519_sqmul', 'sc25519_invert', 'clamp',
+], 64)
+
+# Slice 8: Core\X25519 (5 methods) + Core\Ed25519 (19 methods)
+register('ParagonIE_Sodium_Core_X25519', 'src/Core/X25519.php', [
+    'fe_cswap', 'fe_mul121666', 'crypto_scalarmult_curve25519_ref10', 'edwards_to_montgomery',
+    'crypto_scalarmult_curve25519_ref10_base',
+], 64)
+register('ParagonIE_Sodium_Core_Ed25519', 'src/Core/Ed25519.php', [
+    'keypair', 'seed_keypair', 'secretkey', 'publickey', 'publickey_from_secretkey', 'is_on_main_subgroup',
+    'pk_to_curve25519', 'sk_to_pk', 'sign', 'sign_open', 'sign_detached', 'verify_detached', 'check_S_lt_L',
+    'small_order', 'scalar_complement', 'scalar_random', 'scalar_negate', 'scalar_add', 'scalar_sub',
+], 64)
+
+GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
+
+
+def rand_bytes(rng, min_len=0, max_len=64):
+    return bytes(rng.getrandbits(8) for _ in range(rng.randint(min_len, max_len)))
+
+
+def util_programs(rng, method, n):
+    if method == 'abs':
+        fixed = [
+            [0], [1], [-1], [42], [-42], [32767], [-32768],
+            [0x7fffffff], [-0x80000000], [0x7fffffffffffffff], [-0x7fffffffffffffff],
+            [-1, 16], [1, 16], [-32768, 16], [-1, 32], [-100, 32], [100, 32],
+            [-1, 64], [0, 64], [-123456789, 0], [123456789, 0], [-5, 8], [5, 8],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            v = rng.randint(-(1 << 62), (1 << 62))
+            if rng.random() < 0.5:
+                out.append({'args': [v]})
+            else:
+                out.append({'args': [v, rng.choice([0, 16, 32, 64])]})
+        return out[:n]
+
+    if method == 'andStrings':
+        fixed = [
+            [hx(b''), hx(b'')],
+            [hx(b'\xff\x00\xaa\x55'), hx(b'\x0f\xf0\x55\xaa')],
+            [hx(b'hello'), hx(b'world')],
+            [hx(b'a'), hx(b'ab')],
+            [hx(b''), hx(b'x')],
+            [None, hx(b'a')],
+            [hx(b'a'), 123],
+            [obj('plain'), hx(b'a')],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            if len(out) % 9 == 0:
+                out.append({'args': [rng.choice(NON_STRINGS), hx(b'ab')]})
+            elif len(out) % 9 == 1:
+                out.append({'args': [hx(b'ab'), rng.choice(NON_STRINGS)]})
+            elif len(out) % 7 == 0:
+                out.append({'args': [hx(rand_bytes(rng, 1, 16)), hx(rand_bytes(rng, 17, 32))]})
+            else:
+                ln = rng.randint(0, 64)
+                out.append({'args': [hx(rand_bytes(rng, ln, ln)), hx(rand_bytes(rng, ln, ln))]})
+        return out[:n]
+
+    if method in ('bin2hex', 'bin2hexUpper', 'stringToIntArray', 'strlen'):
+        fixed = [
+            hx(b''), hx(b'\x00'), hx(b'\xff'), hx(b'\x00\x01\x09\x0a\x0f\x10\x7f\x80\xfe\xff'),
+            hx(b'Hello, World!'), hx(bytes(range(256))),
+            hx(b'foobar'), hx(b'\xde\xad\xbe\xef\xca\xfe\xba\xbe'),
+        ] + NON_STRINGS
+        out = [{'args': [a]} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [hx(rand_bytes(rng, 0, 64))]})
+        return out[:n]
+
+    if method == 'chrToInt':
+        fixed = [hx(bytes([b])) for b in (0, 1, 9, 10, 32, 48, 65, 97, 127, 128, 254, 255)]
+        fixed += [hx(b''), hx(b'ab'), hx(b'\x00\x00')] + NON_STRINGS
+        out = [{'args': [a]} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [hx(bytes([rng.randint(0, 255)]))]})
+        return out[:n]
+
+    if method == 'compare':
+        fixed = [
+            [hx(b''), hx(b'')],
+            [hx(b'\x00'), hx(b'\x00')],
+            [hx(b'\x00'), hx(b'\x01')],
+            [hx(b'\x01'), hx(b'\x00')],
+            [hx(b'\xff\x00'), hx(b'\x00\x01')],  # little-endian: 0x00ff < 0x0100
+            [hx(b'\x00\x01'), hx(b'\xff\x00')],
+            [hx(b'\x01\x00'), hx(b'\x01')],      # null-padded equal
+            [hx(b'\x01\x02'), hx(b'\x01')],
+            [hx(b'\x01\x02'), hx(b'\x01\x03'), 1],  # compare only first 1 byte
+            [hx(b'\x01\x02'), hx(b'\x01\x03'), 2],
+            [hx(b'\x01\x02'), hx(b'\x01\x02'), 0],
+            [hx(b'\x01'), hx(b'\x01\x02'), 1],   # length mismatch with explicit len -> SodiumException
+            [hx(b'\x01'), hx(b'\x01'), 5],       # len > strlen -> chrToInt exception
+            [None, hx(b'a')],
+            [hx(b'a'), 42],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            ln = rng.randint(1, 32)
+            a = rand_bytes(rng, ln, ln)
+            b = a if rng.random() < 0.25 else rand_bytes(rng, ln, ln)
+            if rng.random() < 0.5:
+                out.append({'args': [hx(a), hx(b)]})
+            else:
+                out.append({'args': [hx(a), hx(b), rng.randint(0, ln)]})
+        return out[:n]
+
+    if method == 'declareScalarType':
+        fixed = [
+            [],
+            [1],
+            [None, hx('null'), 1],
+            [1, hx('null'), 2],
+            [42, hx('int'), 1],
+            [hx('123'), hx('integer'), 1],
+            [True, hx('int'), 1],
+            [True, hx('bool'), 1],
+            [0, hx('boolean'), 2],
+            [hx('abc'), hx('string'), 1],
+            [123, hx('string'), 1],
+            [None, hx('string'), 3],
+            [1.5, hx('float'), 1],
+            [hx('3.25'), hx('double'), 1],
+            [42, hx('decimal'), 2],
+            [obj('plain'), hx('object'), 1],
+            [hx('notobj'), hx('object'), 2],
+            [seq([1, 2]), hx('array'), 1],
+            [obj('arrayaccess'), hx('array'), 1],
+            [obj('plain'), hx('array'), 2],
+            [hx('notarr'), hx('array'), 3],
+            [hx('x'), hx('unknown_type'), 1],
+            [hx('x'), hx('STRING'), 1],
+            [None, hx('NULL')],
+        ]
+        types = ['null', 'int', 'integer', 'bool', 'boolean', 'string', 'float', 'double', 'decimal', 'object', 'array', 'bogus']
+        vals = [None, True, False, 0, 7, -3, 2.5, hx(''), hx('0'), hx('42'), hx('hi'), seq([]), seq([1]), obj('plain'), obj('arrayaccess')]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [rng.choice(vals), hx(rng.choice(types)), rng.randint(0, 5)]})
+        return out[:n]
+
+    if method in ('hashEquals', 'memcmp', 'verify_16', 'verify_32'):
+        fixed = [
+            [hx(b''), hx(b'')],
+            [hx(b'a'), hx(b'a')],
+            [hx(b'a'), hx(b'b')],
+            [hx(b'a'), hx(b'ab')],
+            [hx(b'0' * 16), hx(b'0' * 16)],
+            [hx(b'0' * 16 + b'A'), hx(b'0' * 16 + b'B')],
+            [hx(b'0' * 15 + b'A'), hx(b'0' * 15 + b'B')],
+            [hx(b'0' * 32), hx(b'0' * 32)],
+            [hx(b'0' * 32 + b'A'), hx(b'0' * 32 + b'B')],
+            [hx(b'0' * 31 + b'A'), hx(b'0' * 31 + b'B')],
+            [None, hx(b'a')],
+            [hx(b'a'), None],
+            [123, hx(b'123')],
+            [hx(b'123'), 123],
+            [obj('plain'), hx(b'')],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            ln = rng.choice([0, 1, 15, 16, 17, 31, 32, 33, 48])
+            a = rand_bytes(rng, ln, ln)
+            if rng.random() < 0.4:
+                b = a
+            elif rng.random() < 0.7 and ln > 0:
+                idx = rng.randrange(ln)
+                b = a[:idx] + bytes([a[idx] ^ 1]) + a[idx + 1:]
+            else:
+                b = rand_bytes(rng, 0, 40)
+            out.append({'args': [hx(a), hx(b)]})
+        return out[:n]
+
+    if method == 'hash_update':
+        fixed = [
+            {'algo': 'sha256', 'chunks': []},
+            {'algo': 'sha256', 'chunks': [hx(b'')]},
+            {'algo': 'sha256', 'chunks': [hx(b'abc')]},
+            {'algo': 'sha256', 'chunks': [hx(b'a'), hx(b'b'), hx(b'c')]},
+            {'algo': 'sha512', 'chunks': []},
+            {'algo': 'sha512', 'chunks': [hx(b'abc')]},
+            {'algo': 'sha512', 'chunks': [hx(b'hello '), hx(b'world'), hx(b'!')]},
+        ]
+        out = list(fixed)
+        while len(out) < n:
+            algo = rng.choice(['sha256', 'sha512'])
+            chunks = [hx(rand_bytes(rng, 0, 80)) for _ in range(rng.randint(1, 5))]
+            out.append({'algo': algo, 'chunks': chunks})
+        return out[:n]
+
+    if method == 'hex2bin':
+        fixed = [
+            [hx(b'')],
+            [hx(b'00')],
+            [hx(b'ff')],
+            [hx(b'FF')],
+            [hx(b'0123456789abcdefABCDEF')],
+            [hx(b'a')],
+            [hx(b'abc')],
+            [hx(b'abc'), hx(b''), True],
+            [hx(b'abc'), hx(b''), False],
+            [hx(b'ab:cd:ef'), hx(b':')],
+            [hx(b'ab cd\nef'), hx(b' \n')],
+            [hx(b'a:bc'), hx(b':')],        # ignored char mid-byte -> RangeException!
+            [hx(b'00 11'), hx(b'0')],       # "0" is falsy in PHP!
+            [hx(b'zz')],
+            [hx(b'ab/cd')],
+            [hx(b'ab@cd')],
+            [hx(b'ab`cd')],
+            [None],
+            [123],
+            [hx(b'ab'), 123],
+            [hx(b'ab'), None],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            raw = rand_bytes(rng, 0, 32)
+            h = raw.hex()
+            if rng.random() < 0.5:
+                h = h.upper()
+            if rng.random() < 0.25 and len(h) >= 2:
+                # insert spaces at even boundaries
+                h = ' '.join(h[i:i + 2] for i in range(0, len(h), 2))
+                out.append({'args': [hx(h), hx(' '), rng.choice([True, False])]})
+            elif rng.random() < 0.15:
+                out.append({'args': [hx(h + 'a'), hx(''), rng.choice([True, False])]})
+            else:
+                out.append({'args': [hx(h)]})
+        return out[:n]
+
+    if method == 'intArrayToString':
+        fixed = [
+            [seq([])],
+            [seq([0])],
+            [seq([255])],
+            [seq([0, 1, 127, 128, 255, 256, -1, 513])],
+            [seq([72, 101, 108, 108, 111])],
+            [arr([('a', 65), ('b', 66)])],
+        ] + [[x] for x in [None, True, 42, 1.5, hx('abc'), obj('plain')]]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [seq([rng.randint(-300, 600) for _ in range(rng.randint(0, 32))])]})
+        return out[:n]
+
+    if method == 'intToChr':
+        fixed = [0, 1, 65, 97, 127, 128, 255, 256, -1, -256, 1000, True, False, hx('65')]
+        out = [{'args': [a]} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [rng.randint(-1000, 1000)]})
+        return out[:n]
+
+    if method == 'isMbStringOverride':
+        return [{'args': []} for _ in range(n)]
+
+    if method in ('load_3', 'load_4', 'load64_le'):
+        fixed = [
+            hx(b''), hx(b'a'), hx(b'ab'), hx(b'abc'), hx(b'abcd'),
+            hx(b'abcde'), hx(b'abcdef'), hx(b'abcdefg'), hx(b'abcdefgh'),
+            hx(b'\x00' * 8), hx(b'\xff' * 8), hx(b'\x01\x02\x03\x04\x05\x06\x07\x08\x09'),
+            hx(b'\xff\xff\xff\xff\xff\xff\xff\x7f'),
+            hx(b'\x00\x00\x00\x00\x00\x00\x00\x80'),
+        ] + NON_STRINGS
+        out = [{'args': [a]} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [hx(rand_bytes(rng, 0, 16))]})
+        return out[:n]
+
+    if method == 'mul':
+        fixed = [
+            [0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1],
+            [7, 6], [-7, 6], [7, -6], [-7, -6],
+            [0xffff, 0xffff], [0x7fffffff, 2], [-0x7fffffff, 2],
+            [123456, 654321, 32], [123, 456, 16], [-123, 456, 16],
+            [1000, -1000, 0], [1000, -1000, -5],
+            [1 << 30, 1 << 30], [-(1 << 30), 1 << 30],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            a = rng.randint(-(1 << 30), 1 << 30)
+            b = rng.randint(-(1 << 30), 1 << 30)
+            if rng.random() < 0.5:
+                out.append({'args': [a, b]})
+            else:
+                out.append({'args': [a, b, rng.choice([0, 16, 32, 63])]})
+        return out[:n]
+
+    if method == 'numericTo64BitInteger':
+        fixed = [
+            0, 1, -1, 42, -42, 0xffffffff, 0x100000000, 0x123456789abcdef,
+            -0x100000000, -0x123456789abcdef, 0.0, 0.5, -0.5, 1.5, -1.5,
+            4294967296.0, 4294967296.5, -4294967296.5, 1e15, -1e15,
+            (1 << 62) - 1, -(1 << 62),
+        ]
+        out = [{'args': [a]} for a in fixed]
+        while len(out) < n:
+            if rng.random() < 0.7:
+                out.append({'args': [rng.randint(-(1 << 52), 1 << 52)]})
+            else:
+                out.append({'args': [rng.uniform(-1e14, 1e14)]})
+        return out[:n]
+
+    if method in ('store_3', 'store32_le', 'store_4', 'store64_le'):
+        fixed = [
+            0, 1, -1, 0xff, 0x100, 0xffff, 0xabcdef, 0x01020304, 0x7fffffff,
+            0xffffffff, -0x80000000, 0x0102030405060708, 0x7fffffffffffffff,
+            -0x7fffffffffffffff, 1.5, hx('42'), hx(' -100 '), hx('notnum'),
+            None, True, False, seq([]), obj('plain'),
+        ]
+        out = [{'args': [a]} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [rng.randint(-(1 << 62), 1 << 62)]})
+        return out[:n]
+
+    if method == 'substr':
+        fixed = [
+            [hx(b'')], [hx(b'abcdef')], [hx(b'abcdef'), 0], [hx(b'abcdef'), 2],
+            [hx(b'abcdef'), 2, 3], [hx(b'abcdef'), 2, 0], [hx(b'abcdef'), 2, None],
+            [hx(b'abcdef'), -2], [hx(b'abcdef'), -2, 1], [hx(b'abcdef'), -10, 3],
+            [hx(b'abcdef'), 10], [hx(b'abcdef'), 10, 3], [hx(b'abcdef'), 1, -1],
+            [hx(b'abcdef'), -4, -1], [hx(b'abcdef'), -1, -2], [hx(b'abcdef'), 0, 100],
+            [hx(b'\x00\x01\x02\x03\x04'), 1, 3],
+            [None, 0, 1], [123, 0, 1], [seq([]), 0],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            b = rand_bytes(rng, 0, 32)
+            st = rng.randint(-10, 35)
+            ln = rng.choice([None, 0, rng.randint(-10, 35)])
+            out.append({'args': [hx(b), st] if ln is None and rng.random() < 0.3 else [hx(b), st, ln]})
+        return out[:n]
+
+    if method == 'xorStrings':
+        fixed = [
+            [hx(b''), hx(b'')],
+            [hx(b'a'), hx(b'')],
+            [hx(b''), hx(b'a')],
+            [hx(b'\xff\x00\xaa\x55'), hx(b'\x0f\xf0\x55\xaa')],
+            [hx(b'hello'), hx(b'world!')],
+            [hx(b'longer string'), hx(b'short')],
+            [None, hx(b'a')],
+            [hx(b'a'), 123],
+            [obj('plain'), hx(b'a')],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            if len(out) % 10 == 0:
+                out.append({'args': [rng.choice(NON_STRINGS), hx(b'a')]})
+            elif len(out) % 10 == 1:
+                out.append({'args': [hx(b'a'), rng.choice(NON_STRINGS)]})
+            else:
+                out.append({'args': [hx(rand_bytes(rng, 0, 48)), hx(rand_bytes(rng, 0, 48))]})
+        return out[:n]
+
+    raise KeyError(method)
+
+
+def base64_programs(rng, url_safe, method, n):
+    rfc4648_raw = [b'', b'f', b'fo', b'foo', b'foob', b'fooba', b'foobar',
+                   b'\x00', b'\x00\x00', b'\x00\x00\x00', b'\xff', b'\xff\xff', b'\xff\xff\xff',
+                   b'\xfb\xff\xbf', b'\xfb\xef\xbe', bytes(range(256))]
+    if method in ('encode', 'encodeUnpadded'):
+        out = [{'args': [hx(b)]} for b in rfc4648_raw] + [{'args': [x]} for x in NON_STRINGS[:8]]
+        while len(out) < n:
+            out.append({'args': [hx(rand_bytes(rng, 0, 64))]})
+        return out[:n]
+
+    if method == 'doEncode':
+        out = []
+        for b in rfc4648_raw:
+            out.append({'args': [hx(b), True]})
+            out.append({'args': [hx(b), False]})
+        out += [{'args': [x, True]} for x in NON_STRINGS[:6]]
+        while len(out) < n:
+            out.append({'args': [hx(rand_bytes(rng, 0, 48)), rng.choice([True, False])]})
+        return out[:n]
+
+    import base64 as py_b64
+    enc = (py_b64.urlsafe_b64encode if url_safe else py_b64.b64encode)
+    other_enc = (py_b64.b64encode if url_safe else py_b64.urlsafe_b64encode)
+
+    if method == 'decode':
+        fixed = [
+            [hx(b'')], [hx(b''), True], [hx(b''), False],
+            [hx(b'Zg=='), True], [hx(b'Zg=='), False], [hx(b'Zg'), True], [hx(b'Zg'), False],
+            [hx(b'Zm8='), True], [hx(b'Zm8'), True], [hx(b'Zm9v'), True],
+            [hx(b'Zm9vYmFy'), True],
+            # Padding edge cases
+            [hx(b'='), True], [hx(b'='), False],
+            [hx(b'=='), True], [hx(b'=='), False],
+            [hx(b'==='), True], [hx(b'==='), False],
+            [hx(b'===='), True], [hx(b'===='), False],
+            [hx(b'Z'), True], [hx(b'Z'), False],
+            [hx(b'Zg='), True], [hx(b'Zg='), False],
+            [hx(b'Zg==='), True], [hx(b'Zg==='), False],
+            # Cross-alphabet rejection (+/ vs -_)
+            [hx(other_enc(b'\xfb\xff\xbf')), True],
+            [hx(enc(b'\xfb\xff\xbf')), True],
+            # Invalid characters
+            [hx(b'Zm9v!'), False], [hx(b'Zm 9v'), True], [hx(b'Zm9v\n'), False],
+            [hx(b'@@@@'), True], [hx(b'Z=g='), True],
+            [None], [123, True], [seq([]), False],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            raw = rand_bytes(rng, 0, 48)
+            e = enc(raw)
+            if rng.random() < 0.35:
+                e = e.rstrip(b'=')
+            out.append({'args': [hx(e), rng.choice([True, False])]})
+        return out[:n]
+
+    if method == 'decodeNoPadding':
+        fixed = [
+            hx(b''), hx(b'Zg'), hx(b'Zm8'), hx(b'Zm9v'), hx(b'Zm9vYmFy'),
+            hx(b'Zg=='), hx(b'Zm8='), hx(b'===='), hx(b'='), hx(b'Z'),
+            hx(b'Zg='), hx(enc(b'\xfb\xff\xbf').rstrip(b'=')),
+            hx(enc(b'\xfb\xff\xbf')), hx(other_enc(b'\xfb\xff\xbf').rstrip(b'=')),
+            hx(b'!!!!'),
+        ] + NON_STRINGS
+        out = [{'args': [a]} for a in fixed]
+        while len(out) < n:
+            raw = rand_bytes(rng, 0, 48)
+            e = enc(raw)
+            if rng.random() < 0.7:
+                e = e.rstrip(b'=')
+            out.append({'args': [hx(e)]})
+        return out[:n]
+
+    if method == 'decode6Bits':
+        # Test full range of ASCII + boundary chars around every range
+        chars = [
+            0, 1, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x35, 0x39, 0x3a, 0x3d,
+            0x40, 0x41, 0x4d, 0x5a, 0x5b, 0x5e, 0x5f, 0x60, 0x61, 0x6d, 0x7a, 0x7b,
+            0x7f, 0x80, 0xff, -1, 256,
+        ]
+        out = [{'args': [c]} for c in chars]
+        while len(out) < n:
+            out.append({'args': [rng.randint(0, 255)]})
+        return out[:n]
+
+    if method == 'encode6Bits':
+        # Cover all 64 valid 6-bit values (0..63)
+        return [{'args': [i]} for i in range(n)]
+
+    raise KeyError(method)
+
+
+def siphash_programs(rng, method, n):
+    if method == 'add':
+        fixed = [
+            [seq([0, 0]), seq([0, 0])],
+            [seq([0, 0xffffffff]), seq([0, 1])],
+            [seq([0xffffffff, 0xffffffff]), seq([0, 1])],
+            [seq([0x12345678, 0x9abcdef0]), seq([0x11111111, 0x88888888])],
+            [None, seq([0, 0])],
+            [seq([0, 0]), 42],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [
+                seq([rng.getrandbits(32), rng.getrandbits(32)]),
+                seq([rng.getrandbits(32), rng.getrandbits(32)]),
+            ]})
+        return out[:n]
+
+    if method == 'rotl_64':
+        fixed = [
+            [0x12345678, 0x9abcdef0, c]
+            for c in (0, 1, 7, 13, 16, 17, 21, 31, 32, 33, 48, 63, 64, 65)
+        ] + [[0xffffffff, 0, 1], [0, 0xffffffff, 32]]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [rng.getrandbits(32), rng.getrandbits(32), rng.randint(0, 128)]})
+        return out[:n]
+
+    if method == 'sipRound':
+        fixed = [
+            [seq([0] * 8)],
+            [seq([0x736f6d65, 0x70736575, 0x646f7261, 0x6e646f6d, 0x6c796765, 0x6e657261, 0x74656462, 0x79746573])],
+            [seq([0xffffffff] * 8)],
+            [None], [123], [hx(b'abc')],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [seq([rng.getrandbits(32) for _ in range(8)])]})
+        return out[:n]
+
+    if method == 'sipHash24':
+        # Official SipHash-2-4 test vectors: key = 00..0f, inputs of length 0..15
+        k = bytes(range(16))
+        fixed = [[hx(bytes(range(i))), hx(k)] for i in range(20)]
+        fixed += [
+            [hx(b''), hx(b'\x00' * 16)],
+            [hx(b'a' * 64), hx(k)],
+            [hx(b'abc'), hx(b'short')],
+            [None, hx(k)],
+            [hx(b'abc'), None],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [hx(rand_bytes(rng, 0, 128)), hx(rand_bytes(rng, 16, 16))]})
+        return out[:n]
+    raise KeyError(method)
+
+
+def salsa20_programs(rng, cls, method, n):
+    k32 = bytes(range(32))
+    n8 = bytes(range(8))
+    n16 = bytes(range(16))
+    n24 = bytes(range(24))
+    sigma = b'expand 32-byte k'
+    if method == 'rotate':
+        fixed = [[0x12345678, c] for c in (0, 1, 7, 9, 13, 18, 31, 32, 33, -1)]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [rng.getrandbits(32), rng.randint(0, 64)]})
+        return out[:n]
+
+    if method == 'core_salsa20':
+        fixed = [
+            [hx(n16), hx(k32)],
+            [hx(n16), hx(k32), None],
+            [hx(n16), hx(k32), hx(sigma)],
+            [hx(b'\x00' * 16), hx(b'\x00' * 32)],
+            [hx(b'\xff' * 16), hx(b'\xff' * 32)],
+            [hx(n16), hx(b'short')],
+            [hx(b'short'), hx(k32)],
+            [hx(n16), hx(k32), hx(b'short')],
+            [None, hx(k32)],
+            [hx(n16), None],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            c = hx(rand_bytes(rng, 16, 16)) if rng.random() < 0.35 else None
+            out.append({'args': [hx(rand_bytes(rng, 16, 16)), hx(rand_bytes(rng, 32, 32)), c]})
+        return out[:n]
+
+    if method == 'salsa20':
+        fixed = [
+            [0, hx(n8), hx(k32)], [1, hx(n8), hx(k32)], [63, hx(n8), hx(k32)],
+            [64, hx(n8), hx(k32)], [65, hx(n8), hx(k32)], [128, hx(n8), hx(k32)],
+            [193, hx(n8), hx(k32)], [16, hx(n8), hx(b'short')],
+            [16, hx(n8), hx(b'x' * 33)], [16, hx(b'short'), hx(k32)],
+            [16, None, hx(k32)], [16, hx(n8), None],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [rng.randint(0, 200), hx(rand_bytes(rng, 8, 8)), hx(rand_bytes(rng, 32, 32))]})
+        return out[:n]
+
+    if method == 'salsa20_xor_ic':
+        fixed = [
+            [hx(b''), hx(n8), 0, hx(k32)],
+            [hx(b'hello'), hx(n8), 0, hx(k32)],
+            [hx(b'hello'), hx(n8), 1, hx(k32)],
+            [hx(b'a' * 64), hx(n8), 0xffffffff, hx(k32)],
+            [hx(b'a' * 130), hx(n8), 0x0102030405060708, hx(k32)],
+            [hx(b'x' * 65), hx(n8), 12345, hx(b'short')],
+            [None, hx(n8), 0, hx(k32)],
+            [hx(b'hi'), hx(n8), hx('notnum'), hx(k32)],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [
+                hx(rand_bytes(rng, 0, 160)),
+                hx(rand_bytes(rng, 8, 8)),
+                rng.randint(0, 1 << 40),
+                hx(rand_bytes(rng, 32, 32)),
+            ]})
+        return out[:n]
+
+    if method == 'salsa20_xor':
+        fixed = [
+            [hx(b''), hx(n8), hx(k32)],
+            [hx(b'a'), hx(n8), hx(k32)],
+            [hx(b'a' * 64), hx(n8), hx(k32)],
+            [hx(b'a' * 129), hx(n8), hx(k32)],
+            [hx(b'hi'), hx(n8), hx(b'short')],
+            [None, hx(n8), hx(k32)],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [hx(rand_bytes(rng, 0, 160)), hx(rand_bytes(rng, 8, 8)), hx(rand_bytes(rng, 32, 32))]})
+        return out[:n]
+
+    if method == 'hsalsa20':
+        fixed = [
+            [hx(n16), hx(k32)],
+            [hx(n16), hx(k32), None],
+            [hx(n16), hx(k32), hx(sigma)],
+            [hx(b'\x00' * 16), hx(b'\x00' * 32)],
+            [hx(b'short'), hx(k32)],
+            [hx(n16), hx(b'short')],
+            [None, hx(k32)],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            c = hx(rand_bytes(rng, 16, 16)) if rng.random() < 0.35 else None
+            out.append({'args': [hx(rand_bytes(rng, 16, 16)), hx(rand_bytes(rng, 32, 32)), c]})
+        return out[:n]
+
+    if method == 'xsalsa20':
+        fixed = [
+            [0, hx(n24), hx(k32)], [1, hx(n24), hx(k32)], [64, hx(n24), hx(k32)],
+            [130, hx(n24), hx(k32)], [16, hx(b'short'), hx(k32)], [16, hx(n24), hx(b'short')],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [rng.randint(0, 180), hx(rand_bytes(rng, 24, 24)), hx(rand_bytes(rng, 32, 32))]})
+        return out[:n]
+
+    if method == 'xsalsa20_xor':
+        fixed = [
+            [hx(b''), hx(n24), hx(k32)], [hx(b'hello world'), hx(n24), hx(k32)],
+            [hx(b'x' * 130), hx(n24), hx(k32)], [hx(b'hi'), hx(b'short'), hx(k32)],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [hx(rand_bytes(rng, 0, 160)), hx(rand_bytes(rng, 24, 24)), hx(rand_bytes(rng, 32, 32))]})
+        return out[:n]
+    raise KeyError((cls, method))
+
+
+def chacha_ctx_programs(rng, ietf, method, n):
+    k32 = bytes(range(32))
+    n8 = bytes(range(8))
+    n12 = bytes(range(12))
+    nonce = n12 if ietf else n8
+    out = []
+    if method == '__construct':
+        fixed = [
+            [],
+            [hx(b'short'), hx(nonce)],
+            [hx(k32), hx(b'short')],
+            [hx(k32), hx(nonce)],
+            [hx(k32), hx(nonce), hx(b'')],
+            [hx(k32), hx(nonce), hx(b'\x01')],
+            [hx(k32), hx(nonce), hx(b'\x01\x02\x03\x04')],
+            [hx(k32), hx(nonce), hx(b'\x01\x02\x03\x04\x05\x06\x07\x08')],
+            [hx(k32), hx(nonce), hx(b'\x01' * 9)],
+            [None, hx(nonce)],
+            [hx(k32), None],
+        ]
+        for ctor in fixed:
+            out.append({'chacha_ctx': {'ietf': ietf, 'ctor': ctor, 'ops': []}})
+        while len(out) < n:
+            ctr_len = rng.choice([0, 1, 4, 8, 9])
+            out.append({'chacha_ctx': {
+                'ietf': ietf,
+                'ctor': [hx(rand_bytes(rng, 32, 32)), hx(rand_bytes(rng, len(nonce), len(nonce))), hx(rand_bytes(rng, ctr_len, ctr_len))],
+                'ops': [],
+            }})
+        return out[:n]
+
+    if method == 'offsetSet':
+        fixed_ops = [
+            [['set', 0, 42], ['get', 0]],
+            [['set', 15, 0x12345678], ['get', 15]],
+            [['set', -1, 1]],
+            [['set', 16, 1]],
+            [['set', hx('0'), 1]],
+            [['set', 0, hx('1')]],
+            [['set', 0, None]],
+        ]
+        for ops in fixed_ops:
+            out.append({'chacha_ctx': {'ietf': False, 'ctor': [hx(k32), hx(n8)], 'ops': ops}})
+        while len(out) < n:
+            idx = rng.randint(-2, 18)
+            val = rng.randint(-100, 1 << 32)
+            out.append({'chacha_ctx': {'ietf': False, 'ctor': [hx(rand_bytes(rng, 32, 32)), hx(rand_bytes(rng, 8, 8))], 'ops': [['set', idx, val], ['get', idx]]}})
+        return out[:n]
+
+    if method in ('offsetExists', 'offsetGet', 'offsetUnset'):
+        op_name = {'offsetExists': 'exists', 'offsetGet': 'get', 'offsetUnset': 'unset'}[method]
+        fixed_ops = [
+            [[op_name, 0]], [[op_name, 15]], [[op_name, -1]], [[op_name, 16]],
+            [['unset', 5], ['exists', 5], ['get', 5]],
+            [['unset', 12], ['set', 12, 99], ['exists', 12], ['get', 12]],
+        ]
+        for ops in fixed_ops:
+            out.append({'chacha_ctx': {'ietf': False, 'ctor': [hx(k32), hx(n8)], 'ops': ops}})
+        while len(out) < n:
+            idx = rng.randint(-2, 18)
+            ops = [['unset', rng.randint(0, 15)]] if rng.random() < 0.3 else []
+            ops.append([op_name, idx])
+            out.append({'chacha_ctx': {'ietf': False, 'ctor': [hx(rand_bytes(rng, 32, 32)), hx(rand_bytes(rng, 8, 8))], 'ops': ops}})
+        return out[:n]
+
+    if method == 'initCounter':
+        fixed_ctrs = [hx(b''), hx(b'\x01'), hx(b'\x01\x02\x03\x04'), hx(b'\xff' * 8), hx(b'\x00' * 9), None, 123]
+        for ctr in fixed_ctrs:
+            out.append({'chacha_ctx': {'ietf': False, 'ctor': [hx(k32), hx(n8)], 'ops': [['initCounter', ctr]]}})
+        while len(out) < n:
+            out.append({'chacha_ctx': {'ietf': False, 'ctor': [hx(k32), hx(n8)], 'ops': [['initCounter', hx(rand_bytes(rng, 0, 10))]]}})
+        return out[:n]
+
+    if method == 'encryptBytes':
+        # RFC 7539 Section 2.4.2 test vector + multi-block + overflow boundary
+        rfc_key = bytes(range(32))
+        rfc_nonce = bytes.fromhex('000000000000004a00000000')
+        rfc_msg = (b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, "
+                   b"sunscreen would be it.")
+        fixed = [
+            {'ietf': True, 'ctor': [hx(rfc_key), hx(rfc_nonce), hx(b'\x01\x00\x00\x00')], 'ops': [['encrypt', hx(rfc_msg)]]},
+            {'ietf': False, 'ctor': [hx(k32), hx(n8)], 'ops': [['encrypt', hx(b'')]]},
+            {'ietf': False, 'ctor': [hx(k32), hx(n8)], 'ops': [['encrypt', hx(b'a' * 64)], ['encrypt', hx(b'b' * 65)]]},
+            # Counter overflow: 0x0fffffff + 1 = 0x10000000 -> Overflow!
+            {'ietf': True, 'ctor': [hx(k32), hx(n12), hx(b'\xff\xff\xff\x0f')], 'ops': [['encrypt', hx(b'a')]]},
+            {'ietf': True, 'ctor': [hx(k32), hx(n12), hx(b'\xfe\xff\xff\x0f')], 'ops': [['encrypt', hx(b'a' * 65)]]},
+        ]
+        out = [{'chacha_ctx': f} for f in fixed]
+        while len(out) < n:
+            is_ietf = rng.choice([True, False])
+            iv = rand_bytes(rng, 12 if is_ietf else 8, 12 if is_ietf else 8)
+            ctr = rand_bytes(rng, 0, 4)
+            # Keep MSB of counter < 0x0f for normal cases
+            if len(ctr) == 4:
+                ctr = ctr[:3] + bytes([ctr[3] & 0x07])
+            out.append({'chacha_ctx': {
+                'ietf': is_ietf,
+                'ctor': [hx(rand_bytes(rng, 32, 32)), hx(iv), hx(ctr)],
+                'ops': [['encrypt', hx(rand_bytes(rng, 0, 160))]],
+            }})
+        return out[:n]
+    raise KeyError(method)
+
+
+def chacha20_programs(rng, cls, method, n):
+    k32 = bytes(range(32))
+    n8 = bytes(range(8))
+    n12 = bytes(range(12))
+    n16 = bytes(range(16))
+    n24 = bytes(range(24))
+
+    if cls == 'ParagonIE_Sodium_Core_ChaCha20':
+        if method == 'rotate':
+            fixed = [[0x12345678, c] for c in (0, 1, 7, 8, 12, 16, 31, 32, 33, -1)]
+            out = [{'args': a} for a in fixed]
+            while len(out) < n:
+                out.append({'args': [rng.getrandbits(32), rng.randint(0, 64)]})
+            return out[:n]
+        if method == 'quarterRound':
+            # RFC 7539 Section 2.1.1 vector
+            fixed = [
+                [0x11111111, 0x01020304, 0x9b8d6f43, 0x01234567],
+                [0, 0, 0, 0],
+                [0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff],
+            ]
+            out = [{'args': a} for a in fixed]
+            while len(out) < n:
+                out.append({'args': [rng.getrandbits(32) for _ in range(4)]})
+            return out[:n]
+        if method == 'encryptBytes':
+            return chacha_ctx_programs(rng, False, 'encryptBytes', n)
+        if method in ('stream', 'ietfStream'):
+            iv = n12 if method == 'ietfStream' else n8
+            fixed = [
+                [0, hx(iv), hx(k32)], [1, hx(iv), hx(k32)], [63, hx(iv), hx(k32)],
+                [64, hx(iv), hx(k32)], [65, hx(iv), hx(k32)], [128, hx(iv), hx(k32)],
+                [16, hx(b'short'), hx(k32)], [16, hx(iv), hx(b'short')],
+                [16, None, hx(k32)], [16, hx(iv), None],
+            ]
+            out = [{'args': a} for a in fixed]
+            while len(out) < n:
+                out.append({'args': [rng.randint(0, 180), hx(rand_bytes(rng, len(iv), len(iv))), hx(rand_bytes(rng, 32, 32))]})
+            return out[:n]
+        if method in ('streamXorIc', 'ietfStreamXorIc'):
+            iv = n12 if method == 'ietfStreamXorIc' else n8
+            fixed = [
+                [hx(b''), hx(iv), hx(k32)],
+                [hx(b'hello'), hx(iv), hx(k32), hx(b'\x01\x00\x00\x00')],
+                [hx(b'a' * 130), hx(iv), hx(k32), hx(b'\x05\x00\x00\x00')],
+                [hx(b'a'), hx(iv), hx(k32), hx(b'\xff\xff\xff\x0f')],  # overflow
+                [hx(b'a'), hx(b'short'), hx(k32)],
+                [hx(b'a'), hx(iv), hx(b'short')],
+                [hx(b'a'), hx(iv), hx(k32), hx(b'\x00' * 9)],
+            ]
+            out = [{'args': a} for a in fixed]
+            while len(out) < n:
+                ctr = rand_bytes(rng, 0, 4)
+                if len(ctr) == 4:
+                    ctr = ctr[:3] + bytes([ctr[3] & 0x07])
+                out.append({'args': [hx(rand_bytes(rng, 0, 160)), hx(rand_bytes(rng, len(iv), len(iv))), hx(rand_bytes(rng, 32, 32)), hx(ctr)]})
+            return out[:n]
+
+    if cls == 'ParagonIE_Sodium_Core_HChaCha20':
+        if method == 'hChaCha20':
+            # draft-irtf-cfrg-xchacha Section 2.2.1 test vector
+            vec_k = bytes(range(32))
+            vec_n = bytes.fromhex('000000090000004a0000000031415927')
+            fixed = [
+                [hx(vec_n), hx(vec_k)],
+                [hx(n16), hx(k32), None],
+                [hx(n16), hx(k32), hx(b'expand 32-byte k')],
+                [hx(b'short'), hx(k32)],
+                [hx(n16), hx(b'short')],
+                [None, hx(k32)],
+            ]
+            out = [{'args': a} for a in fixed]
+            while len(out) < n:
+                c = hx(rand_bytes(rng, 16, 16)) if rng.random() < 0.3 else None
+                out.append({'args': [hx(rand_bytes(rng, 16, 16)), hx(rand_bytes(rng, 32, 32)), c]})
+            return out[:n]
+        if method == 'hChaCha20Bytes':
+            fixed = [
+                [seq([0x61707865, 0x3320646e, 0x79622d32, 0x6b206574] + list(range(12)))],
+                [seq([0] * 16)],
+                [seq([0xffffffff] * 16)],
+                [None], [123],
+            ]
+            out = [{'args': a} for a in fixed]
+            while len(out) < n:
+                out.append({'args': [seq([rng.getrandbits(32) for _ in range(16)])]})
+            return out[:n]
+
+    if cls == 'ParagonIE_Sodium_Core_XChaCha20':
+        if method in ('stream', 'ietfStream'):
+            fixed = [
+                [0, hx(n24), hx(k32)], [1, hx(n24), hx(k32)], [64, hx(n24), hx(k32)],
+                [130, hx(n24), hx(k32)], [16, hx(b'short'), hx(k32)], [16, hx(n24), hx(b'short')],
+                [16, None, hx(k32)],
+            ]
+            out = [{'args': a} for a in fixed]
+            while len(out) < n:
+                out.append({'args': [rng.randint(0, 180), hx(rand_bytes(rng, 24, 24)), hx(rand_bytes(rng, 32, 32))]})
+            return out[:n]
+        if method in ('streamXorIc', 'ietfStreamXorIc'):
+            fixed = [
+                [hx(b''), hx(n24), hx(k32)],
+                [hx(b'hello xchacha'), hx(n24), hx(k32), hx(b'\x01\x00\x00\x00')],
+                [hx(b'x' * 130), hx(n24), hx(k32), hx(b'\x02\x00\x00\x00')],
+                [hx(b'hi'), hx(b'short'), hx(k32)],
+                [hx(b'hi'), hx(n24), hx(b'short')],
+            ]
+            out = [{'args': a} for a in fixed]
+            while len(out) < n:
+                ctr = rand_bytes(rng, 0, 4)
+                if len(ctr) == 4:
+                    ctr = ctr[:3] + bytes([ctr[3] & 0x07])
+                out.append({'args': [hx(rand_bytes(rng, 0, 160)), hx(rand_bytes(rng, 24, 24)), hx(rand_bytes(rng, 32, 32)), hx(ctr)]})
+            return out[:n]
+    raise KeyError((cls, method))
+
+
+def poly1305_programs(rng, cls, method, n):
+    # RFC 7539 Section 2.5.2 test vector
+    rfc_key = bytes.fromhex('85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b')
+    rfc_msg = b'Cryptographic Forum Research Group'
+
+    if cls == 'ParagonIE_Sodium_Core_Poly1305_State':
+        out = []
+        if method == '__construct':
+            fixed = [[], [hx(b'')], [hx(b'x' * 31)], [hx(rfc_key)], [hx(rfc_key + b'extra')], [None]]
+            for ctor in fixed:
+                out.append({'poly_state': {'ctor': ctor, 'ops': []}})
+            while len(out) < n:
+                out.append({'poly_state': {'ctor': [hx(rand_bytes(rng, 32, 40))], 'ops': []}})
+            return out[:n]
+        if method == '__destruct':
+            out.append({'poly_state': {'ctor': [hx(rfc_key)], 'ops': [['update', hx(rfc_msg)], ['destruct']]}})
+            while len(out) < n:
+                out.append({'poly_state': {
+                    'ctor': [hx(rand_bytes(rng, 32, 32))],
+                    'ops': [['update', hx(rand_bytes(rng, 0, 64))], ['destruct']],
+                }})
+            return out[:n]
+        if method == 'blocks':
+            out.append({'poly_state': {'ctor': [hx(rfc_key)], 'ops': [['blocks', hx(b'a' * 16), 16], ['finish']]}})
+            out.append({'poly_state': {'ctor': [hx(rfc_key)], 'ops': [['blocks', hx(b'short'), 16], ['finish']]}})
+            out.append({'poly_state': {'ctor': [hx(rfc_key)], 'ops': [['blocks', hx(b'a' * 32), 32], ['finish']]}})
+            while len(out) < n:
+                blks = rng.randint(1, 5)
+                out.append({'poly_state': {
+                    'ctor': [hx(rand_bytes(rng, 32, 32))],
+                    'ops': [['blocks', hx(rand_bytes(rng, blks * 16, blks * 16)), blks * 16], ['finish']],
+                }})
+            return out[:n]
+        # update / finish
+        out.append({'poly_state': {'ctor': [hx(rfc_key)], 'ops': [['update', hx(rfc_msg)], ['finish']]}})
+        out.append({'poly_state': {'ctor': [hx(rfc_key)], 'ops': [['update', hx(rfc_msg[:5])], ['update', hx(rfc_msg[5:19])], ['update', hx(rfc_msg[19:])], ['finish']]}})
+        out.append({'poly_state': {'ctor': [hx(rfc_key)], 'ops': [['update', hx(b'')], ['finish']]}})
+        out.append({'poly_state': {'ctor': [hx(rfc_key)], 'ops': [['finish']]}})
+        while len(out) < n:
+            ops = [['update', hx(rand_bytes(rng, 0, 40))] for _ in range(rng.randint(1, 5))]
+            ops.append(['finish'])
+            out.append({'poly_state': {'ctor': [hx(rand_bytes(rng, 32, 32))], 'ops': ops}})
+        return out[:n]
+
+    if method == 'onetimeauth':
+        fixed = [
+            [hx(rfc_msg), hx(rfc_key)],
+            [hx(b''), hx(rfc_key)],
+            [hx(b'a' * 16), hx(rfc_key)],
+            [hx(b'a' * 17), hx(rfc_key)],
+            [hx(b'a' * 64), hx(b'\xff' * 32)],
+            [hx(b'hi'), hx(b'short')],
+            [hx(b'hi'), hx(b'x' * 33)],
+            [None, hx(rfc_key)],
+            [hx(b'hi'), None],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [hx(rand_bytes(rng, 0, 128)), hx(rand_bytes(rng, 32, 32))]})
+        return out[:n]
+
+    if method == 'onetimeauth_verify':
+        rfc_tag = bytes.fromhex('a8061dc1305136c6c22b8baf0c0127a9')
+        bad_tag = bytes([rfc_tag[0] ^ 1]) + rfc_tag[1:]
+        fixed = [
+            [hx(rfc_tag), hx(rfc_msg), hx(rfc_key)],
+            [hx(bad_tag), hx(rfc_msg), hx(rfc_key)],
+            [hx(rfc_tag + b'extra'), hx(rfc_msg), hx(rfc_key)],
+            [hx(rfc_tag[:8]), hx(rfc_msg), hx(rfc_key)],
+            [hx(rfc_tag), hx(rfc_msg), hx(rfc_key + b'extra')],
+            [hx(rfc_tag), hx(rfc_msg), hx(b'short')],
+            [None, hx(rfc_msg), hx(rfc_key)],
+            [hx(rfc_tag), None, hx(rfc_key)],
+            [hx(rfc_tag), hx(rfc_msg), None],
+        ]
+        out = [{'args': a} for a in fixed]
+        while len(out) < n:
+            out.append({'args': [hx(rand_bytes(rng, 16, 16)), hx(rand_bytes(rng, 0, 80)), hx(rand_bytes(rng, 32, 32))]})
+        return out[:n]
+    raise KeyError((cls, method))
+
+
+def blake2b_programs(rng, method, n):
+    def w64():
+        return [rng.getrandbits(32), rng.getrandbits(32)]
+
+    if method == 'new64':
+        fixed = [[0, 0], [0xffffffff, 0xffffffff], [-1, -1], [0x123456789, 0xabcdef012]]
+        out = [{'blake2b': {'op': 'new64', 'hi': a, 'lo': b}} for a, b in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'new64', 'hi': rng.randint(-1 << 40, 1 << 40), 'lo': rng.randint(-1 << 40, 1 << 40)}})
+        return out[:n]
+
+    if method == 'to64':
+        fixed = [0, 1, -1, 42, 0xffffffff, 0x100000000, 0x123456789abcdef, -0x100000000]
+        out = [{'blake2b': {'op': 'to64', 'num': v}} for v in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'to64', 'num': rng.randint(-1 << 52, 1 << 52)}})
+        return out[:n]
+
+    if method == 'add64':
+        fixed = [
+            ([0, 0], [0, 0]), ([0, 0xffffffff], [0, 1]),
+            ([0xffffffff, 0xffffffff], [0, 1]), ([0x12345678, 0x9abcdef0], [0x87654321, 0xfedcba98]),
+        ]
+        out = [{'blake2b': {'op': 'add64', 'x': x, 'y': y}} for x, y in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'add64', 'x': w64(), 'y': w64()}})
+        return out[:n]
+
+    if method == 'add364':
+        fixed = [([0, 0xffffffff], [0, 0xffffffff], [0, 2]), ([0xffffffff, 0xffffffff], [0xffffffff, 0xffffffff], [0, 1])]
+        out = [{'blake2b': {'op': 'add364', 'x': x, 'y': y, 'z': z}} for x, y, z in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'add364', 'x': w64(), 'y': w64(), 'z': w64()}})
+        return out[:n]
+
+    if method == 'xor64':
+        fixed = [
+            ([0, 0], [0xffffffff, 0xffffffff]),
+            ([0x12345678, 0x9abcdef0], [0xfedcba98, 0x76543210]),
+            ([hx('bad'), 0], [0, 0]),
+            ([0, hx('bad')], [0, 0]),
+            ([0, 0], [hx('bad'), 0]),
+            ([0, 0], [0, hx('bad')]),
+        ]
+        out = [{'blake2b': {'op': 'xor64', 'x': x, 'y': y}} for x, y in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'xor64', 'x': w64(), 'y': w64()}})
+        return out[:n]
+
+    if method == 'rotr64':
+        fixed = [([0x12345678, 0x9abcdef0], c) for c in (0, 1, 16, 24, 31, 32, 33, 48, 63, 64, 65)]
+        out = [{'blake2b': {'op': 'rotr64', 'x': x, 'c': c}} for x, c in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'rotr64', 'x': w64(), 'c': rng.randint(0, 128)}})
+        return out[:n]
+
+    if method == 'flatten64':
+        fixed = [[0, 0], [0, 1], [1, 0], [0x7fffffff, 0xffffffff], [0x80000000, 0], [0xffffffff, 0xffffffff]]
+        out = [{'blake2b': {'op': 'flatten64', 'x': x}} for x in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'flatten64', 'x': [rng.randint(0, 0x7fffffff), rng.getrandbits(32)]}})
+        return out[:n]
+
+    if method == 'load64':
+        fixed = [(bytes(range(16)), 0), (bytes(range(16)), 8), (b'\xff' * 8, 0), (b'\x00' * 8, 0)]
+        out = [{'blake2b': {'op': 'load64', 'bytes': b.hex(), 'i': i}} for b, i in fixed]
+        while len(out) < n:
+            ln = rng.randint(8, 32)
+            i = rng.randint(0, ln - 8)
+            out.append({'blake2b': {'op': 'load64', 'bytes': rand_bytes(rng, ln, ln).hex(), 'i': i}})
+        return out[:n]
+
+    if method == 'store64':
+        fixed = [(8, 0, [0x01020304, 0x05060708]), (4, 0, [0x01020304, 0x05060708]), (12, 4, [0xffffffff, 0x11223344]), (10, 6, [0xaabbccdd, 0xeeff0011])]
+        out = [{'blake2b': {'op': 'store64', 'len': ln, 'i': i, 'u': u}} for ln, i, u in fixed]
+        while len(out) < n:
+            ln = rng.randint(1, 24)
+            i = rng.randint(0, ln - 1)
+            out.append({'blake2b': {'op': 'store64', 'len': ln, 'i': i, 'u': w64()}})
+        return out[:n]
+
+    if method in ('pseudoConstructor', 'context'):
+        return [{'blake2b': {'op': method}} for _ in range(n)]
+
+    if method == 'G':
+        out = []
+        for _ in range(n):
+            r = rng.randint(0, 11)
+            i = rng.randint(0, 7)
+            a, b, c, d = rng.sample(range(16), 4)
+            out.append({'blake2b': {'op': 'G', 'r': r, 'i': i, 'a': a, 'b': b, 'c': c, 'd': d, 'v': [w64() for _ in range(16)], 'm': [w64() for _ in range(16)]}})
+        return out[:n]
+
+    if method == 'compress':
+        fixed = [b'\x00' * 128, b'\xff' * 128, bytes(range(128))]
+        out = [{'blake2b': {'op': 'compress', 'block': b.hex()}} for b in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'compress', 'block': rand_bytes(rng, 128, 128).hex()}})
+        return out[:n]
+
+    if method == 'increment_counter':
+        fixed = [[0], [1], [128], [128, 128, 128], [-1], [0x7fffffff, 0x7fffffff]]
+        out = [{'blake2b': {'op': 'increment_counter', 'incs': incs}} for incs in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'increment_counter', 'incs': [rng.randint(0, 1 << 30) for _ in range(rng.randint(1, 4))]}})
+        return out[:n]
+
+    if method == 'init':
+        fixed = [
+            {}, {'outlen': 32}, {'outlen': 64}, {'outlen': 16}, {'outlen': 65},
+            {'key': b'secret'.hex(), 'outlen': 32},
+            {'key': (b'k' * 64).hex(), 'outlen': 64},
+            {'key': (b'k' * 65).hex(), 'outlen': 64},
+            {'salt': bytes(range(16)).hex(), 'outlen': 32},
+            {'personal': bytes(range(16, 32)).hex(), 'outlen': 64},
+            {'key': bytes(range(32)).hex(), 'outlen': 32, 'salt': bytes(range(16)).hex(), 'personal': bytes(range(16)).hex()},
+        ]
+        out = [{'blake2b': {'op': 'init', **f}} for f in fixed]
+        while len(out) < n:
+            spec = {'op': 'init', 'outlen': rng.choice([16, 20, 32, 48, 64])}
+            if rng.random() < 0.5:
+                spec['key'] = rand_bytes(rng, 0, 64).hex()
+            if rng.random() < 0.3:
+                spec['salt'] = rand_bytes(rng, 16, 16).hex()
+            if rng.random() < 0.3:
+                spec['personal'] = rand_bytes(rng, 16, 16).hex()
+            out.append({'blake2b': spec})
+        return out[:n]
+
+    if method in ('update', 'finish', 'contextToString', 'stringToContext'):
+        # RFC 7693 test vectors: "", "abc", keyed, multi-block >128B and >256B
+        fixed = [
+            {'chunks': []},
+            {'chunks': [b''.hex()]},
+            {'chunks': [b'abc'.hex()]},
+            {'chunks': [b'abc'.hex()], 'outlen': 32},
+            {'chunks': [b'a'.hex(), b'b'.hex(), b'c'.hex()], 'outlen': 64},
+            {'chunks': [(b'x' * 128).hex()], 'outlen': 64},
+            {'chunks': [(b'x' * 129).hex()], 'outlen': 64},
+            {'chunks': [(b'x' * 256).hex()], 'outlen': 64},
+            {'chunks': [(b'x' * 257).hex()], 'outlen': 64},
+            {'chunks': [(b'a' * 100).hex(), (b'b' * 200).hex(), (b'c' * 50).hex()], 'outlen': 32},
+            {'key': bytes(range(32)).hex(), 'chunks': [b'abc'.hex()], 'outlen': 32},
+            {'key': bytes(range(64)).hex(), 'chunks': [bytes(range(256)).hex()], 'outlen': 64},
+            {'salt': bytes(range(16)).hex(), 'personal': bytes(range(16, 32)).hex(), 'chunks': [b'hello'.hex()], 'outlen': 32},
+        ]
+        if method == 'stringToContext':
+            for f in fixed:
+                f['tail'] = b'extra-tail'.hex()
+        out = [{'blake2b': {'op': method, **f}} for f in fixed]
+        while len(out) < n:
+            spec = {
+                'op': method,
+                'outlen': rng.choice([16, 24, 32, 48, 64]),
+                'chunks': [rand_bytes(rng, 0, 180).hex() for _ in range(rng.randint(1, 4))],
+            }
+            if rng.random() < 0.4:
+                spec['key'] = rand_bytes(rng, 1, 64).hex()
+            if method == 'stringToContext':
+                spec['tail'] = rand_bytes(rng, 0, 150).hex()
+            out.append({'blake2b': spec})
+        return out[:n]
+
+    if method == 'stringToSplFixedArray':
+        fixed = [b'', b'\x00', b'\xff', b'hello', bytes(range(256))]
+        out = [{'blake2b': {'op': method, 'bytes': b.hex()}} for b in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': method, 'bytes': rand_bytes(rng, 0, 64).hex()}})
+        return out[:n]
+
+    if method == 'SplFixedArrayToString':
+        fixed = [[], [0], [255], [72, 101, 108, 108, 111], list(range(256))]
+        out = [{'blake2b': {'op': method, 'ints': x}} for x in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': method, 'ints': [rng.randint(0, 255) for _ in range(rng.randint(0, 48))]}})
+        return out[:n]
+    raise KeyError(method)
+
+
+def secretstream_programs(rng, method, n):
+    k32 = bytes(range(32))
+    n12 = bytes(range(12))
+    out = []
+    if method == '__construct':
+        fixed = [
+            {'key': k32.hex(), 'ops': [['getKey'], ['getCounter'], ['getNonce'], ['getCombinedNonce']]},
+            {'key': k32.hex(), 'nonce': n12.hex(), 'ops': [['getKey'], ['getCounter'], ['getNonce'], ['getCombinedNonce']]},
+            {'key': k32.hex(), 'nonce': b'short'.hex(), 'ops': [['getNonce']]},
+            {'key': b''.hex(), 'nonce': b''.hex(), 'ops': [['toString']]},
+        ]
+        out = [{'secretstream': f} for f in fixed]
+        while len(out) < n:
+            spec = {'key': rand_bytes(rng, 32, 32).hex(), 'ops': [['getKey'], ['getCounter'], ['getNonce']]}
+            if rng.random() < 0.7:
+                spec['nonce'] = rand_bytes(rng, 0, 16).hex()
+            out.append({'secretstream': spec})
+        return out[:n]
+
+    if method == 'fromString':
+        # 32B key + 4B counter + 12B nonce + 8B pad = 56B
+        good = k32 + b'\x05\x00\x00\x00' + n12 + b'\x01\x02\x03\x04\x05\x06\x07\x08'
+        rekey_at = k32 + b'\x00\x00\x01\x00' + n12 + b'\x00' * 8
+        fixed = [
+            {'fromString': good.hex(), 'ops': [['getKey'], ['getCounter'], ['getNonce'], ['getCombinedNonce'], ['needsRekey'], ['toString']]},
+            {'fromString': rekey_at.hex(), 'ops': [['needsRekey'], ['getCounter']]},
+            {'fromString': b'short'.hex(), 'ops': []},
+            {'fromString': (b'x' * 35).hex(), 'ops': []},
+        ]
+        out = [{'secretstream': f} for f in fixed]
+        while len(out) < n:
+            raw = rand_bytes(rng, 56, 56)
+            out.append({'secretstream': {'fromString': raw.hex(), 'ops': [['getKey'], ['getCounter'], ['getNonce'], ['toString']]}})
+        return out[:n]
+
+    # Method-focused stateful programs
+    fixed_ops = [
+        [['getKey'], ['getCounter'], ['getNonce'], ['getCombinedNonce'], ['needsRekey'], ['toString']],
+        [['incrementCounter', 1], ['getCounter'], ['getCombinedNonce'], ['needsRekey']],
+        [['incrementCounter', 65535], ['needsRekey'], ['getCounter'], ['counterReset'], ['getCounter'], ['needsRekey']],
+        [['xorNonce', bytes(range(12)).hex()], ['getNonce'], ['getCombinedNonce']],
+        [['xorNonce', b'\xff\xaa'.hex()], ['getNonce']],
+        [['rekey', (bytes(range(32, 64)) + bytes(range(8))).hex()], ['getKey'], ['getNonce'], ['toString']],
+        [['rekey', bytes(range(44)).hex()], ['incrementCounter', 5], ['xorNonce', b'12345678'.hex()], ['counterReset'], ['toString']],
+    ]
+    for ops in fixed_ops:
+        out.append({'secretstream': {'key': k32.hex(), 'nonce': n12.hex(), 'ops': ops}})
+    while len(out) < n:
+        ops = []
+        for _ in range(rng.randint(1, 5)):
+            choice = rng.choice(['inc', 'reset', 'rekey', 'xor', 'reads'])
+            if choice == 'inc':
+                ops.append(['incrementCounter', rng.choice([1, 2, 10, 65535])])
+            elif choice == 'reset':
+                ops.append(['counterReset'])
+            elif choice == 'rekey':
+                ops.append(['rekey', rand_bytes(rng, 32, 48).hex()])
+            elif choice == 'xor':
+                ops.append(['xorNonce', rand_bytes(rng, 0, 12).hex()])
+            else:
+                ops.extend([['getKey'], ['getCounter'], ['getNonce'], ['getCombinedNonce'], ['needsRekey']])
+        ops.append(['toString'])
+        out.append({'secretstream': {'key': rand_bytes(rng, 32, 32).hex(), 'nonce': rand_bytes(rng, 0, 12).hex(), 'ops': ops}})
+    return out[:n]
+
+
+def aes_programs(rng, cls, method, n):
+    def blk8():
+        return [rng.getrandbits(32) for _ in range(8)]
+
+    if cls == 'ParagonIE_Sodium_Core_AES_Block':
+        if method == 'rotr16':
+            fixed = [0, 1, 0x12345678, 0xffff0000, 0x0000ffff, 0xffffffff]
+            out = [{'aes': {'op': 'rotr16', 'x': x}} for x in fixed]
+            while len(out) < n:
+                out.append({'aes': {'op': 'rotr16', 'x': rng.getrandbits(32)}})
+            return out[:n]
+        if method in ('__construct', 'init', 'fromArray'):
+            out = [
+                {'aes': {'op': 'block_ops', 'size': 8, 'ops': [['debugInfo']]}},
+                {'aes': {'op': 'block_ops', 'init': True, 'ops': [['debugInfo']]}},
+                {'aes': {'op': 'block_ops', 'fromArray': list(range(8)), 'ops': [['debugInfo']]}},
+            ]
+            while len(out) < n:
+                out.append({'aes': {'op': 'block_ops', 'fromArray': blk8(), 'ops': [['get', rng.randint(0, 7)], ['debugInfo']]}})
+            return out[:n]
+        if method in ('offsetSet', 'offsetExists', 'offsetUnset', 'offsetGet', '__debugInfo'):
+            out = [
+                {'aes': {'op': 'block_ops', 'fromArray': list(range(8)), 'ops': [['set', 0, 0xdeadbeef], ['get', 0], ['exists', 0], ['debugInfo']]}},
+                {'aes': {'op': 'block_ops', 'fromArray': list(range(8)), 'ops': [['set', 0, hx('bad')]]}},
+                {'aes': {'op': 'block_ops', 'fromArray': list(range(8)), 'ops': [['unset', 3], ['exists', 3], ['get', 3], ['exists', 3]]}},
+                {'aes': {'op': 'block_ops', 'fromArray': list(range(8)), 'ops': [['unset', 7], ['set', None, 5], ['debugInfo'], ['exists', 7], ['exists', 8], ['get', 9], ['debugInfo']]}},
+            ]
+            while len(out) < n:
+                idx = rng.randint(0, 7)
+                ops = [['set', idx, rng.getrandbits(32)], ['exists', idx], ['get', idx], ['debugInfo']]
+                if rng.random() < 0.3:
+                    ops.insert(1, ['unset', idx])
+                out.append({'aes': {'op': 'block_ops', 'fromArray': blk8(), 'ops': ops}})
+            return out[:n]
+        if method == 'swapN':
+            out = []
+            for _ in range(n):
+                x, y = rng.sample(range(8), 2)
+                cl, ch, s = rng.choice([(0x55555555, 0xaaaaaaaa, 1), (0x33333333, 0xcccccccc, 2), (0x0f0f0f0f, 0xf0f0f0f0, 4)])
+                out.append({'aes': {'op': 'block_ops', 'fromArray': blk8(), 'ops': [['swapN', cl, ch, s, x, y]]}})
+            return out[:n]
+        if method in ('swap2', 'swap4', 'swap8'):
+            out = []
+            for _ in range(n):
+                x, y = rng.sample(range(8), 2)
+                out.append({'aes': {'op': 'block_ops', 'fromArray': blk8(), 'ops': [[method, x, y]]}})
+            return out[:n]
+        # orthogonalize, shiftRows, mixColumns, inverseMixColumns, inverseShiftRows
+        out = [{'aes': {'op': 'block_ops', 'fromArray': [0] * 8, 'ops': [[method]]}},
+               {'aes': {'op': 'block_ops', 'fromArray': [0xffffffff] * 8, 'ops': [[method]]}}]
+        while len(out) < n:
+            out.append({'aes': {'op': 'block_ops', 'fromArray': blk8(), 'ops': [[method]]}})
+        return out[:n]
+
+    if cls == 'ParagonIE_Sodium_Core_AES_KeySchedule':
+        out = []
+        for _ in range(n):
+            rounds = rng.choice([10, 12, 14])
+            cnt = (rounds + 1) << 2
+            skey = [rng.getrandbits(32) for _ in range(cnt)]
+            out.append({'aes': {'op': 'ks_ops', 'skey': skey, 'rounds': rounds, 'get': rng.randrange(cnt), 'offset': rng.randint(0, cnt - 8)}})
+        return out[:n]
+
+    # ParagonIE_Sodium_Core_AES
+    if method in ('sbox', 'invSbox', 'processInversion'):
+        out = [{'aes': {'op': 'block_ops', 'fromArray': [0] * 8, 'ops': [[method]]}},
+               {'aes': {'op': 'block_ops', 'fromArray': [0xffffffff] * 8, 'ops': [[method]]}}]
+        while len(out) < n:
+            out.append({'aes': {'op': 'block_ops', 'fromArray': blk8(), 'ops': [[method]]}})
+        return out[:n]
+    if method == 'subWord':
+        fixed = [0, 1, 0x12345678, 0xffffffff, 0xdeadbeef]
+        out = [{'aes': {'op': 'subWord', 'x': x}} for x in fixed]
+        while len(out) < n:
+            out.append({'aes': {'op': 'subWord', 'x': rng.getrandbits(32)}})
+        return out[:n]
+    if method == 'keySchedule':
+        # FIPS-197 AES-128/192/256 keys + invalid lengths
+        fixed = [
+            bytes.fromhex('2b7e151628aed2a6abf7158809cf4f3c'),
+            bytes.fromhex('8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b'),
+            bytes.fromhex('603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4'),
+            b'', b'short', b'x' * 20, b'x' * 33,
+        ]
+        out = [{'aes': {'op': 'keySchedule', 'key': k.hex()}} for k in fixed]
+        while len(out) < n:
+            klen = rng.choice([16, 24, 32])
+            out.append({'aes': {'op': 'keySchedule', 'key': rand_bytes(rng, klen, klen).hex()}})
+        return out[:n]
+    if method == 'addRoundKey':
+        out = []
+        for _ in range(n):
+            klen = rng.choice([16, 24, 32])
+            rounds = {16: 10, 24: 12, 32: 14}[klen]
+            off = rng.randint(0, rounds) << 3
+            out.append({'aes': {'op': 'addRoundKey', 'key': rand_bytes(rng, klen, klen).hex(), 'q': blk8(), 'offset': off}})
+        return out[:n]
+    if method in ('bitsliceEncryptBlock', 'bitsliceDecryptBlock'):
+        out = []
+        for _ in range(n):
+            klen = rng.choice([16, 24, 32])
+            out.append({'aes': {'op': method, 'key': rand_bytes(rng, klen, klen).hex(), 'q': blk8()}})
+        return out[:n]
+    if method in ('encryptBlockECB', 'decryptBlockECB'):
+        # FIPS-197 Appendix C.1, C.2, C.3 test vectors
+        fips_pt = bytes.fromhex('00112233445566778899aabbccddeeff')
+        k128 = bytes.fromhex('000102030405060708090a0b0c0d0e0f')
+        ct128 = bytes.fromhex('69c4e0d86a7b0430d8cdb78070b4c55a')
+        k192 = bytes.fromhex('000102030405060708090a0b0c0d0e0f1011121314151617')
+        ct192 = bytes.fromhex('dda97ca4864cdfe06eaf70a0ec0d7191')
+        k256 = bytes.fromhex('000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f')
+        ct256 = bytes.fromhex('8ea2b7ca516745bfeafc49904b496089')
+        if method == 'encryptBlockECB':
+            fixed = [(fips_pt, k128), (fips_pt, k192), (fips_pt, k256), (b'short', k128), (fips_pt, b'badkey')]
+        else:
+            fixed = [(ct128, k128), (ct192, k192), (ct256, k256), (b'short', k128), (ct128, b'badkey')]
+        out = [{'aes': {'op': method, 'msg': m.hex(), 'key': k.hex()}} for m, k in fixed]
+        while len(out) < n:
+            klen = rng.choice([16, 24, 32])
+            out.append({'aes': {'op': method, 'msg': rand_bytes(rng, 16, 16).hex(), 'key': rand_bytes(rng, klen, klen).hex()}})
+        return out[:n]
+    if method == 'aesRound':
+        fixed = [(b'\x00' * 16, b'\x00' * 16), (bytes(range(16)), bytes(range(16, 32))), (b'short', b'\x00' * 16)]
+        out = [{'aes': {'op': 'aesRound', 'x': x.hex(), 'y': y.hex()}} for x, y in fixed]
+        while len(out) < n:
+            out.append({'aes': {'op': 'aesRound', 'x': rand_bytes(rng, 16, 16).hex(), 'y': rand_bytes(rng, 16, 16).hex()}})
+        return out[:n]
+    if method == 'doubleRound':
+        fixed = [(b'\x00' * 16, b'\x00' * 16, b'\xff' * 16, b'\xaa' * 16), (b'short', b'\x00' * 16, b'\x00' * 16, b'\x00' * 16)]
+        out = [{'aes': {'op': 'doubleRound', 'b0': a.hex(), 'rk0': b.hex(), 'b1': c.hex(), 'rk1': d.hex()}} for a, b, c, d in fixed]
+        while len(out) < n:
+            out.append({'aes': {'op': 'doubleRound', 'b0': rand_bytes(rng, 16, 16).hex(), 'rk0': rand_bytes(rng, 16, 16).hex(), 'b1': rand_bytes(rng, 16, 16).hex(), 'rk1': rand_bytes(rng, 16, 16).hex()}})
+        return out[:n]
+    raise KeyError((cls, method))
+
+
+def aegis_programs(rng, cls, method, n):
+    kind = '128L' if cls.endswith('128L') else '256'
+    klen, nlen = (16, 16) if kind == '128L' else (32, 32)
+    blk = 32 if kind == '128L' else 16
+    nstate = 8 if kind == '128L' else 6
+
+    def key():
+        return rand_bytes(rng, klen, klen)
+
+    def nonce():
+        return rand_bytes(rng, nlen, nlen)
+
+    def maybe_bad(good_len):
+        # mostly valid lengths, sometimes malformed ones PHP will truncate or reject
+        if rng.random() < 0.2:
+            return rand_bytes(rng, 0, good_len + 8)
+        return rand_bytes(rng, good_len, good_len)
+
+    def start():
+        r = rng.random()
+        if r < 0.7:
+            return {'init': {'key': key().hex(), 'nonce': nonce().hex()}}
+        if r < 0.82:
+            return {'init': {'key': maybe_bad(klen).hex(), 'nonce': maybe_bad(nlen).hex()}}
+        if r < 0.94:
+            cnt = nstate + rng.choice([0, 0, 1, 2])
+            return {'unit': [rand_bytes(rng, 16, 16).hex() for _ in range(cnt)]}
+        if r < 0.97:
+            cnt = nstate + rng.choice([0, 1])
+            return {'unit': [rand_bytes(rng, 0, 20).hex() for _ in range(cnt)]}
+        return {'new': True}
+
+    def block(size=None):
+        size = size or blk
+        if rng.random() < 0.8:
+            return rand_bytes(rng, size, size).hex()
+        return rand_bytes(rng, 0, size * 2).hex()
+
+    def prog(ops, st=None, core=True):
+        # core=True: ParagonIE_Sodium_Core_AEGIS128L/256 was autoloaded first, which is what
+        # defines SODIUM_COMPAT_AEGIS_C0/C1 (State*.php returns early after PHP hoists its
+        # class declaration, so the State classes alone never define them).
+        d = {'op': 'state_ops', 'kind': kind, 'start': st or start(), 'ops': ops}
+        if core:
+            d['core'] = True
+        return {'aegis': d}
+
+    def with_bare(out_fn):
+        # Cases run in order in one process: the constant-less ones must come first.
+        valid = {'init': {'key': '00' * klen, 'nonce': '00' * nlen}}
+        bare = [prog([['getState']], valid, core=False),
+                prog([['getState']], {'init': {'key': '11' * klen, 'nonce': '22' * nlen}}, core=False)]
+        return bare + out_fn()[:n - len(bare)]
+
+    def state_programs():
+        if method == '__construct':
+            out = [prog([['getState']], {'new': True}),
+                   prog([['absorb', '00' * blk], ['getState']], {'new': True}),
+                   prog([['update'] + ['00' * 16] * (2 if kind == '128L' else 1)], {'new': True}),
+                   prog([['enc', '00' * blk]], {'new': True}),
+                   prog([['finalize', 0, 0]], {'new': True})]
+            while len(out) < n:
+                out.append(prog([[rng.choice(['absorb', 'enc', 'dec', 'decPartial']), block()], ['getState']], {'new': True}))
+            return out[:n]
+        if method == 'getState':
+            return [prog([['getState']]) for _ in range(n)]
+        if method == 'initForUnitTests':
+            out = []
+            for i in range(n):
+                cnt = rng.choice([0, 1, nstate - 1, nstate, nstate, nstate + 1, nstate + 3])
+                items = [rand_bytes(rng, 0, 20).hex() if rng.random() < 0.15 else rand_bytes(rng, 16, 16).hex()
+                         for _ in range(cnt)]
+                out.append(prog([['getState']], {'unit': items}))
+            return out[:n]
+        if method == 'init':
+            out = [prog([['getState']], {'init': {'key': '00' * klen, 'nonce': '00' * nlen}}),
+                   prog([['getState']], {'init': {'key': '', 'nonce': ''}}),
+                   prog([['getState']], {'init': {'key': '00' * (klen - 1), 'nonce': '00' * nlen}})]
+            while len(out) < n:
+                out.append(prog([['getState']], {'init': {'key': maybe_bad(klen).hex(), 'nonce': maybe_bad(nlen).hex()}}))
+            return out[:n]
+        out = []
+        for i in range(n):
+            if method == 'absorb':
+                ops = [['absorb', block()], ['absorb', block()], ['getState']]
+            elif method in ('dec', 'enc'):
+                ops = [[method, block()], [method, block()], ['finalize', 8 * blk, 16 * blk], ['getState']]
+            elif method == 'decPartial':
+                ops = [['decPartial', rand_bytes(rng, 0, blk + 4).hex()], ['getState'], ['finalize', 3, 5]]
+            elif method == 'finalize':
+                bits = [0, 1, 8, 255, 256, 2 ** 31, 2 ** 32 + 5, 2 ** 40 + 3, -1, rng.getrandbits(40)]
+                ops = [['finalize', rng.choice(bits), rng.choice(bits)], ['getState'], ['finalize', rng.choice(bits), rng.choice(bits)]]
+            else:  # update
+                nb = 2 if kind == '128L' else 1
+                ops = [['update'] + [block(16) for _ in range(nb)], ['getState']]
+            out.append(prog(ops))
+        return out[:n]
+
+    if cls.endswith('State128L') or cls.endswith('State256'):
+        return with_bare(state_programs)
+
+    # AEGIS128L / AEGIS256 static wrappers
+    def spec(op, **kw):
+        d = {'op': op, 'kind': kind}
+        d.update(kw)
+        return {'aegis': d}
+
+    if method == 'init':
+        out = [spec('init', key='00' * klen, nonce='00' * nlen), spec('init', key='', nonce='')]
+        while len(out) < n:
+            out.append(spec('init', key=maybe_bad(klen).hex(), nonce=maybe_bad(nlen).hex()))
+        return out[:n]
+    if method == 'encrypt':
+        out = [spec('encrypt', msg='', ad='', key='00' * klen, nonce='00' * nlen),
+               spec('encrypt', msg=bytes(range(blk * 2 + 3)).hex(), ad=bytes(range(7)).hex(),
+                    key=bytes(range(klen)).hex(), nonce=bytes(range(16, 16 + nlen)).hex()),
+               spec('encrypt', msg='00' * 10, ad='', key='', nonce='')]
+        while len(out) < n:
+            out.append(spec('encrypt', msg=rand_bytes(rng, 0, 130).hex(), ad=rand_bytes(rng, 0, 70).hex(),
+                            key=maybe_bad(klen).hex() if rng.random() < 0.1 else key().hex(),
+                            nonce=maybe_bad(nlen).hex() if rng.random() < 0.1 else nonce().hex()))
+        return out[:n]
+    # decrypt: real encrypt/tamper/decrypt round trips plus raw bad-tag decrypts
+    out = []
+    for i in range(n):
+        if i % 8 == 7:
+            out.append(spec('decrypt', ct=rand_bytes(rng, 0, 80).hex(), tag=rand_bytes(rng, 0, 40).hex(),
+                            ad=rand_bytes(rng, 0, 40).hex(), key=key().hex(), nonce=nonce().hex()))
+            continue
+        tamper = rng.choice([None, None, None, ['ct', rng.randrange(200)], ['tag', rng.randrange(40)],
+                             ['ad', rng.randrange(200)], ['trunc', rng.randint(0, 31)]])
+        d = dict(msg=rand_bytes(rng, 0, 130).hex(), ad=rand_bytes(rng, 0, 70).hex(),
+                 key=key().hex(), nonce=nonce().hex())
+        if tamper:
+            d['tamper'] = tamper
+        out.append(spec('roundtrip', **d))
+    return out[:n]
+
+
+def curve_programs(rng, cls, method, n):
+    def limb():
+        r = rng.random()
+        if r < 0.1:
+            return rng.choice([0, 1, -1, 2 ** 25, 2 ** 26 - 1, 2 ** 26, 2 ** 27 - 1, -(2 ** 25), -(2 ** 26), -(2 ** 27 - 1)])
+        if r < 0.3:
+            return rng.randint(-1000, 1000)
+        if r < 0.85:
+            return rng.randint(-(2 ** 26), 2 ** 26)
+        if r < 0.95:
+            return rng.randint(-(2 ** 28), 2 ** 28)
+        return rng.randint(-(2 ** 40), 2 ** 40)
+
+    def fe_limbs():
+        return [limb() for _ in range(10)]
+
+    def fe():
+        return {'fe': fe_limbs()}
+
+    def fn(name, *args):
+        return {'curve': {'op': 'fe_fn', 'fn': name, 'args': list(args)}}
+
+    if cls == 'ParagonIE_Sodium_Core_Curve25519_Fe':
+        offsets = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, -1, 10, 11, None, True, False, hx('3'), hx('03'), hx(' 4'),
+                   hx('4 '), hx('4abc'), hx('x'), hx(''), 2.0, 2.5, 1e0, hx('1e0'), arr([])]
+
+        def fe_ops(ops, init=None):
+            return {'curve': {'op': 'fe_ops', 'init': init or {'ctor': fe_limbs()}, 'ops': ops}}
+
+        if method == '__construct':
+            out = [fe_ops([['debugInfo']], {'ctor': []}), fe_ops([['debugInfo']], {'ctor': [1]}),
+                   fe_ops([['debugInfo']], {'ctor': list(range(10))}),
+                   fe_ops([['debugInfo']], {'ctor': list(range(12))})]
+            while len(out) < n:
+                out.append(fe_ops([['debugInfo'], ['get', rng.randint(0, 9)]], {'ctor': fe_limbs()[:rng.randint(0, 10)]}))
+            return out[:n]
+        if method == 'fromArray':
+            out = [fe_ops([['debugInfo']], {'fromArray': arr([])}),
+                   fe_ops([['debugInfo']], {'fromArray': seq(list(range(10)))}),
+                   fe_ops([['debugInfo']], {'fromArray': seq([1.9, '7', True, None, 'x', -3.2, '12abc', 5, 6, 7, 8, 9])}),
+                   fe_ops([['debugInfo']], {'fromArray': arr([(3, 33), (9, 99), (12, 5), ('a', 1)])}),
+                   fe_ops([['debugInfo']], {'fromArray': None}),
+                   fe_ops([['debugInfo']], {'fromArray': 5})]
+            while len(out) < n:
+                items = [rng.choice([limb(), str(limb()), float(limb()) + 0.5, None, True, False]) for _ in range(rng.randint(0, 11))]
+                out.append(fe_ops([['debugInfo'], ['get', rng.randint(0, 9)]], {'fromArray': seq(items)}))
+            return out[:n]
+        out = []
+        for i in range(n):
+            off = rng.choice(offsets)
+            if method == 'offsetSet':
+                val = rng.choice([limb(), limb(), limb(), 1.5, hx('7'), None, True, hx('ab'), arr([])])
+                ops = [['set', off, val], ['debugInfo']]
+            elif method == 'offsetExists':
+                ops = [['exists', off], ['exists', rng.randint(-2, 12)]]
+            elif method == 'offsetUnset':
+                ops = [['unset', off], ['debugInfo']]
+            elif method == 'offsetGet':
+                ops = [['get', off], ['get', rng.randint(-1, 10)]]
+            else:  # __debugInfo
+                ops = [['debugInfo']]
+            out.append(fe_ops(ops))
+        return out[:n]
+
+    if cls.startswith('ParagonIE_Sodium_Core_Curve25519_Ge_'):
+        kind = cls.rsplit('_', 1)[1]
+        nargs = {'P1p1': 4, 'P2': 3, 'P3': 4, 'Cached': 4, 'Precomp': 3}[kind]
+        out = [{'curve': {'op': 'ge_ctor', 'class': kind, 'args': []}},
+               {'curve': {'op': 'ge_ctor', 'class': kind, 'args': [None] * nargs}},
+               {'curve': {'op': 'ge_ctor', 'class': kind, 'args': [fe() for _ in range(nargs)]}}]
+        while len(out) < n:
+            args = []
+            for _ in range(rng.randint(0, nargs + 1)):
+                r = rng.random()
+                if r < 0.55:
+                    args.append(fe())
+                elif r < 0.75:
+                    args.append(None)
+                else:
+                    args.append(rng.choice([5, 'str', 1.5, True, obj('plain'), arr([]), seq([1, 2])]))
+            out.append({'curve': {'op': 'ge_ctor', 'class': kind, 'args': args}})
+        return out[:n]
+
+    # ParagonIE_Sodium_Core_Curve25519 field arithmetic
+    if method in ('fe_0', 'fe_1'):
+        return [fn(method) for _ in range(n)]
+    if method in ('fe_add', 'fe_sub', 'fe_mul'):
+        out = [fn(method, {'fe': [0] * 10}, {'fe': [0] * 10}),
+               fn(method, {'fe': [1] + [0] * 9}, {'fe': [1] + [0] * 9}),
+               fn(method, {'fe': [-1] * 10}, {'fe': [2 ** 26 - 1] * 10}),
+               fn(method, {'fe': [2 ** 27 - 1] * 10}, {'fe': [-(2 ** 27 - 1)] * 10})]
+        while len(out) < n:
+            out.append(fn(method, fe(), fe()))
+        return out[:n]
+    if method == 'fe_cmov':
+        out = []
+        for i in range(n):
+            out.append(fn(method, fe(), fe(), rng.choice([0, 1, 1, 0, -1, 2, 3, rng.randint(-5, 5)])))
+        return out
+    if method in ('fe_copy', 'fe_neg', 'fe_sq', 'fe_sq2', 'fe_normalize', 'fe_tobytes', 'fe_isnegative',
+                  'fe_isnonzero', 'fe_invert', 'fe_pow22523'):
+        out = [fn(method, {'fe': [0] * 10}), fn(method, {'fe': [1] + [0] * 9}), fn(method, {'fe': [-1] * 10}),
+               fn(method, {'fe': [2 ** 25] * 10}), fn(method, {'fe': [-(2 ** 26)] * 10})]
+        while len(out) < n:
+            out.append(fn(method, fe()))
+        return out[:n]
+    if method == 'fe_frombytes':
+        fixed = [b'\x00' * 32, b'\xff' * 32, bytes(range(32)), b'\x01' + b'\x00' * 31,
+                 bytes([0xed]) + b'\xff' * 30 + bytes([0x7f]), b'', b'\x00' * 31, b'\x00' * 33]
+        out = [fn(method, hx(b)) for b in fixed]
+        while len(out) < n:
+            out.append(fn(method, hx(rand_bytes(rng, 32, 32))))
+        return out[:n]
+    raise KeyError((cls, method))
+
+
+def curve_group_programs(rng, method, n):
+    def limb():
+        r = rng.random()
+        if r < 0.1:
+            return rng.choice([0, 1, -1, 2 ** 25, 2 ** 26 - 1, 2 ** 27 - 1, -(2 ** 25), -(2 ** 27 - 1)])
+        if r < 0.85:
+            return rng.randint(-(2 ** 26), 2 ** 26)
+        return rng.randint(-(2 ** 28), 2 ** 28)
+
+    def fe():
+        return [limb() for _ in range(10)]
+
+    def key(nbytes=32):
+        return rand_bytes(rng, nbytes, nbytes).hex()
+
+    def p3():
+        if rng.random() < 0.6:
+            return {'scalarbase': key()}
+        return {'p3': [fe() for _ in range(4)]}
+
+    def p2():
+        return {'p2': [fe() for _ in range(3)]} if rng.random() < 0.5 else {'p2_of': p3()}
+
+    def p1p1():
+        return {'p1p1': [fe() for _ in range(4)]} if rng.random() < 0.5 else {'p1p1_dbl_of': p3()}
+
+    def cached():
+        return {'cached': [fe() for _ in range(4)]} if rng.random() < 0.5 else {'cached_of': p3()}
+
+    def precomp():
+        if rng.random() < 0.5:
+            return {'precomp': [fe() for _ in range(3)]}
+        return {'precomp_select': [rng.randint(0, 31), rng.randint(-8, 8)]}
+
+    def scalar():
+        r = rng.random()
+        if r < 0.05:
+            return hx(b'\x00' * 32)
+        if r < 0.1:
+            return hx(b'\xff' * 32)
+        if r < 0.15:
+            return hx(rand_bytes(rng, 0, 40))
+        return hx(rand_bytes(rng, 32, 32))
+
+    def fn(name, *args):
+        return {'curve': {'op': 'fe_fn', 'fn': name, 'args': list(args)}}
+
+    out = []
+    if method == 'ge_add' or method == 'ge_sub':
+        out = [fn(method, p3(), cached()) for _ in range(n)]
+    elif method == 'slide':
+        lens = [0, 1, 5, 15, 16, 17, 31, 32, 32, 33, 40, 255, 256, 300]
+        for i in range(n):
+            ln = lens[i] if i < len(lens) else rng.choice([32, 32, 32, rng.randint(0, 64)])
+            out.append(fn(method, hx(rand_bytes(rng, ln, ln))))
+    elif method == 'ge_frombytes_negate_vartime':
+        for i in range(n):
+            r = rng.random()
+            if r < 0.5:
+                out.append(fn(method, {'p3bytes_of': p3()}))
+            elif r < 0.9:
+                out.append(fn(method, hx(rand_bytes(rng, 32, 32))))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 0, 40))))
+    elif method in ('ge_madd', 'ge_msub'):
+        out = [fn(method, p1p1(), p3(), precomp()) for _ in range(n)]
+    elif method in ('ge_p1p1_to_p2', 'ge_p1p1_to_p3'):
+        out = [fn(method, p1p1()) for _ in range(n)]
+    elif method in ('ge_p2_0', 'ge_p3_0', 'ge_precomp_0'):
+        out = [fn(method) for _ in range(n)]
+    elif method == 'ge_p2_dbl':
+        out = [fn(method, p2()) for _ in range(n)]
+    elif method in ('ge_p3_to_cached', 'ge_p3_to_p2', 'ge_p3_tobytes', 'ge_p3_dbl', 'ge_mul_l'):
+        out = [fn(method, p3()) for _ in range(n)]
+    elif method == 'ge_tobytes':
+        out = [fn(method, p2()) for _ in range(n)]
+    elif method == 'equal':
+        pairs = [(0, 0), (1, 1), (1, 2), (-1, -1), (255, 255), (255, 254), (2 ** 31, 0), (2 ** 32, 2 ** 32), (7, 7 + 2 ** 32)]
+        for i in range(n):
+            if i < len(pairs):
+                b, c = pairs[i]
+            else:
+                b = rng.randint(-20, 20)
+                c = b if rng.random() < 0.4 else rng.randint(-20, 20)
+            out.append(fn(method, b, c))
+    elif method == 'negative':
+        vals = [0, 1, -1, 255, -128, 2 ** 62, -(2 ** 62), hx(''), hx('a'), hx('\xff'), hx('abc'), None, 1.5, True]
+        for i in range(n):
+            out.append(fn(method, vals[i] if i < len(vals) else rng.choice([rng.randint(-300, 300), hx(rand_bytes(rng, 0, 3))])))
+    elif method == 'cmov':
+        for i in range(n):
+            b = rng.choice([0, 1, 0, 1, -1, 2, rng.randint(-5, 5), None, 1.0, True, hx('1')])
+            out.append(fn(method, precomp(), precomp(), b))
+    elif method == 'ge_cmov_cached':
+        for i in range(n):
+            out.append(fn(method, cached(), cached(), rng.choice([0, 1, 2, 3, -1, rng.randint(-9, 9)])))
+    elif method == 'ge_cmov8_cached':
+        for i in range(n):
+            out.append(fn(method, {'cachedlist': [key() for _ in range(8)]}, rng.choice([rng.randint(-8, 8), rng.randint(-8, 8), 0, 9, -9, 100])))
+    elif method == 'ge_select':
+        for i in range(n):
+            pos = rng.randint(0, 31) if rng.random() < 0.8 else rng.choice([-1, 32, 100, None, 1.5, True, hx('3')])
+            out.append(fn(method, pos, rng.choice([rng.randint(-8, 8), rng.randint(-8, 8), 0, 9, -9])))
+    elif method == 'ge_double_scalarmult_vartime':
+        for i in range(n):
+            out.append(fn(method, scalar(), p3(), scalar()))
+    elif method == 'ge_scalarmult':
+        for i in range(n):
+            out.append(fn(method, scalar(), p3()))
+    elif method == 'ge_scalarmult_base':
+        for i in range(n):
+            out.append(fn(method, scalar()))
+    elif method == 'sc_muladd':
+        for i in range(n):
+            out.append(fn(method, scalar(), scalar(), scalar()))
+    elif method == 'sc_reduce':
+        for i in range(n):
+            r = rng.random()
+            if r < 0.05:
+                out.append(fn(method, hx(b'\xff' * 64)))
+            elif r < 0.1:
+                out.append(fn(method, hx(rand_bytes(rng, 0, 70))))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 64, 64))))
+    elif method == 'sc25519_mul':
+        for i in range(n):
+            out.append(fn(method, scalar(), scalar()))
+    elif method == 'sc25519_sq':
+        for i in range(n):
+            out.append(fn(method, scalar()))
+    elif method == 'sc25519_sqmul':
+        for i in range(n):
+            out.append(fn(method, scalar(), rng.choice([0, 1, 2, 3, 5, 8, -1]), scalar()))
+    elif method == 'sc25519_invert':
+        for i in range(n):
+            out.append(fn(method, scalar()))
+    elif method == 'clamp':
+        for i in range(n):
+            ln = [0, 1, 5, 30, 31, 32, 33, 40][i] if i < 8 else rng.choice([32, 32, rng.randint(0, 48)])
+            out.append(fn(method, hx(rand_bytes(rng, ln, ln))))
+    else:
+        raise KeyError(method)
+    return out[:n]
+
+
+SMALL_ORDER_HEX = ['0000000000000000000000000000000000000000000000000000000000000000', '0100000000000000000000000000000000000000000000000000000000000000', '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05', 'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a', '13e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85', 'b4176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa', 'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f', 'edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f', 'eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f', 'd9ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 'daffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 'dbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff']
+L_HEX = 'edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010'
+
+
+def ed25519_programs(rng, cls, method, n):
+    x_cls = cls.endswith('X25519')
+
+    def limb():
+        r = rng.random()
+        if r < 0.1:
+            return rng.choice([0, 1, -1, 2 ** 25, 2 ** 26 - 1, -(2 ** 25)])
+        return rng.randint(-(2 ** 26), 2 ** 26)
+
+    def fe():
+        return {'fe': [limb() for _ in range(10)]}
+
+    def key(nbytes=32):
+        return rand_bytes(rng, nbytes, nbytes).hex()
+
+    def fn(name, *args):
+        return {'curve': {'op': 'fe_fn', 'cls': cls, 'fn': name, 'args': list(args)}}
+
+    def maybe_len(good, p_bad=0.15):
+        if rng.random() < p_bad:
+            return hx(rand_bytes(rng, 0, good + 8))
+        return hx(rand_bytes(rng, good, good))
+
+    def p3():
+        if rng.random() < 0.7:
+            return {'scalarbase': key()}
+        return {'p3': [[limb() for _ in range(10)] for _ in range(4)]}
+
+    out = []
+    if x_cls:
+        if method == 'fe_cswap':
+            out = [fn(method, fe(), fe(), rng.choice([0, 1, 0, 1, 2, -1, rng.randint(-3, 3)])) for _ in range(n)]
+        elif method == 'fe_mul121666':
+            out = [fn(method, fe()) for _ in range(n)]
+        elif method == 'edwards_to_montgomery':
+            out = [fn(method, fe(), fe()) for _ in range(n)]
+        elif method == 'crypto_scalarmult_curve25519_ref10':
+            fixed = [(b'\x00' * 32, b'\x00' * 32), (bytes(range(32)), bytes([9]) + b'\x00' * 31), (b'\xff' * 32, b'\xff' * 32)]
+            out = [fn(method, hx(a), hx(b)) for a, b in fixed]
+            out += [fn(method, hx(b''), hx(b'\x00' * 32)), fn(method, hx(b'\x01' * 31), hx(b'\x00' * 32)),
+                    fn(method, hx(b'\x01' * 32), hx(b'\x00' * 31))]
+            while len(out) < n:
+                r = rng.random()
+                a = rand_bytes(rng, 32, 32) if r > 0.1 else rand_bytes(rng, 0, 40)
+                b = rand_bytes(rng, 32, 32) if r > 0.05 else rand_bytes(rng, 0, 40)
+                out.append(fn(method, hx(a), hx(b)))
+        else:
+            out = [fn(method, hx(b'\x00' * 32)), fn(method, hx(b'')), fn(method, hx(b'\x01' * 31))]
+            while len(out) < n:
+                out.append(fn(method, hx(rand_bytes(rng, 32, 32) if rng.random() > 0.1 else rand_bytes(rng, 0, 40))))
+        return out[:n]
+
+    def msg():
+        return hx(rand_bytes(rng, 0, 100))
+
+    if method == 'keypair' or method == 'scalar_random':
+        out = [fn(method) for _ in range(n)]
+    elif method == 'seed_keypair':
+        out = [fn(method, maybe_len(32, 0.2)) for _ in range(n)]
+    elif method in ('secretkey', 'publickey'):
+        out = [fn(method, maybe_len(96, 0.2)) for _ in range(n)]
+    elif method in ('publickey_from_secretkey', 'sk_to_pk'):
+        out = [fn(method, hx(rand_bytes(rng, ln, ln))) for ln in [rng.choice([32, 32, 64, 5, 0, 40]) for _ in range(n)]]
+    elif method == 'is_on_main_subgroup':
+        out = [fn(method, p3()) for _ in range(n)]
+    elif method == 'pk_to_curve25519':
+        for i in range(n):
+            r = rng.random()
+            if i < 12:
+                out.append(fn(method, hx(bytes.fromhex(SMALL_ORDER_HEX[i]))))
+            elif r < 0.6:
+                out.append(fn(method, {'pk_of': key()}))
+            elif r < 0.9:
+                out.append(fn(method, maybe_len(32, 0.3)))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 32, 32))))
+    elif method in ('sign', 'sign_detached'):
+        for i in range(n):
+            if rng.random() < 0.85:
+                out.append(fn(method, msg(), {'sk_of': key()}))
+            else:
+                out.append(fn(method, msg(), maybe_len(64, 1.0)))
+    elif method == 'sign_open':
+        for i in range(n):
+            seed = key()
+            t = rng.choice([None, None, None, rng.randrange(200)])
+            r = rng.random()
+            m = {'sig_msg': [seed, rand_bytes(rng, 0, 80).hex(), t]}
+            if r < 0.8:
+                out.append(fn(method, m, {'pk_of': seed}))
+            elif r < 0.9:
+                out.append(fn(method, m, {'pk_of': key()}))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 0, 90)), maybe_len(32)))
+    elif method == 'verify_detached':
+        for i in range(n):
+            seed = key()
+            t = rng.choice([None, None, rng.randrange(64), rng.randrange(64)])
+            mh = rand_bytes(rng, 0, 80).hex()
+            sig = {'sig_of': [seed, mh, t]}
+            r = rng.random()
+            if r < 0.75:
+                out.append(fn(method, sig, hx(bytes.fromhex(mh)), {'pk_of': seed}))
+            elif r < 0.85:
+                out.append(fn(method, sig, hx(bytes.fromhex(mh)), {'pk_of': key()}))
+            elif r < 0.9:
+                out.append(fn(method, sig, hx(bytes.fromhex(mh)), hx(b'\x00' * 32)))
+            elif r < 0.95:
+                out.append(fn(method, hx(rand_bytes(rng, 64, 64)), hx(b'abc'), hx(bytes.fromhex(SMALL_ORDER_HEX[rng.randrange(12)]))))
+            else:
+                out.append(fn(method, maybe_len(64, 1.0), hx(b'x'), maybe_len(32)))
+    elif method == 'check_S_lt_L':
+        L = bytes.fromhex(L_HEX)
+        li = int.from_bytes(L, 'little')
+        fixed = [L, (li - 1).to_bytes(32, 'little'), (li + 1).to_bytes(32, 'little'), b'\x00' * 32, b'\xff' * 32,
+                 b'\x01' + b'\x00' * 31, b'\x00' * 31, b'', L + b'\x00' * 8]
+        out = [fn(method, hx(b)) for b in fixed]
+        while len(out) < n:
+            out.append(fn(method, hx(rand_bytes(rng, 32, 32) if rng.random() < 0.9 else rand_bytes(rng, 0, 40))))
+    elif method == 'small_order':
+        for i in range(n):
+            if i < 12:
+                out.append(fn(method, hx(bytes.fromhex(SMALL_ORDER_HEX[i]))))
+            elif i < 15:
+                out.append(fn(method, hx(bytes.fromhex(SMALL_ORDER_HEX[i % 12]) + b'\x01' * 32)))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 32, 32) if rng.random() < 0.9 else rand_bytes(rng, 0, 40))))
+    elif method in ('scalar_complement', 'scalar_negate'):
+        out = [fn(method, maybe_len(32, 0.15)) for _ in range(n)]
+    elif method in ('scalar_add', 'scalar_sub'):
+        out = [fn(method, maybe_len(32, 0.1), maybe_len(32, 0.1)) for _ in range(n)]
+    else:
+        raise KeyError(method)
+    return out[:n]
+
+
+def programs_for(function):
+    rng = random.Random(f'sodium:{function}')
+    n = COUNTS[function]
+    cls, method = function.split('::', 1) if '::' in function else ('', function)
+    if cls == 'ParagonIE_Sodium_Core_Util':
+        return util_programs(rng, method, n)
+    if cls == 'ParagonIE_Sodium_Core_Base64_Original':
+        return base64_programs(rng, False, method, n)
+    if cls == 'ParagonIE_Sodium_Core_Base64_UrlSafe':
+        return base64_programs(rng, True, method, n)
+    if cls == 'ParagonIE_Sodium_Core_SipHash':
+        return siphash_programs(rng, method, n)
+    if cls in ('ParagonIE_Sodium_Core_Salsa20', 'ParagonIE_Sodium_Core_HSalsa20', 'ParagonIE_Sodium_Core_XSalsa20'):
+        return salsa20_programs(rng, cls, method, n)
+    if cls == 'ParagonIE_Sodium_Core_ChaCha20_Ctx':
+        return chacha_ctx_programs(rng, False, method, n)
+    if cls == 'ParagonIE_Sodium_Core_ChaCha20_IetfCtx':
+        return chacha_ctx_programs(rng, True, method, n)
+    if cls in ('ParagonIE_Sodium_Core_ChaCha20', 'ParagonIE_Sodium_Core_HChaCha20', 'ParagonIE_Sodium_Core_XChaCha20'):
+        return chacha20_programs(rng, cls, method, n)
+    if cls in ('ParagonIE_Sodium_Core_Poly1305', 'ParagonIE_Sodium_Core_Poly1305_State'):
+        return poly1305_programs(rng, cls, method, n)
+    if cls == 'ParagonIE_Sodium_Core_BLAKE2b':
+        return blake2b_programs(rng, method, n)
+    if cls == 'ParagonIE_Sodium_Core_SecretStream_State':
+        return secretstream_programs(rng, method, n)
+    if cls in ('ParagonIE_Sodium_Core_AES', 'ParagonIE_Sodium_Core_AES_Block', 'ParagonIE_Sodium_Core_AES_KeySchedule'):
+        return aes_programs(rng, cls, method, n)
+    if cls in ('ParagonIE_Sodium_Core_X25519', 'ParagonIE_Sodium_Core_Ed25519'):
+        return ed25519_programs(rng, cls, method, n)
+    if cls == 'ParagonIE_Sodium_Core_Curve25519' and method not in (
+            'fe_0', 'fe_1', 'fe_add', 'fe_cmov', 'fe_copy', 'fe_frombytes', 'fe_tobytes', 'fe_isnegative',
+            'fe_isnonzero', 'fe_mul', 'fe_neg', 'fe_sq', 'fe_sq2', 'fe_invert', 'fe_pow22523', 'fe_sub',
+            'fe_normalize'):
+        return curve_group_programs(rng, method, n)
+    if cls.startswith('ParagonIE_Sodium_Core_Curve25519'):
+        return curve_programs(rng, cls, method, n)
+    if cls.startswith('ParagonIE_Sodium_Core_AEGIS'):
+        return aegis_programs(rng, cls, method, n)
+    raise KeyError(function)

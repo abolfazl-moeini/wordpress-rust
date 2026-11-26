@@ -1,0 +1,11 @@
+{"reference_version":"7.1.4","function":"Walker::start_el","reference":"wp-includes/class-wp-walker.php::Walker::start_el",
+"cases":[
+{"id":"golden:Walker::start_el:0000","input":{"out":"","depth":0,"args":{"array":[[{"hex":"6974656d5f73706163696e67"},{"hex":"64697363617264"}]]}},"expected":{"hex":""}},
+{"id":"golden:Walker::start_el:0001","input":{"out":"seed","depth":0,"args":{"array":[[{"hex":"6974656d5f73706163696e67"},{"hex":"64697363617264"}]]}},"expected":{"hex":"73656564"}},
+{"id":"golden:Walker::start_el:0002","input":{"out":"seed","depth":0,"args":{"array":[[{"hex":"6974656d5f73706163696e67"},{"hex":"64697363617264"}]]}},"expected":{"hex":"73656564"}},
+{"id":"golden:Walker::start_el:0003","input":{"out":"","depth":0,"args":{"array":[[{"hex":"6974656d5f73706163696e67"},{"hex":"7072657365727665"}]]}},"expected":{"hex":""}},
+{"id":"golden:Walker::start_el:0004","input":{"out":"seed","depth":1,"args":{"array":[[{"hex":"6974656d5f73706163696e67"},{"hex":"64697363617264"}]]}},"expected":{"hex":"73656564"}},
+{"id":"golden:Walker::start_el:0005","input":{"out":"<ul>","depth":3,"args":{"array":[[{"hex":"6974656d5f73706163696e67"},{"hex":"64697363617264"}]]}},"expected":{"hex":"3c756c3e"}},
+{"id":"golden:Walker::start_el:0006","input":{"out":"seed","depth":3,"args":{"array":[[{"hex":"6974656d5f73706163696e67"},{"hex":"7072657365727665"}]]}},"expected":{"hex":"73656564"}},
+{"id":"golden:Walker::start_el:0007","input":{"out":"seed","depth":3,"args":{"array":[[{"hex":"6974656d5f73706163696e67"},{"hex":"7072657365727665"}]]}},"expected":{"hex":"73656564"}}
+]}

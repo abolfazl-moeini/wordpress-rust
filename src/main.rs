@@ -3,11 +3,17 @@
 mod admin;
 mod assets;
 mod autoload_vectors;
+mod block_objects_vectors;
 mod block_processor_vectors;
+mod block_registries_vectors;
 mod block_vectors;
 mod blocks_pure_vectors;
 mod cache_vectors;
 mod cap_check;
+mod category_template;
+mod category_template_check;
+mod checklist_walkers;
+mod checklist_walkers_vectors;
 mod cli;
 mod code_editor;
 mod comment_api_vectors;
@@ -20,12 +26,20 @@ mod comment_query_vectors;
 pub mod config;
 mod core_widgets_vectors;
 mod cron;
+mod cron_api;
+mod cron_check;
 mod ctx;
 mod custom_header;
 mod customize_manager_vectors;
 mod customize_widgets_vectors;
 mod deprecated_vectors;
+mod deps_check;
+mod editor;
+mod editor_translation;
+mod editor_vectors;
 mod escaping_vectors;
+mod fonts;
+mod fonts_vectors;
 mod front;
 mod functions_php_vectors;
 mod general_template;
@@ -35,15 +49,20 @@ mod html_vectors;
 mod install;
 mod link_template;
 mod link_template_check;
+mod load_env_vectors;
 mod login;
 mod login_post;
 mod meta_api_vectors;
+mod nav_menu_walker;
 mod opml;
 mod option_api_vectors;
 mod option_vectors;
+mod page_walkers;
+mod page_walkers_vectors;
 mod parity;
 mod post_api_check;
 mod post_api_vectors;
+mod post_template;
 mod post_type_vectors;
 mod render_vectors;
 mod requests_vectors;
@@ -51,12 +70,16 @@ mod rest_route_vectors;
 mod rest_schema_vectors;
 mod rest_server_vectors;
 mod sanitize_option_vectors;
+mod script_loader;
 mod scripts_pure_vectors;
+mod scripts_wrappers_vectors;
 mod setup_config;
 mod shortcodes_vectors;
+mod sodium_vectors;
 mod starter_content;
 mod strings_vectors;
 mod tag_vectors;
+mod taxonomy_api_check;
 mod taxonomy_api_vectors;
 mod texturize_vectors;
 mod theme_api_check;
@@ -68,12 +91,19 @@ mod transient_vectors;
 mod url_vectors;
 mod user_auth;
 mod user_rewrite_vectors;
+mod vars;
+mod vars_check;
 mod vectors;
+mod walker;
 mod widget_class_vectors;
 mod widget_factory_vectors;
 mod widget_runtime_vectors;
 mod widgets_api_vectors;
 mod wp_theme;
+mod wp_theme_files;
+mod wpdb_api_vectors;
+mod wpdb_check;
+mod wpdb_db;
 mod wpdb_query_vectors;
 mod wpdb_vectors;
 mod wxr;
@@ -182,6 +212,13 @@ enum Command {
         /// JSON object with `setup` SQL statements and `calls`.
         input: PathBuf,
     },
+    /// Run taxonomy/category/term APIs against temporary tables (test tooling).
+    TaxonomyApiCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON object with `setup` SQL statements and `calls`.
+        input: PathBuf,
+    },
     /// Run WP_Date_Query cases against temporary tables (test tooling).
     DateQueryCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -193,6 +230,10 @@ enum Command {
     ThemeApiCheck {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
+        /// The installation root (`wprs serve --root`); the configuration
+        /// file's directory when omitted.
+        #[arg(long)]
+        root: Option<PathBuf>,
         /// JSON array of programs: `setup` options plus `calls`.
         programs: PathBuf,
     },
@@ -1038,12 +1079,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Command::PostApiCheck { config, input } => {
             post_api_check::post_api_check_file(&config, &input)?
         }
+        Command::TaxonomyApiCheck { config, input } => {
+            taxonomy_api_check::taxonomy_api_check_file(&config, &input)?
+        }
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?
         }
-        Command::ThemeApiCheck { config, programs } => {
-            tooling::theme_api_check(&config, &programs)?
-        }
+        Command::ThemeApiCheck {
+            config,
+            root,
+            programs,
+        } => tooling::theme_api_check(&config, root.as_deref(), &programs)?,
         Command::LinkTemplateCheck { config, programs } => {
             tooling::link_template_check(&config, &programs)?
         }

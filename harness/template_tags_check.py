@@ -31,6 +31,7 @@ SUITE_PATHS = {
     'theme:tags-logo-page': ['/?page_id=12'],
     'theme:tags-logo-paged': ['/?paged=2'],
 }
+SUITE_PATHS['theme:tags-post'] = PATHS + ['/?p=5&page=2', '/?page_id=12&page=3', '/?attachment_id=28']
 
 
 def _op(fn, *args):
@@ -171,6 +172,23 @@ SUITES = {
         _op('get_search_form', {'echo': True, 'aria_label': 'Site <search>'}),
         _op('get_search_form', {'echo': False, 'aria_label': 'Find'}),
     ], False),
+    'theme:tags-post': ([
+        _op('get_the_ID'), _op('the_ID'),
+        _op('the_title'), _op('the_title', '<h1>', '</h1>'), _op('the_title', '[', ']', False), _op('the_title', '', '', 0),
+        _op('the_title_attribute'), _op('the_title_attribute', {'before': '<b>A', 'after': '"z</b>'}),
+        _op('the_title_attribute', {'echo': False}), _op('the_title_attribute', {'post': 5, 'echo': 0}),
+        _op('the_title_attribute', {'post': 999999, 'echo': 0}), _op('the_title_attribute', {'post': 12}),
+        *[_op(fn, post) for fn in ('get_the_guid', 'has_excerpt', 'has_post_parent', 'get_page_template_slug')
+          for post in (0, None, 1, 5, 12, 14, 28, 999999, '5')],
+        _op('get_the_guid'), _op('has_excerpt'), _op('has_post_parent'), _op('get_page_template_slug'),
+        *[_op('is_page_template', t) for t in ('', 'default', 'page-no-title', 'x.php', ['default'], ['x', 'page-no-title'], [], 0)],
+        _op('is_page_template'),
+        *[_op('post_custom', k) for k in ('', '_edit_lock', '_wp_page_template', '_thumbnail_id', 'nope', '_edit_last',
+                                          '_wp_attachment_metadata', 'footnotes')],
+        _op('wp_link_pages'), _op('wp_link_pages', {'echo': 0}), _op('wp_link_pages', {'next_or_number': 'next'}),
+        _op('wp_link_pages', {'before': '<nav>', 'after': '</nav>', 'link_before': '<i>', 'link_after': '</i>', 'separator': '|',
+                              'pagelink': 'P%', 'echo': 0}),
+    ], True),
     'theme:tags-archives': ([
         _op('get_calendar', {'initial': True, 'display': False}),
         *[_op('wp_get_archives', {'type': kind, 'format': fmt, 'show_post_count': count, 'echo': 0})
@@ -465,6 +483,60 @@ PING_POSTS = [
 ]
 
 
+_OK = b'<?xml version="1.0"?><methodResponse><params><param><value><string>ok</string></value></param></params></methodResponse>'
+_FAULT = (b'<?xml version="1.0"?><methodResponse><fault><value><struct><member><name>faultCode</name><value><int>4</int></value></member>'
+          b'<member><name>faultString</name><value><string>Too many parameters.</string></value></member></struct></value></fault></methodResponse>')
+# Replies to the XML-RPC pings: (status, body or function of the request body).
+XMLRPC_REPLIES = {
+    '/xr-ok': (200, _OK),
+    '/xr-fault': (200, _FAULT),
+    '/xr-500': (500, b'server error'),
+    '/xr-204': (204, b''),
+    '/xr-first-fails': (200, lambda body: _FAULT if b'extendedPing' in body else _OK),
+    '/xr-empty': (200, b''),
+    '/xr-blank': (200, b' \n\t '),
+    '/xr-decl-doctype': (200, b'<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE methodResponse SYSTEM "x.dtd">\n<methodResponse><params/></methodResponse>'),
+    '/xr-doctype-only': (200, b'<!DOCTYPE methodResponse>'),
+    '/xr-entity': (200, b'<methodResponse><params><param><value><string>&nbsp;</string></value></param></params></methodResponse>'),
+    '/xr-entity-ok': (200, b'<methodResponse><params><param><value><string>&lt;&amp;&#65;&#x42;&quot;&apos;&gt;</string></value></param></params></methodResponse>'),
+    '/xr-entity-bad-num': (200, b'<methodResponse><params><param><value><string>&#0;</string></value></param></params></methodResponse>'),
+    '/xr-unclosed': (200, b'<methodResponse><params><param>'),
+    '/xr-mismatch': (200, b'<methodResponse><params></param></params></methodResponse>'),
+    '/xr-trailing-text': (200, b'<methodResponse><params/></methodResponse>junk'),
+    '/xr-trailing-root': (200, b'<methodResponse><params/></methodResponse><methodResponse/>'),
+    '/xr-trailing-comment': (200, b'<methodResponse><params/></methodResponse>\n<!-- done -->\n'),
+    '/xr-comment-first': (200, b'<!-- hi --><methodResponse><params/></methodResponse>'),
+    '/xr-comment-dashes': (200, b'<methodResponse><!-- a -- b --></methodResponse>'),
+    '/xr-cdata': (200, b'<methodResponse><params><param><value><string><![CDATA[a < b & c]]></string></value></param></params></methodResponse>'),
+    '/xr-cdata-end': (200, b'<methodResponse><a>x]]>y</a></methodResponse>'),
+    '/xr-pi': (200, b'<methodResponse><?php echo 1 ?><params/></methodResponse>'),
+    '/xr-pi-xml': (200, b'<methodResponse><?xml version="1.0"?><params/></methodResponse>'),
+    '/xr-attr': (200, b'<methodResponse a="1" b=\'2\'><params/></methodResponse>'),
+    '/xr-attr-dup': (200, b'<methodResponse a="1" a="2"><params/></methodResponse>'),
+    '/xr-attr-unquoted': (200, b'<methodResponse a=1><params/></methodResponse>'),
+    '/xr-attr-lt': (200, b'<methodResponse a="<"><params/></methodResponse>'),
+    '/xr-attr-nospace': (200, b'<methodResponse a="1"b="2"><params/></methodResponse>'),
+    '/xr-selfclose': (200, b'<methodResponse/>'),
+    '/xr-root-other': (200, b'<response><error>0</error></response>'),
+    '/xr-root-call': (200, b'<methodCall><methodName>x</methodName></methodCall>'),
+    '/xr-root-fault': (200, b'<fault><value><struct><member><name>faultCode</name><value><int>1</int></value></member><member><name>faultString</name><value><string>x</string></value></member></struct></value></fault>'),
+    '/xr-root-prefix': (200, b'<methodResponseX/>'),
+    '/xr-root-space': (200, b'<methodResponse   a="1"   ><params/></methodResponse>'),
+    '/xr-invalid-utf8': (200, b'<methodResponse><params><param><value><string>\xff\xfe</string></value></param></params></methodResponse>'),
+    '/xr-utf8': (200, '<methodResponse><params><param><value><string>caf\u00e9 \u2603</string></value></param></params></methodResponse>'.encode()),
+    '/xr-control-char': (200, b'<methodResponse><a>\x01</a></methodResponse>'),
+    '/xr-fault-nested': (200, b'<methodResponse><params><param><value><struct><member><name>a</name><value><string>b</string></value></member></struct></value></param></params></methodResponse>'),
+    '/xr-fault-late': (200, b'<methodResponse><fault><value><struct><member><name>faultCode</name><value><int>1</int></value></member><member><name>faultString</name><value><string>x</string></value></member></struct></value></fault><params/></methodResponse>'),
+    '/xr-bad-name': (200, b'<methodResponse><1a/></methodResponse>'),
+    '/xr-lt-text': (200, b'<methodResponse>a < b</methodResponse>'),
+    '/xr-amp-text': (200, b'<methodResponse>a & b</methodResponse>'),
+    '/xr-end-space': (200, b'<methodResponse><params/></methodResponse   >'),
+    '/xr-decl-late': (200, b'\n\n<?xml version="1.0"?><methodResponse/>'),
+    '/xr-decl-not-first': (200, b'<!-- c --><?xml version="1.0"?><methodResponse/>'),
+    '/xr-bom': (200, b'\xef\xbb\xbf<methodResponse/>'),
+}
+
+
 class _PingServer:
     """Records every request it gets; the log is read and cleared between the two phases."""
 
@@ -529,7 +601,15 @@ class _PingServer:
 
             def do_POST(self):
                 length = int(self.headers.get('Content-Length') or 0)
-                self._record(self.rfile.read(length))
+                body = self.rfile.read(length)
+                self._record(body)
+                name = self.path.split('?')[0]
+                if name in XMLRPC_REPLIES:
+                    code, reply = XMLRPC_REPLIES[name]
+                    if callable(reply):
+                        reply = reply(body)
+                    self._send(code, reply, [('Content-Type', 'text/xml')])
+                    return
                 self._send(200, b'<?xml version="1.0"?><response><error>0</error></response>', [('Content-Type', 'text/xml')])
 
         self.server = HTTPServer(('127.0.0.1', 0), Handler)
@@ -568,7 +648,29 @@ def _ping_ops(base, uploads):
     for flagged, to_ping, pinged in (([9201], {'9201': tb}, {}), ([9201, 9203], {'9201': tb, '9203': tb + '\n' + base + '/two'}, {'9203': tb}),
                                      ([9202], {'9202': tb, '9201': tb}, {}), ([], {'9201': tb}, {}), ([9201, 9202, 9203], {'9201': tb, '9202': '', '9203': tb}, {'9201': 'http://x.example/'})):
         ops.append(_op('wprs_do_all_trackbacks', {'flagged': flagged, 'to_ping': to_ping, 'pinged': pinged}))
+    xr = lambda name: base + '/' + name
+    blog = 'Blog <&> "q" \'s'
+    for name in XMLRPC_REPLIES:
+        ops.append(_op('wprs_weblog_ping', {'server': xr(name), 'blogname': blog}))
+    for server, path in ((base + '/xr-first-fails', ''), (base + '/xr-first-fails', '/'), (base + '/xr-ok?a=1&b=2', ''),
+                         (base + '/xr-ok?0', ''), (base + '/xr-ok#frag', ''), (base + '/xr-ok', '   '), (base + '/xr-ok', '\t'),
+                         (base[len('http://'):], '/xr-ok'), (base[len('http://'):], '/xr-first-fails'), (base[len('http://'):], ' /xr-ok'),
+                         (base[len('http://'):], '0'), (base, '/xr-ok'), ('127.0.0.1', '/xr-ok'), ('', ''), ('not a url', ''),
+                         ('http://127.0.0.1:9/closed', ''), ('ftp://127.0.0.1/x', ''), ('//127.0.0.1:%s/xr-ok' % base.rsplit(':', 1)[1], ''),
+                         (base + '/xr-ok', 'ignored-path')):
+        ops.append(_op('wprs_weblog_ping', {'server': server, 'path': path, 'blogname': 'Plain blog'}))
+    ops.append(_op('wprs_weblog_ping', {'server': xr('xr-ok'), 'blogname': ''}))
+    ops.append(_op('wprs_weblog_ping', {'server': xr('xr-ok'), 'blogname': '0'}))
+    ops.append(_op('wprs_weblog_ping', {'server': xr('xr-ok'), 'blogname': 'caf\u00e9 \u2603'}))
+    for sites, post in ((xr('xr-ok'), 7), (xr('xr-ok') + '\n' + xr('xr-fault') + '\n' + xr('xr-500'), 9201),
+                        ('\n\n ' + xr('xr-ok') + ' \r\n\n  \n' + xr('xr-first-fails') + '\n', 0), ('', 5), ('   \n \n', 6),
+                        (xr('xr-ok') + '\r\n' + xr('xr-ok'), 8), ('http://127.0.0.1:9/closed\n' + xr('xr-ok'), 10),
+                        ('0\n' + xr('xr-ok'), 11), ('not a url\n' + xr('xr-ok'), 12)):
+        ops.append(_op('wprs_weblog_ping', {'generic': True, 'sites': sites, 'post': post, 'blogname': 'Generic blog'}))
     return ops
+
+
+PING_OPTIONS = ('blogname', 'ping_sites')
 
 
 def _seed_pings(insert, base=None):
@@ -579,6 +681,16 @@ def _seed_pings(insert, base=None):
         if insert:
             _COUNTERS[database + ':posts'] = db_seed.auto_increment(runner.native, database, 'wp_posts')
             _COUNTERS[database + ':postmeta'] = db_seed.auto_increment(runner.native, database, 'wp_postmeta')
+            # weblog_ping() scenarios rewrite these two options; keep the originals to put back.
+            for name in PING_OPTIONS:
+                out = runner.native.sql(f"SELECT HEX(option_value) FROM `{database}`.wp_options WHERE option_name = '{name}'")
+                lines = out.strip().splitlines()
+                _COUNTERS[database + ':option:' + name] = lines[-1] if len(lines) > 1 else None
+        else:
+            for name in PING_OPTIONS:
+                hexed = _COUNTERS.get(database + ':option:' + name)
+                if hexed is not None:
+                    runner.native.sql(f"UPDATE `{database}`.wp_options SET option_value = UNHEX('{hexed}') WHERE option_name = '{name}'")
         runner.native.sql(f"DELETE FROM `{database}`.wp_posts WHERE ID BETWEEN 9201 AND 9203")
         runner.native.sql(f"DELETE FROM `{database}`.wp_postmeta WHERE post_id BETWEEN 9201 AND 9203")
         if insert:
