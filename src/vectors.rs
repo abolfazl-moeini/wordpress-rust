@@ -4481,6 +4481,29 @@ const VECTORS: &[(&str, Replay)] = &[
     ("PHPMailer\\PHPMailer\\PHPMailer::edebug", requests),
     ("PHPMailer\\PHPMailer\\PHPMailer::normalizeBreaks", requests),
     ("getid3_lib::LittleEndian2Float", requests),
+    (
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits",
+        requests,
+    ),
+    (
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings",
+        requests,
+    ),
+    (
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize",
+        requests,
+    ),
+    (
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding",
+        requests,
+    ),
+    (
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize",
+        requests,
+    ),
+    ("getid3_id3v2::LookupCurrencyUnits", requests),
+    ("getid3_id3v2::LookupCurrencyCountry", requests),
+    ("getid3_flac::parseSTREAMINFOdata", requests),
     ("PclZipUtilPathReduction", requests),
     ("PclZipUtilPathInclusion", requests),
     ("PclZipUtilTranslateWinPath", requests),

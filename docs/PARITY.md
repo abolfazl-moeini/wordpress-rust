@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2735 |
 | hook | 3110 | 770 |
-| method | 7528 | 3751 |
+| method | 7528 | 3759 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -10445,7 +10445,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_flac::parsePICTURE | wp-includes/ID3/module.audio.flac.php | not started |  |
 | method | getid3_flac::parseSEEKTABLE | wp-includes/ID3/module.audio.flac.php | not started |  |
 | method | getid3_flac::parseSTREAMINFO | wp-includes/ID3/module.audio.flac.php | not started |  |
-| method | getid3_flac::parseSTREAMINFOdata | wp-includes/ID3/module.audio.flac.php | not started |  |
+| method | getid3_flac::parseSTREAMINFOdata | wp-includes/ID3/module.audio.flac.php | verified | wprs_media::getid3_modules::flac_parse_streaminfo_data; suite:getid3_flac::parseSTREAMINFOdata |
 | method | getid3_flac::parseVORBIS_COMMENT | wp-includes/ID3/module.audio.flac.php | not started |  |
 | method | getid3_flac::pictureTypeLookup | wp-includes/ID3/module.audio.flac.php | verified | wprs_media::getid3_modules::flac_picture_type_lookup; suite:getid3_flac::pictureTypeLookup |
 | method | getid3_mp3::Analyze | wp-includes/ID3/module.audio.mp3.php | not started |  |
@@ -10508,13 +10508,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_id3v2::IsValidDateStampString | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_is_valid_date_stamp_string; suite:getid3_id3v2::IsValidDateStampString |
 | method | getid3_id3v2::IsValidID3v2FrameName | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_is_valid_frame_name; suite:getid3_id3v2::IsValidID3v2FrameName |
 | method | getid3_id3v2::LanguageLookup | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_language_lookup; suite:getid3_id3v2::LanguageLookup |
-| method | getid3_id3v2::LookupCurrencyCountry | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::LookupCurrencyUnits | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize | wp-includes/ID3/module.tag.id3v2.php | not started |  |
+| method | getid3_id3v2::LookupCurrencyCountry | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_currency_country; suite:getid3_id3v2::LookupCurrencyCountry |
+| method | getid3_id3v2::LookupCurrencyUnits | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_currency_units; suite:getid3_id3v2::LookupCurrencyUnits |
+| method | getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_ext_header_image_encoding; suite:getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding |
+| method | getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_ext_header_image_size_size; suite:getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize |
+| method | getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_ext_header_tag_size_limits; suite:getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits |
+| method | getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_ext_header_text_encodings; suite:getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings |
+| method | getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_ext_header_text_field_size; suite:getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize |
 | method | getid3_id3v2::MakeUTF16emptyStringEmpty | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_make_utf16_empty_string_empty; suite:getid3_id3v2::MakeUTF16emptyStringEmpty |
 | method | getid3_id3v2::ParseID3v2Frame | wp-includes/ID3/module.tag.id3v2.php | not started |  |
 | method | getid3_id3v2::ParseID3v2GenreString | wp-includes/ID3/module.tag.id3v2.php | not started |  |

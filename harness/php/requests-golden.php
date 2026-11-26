@@ -1633,6 +1633,15 @@ foreach ($inputs['cases'] as $case) {
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
         continue;
     }
+    if (isset($in['gid3'])) {
+        // An instance method of a getID3 module: the module is built around a fresh getID3.
+        $call = array_map('wprs_rq_in', $in['args'] ?? []);
+        $obj = new $class(new getID3());
+        $invoke = Closure::bind(fn() => $this->$method(...$call), $obj, $class);
+        $value = wprs_rq_run($invoke);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (isset($in['inst'])) {
         // An instance method: a fresh object with the listed properties set.
         $call = array_map('wprs_rq_in', $in['args'] ?? []);

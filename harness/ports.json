@@ -56912,5 +56912,53 @@
     "cases": [
       "suite:PclZip::privCalculateStoredFilename"
     ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_ext_header_tag_size_limits",
+    "cases": [
+      "suite:getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_ext_header_text_encodings",
+    "cases": [
+      "suite:getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_ext_header_text_field_size",
+    "cases": [
+      "suite:getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_ext_header_image_encoding",
+    "cases": [
+      "suite:getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_ext_header_image_size_size",
+    "cases": [
+      "suite:getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupCurrencyUnits": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_currency_units",
+    "cases": [
+      "suite:getid3_id3v2::LookupCurrencyUnits"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupCurrencyCountry": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_currency_country",
+    "cases": [
+      "suite:getid3_id3v2::LookupCurrencyCountry"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.flac.php:getid3_flac::parseSTREAMINFOdata": {
+    "rust": "wprs_media::getid3_modules::flac_parse_streaminfo_data",
+    "cases": [
+      "suite:getid3_flac::parseSTREAMINFOdata"
+    ]
   }
 }

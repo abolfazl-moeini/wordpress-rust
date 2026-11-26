@@ -611,6 +611,8 @@ pub fn embedded_lookup(key: &Value, name: &str) -> R<Value> {
         "riff-sndm" => tables::EMBED_RIFF_SNDM,
         "riff-wFormatTag" => tables::EMBED_RIFF_WFORMATTAG,
         "riff-fourcc" => tables::EMBED_RIFF_FOURCC,
+        "id3v2-currency-units" => tables::EMBED_ID3V2_CURRENCY_UNITS,
+        "id3v2-currency-country" => tables::EMBED_ID3V2_CURRENCY_COUNTRY,
         other => {
             return Err(Thrown {
                 class: "Error",
@@ -1742,4 +1744,60 @@ pub fn getid3_get_file_format(filedata: &Value, filename: &Value) -> R<Value> {
         return Ok(format("cue"));
     }
     Ok(no())
+}
+
+// ---- ID3v2 instance lookups and FLAC STREAMINFO ----
+
+pub fn id3v2_lookup_ext_header_tag_size_limits(i: &Value) -> R<Value> {
+    lookup(tables::ID3V2_EXT_TAG_SIZE, i, text(""))
+}
+pub fn id3v2_lookup_ext_header_text_encodings(i: &Value) -> R<Value> {
+    lookup(tables::ID3V2_EXT_TEXT_ENCODINGS, i, text(""))
+}
+pub fn id3v2_lookup_ext_header_text_field_size(i: &Value) -> R<Value> {
+    lookup(tables::ID3V2_EXT_TEXT_FIELD_SIZE, i, text(""))
+}
+pub fn id3v2_lookup_ext_header_image_encoding(i: &Value) -> R<Value> {
+    lookup(tables::ID3V2_EXT_IMAGE_ENCODING, i, text(""))
+}
+pub fn id3v2_lookup_ext_header_image_size_size(i: &Value) -> R<Value> {
+    lookup(tables::ID3V2_EXT_IMAGE_SIZE, i, text(""))
+}
+pub fn id3v2_lookup_currency_units(id: &Value) -> R<Value> {
+    embedded_lookup(id, "id3v2-currency-units")
+}
+pub fn id3v2_lookup_currency_country(id: &Value) -> R<Value> {
+    embedded_lookup(id, "id3v2-currency-country")
+}
+
+/// `getid3_flac::parseSTREAMINFOdata( $BlockData )`.
+pub fn flac_parse_streaminfo_data(block: &Value) -> R<Value> {
+    let bytes = string_arg("substr", 1, "string", block)?;
+    let piece = |start: usize, len: usize| Value::String(php_substr(&bytes, start, len));
+    let be = |v: Value| lib::big_endian2int(&v, &Value::Bool(false), &Value::Bool(false));
+    let mut out = PhpArray::new();
+    let mut put = |name: &str, v: Value| out.insert(Key::String(name.as_bytes().to_vec()), v);
+    put("min_block_size", be(piece(0, 2))?);
+    put("max_block_size", be(piece(2, 2))?);
+    put("min_frame_size", be(piece(4, 3))?);
+    put("max_frame_size", be(piece(7, 3))?);
+    let bin = lib::big_endian2bin(&piece(10, 8))?;
+    let bits = |start: usize, len: usize| Value::String(php_substr(&bin, start, len));
+    let dec = |v: Value| lib::bin2dec(&v, &Value::Bool(false));
+    put("sample_rate", dec(bits(0, 20))?);
+    put("channels", add_one(dec(bits(20, 3))?));
+    put("bits_per_sample", add_one(dec(bits(23, 5))?));
+    put("samples_stream", dec(bits(28, 36))?);
+    put("audio_signature", piece(18, 16));
+    Ok(Value::Array(out))
+}
+
+fn add_one(v: Value) -> Value {
+    match v {
+        Value::Int(i) => match i.checked_add(1) {
+            Some(r) => Value::Int(r),
+            None => Value::Float(i as f64 + 1.0),
+        },
+        other => Value::Float(other.to_float() + 1.0),
+    }
 }

@@ -1356,6 +1356,24 @@ fn getid3_module(name: &str, args: &[Value]) -> Result<Json, String> {
         "getID3::GetFileFormat" => {
             m::getid3_get_file_format(&arg(0), &or(1, Value::String(Vec::new())))
         }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits" => {
+            m::id3v2_lookup_ext_header_tag_size_limits(&arg(0))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings" => {
+            m::id3v2_lookup_ext_header_text_encodings(&arg(0))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize" => {
+            m::id3v2_lookup_ext_header_text_field_size(&arg(0))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding" => {
+            m::id3v2_lookup_ext_header_image_encoding(&arg(0))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize" => {
+            m::id3v2_lookup_ext_header_image_size_size(&arg(0))
+        }
+        "getid3_id3v2::LookupCurrencyUnits" => m::id3v2_lookup_currency_units(&arg(0)),
+        "getid3_id3v2::LookupCurrencyCountry" => m::id3v2_lookup_currency_country(&arg(0)),
+        "getid3_flac::parseSTREAMINFOdata" => m::flac_parse_streaminfo_data(&arg(0)),
         "getid3_id3v1::cutfield" => m::id3v1_cutfield(&arg(0)).map(Value::String),
         "getid3_id3v1::ArrayOfGenres" => Ok(m::id3v1_array_of_genres(&or(0, Value::Bool(false)))),
         "getid3_id3v1::LookupGenreName" => {

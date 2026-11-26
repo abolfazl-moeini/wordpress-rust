@@ -155,13 +155,15 @@ GETID3_MODULES = {
                                             'surroundMixLevelLookup', 'dolbySurroundModeLookup', 'channelsEnabledLookup', 'heavyCompression', 'roomTypeLookup',
                                             'frameSizeLookup', 'bitrateLookup', 'blocksPerSyncFrame']),
     'getid3_dts': ('module.audio.dts.php', ['bitrateLookup', 'sampleRateLookup', 'bitPerSampleLookup', 'numChannelsLookup', 'channelArrangementLookup', 'dialogNormalization']),
-    'getid3_flac': ('module.audio.flac.php', ['metaBlockTypeLookup', 'applicationIDLookup', 'pictureTypeLookup']),
+    'getid3_flac': ('module.audio.flac.php', ['metaBlockTypeLookup', 'applicationIDLookup', 'pictureTypeLookup', 'parseSTREAMINFOdata']),
     'getid3_ogg': ('module.audio.ogg.php', ['SpeexBandModeLookup', 'OggPageSegmentLength', 'get_quality_from_nominal_bitrate', 'TheoraColorSpace', 'TheoraPixelFormat']),
     'getid3_flv': ('module.audio-video.flv.php', ['audioFormatLookup', 'audioRateLookup', 'audioBitDepthLookup', 'videoCodecLookup']),
     'getid3_id3v2': ('module.tag.id3v2.php', ['LanguageLookup', 'ETCOEventLookup', 'SYTLContentTypeLookup', 'APICPictureTypeLookup', 'COMRReceivedAsLookup', 'RVA2ChannelTypeLookup',
                                               'FrameNameLongLookup', 'FrameNameShortLookup', 'TextEncodingTerminatorLookup', 'TextEncodingNameLookup', 'RemoveStringTerminator',
                                               'MakeUTF16emptyStringEmpty', 'IsValidID3v2FrameName', 'IsANumber', 'IsValidDateStampString', 'ID3v2HeaderLength',
-                                              'ID3v22iTunesBrokenFrameName']),
+                                              'ID3v22iTunesBrokenFrameName', 'LookupExtendedHeaderRestrictionsTagSizeLimits', 'LookupExtendedHeaderRestrictionsTextEncodings',
+                                              'LookupExtendedHeaderRestrictionsTextFieldSize', 'LookupExtendedHeaderRestrictionsImageEncoding',
+                                              'LookupExtendedHeaderRestrictionsImageSizeSize', 'LookupCurrencyUnits', 'LookupCurrencyCountry']),
     'getid3_mp3': ('module.audio.mp3.php', ['MPEGaudioVersionArray', 'MPEGaudioLayerArray', 'MPEGaudioBitrateArray', 'MPEGaudioFrequencyArray', 'MPEGaudioChannelModeArray',
                                             'MPEGaudioModeExtensionArray', 'MPEGaudioEmphasisArray', 'MPEGaudioHeaderBytesValid', 'MPEGaudioHeaderValid', 'MPEGaudioHeaderDecode',
                                             'MPEGaudioFrameLength', 'ClosestStandardMP3Bitrate', 'XingVBRidOffset', 'LAMEvbrMethodLookup', 'LAMEmiscStereoModeLookup',
@@ -2040,6 +2042,15 @@ def getid3_module_program2(rng, function):
     name = function.split('::')[1]
     cls = function.split('::')[0]
     scalar = lambda: rng.choice([0, 1, 2, 3, 4, 5, 15, 16, 255, -1, hx(''), hx('1'), 1.5, None, True, False])
+    if name == 'parseSTREAMINFOdata':
+        raw = bytes(rng.getrandbits(8) for _ in range(rng.choice([34, 34, 34, 20, 10, 0, 40])))
+        if rng.random() < .3:
+            raw = bytes([0x10, 0, 0x10, 0, 0, 0, 0, 0, 0, 0]) + bytes([0x0a, 0xc4, 0x42, 0xf0, 0, 0x01, 0x51, 0x80]) + raw[18:]
+        return {'args': [hx(raw) if rng.random() < .95 else rng.choice([None, 5])]}
+    if name.startswith('LookupExtendedHeaderRestrictions'):
+        return {'gid3': True, 'args': [rng.choice([0, 1, 2, 3, 4, -1, 255, hx('1'), hx('x'), 1.5, None, True, False])]}
+    if name in ('LookupCurrencyUnits', 'LookupCurrencyCountry'):
+        return {'gid3': True, 'args': [hx(rng.choice(['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'ZZZ', '', 'usd', 'AED', 'ZWD', 'YER', 'CHF', 'xyz'])) if rng.random() < .94 else rng.choice([None, 5, True])]}
     if cls == 'getid3_id3v2':
         if name == 'LanguageLookup':
             codes = ['eng', 'ENG', 'xxx', 'XXX', 'deu', 'fre', 'zho', 'abc', '', 'e', 'engl', 'Afar', 'aar', 'zul', 'tlh', 'mis', 'und']
