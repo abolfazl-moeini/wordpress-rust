@@ -1000,6 +1000,12 @@ fn dispatch(
                 Err(_) => text("wp_error"),
             }
         }
+        "walk_category_tree" => {
+            match crate::category_template::walk_category_tree(ctx, &[arg(0), arg(1), arg(2)]) {
+                Ok(html) => Value::String(html),
+                Err(error) => error_entry(&error),
+            }
+        }
         "sanitize_category_field" => {
             let field = bytes_arg(args, 0, "");
             let val = arg(1);

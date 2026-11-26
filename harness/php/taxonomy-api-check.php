@@ -751,6 +751,9 @@ foreach ($input['calls'] as $case) {
             $r = register_taxonomy(...$cargs);
             $val = is_wp_error($r) ? 'wp_error' : $r->name;
             break;
+        case 'walk_category_tree':
+            $val = walk_category_tree(...$cargs);
+            break;
         case 'get_upload_iframe_src':
             $val = get_upload_iframe_src(...$cargs);
             break;

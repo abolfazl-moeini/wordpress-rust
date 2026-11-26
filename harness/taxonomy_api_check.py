@@ -1271,6 +1271,22 @@ def sanitize_register_hook_calls():
     return calls
 
 
+def walker_category_calls():
+    def cat(term_id, name, parent, count, desc='', slug=None):
+        return {'__class': 'stdClass', 'term_id': term_id, 'name': name, 'slug': slug or name.lower().replace(' ', '-'), 'parent': parent,
+                'count': count, 'description': desc, 'term_taxonomy_id': term_id + 100, 'taxonomy': 'category', 'term_group': 0}
+    cats = [cat(10, 'News & <b>Views</b>', 0, 2, 'Top news'), cat(11, 'World', 10, 1, ''), cat(12, 'Europe', 11, 1, 'Europe desk'), cat(13, 'Tech', 0, 0, 'It\'s "tech"')]
+    calls = []
+    for depth in (0, 1, -1, 2):
+        for args in ({}, {'style': 'list'}, {'style': 'none'}, {'show_count': 1}, {'use_desc_for_title': 0}, {'current_category': 11, 'style': 'list'},
+                     {'show_count': 1, 'style': 'list', 'hierarchical': 0}, {'show_last_update': 0, 'title_li': ''}):
+            calls.append({'fn': 'walk_category_tree', 'args': [cats, depth, args]})
+    calls.append({'fn': 'walk_category_tree', 'args': [[], 0, {}]})
+    calls.append({'fn': 'walk_category_tree', 'args': [cats, 0, {'style': 'list'}], 'record_hooks': ['list_cats']})
+    calls.append({'fn': 'walk_category_tree', 'args': [cats, 0, {'style': 'list'}], 'filters': {'list_cats': 'LISTED'}})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -1701,6 +1717,7 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:url-to-postid', native, root, local, binary, config, selected, url_to_postid_calls())
         + run_suite('taxonomy-api:image-caption', native, root, local, binary, config, selected, image_caption_calls())
         + run_suite('taxonomy-api:sanitize-register-hooks', native, root, local, binary, config, selected, sanitize_register_hook_calls())
+        + run_suite('taxonomy-api:walker-category', native, root, local, binary, config, selected, walker_category_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

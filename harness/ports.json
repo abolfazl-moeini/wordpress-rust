@@ -53629,5 +53629,11 @@
     "cases": [
       "taxonomy-api:sanitize-register-hooks"
     ]
+  },
+  "hook:wp-includes/category-template.php:list_cats": {
+    "rust": "src/category_template.rs::walk_category_tree (WalkerCategory::start_el)",
+    "cases": [
+      "taxonomy-api:walker-category"
+    ]
   }
 }
