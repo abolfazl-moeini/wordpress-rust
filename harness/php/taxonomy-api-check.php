@@ -1,0 +1,379 @@
+<?php
+// Differential oracle for taxonomy/category/WP_Term/WP_Taxonomy/WP_Tax_Query/WP_Term_Query.
+// Runs against connection-local temporary tables shadowing terms/term_taxonomy/term_relationships/posts/options.
+require_once __DIR__ . '/golden-output.php';
+global $wpdb, $wp_taxonomies, $wp_rewrite, $wp;
+
+$input = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
+$wpdb->suppress_errors(true);
+foreach ($input['setup'] as $statement) {
+    $wpdb->query(str_replace('{prefix}', $wpdb->prefix, $statement));
+    if ($wpdb->last_error) {
+        fwrite(STDERR, 'setup failed: ' . $wpdb->last_error . "\n");
+        exit(1);
+    }
+}
+
+function wprs_plain($v) {
+    if (is_object($v)) {
+        $o = ['__class' => get_class($v)];
+        foreach (get_object_vars($v) as $k => $x) {
+            $o[$k] = wprs_plain($x);
+        }
+        return $o;
+    }
+    if (is_array($v)) {
+        return array_map('wprs_plain', $v);
+    }
+    return $v;
+}
+
+function wprs_arg_in($v) {
+    if (is_array($v) && isset($v['__class'])) {
+        $class = $v['__class'];
+        unset($v['__class']);
+        if ($class === 'stdClass') {
+            $o = new stdClass();
+            foreach ($v as $k => $val) {
+                $o->$k = wprs_arg_in($val);
+            }
+            return $o;
+        }
+        if ($class === 'WP_Term') {
+            $o = new stdClass();
+            foreach ($v as $k => $val) {
+                $o->$k = wprs_arg_in($val);
+            }
+            return new WP_Term($o);
+        }
+        if ($class === 'WP_Error') {
+            $e = new WP_Error();
+            if (isset($v['errors']) && is_array($v['errors'])) {
+                foreach ($v['errors'] as $code => $msgs) {
+                    foreach ((array) $msgs as $m) {
+                        $e->add($code, $m);
+                    }
+                }
+            }
+            return $e;
+        }
+    }
+    if (is_array($v)) {
+        return array_map('wprs_arg_in', $v);
+    }
+    return $v;
+}
+
+$orig_taxonomies = $wp_taxonomies;
+$out = [];
+
+foreach ($input['calls'] as $case) {
+    wp_cache_flush();
+    $wp_taxonomies = $orig_taxonomies;
+    $installed = [];
+    $trace = [];
+
+    if (!empty($case['filters'])) {
+        foreach ($case['filters'] as $hook => $constant) {
+            $val = wprs_arg_in($constant);
+            $cb = static function () use ($val) { return $val; };
+            add_filter($hook, $cb, 10, 5);
+            $installed[] = [$hook, $cb, 10];
+        }
+    }
+    if (!empty($case['record_hooks'])) {
+        foreach ($case['record_hooks'] as $hook) {
+            $cb = static function (...$a) use (&$trace, $hook) {
+                $trace[] = ['hook' => $hook, 'args' => array_map('wprs_plain', $a)];
+                return $a[0] ?? null;
+            };
+            add_filter($hook, $cb, 20, 5);
+            $installed[] = [$hook, $cb, 20];
+        }
+    }
+    if (!empty($case['filter_patch_array'])) {
+        foreach ($case['filter_patch_array'] as $hook => $kv) {
+            $cb = static function ($arr) use ($kv) {
+                if (is_array($arr)) {
+                    foreach ($kv as $k => $v) {
+                        $arr[$k] = wprs_arg_in($v);
+                    }
+                }
+                return $arr;
+            };
+            add_filter($hook, $cb, 10, 3);
+            $installed[] = [$hook, $cb, 10];
+        }
+    }
+
+    $fn = $case['fn'];
+    $cargs = array_map('wprs_arg_in', $case['args'] ?? []);
+    $val = null;
+
+    switch ($fn) {
+        case 'wp_term_construct':
+            $val = new WP_Term((object) ($cargs[0] ?? []));
+            break;
+        case 'wp_term_filter':
+            $t = new WP_Term((object) ($cargs[0] ?? []));
+            $t->filter($cargs[1] ?? 'raw');
+            $val = $t;
+            break;
+        case 'wp_term_to_array':
+            $t = new WP_Term((object) ($cargs[0] ?? []));
+            $val = $t->to_array();
+            break;
+        case 'wp_term_get':
+            $t = new WP_Term((object) ($cargs[0] ?? []));
+            $prop = $cargs[1] ?? 'data';
+            $val = $t->$prop;
+            break;
+        case 'wp_term_get_instance':
+            $tid = $cargs[0] ?? 0;
+            $tax = $cargs[1] ?? null;
+            $first = WP_Term::get_instance($tid, $tax);
+            $cached = false !== wp_cache_get((int) $tid, 'terms');
+            $second = WP_Term::get_instance($tid, $tax);
+            $val = ['first' => $first, 'cached' => $cached, 'second' => $second];
+            break;
+        case 'wp_taxonomy_construct': {
+            $old_perm = get_option('permalink_structure');
+            update_option('permalink_structure', $cargs[4] ?? '');
+            $val = new WP_Taxonomy($cargs[0], $cargs[1], $cargs[2] ?? []);
+            update_option('permalink_structure', $old_perm);
+            break;
+        }
+        case 'wp_taxonomy_set_props': {
+            $old_perm = get_option('permalink_structure');
+            update_option('permalink_structure', $cargs[5] ?? '');
+            $obj = new WP_Taxonomy($cargs[0], $cargs[1], $cargs[2] ?? []);
+            $obj->set_props($cargs[3], $cargs[4] ?? []);
+            $val = $obj;
+            update_option('permalink_structure', $old_perm);
+            break;
+        }
+        case 'wp_taxonomy_rewrite_rules': {
+            $old_perm = get_option('permalink_structure');
+            $perm = $cargs[3] ?? '/%postname%/';
+            update_option('permalink_structure', $perm);
+            $saved_rw = $wp_rewrite;
+            $saved_qvs = $wp->public_query_vars;
+            $wp_rewrite = new WP_Rewrite();
+            $obj = new WP_Taxonomy($cargs[0], $cargs[1], $cargs[2] ?? []);
+            $obj->add_rewrite_rules();
+            $tag = '%' . $cargs[0] . '%';
+            $pos = array_search($tag, $wp_rewrite->rewritecode, true);
+            $after_add_qv = $obj->query_var ? in_array($obj->query_var, $wp->public_query_vars, true) : false;
+            $after_add_tag = (false !== $pos) ? [$wp_rewrite->rewritereplace[$pos], $wp_rewrite->queryreplace[$pos]] : null;
+            $after_add_ps = isset($wp_rewrite->extra_permastructs[$cargs[0]])
+                ? [$wp_rewrite->extra_permastructs[$cargs[0]]['struct'], (int) $wp_rewrite->extra_permastructs[$cargs[0]]['ep_mask']]
+                : null;
+            $obj->remove_rewrite_rules();
+            $after_rem_qv = $obj->query_var ? in_array($obj->query_var, $wp->public_query_vars, true) : false;
+            $after_rem_tag = false !== array_search($tag, $wp_rewrite->rewritecode, true);
+            $after_rem_ps = isset($wp_rewrite->extra_permastructs[$cargs[0]]);
+            $wp_rewrite = $saved_rw;
+            $wp->public_query_vars = $saved_qvs;
+            update_option('permalink_structure', $old_perm);
+            $val = [
+                'after_add_qv' => $after_add_qv,
+                'after_add_tag' => $after_add_tag,
+                'after_add_ps' => $after_add_ps,
+                'after_rem_qv' => $after_rem_qv,
+                'after_rem_tag' => $after_rem_tag,
+                'after_rem_ps' => $after_rem_ps,
+            ];
+            break;
+        }
+        case 'wp_taxonomy_hooks': {
+            $tname = $cargs[0] ?? 'custom_tax';
+            $obj = new WP_Taxonomy($tname, 'post', []);
+            $hook = 'wp_ajax_add-' . $tname;
+            $before = has_filter($hook, '_wp_ajax_add_hierarchical_term');
+            $obj->add_hooks();
+            $after_add = has_filter($hook, '_wp_ajax_add_hierarchical_term');
+            $obj->remove_hooks();
+            $after_rem = has_filter($hook, '_wp_ajax_add_hierarchical_term');
+            $val = ['before' => $before, 'after_add' => $after_add, 'after_remove' => $after_rem];
+            break;
+        }
+        case 'wp_taxonomy_rest_controller': {
+            $tname = $cargs[0] ?? 'custom_tax';
+            $obj = new WP_Taxonomy($tname, 'post', $cargs[1] ?? []);
+            $first = $obj->get_rest_controller();
+            $second = $obj->get_rest_controller();
+            $val = [
+                'class' => is_object($first) ? get_class($first) : null,
+                'same_instance' => is_object($first) && ($first === $second),
+                'is_null' => null === $first,
+            ];
+            break;
+        }
+        case 'wp_taxonomy_default_labels': {
+            $first = WP_Taxonomy::get_default_labels();
+            WP_Taxonomy::reset_default_labels();
+            $after = WP_Taxonomy::get_default_labels();
+            $val = ['labels' => $first, 'same_after_reset' => $first === $after];
+            break;
+        }
+        case 'tax_query_get_sql_clauses': {
+            $tq = new WP_Tax_Query($cargs[0] ?? []);
+            $tq->primary_table = $cargs[1] ?? 'wp_posts';
+            $tq->primary_id_column = $cargs[2] ?? 'ID';
+            $rm = new ReflectionMethod(WP_Tax_Query::class, 'get_sql_clauses');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($tq);
+            break;
+        }
+        case 'tax_query_find_compatible_table_alias': {
+            $tq = new WP_Tax_Query([]);
+            $rm = new ReflectionMethod(WP_Tax_Query::class, 'find_compatible_table_alias');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($tq, $cargs[0] ?? [], $cargs[1] ?? []);
+            break;
+        }
+        case 'get_tax_sql':
+            $val = get_tax_sql($cargs[0] ?? [], $cargs[1] ?? 'wp_posts', $cargs[2] ?? 'ID');
+            break;
+        case '_make_cat_compat':
+            $v = $cargs[0] ?? null;
+            _make_cat_compat($v);
+            $val = $v;
+            break;
+        case 'sanitize_category':
+            $val = sanitize_category($cargs[0], $cargs[1] ?? 'display');
+            break;
+        case 'sanitize_category_field':
+            $val = sanitize_category_field($cargs[0], $cargs[1], (int) ($cargs[2] ?? 0), $cargs[3] ?? 'display');
+            break;
+        case 'get_category':
+            $val = get_category($cargs[0], $cargs[1] ?? OBJECT, $cargs[2] ?? 'raw');
+            break;
+        case 'get_tag':
+            $val = get_tag($cargs[0], $cargs[1] ?? OBJECT, $cargs[2] ?? 'raw');
+            break;
+        case 'get_cat_name':
+            $val = get_cat_name($cargs[0]);
+            break;
+        case 'get_cat_ID':
+            $val = get_cat_ID($cargs[0]);
+            break;
+        case 'get_category_by_slug':
+            $val = get_category_by_slug($cargs[0]);
+            break;
+        case 'get_category_by_path':
+            $val = get_category_by_path($cargs[0], $cargs[1] ?? true, $cargs[2] ?? OBJECT);
+            break;
+        case 'cat_is_ancestor_of':
+            $val = cat_is_ancestor_of($cargs[0], $cargs[1]);
+            break;
+        case 'get_categories':
+            $val = get_categories($cargs[0] ?? '');
+            break;
+        case 'get_tags':
+            $val = get_tags($cargs[0] ?? '');
+            break;
+        case 'clean_category_cache': {
+            $id = $cargs[0];
+            get_category($id);
+            $before = false !== wp_cache_get((int) $id, 'terms');
+            wp_cache_set('all_ids', 1, 'category');
+            wp_cache_set('get', 1, 'category');
+            clean_category_cache($id);
+            $val = [
+                'before' => $before,
+                'after_term' => false !== wp_cache_get((int) $id, 'terms'),
+                'after_all_ids' => false !== wp_cache_get('all_ids', 'category'),
+                'after_get' => false !== wp_cache_get('get', 'category'),
+                'hierarchy' => get_option('category_children'),
+            ];
+            break;
+        }
+        case 'clean_term_cache': {
+            $ids = $cargs[0];
+            $tax = $cargs[1] ?? '';
+            $clean_tax = $cargs[2] ?? true;
+            $seed_ids = $cargs[3] ?? [];
+            foreach ($seed_ids as $sid) {
+                get_term($sid);
+            }
+            if ('' !== $tax) {
+                wp_cache_set('all_ids', 1, $tax);
+            }
+            clean_term_cache($ids, $tax, $clean_tax);
+            $states = [];
+            foreach ($seed_ids as $sid) {
+                $states[$sid] = false !== wp_cache_get((int) $sid, 'terms');
+            }
+            $res = ['cached_after' => $states];
+            if ('' !== $tax) {
+                $res['tax_all_ids_after'] = false !== wp_cache_get('all_ids', $tax);
+            }
+            $val = $res;
+            break;
+        }
+        case 'clean_taxonomy_cache': {
+            $tax = $cargs[0] ?? 'category';
+            wp_cache_set('all_ids', 1, $tax);
+            wp_cache_set('get', 1, $tax);
+            clean_taxonomy_cache($tax);
+            $res = [
+                'after_all_ids' => false !== wp_cache_get('all_ids', $tax),
+                'after_get' => false !== wp_cache_get('get', $tax),
+            ];
+            if (is_taxonomy_hierarchical($tax)) {
+                $res['hierarchy'] = get_option("{$tax}_children");
+            }
+            $val = $res;
+            break;
+        }
+        case '_prime_term_caches': {
+            $ids = $cargs[0] ?? [];
+            _prime_term_caches($ids, false);
+            $res = [];
+            foreach ($ids as $id) {
+                $res[$id] = wp_cache_get((int) $id, 'terms');
+            }
+            $val = $res;
+            break;
+        }
+        case '_pad_term_counts': {
+            $tax = $cargs[0] ?? 'category';
+            $terms = get_terms(['taxonomy' => $tax, 'hide_empty' => false, 'orderby' => 'term_id', 'order' => 'ASC']);
+            _pad_term_counts($terms, $tax);
+            $counts = [];
+            foreach ($terms as $t) {
+                $counts[$t->term_id] = $t->count;
+            }
+            $val = $counts;
+            break;
+        }
+        case 'get_term':
+            $val = get_term($cargs[0], $cargs[1] ?? '', $cargs[2] ?? OBJECT, $cargs[3] ?? 'raw');
+            break;
+        case 'get_term_by':
+            $val = get_term_by($cargs[0], $cargs[1], $cargs[2] ?? '', $cargs[3] ?? OBJECT, $cargs[4] ?? 'raw');
+            break;
+        case 'get_terms':
+            $val = get_terms($cargs[0] ?? [], $cargs[1] ?? '');
+            break;
+        case '_get_term_hierarchy':
+            $val = _get_term_hierarchy($cargs[0] ?? 'category');
+            break;
+        default:
+            fwrite(STDERR, "Unknown op: $fn\n");
+            exit(1);
+    }
+
+    foreach ($installed as [$hook, $cb, $prio]) {
+        remove_filter($hook, $cb, $prio);
+    }
+
+    if (isset($case['record_hooks'])) {
+        $out[] = ['value' => wprs_url_transport(wprs_plain($val)), 'hooks' => wprs_url_transport($trace)];
+    } else {
+        $out[] = ['value' => wprs_url_transport(wprs_plain($val))];
+    }
+}
+
+echo json_encode($out, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";

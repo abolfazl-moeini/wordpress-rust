@@ -40581,5 +40581,257 @@
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
     ]
+  },
+  "method:wp-includes/class-wp-term.php:WP_Term::__construct": {
+    "rust": "wprs-model::taxonomy_api::new_wp_term",
+    "cases": [
+      "taxonomy-api:term-class"
+    ]
+  },
+  "method:wp-includes/class-wp-term.php:WP_Term::__get": {
+    "rust": "wprs-model::taxonomy_api::wp_term_get_property",
+    "cases": [
+      "taxonomy-api:term-class"
+    ]
+  },
+  "method:wp-includes/class-wp-term.php:WP_Term::filter": {
+    "rust": "wprs-model::taxonomy_api::wp_term_filter",
+    "cases": [
+      "taxonomy-api:term-class"
+    ]
+  },
+  "method:wp-includes/class-wp-term.php:WP_Term::get_instance": {
+    "rust": "wprs-query::taxonomy_functions::wp_term_get_instance",
+    "cases": [
+      "taxonomy-api:term-class"
+    ]
+  },
+  "method:wp-includes/class-wp-term.php:WP_Term::to_array": {
+    "rust": "wprs-model::taxonomy_api::wp_term_to_array",
+    "cases": [
+      "taxonomy-api:term-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::__construct": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::new",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::set_props": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::set_props",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::add_rewrite_rules": {
+    "rust": "wprs-query::taxonomy_functions::taxonomy_add_rewrite_rules",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::remove_rewrite_rules": {
+    "rust": "wprs-query::taxonomy_functions::taxonomy_remove_rewrite_rules",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::add_hooks": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::add_hooks",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::remove_hooks": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::remove_hooks",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::get_rest_controller": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::get_rest_controller",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::get_default_labels": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::get_default_labels",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::reset_default_labels": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::reset_default_labels",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "hook:wp-includes/class-wp-taxonomy.php:dynamic: \"register_{$taxonomy}_taxonomy_args\", $args, $this->name, (array) $object_type ); $defaults = array( 'labels' => array(": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::set_props",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::get_sql_clauses": {
+    "rust": "wprs-query::tax_query::TaxQuery::get_sql_clauses",
+    "cases": [
+      "taxonomy-api:tax-query"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::find_compatible_table_alias": {
+    "rust": "wprs-query::tax_query::TaxQuery::find_compatible_table_alias",
+    "cases": [
+      "taxonomy-api:tax-query"
+    ]
+  },
+  "function:wp-includes/category.php:_make_cat_compat": {
+    "rust": "wprs-model::taxonomy_api::_make_cat_compat",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/category.php:cat_is_ancestor_of": {
+    "rust": "wprs-query::taxonomy_functions::cat_is_ancestor_of",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/category.php:clean_category_cache": {
+    "rust": "wprs-query::taxonomy_functions::clean_category_cache",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/category.php:get_cat_ID": {
+    "rust": "wprs-query::taxonomy_functions::get_cat_id",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/category.php:get_cat_name": {
+    "rust": "wprs-query::taxonomy_functions::get_cat_name",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/category.php:get_categories": {
+    "rust": "wprs-query::taxonomy_functions::get_categories",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/category.php:get_category": {
+    "rust": "wprs-query::taxonomy_functions::get_category",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/category.php:get_category_by_path": {
+    "rust": "wprs-query::taxonomy_functions::get_category_by_path",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/category.php:get_category_by_slug": {
+    "rust": "wprs-query::taxonomy_functions::get_category_by_slug",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/category.php:get_tag": {
+    "rust": "wprs-query::taxonomy_functions::get_tag",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/category.php:get_tags": {
+    "rust": "wprs-query::taxonomy_functions::get_tags",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/category.php:sanitize_category": {
+    "rust": "wprs-model::taxonomy_api::sanitize_category",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/category.php:sanitize_category_field": {
+    "rust": "wprs-model::taxonomy_api::sanitize_category_field",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "hook:wp-includes/category.php:get_categories_taxonomy": {
+    "rust": "wprs-query::taxonomy_functions::get_categories",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "hook:wp-includes/category.php:get_tags": {
+    "rust": "wprs-query::taxonomy_functions::get_tags",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:get_tax_sql": {
+    "rust": "wprs-query::tax_query::get_tax_sql",
+    "cases": [
+      "taxonomy-api:tax-query"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:clean_term_cache": {
+    "rust": "wprs-query::taxonomy_functions::clean_term_cache",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:clean_taxonomy_cache": {
+    "rust": "wprs-query::taxonomy_functions::clean_taxonomy_cache",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:_prime_term_caches": {
+    "rust": "wprs-query::taxonomy_functions::_prime_term_caches",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:_pad_term_counts": {
+    "rust": "wprs-query::taxonomy_functions::_pad_term_counts",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:clean_term_cache": {
+    "rust": "wprs-query::taxonomy_functions::clean_term_cache",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:clean_taxonomy_cache": {
+    "rust": "wprs-query::taxonomy_functions::clean_taxonomy_cache",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:get_term": {
+    "rust": "wprs-query::taxonomy_functions::get_term",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:get_terms": {
+    "rust": "wprs-query::taxonomy_functions::get_terms",
+    "cases": [
+      "taxonomy-api:category"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:dynamic: \"get_{$taxonomy}\", $_term, $taxonomy ); // Bail if a filter callback has changed the type of the `$_term` object. if ( ! ( $_term instanceof WP_Term": {
+    "rust": "wprs-query::taxonomy_functions::get_term",
+    "cases": [
+      "taxonomy-api:category"
+    ]
   }
 }
