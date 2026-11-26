@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2166 |
 | hook | 3110 | 509 |
-| method | 7528 | 1929 |
+| method | 7528 | 1952 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -14713,29 +14713,29 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WordPress\AiClientDependencies\Nyholm\Psr7\UploadedFile::getStream | wp-includes/php-ai-client/third-party/Nyholm/Psr7/UploadedFile.php | not started |  |
 | method | WordPress\AiClientDependencies\Nyholm\Psr7\UploadedFile::moveTo | wp-includes/php-ai-client/third-party/Nyholm/Psr7/UploadedFile.php | not started |  |
 | method | WordPress\AiClientDependencies\Nyholm\Psr7\UploadedFile::validateActive | wp-includes/php-ai-client/third-party/Nyholm/Psr7/UploadedFile.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::__construct | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::__toString | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::createUriString | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::filterPath | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::filterPort | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::filterQueryAndFragment | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getAuthority | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getFragment | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getHost | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getPath | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getPort | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getQuery | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getScheme | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getUserInfo | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::isNonStandardPort | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::rawurlencodeMatchZero | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withFragment | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withHost | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withPath | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withPort | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withQuery | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withScheme | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withUserInfo | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::__construct | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::__construct; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::__construct |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::__toString | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::__toString; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::__toString |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::createUriString | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::createUriString; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::createUriString |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::filterPath | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::filterPath; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::filterPath |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::filterPort | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::filterPort; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::filterPort |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::filterQueryAndFragment | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::filterQueryAndFragment; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::filterQueryAndFragment |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getAuthority | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::getAuthority; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getAuthority |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getFragment | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::getFragment; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getFragment |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getHost | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::getHost; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getHost |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getPath | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::getPath; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getPath |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getPort | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::getPort; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getPort |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getQuery | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::getQuery; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getQuery |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getScheme | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::getScheme; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getScheme |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getUserInfo | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::getUserInfo; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::getUserInfo |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::isNonStandardPort | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::isNonStandardPort; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::isNonStandardPort |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::rawurlencodeMatchZero | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::rawurlencodeMatchZero; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::rawurlencodeMatchZero |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withFragment | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::withFragment; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withFragment |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withHost | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::withHost; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withHost |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withPath | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::withPath; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withPath |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withPort | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::withPort; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withPort |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withQuery | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::withQuery; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withQuery |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withScheme | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::withScheme; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withScheme |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withUserInfo | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri::withUserInfo; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::withUserInfo |
 | method | WordPress\AiClientDependencies\Psr\EventDispatcher\EventDispatcherInterface::dispatch | wp-includes/php-ai-client/third-party/Psr/EventDispatcher/EventDispatcherInterface.php | not started |  |
 | method | WordPress\AiClientDependencies\Psr\Http\Client\ClientInterface::sendRequest | wp-includes/php-ai-client/third-party/Psr/Http/Client/ClientInterface.php | not started |  |
 | method | WordPress\AiClientDependencies\Psr\Http\Client\NetworkExceptionInterface::getRequest | wp-includes/php-ai-client/third-party/Psr/Http/Client/NetworkExceptionInterface.php | not started |  |

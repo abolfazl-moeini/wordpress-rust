@@ -1786,7 +1786,88 @@ fn spobj_program(input: &Json) -> Result<Json, String> {
     }
 }
 
+/// One program over a Nyholm PSR-7 Uri.
+fn uri_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::psr7_uri::{self, Uri};
+    let ctor: Vec<Value> = match input.get("ctor").and_then(Json::as_array) {
+        Some(items) => items.iter().map(value_in).collect::<Result<_, _>>()?,
+        None => Vec::new(),
+    };
+    let mut uri = match Uri::new(ctor.first()) {
+        Ok(u) => u,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op: Vec<Value> = op
+            .as_array()
+            .ok_or("op")?
+            .iter()
+            .map(value_in)
+            .collect::<Result<_, _>>()?;
+        let method = String::from_utf8_lossy(&op[0].to_string_bytes()).into_owned();
+        let args = &op[1..];
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        let text = |bytes: Vec<u8>| Ok(Value::String(bytes));
+        enum Outcome {
+            Plain(Result<Value, Thrown>),
+            Changed(Result<Option<Uri>, Thrown>),
+        }
+        let outcome = match method.as_str() {
+            "__toString" => Outcome::Plain(text(uri.to_string_value())),
+            "getScheme" => Outcome::Plain(text(uri.scheme.clone())),
+            "getAuthority" => Outcome::Plain(text(uri.get_authority())),
+            "getUserInfo" => Outcome::Plain(text(uri.user_info.clone())),
+            "getHost" => Outcome::Plain(text(uri.host.clone())),
+            "getPort" => Outcome::Plain(Ok(uri.port.map_or(Value::Null, Value::Int))),
+            "getPath" => Outcome::Plain(text(uri.get_path())),
+            "getQuery" => Outcome::Plain(text(uri.query.clone())),
+            "getFragment" => Outcome::Plain(text(uri.fragment.clone())),
+            "withScheme" => Outcome::Changed(uri.with_scheme(&arg(0))),
+            "withUserInfo" => Outcome::Changed(uri.with_user_info(&arg(0), &arg(1))),
+            "withHost" => Outcome::Changed(uri.with_host(&arg(0))),
+            "withPort" => Outcome::Changed(uri.with_port(&arg(0))),
+            "withPath" => Outcome::Changed(uri.with_path(&arg(0))),
+            "withQuery" => Outcome::Changed(uri.with_query(&arg(0))),
+            "withFragment" => Outcome::Changed(uri.with_fragment(&arg(0))),
+            "createUriString" => {
+                Outcome::Plain(psr7_uri::create_uri_string_call(args).map(Value::String))
+            }
+            "isNonStandardPort" => {
+                Outcome::Plain(psr7_uri::is_non_standard_port_call(args).map(Value::Bool))
+            }
+            "filterPort" => Outcome::Plain(
+                uri.filter_port(&arg(0))
+                    .map(|p| p.map_or(Value::Null, Value::Int)),
+            ),
+            "filterPath" => Outcome::Plain(uri.filter_path(&arg(0)).map(Value::String)),
+            "filterQueryAndFragment" => {
+                Outcome::Plain(uri.filter_query_and_fragment(&arg(0)).map(Value::String))
+            }
+            "rawurlencodeMatchZero" => {
+                Outcome::Plain(psr7_uri::rawurlencode_match_zero(&arg(0)).map(Value::String))
+            }
+            other => return Err(format!("unknown uri op {other}")),
+        };
+        results.push(match outcome {
+            Outcome::Plain(result) => reply(result),
+            Outcome::Changed(Ok(changed)) => {
+                let same = changed.is_none();
+                if let Some(new) = changed {
+                    uri = new;
+                }
+                json!({"uri": {"same": same, "props": value_out(&uri.properties())}})
+            }
+            Outcome::Changed(Err(e)) => thrown(&e),
+        });
+    }
+    Ok(json!({"results": results, "props": value_out(&uri.properties())}))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("uri").is_some() {
+        return uri_program(input);
+    }
     if input.get("spobj").is_some() {
         return spobj_program(input);
     }

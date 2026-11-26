@@ -7,6 +7,7 @@ require_once ABSPATH . WPINC . '/PHPMailer/PHPMailer.php';
 require_once ABSPATH . WPINC . '/PHPMailer/Exception.php';
 require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
 require_once ABSPATH . WPINC . '/class-IXR.php';
+require_once ABSPATH . WPINC . '/php-ai-client/autoload.php';
 // Test oracle only. Runs the real pinned classes of wp-includes/Requests/src.
 class Wprs_Rq_Stringable { public function __toString(): string { return 'stringable'; } }
 class Wprs_Rq_ArrayAccess implements ArrayAccess {
@@ -424,6 +425,40 @@ function wprs_ixr_dump($v) {
     }
     return wprs_rq_out($v);
 }
+/** One program over a Nyholm PSR-7 Uri: the constructor, then each op, where a returned Uri replaces the current one. */
+function wprs_rq_uri_program(array $in) {
+    $cls = 'WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Uri';
+    set_error_handler(static fn() => true);
+    try {
+        $o = new $cls(...array_map('wprs_rq_in', $in['ctor'] ?? []));
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    }
+    restore_error_handler();
+    $dump = static fn($u) => wprs_rq_out((function () { return get_object_vars($this); })->call($u));
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $method = $op[0];
+        $a = array_map('wprs_rq_in', array_slice($op, 1));
+        set_error_handler(static fn() => true);
+        try {
+            $r = (function () use ($method, $a) { return $this->$method(...$a); })->call($o);
+            if ($r instanceof $cls) {
+                $same = $r === $o;
+                $o = $r;
+                $results[] = ['uri' => ['same' => $same, 'props' => $dump($r)]];
+            } else {
+                $results[] = ['ok' => wprs_rq_out($r)];
+            }
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        } finally {
+            restore_error_handler();
+        }
+    }
+    return ['results' => $results, 'props' => $dump($o)];
+}
 /** One SimplePie parser program: constructor, property presets, then each op; reports every result and the final properties. */
 function wprs_rq_spobj_program(array $in) {
     $kind = $in['spobj'];
@@ -471,6 +506,11 @@ $function = $inputs['function'];
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
+    if (array_key_exists('uri', $in)) {
+        $value = wprs_rq_uri_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (array_key_exists('spobj', $in)) {
         $value = wprs_rq_spobj_program($in);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

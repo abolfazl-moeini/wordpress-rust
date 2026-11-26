@@ -166,6 +166,12 @@ for _cls, (_path, _methods) in IXR_CLASSES.items():
     for _m in _methods:
         COUNTS[f'{_cls}::{_m}'] = 128
         SOURCES[f'{_cls}::{_m}'] = f'wp-includes/IXR/{_path}'
+URI_CLASS = 'WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Uri'
+URI_METHODS = ['__construct', '__toString', 'getScheme', 'getAuthority', 'getUserInfo', 'getHost', 'getPort', 'getPath', 'getQuery', 'getFragment', 'withScheme', 'withUserInfo', 'withHost',
+               'withPort', 'withPath', 'withQuery', 'withFragment', 'createUriString', 'isNonStandardPort', 'filterPort', 'filterPath', 'filterQueryAndFragment', 'rawurlencodeMatchZero']
+for _m in URI_METHODS:
+    COUNTS[f'{URI_CLASS}::{_m}'] = 128
+    SOURCES[f'{URI_CLASS}::{_m}'] = 'wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -1693,11 +1699,63 @@ def ixrmsg_program(rng, method):
     return {'spobj': 'ixr', 'class': 'IXR_Message', 'ctor': [hx('')], 'ops': ops}
 
 
+URI_STRINGS = ['http://user:pass@Example.COM:8080/a b/c?x=1 2#frag ment', 'HTTPS://h:443/', 'http://h:80', 'ftp://h:21/x', '//host/path', '/just/path', 'mailto:a@b.c', 'http://[::1]:8080/', 'http:///x',
+               'http://h:99999/', 'a:b', '?q=1&r=2', '#f', 'http://u@h', 'http://:p@h', 'http://h?q#f', 'http://h/%zz%41%4', 'http://h/\u00fcn\u00ef', 'x://a/b%C3%A9', '//h//x', '///x', 'http://h//a//b',
+               'http://h', 'https://h:80', 'http://h:0/', 'relative/path', 'rel/path?x', 'http://user%40x:p%3Aw@h/', "http://h/a'b(c)d*e+f,g;h=i", 'http://h/a#b#c', 'http://h/?a?b', 'file:///etc/hosts',
+               'HTTP://HOST', 'urn:isbn:0451450523', 'http://h/ ', 'http://h/%', 'http://h/%2', '//', 'http://', 'http://h:/p', 'x', '0', 'http://h/0', 'http://u:p@h:1/a?b#c']
+URI_PARTS = ['', 'http', 'HTTPS', 'ftp', 'a b', 'h', 'EXAMPLE.org', 'user', 'us er', 'p:w', 'a@b', '/a/b', 'a b/c', '//x', '/', 'x=1&y=2', 'a b', 'q?r', 'frag', 'f#g', '%41', '%zz', '%', '\u00e9', '!$&\'()*+,;=', ':@/', '[::1]']
+
+
+def uri_value(rng):
+    return hx(rng.choice(URI_STRINGS))
+
+
+def uri_arg(rng):
+    r = rng.random()
+    if r < .86:
+        return hx(rng.choice(URI_PARTS))
+    return rng.choice([None, 5, 1.5, True, seq([hx('a')]), hx('0')])
+
+
+def uri_program(rng, function):
+    method = function.split('::')[1]
+    ctor = [uri_value(rng)] if rng.random() < .95 else rng.choice([[], [None], [5], [seq([])], [hx('')]])
+    if method == '__construct':
+        return {'uri': 1, 'ctor': ctor, 'ops': [['__toString']] if rng.random() < .5 else []}
+    ports = [None, 0, 80, 443, 8080, 65535, 65536, -1, hx('8080'), hx('x'), 1.5, True, False, seq([]), hx(''), hx('443')]
+    def call(name):
+        if name == 'withUserInfo':
+            return [name, uri_arg(rng)] + ([uri_arg(rng)] if rng.random() < .7 else [])
+        if name == 'withPort':
+            return [name, rng.choice(ports)]
+        if name in ('withScheme', 'withHost', 'withPath', 'withQuery', 'withFragment', 'filterPath', 'filterQueryAndFragment'):
+            return [name, uri_arg(rng)]
+        if name == 'filterPort':
+            return [name, rng.choice(ports)]
+        if name == 'createUriString':
+            return [name] + [hx(rng.choice(URI_PARTS + ['http:', '//a'])) if rng.random() < .93 else rng.choice([None, 5, seq([])]) for _ in range(5)]
+        if name == 'isNonStandardPort':
+            return [name, hx(rng.choice(['http', 'https', 'ftp', ''])), rng.choice([80, 443, 21, 0, -1, hx('80'), hx('x'), 1.5, None])]
+        if name == 'rawurlencodeMatchZero':
+            return [name, seq([hx(rng.choice(URI_PARTS))]) if rng.random() < .85 else rng.choice([hx('a'), None, seq([]), seq([5]), seq([None]), arr([('x', hx('y'))])])]
+        return [name]
+    if method in ('createUriString', 'isNonStandardPort', 'rawurlencodeMatchZero'):
+        return {'uri': 1, 'ctor': ctor, 'ops': [call(method)]}
+    ops = [call(method)]
+    if method.startswith('with') or method.startswith('filter'):
+        ops = [call(method)] + ([call(rng.choice(['withScheme', 'withHost', 'withPort', 'withPath']))] if rng.random() < .5 else []) + ([[rng.choice(['__toString', 'getAuthority', 'getPath'])]] if rng.random() < .5 else [])
+    elif rng.random() < .35:
+        ops = [call(rng.choice(['withScheme', 'withHost', 'withPort', 'withPath', 'withUserInfo', 'withQuery', 'withFragment'])), call(method)]
+    return {'uri': 1, 'ctor': ctor, 'ops': ops}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
+    if function.startswith(URI_CLASS + '::'):
+        return [uri_program(rng, function) for _ in range(n)]
     if function.startswith('IXR_Message::'):
         return [ixrmsg_program(rng, function.split('::')[1]) for _ in range(n)]
     for _ic in IXR_CLASSES:
