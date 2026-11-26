@@ -4,7 +4,7 @@ require_once __DIR__ . "/golden-output.php";
 require_once ABSPATH . WPINC . '/class-simplepie.php';
 require_once ABSPATH . WPINC . '/ID3/getid3.lib.php';
 require_once ABSPATH . WPINC . '/ID3/getid3.php';
-foreach (['audio.ac3', 'audio.dts', 'audio.flac', 'audio.ogg', 'audio-video.flv', 'tag.id3v1', 'tag.id3v2', 'audio.mp3', 'audio-video.matroska', 'audio-video.riff', 'audio-video.asf'] as $wprs_id3_module) { require_once ABSPATH . WPINC . '/ID3/module.' . $wprs_id3_module . '.php'; }
+foreach (['audio.ac3', 'audio.dts', 'audio.flac', 'audio.ogg', 'audio-video.flv', 'tag.id3v1', 'tag.id3v2', 'audio.mp3', 'audio-video.matroska', 'audio-video.riff', 'audio-video.asf', 'audio-video.quicktime'] as $wprs_id3_module) { require_once ABSPATH . WPINC . '/ID3/module.' . $wprs_id3_module . '.php'; }
 require_once ABSPATH . WPINC . '/PHPMailer/PHPMailer.php';
 require_once ABSPATH . WPINC . '/PHPMailer/Exception.php';
 require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
