@@ -30,7 +30,7 @@ fn get<'a>(arr: &'a PhpArray, key: &str) -> Option<&'a Value> {
     arr.get_bytes(key.as_bytes())
 }
 
-fn php_empty(value: &Value) -> bool {
+pub(crate) fn php_empty(value: &Value) -> bool {
     match value {
         Value::Array(a) => a.iter().next().is_none(),
         other => !other.to_bool(),

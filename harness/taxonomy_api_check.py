@@ -824,8 +824,139 @@ def write_calls():
     calls.append({'fn': 'wp_delete_category', 'args': [14]})
     calls.append({'fn': 'wp_delete_category', 'args': [13]})
     calls.append({'fn': 'get_categories', 'args': [{'hide_empty': False, 'orderby': 'term_id'}]})
-    for call in calls:
-        call['bare_hooks'] = True
+    return calls
+
+
+def term_write_calls():
+    all_hooks = ['pre_insert_term', 'wp_insert_term_data', 'wp_insert_term_duplicate_term_check', 'edit_terms', 'edited_terms',
+                 'create_term', 'create_category', 'term_id_filter', 'created_term', 'created_category', 'saved_term',
+                 'saved_category', 'wp_update_term_data', 'wp_update_term_parent', 'edit_term_taxonomy', 'edited_term_taxonomy',
+                 'edit_term', 'edit_category', 'edited_term', 'edited_category', 'split_shared_term']
+    del_hooks = ['pre_delete_term', 'delete_term', 'deleted_term', 'delete_category', 'deleted_category', 'delete_term_taxonomy',
+                 'deleted_term_taxonomy', 'edit_term_taxonomies', 'edited_term_taxonomies', 'delete_term_relationships',
+                 'deleted_term_relationships', 'set_object_terms', 'clean_term_cache', 'clean_object_term_cache']
+    rel_hooks = ['add_term_relationship', 'added_term_relationship', 'delete_term_relationships', 'deleted_term_relationships',
+                 'set_object_terms', 'update_term_count', 'edit_term_taxonomy', 'edited_term_taxonomy']
+    calls = []
+
+    def add(fn, args, **extra):
+        calls.append({'fn': fn, 'args': args, 'snapshot': True, **extra})
+
+    # --- wp_insert_term ---
+    add('wp_insert_term', ['Brand New', 'category'], record_hooks=all_hooks)
+    add('wp_insert_term', ['Brand New', 'category'])
+    add('wp_insert_term', ['News', 'category'])
+    add('wp_insert_term', ['News', 'category', {'parent': 10}])
+    add('wp_insert_term', ['Sub Of News', 'category', {'parent': 10, 'slug': 'sub-of-news', 'description': 'Desc <b>x</b>'}])
+    add('wp_insert_term', ['Orphan', 'category', {'parent': 99999}])
+    add('wp_insert_term', ['Tag One', 'post_tag'], record_hooks=all_hooks)
+    add('wp_insert_term', ['rust', 'post_tag'])
+    add('wp_insert_term', ['RUST', 'post_tag'])
+    add('wp_insert_term', ['Rusty', 'post_tag', {'slug': 'rust'}])
+    add('wp_insert_term', ['', 'category'])
+    add('wp_insert_term', [0, 'category'])
+    add('wp_insert_term', ['   ', 'category'])
+    add('wp_insert_term', [5, 'category'])
+    add('wp_insert_term', ['x', 'bogus_tax'])
+    add('wp_insert_term', ['Alias Member', 'category', {'alias_of': 'news'}])
+    add('wp_insert_term', ['Alias Member 2', 'category', {'alias_of': 'world'}])
+    add('wp_insert_term', ['Alias Member 3', 'category', {'alias_of': 'missing-alias'}])
+    add('wp_insert_term', ['Same Slug', 'category', {'slug': 'world'}])
+    add('wp_insert_term', ['World', 'category', {'parent': 0}])
+    add('wp_insert_term', ['World', 'category', {'parent': 10}])
+    add('wp_insert_term', ['Caf\u00e9 D\u00e9j\u00e0 <i>vu</i>', 'category'])
+    add('wp_insert_term', ['Quote "q" & \'s\'', 'post_tag'])
+    add('wp_insert_term', ['!!!', 'category'], record_hooks=all_hooks)
+    add('wp_insert_term', ['Slashed \\\\ name', 'post_tag'])
+    add('wp_insert_term', ['Link Cat', 'link_category', {'description': 'links'}])
+    add('wp_insert_term', ['Str Parent', 'category', {'parent': '10'}])
+    add('wp_insert_term', ['Hooked Data', 'category'], filters={'wp_insert_term_data': {'name': 'Filtered', 'slug': 'filtered-slug', 'term_group': 0}})
+    add('wp_insert_term', ['Hooked Pre', 'category'], filters={'pre_insert_term': 'Replaced name'})
+    add('wp_insert_term', ['Hooked Err', 'category'], filters={'pre_insert_term': {'__class': 'WP_Error', 'errors': {'nope': ['No']}}})
+    add('wp_insert_term', ['Hooked Dup', 'category'], filters={'wp_insert_term_duplicate_term_check': {'__class': 'stdClass', 'term_id': 10, 'term_taxonomy_id': 110, 'slug': 'news', 'taxonomy': 'category'}})
+    add('wp_insert_term', ['Hooked Id', 'category'], filters={'term_id_filter': 777}, record_hooks=['created_term'])
+    # --- wp_update_term ---
+    add('wp_update_term', [10, 'category', {'name': 'News Renamed'}], record_hooks=all_hooks)
+    add('wp_update_term', [10, 'category', {'slug': 'world'}])
+    add('wp_update_term', [10, 'category', {'slug': 'world', 'parent': 13}])
+    add('wp_update_term', [13, 'category', {'parent': 13}])
+    add('wp_update_term', [12, 'category', {'parent': 10}])
+    add('wp_update_term', [10, 'category', {'parent': 12}])
+    add('wp_update_term', [99999, 'category'])
+    add('wp_update_term', [10, 'bogus_tax'])
+    add('wp_update_term', [10, 'category', {'name': ''}])
+    add('wp_update_term', [10, 'post_tag', {'name': 'x'}])
+    add('wp_update_term', [14, 'category', {'name': 'AI Renamed', 'description': 'd', 'slug': ''}], record_hooks=all_hooks)
+    add('wp_update_term', [20, 'post_tag', {'description': 'new desc', 'alias_of': 'php'}])
+    add('wp_update_term', [21, 'post_tag', {'alias_of': 'rust'}])
+    add('wp_update_term', [15, 'category', {'parent': 99999}])
+    add('wp_update_term', [17, 'category', {'name': 'Caf\u00e9 Renamed', 'description': '<b>bold</b> & more'}])
+    add('wp_update_term', [30, 'category', {'name': 'Shared renamed'}], record_hooks=all_hooks)
+    add('wp_update_term', [31, 'category', {'name': 'Shared two renamed'}])
+    add('wp_update_term', [16, 'category', {'name': 'Hooked update'}], filters={'wp_update_term_data': {'name': 'Hooked Name', 'slug': 'hooked-name', 'term_group': 0}})
+    add('wp_update_term', [16, 'category', {'name': 'Hooked parent'}], filters={'wp_update_term_parent': 13})
+    # --- wp_delete_term ---
+    add('wp_delete_term', [15, 'category'], record_hooks=del_hooks)
+    add('wp_delete_term', [11, 'category'], record_hooks=del_hooks)
+    add('wp_delete_term', [11, 'category'])
+    add('wp_delete_term', [99999, 'category'])
+    add('wp_delete_term', [0, 'category'])
+    add('wp_delete_term', [10, 'bogus_tax'])
+    add('wp_delete_term', [20, 'category'])
+    add('wp_delete_term', [20, 'post_tag'], record_hooks=del_hooks)
+    add('wp_delete_term', [21, 'post_tag', {'default': 22}])
+    add('wp_delete_term', [123, 'post_tag'])
+    add('wp_delete_term', [22, 'post_tag', {'default': 23, 'force_default': True}])
+    add('wp_delete_term', [1, 'category'])
+    calls.append({'fn': 'add_term_meta', 'args': [14, 'doomed', 'v', False], 'snapshot': True})
+    add('wp_delete_term', [14, 'category', {'default': 13}], record_hooks=del_hooks)
+    add('wp_delete_term', [13, 'category', {'default': 99999}])
+    add('wp_delete_term', [40, 'link_category'])
+    add('wp_delete_term', [30, 'post_tag'])
+    # --- relationships ---
+    add('wp_set_object_terms', [1004, [10], 'category'], record_hooks=rel_hooks)
+    add('wp_set_object_terms', [1004, [10], 'category'], record_hooks=rel_hooks)
+    add('wp_set_object_terms', [1004, [17], 'category', True], record_hooks=rel_hooks)
+    add('wp_set_object_terms', [1004, [17, 20], 'category'])
+    add('wp_set_object_terms', [1004, ['brand-new-tag', 'another tag', 20], 'post_tag'], record_hooks=rel_hooks)
+    add('wp_set_object_terms', [1004, ['rust', 21], 'post_tag', True])
+    add('wp_set_object_terms', [1004, [], 'post_tag'])
+    add('wp_set_object_terms', [1004, 'solo', 'post_tag'])
+    add('wp_set_object_terms', [1004, [999999], 'category'])
+    add('wp_set_object_terms', [1004, [' ', ''], 'category'])
+    add('wp_set_object_terms', [1004, [10], 'bogus_tax'])
+    add('wp_set_object_terms', [1003, ['', 'x'], 'category'])
+    add('wp_set_object_terms', [1002, [110, 111], 'category'])
+    add('wp_add_object_terms', [1001, [11], 'category'])
+    add('wp_add_object_terms', [1001, ['new add tag'], 'post_tag'])
+    add('wp_remove_object_terms', [1001, [10, 'ai'], 'category'], record_hooks=rel_hooks)
+    add('wp_remove_object_terms', [1001, [999], 'category'])
+    add('wp_remove_object_terms', [1001, 'rust', 'post_tag'])
+    add('wp_remove_object_terms', [1001, [10], 'bogus_tax'])
+    add('wp_remove_object_terms', [1001, [' '], 'post_tag'])
+    add('wp_delete_object_term_relationships', [1002, ['category', 'post_tag']], record_hooks=rel_hooks)
+    add('wp_delete_object_term_relationships', [1003, 'category'])
+    add('wp_delete_object_term_relationships', [99999, 'category'])
+    # --- term counts ---
+    add('wp_update_term_count', [[110, 111, 112], 'category'], record_hooks=rel_hooks)
+    add('wp_update_term_count', [[120, 121], 'post_tag'])
+    add('wp_update_term_count', [[140], 'link_category'], record_hooks=rel_hooks)
+    add('wp_update_term_count', [[], 'category'])
+    add('wp_update_term_count', [110, 'category'])
+    add('wp_update_term_count_deferred', [[110, 111], 'category'])
+    add('wp_update_term_count_now', [[110, '111', 'x'], 'category'], record_hooks=rel_hooks)
+    add('wp_update_term_count_now', [[120], 'post_tag'], filters={'update_post_term_count_statuses': ['publish', 'draft']})
+    add('_update_post_term_count', [[110, 114], 'category'], record_hooks=['update_term_count', 'edit_term_taxonomy'])
+    # --- loops, splits ---
+    for parent, term in [(0, 10), (10, 10), (11, 10), (12, 10), (13, 10), (99999, 10), (14, 13), (10, 14), (16, 13)]:
+        add('wp_check_term_hierarchy_for_loops', [parent, term, 'category'])
+    add('_split_shared_term', [30, 131], record_hooks=['split_shared_term'])
+    add('_split_shared_term', [30, 130, False])
+    add('_split_shared_term', [31, 132])
+    add('_split_shared_term', [10, 110])
+    add('_split_shared_term', [10, 111])
+    add('_wp_check_split_default_terms', [1, 55, 1, 'category'])
+    add('_wp_check_split_default_terms', [1, 56, 1, 'post_tag'])
     return calls
 
 
@@ -869,5 +1000,6 @@ def cases(native, root, local, binary, config, selected, fetch=None):
         + run_suite('taxonomy-api:object-terms', native, root, local, binary, config, selected, object_term_calls())
         + run_suite('taxonomy-api:slug-link', native, root, local, binary, config, selected, slug_link_calls())
         + run_suite('taxonomy-api:term-query', native, root, local, binary, config, selected, term_query_calls())
+        + run_suite('taxonomy-api:term-writes', native, root, local, binary, config, selected, term_write_calls())
         + run_suite('taxonomy-api:writes', native, root, local, binary, config, selected, write_calls())
     )

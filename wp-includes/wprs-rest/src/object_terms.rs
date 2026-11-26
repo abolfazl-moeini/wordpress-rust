@@ -116,16 +116,6 @@ pub fn wp_set_object_terms_mixed<C: RestContext>(
     )
 }
 
-/// `wp-includes/taxonomy.php::wp_add_object_terms( $object_id, $terms, $taxonomy )`.
-pub fn wp_add_object_terms<C: RestContext>(
-    ctx: &mut C,
-    object_id: i64,
-    terms: &[ObjectTerm],
-    taxonomy: &str,
-) -> Result<Result<Vec<(i64, bool)>, TermError>, RestError> {
-    wp_set_object_terms_typed(ctx, object_id, terms, taxonomy, true)
-}
-
 /// [`wp_set_object_terms_mixed`] with the type of each returned
 /// term_taxonomy_id: `true` for an ID `wp_insert_term()` returned (an int in
 /// PHP), `false` for one `term_exists()` read from the database (a string).

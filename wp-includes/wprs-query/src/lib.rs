@@ -15,6 +15,7 @@ pub mod rewrite;
 pub mod tax_query;
 pub mod taxonomy_functions;
 pub mod term_query;
+pub mod term_writes;
 pub mod user_functions;
 pub mod user_query;
 pub mod wp;
@@ -79,6 +80,11 @@ pub trait QueryContext: HookContext + OptionsWriteContext {
         _fields: &[(&str, wprs_db::Field)],
     ) -> Result<u64, QueryError> {
         Err(QueryError::Unsupported("insert_row in query context"))
+    }
+    /// Request state behind `wp_defer_term_counting()` and the deferred queue of
+    /// `wp_update_term_count()`; `None` means counting is never deferred.
+    fn term_count_state(&mut self) -> Option<&mut term_writes::TermCountState> {
+        None
     }
     /// `$wpdb->prefix`.
     fn table_prefix(&self) -> String;

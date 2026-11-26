@@ -68,6 +68,20 @@ function wprs_arg_in($v) {
     return $v;
 }
 
+function wprs_tax_snapshot() {
+    global $wpdb;
+    $p = $wpdb->prefix;
+    return [
+        'terms' => $wpdb->get_results("SELECT t.term_id, t.name, t.slug, t.term_group, tt.term_taxonomy_id, tt.taxonomy, tt.parent, tt.count, tt.description FROM {$p}terms t LEFT JOIN {$p}term_taxonomy tt ON t.term_id = tt.term_id ORDER BY t.term_id, tt.term_taxonomy_id", ARRAY_A),
+        'relationships' => $wpdb->get_results("SELECT object_id, term_taxonomy_id, term_order FROM {$p}term_relationships ORDER BY object_id, term_taxonomy_id", ARRAY_A),
+        'termmeta' => $wpdb->get_results("SELECT meta_id, term_id, meta_key, meta_value FROM {$p}termmeta ORDER BY meta_id", ARRAY_A),
+        'options' => array_combine(
+            ['_split_terms', 'default_category', 'default_email_category', 'default_link_category', 'finished_splitting_shared_terms'],
+            array_map(static fn($n) => get_option($n, 'unset'), ['_split_terms', 'default_category', 'default_email_category', 'default_link_category', 'finished_splitting_shared_terms'])
+        ),
+    ];
+}
+
 $orig_taxonomies = $wp_taxonomies;
 $out = [];
 
@@ -459,6 +473,52 @@ foreach ($input['calls'] as $case) {
             ];
             break;
         }
+        case 'wp_insert_term':
+            $val = wp_insert_term($cargs[0], $cargs[1], $cargs[2] ?? []);
+            break;
+        case 'wp_update_term':
+            $val = wp_update_term($cargs[0], $cargs[1], $cargs[2] ?? []);
+            break;
+        case 'wp_delete_term':
+            $val = wp_delete_term($cargs[0], $cargs[1], $cargs[2] ?? []);
+            break;
+        case 'wp_set_object_terms':
+            $val = wp_set_object_terms($cargs[0], $cargs[1], $cargs[2], $cargs[3] ?? false);
+            break;
+        case 'wp_remove_object_terms':
+            $val = wp_remove_object_terms($cargs[0], $cargs[1], $cargs[2]);
+            break;
+        case 'wp_delete_object_term_relationships':
+            wp_delete_object_term_relationships($cargs[0], $cargs[1]);
+            $val = null;
+            break;
+        case 'wp_update_term_count':
+            $val = wp_update_term_count($cargs[0], $cargs[1], $cargs[2] ?? false);
+            break;
+        case 'wp_update_term_count_deferred': {
+            wp_defer_term_counting(true);
+            $first = wp_update_term_count($cargs[0], $cargs[1]);
+            $mid = wprs_tax_snapshot();
+            wp_defer_term_counting(false);
+            $second = wp_update_term_count([], $cargs[1], true);
+            $val = ['first' => $first, 'second' => $second, 'during' => $mid['terms']];
+            break;
+        }
+        case 'wp_update_term_count_now':
+            $val = wp_update_term_count_now($cargs[0], $cargs[1]);
+            break;
+        case '_update_post_term_count':
+            $val = _update_post_term_count($cargs[0], get_taxonomy($cargs[1]));
+            break;
+        case 'wp_check_term_hierarchy_for_loops':
+            $val = wp_check_term_hierarchy_for_loops($cargs[0], $cargs[1], $cargs[2]);
+            break;
+        case '_split_shared_term':
+            $val = _split_shared_term($cargs[0], $cargs[1], $cargs[2] ?? true);
+            break;
+        case '_wp_check_split_default_terms':
+            $val = _wp_check_split_default_terms($cargs[0], $cargs[1], $cargs[2], $cargs[3]);
+            break;
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
@@ -468,6 +528,9 @@ foreach ($input['calls'] as $case) {
         remove_filter($hook, $cb, $prio);
     }
 
+    if (!empty($case['snapshot'])) {
+        $val = ['ret' => $val, 'state' => wprs_tax_snapshot()];
+    }
     if (isset($case['record_hooks'])) {
         $out[] = ['value' => wprs_url_transport(wprs_plain($val)), 'hooks' => wprs_url_transport($trace)];
     } else {

@@ -29,6 +29,7 @@ use wprs_query::{
         get_category_by_slug, get_tag, get_tags, get_term, get_term_by, get_terms,
         taxonomy_add_rewrite_rules, taxonomy_remove_rewrite_rules, wp_term_get_instance,
     },
+    term_writes as tw,
     wp::PUBLIC_QUERY_VARS,
 };
 
@@ -134,6 +135,42 @@ fn value_from_json(v: &Json) -> Value {
 /// taxonomy Ajax hooks so `sanitize_term_field`, `WP_Term::filter`, and
 /// `WP_Taxonomy::add_hooks`/`remove_hooks` match a booted WordPress instance.
 fn register_default_term_filters(registry: &mut Registry<Ctx>) {
+    // default-filters.php: add_filter( 'wp_update_term_parent', 'wp_check_term_hierarchy_for_loops', 10, 3 ).
+    registry.add(
+        "wp_update_term_parent",
+        "wp_check_term_hierarchy_for_loops",
+        10,
+        Callback {
+            accepted_args: 3,
+            function: Arc::new(|ctx, args| {
+                let reg = TaxonomyRegistry::with_core_defaults();
+                let parent = args.first().cloned().unwrap_or(Value::Null);
+                let term_id = args.get(1).cloned().unwrap_or(Value::Null);
+                let taxonomy = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                tw::wp_check_term_hierarchy_for_loops(ctx, &reg, &parent, &term_id, &taxonomy)
+                    .unwrap_or(Value::Int(0))
+            }),
+        },
+    );
+    // default-filters.php: add_action( 'split_shared_term', '_wp_check_split_default_terms', 10, 4 ).
+    registry.add(
+        "split_shared_term",
+        "_wp_check_split_default_terms",
+        10,
+        Callback {
+            accepted_args: 4,
+            function: Arc::new(|ctx, args| {
+                let taxonomy = args.get(3).map(Value::to_string_bytes).unwrap_or_default();
+                let _ = tw::_wp_check_split_default_terms(
+                    ctx,
+                    args.first().map_or(0, Value::to_int),
+                    args.get(1).map_or(0, Value::to_int),
+                    &taxonomy,
+                );
+                Value::Null
+            }),
+        },
+    );
     // default-filters.php: add_filter( 'wp_sprintf', 'wp_sprintf_l', 10, 2 ).
     registry.add(
         "wp_sprintf",
@@ -516,6 +553,15 @@ fn run(
                 Value::Array(entry)
             }
         };
+        let val = if case["snapshot"].as_bool().unwrap_or(false) {
+            let mut wrapped = PhpArray::new();
+            put(&mut wrapped, "ret", val);
+            let state = taxonomy_snapshot(&mut ctx).unwrap_or(Value::Null);
+            put(&mut wrapped, "state", state);
+            Value::Array(wrapped)
+        } else {
+            val
+        };
         let recorded = trace.lock().expect("trace lock").clone();
         if case["record_hooks"].is_array() {
             let mut hook_arr = PhpArray::new();
@@ -533,6 +579,66 @@ fn run(
         }
     }
     Ok(Json::Array(out))
+}
+
+fn rows_value(ctx: &mut Ctx, sql: &str) -> std::result::Result<Value, QueryError> {
+    let mut out = PhpArray::new();
+    for (i, row) in wprs_query::QueryContext::query_rows(ctx, sql)?
+        .into_iter()
+        .enumerate()
+    {
+        let mut entry = PhpArray::new();
+        for (col, val) in row {
+            put(&mut entry, &col, val.map_or(Value::Null, Value::String));
+        }
+        out.insert(Key::Int(i as i64), Value::Array(entry));
+    }
+    Ok(Value::Array(out))
+}
+
+/// The same four tables the PHP oracle's `wprs_tax_snapshot()` reads.
+fn taxonomy_snapshot(ctx: &mut Ctx) -> std::result::Result<Value, QueryError> {
+    let p = wprs_query::QueryContext::table_prefix(ctx);
+    let mut res = PhpArray::new();
+    let queries = [
+        (
+            "terms",
+            format!(
+                "SELECT t.term_id, t.name, t.slug, t.term_group, tt.term_taxonomy_id, tt.taxonomy, tt.parent, tt.count, tt.description FROM {p}terms t LEFT JOIN {p}term_taxonomy tt ON t.term_id = tt.term_id ORDER BY t.term_id, tt.term_taxonomy_id"
+            ),
+        ),
+        (
+            "relationships",
+            format!(
+                "SELECT object_id, term_taxonomy_id, term_order FROM {p}term_relationships ORDER BY object_id, term_taxonomy_id"
+            ),
+        ),
+        (
+            "termmeta",
+            format!(
+                "SELECT meta_id, term_id, meta_key, meta_value FROM {p}termmeta ORDER BY meta_id"
+            ),
+        ),
+    ];
+    for (key, sql) in queries {
+        put(&mut res, key, rows_value(ctx, &sql)?);
+    }
+    let mut options = PhpArray::new();
+    for name in [
+        "_split_terms",
+        "default_category",
+        "default_email_category",
+        "default_link_category",
+        "finished_splitting_shared_terms",
+    ] {
+        put(
+            &mut options,
+            name,
+            wprs_options::get(ctx, name, Some(text("unset")))?,
+        );
+    }
+    put(&mut res, "options", Value::Array(options));
+    Ok(Value::Array(res))
 }
 
 fn int_list(v: Option<&Json>) -> Vec<i64> {
@@ -996,6 +1102,120 @@ fn dispatch(
             let tax = bytes_arg(args, 0, "category");
             Value::Array(_get_term_hierarchy(ctx, reg, &tax)?)
         }
+        "wp_add_object_terms" => {
+            tw::wp_add_object_terms(ctx, reg, arg(0).to_int(), &arg(1), &bytes_arg(args, 2, ""))?
+        }
+        "wp_delete_category" => tw::wp_delete_category(ctx, reg, arg(0).to_int())?,
+        "wp_insert_term" => {
+            let a2 = if args.len() > 2 {
+                arg(2)
+            } else {
+                Value::Array(PhpArray::new())
+            };
+            tw::wp_insert_term(ctx, reg, &arg(0), &bytes_arg(args, 1, ""), &a2)?
+        }
+        "wp_update_term" => {
+            let a2 = if args.len() > 2 {
+                arg(2)
+            } else {
+                Value::Array(PhpArray::new())
+            };
+            tw::wp_update_term(ctx, reg, arg(0).to_int(), &bytes_arg(args, 1, ""), &a2)?
+        }
+        "wp_delete_term" => {
+            let a2 = if args.len() > 2 {
+                arg(2)
+            } else {
+                Value::Array(PhpArray::new())
+            };
+            tw::wp_delete_term(ctx, reg, arg(0).to_int(), &bytes_arg(args, 1, ""), &a2)?
+        }
+        "wp_set_object_terms" => {
+            let append = args.get(3).and_then(Json::as_bool).unwrap_or(false);
+            tw::wp_set_object_terms(
+                ctx,
+                reg,
+                arg(0).to_int(),
+                &arg(1),
+                &bytes_arg(args, 2, ""),
+                append,
+            )?
+        }
+        "wp_remove_object_terms" => {
+            tw::wp_remove_object_terms(ctx, reg, arg(0).to_int(), &arg(1), &bytes_arg(args, 2, ""))?
+        }
+        "wp_delete_object_term_relationships" => {
+            tw::wp_delete_object_term_relationships(ctx, reg, arg(0).to_int(), &arg(1))?;
+            Value::Null
+        }
+        "wp_update_term_count" => {
+            let do_deferred = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+            Value::Bool(tw::wp_update_term_count(
+                ctx,
+                reg,
+                &arg(0),
+                &bytes_arg(args, 1, ""),
+                do_deferred,
+            )?)
+        }
+        "wp_update_term_count_deferred" => {
+            let tax = bytes_arg(args, 1, "");
+            if let Some(state) = wprs_query::QueryContext::term_count_state(ctx) {
+                state.defer = true;
+            }
+            let first = tw::wp_update_term_count(ctx, reg, &arg(0), &tax, false)?;
+            let during = taxonomy_snapshot(ctx)?;
+            if let Some(state) = wprs_query::QueryContext::term_count_state(ctx) {
+                state.defer = false;
+            }
+            let second =
+                tw::wp_update_term_count(ctx, reg, &Value::Array(PhpArray::new()), &tax, true)?;
+            let mut res = PhpArray::new();
+            put(&mut res, "first", Value::Bool(first));
+            put(&mut res, "second", Value::Bool(second));
+            if let Value::Array(snapshot) = during {
+                put(
+                    &mut res,
+                    "during",
+                    snapshot.get_bytes(b"terms").cloned().unwrap_or(Value::Null),
+                );
+            }
+            Value::Array(res)
+        }
+        "wp_update_term_count_now" => Value::Bool(tw::wp_update_term_count_now(
+            ctx,
+            reg,
+            &arg(0),
+            &bytes_arg(args, 1, ""),
+        )?),
+        "_update_post_term_count" => {
+            let tax = bytes_arg(args, 1, "");
+            let Some(tax_obj) = reg.get(&tax).cloned() else {
+                return Ok(Value::Null);
+            };
+            tw::_update_post_term_count(ctx, &arg(0), &tax_obj)?;
+            Value::Null
+        }
+        "wp_check_term_hierarchy_for_loops" => tw::wp_check_term_hierarchy_for_loops(
+            ctx,
+            reg,
+            &arg(0),
+            &arg(1),
+            &bytes_arg(args, 2, ""),
+        )?,
+        "_split_shared_term" => {
+            let record = args.get(2).and_then(Json::as_bool).unwrap_or(true);
+            tw::_split_shared_term(ctx, reg, &arg(0), &arg(1), record)?
+        }
+        "_wp_check_split_default_terms" => {
+            tw::_wp_check_split_default_terms(
+                ctx,
+                arg(0).to_int(),
+                arg(1).to_int(),
+                &bytes_arg(args, 3, ""),
+            )?;
+            Value::Null
+        }
         "wp_term_is_shared" => Value::Bool(tf::wp_term_is_shared(ctx, arg(0).to_int())?),
         "has_term_meta" => tf::has_term_meta(ctx, arg(0).to_int())?,
         "update_termmeta_cache" => {
@@ -1081,62 +1301,6 @@ fn dispatch(
                 arg(0)
             };
             Value::String(tf::the_taxonomies(ctx, reg, &a0)?)
-        }
-        "wp_add_object_terms" => {
-            let terms: Vec<wprs_rest::ObjectTerm> = args
-                .get(1)
-                .and_then(Json::as_array)
-                .map(|a| {
-                    a.iter()
-                        .map(|t| match t.as_i64() {
-                            Some(i) => wprs_rest::ObjectTerm::Id(i),
-                            None => wprs_rest::ObjectTerm::Name(
-                                t.as_str().unwrap_or_default().as_bytes().to_vec(),
-                            ),
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            let tax = String::from_utf8_lossy(&bytes_arg(args, 2, "")).into_owned();
-            let outcome = wprs_rest::wp_add_object_terms(ctx, arg(0).to_int(), &terms, &tax);
-            let outcome = match outcome {
-                Ok(o) => o,
-                Err(e) => {
-                    let mut entry = PhpArray::new();
-                    put(&mut entry, "wprs_rest_error", text(&format!("{e:?}")));
-                    return Ok(Value::Array(entry));
-                }
-            };
-            match outcome {
-                Ok(ids) => {
-                    let mut out = PhpArray::new();
-                    for (i, (id, is_int)) in ids.into_iter().enumerate() {
-                        let v = if is_int {
-                            Value::Int(id)
-                        } else {
-                            text(&id.to_string())
-                        };
-                        out.insert(Key::Int(i as i64), v);
-                    }
-                    Value::Array(out)
-                }
-                Err(e) => tf::wp_error(e.code, &e.message, e.term_id.map(Value::Int)),
-            }
-        }
-        "wp_delete_category" => {
-            let outcome = match wprs_rest::wp_delete_category(ctx, arg(0).to_int()) {
-                Ok(o) => o,
-                Err(e) => {
-                    let mut entry = PhpArray::new();
-                    put(&mut entry, "wprs_rest_error", text(&format!("{e:?}")));
-                    return Ok(Value::Array(entry));
-                }
-            };
-            match outcome {
-                wprs_rest::Deleted::Missing => Value::Bool(false),
-                wprs_rest::Deleted::Default => Value::Int(0),
-                wprs_rest::Deleted::Deleted => Value::Bool(true),
-            }
         }
         "wp_term_query" => {
             let q = wprs_query::term_query::TermQuery::with_query(ctx, reg, &arg(0))?;

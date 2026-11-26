@@ -5517,35 +5517,40 @@
     ]
   },
   "function:wp-includes/taxonomy.php:wp_delete_object_term_relationships": {
-    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_delete_object_term_relationships); wprs-rest::media_writes::delete_attachment_rows_and_files and wprs-rest::post_deletes::delete_rows (category and post_tag relationship cleanup and term recount on force deletion)",
+    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_delete_object_term_relationships); wprs-rest::media_writes::delete_attachment_rows_and_files and wprs-rest::post_deletes::delete_rows (category and post_tag relationship cleanup and term recount on force deletion); wprs-query::term_writes::wp_delete_object_term_relationships",
     "cases": [
       "media:upload",
-      "cli:post-term:manage"
+      "cli:post-term:manage",
+      "taxonomy-api:term-writes"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_remove_object_terms": {
-    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_remove_object_terms); wprs-rest::post_save::set_object_terms and wprs-rest::media_writes::delete_attachment_rows_and_files (term relationship deletion and term count update)",
+    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_remove_object_terms); wprs-rest::post_save::set_object_terms and wprs-rest::media_writes::delete_attachment_rows_and_files (term relationship deletion and term count update); wprs-query::term_writes::wp_remove_object_terms",
     "cases": [
       "media:upload",
-      "cli:post-term:manage"
+      "cli:post-term:manage",
+      "taxonomy-api:term-writes"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_update_term_count": {
-    "rust": "wprs-rest::post_save::update_term_count (post and link taxonomy counts)",
+    "rust": "wprs-rest::post_save::update_term_count (post and link taxonomy counts); wprs-query::term_writes::wp_update_term_count",
     "cases": [
-      "media:upload"
+      "media:upload",
+      "taxonomy-api:term-writes"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_update_term_count_now": {
-    "rust": "wprs-rest::post_save::update_term_count (immediate post and link taxonomy counts)",
+    "rust": "wprs-rest::post_save::update_term_count (immediate post and link taxonomy counts); wprs-query::term_writes::wp_update_term_count_now",
     "cases": [
-      "media:upload"
+      "media:upload",
+      "taxonomy-api:term-writes"
     ]
   },
   "function:wp-includes/taxonomy.php:_update_post_term_count": {
-    "rust": "wprs-rest::post_save::update_term_count (published post count per term_taxonomy_id)",
+    "rust": "wprs-rest::post_save::update_term_count (published post count per term_taxonomy_id); wprs-query::term_writes::_update_post_term_count",
     "cases": [
-      "media:upload"
+      "media:upload",
+      "taxonomy-api:term-writes"
     ]
   },
   "function:wp-includes/nav-menu.php:_wp_delete_post_menu_item": {
@@ -13678,11 +13683,12 @@
     ]
   },
   "function:wp-includes/taxonomy.php:wp_set_object_terms": {
-    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_set_object_terms_mixed)",
+    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_set_object_terms_mixed); wprs-query::term_writes::wp_set_object_terms",
     "cases": [
       "http:rest-create-draft",
       "http:rest-publish-create",
-      "cli:post-term:manage"
+      "cli:post-term:manage",
+      "taxonomy-api:term-writes"
     ]
   },
   "cli-command:WP-CLI:wp taxonomy": {
@@ -20757,31 +20763,35 @@
     ]
   },
   "function:wp-includes/taxonomy.php:wp_check_term_hierarchy_for_loops": {
-    "rust": "wp-includes/wprs-rest/src/term_writes.rs::check_hierarchy_for_loops",
+    "rust": "wp-includes/wprs-rest/src/term_writes.rs::check_hierarchy_for_loops; wprs-query::term_writes::wp_check_term_hierarchy_for_loops",
     "cases": [
       "http:rest-term-create-category",
-      "http:rest-term-update-category"
+      "http:rest-term-update-category",
+      "taxonomy-api:term-writes"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_delete_term": {
-    "rust": "wp-includes/wprs-rest/src/term_writes.rs::wp_delete_term",
+    "rust": "wp-includes/wprs-rest/src/term_writes.rs::wp_delete_term; wprs-query::term_writes::wp_delete_term",
     "cases": [
       "http:rest-term-create-category",
-      "http:rest-term-update-category"
+      "http:rest-term-update-category",
+      "taxonomy-api:term-writes"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_insert_term": {
-    "rust": "src/admin/terms.rs::form_text",
+    "rust": "src/admin/terms.rs::form_text; wprs-query::term_writes::wp_insert_term",
     "cases": [
       "admin:edit-tags",
-      "admin:term-writes"
+      "admin:term-writes",
+      "taxonomy-api:term-writes"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_update_term": {
-    "rust": "src/admin/terms.rs::form_text",
+    "rust": "src/admin/terms.rs::form_text; wprs-query::term_writes::wp_update_term",
     "cases": [
       "admin:edit-tags",
-      "admin:term-writes"
+      "admin:term-writes",
+      "taxonomy-api:term-writes"
     ]
   },
   "function:wp-includes/theme.php:get_registered_theme_features": {
@@ -38079,15 +38089,17 @@
     ]
   },
   "function:wp-includes/taxonomy.php:wp_add_object_terms": {
-    "rust": "wprs-rest::object_terms::wp_add_object_terms",
+    "rust": "wprs-query::term_writes::wp_add_object_terms",
     "cases": [
-      "taxonomy-api:writes"
+      "taxonomy-api:writes",
+      "taxonomy-api:term-writes"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_delete_category": {
-    "rust": "wprs-rest::term_writes::wp_delete_category",
+    "rust": "wprs-query::term_writes::wp_delete_category",
     "cases": [
-      "taxonomy-api:writes"
+      "taxonomy-api:writes",
+      "taxonomy-api:term-writes"
     ]
   },
   "hook:wp-includes/taxonomy.php:get_object_terms": {
@@ -38238,6 +38250,234 @@
     "rust": "wprs-query::term_query::TermQuery::query",
     "cases": [
       "taxonomy-api:term-query"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:_split_shared_term": {
+    "rust": "wprs-query::term_writes::_split_shared_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:_wp_check_split_default_terms": {
+    "rust": "wprs-query::term_writes::_wp_check_split_default_terms",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:add_term_relationship": {
+    "rust": "wprs-query::term_writes::wp_set_object_terms",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:added_term_relationship": {
+    "rust": "wprs-query::term_writes::wp_set_object_terms",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:create_term": {
+    "rust": "wprs-query::term_writes::wp_insert_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:created_term": {
+    "rust": "wprs-query::term_writes::wp_insert_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:delete_term": {
+    "rust": "wprs-query::term_writes::wp_delete_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:delete_term_relationships": {
+    "rust": "wprs-query::term_writes::wp_remove_object_terms",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:delete_term_taxonomy": {
+    "rust": "wprs-query::term_writes::wp_delete_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:deleted_term_relationships": {
+    "rust": "wprs-query::term_writes::wp_remove_object_terms",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:deleted_term_taxonomy": {
+    "rust": "wprs-query::term_writes::wp_delete_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:edit_term": {
+    "rust": "wprs-query::term_writes::wp_update_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:edit_term_taxonomies": {
+    "rust": "wprs-query::term_writes::wp_delete_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:edit_term_taxonomy": {
+    "rust": "wprs-query::term_writes::wp_update_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:edit_terms": {
+    "rust": "wprs-query::term_writes::wp_update_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:edited_term": {
+    "rust": "wprs-query::term_writes::wp_update_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:edited_term_taxonomies": {
+    "rust": "wprs-query::term_writes::wp_delete_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:edited_term_taxonomy": {
+    "rust": "wprs-query::term_writes::wp_update_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:edited_terms": {
+    "rust": "wprs-query::term_writes::wp_update_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:pre_delete_term": {
+    "rust": "wprs-query::term_writes::wp_delete_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:pre_insert_term": {
+    "rust": "wprs-query::term_writes::wp_insert_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:saved_term": {
+    "rust": "wprs-query::term_writes::wp_insert_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:set_object_terms": {
+    "rust": "wprs-query::term_writes::wp_set_object_terms",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:split_shared_term": {
+    "rust": "wprs-query::term_writes::_split_shared_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:term_id_filter": {
+    "rust": "wprs-query::term_writes::wp_insert_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:update_post_term_count_statuses": {
+    "rust": "wprs-query::term_writes::_update_post_term_count",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:update_term_count": {
+    "rust": "wprs-query::term_writes::_update_post_term_count",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:wp_insert_term_data": {
+    "rust": "wprs-query::term_writes::wp_insert_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:wp_insert_term_duplicate_term_check": {
+    "rust": "wprs-query::term_writes::wp_insert_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:wp_update_term_data": {
+    "rust": "wprs-query::term_writes::wp_update_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:wp_update_term_parent": {
+    "rust": "wprs-query::term_writes::wp_update_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:dynamic: \"create_{$taxonomy}\", $term_id, $tt_id, $args ); /** * Filters the term ID after a new term is created. * * @since 2.3.0 * @since 6.1.0 The `$args` parameter was added. * * @param int $term_id Term ID. * @param int $tt_id Term taxonomy ID. * @param array $args Arguments passed to wp_insert_term(). */ $term_id = apply_filters( 'term_id_filter', $term_id, $tt_id, $args ); clean_term_cache( $term_id, $taxonomy ); /** * Fires after a new term is created, and after the term cache has been cleaned. * * The {@see 'created_$taxonomy'} hook is also available for targeting a specific * taxonomy. * * @since 2.3.0 * @since 6.1.0 The `$args` parameter was added. * * @param int $term_id Term ID. * @param int $tt_id Term taxonomy ID. * @param string $taxonomy Taxonomy slug. * @param array $args Arguments passed to wp_insert_term(). */ do_action( 'created_term', $term_id, $tt_id, $taxonomy, $args ); /** * Fires after a new term in a specific taxonomy is created, and after the term * cache has been cleaned. * * The dynamic portion of the hook name, `$taxonomy`, refers to the taxonomy slug. * * Possible hook names include: * * - `created_category` * - `created_post_tag` * * @since 2.3.0 * @since 6.1.0 The `$args` parameter was added. * * @param int $term_id Term ID. * @param int $tt_id Term taxonomy ID. * @param array $args Arguments passed to wp_insert_term(). */ do_action( \"created_{$taxonomy}\", $term_id, $tt_id, $args ); /** * Fires after a term has been saved, and the term cache has been cleared. * * The {@see 'saved_$taxonomy'} hook is also available for targeting a specific * taxonomy. * * @since 5.5.0 * @since 6.1.0 The `$args` parameter was added. * * @param int $term_id Term ID. * @param int $tt_id Term taxonomy ID. * @param string $taxonomy Taxonomy slug. * @param bool $update Whether this is an existing term being updated. * @param array $args Arguments passed to wp_insert_term(). */ do_action( 'saved_term', $term_id, $tt_id, $taxonomy, false, $args ); /** * Fires after a term in a specific taxonomy has been saved, and the term * cache has been cleared. * * The dynamic portion of the hook name, `$taxonomy`, refers to the taxonomy slug. * * Possible hook names include: * * - `saved_category` * - `saved_post_tag` * * @since 5.5.0 * @since 6.1.0 The `$args` parameter was added. * * @param int $term_id Term ID. * @param int $tt_id Term taxonomy ID. * @param bool $update Whether this is an existing term being updated. * @param array $args Arguments passed to wp_insert_term(). */ do_action( \"saved_{$taxonomy}\", $term_id, $tt_id, false, $args ); return array( 'term_id' => $term_id, 'term_taxonomy_id' => $tt_id, ); } /** * Creates term and taxonomy relationships. * * Relates an object (post, link, etc.) to a term and taxonomy type. Creates the * term and taxonomy relationship if it doesn't already exist. Creates a term if * it doesn't exist (using the slug). * * A relationship means that the term is grouped in or belongs to the taxonomy. * A term has no meaning until it is given context by defining which taxonomy it * exists under. * * @since 2.3.0 * * @global wpdb $wpdb WordPress database abstraction object. * * @param int $object_id The object to relate to. * @param string|int|array $terms A single term slug, single term ID, or array of either term slugs or IDs. * Will replace all existing related terms in this taxonomy. Passing an * empty array will remove all related terms. * @param string $taxonomy The context in which to relate the term to the object. * @param bool $append Optional. If false will delete difference of terms. Default false. * @return array|WP_Error Term taxonomy IDs of the affected terms or WP_Error on failure. */ function wp_set_object_terms( $object_id, $terms, $taxonomy, $append = false ) { global $wpdb; $object_id = (int) $object_id; if ( ! taxonomy_exists( $taxonomy ) ) { return new WP_Error( 'invalid_taxonomy', __( 'Invalid taxonomy.' ) ); } if ( empty( $terms ) ) { $terms = array(); } elseif ( ! is_array( $terms ) ) { $terms = array( $terms ); } if ( ! $append ) { $old_tt_ids = wp_get_object_terms( $object_id, $taxonomy, array( 'fields' => 'tt_ids', 'orderby' => 'none', 'update_term_meta_cache' => false, ) ); } else { $old_tt_ids = array(); } $tt_ids = array(); $new_tt_ids = array(); foreach ( (array) $terms as $term ) { if ( '' === trim( $term ) ) { continue; } $term_info = term_exists( $term, $taxonomy ); if ( ! $term_info ) { // Skip if a non-existent term ID is passed. if ( is_int( $term": {
+    "rust": "wprs-query::term_writes::wp_insert_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:dynamic: \"created_{$taxonomy}\", $term_id, $tt_id, $args ); /** * Fires after a term has been saved, and the term cache has been cleared. * * The {@see 'saved_$taxonomy'} hook is also available for targeting a specific * taxonomy. * * @since 5.5.0 * @since 6.1.0 The `$args` parameter was added. * * @param int $term_id Term ID. * @param int $tt_id Term taxonomy ID. * @param string $taxonomy Taxonomy slug. * @param bool $update Whether this is an existing term being updated. * @param array $args Arguments passed to wp_insert_term(). */ do_action( 'saved_term', $term_id, $tt_id, $taxonomy, false, $args ); /** * Fires after a term in a specific taxonomy has been saved, and the term * cache has been cleared. * * The dynamic portion of the hook name, `$taxonomy`, refers to the taxonomy slug. * * Possible hook names include: * * - `saved_category` * - `saved_post_tag` * * @since 5.5.0 * @since 6.1.0 The `$args` parameter was added. * * @param int $term_id Term ID. * @param int $tt_id Term taxonomy ID. * @param bool $update Whether this is an existing term being updated. * @param array $args Arguments passed to wp_insert_term(). */ do_action( \"saved_{$taxonomy}\", $term_id, $tt_id, false, $args ); return array( 'term_id' => $term_id, 'term_taxonomy_id' => $tt_id, ); } /** * Creates term and taxonomy relationships. * * Relates an object (post, link, etc.) to a term and taxonomy type. Creates the * term and taxonomy relationship if it doesn't already exist. Creates a term if * it doesn't exist (using the slug). * * A relationship means that the term is grouped in or belongs to the taxonomy. * A term has no meaning until it is given context by defining which taxonomy it * exists under. * * @since 2.3.0 * * @global wpdb $wpdb WordPress database abstraction object. * * @param int $object_id The object to relate to. * @param string|int|array $terms A single term slug, single term ID, or array of either term slugs or IDs. * Will replace all existing related terms in this taxonomy. Passing an * empty array will remove all related terms. * @param string $taxonomy The context in which to relate the term to the object. * @param bool $append Optional. If false will delete difference of terms. Default false. * @return array|WP_Error Term taxonomy IDs of the affected terms or WP_Error on failure. */ function wp_set_object_terms( $object_id, $terms, $taxonomy, $append = false ) { global $wpdb; $object_id = (int) $object_id; if ( ! taxonomy_exists( $taxonomy ) ) { return new WP_Error( 'invalid_taxonomy', __( 'Invalid taxonomy.'": {
+    "rust": "wprs-query::term_writes::wp_insert_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:dynamic: \"delete_{$taxonomy}\", $term, $tt_id, $deleted_term, $object_ids ); return true; } /** * Deletes one existing category. * * @since 2.0.0 * * @param int $cat_id Category term ID. * @return bool|int|WP_Error Returns true if completes delete action; false if term doesn't exist; * Zero on attempted deletion of default Category; WP_Error object is * also a possibility. */ function wp_delete_category( $cat_id ) { return wp_delete_term( $cat_id, 'category' ); } /** * Retrieves the terms associated with the given object(s), in the supplied taxonomies. * * @since 2.3.0 * @since 4.2.0 Added support for 'taxonomy', 'parent', and 'term_taxonomy_id' values of `$orderby`. * Introduced `$parent` argument. * @since 4.4.0 Introduced `$meta_query` and `$update_term_meta_cache` arguments. When `$fields` is 'all' or * 'all_with_object_id', an array of `WP_Term` objects will be returned. * @since 4.7.0 Refactored to use WP_Term_Query, and to support any WP_Term_Query arguments. * @since 6.3.0 Passing `update_term_meta_cache` argument value false by default resulting in get_terms() to not * prime the term meta cache. * * @param int|int[] $object_ids The ID(s) of the object(s) to retrieve. * @param string|string[] $taxonomies The taxonomy names to retrieve terms from. * @param array|string $args See WP_Term_Query::__construct() for supported arguments. * @return WP_Term[]|int[]|string[]|string|WP_Error Array of terms, a count thereof as a numeric string, * or WP_Error if any of the taxonomies do not exist. * See WP_Term_Query::get_terms() for more information. */ function wp_get_object_terms( $object_ids, $taxonomies, $args = array() ) { if ( empty( $object_ids": {
+    "rust": "wprs-query::term_writes::wp_delete_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:dynamic: \"edit_{$taxonomy}\", $term_id, $tt_id, $args ); /** This filter is documented in wp-includes/taxonomy.php */ $term_id = apply_filters( 'term_id_filter', $term_id, $tt_id, $args ); clean_term_cache( $term_id, $taxonomy ); /** * Fires after a term has been updated, and the term cache has been cleaned. * * The {@see 'edited_$taxonomy'} hook is also available for targeting a specific * taxonomy. * * @since 2.3.0 * @since 6.1.0 The `$args` parameter was added. * * @param int $term_id Term ID. * @param int $tt_id Term taxonomy ID. * @param string $taxonomy Taxonomy slug. * @param array $args Arguments passed to wp_update_term(). */ do_action( 'edited_term', $term_id, $tt_id, $taxonomy, $args ); /** * Fires after a term for a specific taxonomy has been updated, and the term * cache has been cleaned. * * The dynamic portion of the hook name, `$taxonomy`, refers to the taxonomy slug. * * Possible hook names include: * * - `edited_category` * - `edited_post_tag` * * @since 2.3.0 * @since 6.1.0 The `$args` parameter was added. * * @param int $term_id Term ID. * @param int $tt_id Term taxonomy ID. * @param array $args Arguments passed to wp_update_term(). */ do_action( \"edited_{$taxonomy}\", $term_id, $tt_id, $args ); /** This action is documented in wp-includes/taxonomy.php */ do_action( 'saved_term', $term_id, $tt_id, $taxonomy, true, $args ); /** This action is documented in wp-includes/taxonomy.php */ do_action( \"saved_{$taxonomy}\", $term_id, $tt_id, true, $args ); return array( 'term_id' => $term_id, 'term_taxonomy_id' => $tt_id, ); } /** * Enables or disables term counting. * * @since 2.5.0 * * @param bool $defer Optional. Enable if true, disable if false. * @return bool Whether term counting is enabled or disabled. */ function wp_defer_term_counting( $defer = null ) { static $_defer = false; if ( is_bool( $defer ) ) { $_defer = $defer; // Flush any deferred counts. if ( ! $defer ) { wp_update_term_count( null, null, true ); } } return $_defer; } /** * Updates the amount of terms in taxonomy. * * If there is a taxonomy callback applied, then it will be called for updating * the count. * * The default action is to count what the amount of terms have the relationship * of term ID. Once that is done, then update the database. * * @since 2.3.0 * * @param int|array $terms The term_taxonomy_id of the terms. * @param string $taxonomy The context of the term. * @param bool $do_deferred Whether to flush the deferred term counts too. Default false. * @return bool If no terms will return false, and if successful will return true. */ function wp_update_term_count( $terms, $taxonomy, $do_deferred = false ) { static $_deferred = array(); if ( $do_deferred ) { foreach ( (array) array_keys( $_deferred ) as $tax ) { wp_update_term_count_now( $_deferred[ $tax ], $tax ); unset( $_deferred[ $tax ] ); } } if ( empty( $terms ) ) { return false; } if ( ! is_array( $terms ) ) { $terms = array( $terms ); } if ( wp_defer_term_counting() ) { if ( ! isset( $_deferred[ $taxonomy ] ) ) { $_deferred[ $taxonomy ] = array(); } $_deferred[ $taxonomy ] = array_unique( array_merge( $_deferred[ $taxonomy ], $terms ) ); return true; } return wp_update_term_count_now( $terms, $taxonomy ); } /** * Performs term count update immediately. * * @since 2.5.0 * * @param array $terms The term_taxonomy_id of terms to update. * @param string $taxonomy The context of the term. * @return true Always true when complete. */ function wp_update_term_count_now( $terms, $taxonomy ) { $terms = array_map( 'intval', $terms ); $taxonomy = get_taxonomy( $taxonomy ); if ( ! empty( $taxonomy->update_count_callback ) ) { call_user_func( $taxonomy->update_count_callback, $terms, $taxonomy ); } else { $object_types = (array) $taxonomy->object_type; foreach ( $object_types as &$object_type ) { if ( str_starts_with( $object_type": {
+    "rust": "wprs-query::term_writes::wp_update_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:dynamic: \"edited_{$taxonomy}\", $term_id, $tt_id, $args ); /** This action is documented in wp-includes/taxonomy.php */ do_action( 'saved_term', $term_id, $tt_id, $taxonomy, true, $args ); /** This action is documented in wp-includes/taxonomy.php */ do_action( \"saved_{$taxonomy}\", $term_id, $tt_id, true, $args ); return array( 'term_id' => $term_id, 'term_taxonomy_id' => $tt_id, ); } /** * Enables or disables term counting. * * @since 2.5.0 * * @param bool $defer Optional. Enable if true, disable if false. * @return bool Whether term counting is enabled or disabled. */ function wp_defer_term_counting( $defer = null ) { static $_defer = false; if ( is_bool( $defer ) ) { $_defer = $defer; // Flush any deferred counts. if ( ! $defer ) { wp_update_term_count( null": {
+    "rust": "wprs-query::term_writes::wp_update_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:dynamic: \"saved_{$taxonomy}\", $term_id, $tt_id, false, $args ); return array( 'term_id' => $term_id, 'term_taxonomy_id' => $tt_id, ); } /** * Creates term and taxonomy relationships. * * Relates an object (post, link, etc.) to a term and taxonomy type. Creates the * term and taxonomy relationship if it doesn't already exist. Creates a term if * it doesn't exist (using the slug). * * A relationship means that the term is grouped in or belongs to the taxonomy. * A term has no meaning until it is given context by defining which taxonomy it * exists under. * * @since 2.3.0 * * @global wpdb $wpdb WordPress database abstraction object. * * @param int $object_id The object to relate to. * @param string|int|array $terms A single term slug, single term ID, or array of either term slugs or IDs. * Will replace all existing related terms in this taxonomy. Passing an * empty array will remove all related terms. * @param string $taxonomy The context in which to relate the term to the object. * @param bool $append Optional. If false will delete difference of terms. Default false. * @return array|WP_Error Term taxonomy IDs of the affected terms or WP_Error on failure. */ function wp_set_object_terms( $object_id, $terms, $taxonomy, $append = false ) { global $wpdb; $object_id = (int) $object_id; if ( ! taxonomy_exists( $taxonomy": {
+    "rust": "wprs-query::term_writes::wp_insert_term",
+    "cases": [
+      "taxonomy-api:term-writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:dynamic: \"saved_{$taxonomy}\", $term_id, $tt_id, true, $args ); return array( 'term_id' => $term_id, 'term_taxonomy_id' => $tt_id, ); } /** * Enables or disables term counting. * * @since 2.5.0 * * @param bool $defer Optional. Enable if true, disable if false. * @return bool Whether term counting is enabled or disabled. */ function wp_defer_term_counting( $defer = null ) { static $_defer = false; if ( is_bool( $defer": {
+    "rust": "wprs-query::term_writes::wp_update_term",
+    "cases": [
+      "taxonomy-api:term-writes"
     ]
   }
 }

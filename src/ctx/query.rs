@@ -40,6 +40,13 @@ impl wprs_query::QueryContext for Ctx {
         wprs_query::cache::invalidate_table_write(&mut self.cache, table);
         Ok(id)
     }
+    fn term_count_state(&mut self) -> Option<&mut wprs_query::term_writes::TermCountState> {
+        Some(
+            wprs_theme::ThemeContext::theme_state(self)
+                .features
+                .get_mut::<wprs_query::term_writes::TermCountState>(),
+        )
+    }
     fn table_prefix(&self) -> String {
         self.database.prefix().to_string()
     }
