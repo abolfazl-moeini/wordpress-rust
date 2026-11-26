@@ -762,6 +762,38 @@ foreach ($input['calls'] as $case) {
         case 'wp_media_insert_url_form':
             $val = wp_media_insert_url_form(...$cargs);
             break;
+        case 'fs_direct': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+            if (!defined('FS_CHMOD_FILE')) { define('FS_CHMOD_FILE', 0644); }
+            if (!defined('FS_CHMOD_DIR')) { define('FS_CHMOD_DIR', 0755); }
+            $tmp = sys_get_temp_dir() . '/wprs-fsd-php-' . getmypid();
+            exec('rm -rf ' . escapeshellarg($tmp));
+            mkdir($tmp, 0777, true);
+            $canonical = realpath($tmp);
+            $user = posix_getpwuid(posix_geteuid())['name'];
+            $group = posix_getgrgid(posix_getegid())['name'];
+            $old_cwd = getcwd();
+            $sub = static function ($v) use (&$sub, $tmp, $user, $group) {
+                if (is_string($v)) { return str_replace(['<T>', '<USER>', '<GROUP>'], [$tmp, $user, $group], $v); }
+                if (is_array($v)) { $o = []; foreach ($v as $k => $x) { $o[is_string($k) ? $sub($k) : $k] = $sub($x); } return $o; }
+                return $v;
+            };
+            $norm = static function ($v) use (&$norm, $tmp, $canonical) {
+                if (is_string($v)) { return str_replace([$canonical, $tmp], ['<T>', '<T>'], $v); }
+                if (is_array($v)) { $o = []; foreach ($v as $k => $x) { $o[is_string($k) ? $norm($k) : $k] = $norm($x); } return $o; }
+                return $v;
+            };
+            $fs = new WP_Filesystem_Direct(null);
+            $val = [];
+            foreach ($cargs[0] as $step) {
+                $method = array_shift($step);
+                $val[] = $norm($fs->$method(...$sub($step)));
+            }
+            chdir($old_cwd);
+            exec('rm -rf ' . escapeshellarg($tmp));
+            break;
+        }
         case 'get_upload_iframe_src':
             $val = get_upload_iframe_src(...$cargs);
             break;

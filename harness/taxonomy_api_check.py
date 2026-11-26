@@ -1313,6 +1313,53 @@ def insert_url_form_calls():
     return calls
 
 
+def fs_direct_calls():
+    T = '<T>'
+    t0 = 1700000000
+    scenarios = [
+        # files: write, read, list, copy, move, delete
+        [['mkdir', T + '/a'], ['mkdir', T + '/a'], ['mkdir', T + '/a/b/'], ['mkdir', T + '/x/y'], ['mkdir', ''], ['mkdir', T + '/m', 0o700],
+         ['getchmod', T + '/a'], ['getchmod', T + '/m'], ['gethchmod', T + '/m'], ['getchmod', T + '/missing'], ['gethchmod', T + '/missing'],
+         ['put_contents', T + '/a/f.txt', "line1\nline2\r\nline3"], ['put_contents', T + '/a/g.txt', '', 0o600], ['put_contents', T + '/nodir/f.txt', 'x'],
+         ['get_contents', T + '/a/f.txt'], ['get_contents', T + '/a/none'], ['get_contents_array', T + '/a/f.txt'], ['get_contents_array', T + '/a/g.txt'],
+         ['get_contents_array', T + '/a/none'], ['size', T + '/a/f.txt'], ['size', T + '/a/g.txt'], ['size', T + '/nope'],
+         ['getchmod', T + '/a/f.txt'], ['getchmod', T + '/a/g.txt'], ['gethchmod', T + '/a/g.txt'], ['getnumchmodfromh', 'drwxr-xr-x'],
+         ['exists', T + '/a/f.txt'], ['exists', T + '/nope'], ['exists', ''], ['is_file', T + '/a/f.txt'], ['is_file', T + '/a'], ['is_dir', T + '/a'],
+         ['is_dir', T + '/a/f.txt'], ['is_readable', T + '/a/f.txt'], ['is_readable', T + '/nope'], ['is_writable', T + '/a/f.txt'], ['is_writable', T + '/a'],
+         ['is_writable', T + '/nope']],
+        [['put_contents', T + '/src.txt', 'source'], ['copy', T + '/src.txt', T + '/dst.txt'], ['copy', T + '/src.txt', T + '/dst.txt'],
+         ['put_contents', T + '/src.txt', 'changed'], ['copy', T + '/src.txt', T + '/dst.txt', True], ['get_contents', T + '/dst.txt'],
+         ['copy', T + '/src.txt', T + '/dst2.txt', False, 0o640], ['getchmod', T + '/dst2.txt'], ['copy', T + '/nope', T + '/dst3.txt'],
+         ['mkdir', T + '/dir'], ['copy', T + '/dir', T + '/dst4.txt'],
+         ['move', T + '/src.txt', T + '/moved.txt'], ['exists', T + '/src.txt'], ['get_contents', T + '/moved.txt'], ['move', T + '/moved.txt', T + '/dst.txt'],
+         ['move', T + '/moved.txt', T + '/dst.txt', True], ['get_contents', T + '/dst.txt'], ['move', T + '/nope', T + '/x'],
+         ['move', T + '/dir', T + '/dir2'], ['is_dir', T + '/dir2'], ['move', T + '/dir2', T + '/dst.txt', True]],
+        [['mkdir', T + '/tree'], ['mkdir', T + '/tree/sub'], ['put_contents', T + '/tree/sub/f', '1'], ['put_contents', T + '/tree/top', '2'],
+         ['put_contents', T + '/tree/.hidden', '3'], ['delete', T + '/tree'], ['exists', T + '/tree'], ['rmdir', T + '/tree'],
+         ['delete', T + '/tree', True], ['exists', T + '/tree'], ['delete', ''], ['delete', '0', True], ['delete', T + '/nope'], ['delete', T + '/nope', True],
+         ['put_contents', T + '/file', 'x'], ['delete', T + '/file', False, 'f'], ['exists', T + '/file'], ['mkdir', T + '/e'], ['rmdir', T + '/e'],
+         ['mkdir', T + '/e2'], ['rmdir', T + '/e2', True], ['exists', T + '/e2']],
+        [['mkdir', T + '/d'], ['mkdir', T + '/d/sub'], ['put_contents', T + '/d/a.txt', 'aaa'], ['put_contents', T + '/d/.h', 'h'], ['put_contents', T + '/d/sub/deep', 'dd'],
+         ['touch', T + '/d/a.txt', t0, t0 + 5], ['touch', T + '/d/.h', t0 + 3600 * 5, t0], ['touch', T + '/d/sub/deep', t0 - 86400 * 40, t0], ['touch', T + '/d/sub', t0 + 7, t0],
+         ['touch', T + '/d', t0, t0], ['mtime', T + '/d/a.txt'], ['atime', T + '/d/a.txt'], ['mtime', T + '/nope'], ['atime', T + '/nope'],
+         ['touch', T + '/new', t0, t0], ['exists', T + '/new'], ['size', T + '/new'], ['touch', T + '/nodir/new', t0, t0],
+         ['dirlist', T + '/d'], ['dirlist', T + '/d', False], ['dirlist', T + '/d', True, True], ['dirlist', T + '/d', False, True], ['dirlist', T + '/d/a.txt'],
+         ['dirlist', T + '/nope'], ['dirlist', T + '/new'], ['chmod', T + '/d/a.txt', 0o600], ['getchmod', T + '/d/a.txt'], ['chmod', T + '/d/a.txt'], ['getchmod', T + '/d/a.txt'],
+         ['chmod', T + '/d', 0o750], ['getchmod', T + '/d'], ['chmod', T + '/d', 0o700, True], ['getchmod', T + '/d/sub'], ['getchmod', T + '/d/sub/deep'], ['chmod', T + '/nope', 0o600],
+         ['chmod', T + '/nope'], ['chmod', T + '/d/a.txt', 0o644, True], ['dirlist', T + '/d', True, True]],
+        [['put_contents', T + '/o.txt', 'o'], ['owner', T + '/o.txt'], ['group', T + '/o.txt'], ['owner', T + '/nope'], ['group', T + '/nope'],
+         ['chown', T + '/o.txt', '<USER>'], ['chgrp', T + '/o.txt', '<GROUP>'], ['chown', T + '/nope', '<USER>'], ['chgrp', T + '/nope', '<GROUP>'],
+         ['chown', T + '/o.txt', 'no-such-user-xyz'], ['mkdir', T + '/od'], ['put_contents', T + '/od/i', 'i'],
+         ['chown', T + '/od', '<USER>', True], ['chgrp', T + '/od', '<GROUP>', True], ['mkdir', T + '/od2', 0o755, '<USER>', '<GROUP>'], ['owner', T + '/od2'], ['group', T + '/od2'],
+         ['dirlist', T + '/od', True, True]],
+        [['cwd'], ['chdir', T], ['cwd'], ['chdir', T + '/nope'], ['cwd'], ['mkdir', T + '/sub'], ['chdir', T + '/sub'], ['cwd']],
+    ]
+    calls = [{'fn': 'fs_direct', 'args': [steps]} for steps in scenarios]
+    for mode in ('urw-r--r--', 'drwxrwxrwx', 'lrwxrwxrwx', '', 'rwx', '-r-sr-sr-t', 'xyz-wr', '0755', 'urwxr-xr-x ', 'a-b-c-d-e-f-g-h-i-j-k'):
+        calls.append({'fn': 'fs_direct', 'args': [[['getnumchmodfromh', mode]]]})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -1746,6 +1793,7 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:walker-category', native, root, local, binary, config, selected, walker_category_calls())
         + run_suite('taxonomy-api:adjacent-image', native, root, local, binary, config, selected, adjacent_image_calls())
         + run_suite('taxonomy-api:insert-url-form', native, root, local, binary, config, selected, insert_url_form_calls())
+        + run_suite('taxonomy-api:fs-direct', native, root, local, binary, config, selected, fs_direct_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

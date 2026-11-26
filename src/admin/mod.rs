@@ -22,6 +22,7 @@ pub(crate) mod edit_form_blocks;
 mod editor;
 mod export;
 pub(crate) mod file_helpers;
+pub(crate) mod filesystem_direct;
 mod general;
 mod iframe_assets;
 pub(crate) mod image_edit;
