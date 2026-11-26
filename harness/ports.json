@@ -53775,5 +53775,17 @@
     "cases": [
       "suite:getid3_asf::TrimTerm"
     ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::GetFileFormatArray": {
+    "rust": "wprs_media::getid3_modules::getid3_get_file_format_array",
+    "cases": [
+      "suite:getID3::GetFileFormatArray"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::GetFileFormat": {
+    "rust": "wprs_media::getid3_modules::getid3_get_file_format",
+    "cases": [
+      "suite:getID3::GetFileFormat"
+    ]
   }
 }

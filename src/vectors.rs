@@ -4147,6 +4147,8 @@ const VECTORS: &[(&str, Replay)] = &[
     ("PHPMailer\\PHPMailer\\PHPMailer::edebug", requests),
     ("PHPMailer\\PHPMailer\\PHPMailer::normalizeBreaks", requests),
     ("getid3_lib::LittleEndian2Float", requests),
+    ("getID3::GetFileFormatArray", requests),
+    ("getID3::GetFileFormat", requests),
     ("getid3_lib::ksort_recursive", requests),
     ("getid3_lib::safe_inc", requests),
     ("getid3_riff::parseWAVEFORMATex", requests),

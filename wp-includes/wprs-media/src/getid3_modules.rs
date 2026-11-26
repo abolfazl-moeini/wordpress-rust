@@ -1662,3 +1662,84 @@ fn php_type(v: &Value) -> String {
         other => lib_type_name(other).into(),
     }
 }
+
+// ---- getID3 (getid3.php): file format detection ----
+
+pub fn getid3_get_file_format_array() -> Value {
+    table_value(tables::GETID3_FORMAT_ARRAY)
+}
+
+fn preg(pattern: &[u8], subject: &[u8]) -> R<bool> {
+    wprs_php::pcre::preg_match(pattern, subject)
+        .map(|m| m.is_some())
+        .map_err(|e| Thrown {
+            class: "Error",
+            message: e.to_string(),
+        })
+}
+
+fn with_include(entry: &T) -> Value {
+    let Value::Array(mut info) = t_to_value(entry) else {
+        return no();
+    };
+    let get = |name: &str| {
+        info.get_bytes(name.as_bytes())
+            .map(Value::to_string_bytes)
+            .unwrap_or_default()
+    };
+    let include = [
+        b"module.".as_slice(),
+        &get("group"),
+        b".",
+        &get("module"),
+        b".php",
+    ]
+    .concat();
+    info.insert(Key::String(b"include".to_vec()), Value::String(include));
+    Value::Array(info)
+}
+
+/// `getID3::GetFileFormat( &$filedata, $filename )`.
+pub fn getid3_get_file_format(filedata: &Value, filename: &Value) -> R<Value> {
+    let data = string_arg("preg_match", 2, "subject", filedata)?;
+    for (_, entry) in tables::GETID3_FORMAT_ARRAY.iter() {
+        let T::A(fields) = entry else { continue };
+        let Some(T::S(pattern)) = find(fields, &Key::String(b"pattern".to_vec())) else {
+            continue;
+        };
+        if pattern.is_empty() || *pattern == b"0" {
+            continue;
+        }
+        let full = [b"#".as_slice(), pattern, b"#s"].concat();
+        if preg(&full, &data)? {
+            return Ok(with_include(entry));
+        }
+    }
+    let name = string_arg("preg_match", 2, "subject", filename)?;
+    let format = |key: &str| -> Value {
+        match find(
+            tables::GETID3_FORMAT_ARRAY,
+            &Key::String(key.as_bytes().to_vec()),
+        ) {
+            Some(t) => with_include(t),
+            None => no(),
+        }
+    };
+    if preg(br"#\.mp[123a]$#i", &name)? {
+        return Ok(format("mp3"));
+    }
+    if preg(br"#\.mp[cp\+]$#i", &name)?
+        && preg(
+            br"#[\x00\x01\x10\x11\x40\x41\x50\x51\x80\x81\x90\x91\xC0\xC1\xD0\xD1][\x20-37][\x00\x20\x40\x60\x80\xA0\xC0\xE0]#s",
+            &data,
+        )?
+    {
+        return Ok(format("mpc"));
+    }
+    if preg(br"#\.cue$#i", &name)?
+        && preg(br#"#FILE "[^"]+" (BINARY|MOTOROLA|AIFF|WAVE|MP3)#"#, &data)?
+    {
+        return Ok(format("cue"));
+    }
+    Ok(no())
+}

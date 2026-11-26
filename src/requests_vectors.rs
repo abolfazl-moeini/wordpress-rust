@@ -1245,6 +1245,10 @@ fn getid3_module(name: &str, args: &[Value]) -> Result<Json, String> {
             m::riff_parse_bitmapinfoheader(&arg(0), &or(1, Value::Bool(true)))
         }
         "getid3_riff::ParseDIVXTAG" => m::riff_parse_divxtag(&arg(0), &or(1, Value::Bool(false))),
+        "getID3::GetFileFormatArray" => Ok(m::getid3_get_file_format_array()),
+        "getID3::GetFileFormat" => {
+            m::getid3_get_file_format(&arg(0), &or(1, Value::String(Vec::new())))
+        }
         "getid3_id3v1::cutfield" => m::id3v1_cutfield(&arg(0)).map(Value::String),
         "getid3_id3v1::ArrayOfGenres" => Ok(m::id3v1_array_of_genres(&or(0, Value::Bool(false)))),
         "getid3_id3v1::LookupGenreName" => {
@@ -4362,7 +4366,9 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         "Ipv6::check_ipv6" => reply(ipv6::check_ipv6(&arg(0)).map(Value::Bool)),
         name if name.starts_with("Misc::") => return misc(name, &args),
         name if name.starts_with("getid3_lib::") => return getid3(name, &args),
-        name if name.starts_with("getid3_") && name.contains("::") => {
+        name if (name.starts_with("getid3_") || name.starts_with("getID3::"))
+            && name.contains("::") =>
+        {
             return getid3_module(name, &args);
         }
         name if name.starts_with("PHPMailer::") => return phpmailer(name, input, &args),

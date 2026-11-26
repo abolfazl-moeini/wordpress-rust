@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2542 |
 | hook | 3110 | 656 |
-| method | 7528 | 3585 |
+| method | 7528 | 3587 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -10268,8 +10268,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getID3::CharConvert | wp-includes/ID3/getid3.php | not started |  |
 | method | getID3::CleanUp | wp-includes/ID3/getid3.php | not started |  |
 | method | getID3::CopyTagsToComments | wp-includes/ID3/getid3.php | not started |  |
-| method | getID3::GetFileFormat | wp-includes/ID3/getid3.php | not started |  |
-| method | getID3::GetFileFormatArray | wp-includes/ID3/getid3.php | not started |  |
+| method | getID3::GetFileFormat | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_modules::getid3_get_file_format; suite:getID3::GetFileFormat |
+| method | getID3::GetFileFormatArray | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_modules::getid3_get_file_format_array; suite:getID3::GetFileFormatArray |
 | method | getID3::HandleAllTags | wp-includes/ID3/getid3.php | not started |  |
 | method | getID3::ProcessAudioStreams | wp-includes/ID3/getid3.php | not started |  |
 | method | getID3::__construct | wp-includes/ID3/getid3.php | not started |  |

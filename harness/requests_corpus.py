@@ -163,6 +163,7 @@ GETID3_MODULES = {
     'getid3_riff': ('module.audio-video.riff.php', ['waveSNDMtagLookup', 'wFormatTagLookup', 'fourccLookup', 'parseWAVEFORMATex', 'ParseBITMAPINFOHEADER', 'ParseDIVXTAG', 'parseComments']),
     'getid3_asf': ('module.audio-video.asf.php', ['codecListObjectTypeLookup', 'KnownGUIDs', 'GUIDname', 'ASFIndexObjectIndexTypeLookup', 'GUIDtoBytestring', 'BytestringToGUID',
                                                   'FILETIMEtoUNIXtime', 'WMpictureTypeLookup', 'metadataLibraryObjectDataTypeLookup', 'TrimTerm']),
+    'getID3': ('getid3.php', ['GetFileFormatArray', 'GetFileFormat']),
     'getid3_id3v1': ('module.tag.id3v1.php', ['cutfield', 'ArrayOfGenres', 'LookupGenreName', 'LookupGenreID', 'StandardiseID3v1GenreName', 'GenerateID3v1Tag']),
 }
 for _c, (_f, _ms) in GETID3_MODULES.items():
@@ -2175,6 +2176,35 @@ def getid3_module_program2(rng, function):
     return {'args': [scalar()]}
 
 
+GETID3_SIGNATURES = [b'\x0b\x77', b'ADIF', b'\xff\xf1', b'\xff\xf9', b'\xff\xfb', b'\xff\xfa', b'\xff\xe3', b'ID3', b'OggS', b'fLaC', b'RIFF\x00\x00\x00\x00WAVE', b'RIFF\x00\x00\x00\x00AVI ',
+                     b'MThd', b'\x1a\x45\xdf\xa3', b'\x00\x00\x00\x18ftypmp42', b'\x00\x00\x00\x14ftypqt  ', b'FLV\x01', b'GIF89a', b'GIF87a', b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff\xe0',
+                     b'BM', b'PK\x03\x04', b'%PDF-1.4', b'7z\xbc\xaf\x27\x1c', b'MAC ', b'wvpk', b'TTA1', b'TTA2', b'FORM\x00\x00\x00\x00AIFF', b'.snd', b'MP+', b'MPCK', b'\x30\x26\xb2\x75\x8e\x66\xcf\x11',
+                     b'RIFX', b'\x00\x00\x01\xba', b'\x00\x00\x01\xb3', b'\x1f\x8b', b'Rar!\x1a\x07', b'\x7fELF', b'MZ', b'II*\x00', b'MM\x00*', b'RIFF\x00\x00\x00\x00WEBP', b'\x00\x00\x01\x00',
+                     b'%!PS', b'OggS\x00\x02', b'FWS', b'CWS', b'\x4d\x41\x43\x20', b'Creative Voice File', b'DTSHDHDR', b'\x7f\xfe\x80\x01', b'\xfe\x7f\x01\x80', b'SIT!', b'BZh', b'SZDD', b'\xd0\xcf\x11\xe0']
+
+
+def getid3_format_program(rng, function):
+    name = function.split('::')[1]
+    if name == 'GetFileFormatArray':
+        return {'inst': {}, 'args': []}
+    sig = rng.choice(GETID3_SIGNATURES)
+    r = rng.random()
+    if r < .55:
+        data = sig + bytes(rng.getrandbits(8) for _ in range(rng.randint(0, 40)))
+    elif r < .7:
+        data = bytes(rng.getrandbits(8) for _ in range(rng.randint(0, 20))) + sig
+    elif r < .85:
+        data = bytes(rng.getrandbits(8) for _ in range(rng.randint(0, 40)))
+    elif r < .92:
+        data = b'FILE "track.wav" WAVE\nTRACK 01 AUDIO'
+    else:
+        data = rng.choice([b'', b'\x00', b'\x40\x30\x20', b'\x51\x22\x60', b'\x01\x2a\x00'])
+    args = [hx(data)]
+    if rng.random() < .8:
+        args.append(hx(rng.choice(['', 'song.mp3', 'a.MP2', 'b.mp1', 'c.mpa', 'x.mpc', 'y.mpp', 'z.mp+', 'd.cue', 'e.CUE', 'f.txt', 'g.mp3\n', 'h.mp4', 'mp3', '.mp3', 'a.cue\n'])))
+    return {'inst': {}, 'args': args}
+
+
 def phpmailer_program2(rng, function):
     name = function.split('::')[1]
     if name == 'utf8CharBoundary':
@@ -3626,6 +3656,8 @@ def ai_model_config_program(rng, method):
 
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
+    if function.startswith('getID3::'):
+        return [getid3_format_program(rng, function) for _ in range(COUNTS[function])]
     if function.split('::')[0] in ('getid3_id3v2', 'getid3_mp3', 'getid3_matroska', 'getid3_riff', 'getid3_asf'):
         return [getid3_module_program2(rng, function) for _ in range(COUNTS[function])]
     if function.split('::')[0] in GETID3_MODULES:
