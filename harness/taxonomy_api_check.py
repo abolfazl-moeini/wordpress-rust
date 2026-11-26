@@ -1143,6 +1143,74 @@ def file_helper_calls(root_dir):
     return calls
 
 
+def category_template_calls():
+    """get_the_terms, get_the_category(_list), get_the_tags, the tag/term lists and wp_generate_tag_cloud with their filters."""
+    calls = []
+    posts = (1002, 1003, 1004, 1005, 99999, 0)
+    for pid in posts:
+        calls.append({'fn': 'get_the_terms', 'args': [pid, 'category']})
+        calls.append({'fn': 'get_the_terms', 'args': [pid, 'post_tag']})
+        calls.append({'fn': 'get_the_category', 'args': [pid]})
+        calls.append({'fn': 'get_the_tags', 'args': [pid]})
+        calls.append({'fn': 'get_the_category_list', 'args': [', ', '', pid]})
+        calls.append({'fn': 'get_the_tag_list', 'args': ['<p>', ', ', '</p>', pid]})
+        calls.append({'fn': 'get_the_term_list', 'args': [pid, 'category', 'in: ', ' | ', '.']})
+        calls.append({'fn': 'the_terms', 'args': [pid, 'post_tag', 'tags: ', ', ', '.']})
+    for pid in (1002, 1003, 99999):
+        for hook, tail in (('get_the_terms', None), ('get_the_categories', None), ('the_category_list', None), ('get_the_tags', None),
+                           ('the_tags', None), ('the_terms', None), ('the_category', None), ('term_links-category', None), ('term_links-post_tag', None)):
+            fn = {'get_the_terms': 'get_the_terms', 'get_the_categories': 'get_the_category', 'the_category_list': 'get_the_category_list',
+                  'get_the_tags': 'get_the_tags', 'the_tags': 'get_the_tag_list', 'the_terms': 'the_terms', 'the_category': 'get_the_category_list',
+                  'term_links-category': 'get_the_term_list', 'term_links-post_tag': 'get_the_term_list'}[hook]
+            args = {'get_the_terms': [pid, 'category'], 'get_the_category': [pid], 'get_the_category_list': [', ', '', pid], 'get_the_tags': [pid],
+                    'get_the_tag_list': ['<p>', ', ', '</p>', pid], 'the_terms': [pid, 'post_tag', 'x', ',', 'y'],
+                    'get_the_term_list': [pid, 'category' if hook.endswith('category') else 'post_tag', 'a', 'b', 'c']}[fn]
+            calls.append({'fn': fn, 'args': args, 'record_hooks': [hook]})
+    calls.append({'fn': 'get_the_terms', 'args': [1002, 'category'], 'filters': {'get_the_terms': []}})
+    calls.append({'fn': 'get_the_terms', 'args': [1002, 'category'], 'filters': {'get_the_terms': 'replaced'}})
+    calls.append({'fn': 'get_the_category', 'args': [1002], 'filters': {'get_the_categories': []}})
+    calls.append({'fn': 'get_the_category', 'args': [1002], 'filters': {'get_the_categories': 'x'}})
+    calls.append({'fn': 'get_the_category_list', 'args': [', ', '', 1002], 'filters': {'the_category_list': []}})
+    calls.append({'fn': 'get_the_category_list', 'args': [', ', '', 1002], 'filters': {'the_category': '<b>cat</b>'}})
+    calls.append({'fn': 'get_the_category_list', 'args': [', ', '', 1004], 'filters': {'the_category_list': []}})
+    calls.append({'fn': 'get_the_tags', 'args': [1002], 'filters': {'get_the_tags': False}})
+    calls.append({'fn': 'get_the_tag_list', 'args': ['<p>', ', ', '</p>', 1002], 'filters': {'the_tags': 'tags!'}})
+    calls.append({'fn': 'get_the_tag_list', 'args': ['<p>', ', ', '</p>', 99999], 'filters': {'the_tags': 'none!'}})
+    calls.append({'fn': 'get_the_term_list', 'args': [1002, 'category', 'a', 'b', 'c'], 'filters': {'term_links-category': ['<i>one</i>', '<i>two</i>']}})
+    calls.append({'fn': 'the_terms', 'args': [1002, 'category', 'a', 'b', 'c'], 'filters': {'the_terms': 'terms!'}})
+
+    def tag(i, name, count, link='http://t/%d', slug=None, with_id=True):
+        t = {'__class': 'stdClass', 'name': name, 'count': count, 'link': link % i if '%d' in link else link, 'slug': slug or name.lower()}
+        if with_id:
+            t['id'] = i
+        return t
+    tags = [tag(1, 'Beta', 5), tag(2, 'alpha', 1), tag(3, 'Gamma <b>', 12), tag(4, 'delta', 5, link='#')]
+    tags_noid = [tag(1, 'Beta', 5, with_id=False), tag(2, 'alpha', 1, with_id=False)]
+    for targs in ({}, {'format': 'array'}, {'format': 'list'}, {'orderby': 'count', 'order': 'DESC'}, {'orderby': 'count', 'order': 'ASC'},
+                  {'order': 'DESC'}, {'number': 2}, {'show_count': 1}, {'smallest': 10, 'largest': 10, 'unit': 'px'}, {'separator': ' | ', 'filter': 0},
+                  {'topic_count_text': {'singular': '%s thing', 'plural': '%s things', 'context': None, 'domain': None}}):
+        calls.append({'fn': 'wp_generate_tag_cloud', 'args': [tags, targs]})
+    calls.append({'fn': 'wp_generate_tag_cloud', 'args': [tags_noid, {}]})
+    calls.append({'fn': 'wp_generate_tag_cloud', 'args': [[], {}]})
+    calls.append({'fn': 'wp_generate_tag_cloud', 'args': [[], {'format': 'array'}]})
+    for hook in ('tag_cloud_sort', 'wp_generate_tag_cloud_data', 'wp_generate_tag_cloud'):
+        calls.append({'fn': 'wp_generate_tag_cloud', 'args': [tags, {}], 'record_hooks': [hook]})
+        calls.append({'fn': 'wp_generate_tag_cloud', 'args': [tags, {'filter': 0}], 'record_hooks': [hook]})
+    calls.append({'fn': 'wp_generate_tag_cloud', 'args': [tags, {}], 'filters': {'tag_cloud_sort': []}})
+    calls.append({'fn': 'wp_generate_tag_cloud', 'args': [tags, {}], 'filters': {'tag_cloud_sort': [tags[2], tags[0]]}})
+    calls.append({'fn': 'wp_generate_tag_cloud', 'args': [tags, {'format': 'array'}], 'filters': {'tag_cloud_sort': []}})
+    calls.append({'fn': 'wp_generate_tag_cloud', 'args': [tags, {}], 'filters': {'wp_generate_tag_cloud': '<nav/>'}})
+    calls.append({'fn': 'wp_generate_tag_cloud', 'args': [tags, {'filter': 0}], 'filters': {'wp_generate_tag_cloud': '<nav/>'}})
+    data = [{'id': 9, 'url': 'http://d/9', 'role': '', 'name': 'Nine & co', 'formatted_count': '1 item', 'slug': 'nine', 'real_count': 1,
+             'class': 'tag-cloud-link tag-link-9', 'font_size': 11.5, 'aria_label': ' aria-label="Nine"', 'show_count': '<b>1</b>'},
+            {'id': 8, 'url': '#', 'role': ' role="button"', 'name': 'Eight', 'formatted_count': '2 items', 'slug': 'eight', 'real_count': 2,
+             'class': 'tag-cloud-link tag-link-8', 'font_size': 8, 'aria_label': '', 'show_count': ''}]
+    calls.append({'fn': 'wp_generate_tag_cloud', 'args': [tags, {}], 'filters': {'wp_generate_tag_cloud_data': data}})
+    calls.append({'fn': 'wp_generate_tag_cloud', 'args': [tags, {'format': 'list'}], 'filters': {'wp_generate_tag_cloud_data': data[:1]}})
+    calls.append({'fn': 'wp_generate_tag_cloud', 'args': [tags, {'format': 'array'}], 'filters': {'wp_generate_tag_cloud_data': []}})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -1569,6 +1637,7 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:admin-taxonomy', native, root, local, binary, config, selected, admin_taxonomy_calls())
         + run_suite('taxonomy-api:file-helpers', native, root, local, binary, config, selected, file_calls)
         + run_suite('taxonomy-api:media-filters', native, root, local, binary, config, selected, media_filter_calls())
+        + run_suite('taxonomy-api:category-template', native, root, local, binary, config, selected, category_template_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

@@ -724,6 +724,20 @@ foreach ($input['calls'] as $case) {
             $fn();
             $val = ob_get_clean();
             break;
+        case 'get_the_terms':
+        case 'get_the_category':
+        case 'get_the_tags':
+        case 'get_the_category_list':
+        case 'get_the_tag_list':
+        case 'get_the_term_list':
+        case 'wp_generate_tag_cloud':
+            $val = $fn(...$cargs);
+            break;
+        case 'the_terms':
+            ob_start();
+            $fn(...$cargs);
+            $val = ob_get_clean();
+            break;
         case 'get_upload_iframe_src':
             $val = get_upload_iframe_src(...$cargs);
             break;

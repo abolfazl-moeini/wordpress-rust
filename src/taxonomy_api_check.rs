@@ -106,6 +106,19 @@ fn bytes_arg(args: &[Json], at: usize, default: &str) -> Vec<u8> {
         .to_vec()
 }
 
+/// Whether a JSON array or object holds an object with a `__class` member.
+fn contains_class(v: &Json) -> bool {
+    match v {
+        Json::Array(items) => items
+            .iter()
+            .any(|i| i.get("__class").is_some() || contains_class(i)),
+        Json::Object(items) => items
+            .values()
+            .any(|i| i.get("__class").is_some() || contains_class(i)),
+        _ => false,
+    }
+}
+
 fn value_from_json(v: &Json) -> Value {
     if let Some(obj) = v.as_object()
         && let Some(class) = obj.get("__class").and_then(Json::as_str)
@@ -133,6 +146,26 @@ fn value_from_json(v: &Json) -> Value {
             class: class.to_owned(),
             properties: props,
         };
+    }
+    if contains_class(v) {
+        let mut out = PhpArray::new();
+        match v {
+            Json::Array(items) => {
+                for (i, item) in items.iter().enumerate() {
+                    out.insert(Key::Int(i as i64), value_from_json(item));
+                }
+            }
+            Json::Object(items) => {
+                for (k, item) in items {
+                    out.insert(
+                        Key::from_bytes(k.as_bytes().to_vec()),
+                        value_from_json(item),
+                    );
+                }
+            }
+            _ => {}
+        }
+        return Value::Array(out);
     }
     Value::from_json(v.clone())
 }
@@ -1602,6 +1635,54 @@ fn dispatch(
                 &checked,
                 "none",
             ))
+        }
+        "get_the_terms"
+        | "get_the_category"
+        | "get_the_tags"
+        | "get_the_category_list"
+        | "get_the_tag_list"
+        | "get_the_term_list"
+        | "the_terms"
+        | "wp_generate_tag_cloud" => {
+            let outcome: std::result::Result<Value, String> = match name {
+                "get_the_terms" => {
+                    crate::category_template::get_the_terms(ctx, &arg(0), &bytes_arg(args, 1, ""))
+                }
+                "get_the_category" => crate::category_template::get_the_category(ctx, &arg(0)),
+                "get_the_tags" => crate::category_template::get_the_tags(ctx, &arg(0)),
+                "get_the_category_list" => {
+                    crate::category_template::get_the_category_list(ctx, &arg(0), &arg(1), &arg(2))
+                }
+                "get_the_tag_list" => crate::category_template::get_the_tag_list(
+                    ctx,
+                    &arg(0),
+                    &arg(1),
+                    &arg(2),
+                    &arg(3),
+                ),
+                "get_the_term_list" => crate::category_template::get_the_term_list(
+                    ctx,
+                    &arg(0),
+                    &bytes_arg(args, 1, ""),
+                    &arg(2),
+                    &arg(3),
+                    &arg(4),
+                ),
+                "the_terms" => crate::category_template::the_terms(
+                    ctx,
+                    &arg(0),
+                    &bytes_arg(args, 1, ""),
+                    &arg(2),
+                    &arg(3),
+                    &arg(4),
+                )
+                .map(|(_, echoed)| Value::String(echoed)),
+                _ => crate::category_template::wp_generate_tag_cloud(ctx, &arg(0), &arg(1)),
+            };
+            match outcome {
+                Ok(value) => value,
+                Err(error) => error_entry(&error),
+            }
         }
         "get_upload_iframe_src" => {
             match crate::admin::media_helpers::get_upload_iframe_src(

@@ -482,7 +482,12 @@ pub(crate) fn get_the_terms(ctx: &mut Ctx, post: &Value, taxonomy: &[u8]) -> Res
         ObjectTerms::Error(code, message) => wp_error(code, message),
         ObjectTerms::List(rows) => list(rows.iter().map(term_object).collect()),
     };
-    refuse_hooked(ctx, &["get_the_terms"])?;
+    let terms = filter(
+        ctx,
+        "get_the_terms",
+        terms,
+        &[Value::Int(id), Value::String(taxonomy.to_vec())],
+    );
     if empty(&terms) {
         return Ok(Value::Bool(false));
     }
@@ -528,9 +533,12 @@ pub(crate) fn get_the_category(ctx: &mut Ctx, post_id: &Value) -> Result<Value> 
     for category in categories.iter_mut() {
         make_cat_compat(category);
     }
-    let categories = list(categories);
-    refuse_hooked(ctx, &["get_the_categories"])?;
-    Ok(categories)
+    Ok(filter(
+        ctx,
+        "get_the_categories",
+        list(categories),
+        std::slice::from_ref(post_id),
+    ))
 }
 
 /// get_the_category_by_ID( $cat_id )
@@ -570,7 +578,12 @@ pub(crate) fn get_the_category_list(
         ));
     }
     let categories = get_the_category(ctx, post_id)?;
-    refuse_hooked(ctx, &["the_category_list"])?;
+    let categories = filter(
+        ctx,
+        "the_category_list",
+        categories,
+        std::slice::from_ref(post_id),
+    );
     let categories = objects(&categories);
     if categories.is_empty() {
         return Ok(filter(
@@ -830,8 +843,7 @@ pub(crate) fn get_the_term_list(
 /// get_the_tags( $post )
 pub(crate) fn get_the_tags(ctx: &mut Ctx, post: &Value) -> Result<Value> {
     let terms = get_the_terms(ctx, post, b"post_tag")?;
-    refuse_hooked(ctx, &["get_the_tags"])?;
-    Ok(terms)
+    Ok(filter(ctx, "get_the_tags", terms, &[]))
 }
 
 /// get_the_tag_list( $before, $sep, $after, $post_id )
@@ -843,10 +855,6 @@ pub(crate) fn get_the_tag_list(
     post_id: &Value,
 ) -> Result<Value> {
     let list = get_the_term_list(ctx, post_id, b"post_tag", before, sep, after)?;
-    if is_error(&list) {
-        refuse_hooked(ctx, &["the_tags"])?;
-        return Ok(list);
-    }
     Ok(filter(
         ctx,
         "the_tags",
@@ -1064,39 +1072,58 @@ pub(crate) fn wp_generate_tag_cloud(ctx: &mut Ctx, tags: &Value, args: &Value) -
     if arg(&args, "topic_count_scale_callback") != text(b"default_topic_count_scale") {
         return Err("topic_count_scale_callback callables".into());
     }
-    refuse_hooked(ctx, &["tag_cloud_sort", "wp_generate_tag_cloud_data"])?;
+    let original = Value::Array(tag_array.clone());
+    let sorted = filter(
+        ctx,
+        "tag_cloud_sort",
+        original.clone(),
+        &[Value::Array(args.clone())],
+    );
+    if empty(&sorted) {
+        return Ok(empty_return);
+    }
+    let order = arg(&args, "order");
     let mut tags: Vec<(Key, Value)> = tag_array
         .iter()
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    let order = arg(&args, "order");
-    if order == text(b"RAND") {
-        return Err("order RAND".into());
-    }
-    if arg(&args, "orderby") == text(b"name") {
-        tags.sort_by(|a, b| object_name_sort(&a.1, &b.1).cmp(&0));
+    if sorted != original {
+        let Value::Array(sorted_array) = &sorted else {
+            return Err("a tag_cloud_sort result that is not an array".into());
+        };
+        tags = sorted_array
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
     } else {
-        let mut failure = None;
-        tags.sort_by(|a, b| {
-            let d = subtract(&property(&a.1, "count"), &property(&b.1, "count"));
-            // usort casts the callback's result with php_get_long().
-            match d {
-                Value::Int(n) => n.cmp(&0),
-                Value::Float(f) => {
-                    if f.is_nan() {
-                        failure = Some("NaN sort result".to_string());
-                    }
-                    (f as i64).cmp(&0)
-                }
-                _ => std::cmp::Ordering::Equal,
-            }
-        });
-        if let Some(e) = failure {
-            return Err(e);
+        if order == text(b"RAND") {
+            return Err("order RAND".into());
         }
-    }
-    if order == text(b"DESC") {
-        tags.reverse();
+        if arg(&args, "orderby") == text(b"name") {
+            tags.sort_by(|a, b| object_name_sort(&a.1, &b.1).cmp(&0));
+        } else {
+            let mut failure = None;
+            tags.sort_by(|a, b| {
+                let d = subtract(&property(&a.1, "count"), &property(&b.1, "count"));
+                // usort casts the callback's result with php_get_long().
+                match d {
+                    Value::Int(n) => n.cmp(&0),
+                    Value::Float(f) => {
+                        if f.is_nan() {
+                            failure = Some("NaN sort result".to_string());
+                        }
+                        (f as i64).cmp(&0)
+                    }
+                    _ => std::cmp::Ordering::Equal,
+                }
+            });
+            if let Some(e) = failure {
+                return Err(e);
+            }
+        }
+        if order == text(b"DESC") {
+            tags.reverse();
+        }
     }
     let number = arg(&args, "number");
     if compare(&number, &Value::Int(0)) == std::cmp::Ordering::Greater {
@@ -1141,11 +1168,9 @@ pub(crate) fn wp_generate_tag_cloud(ctx: &mut Ctx, tags: &Value, args: &Value) -
     let show_count = arg(&args, "show_count").to_bool();
     let aria_label = show_count || font_spread != Value::Int(0);
     let unit = arg(&args, "unit").to_string_bytes();
-    let mut links: Vec<Vec<u8>> = Vec::new();
-    for (position, ((tag_key, tag), (count, real_count))) in tags
-        .iter()
-        .zip(counts.iter().zip(real_counts.iter()))
-        .enumerate()
+    let mut tags_data: Vec<Value> = Vec::new();
+    for ((tag_key, tag), (count, real_count)) in
+        tags.iter().zip(counts.iter().zip(real_counts.iter()))
     {
         let tag_id = match property(tag, "id") {
             Value::Null => match tag_key {
@@ -1165,10 +1190,10 @@ pub(crate) fn wp_generate_tag_cloud(ctx: &mut Ctx, tags: &Value, args: &Value) -
         } else {
             b" role=\"button\""
         };
-        let name = property(tag, "name").to_string_bytes();
+        let name = property(tag, "name");
         let font_size = add(&smallest, &multiply(&subtract(count, &min), &font_step));
         let aria = if aria_label {
-            let a = esc_attr(ctx, &name)?;
+            let a = esc_attr(ctx, &name.to_string_bytes())?;
             let b = esc_attr(ctx, &formatted_count)?;
             [b" aria-label=\"".as_slice(), &a, b" (", &b, b")\""].concat()
         } else {
@@ -1187,34 +1212,69 @@ pub(crate) fn wp_generate_tag_cloud(ctx: &mut Ctx, tags: &Value, args: &Value) -
         let class = [
             b"tag-cloud-link tag-link-".as_slice(),
             &number_string(&tag_id)?,
-            b" tag-link-position-",
-            (position + 1).to_string().as_bytes(),
         ]
         .concat();
-        let size: Vec<u8> = number_string(&font_size)?
+        let mut entry = PhpArray::new();
+        for (field, value) in [
+            ("id", tag_id),
+            ("url", link),
+            ("role", Value::String(role.to_vec())),
+            ("name", name),
+            ("formatted_count", Value::String(formatted_count)),
+            ("slug", property(tag, "slug")),
+            ("real_count", real_count.clone()),
+            ("class", Value::String(class)),
+            ("font_size", font_size),
+            ("aria_label", Value::String(aria)),
+            ("show_count", Value::String(show)),
+        ] {
+            entry.insert(key(field), value);
+        }
+        tags_data.push(Value::Array(entry));
+    }
+    let tags_data = filter(ctx, "wp_generate_tag_cloud_data", list(tags_data), &[]);
+    let Value::Array(tags_data) = tags_data else {
+        return Err("a wp_generate_tag_cloud_data result that is not an array".into());
+    };
+    let mut links: Vec<Vec<u8>> = Vec::new();
+    for (position, tag_data) in tags_data.iter() {
+        let Value::Array(tag_data) = tag_data else {
+            return Err("tag cloud data that is not an array".into());
+        };
+        let Key::Int(position) = position else {
+            return Err("a non-integer tag cloud data key".into());
+        };
+        let text_of = |name: &str| arg(tag_data, name).to_string_bytes();
+        let class = [
+            text_of("class"),
+            b" tag-link-position-".to_vec(),
+            (position + 1).to_string().into_bytes(),
+        ]
+        .concat();
+        let size: Vec<u8> = number_string(&arg(tag_data, "font_size"))?
             .into_iter()
             .map(|b| if b == b',' { b'.' } else { b })
             .chain(unit.iter().copied())
             .collect();
-        let url = esc_url(ctx, &link.to_string_bytes())?;
+        let url = esc_url(ctx, &text_of("url"))?;
         let class = esc_attr(ctx, &class)?;
         let size = esc_attr(ctx, &size)?;
-        let name = wprs_theme::classic::general::esc_html(ctx, &name).map_err(err)?;
+        let name = wprs_theme::classic::general::esc_html(ctx, &text_of("name")).map_err(err)?;
         links.push(
             [
                 b"<a href=\"".as_slice(),
                 &url,
                 b"\"",
-                role,
+                &text_of("role"),
                 b" class=\"",
                 &class,
                 b"\" style=\"font-size: ",
                 &size,
                 b";\"",
-                &aria,
+                &text_of("aria_label"),
                 b">",
                 &name,
-                &show,
+                &text_of("show_count"),
                 b"</a>",
             ]
             .concat(),
@@ -1231,7 +1291,16 @@ pub(crate) fn wp_generate_tag_cloud(ctx: &mut Ctx, tags: &Value, args: &Value) -
         _ => Value::String(links.join(arg(&args, "separator").to_string_bytes().as_slice())),
     };
     if arg(&args, "filter").to_bool() {
-        refuse_hooked(ctx, &["wp_generate_tag_cloud"])?;
+        let mut final_tags = PhpArray::new();
+        for (tag_key, tag) in &tags {
+            final_tags.insert(tag_key.clone(), tag.clone());
+        }
+        return Ok(filter(
+            ctx,
+            "wp_generate_tag_cloud",
+            result,
+            &[Value::Array(final_tags), Value::Array(args.clone())],
+        ));
     }
     Ok(result)
 }
