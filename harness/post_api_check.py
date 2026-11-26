@@ -284,10 +284,12 @@ def write_calls(rng, info):
     rng.shuffle(posts)
     out = []
 
-    def call(fn, *args, ids=(), filters=None):
+    def call(fn, *args, ids=(), filters=None, dump_result=False):
         item = {'fn': fn, 'args': list(args), 'ids': [B + i if i < B else i for i in ids] or []}
         if filters:
             item['filters'] = filters
+        if dump_result:
+            item['dump_result'] = True
         out.append(item)
 
     for pid in posts[:8] + pages[:4]:
@@ -590,6 +592,80 @@ def write_calls(rng, info):
         for base in ({'pre_option_category_base': 'topics', 'pre_option_tag_base': 'labels'}, {'pre_option_category_base': '0'}):
             call('rewrite_method', 'get_category_permastruct', filters=dict(pre, **base))
             call('rewrite_method', 'get_tag_permastruct', filters=dict(pre, **base))
+    # wp_insert_post / wp_update_post with a postarr: each new row is dumped through its returned ID.
+    for postarr in ({'post_title': 'Generic one', 'post_content': 'Body one', 'post_status': 'draft'},
+                    {'post_title': 'Generic pub', 'post_content': 'Body pub', 'post_status': 'publish'},
+                    {'post_title': 'Generic priv', 'post_content': 'Body priv', 'post_status': 'private'},
+                    {'post_title': 'Generic pend', 'post_content': 'Body pend', 'post_status': 'pending'},
+                    {'post_title': 'Generic page', 'post_content': 'Page body', 'post_status': 'publish', 'post_type': 'page'},
+                    {'post_title': 'Generic dated', 'post_content': 'D', 'post_status': 'publish', 'post_date': '2020-05-06 07:08:09'},
+                    {'post_title': 'Generic future', 'post_content': 'F', 'post_status': 'publish', 'post_date': '2090-05-06 07:08:09'},
+                    {'post_title': 'Generic slug', 'post_content': 'S', 'post_status': 'publish', 'post_name': 'my-fixed-slug'},
+                    {'post_title': 'Generic excerpt', 'post_content': 'E', 'post_excerpt': 'Short', 'post_status': 'publish', 'menu_order': 4},
+                    {'post_title': '', 'post_content': '', 'post_status': 'draft'},
+                    {'post_title': 'Generic pass', 'post_content': 'P', 'post_status': 'publish', 'post_password': 'secret'},
+                    {'post_title': 'Generic closed', 'post_content': 'C', 'post_status': 'publish', 'comment_status': 'closed', 'ping_status': 'closed'}):
+        call('wp_insert_post', postarr, dump_result=True)
+    for postarr in ({'post_title': 'Dup slug A', 'post_status': 'publish', 'post_name': 'my-fixed-slug', 'post_content': 'x'},
+                    {'post_title': 'Dup slug A', 'post_status': 'publish', 'post_name': 'my-fixed-slug', 'post_content': 'x'},
+                    {'post_title': 'Dup page', 'post_status': 'publish', 'post_name': 'my-fixed-slug', 'post_type': 'page'},
+                    {'post_title': 'Upper Slug', 'post_status': 'publish', 'post_name': 'Upper Case Slug', 'post_content': 'x'},
+                    {'post_title': 'Unicode \u4f60\u597d t\u00eate', 'post_status': 'publish', 'post_content': 'x'},
+                    {'post_title': 'Child page', 'post_status': 'publish', 'post_type': 'page', 'post_parent': B + 203, 'menu_order': 3},
+                    {'post_title': 'Orphan parent', 'post_status': 'publish', 'post_type': 'page', 'post_parent': 999999},
+                    {'post_title': 'Trash me', 'post_status': 'trash', 'post_content': 'x'},
+                    {'post_title': 'Auto', 'post_status': 'auto-draft', 'post_content': 'x'},
+                    {'post_title': 'Weird status', 'post_status': 'nope', 'post_content': 'x'},
+                    {'post_title': 'Gmt only', 'post_status': 'publish', 'post_date_gmt': '2021-02-03 04:05:06', 'post_content': 'x'},
+                    {'post_title': 'Zero date', 'post_status': 'publish', 'post_date': '0000-00-00 00:00:00', 'post_content': 'x'},
+                    {'post_title': 'Bad date', 'post_status': 'publish', 'post_date': 'garbage', 'post_content': 'x'},
+                    {'post_title': 'Other author', 'post_status': 'publish', 'post_author': 2, 'post_content': 'x'},
+                    {'post_title': 'Missing author', 'post_status': 'publish', 'post_author': 987654, 'post_content': 'x'},
+                    {'post_title': '<b>Tagged</b> & "quoted" title', 'post_status': 'publish', 'post_content': '<p>para</p><script>x()</script>'},
+                    {'post_title': 'Filtered', 'post_status': 'publish', 'post_content': 'x', 'post_content_filtered': 'cached'},
+                    {'post_title': 'Long ' + 'word ' * 80, 'post_status': 'publish', 'post_content': 'x'},
+                    {'post_title': 'Numeric parent post', 'post_status': 'publish', 'post_parent': B + 222, 'post_content': 'x'}):
+        call('wp_insert_post', postarr, dump_result=True)
+    for postarr in ({'ID': B + 208, 'post_title': 'Renamed plain'},
+                    {'ID': B + 208, 'post_status': 'draft'},
+                    {'ID': B + 208, 'post_status': 'publish'},
+                    {'ID': B + 202, 'post_content': 'New content', 'post_excerpt': 'ex'},
+                    {'ID': B + 202, 'post_name': 'renamed-slug', 'post_status': 'publish'},
+                    {'ID': B + 202, 'post_name': 'plain'},
+                    {'ID': B + 225, 'post_status': 'private'},
+                    {'ID': B + 225, 'post_status': 'trash'},
+                    {'ID': B + 225, 'post_status': 'publish'},
+                    {'ID': B + 208, 'post_status': 'trash'},
+                    {'ID': B + 208, 'post_status': 'draft'},
+                    {'ID': B + 904, 'post_status': 'publish'},
+                    {'ID': B + 904, 'post_date': '2091-01-02 03:04:05', 'post_status': 'publish'},
+                    {'ID': B + 905, 'post_title': 'Soon renamed', 'post_parent': B + 203},
+                    {'ID': B + 216, 'post_status': 'publish'},
+                    {'ID': 999999, 'post_title': 'nope'},
+                    {'ID': B + 203, 'post_author': 2, 'menu_order': 9, 'comment_status': 'closed', 'ping_status': 'closed', 'post_password': 'pw'}):
+        call('wp_update_post', postarr, dump_result=True)
+    # Non-column entries: categories, tags, taxonomies, meta, import ID, GUID, trackbacks.
+    for postarr in ({'post_title': 'Cat one', 'post_status': 'publish', 'post_category': [1], 'post_content': 'x'},
+                    {'post_title': 'Cat none', 'post_status': 'publish', 'post_category': [0], 'post_content': 'x'},
+                    {'post_title': 'Cat empty', 'post_status': 'publish', 'post_category': [], 'post_content': 'x'},
+                    {'post_title': 'Cat page', 'post_status': 'publish', 'post_type': 'page', 'post_category': [1], 'post_content': 'x'},
+                    {'post_title': 'Tags', 'post_status': 'publish', 'tags_input': 'alpha, beta', 'post_content': 'x'},
+                    {'post_title': 'Tags array', 'post_status': 'publish', 'tags_input': ['gamma', 'delta'], 'post_content': 'x'},
+                    {'post_title': 'Tax input', 'post_status': 'publish', 'tax_input': {'post_tag': ['epsilon', 'zeta'], 'category': [1]}, 'post_content': 'x'},
+                    {'post_title': 'Tax unknown', 'post_status': 'publish', 'tax_input': {'nope': ['a']}, 'post_content': 'x'},
+                    {'post_title': 'Meta', 'post_status': 'publish', 'meta_input': {'k1': 'v1', 'k2': 'v2', '_hidden': 'h'}, 'post_content': 'x'},
+                    {'post_title': 'Meta array', 'post_status': 'publish', 'meta_input': {'arr': ['a', 'b'], 'num': 5}, 'post_content': 'x'},
+                    {'post_title': 'Import', 'post_status': 'publish', 'import_id': B + 7000, 'post_content': 'x'},
+                    {'post_title': 'Import taken', 'post_status': 'publish', 'import_id': B + 208, 'post_content': 'x'},
+                    {'post_title': 'Guid', 'post_status': 'publish', 'guid': 'http://example.test/custom-guid', 'post_content': 'x'},
+                    {'post_title': 'Ping', 'post_status': 'publish', 'to_ping': 'http://a.test/tb  \n http://b.test/tb', 'pinged': 'http://c.test/tb', 'post_content': 'x'},
+                    {'post_title': 'Mime', 'post_status': 'publish', 'post_mime_type': 'text/x-test', 'post_content': 'x'},
+                    {'post_title': 'Tpl page', 'post_status': 'publish', 'post_type': 'page', 'page_template': 'default', 'post_content': 'x'}):
+        call('wp_insert_post', postarr, dump_result=True)
+    for postarr in ({'ID': B + 202, 'post_category': [1], 'meta_input': {'upd': 'one'}, 'tags_input': 'omega'},
+                    {'ID': B + 202, 'meta_input': {'upd': 'two'}},
+                    {'ID': B + 202, 'tax_input': {'post_tag': ['sigma']}}):
+        call('wp_update_post', postarr, dump_result=True)
     return out
 
 

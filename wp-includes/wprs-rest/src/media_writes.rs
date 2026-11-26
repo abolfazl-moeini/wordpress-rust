@@ -829,31 +829,7 @@ pub(crate) fn update_meta<C: RestContext>(
     key: &str,
     value: &Value,
 ) -> Result<(), RestError> {
-    meta_hooks(ctx, key)?;
-    let stored = wprs_php::encode_stored(value)
-        .map_err(|_| RestError::Unsupported("post meta encoding".into()))?;
-    let existing = meta_rows(ctx, id, key)?;
-    if existing.is_empty() {
-        ctx.insert_row(
-            "postmeta",
-            &[
-                ("post_id", Field::Int(id)),
-                ("meta_key", Field::text(key)),
-                ("meta_value", Field::Text(stored)),
-            ],
-        )
-        .map_err(model_error)?;
-        return Ok(());
-    }
-    if existing.len() == 1 && existing[0] == stored {
-        return Ok(());
-    }
-    ctx.update_rows(
-        "postmeta",
-        &[("meta_value", Field::Text(stored))],
-        &[("post_id", Field::Int(id)), ("meta_key", Field::text(key))],
-    )
-    .map_err(model_error)?;
+    crate::post_meta::update_post_meta_value(ctx, id, key.as_bytes(), value.clone())?;
     Ok(())
 }
 
@@ -863,15 +839,7 @@ pub(crate) fn delete_meta<C: RestContext>(
     id: i64,
     key: &str,
 ) -> Result<(), RestError> {
-    meta_hooks(ctx, key)?;
-    if meta_rows(ctx, id, key)?.is_empty() {
-        return Ok(());
-    }
-    let prefix = ctx.table_prefix();
-    ctx.query_column(&format!(
-        "DELETE FROM {prefix}postmeta WHERE post_id = {id} AND meta_key = {}",
-        quoted(key.as_bytes())
-    ))?;
+    crate::post_meta::delete_post_meta_value(ctx, id, key.as_bytes(), None)?;
     Ok(())
 }
 

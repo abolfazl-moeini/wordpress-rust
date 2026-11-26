@@ -307,6 +307,24 @@ fn write_call(
             .map_err(rest)?;
             Value::Bool(done)
         }
+        "wp_insert_post" | "wp_update_post" => {
+            let Value::Array(postarr) = arg(0) else {
+                return Err(wprs_query::QueryError::Unsupported("non-array postarr"));
+            };
+            match wprs_rest::wp_save_post_array(ctx, &postarr, name == "wp_update_post")
+                .map_err(rest)?
+            {
+                Ok(id) => Value::Int(id),
+                Err(message) => {
+                    let mut error = PhpArray::new();
+                    error.insert(
+                        Key::from_bytes(b"error".to_vec()),
+                        Value::String(message.as_bytes().to_vec()),
+                    );
+                    Value::Array(error)
+                }
+            }
+        }
         "wp_delete_post" => {
             if wprs_query::cache::get_post(ctx, id)?.is_none() {
                 return Ok(Value::Null);
@@ -1336,6 +1354,11 @@ fn run(
         };
         if let Some(ids) = ids {
             row["dump"] = dump(&mut ctx, &ids);
+        }
+        if case["dump_result"].as_bool().unwrap_or(false)
+            && let Some(id) = row["value"].as_i64()
+        {
+            row["dump"] = dump(&mut ctx, &[id]);
         }
         if let Some(uids) = case["uids"].as_array() {
             let uids: Vec<i64> = uids.iter().filter_map(Json::as_i64).collect();

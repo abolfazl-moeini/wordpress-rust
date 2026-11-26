@@ -111,6 +111,7 @@ function wprs_term_list($r) {
 }
 function wprs_term_result($r) { return $r instanceof WP_Error ? ['__class' => 'WP_Error', 'errors' => $r->errors, 'error_data' => $r->error_data] : $r; }
 function wprs_hook_spec($spec) { $p = strrpos($spec, '@'); return false === $p ? [$spec, 10] : [substr($spec, 0, $p), (int) substr($spec, $p + 1)]; }
+function wprs_insert_result($r) { return $r instanceof WP_Error ? ['error' => $r->get_error_message()] : $r; }
 function wprs_post_result($r) { return $r instanceof WP_Post ? true : $r; }
 if (isset($input['queries'])) {
     $out = [];
@@ -266,6 +267,8 @@ foreach ($input['calls'] as $call) {
             '_get_last_post_time' => _get_last_post_time($a[0] ?? '', $a[1] ?? 'date', $a[2] ?? 'any'),
             'get_lastpostdate' => get_lastpostdate($a[0] ?? 'server', $a[1] ?? 'any'),
             'get_lastpostmodified' => get_lastpostmodified($a[0] ?? 'server', $a[1] ?? 'any'),
+            'wp_insert_post' => wprs_insert_result(wp_insert_post($a[0], true)),
+            'wp_update_post' => wprs_insert_result(wp_update_post($a[0], true)),
             'wp_trash_post' => wprs_post_result(wp_trash_post($a[0])),
             'wp_untrash_post' => wprs_post_result(wp_untrash_post($a[0])),
             'wp_delete_post' => wprs_post_result(wp_delete_post($a[0], $a[1] ?? false)),
@@ -672,6 +675,7 @@ foreach ($input['calls'] as $call) {
     foreach ($callFilters as [$hook, $f, $hookPriority]) { remove_filter($hook, $f, $hookPriority); }
     if (isset($call['uids'])) { $row['dump'] = wprs_dump_users($call['uids']); }
     if (isset($call['ids'])) { $row['dump'] = wprs_dump($call['ids']); }
+    if (!empty($call['dump_result']) && isset($row['value']) && is_int($row['value'])) { $row['dump'] = wprs_dump([$row['value']]); }
     if ($notices) { $row['notices'] = $notices; }
     $out[] = $row;
 }

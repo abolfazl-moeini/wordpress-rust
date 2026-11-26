@@ -26,9 +26,7 @@ pub(crate) fn title_slug<C: RestContext>(
     title: &[u8],
     fallback: &[u8],
 ) -> Result<Vec<u8>, RestError> {
-    let mut folded = Vec::new();
     if !title.is_ascii() {
-        crate::require_unhooked(ctx, "sanitize_title")?;
         // sanitize_title(): remove_accents() for the site locale.
         let text = std::str::from_utf8(title)
             .map_err(|_| RestError::Unsupported("non-UTF8 title slug".into()))?;
@@ -39,61 +37,17 @@ pub(crate) fn title_slug<C: RestContext>(
         let Some(text) = wprs_media::accents::remove_accents(text, &locale) else {
             return unsupported("the Catalan remove_accents rule");
         };
-        // sanitize_title_with_dashes( 'save' ): utf8_uri_encode() caps the
-        // encoded title at 200 bytes before these replacements.
-        if text.len() > 200 {
-            return unsupported("long non-ASCII REST title slugs (utf8_uri_encode)");
-        }
-        let mut saved = String::with_capacity(text.len());
-        for c in text.chars() {
-            match c as u32 {
-                // &nbsp, non-breaking hyphen, &ndash, &mdash and the
-                // non-visible characters with a width.
-                0xa0 | 0x2011 | 0x2013 | 0x2014 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f => {
-                    saved.push('-')
-                }
-                // Stripped: soft hyphen, ¡ ¿, angle and curly quotes,
-                // bullet, © ® ° … ™, acute accents and zero-width marks.
-                0xad
-                | 0xa1
-                | 0xbf
-                | 0xab
-                | 0xbb
-                | 0x2039
-                | 0x203a
-                | 0x2018
-                | 0x2019
-                | 0x201c
-                | 0x201d
-                | 0x201a
-                | 0x201b
-                | 0x201e
-                | 0x201f
-                | 0x2022
-                | 0xa9
-                | 0xae
-                | 0xb0
-                | 0x2026
-                | 0x2122
-                | 0xb4
-                | 0x2ca
-                | 0x200b..=0x200f
-                | 0x202a..=0x202e
-                | 0xfeff
-                | 0xfffc => {}
-                // &times.
-                0xd7 => saved.push('x'),
-                _ => saved.push(c),
-            }
-        }
-        if !saved.is_ascii() {
-            return unsupported("REST title slugs that stay non-ASCII after remove_accents");
-        }
-        folded.extend_from_slice(saved.as_bytes());
-    } else {
-        folded.extend_from_slice(title);
+        // sanitize_title_with_dashes( 'save' ) then runs on the accent-free
+        // text: utf8_uri_encode() percent-encodes what stays non-ASCII.
+        return wprs_formatting::slug::sanitize_title_accented::<C, std::convert::Infallible>(
+            ctx,
+            title,
+            text.as_bytes(),
+            fallback,
+        )
+        .map_err(|error| RestError::Unsupported(format!("{error:?}")));
     }
-    wprs_formatting::slug::sanitize_title::<C, std::convert::Infallible>(ctx, &folded, fallback)
+    wprs_formatting::slug::sanitize_title::<C, std::convert::Infallible>(ctx, title, fallback)
         .map_err(|error| RestError::Unsupported(format!("{error:?}")))
 }
 

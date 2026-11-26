@@ -280,13 +280,25 @@ pub fn sanitize_title<C: HookContext, E>(
     fallback: &[u8],
 ) -> Result<Vec<u8>, EscapeError<E>> {
     ascii_only(title)?;
-    let slug = sanitize_title_with_dashes(title, true)?;
+    sanitize_title_accented(ctx, title, title, fallback)
+}
+
+/// `sanitize_title` after its `remove_accents()` step: `raw_title` is the
+/// argument the filter receives, `accented` the text remove_accents()
+/// returned (it may still hold UTF-8, which utf8_uri_encode() percent-encodes).
+pub fn sanitize_title_accented<C: HookContext, E>(
+    ctx: &mut C,
+    raw_title: &[u8],
+    accented: &[u8],
+    fallback: &[u8],
+) -> Result<Vec<u8>, EscapeError<E>> {
+    let slug = sanitize_title_with_dashes(accented, true)?;
     let slug = match apply_filters(
         ctx,
         "sanitize_title",
         Value::String(slug),
         &[
-            Value::String(title.to_vec()),
+            Value::String(raw_title.to_vec()),
             Value::String(b"save".to_vec()),
         ],
     ) {
