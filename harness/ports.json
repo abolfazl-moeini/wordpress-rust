@@ -36593,5 +36593,202 @@
       "suite:WpOrg\\Requests\\Ipv6::compress",
       "suite:WpOrg\\Requests\\Ipv6::check_ipv6"
     ]
+  },
+  "function:wp-includes/post.php:create_initial_post_types": {
+    "rust": "wprs_model::post_type_api::create_initial_post_types (post statuses: PostStatusRegistry::initial)",
+    "cases": [
+      "suite:create_initial_post_types"
+    ]
+  },
+  "function:wp-includes/post.php:register_post_type": {
+    "rust": "wprs_model::post_type_api::register_post_type",
+    "cases": [
+      "suite:register_post_type"
+    ]
+  },
+  "function:wp-includes/post.php:unregister_post_type": {
+    "rust": "wprs_model::post_type_api::unregister_post_type",
+    "cases": [
+      "suite:unregister_post_type"
+    ]
+  },
+  "hook:wp-includes/class-wp-post-type.php:dynamic: \"register_{$post_type}_post_type_args\", $args, $this->name ); $has_edit_link = ! empty( $args['_edit_link'] ); // Args prefixed with an underscore are reserved for internal use. $defaults = array( 'labels' => array(": {
+    "rust": "wprs_model::post_type_api::register_post_type",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "hook:wp-includes/class-wp-post-type.php:register_post_type_args": {
+    "rust": "wprs_model::post_type_api::register_post_type",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "hook:wp-includes/post.php:dynamic: \"registered_post_type_{$post_type}\", $post_type, $post_type_object ); return $post_type_object; } /** * Unregisters a post type. * * Cannot be used to unregister built-in post types. * * @since 4.5.0 * * @global array $wp_post_types List of post types. * * @param string $post_type Post type to unregister. * @return true\\|WP_Error True on success, WP_Error on failure or if the post type doesn't exist. */ function unregister_post_type( $post_type ) { global $wp_post_types; if ( ! post_type_exists( $post_type": {
+    "rust": "wprs_model::post_type_api::register_post_type",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "hook:wp-includes/post.php:registered_post_type": {
+    "rust": "wprs_model::post_type_api::register_post_type",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "hook:wp-includes/post.php:unregistered_post_type": {
+    "rust": "wprs_model::post_type_api::register_post_type",
+    "cases": [
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::__construct": {
+    "rust": "wprs_model::post_type_api::set_props",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::add_hooks": {
+    "rust": "wprs_model::post_type_api::add_hooks",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::add_rewrite_rules": {
+    "rust": "wprs_model::post_type_api::add_rewrite_rules",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::add_supports": {
+    "rust": "wprs_model::post_type_api::add_supports",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::get_default_labels": {
+    "rust": "wprs_model::post_type_api::get_default_labels",
+    "cases": [
+      "suite:create_initial_post_types"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::register_meta_boxes": {
+    "rust": "wprs_model::post_type_api::register_meta_boxes",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::register_taxonomies": {
+    "rust": "wprs_model::post_type_api::register_taxonomies",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::remove_hooks": {
+    "rust": "wprs_model::post_type_api::remove_hooks",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::remove_rewrite_rules": {
+    "rust": "wprs_model::post_type_api::remove_rewrite_rules",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::remove_supports": {
+    "rust": "wprs_model::post_type_api::remove_supports",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::reset_default_labels": {
+    "rust": "wprs_model::post_type_api::create_initial_post_types (default labels are pure)",
+    "cases": [
+      "suite:create_initial_post_types"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::set_props": {
+    "rust": "wprs_model::post_type_api::set_props",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::unregister_meta_boxes": {
+    "rust": "wprs_model::post_type_api::unregister_meta_boxes",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-post-type.php:WP_Post_Type::unregister_taxonomies": {
+    "rust": "wprs_model::post_type_api::unregister_taxonomies",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::add_permastruct": {
+    "rust": "wprs_model::rewrite_state::RewriteState::add_permastruct",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::add_rewrite_tag": {
+    "rust": "wprs_model::rewrite_state::RewriteTags::add",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::add_rule": {
+    "rust": "wprs_model::rewrite_state::RewriteState::add_rule (index.php rules; external rules are not modelled)",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::remove_permastruct": {
+    "rust": "wprs_model::rewrite_state::RewriteState::remove_permastruct",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::remove_rewrite_tag": {
+    "rust": "wprs_model::rewrite_state::RewriteTags::remove",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp.php:WP::add_query_var": {
+    "rust": "wprs_model::post_type_api::PostTypeState (query_vars)",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
+  },
+  "method:wp-includes/class-wp.php:WP::remove_query_var": {
+    "rust": "wprs_model::post_type_api::PostTypeState (query_vars)",
+    "cases": [
+      "suite:register_post_type",
+      "suite:unregister_post_type"
+    ]
   }
 }

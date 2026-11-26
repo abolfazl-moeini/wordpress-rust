@@ -749,6 +749,9 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_get_attachment_metadata", post_api),
     ("wp_attachment_is", post_api),
     ("get_post_type_capabilities", post_api),
+    ("register_post_type", post_type_api),
+    ("unregister_post_type", post_type_api),
+    ("create_initial_post_types", post_type_api),
     ("_post_type_meta_capabilities", post_api),
     // Core Taxonomy API (wp-includes/taxonomy.php) + _get_custom_object_labels (post.php).
     ("taxonomy_exists", taxonomy_api),
@@ -1371,6 +1374,10 @@ fn requests(function: &str, input: Json) -> Result<Json> {
 
 fn comment_api(function: &str, input: Json) -> Result<Json> {
     Ok(crate::comment_api_vectors::replay(function, &input)?)
+}
+
+fn post_type_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::post_type_vectors::replay(function, &input)?)
 }
 
 fn taxonomy_api(function: &str, input: Json) -> Result<Json> {

@@ -44,6 +44,7 @@ mod option_vectors;
 mod parity;
 mod post_api_check;
 mod post_api_vectors;
+mod post_type_vectors;
 mod render_vectors;
 mod requests_vectors;
 mod rest_route_vectors;

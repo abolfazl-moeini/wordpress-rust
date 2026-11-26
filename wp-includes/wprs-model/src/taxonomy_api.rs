@@ -1182,10 +1182,28 @@ pub fn register_taxonomy_for_object_type<C: HookContext>(
     taxonomy: &[u8],
     object_type: &[u8],
 ) -> bool {
+    register_taxonomy_for_object_type_in(
+        ctx,
+        reg,
+        taxonomy,
+        object_type,
+        post_type(object_type).is_some(),
+    )
+}
+
+/// [`register_taxonomy_for_object_type`] where `post_type_exists` is
+/// `get_post_type_object( $object_type )` from the caller's post type registry.
+pub fn register_taxonomy_for_object_type_in<C: HookContext>(
+    ctx: &mut C,
+    reg: &mut TaxonomyRegistry,
+    taxonomy: &[u8],
+    object_type: &[u8],
+    post_type_exists: bool,
+) -> bool {
     let Some(tax) = reg.get_mut(taxonomy) else {
         return false;
     };
-    if post_type(object_type).is_none() {
+    if !post_type_exists {
         return false;
     }
 
@@ -1212,10 +1230,28 @@ pub fn unregister_taxonomy_for_object_type<C: HookContext>(
     taxonomy: &[u8],
     object_type: &[u8],
 ) -> bool {
+    unregister_taxonomy_for_object_type_in(
+        ctx,
+        reg,
+        taxonomy,
+        object_type,
+        post_type(object_type).is_some(),
+    )
+}
+
+/// [`unregister_taxonomy_for_object_type`] where `post_type_exists` comes
+/// from the caller's post type registry.
+pub fn unregister_taxonomy_for_object_type_in<C: HookContext>(
+    ctx: &mut C,
+    reg: &mut TaxonomyRegistry,
+    taxonomy: &[u8],
+    object_type: &[u8],
+    post_type_exists: bool,
+) -> bool {
     let Some(tax) = reg.get_mut(taxonomy) else {
         return false;
     };
-    if post_type(object_type).is_none() {
+    if !post_type_exists {
         return false;
     }
 

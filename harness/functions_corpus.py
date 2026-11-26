@@ -149,6 +149,7 @@ COUNTS = {
     'get_page_uri': 96, 'get_post_ancestors': 96, 'get_to_ping': 64,
     'update_post_cache': 64, 'clean_attachment_cache': 48, 'update_postmeta_cache': 48, 'wp_create_initial_post_meta': 2,
     'wp_get_attachment_url': 128, 'wp_get_original_image_url': 96,
+    'register_post_type': 96, 'unregister_post_type': 48, 'create_initial_post_types': 6,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -213,6 +214,7 @@ POST = {
     'wp_transition_post_status', 'get_page_uri', 'get_post_ancestors', 'get_to_ping',
     'update_post_cache', 'clean_attachment_cache', 'update_postmeta_cache', 'wp_create_initial_post_meta',
     'wp_get_attachment_url', 'wp_get_original_image_url',
+    'register_post_type', 'unregister_post_type', 'create_initial_post_types',
 }
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
@@ -663,6 +665,94 @@ def url_set(rng):
                        guid=hx(rng.choice(GUIDS)))
         posts.append({'id': pid, 'row': row, 'trash_status': None, 'meta': meta})
     return posts, ids
+
+
+def _pt_value(value):
+    """A PHP value in the golden transport: strings as hex, arrays as pair lists."""
+    if isinstance(value, str):
+        return {'hex': value.encode().hex()}
+    if isinstance(value, dict):
+        return {'array': [[k if isinstance(k, int) else {'hex': k.encode().hex()}, _pt_value(v)] for k, v in value.items()]}
+    if isinstance(value, list):
+        return {'array': [[i, _pt_value(v)] for i, v in enumerate(value)]}
+    return value
+
+
+PT_STRUCTURES = ['', '', '/%postname%/', '/%year%/%monthnum%/%postname%/', '/index.php/%postname%/', '/blog/%postname%',
+                 'nope', '/%category%/%postname%/', '0']
+PT_NAMES = ['book', 'movie', 'event', 'a' * 20, 'a' * 21, '', '0', 'My Type!', 'x-y_z', 'UPPER', 'page', 'post', 'revision']
+PT_ARGS = [
+    ('public', [True, False, 0, 1, '1', '0', None]),
+    ('publicly_queryable', [True, False, None, '0']),
+    ('show_ui', [True, False, None, 0]),
+    ('show_in_menu', [True, False, 'tools.php', None]),
+    ('show_in_nav_menus', [True, False, None]),
+    ('show_in_admin_bar', [True, False, None]),
+    ('exclude_from_search', [True, False, None]),
+    ('embeddable', [True, False, None]),
+    ('hierarchical', [True, False]),
+    ('label', ['Books', 'Films & TV']),
+    ('labels', [{'name': 'Books', 'singular_name': 'Book'}, {'menu_name': 'Library', 'add_new': 'Add'}, {'name_admin_bar': 'Bk'}]),
+    ('description', ['A type', '']),
+    ('capability_type', ['post', 'page', 'book', ['story', 'stories'], ['x'], 'media']),
+    ('capabilities', [{'edit_post': 'x_edit', 'read_post': 'x_read', 'delete_post': 'x_del', 'create_posts': 'make'}, {'publish_posts': 'pub'}]),
+    ('map_meta_cap', [True, False, None]),
+    ('supports', [False, [], ['title', 'editor'], {0: 'title', 'editor': {'notes': True}, 1: 'excerpt'}, ['author', 'revisions'],
+                  ['thumbnail', 'comments']]),
+    ('taxonomies', [['category'], ['category', 'post_tag', 'nonexistent'], []]),
+    ('has_archive', [True, False, 'archive-slug', 1]),
+    ('rewrite', [True, False, {'slug': 'x'}, {'slug': '', 'with_front': False}, {'feeds': True, 'pages': False, 'ep_mask': 5}, {'slug': '0'},
+                 'string', {'slug': 'films', 'with_front': True, 'feeds': False}]),
+    ('query_var', [True, False, 'qv', 'Q V!']),
+    ('can_export', [True, False]),
+    ('delete_with_user', [True, False, None]),
+    ('show_in_rest', [True, False]),
+    ('rest_base', ['books', False]),
+    ('rest_namespace', ['my/v1', False]),
+    ('menu_position', [5, 30, None]),
+    ('menu_icon', ['dashicons-book', None]),
+    ('register_meta_box_cb', ['my_meta_cb', None, False]),
+    ('_builtin', [True, False]),
+    ('_edit_link', ['x.php?p=%d', '']),
+    ('template', [[['core/paragraph']], []]),
+    ('template_lock', ['all', False]),
+    ('permalink_epmask', [3, 1]),
+    ('foo', ['bar', 1]),
+    ('name', ['override']),
+]
+
+
+def _pt_args(rng):
+    if rng.random() < .08:
+        return {'hex': rng.choice(['public=1&label=Str', 'hierarchical=1&rewrite=0', '']).encode().hex()}
+    args = {}
+    for key, options in rng.sample(PT_ARGS, rng.choice([0, 1, 2, 3, 4, 6])):
+        args[key] = rng.choice(options)
+    return _pt_value(args)
+
+
+def post_type_program(rng, function):
+    structure = rng.choice(PT_STRUCTURES)
+    if function == 'create_initial_post_types':
+        return {'structure': structure.encode().hex(), 'attachment_pages': rng.choice([True, False])}
+    name = rng.choice(PT_NAMES)
+    steps = []
+    if rng.random() < .3:
+        steps.append({'op': 'register', 'name': rng.choice(['pre_a', 'pre_b']).encode().hex(), 'args': _pt_args(rng)})
+    steps.append({'op': 'register', 'name': name.encode().hex(), 'args': _pt_args(rng)})
+    if function == 'unregister_post_type':
+        steps.append({'op': 'unregister', 'name': rng.choice([name, name, 'pre_a', 'nonexistent', 'post']).encode().hex()})
+        if rng.random() < .2:
+            steps.append({'op': 'register', 'name': name.encode().hex(), 'args': _pt_args(rng)})
+    args_filter = dyn_filter = None
+    if function == 'register_post_type' and rng.random() < .25:
+        extra = _pt_value(rng.choice([{'description': 'Filtered'}, {'public': True, 'rewrite': {'slug': 'filtered'}}, {'supports': ['title']}]))
+        if rng.random() < .5:
+            args_filter = extra
+        else:
+            dyn_filter = extra
+            steps = steps[-1:]
+    return {'structure': structure.encode().hex(), 'steps': steps, 'args_filter': args_filter, 'dyn_filter': dyn_filter}
 
 
 def programs(function):
@@ -2878,6 +2968,8 @@ def programs(function):
             posts, ids = url_set(rng)
             item = {'posts': posts, 'id': rng.choice(ids + ids + [9200001, 0]), 'upload': url_upload(rng),
                     'global': post_object(rng, ids) if rng.random() < .25 else None}
+        elif function in ('register_post_type', 'unregister_post_type', 'create_initial_post_types'):
+            item = post_type_program(rng, function)
         elif function in ('taxonomy_exists', 'is_taxonomy_hierarchical'):
             vals = [
                 {'hex': b'category'.hex()}, {'hex': b'post_tag'.hex()},

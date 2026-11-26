@@ -13,6 +13,71 @@ add_filter('deprecated_argument_trigger_error', '__return_false');
 add_filter('deprecated_hook_trigger_error', '__return_false');
 add_filter('wp_trigger_error_trigger_error', '__return_false');
 
+// Post type registration runs against a fresh request state: no post types,
+// supports, meta caps, rewrite tags or hooks, and the given permalink structure.
+function wprs_pt_run(array $in, callable $body) {
+    global $wp;
+    $saved = [];
+    foreach (['wp_post_types', '_wp_post_type_features', 'post_type_meta_caps', 'wp_post_statuses', 'wp_rewrite'] as $k) {
+        $saved[$k] = $GLOBALS[$k] ?? null;
+    }
+    $saved_tax = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_taxonomies']);
+    $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+    $saved_qv = $wp->public_query_vars;
+    try {
+        $GLOBALS['wp_filter'] = [];
+        $GLOBALS['wp_post_types'] = [];
+        $GLOBALS['_wp_post_type_features'] = [];
+        $GLOBALS['post_type_meta_caps'] = [];
+        $GLOBALS['wp_post_statuses'] = [];
+        $structure = hex2bin($in['structure']);
+        add_filter('pre_option_permalink_structure', static fn() => $structure);
+        if (isset($in['attachment_pages'])) {
+            $pages = $in['attachment_pages'] ? '1' : '0';
+            add_filter('pre_option_wp_attachment_pages_enabled', static fn() => $pages);
+        }
+        $GLOBALS['wp_rewrite'] = new WP_Rewrite();
+        $wp->public_query_vars = (new ReflectionClass('WP'))->getDefaultProperties()['public_query_vars'];
+        return $body();
+    } finally {
+        foreach ($saved as $k => $v) { $GLOBALS[$k] = $v; }
+        $GLOBALS['wp_taxonomies'] = $saved_tax;
+        $GLOBALS['wp_filter'] = $saved_filters;
+        $wp->public_query_vars = $saved_qv;
+    }
+}
+
+function wprs_pt_json($value) {
+    return json_decode(json_encode($value));
+}
+
+function wprs_pt_snapshot(array $names) {
+    global $wp, $wp_rewrite;
+    $taxonomies = [];
+    foreach ($GLOBALS['wp_taxonomies'] as $name => $tax) { $taxonomies[$name] = $tax->object_type; }
+    $hooks = [];
+    foreach ($names as $name) {
+        $hooks[$name] = ['future' => (bool) has_action('future_' . $name), 'meta_boxes' => (bool) has_action('add_meta_boxes_' . $name)];
+    }
+    return wprs_pt_json([
+        'types' => array_keys($GLOBALS['wp_post_types']),
+        'features' => $GLOBALS['_wp_post_type_features'],
+        'meta_caps' => $GLOBALS['post_type_meta_caps'],
+        'query_vars' => $wp->public_query_vars,
+        'rewrite' => [
+            'code' => $wp_rewrite->rewritecode, 'replace' => $wp_rewrite->rewritereplace, 'query' => $wp_rewrite->queryreplace,
+            'permastructs' => $wp_rewrite->extra_permastructs, 'top' => $wp_rewrite->extra_rules_top,
+            'rules' => $wp_rewrite->extra_rules, 'front' => $wp_rewrite->front, 'root' => $wp_rewrite->root,
+        ],
+        'taxonomies' => $taxonomies,
+        'hooks' => $hooks,
+    ]);
+}
+
+function wprs_pt_error($res) {
+    return ['error' => ['code' => $res->get_error_code(), 'message' => $res->get_error_message()]];
+}
+
 function wprs_virt_to_real_path(string $p): string {
     $abs = untrailingslashit(wp_normalize_path(ABSPATH));
     return str_replace(
@@ -3836,6 +3901,44 @@ foreach ($inputs['cases'] as $case) {
             return (object) $out;
         })(),
         'is_object_in_taxonomy' => is_object_in_taxonomy(wprs_value_in($in['object_type']), wprs_value_in($in['taxonomy'])),
+        'register_post_type', 'unregister_post_type' => wprs_pt_run($in, static function () use ($in) {
+            $counts = ['registered' => 0, 'dynamic' => 0, 'unregistered' => 0];
+            add_action('registered_post_type', function () use (&$counts) { $counts['registered']++; }, 10, 2);
+            add_action('unregistered_post_type', function () use (&$counts) { $counts['unregistered']++; }, 10, 1);
+            if (null !== $in['args_filter']) {
+                $extra = wprs_value_in($in['args_filter']);
+                add_filter('register_post_type_args', static fn($a) => array_merge($a, $extra));
+            }
+            if (null !== $in['dyn_filter']) {
+                $extra = wprs_value_in($in['dyn_filter']);
+                add_filter('register_' . sanitize_key(hex2bin($in['steps'][0]['name'])) . '_post_type_args', static fn($a) => array_merge($a, $extra));
+            }
+            $results = [];
+            $names = [];
+            foreach ($in['steps'] as $step) {
+                $name = hex2bin($step['name']);
+                $names[] = sanitize_key($name);
+                if ('unregister' === $step['op']) {
+                    $res = unregister_post_type($name);
+                    $results[] = is_wp_error($res) ? wprs_pt_error($res) : ['ok' => $res];
+                    continue;
+                }
+                add_action('registered_post_type_' . sanitize_key($name), function () use (&$counts) { $counts['dynamic']++; }, 10, 2);
+                $res = register_post_type($name, wprs_value_in($step['args']));
+                $results[] = is_wp_error($res) ? wprs_pt_error($res) : ['ok' => wprs_pt_json($res)];
+            }
+            return ['results' => $results, 'counts' => $counts, 'state' => wprs_pt_snapshot(array_values(array_unique($names)))];
+        }),
+        'create_initial_post_types' => wprs_pt_run($in, static function () use ($in) {
+            create_initial_post_types();
+            $statuses = [];
+            foreach ($GLOBALS['wp_post_statuses'] as $name => $status) { $statuses[$name] = (array) $status; }
+            return [
+                'types' => wprs_pt_json($GLOBALS['wp_post_types']),
+                'statuses' => wprs_pt_json($statuses),
+                'state' => wprs_pt_snapshot(array_keys($GLOBALS['wp_post_types'])),
+            ];
+        }),
         'register_taxonomy' => (static function () use ($in) {
             $saved_taxes = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_taxonomies']);
             $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
@@ -4363,6 +4466,7 @@ $post_fns = [
     'wp_transition_post_status', 'get_page_uri', 'get_post_ancestors', 'get_to_ping',
     'update_post_cache', 'clean_attachment_cache', 'update_postmeta_cache', 'wp_create_initial_post_meta',
     'wp_get_attachment_url', 'wp_get_original_image_url',
+    'register_post_type', 'unregister_post_type', 'create_initial_post_types',
 ];
 $taxonomy_fns = [
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
