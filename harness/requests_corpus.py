@@ -309,10 +309,9 @@ for _cls, (_path, _methods) in AI_EXTRA_METHODS.items():
         COUNTS[f'{_cls}::{_m}'] = 128
         SOURCES[f'{_cls}::{_m}'] = f'wp-includes/php-ai-client/src/{_path}'
 import ai_http_corpus
-for _cls, (_path, _methods) in ai_http_corpus.CLASSES.items():
-    for _m in _methods:
-        COUNTS[f'{_cls}::{_m}'] = 128
-        SOURCES[f'{_cls}::{_m}'] = f'wp-includes/php-ai-client/src/Providers/Http/{_path}'
+for _cls, _m in ai_http_corpus.all_methods():
+    COUNTS[f'{_cls}::{_m}'] = 128
+    SOURCES[f'{_cls}::{_m}'] = ai_http_corpus.source(_cls)
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -3353,7 +3352,7 @@ def programs_for(function):
             return [ai_file_program(rng, method) for _ in range(n)]
         if full_cls.endswith('Models\\DTO\\ModelConfig'):
             return [ai_model_config_program(rng, method) for _ in range(n)]
-        if full_cls in ai_http_corpus.CLASSES:
+        if full_cls in ai_http_corpus.SHORT:
             return [ai_http_corpus.program(rng, full_cls, method) for _ in range(n)]
         return [ai_dto_program(rng, full_cls, method) for _ in range(n)]
     if function.startswith(SP_ENCLOSURE_CLASS + '::'):

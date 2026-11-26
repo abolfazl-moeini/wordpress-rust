@@ -3618,6 +3618,63 @@ fn key_bytes(k: &Key) -> Vec<u8> {
     }
 }
 
+/// One ai_http argument: object references, PSR-7 requests and throwables resolve here,
+/// arrays decode element by element, everything else is a plain tagged value.
+fn ai_http_decode(
+    raw: &Json,
+    objs: &std::collections::HashMap<String, Value>,
+    psr: &mut Vec<wprs_http_client::psr7_message::Message>,
+) -> Result<Value, String> {
+    use wprs_http_client::psr7_message::Message;
+    if let Some(name) = raw.get("ref").and_then(Json::as_str) {
+        return Ok(objs.get(name).cloned().unwrap_or(Value::Null));
+    }
+    if let Some(items) = raw.get("array").and_then(Json::as_array) {
+        let mut out = PhpArray::new();
+        for pair in items {
+            let pair = pair.as_array().ok_or("array pair")?;
+            let k = value_in(pair.first().ok_or("array key")?)?;
+            let key = match k {
+                Value::Int(i) => Key::Int(i),
+                other => Key::from_bytes(other.to_string_bytes()),
+            };
+            out.insert(
+                key,
+                ai_http_decode(pair.get(1).ok_or("array value")?, objs, psr)?,
+            );
+        }
+        return Ok(Value::Array(out));
+    }
+    if let Some(parts) = raw.get("psr_request").and_then(Json::as_array) {
+        let args: Vec<Value> = parts.iter().map(value_in).collect::<Result<_, _>>()?;
+        let m = Message::new_request(&args).map_err(|e| e.message)?;
+        psr.push(m);
+        let mut props = PhpArray::new();
+        props.insert(
+            Key::from_bytes(b"idx".to_vec()),
+            Value::Int(psr.len() as i64 - 1),
+        );
+        return Ok(Value::Object {
+            class: "psr_request".to_owned(),
+            properties: props,
+        });
+    }
+    if let Some(pair) = raw.get("throwable").and_then(Json::as_array) {
+        let cls = pair
+            .first()
+            .and_then(Json::as_str)
+            .ok_or("throwable class")?;
+        let msg = value_in(pair.get(1).ok_or("throwable message")?)?;
+        let mut props = PhpArray::new();
+        props.insert(Key::from_bytes(b"message".to_vec()), msg);
+        return Ok(Value::Object {
+            class: cls.to_owned(),
+            properties: props,
+        });
+    }
+    value_in(raw)
+}
+
 /// One program over the php-ai-client `Providers\Http` classes.
 fn ai_http_program(input: &Json) -> Result<Json, String> {
     use std::collections::HashMap;
@@ -3638,40 +3695,10 @@ fn ai_http_program(input: &Json) -> Result<Json, String> {
                       objs: &HashMap<String, Value>,
                       psr: &mut Vec<Message>|
          -> Result<Vec<Value>, String> {
-            let mut out = Vec::new();
-            for raw in &op[from..] {
-                if let Some(name) = raw.get("ref").and_then(Json::as_str) {
-                    out.push(objs.get(name).cloned().unwrap_or(Value::Null));
-                } else if let Some(parts) = raw.get("psr_request").and_then(Json::as_array) {
-                    let args: Vec<Value> = parts.iter().map(value_in).collect::<Result<_, _>>()?;
-                    let m = Message::new_request(&args).map_err(|e| e.message)?;
-                    psr.push(m);
-                    let mut props = PhpArray::new();
-                    props.insert(
-                        Key::from_bytes(b"idx".to_vec()),
-                        Value::Int(psr.len() as i64 - 1),
-                    );
-                    out.push(Value::Object {
-                        class: "psr_request".to_owned(),
-                        properties: props,
-                    });
-                } else if let Some(pair) = raw.get("throwable").and_then(Json::as_array) {
-                    let cls = pair
-                        .first()
-                        .and_then(Json::as_str)
-                        .ok_or("throwable class")?;
-                    let msg = value_in(pair.get(1).ok_or("throwable message")?)?;
-                    let mut props = PhpArray::new();
-                    props.insert(Key::from_bytes(b"message".to_vec()), msg);
-                    out.push(Value::Object {
-                        class: cls.to_owned(),
-                        properties: props,
-                    });
-                } else {
-                    out.push(value_in(raw)?);
-                }
-            }
-            Ok(out)
+            op[from..]
+                .iter()
+                .map(|raw| ai_http_decode(raw, objs, psr))
+                .collect()
         };
 
         let outcome: Result<Option<(Option<String>, Value)>, Thrown> = match kind {
@@ -3689,10 +3716,17 @@ fn ai_http_program(input: &Json) -> Result<Json, String> {
                     class: "Error",
                     message: "__clone method called on non-object".to_owned(),
                 }),
-                Some(v) => {
-                    objs.insert(text(1)?.to_owned(), v.clone());
-                    Ok(Some((None, v)))
-                }
+                Some(v) => match crate::ai_obj_vectors::clone_object(&v) {
+                    Some(Err(e)) => Err(e),
+                    Some(Ok(cloned)) => {
+                        objs.insert(text(1)?.to_owned(), cloned.clone());
+                        Ok(Some((None, cloned)))
+                    }
+                    None => {
+                        objs.insert(text(1)?.to_owned(), v.clone());
+                        Ok(Some((None, v)))
+                    }
+                },
             },
             "call" | "callto" => {
                 let (dest, o) = if kind == "callto" {
@@ -3741,6 +3775,9 @@ fn ai_http_program(input: &Json) -> Result<Json, String> {
 
 fn ai_http_new(class: &str, args: &[Value]) -> Result<Value, Thrown> {
     use wprs_http_client::ai_client::http as h;
+    if let Some(r) = crate::ai_obj_vectors::new_object(class, args) {
+        return r;
+    }
     match class {
         "HeadersCollection" => h::HeadersCollection::new(args).map(|v| v.to_value()),
         "RequestOptions" => Ok(h::RequestOptions::default().to_value()),
@@ -3772,6 +3809,9 @@ fn ai_http_call(obj: &mut Value, method: &str, args: &[Value]) -> Result<Value, 
         class: "Error",
         message: format!("Call to undefined method {class}::{method}()"),
     };
+    if let Some(r) = crate::ai_obj_vectors::call_object(obj, &class, method, args) {
+        return r;
+    }
     match class.as_str() {
         h::HeadersCollection::CLASS => {
             let mut c = h::HeadersCollection::from_value(obj).ok_or_else(no_method)?;
@@ -3922,6 +3962,9 @@ fn ai_http_static(
         }
     };
     let exc = |r: Result<h::HttpException, Thrown>| r.map(|e| e.to_value());
+    if let Some(r) = crate::ai_obj_vectors::static_call(class, method, args) {
+        return r;
+    }
     match (class, method) {
         ("RequestOptions", "fromArray") => {
             h::RequestOptions::from_array_value(&arg(0), false).map(|v| v.to_value())

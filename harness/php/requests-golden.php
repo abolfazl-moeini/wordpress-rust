@@ -1141,10 +1141,32 @@ function wprs_rq_ai_http_program(array $in) {
         'RedirectException' => $ns . 'Exception\\RedirectException', 'ResponseException' => $ns . 'Exception\\ResponseException',
         'ServerException' => $ns . 'Exception\\ServerException', 'ErrorMessageExtractor' => $ns . 'Util\\ErrorMessageExtractor',
         'ResponseUtil' => $ns . 'Util\\ResponseUtil',
+        'RequiredOption' => 'WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption',
+        'SupportedOption' => 'WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption',
+        'ModelMetadata' => 'WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata',
+        'ProviderMetadata' => 'WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata',
+        'ProviderModelsMetadata' => 'WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata',
+        'TokenUsage' => 'WordPress\\AiClient\\Results\\DTO\\TokenUsage',
+        'File' => 'WordPress\\AiClient\\Files\\DTO\\File',
+        'FunctionCall' => 'WordPress\\AiClient\\Tools\\DTO\\FunctionCall',
+        'FunctionResponse' => 'WordPress\\AiClient\\Tools\\DTO\\FunctionResponse',
+        'MessagePart' => 'WordPress\\AiClient\\Messages\\DTO\\MessagePart',
+        'Message' => 'WordPress\\AiClient\\Messages\\DTO\\Message',
+        'ModelMessage' => 'WordPress\\AiClient\\Messages\\DTO\\ModelMessage',
+        'UserMessage' => 'WordPress\\AiClient\\Messages\\DTO\\UserMessage',
+        'Candidate' => 'WordPress\\AiClient\\Results\\DTO\\Candidate',
+        'GenerativeAiResult' => 'WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult',
+        'GenerativeAiOperation' => 'WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation',
     ];
     $objs = [];
-    $dec = static function ($v) use (&$objs) {
+    $dec = null;
+    $dec = static function ($v) use (&$objs, &$dec) {
         if (is_array($v) && array_key_exists('ref', $v)) { return $objs[$v['ref']] ?? null; }
+        if (is_array($v) && array_key_exists('array', $v)) {
+            $a = [];
+            foreach ($v['array'] as [$k, $item]) { $a[wprs_rq_in($k)] = $dec($item); }
+            return $a;
+        }
         if (is_array($v) && array_key_exists('psr_request', $v)) {
             [$m, $u, $h, $b] = $v['psr_request'];
             return new \WordPress\AiClientDependencies\Nyholm\Psr7\Request(wprs_rq_in($m), wprs_rq_in($u), wprs_rq_in($h), wprs_rq_in($b));
@@ -1184,7 +1206,7 @@ function wprs_rq_ai_http_program(array $in) {
                 $cls = $map[$op[$o]];
                 $method = $op[$o + 1];
                 $args = array_map($dec, array_slice($op, $o + 2));
-                $r = $cls::$method(...$args);
+                $r = \Closure::bind(function () use ($method, $args) { return static::$method(...$args); }, null, $cls)();
             }
             if ($dest !== null && is_object($r)) { $objs[$dest] = $r; }
             $results[] = ['ok' => wprs_rq_out(wprs_ai_http_summary($r))];
