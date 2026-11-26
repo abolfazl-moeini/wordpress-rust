@@ -1416,6 +1416,7 @@ fn dispatch(
                 .into_iter()
                 .map(|(n, s, e)| (n.to_owned(), s.to_owned(), e))
                 .collect();
+            let mut extras = rf::RewriteExtras::default();
             let mut qvs: Vec<String> = PUBLIC_QUERY_VARS.iter().map(|s| (*s).to_string()).collect();
             let baseline = qvs.clone();
             let s = |v: Option<&Json>| v.and_then(Json::as_str).unwrap_or_default().to_owned();
@@ -1440,6 +1441,26 @@ fn dispatch(
                         rf::add_permastruct(&mut rw, &s(parts.get(1)), &s(parts.get(2)), &a);
                     }
                     "remove_permastruct" => rf::remove_permastruct(&mut rw, &s(parts.get(1))),
+                    "add_rewrite_rule" => {
+                        let after = parts.get(3).map_or("bottom".to_owned(), |v| s(Some(v)));
+                        rf::add_rewrite_rule(
+                            &mut extras,
+                            &s(parts.get(1)),
+                            &s(parts.get(2)),
+                            &after,
+                        );
+                    }
+                    "add_rewrite_endpoint" => {
+                        let qv = parts.get(3).map_or(Value::Bool(true), value_from_json);
+                        let places = parts.get(2).and_then(Json::as_i64).unwrap_or(0);
+                        rf::add_rewrite_endpoint(
+                            &mut extras,
+                            &mut qvs,
+                            &s(parts.get(1)),
+                            places,
+                            &qv,
+                        );
+                    }
                     _ => {}
                 }
             }
@@ -1494,6 +1515,27 @@ fn dispatch(
                 .collect();
             put(&mut res, "tags", Value::Array(tags));
             put(&mut res, "removed", strs(&removed));
+            let rule_table = |rules: &[(String, String)]| {
+                let mut a = PhpArray::new();
+                for (k, v) in rules {
+                    a.insert(Key::from_bytes(k.as_bytes().to_vec()), text(v));
+                }
+                Value::Array(a)
+            };
+            let mut rules = PhpArray::new();
+            rules.insert(Key::Int(0), rule_table(&extras.extra_rules));
+            rules.insert(Key::Int(1), rule_table(&extras.extra_rules_top));
+            rules.insert(Key::Int(2), rule_table(&extras.non_wp_rules));
+            put(&mut res, "rules", Value::Array(rules));
+            let mut endpoints = PhpArray::new();
+            for (i, (places, name, qv)) in extras.endpoints.iter().enumerate() {
+                let mut e = PhpArray::new();
+                e.insert(Key::Int(0), Value::Int(*places));
+                e.insert(Key::Int(1), text(name));
+                e.insert(Key::Int(2), qv.clone());
+                endpoints.insert(Key::Int(i as i64), Value::Array(e));
+            }
+            put(&mut res, "endpoints", Value::Array(endpoints));
             put(&mut res, "extra", Value::Array(extra));
             let extra_removed: Vec<String> = base_extra
                 .iter()

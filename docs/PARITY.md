@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 333 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2342 |
+| function | 4383 | 2344 |
 | hook | 3110 | 597 |
 | method | 7528 | 2540 |
 | rest-route | 257 | 255 |
@@ -5422,8 +5422,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_filter_taxonomy_base | wp-includes/rewrite.php | verified | wprs-query::rewrite::filter_taxonomy_base; taxonomy-api:rewrite-functions
 | function | add_feed | wp-includes/rewrite.php | not started |  |
 | function | add_permastruct | wp-includes/rewrite.php | verified | wprs-query::rewrite_functions::add_permastruct; taxonomy-api:rewrite-functions
-| function | add_rewrite_endpoint | wp-includes/rewrite.php | not started |  |
-| function | add_rewrite_rule | wp-includes/rewrite.php | not started |  |
+| function | add_rewrite_endpoint | wp-includes/rewrite.php | verified | wprs-query::rewrite_functions::add_rewrite_endpoint; taxonomy-api:rewrite-functions
+| function | add_rewrite_rule | wp-includes/rewrite.php | verified | wprs-query::rewrite_functions::add_rewrite_rule; taxonomy-api:rewrite-functions
 | function | add_rewrite_tag | wp-includes/rewrite.php | verified | wprs-query::rewrite_functions::add_rewrite_tag; taxonomy-api:rewrite-functions
 | function | flush_rewrite_rules | wp-includes/rewrite.php | verified | src/admin/permalink.rs::require_flush_unhooked; admin:permalink:administrator:day-name, admin:permalink:administrator:custom |
 | function | remove_permastruct | wp-includes/rewrite.php | verified | wprs-query::rewrite_functions::remove_permastruct; taxonomy-api:rewrite-functions

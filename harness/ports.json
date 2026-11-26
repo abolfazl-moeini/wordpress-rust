@@ -45114,5 +45114,17 @@
     "cases": [
       "taxonomy-api:rewrite-functions"
     ]
+  },
+  "function:wp-includes/rewrite.php:add_rewrite_rule": {
+    "rust": "wprs-query::rewrite_functions::add_rewrite_rule",
+    "cases": [
+      "taxonomy-api:rewrite-functions"
+    ]
+  },
+  "function:wp-includes/rewrite.php:add_rewrite_endpoint": {
+    "rust": "wprs-query::rewrite_functions::add_rewrite_endpoint",
+    "cases": [
+      "taxonomy-api:rewrite-functions"
+    ]
   }
 }

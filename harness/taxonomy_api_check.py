@@ -1209,6 +1209,17 @@ def rewrite_function_calls():
             [['add_permastruct', 'thing', '/thing/%thing%', False]],
             [['add_permastruct', 'thing', '/a'], ['add_permastruct', 'thing', '/b', {'ep_mask': 3}]],
             [['add_permastruct', 'thing', '/a'], ['remove_permastruct', 'thing'], ['remove_permastruct', 'nothing']],
+            [['add_rewrite_rule', '^foo/?$', 'index.php?pagename=foo']],
+            [['add_rewrite_rule', '^foo/?$', 'index.php?pagename=foo', 'top'], ['add_rewrite_rule', '^bar/?$', 'index.php?x=1']],
+            [['add_rewrite_rule', '^ext/?$', 'other.php?x=1']],
+            [['add_rewrite_rule', '^foo/?$', 'index.php'], ['add_rewrite_rule', '^foo/?$', 'index.php?p=2', 'weird']],
+            [['add_rewrite_rule', '^ext/?$', 'static.html'], ['add_rewrite_rule', '^ext/?$', 'static2.html', 'top']],
+            [['add_rewrite_rule', '^a$', 'index.php?a=1'], ['add_rewrite_rule', '^b$', 'index.php?b=1', 'top'], ['add_rewrite_rule', '^a$', 'index.php?a=2']],
+            [['add_rewrite_endpoint', 'myep', 1]],
+            [['add_rewrite_endpoint', 'myep', 4, 'custom_qv']],
+            [['add_rewrite_endpoint', 'myep', 4, False]],
+            [['add_rewrite_endpoint', 'myep', 4, None], ['add_rewrite_endpoint', 'other', 8, True]],
+            [['add_rewrite_endpoint', 'myep', 4, 'page'], ['add_rewrite_endpoint', 'myep', 8, 'page']],
             [['add_permastruct', 'one', '/1'], ['add_permastruct', 'two', '/2', {'with_front': False}], ['remove_permastruct', 'one']],
         ]:
             calls.append({'fn': 'rewrite_ops', 'args': [perm, ops]})

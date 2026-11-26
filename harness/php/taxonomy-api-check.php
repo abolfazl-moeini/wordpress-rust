@@ -640,6 +640,8 @@ foreach ($input['calls'] as $case) {
             $val = [
                 'tags' => $added,
                 'removed' => $removed,
+                'rules' => [$wp_rewrite->extra_rules, $wp_rewrite->extra_rules_top, ($wp_rewrite->non_wp_rules ?? [])],
+                'endpoints' => $wp_rewrite->endpoints,
                 'extra' => array_filter(
                     array_map(static fn($p) => ['struct' => $p['struct'], 'ep_mask' => (int) $p['ep_mask']], $wp_rewrite->extra_permastructs),
                     static fn($e, $n) => !isset($base_extra[$n]) || $base_extra[$n] !== $e,
