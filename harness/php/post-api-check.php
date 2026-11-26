@@ -110,6 +110,11 @@ function wprs_term_list($r) {
     return array_map(static fn($t) => $t instanceof WP_Term ? ['term_id' => (int) $t->term_id, 'name' => $t->name, 'slug' => $t->slug, 'taxonomy' => $t->taxonomy] : $t, $r);
 }
 function wprs_term_result($r) { return $r instanceof WP_Error ? ['__class' => 'WP_Error', 'errors' => $r->errors, 'error_data' => $r->error_data] : $r; }
+function wprs_constant($c) {
+    if (is_array($c) && isset($c['__wp_error'])) { return new WP_Error($c['__wp_error'][0], $c['__wp_error'][1]); }
+    if (is_array($c) && isset($c['__wp_user'])) { return new WP_User((int) $c['__wp_user']); }
+    return $c;
+}
 function wprs_hook_spec($spec) { $p = strrpos($spec, '@'); return false === $p ? [$spec, 10] : [substr($spec, 0, $p), (int) substr($spec, $p + 1)]; }
 function wprs_insert_result($r) { return $r instanceof WP_Error ? ['error' => $r->get_error_message()] : $r; }
 function wprs_post_result($r) { return $r instanceof WP_Post ? true : $r; }
@@ -130,7 +135,7 @@ if (isset($input['queries'])) {
     $out = [];
     foreach ($input['queries'] as $qc) {
         wp_cache_flush();
-        foreach (($qc['filters'] ?? []) as $fh => $fc) { [$fn, $fp] = wprs_hook_spec($fh); add_filter($fn, static fn() => $fc, $fp, 9); }
+        foreach (($qc['filters'] ?? []) as $fh => $fc) { [$fn, $fp] = wprs_hook_spec($fh); add_filter($fn, static fn() => wprs_constant($fc), $fp, 9); }
         $hookCounts = [];
         foreach (($qc['counts'] ?? []) as $ch) { $hookCounts[$ch] = 0; add_action($ch, static function ($v = null) use (&$hookCounts, $ch) { $hookCounts[$ch]++; return $v; }, 10, 9); }
         if (isset($qc['user_id'])) { wp_set_current_user((int) $qc['user_id']); }
@@ -253,7 +258,7 @@ foreach ($input['calls'] as $call) {
     $wpdb->last_error = '';
     $callFilters = [];
     foreach (($call['filters'] ?? []) as $hook => $constant) {
-        $f = static fn() => $constant;
+        $f = static fn() => wprs_constant($constant);
         [$hook, $hookPriority] = wprs_hook_spec($hook);
         add_filter($hook, $f, $hookPriority, 9);
         if (str_starts_with($hook, 'pre_option_')) { /* constant short-circuits get_option */ }

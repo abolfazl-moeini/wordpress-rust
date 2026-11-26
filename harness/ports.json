@@ -51721,7 +51721,7 @@
     ]
   },
   "hook:wp-includes/user.php:wp_update_user": {
-    "rust": "wprs-model::user::update_user (do_action wp_update_user)",
+    "rust": "wp-includes/wprs-model/src/user.rs::update_user (dispatches wp_update_user)",
     "cases": [
       "post-api:users"
     ]
@@ -52618,6 +52618,12 @@
     "rust": "wprs_query::post_functions::wp_post_value, wprs_rest::post_api_writes (6 ported methods)",
     "cases": [
       "post-api:writes"
+    ]
+  },
+  "hook:wp-includes/user.php:wp_authenticate_user": {
+    "rust": "src/user_auth.rs::authenticate (applies wp_authenticate_user; WP_Error and replacement WP_User results)",
+    "cases": [
+      "post-api:users"
     ]
   }
 }

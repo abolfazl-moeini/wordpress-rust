@@ -1513,7 +1513,7 @@ fn run(
         ctx.cache = Default::default();
         let mut registry = wprs_hooks::Registry::<Ctx>::default();
         for (hook, constant) in case["filters"].as_object().into_iter().flatten() {
-            let constant = Value::from_json(constant.clone());
+            let constant = constant_value(constant);
             let (hook, priority) = hook_spec(hook);
             registry.add(
                 hook,
@@ -1663,7 +1663,7 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
         ctx.cache = Default::default();
         let mut registry = wprs_hooks::Registry::<Ctx>::default();
         for (hook, constant) in case["filters"].as_object().into_iter().flatten() {
-            let constant = Value::from_json(constant.clone());
+            let constant = constant_value(constant);
             let (hook, priority) = hook_spec(hook);
             registry.add(
                 hook,
@@ -2637,4 +2637,39 @@ fn wp_update_user_case(
     );
     out.insert(Key::Int(2), Value::Array(cells(meta)));
     Ok(Value::Array(out))
+}
+
+/// A hook constant from the case JSON. `{"__wp_error": [code, message]}` is a
+/// WP_Error and `{"__wp_user": id}` a WP_User; anything else is plain data.
+fn constant_value(json: &Json) -> Value {
+    if let Some(pair) = json.get("__wp_error").and_then(Json::as_array) {
+        let code = pair.first().and_then(Json::as_str).unwrap_or_default();
+        let message = pair.get(1).and_then(Json::as_str).unwrap_or_default();
+        let mut list = PhpArray::new();
+        list.insert(Key::Int(0), Value::String(message.as_bytes().to_vec()));
+        let mut errors = PhpArray::new();
+        errors.insert(
+            Key::from_bytes(code.as_bytes().to_vec()),
+            Value::Array(list),
+        );
+        let mut properties = PhpArray::new();
+        properties.insert(Key::from_bytes(b"errors".to_vec()), Value::Array(errors));
+        properties.insert(
+            Key::from_bytes(b"error_data".to_vec()),
+            Value::Array(PhpArray::new()),
+        );
+        return Value::Object {
+            class: "WP_Error".into(),
+            properties,
+        };
+    }
+    if let Some(id) = json.get("__wp_user").and_then(Json::as_i64) {
+        let mut properties = PhpArray::new();
+        properties.insert(Key::from_bytes(b"ID".to_vec()), Value::Int(id));
+        return Value::Object {
+            class: "WP_User".into(),
+            properties,
+        };
+    }
+    Value::from_json(json.clone())
 }

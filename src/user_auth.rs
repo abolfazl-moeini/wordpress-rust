@@ -155,6 +155,55 @@ fn authenticate(
             )])
         });
     };
+    // apply_filters( 'wp_authenticate_user', $user, $password ): a WP_Error
+    // ends the check; another WP_User replaces the user.
+    let mut user_object = PhpArray::new();
+    put(&mut user_object, "ID", Value::Int(id));
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_authenticate_user",
+        Value::Object {
+            class: "WP_User".into(),
+            properties: user_object,
+        },
+        &[text(password)],
+    );
+    let (id, hash) = match &filtered {
+        Value::Object { class, properties } if class == "WP_Error" => {
+            let mut pairs: Vec<(String, Vec<u8>)> = Vec::new();
+            if let Some(Value::Array(errors)) = properties.get(&Key::from_bytes(b"errors".to_vec()))
+            {
+                for (code, messages) in errors.iter() {
+                    let code = match code {
+                        Key::Int(i) => i.to_string(),
+                        Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                    };
+                    if let Value::Array(messages) = messages {
+                        for (_, message) in messages.iter() {
+                            pairs.push((code.clone(), message.to_string_bytes()));
+                        }
+                    }
+                }
+            }
+            let pairs: Vec<(&str, Vec<u8>)> =
+                pairs.iter().map(|(c, m)| (c.as_str(), m.clone())).collect();
+            return Ok(error_value(&pairs));
+        }
+        Value::Object { class, properties } if class == "WP_User" => {
+            let replaced = properties
+                .get(&Key::from_bytes(b"ID".to_vec()))
+                .map_or(id, Value::to_int);
+            if replaced == id {
+                (id, hash)
+            } else {
+                match user_row(ctx, "ID", replaced.to_string().as_bytes())? {
+                    Some(found) => found,
+                    None => return Err("wp_authenticate_user returning a missing user".into()),
+                }
+            }
+        }
+        _ => return Err("wp_authenticate_user returning a non-user".into()),
+    };
     if !wprs_auth::pluggable::check_password(password, &hash) {
         let name = crate::login::esc_html(ctx, login)?;
         let lost = crate::login::wp_lostpassword_url(ctx)?;

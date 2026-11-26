@@ -985,6 +985,13 @@ def user_calls(rng):
             for login in ('wprs_admin', 'ALICE1', 'alice1@example.test', 'nobody', '', '0', ' alice1 ', '<b>x</b>', "o'x", 'nobody@example.test', 'not-an-email'):
                 for pw in ('secret', 'wrong', '', '0', 'x' * 5000):
                     call(fn, first, login, pw, filters=site)
+    # The wp_authenticate_user filter: a WP_Error stops the check, another WP_User takes over.
+    for fn in ('wp_authenticate_username_password', 'wp_authenticate_email_password'):
+        login = 'wprs_admin' if fn.endswith('username_password') else 'alice1@example.test'
+        call(fn, None, login, 'secret', filters=dict(site, wp_authenticate_user={'__wp_error': ['blocked', 'Blocked by filter']}))
+        call(fn, None, login, 'wrong', filters=dict(site, wp_authenticate_user={'__wp_error': ['blocked', 'Blocked by filter']}))
+        call(fn, None, login, 'secret', filters=dict(site, wp_authenticate_user={'__wp_user': 1}))
+        call(fn, None, login, 'secret', filters=dict(site, wp_authenticate_user={'__wp_user': 2}))
     for uid in (0, 1, 2, 4, 10, U + 1, U + 5, 99999, -1):
         call('setup_userdata', uid)
     values = ['plain', '<b>x</b> & "q" \'s', 'http://a.test/?a=1&b=2', 'javascript:alert(1)', '', '0', 'caf\u00e9', 12, '12abc', ['arr'], None, True,
@@ -1210,6 +1217,13 @@ def user_calls(rng):
                       {'spam': 0}, {'user_login': 'ignored-login'}):
             call('wp_insert_user', dict(extra, ID=target, user_login=extra.get('user_login', 'ignored')), uids=[target])
     call('wp_insert_user', {'ID': 999999, 'user_login': 'x'}, uids=[])
+    # Hook firings: counted on both sides.
+    hooks = ['user_register', 'profile_update', 'make_ham_user', 'wp_set_password', 'wp_update_user']
+    call('wp_insert_user', fresh(), uids=[], counts=hooks)
+    call('wp_insert_user', dict(ID=U + 4, user_login='ignored', first_name='Counted'), uids=[U + 4], counts=hooks)
+    call('wp_insert_user', dict(ID=U + 4, user_login='ignored', spam=0), uids=[U + 4], counts=hooks)
+    call('wp_update_user', U + 5, {'first_name': 'Counted'}, uids=[U + 5], counts=hooks)
+    call('wp_update_user', U + 5, {'user_url': 'http://counted.test'}, uids=[U + 5], counts=hooks)
     call('wp_insert_user', {'ID': U + 2, 'user_email': 'alice1@example.test', 'user_login': 'x'}, uids=[U + 2])
     # wp_update_user over the generated users.
     for uid in (U + 3, U + 4, U + 5):
