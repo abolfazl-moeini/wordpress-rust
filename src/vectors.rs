@@ -810,6 +810,8 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_defer_comment_counting", comment_api),
     ("wp_update_comment_count", comment_api),
     ("wp_check_comment_flood", comment_api),
+    ("check_comment_flood_db", comment_api),
+    ("wp_create_initial_comment_meta", comment_api),
     // REST schema helpers (wp-includes/rest-api.php).
     ("rest_is_array", rest_schema),
     ("rest_is_object", rest_schema),

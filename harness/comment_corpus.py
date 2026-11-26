@@ -158,7 +158,7 @@ SOURCES.update({name: 'wp-includes/class-wp-customize-manager.php' for name in C
 RSSW_FUNCS = ['WP_Widget_RSS::form', 'WP_Widget_RSS::update']
 COUNTS.update({name: 48 for name in RSSW_FUNCS})
 SOURCES.update({name: 'wp-includes/widgets/class-wp-widget-rss.php' for name in RSSW_FUNCS})
-COUNTS.update({'WP_REST_Request::from_url': 96})
+COUNTS.update({'WP_REST_Request::from_url': 96, 'check_comment_flood_db': 12, 'wp_create_initial_comment_meta': 2})
 SOURCES.update({'WP_REST_Request::from_url': REQ})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
@@ -1601,6 +1601,10 @@ def programs(function):
             item = {'entries': entries}
         elif function == 'rest_ensure_request':
             item = {'value': rng.choice([hx('/wp/v2/posts'), hx(''), arr([('args', arr([]))]), {'array': []}, arr([('a', 1)])])}
+        elif function == 'check_comment_flood_db':
+            item = {'pre': rng.choice([[], [10], [5], [15], [5, 15], [5, 10, 15]]), 'times': rng.choice([0, 1, 2])}
+        elif function == 'wp_create_initial_comment_meta':
+            item = {'pre': len(out) == 1}
         elif function == 'WP_REST_Request::from_url':
             item = from_url_program(rng)
         elif function.startswith('WP_REST_Request::'):

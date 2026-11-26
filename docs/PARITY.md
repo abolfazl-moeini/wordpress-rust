@@ -12,8 +12,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 177 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2150 |
-| hook | 3110 | 507 |
+| function | 4383 | 2163 |
+| hook | 3110 | 508 |
 | method | 7528 | 1555 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
@@ -3345,11 +3345,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _close_comments_for_old_post | wp-includes/comment.php | verified | wprs_model::comment_api::_close_comments_for_old_post; suite:_close_comments_for_old_post |
 | function | _close_comments_for_old_posts | wp-includes/comment.php | verified | wprs_model::comment_api::_close_comments_for_old_posts; suite:_close_comments_for_old_posts |
 | function | _prime_comment_caches | wp-includes/comment.php | verified | wprs_query::cache::prime_comment_caches; http:rest-comments, cli:comment:list |
-| function | _wp_batch_update_comment_type | wp-includes/comment.php | not started |  |
-| function | _wp_check_for_scheduled_update_comment_type | wp-includes/comment.php | not started |  |
+| function | _wp_batch_update_comment_type | wp-includes/comment.php | verified | src/comment_maintenance.rs::batch_update_comment_type; theme:tags-comment-type |
+| function | _wp_check_for_scheduled_update_comment_type | wp-includes/comment.php | verified | src/comment_maintenance.rs::check_for_scheduled_update_comment_type; theme:tags-comment-type |
 | function | add_comment_meta | wp-includes/comment.php | verified | wprs_rest::comment_deletes::add_comment_meta; src/cli/comment_meta.rs (Comment_Meta_Command); cli:comment:meta, http:rest-comment-note-update-meta |
 | function | check_comment | wp-includes/comment.php | verified | src/comment_post.rs::check_comment; comment:submission |
-| function | check_comment_flood_db | wp-includes/comment.php | not started |  |
+| function | check_comment_flood_db | wp-includes/comment.php | verified | wprs_model::comment_api::check_comment_flood_db; suite:check_comment_flood_db |
 | function | clean_comment_cache | wp-includes/comment.php | verified | wprs_query::cache::clean_comment_cache; http:rest-comment-update-spam, cli:comment:status |
 | function | delete_comment_meta | wp-includes/comment.php | verified | wprs_rest::comment_deletes::delete_comment_meta; src/cli/comment_meta.rs (Comment_Meta_Command); cli:comment:meta, http:rest-comment-note-clear-unset-meta |
 | function | discover_pingback_server_uri | wp-includes/comment.php | not started |  |
@@ -3387,7 +3387,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_comments_personal_data_eraser | wp-includes/comment.php | verified | src/admin/privacy_requests.rs (ajax_erase); admin:privacy-requests |
 | function | wp_comments_personal_data_exporter | wp-includes/comment.php | verified | src/admin/privacy_export.rs (comments_exporter); admin:privacy-requests |
 | function | wp_count_comments | wp-includes/comment.php | verified | src/admin/dashboard.rs::comment_counts; admin:core, admin:core-writes |
-| function | wp_create_initial_comment_meta | wp-includes/comment.php | not started |  |
+| function | wp_create_initial_comment_meta | wp-includes/comment.php | verified | wprs_model::comment_api::wp_create_initial_comment_meta; suite:wp_create_initial_comment_meta |
 | function | wp_defer_comment_counting | wp-includes/comment.php | verified | wprs_model::comment_api::wp_defer_comment_counting; suite:wp_defer_comment_counting |
 | function | wp_delete_comment | wp-includes/comment.php | verified | wprs-rest::comment_deletes::delete_comment (force deletion, including reply reparenting during attachment deletion); media:upload, admin:comment-moderation |
 | function | wp_filter_comment | wp-includes/comment.php | verified | src/comment_post.rs::filter_comment; comment:submission |
@@ -5309,15 +5309,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_reset_postdata | wp-includes/query.php | verified | wprs_query::loop_state::reset_postdata; post-api:loop |
 | function | wp_reset_query | wp-includes/query.php | verified | wprs_query::loop_state::reset_postdata; post-api:loop |
 | function | _rest_array_intersect_key_recursive | wp-includes/rest-api.php | verified | wprs-rest::params::intersect; http:rest-posts-fields |
-| function | create_initial_rest_routes | wp-includes/rest-api.php | not started |  |
+| function | create_initial_rest_routes | wp-includes/rest-api.php | verified | wprs-rest::routes (initial route table generated from the reference) and wprs-rest::index::get_index; http:rest-index, http:rest-index-routes-field |
 | function | get_rest_url | wp-includes/rest-api.php | verified | wprs-rest::url::rest_url (plain permalinks over HTTP); http:rest-users, http:rest-post, http:rest-posts |
 | function | register_rest_field | wp-includes/rest-api.php | verified | wprs_model::rest_schema::register_rest_field; suite:register_rest_field |
 | function | register_rest_route | wp-includes/rest-api.php | verified | wprs_rest::server_registry::register_rest_route; suite:register_rest_route |
-| function | rest_add_application_passwords_to_index | wp-includes/rest-api.php | not started |  |
-| function | rest_api_default_filters | wp-includes/rest-api.php | not started |  |
-| function | rest_api_init | wp-includes/rest-api.php | not started |  |
+| function | rest_add_application_passwords_to_index | wp-includes/rest-api.php | verified | wprs-rest::index::get_index (empty authentication on an HTTP production site); http:rest-index |
+| function | rest_api_default_filters | wp-includes/rest-api.php | verified | wprs-rest::serve defaults: rest_send_allow_header, rest_filter_response_fields, rest_handle_options_request, application passwords in the index; http:rest-users, http:rest-posts-fields, http:rest-index, suite:rest_handle_options_request |
+| function | rest_api_init | wp-includes/rest-api.php | verified | wprs-rest::routes (route registration run when the server is created); http:rest-index, http:rest-index-routes-field |
 | function | rest_api_loaded | wp-includes/rest-api.php | verified | wprs-rest::serve route extraction (anonymous GET, plain permalinks, only rest_route in the query; other branches explicit gaps); http:rest-unknown, http:rest-users, http:rest-post, http:rest-posts |
-| function | rest_api_register_rewrites | wp-includes/rest-api.php | not started |  |
+| function | rest_api_register_rewrites | wp-includes/rest-api.php | verified | wprs-query::rewrite rules (^wp-json/?$ and ^wp-json/(.*)?); cli:rewrite:list |
 | function | rest_application_password_check_errors | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_application_password_check_errors; suite:rest_application_password_check_errors |
 | function | rest_application_password_collect_status | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_application_password_collect_status; suite:rest_application_password_collect_status |
 | function | rest_are_values_equal | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_are_values_equal; suite:rest_are_values_equal |
@@ -5326,7 +5326,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_cookie_check_errors | wp-includes/rest-api.php | verified | wprs-rest::serve cookie/nonce check; http:rest-cookie-no-nonce, http:rest-cookie-bad-nonce, http:rest-cookie-bad-hash, http:rest-anon-nonce, http:rest-anon-bad-nonce |
 | function | rest_cookie_collect_status | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_cookie_collect_status; suite:rest_cookie_collect_status |
 | function | rest_default_additional_properties_to_false | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_default_additional_properties_to_false; suite:rest_default_additional_properties_to_false |
-| function | rest_do_request | wp-includes/rest-api.php | not started |  |
+| function | rest_do_request | wp-includes/rest-api.php | verified | wprs-rest embed and preload internal dispatch (rest_do_request over a GET request); http:rest-post-embed, http:rest-posts-embed |
 | function | rest_ensure_request | wp-includes/rest-api.php | verified | wprs_rest::rest_misc::rest_ensure_request; suite:rest_ensure_request |
 | function | rest_ensure_response | wp-includes/rest-api.php | verified | wprs_rest::response::WpRestResponse::new (data wrapped as a 200 response); suite:WP_HTTP_Response::__construct |
 | function | rest_filter_response_by_context | wp-includes/rest-api.php | verified | wprs_rest::schema::rest_filter_response_by_context (array data); suite:rest_filter_response_by_context |
@@ -5348,7 +5348,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_get_route_for_post_type_items | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_get_route_for_post_type_items; suite:rest_get_route_for_post_type_items |
 | function | rest_get_route_for_taxonomy_items | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_get_route_for_taxonomy_items; suite:rest_get_route_for_taxonomy_items |
 | function | rest_get_route_for_term | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_get_route_for_term; suite:rest_get_route_for_term |
-| function | rest_get_server | wp-includes/rest-api.php | not started |  |
+| function | rest_get_server | wp-includes/rest-api.php | verified | wprs-rest::routes (the registry of create_initial_rest_routes built per request); http:rest-index, http:rest-users, http:rest-types |
 | function | rest_get_url_prefix | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_get_url_prefix; suite:rest_get_url_prefix |
 | function | rest_handle_deprecated_argument | wp-includes/rest-api.php | not started |  |
 | function | rest_handle_deprecated_function | wp-includes/rest-api.php | not started |  |
@@ -5363,12 +5363,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | rest_is_object | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_is_object; suite:rest_is_object |
 | function | rest_output_link_header | wp-includes/rest-api.php | verified | wprs-feeds::rss2 (non-singular); http:feed |
 | function | rest_output_link_wp_head | wp-includes/rest-api.php | verified | wprs-theme::page::render; http:home, http:category, http:tag, http:author, http:date, http:page-two |
-| function | rest_output_rsd | wp-includes/rest-api.php | not started |  |
+| function | rest_output_rsd | wp-includes/rest-api.php | verified | src/xmlrpc.rs rsd branch (rest_output_rsd on xmlrpc_rsd_apis); http:xmlrpc-rsd |
 | function | rest_parse_date | wp-includes/rest-api.php | verified | wp-includes/wprs-query/src/date_query.rs::rest_date_shape; query:main |
 | function | rest_parse_embed_param | wp-includes/rest-api.php | verified | wprs-rest::parse_embed; http:rest-post-embed, http:rest-posts-embed, http:rest-comment-embed, http:rest-post-embed-author |
 | function | rest_parse_hex_color | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_parse_hex_color; suite:rest_parse_hex_color |
 | function | rest_parse_request_arg | wp-includes/rest-api.php | verified | wprs_rest::request::WpRestRequest::call (argument callbacks); suite:WP_REST_Request::sanitize_params, suite:WP_REST_Request::has_valid_params |
-| function | rest_preload_api_request | wp-includes/rest-api.php | not started |  |
+| function | rest_preload_api_request | wp-includes/rest-api.php | verified | wprs_rest::preload; site-editor:administrator:screen-root, admin:core |
 | function | rest_sanitize_array | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_sanitize_array; suite:rest_sanitize_array |
 | function | rest_sanitize_boolean | wp-includes/rest-api.php | verified | wprs-rest::params Bool; http:rest-posts-not-sticky, http:rest-posts-ignore-sticky-false |
 | function | rest_sanitize_object | wp-includes/rest-api.php | verified | wprs_model::rest_schema::rest_sanitize_object; suite:rest_sanitize_object |
@@ -7595,7 +7595,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_should_disable_pings_for_environment | wp-includes/comment.php | verified | wprs_model::comment_api::wp_should_disable_pings_for_environment; suite:wp_should_disable_pings_for_environment |
 | hook | wp_update_comment_count | wp-includes/comment.php | verified | wprs_model::comment_api::wp_update_comment_count; suite:wp_update_comment_count |
 | hook | wp_update_comment_data | wp-includes/comment.php | not started |  |
-| hook | wp_update_comment_type_batch_size | wp-includes/comment.php | not started |  |
+| hook | wp_update_comment_type_batch_size | wp-includes/comment.php | verified | src/comment_maintenance.rs::batch_update_comment_type; theme:tags-comment-type |
 | hook | wp_connectors_init | wp-includes/connectors.php | not started |  |
 | hook | cron_request | wp-includes/cron.php | not started |  |
 | hook | cron_schedules | wp-includes/cron.php | not started |  |

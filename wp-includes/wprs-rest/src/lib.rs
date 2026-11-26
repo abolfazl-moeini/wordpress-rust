@@ -23,7 +23,7 @@ pub use comment_deletes::{
 mod comment_note_meta;
 mod comment_writes;
 mod comments;
-mod cron;
+pub mod cron;
 pub mod request;
 pub mod response;
 pub mod rest_misc;

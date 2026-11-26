@@ -59,6 +59,10 @@ fn call(
 ) -> std::result::Result<Json, wprs_theme::ThemeError> {
     Ok(match name {
         "wprs_list_comments" => list_comments(ctx, args)?,
+        "wprs_comment_type_batch" => {
+            crate::comment_maintenance::scenario(ctx, args.first().unwrap_or(&Json::Null))
+                .map_err(wprs_theme::ThemeError::Unsupported)?
+        }
         "wprs_the_widget" | "wprs_widget_form" | "wprs_widget_update" => {
             core_widget(ctx, name, args)?
         }

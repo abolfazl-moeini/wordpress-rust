@@ -170,6 +170,24 @@ COMMENT_OPS = [
 ]
 
 
+def _comment_type_ops():
+    import itertools
+    import random
+    rng = random.Random(20261126)
+    batch = [{'fn': 'batch', 'lock': lock, 'finished': finished, 'empty': empty, 'size': size, 'scheduled': scheduled,
+              **({'lock_value': 0} if lock == 'zero' else {})}
+             for lock, finished, empty, size, scheduled in itertools.product(
+                 [None, 10, 7200, 'zero'], [False, True], [0, 1, 3], [None, 1, 2, 0, -1], [None, 30, 120, 3000])]
+    rng.shuffle(batch)
+    for sc in batch:
+        if sc['lock'] == 'zero':
+            sc['lock'] = 5
+    check = [{'fn': 'check', 'finished': finished, 'scheduled': scheduled}
+             for finished in (False, True) for scheduled in (None, 30, 3000)]
+    return [_op('wprs_comment_type_batch', sc) for sc in batch[:90] + check]
+
+
+COMMENT_TYPE_OPS = _comment_type_ops()
 DB_OPS = [
     *[_op('get_comment_count', post) for post in (0, 1, 5, 11, 14, 999999)],
     *[_op('get_approved_comments', post) for post in (0, 1, 5, 11, 14, 999999)],
@@ -222,8 +240,10 @@ WIDGET_UPDATES = [
     ({'title': 'T', 'text': '<p>Hi <script>x</script></p>', 'filter': 'content', 'visual': '1'}, {}),
     ({'title': 'C', 'content': '<b>bold</b><script>x</script>'}, {}),
 ]
-# Block widget content updates (wp_kses_post) and media rendering refuse in wprs.
+# Media rendering refuses in wprs.
 MEDIA_OPS = [
+    _op('wprs_widget_update', 'block', {'content': '<p>x</p><script>y</script>'}, {}),
+    _op('wprs_widget_update', 'block', {'content': ''}, {'content': 'old', 'other': 1}),
     _op('wprs_the_widget', 'WP_Widget_Block', {'content': '<!-- wp:paragraph --><p>Block <b>text</b></p><!-- /wp:paragraph -->'}),
     _op('wprs_the_widget', 'WP_Widget_Block', {}),
     _op('wprs_the_widget', 'WP_Widget_Block', {'content': '<p>raw</p>'}),
@@ -237,12 +257,13 @@ MEDIA_OPS = [
 ]
 WIDGET_OPS = (
     [_op('wprs_the_widget', WIDGET_CLASSES[base], inst) for base, insts in WIDGET_INSTANCES.items() for inst in insts]
-    # The text widget's form and update and custom_html's update (rich editing,
-    # wp_kses_post) refuse in wprs.
+    # The text widget's form (rich editing) refuses in wprs.
     + [_op('wprs_widget_form', base, number, inst) for base, insts in WIDGET_INSTANCES.items() if base != 'text'
        for inst in insts[:2] for number in (2, 5)]
-    + [_op('wprs_widget_update', base, new, old) for base in WIDGET_CLASSES if base not in ('text', 'custom_html')
+    + [_op('wprs_widget_update', base, new, old) for base in WIDGET_CLASSES if base != 'custom_html'
        for new, old in WIDGET_UPDATES]
+    + [_op('wprs_widget_update', 'custom_html', {'title': t, 'content': c}, old)
+       for t, c, old in ((' A <b>b</b> ', '<p>x</p>', {}), ('x', '<script>y</script><em onclick="z">e</em>', {'keep': 1}), ('', '', {'title': 'o'}))]
 )
 
 
@@ -255,6 +276,9 @@ def cases(native, root, local, binary, config, selected):
     if selected is None or selected == 'theme:tags-comment-db':
         out.append(_run(native, root, local, binary, config, 'theme:tags-comment-db', DB_OPS, False,
                         [{'path': '/', 'ops': DB_OPS, 'the_post': False}]))
+    if selected is None or selected == 'theme:tags-comment-type':
+        out.append(_run(native, root, local, binary, config, 'theme:tags-comment-type', COMMENT_TYPE_OPS, False,
+                        [{'path': '/', 'ops': COMMENT_TYPE_OPS, 'the_post': False}]))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
@@ -322,16 +346,20 @@ COMMENT_SEED = [
 ]
 
 
-def _seed_comments(insert):
+# Three typed comments for the comment-type batch job; the scenarios blank their types.
+TYPE_SEED = [(9101 + i, 0, '1', 'comment', f'Typed {i}', '', f'Typed comment {i}.') for i in range(3)]
+
+
+def _seed_comments(insert, seed=COMMENT_SEED, low=9001, high=9099):
     import db_seed
     import instance
     import runner
     for database in (instance.REFERENCE_DB, instance.TARGET_DB):
         if insert:
             _COUNTERS[database + ':comments'] = db_seed.auto_increment(runner.native, database, 'wp_comments')
-        runner.native.sql(f"DELETE FROM `{database}`.wp_comments WHERE comment_ID BETWEEN 9001 AND 9099")
+        runner.native.sql(f"DELETE FROM `{database}`.wp_comments WHERE comment_ID BETWEEN {low} AND {high}")
         if insert:
-            for i, (cid, parent, approved, kind, author, url, content) in enumerate(COMMENT_SEED):
+            for i, (cid, parent, approved, kind, author, url, content) in enumerate(seed):
                 date = f'2024-04-01 {i:02d}:00:00'
                 runner.native.sql(
                     f"INSERT INTO `{database}`.wp_comments (comment_ID, comment_post_ID, comment_author, comment_author_email, "
@@ -349,6 +377,8 @@ def _seed(suite, insert):
     import runner
     if suite == 'theme:tags-list-comments':
         _seed_comments(insert)
+    if suite == 'theme:tags-comment-type':
+        _seed_comments(insert, TYPE_SEED, 9101, 9103)
     rows = SEED_ROWS['theme:tags-logo'] if suite.startswith('theme:tags-logo') else []
     for database in (instance.REFERENCE_DB, instance.TARGET_DB):
         if rows and insert:
