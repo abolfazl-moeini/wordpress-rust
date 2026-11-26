@@ -526,6 +526,16 @@ def write_calls(rng, info):
             call('wp_post_get', p, key)
     call('wp_delete_post', B + 215, True, ids=[215], filters={'pre_delete_attachment': False})
     call('wp_delete_post', B + 215, True, ids=[215], filters={'delete_attachment': 1, 'delete_post': 1, 'deleted_post': 1})
+    # WP_Rewrite::rewrite_rules with a permalink structure from pre_option_permalink_structure.
+    one = {'^x/?$': 'index.php?x=1'}
+    for structure in ('/%year%/%monthnum%/%postname%/', '/%postname%/', '/%post_id%', ''):
+        pre = {'pre_option_permalink_structure': structure}
+        call('rewrite_rules_op', filters=pre)
+        for hook in ('post_rewrite_rules', 'date_rewrite_rules', 'root_rewrite_rules', 'comments_rewrite_rules', 'search_rewrite_rules',
+                     'author_rewrite_rules', 'page_rewrite_rules', 'category_rewrite_rules', 'post_tag_rewrite_rules',
+                     'post_format_rewrite_rules', 'rewrite_rules_array'):
+            call('rewrite_rules_op', filters=dict(pre, **{hook: one}))
+        call('rewrite_rules_op', filters=dict(pre, generate_rewrite_rules=1, post_rewrite_rules={}))
     return out
 
 

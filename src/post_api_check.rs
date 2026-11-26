@@ -875,6 +875,11 @@ fn write_call(
             done.map_err(|_| wprs_query::QueryError::Database)?;
             Value::Null
         }
+        "rewrite_rules_op" => {
+            let rw = wprs_query::rewrite::Rewrite::load(ctx)?;
+            let rules = wprs_query::rewrite::rewrite_rules_filtered(ctx, &rw)?;
+            wprs_query::rewrite::rules_to_value(&rules)
+        }
         "get_pages" => match wprs_query::post_functions::get_pages(ctx, &arg(0))? {
             Value::Array(list) => {
                 let mut out = PhpArray::new();

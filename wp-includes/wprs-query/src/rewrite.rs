@@ -701,10 +701,24 @@ impl Rewrite {
         out
     }
 
-    /// WP_Rewrite::rewrite_rules.
+    /// WP_Rewrite::rewrite_rules without callbacks on its filters.
     pub fn rewrite_rules(&self) -> Rules {
+        let unfiltered: Result<Rules, std::convert::Infallible> =
+            self.rewrite_rules_with(&mut |_, rules| Ok(rules));
+        match unfiltered {
+            Ok(rules) => rules,
+            Err(never) => match never {},
+        }
+    }
+
+    /// WP_Rewrite::rewrite_rules, passing each section through `filter`
+    /// with its hook name (`post_rewrite_rules`, ...) as PHP applies them.
+    pub fn rewrite_rules_with<E>(
+        &self,
+        filter: &mut dyn FnMut(&str, Rules) -> Result<Rules, E>,
+    ) -> Result<Rules, E> {
         if !self.using_permalinks() {
-            return Rules::default();
+            return Ok(Rules::default());
         }
         let index = self.index;
         let mut rules = Rules::default();
@@ -775,63 +789,89 @@ impl Rewrite {
             r".*wp-register.php$".into(),
             format!("{index}?register=true"),
         );
-        let post_rewrite = self.generate_rewrite_rules(
-            &self.permalink_structure,
-            EP_PERMALINK,
-            true,
-            true,
-            false,
-            true,
-        );
-        let date_rewrite = match self.date_permastruct() {
-            Some(s) => self.generate_rewrite_rules(&s, EP_DATE, true, true, false, true),
-            None => Rules::default(),
-        };
-        let root_rewrite = self.generate_rewrite_rules(
-            &format!("{}/", self.root),
-            EP_ROOT,
-            true,
-            true,
-            false,
-            true,
-        );
-        let comments_rewrite = self.generate_rewrite_rules(
-            &format!("{}{}", self.root, self.comments_base),
-            EP_COMMENTS,
-            false,
-            true,
-            true,
-            false,
-        );
-        let search_rewrite = self.generate_rewrite_rules(
-            &self.search_permastruct().unwrap_or_default(),
-            EP_SEARCH,
-            true,
-            true,
-            false,
-            true,
-        );
-        let author_rewrite = self.generate_rewrite_rules(
-            &self.author_permastruct().unwrap_or_default(),
-            EP_AUTHORS,
-            true,
-            true,
-            false,
-            true,
-        );
+        let post_rewrite = filter(
+            "post_rewrite_rules",
+            self.generate_rewrite_rules(
+                &self.permalink_structure,
+                EP_PERMALINK,
+                true,
+                true,
+                false,
+                true,
+            ),
+        )?;
+        let date_rewrite = filter(
+            "date_rewrite_rules",
+            match self.date_permastruct() {
+                Some(s) => self.generate_rewrite_rules(&s, EP_DATE, true, true, false, true),
+                None => Rules::default(),
+            },
+        )?;
+        let root_rewrite = filter(
+            "root_rewrite_rules",
+            self.generate_rewrite_rules(
+                &format!("{}/", self.root),
+                EP_ROOT,
+                true,
+                true,
+                false,
+                true,
+            ),
+        )?;
+        let comments_rewrite = filter(
+            "comments_rewrite_rules",
+            self.generate_rewrite_rules(
+                &format!("{}{}", self.root, self.comments_base),
+                EP_COMMENTS,
+                false,
+                true,
+                true,
+                false,
+            ),
+        )?;
+        let search_rewrite = filter(
+            "search_rewrite_rules",
+            self.generate_rewrite_rules(
+                &self.search_permastruct().unwrap_or_default(),
+                EP_SEARCH,
+                true,
+                true,
+                false,
+                true,
+            ),
+        )?;
+        let author_rewrite = filter(
+            "author_rewrite_rules",
+            self.generate_rewrite_rules(
+                &self.author_permastruct().unwrap_or_default(),
+                EP_AUTHORS,
+                true,
+                true,
+                false,
+                true,
+            ),
+        )?;
         // page_rewrite_rules: %pagename% is (.?.+?) while generating.
         let mut page_gen = self.clone();
         page_gen.add_tag("%pagename%", "(.?.+?)", "pagename=");
-        let page_rewrite = page_gen.generate_rewrite_rules(
-            &self.page_permastruct().unwrap_or_default(),
-            EP_PAGES,
-            true,
-            true,
-            false,
-            false,
-        );
+        let page_rewrite = filter(
+            "page_rewrite_rules",
+            page_gen.generate_rewrite_rules(
+                &self.page_permastruct().unwrap_or_default(),
+                EP_PAGES,
+                true,
+                true,
+                false,
+                false,
+            ),
+        )?;
         for p in &self.extra {
             let r = self.generate_rewrite_rules(&p.structure, p.ep_mask, true, true, false, true);
+            let mut r = filter(&format!("{}_rewrite_rules", p.name), r)?;
+            if p.name == "post_tag" {
+                // apply_filters_deprecated( 'tag_rewrite_rules', ... ).
+                r = filter("tag_rewrite_rules", r)?;
+            }
             top.merge(r);
         }
         rules.merge(top);
@@ -856,8 +896,65 @@ impl Rewrite {
             rules.merge(post_rewrite);
             rules.merge(page_rewrite);
         }
-        rules
+        Ok(rules)
     }
+}
+
+/// The section filters `WP_Rewrite::rewrite_rules` applies, plus the
+/// `generate_rewrite_rules` action and the `rewrite_rules_array` filter.
+const RULE_HOOKS: [&str; 9] = [
+    "post_rewrite_rules",
+    "date_rewrite_rules",
+    "root_rewrite_rules",
+    "comments_rewrite_rules",
+    "search_rewrite_rules",
+    "author_rewrite_rules",
+    "page_rewrite_rules",
+    "generate_rewrite_rules",
+    "rewrite_rules_array",
+];
+
+/// WP_Rewrite::rewrite_rules with its hooks: each section filter, then
+/// `generate_rewrite_rules` (without the rewrite object, so callbacks cannot
+/// add rules through it) and `rewrite_rules_array`.
+pub fn rewrite_rules_filtered<C: QueryContext>(
+    ctx: &mut C,
+    rw: &Rewrite,
+) -> Result<Rules, QueryError> {
+    let mut hooked = RULE_HOOKS
+        .iter()
+        .any(|hook| ctx.hooks().callback_count(hook) > 0);
+    for p in &rw.extra {
+        hooked |= ctx
+            .hooks()
+            .callback_count(&format!("{}_rewrite_rules", p.name))
+            > 0;
+    }
+    hooked |= ctx.hooks().callback_count("tag_rewrite_rules") > 0;
+    if !hooked || !rw.using_permalinks() {
+        return Ok(rw.rewrite_rules());
+    }
+    let mut rules = rw.rewrite_rules_with(&mut |hook, rules| {
+        let filtered = if hook == "tag_rewrite_rules" {
+            wprs_hooks::apply_filters_deprecated(
+                ctx,
+                hook,
+                &[rules_to_value(&rules)],
+                b"3.1.0",
+                b"post_tag_rewrite_rules",
+                b"",
+                false,
+            )
+        } else {
+            wprs_hooks::apply_filters(ctx, hook, rules_to_value(&rules), &[])
+        };
+        rules_from_value(&filtered).ok_or(QueryError::Unsupported("non-array rewrite rules filters"))
+    })?;
+    wprs_hooks::do_action(ctx, "generate_rewrite_rules", &[]);
+    let filtered = wprs_hooks::apply_filters(ctx, "rewrite_rules_array", rules_to_value(&rules), &[]);
+    rules = rules_from_value(&filtered)
+        .ok_or(QueryError::Unsupported("non-array rewrite_rules_array results"))?;
+    Ok(rules)
 }
 
 fn collapse_slashes(s: &str) -> String {
@@ -916,7 +1013,7 @@ pub fn wp_rewrite_rules<C: QueryContext>(ctx: &mut C, rw: &Rewrite) -> Result<Ru
         return Ok(rules);
     }
     // refresh_rewrite_rules (after wp_loaded): generate and store.
-    let rules = rw.rewrite_rules();
+    let rules = rewrite_rules_filtered(ctx, rw)?;
     wprs_options::update(ctx, "rewrite_rules", rules_to_value(&rules), &Value::Null)?;
     Ok(rules)
 }

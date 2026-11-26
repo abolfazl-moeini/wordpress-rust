@@ -332,6 +332,14 @@ foreach ($input['calls'] as $call) {
                 }
                 return null;
             })(),
+            'rewrite_rules_op' => (function () {
+                global $wp_rewrite;
+                $wp_rewrite->init();
+                $rules = $wp_rewrite->rewrite_rules();
+                remove_all_filters('pre_option_permalink_structure');
+                $wp_rewrite->init();
+                return $rules;
+            })(),
             'get_pages' => (function () use ($a) { $r = get_pages($a[0]); return is_array($r) ? array_map(static fn($p) => (int) $p->ID, $r) : $r; })(),
             'wp_count_posts' => (function () use ($a) { $c = wp_count_posts($a[0], $a[1]); if (!empty($a[2])) { $c = wp_count_posts($a[0], $a[1]); } return (array) $c; })(),
             'update_post_status' => (function () use ($a) { $r = wp_update_post(['ID' => $a[0], 'post_status' => $a[1]], true); return is_wp_error($r) ? false : (int) $r; })(),
