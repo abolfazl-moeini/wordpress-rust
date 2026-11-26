@@ -651,6 +651,246 @@ fn reorder(row: PhpArray) -> PhpArray {
     out
 }
 
+/// `WP_Filesystem_Base` as a transport with an arbitrary `$method` over the direct operations:
+/// the folder search of `find_folder()` / `search_for_folder()` and the `wp_*_dir()` helpers. The
+/// `FTP_*` constants are not defined, so the FTP branch of `find_folder()` falls through.
+#[derive(Debug, Clone)]
+pub(crate) struct FsBase {
+    pub fs: FsDirect,
+    pub method: String,
+    pub abspath: Vec<u8>,
+    pub content_dir: Vec<u8>,
+    pub plugin_dir: Vec<u8>,
+    pub lang_dir: Vec<u8>,
+    cache: std::collections::HashMap<Vec<u8>, Vec<u8>>,
+}
+
+fn path_join(base: &[u8], path: &[u8]) -> Vec<u8> {
+    if path.first() == Some(&b'/') || path.first() == Some(&b'\\') {
+        return path.to_vec();
+    }
+    let mut out = base.to_vec();
+    while out.last() == Some(&b'/') {
+        out.pop();
+    }
+    out.push(b'/');
+    let trimmed: &[u8] = {
+        let at = path.iter().position(|c| *c != b'/').unwrap_or(path.len());
+        &path[at..]
+    };
+    out.extend_from_slice(trimmed);
+    out
+}
+
+impl FsBase {
+    pub(crate) fn new(
+        fs: FsDirect,
+        method: &str,
+        abspath: &[u8],
+        content_dir: &[u8],
+        plugin_dir: &[u8],
+        lang_dir: &[u8],
+    ) -> Self {
+        Self {
+            fs,
+            method: method.to_owned(),
+            abspath: abspath.to_vec(),
+            content_dir: content_dir.to_vec(),
+            plugin_dir: plugin_dir.to_vec(),
+            lang_dir: lang_dir.to_vec(),
+            cache: std::collections::HashMap::new(),
+        }
+    }
+
+    pub(crate) fn abspath(&mut self) -> Value {
+        let abspath = self.abspath.clone();
+        let folder = self.find_folder(&abspath);
+        if !folder.to_bool() && self.fs.is_dir(b"/wp-includes") {
+            return text("/");
+        }
+        folder
+    }
+
+    pub(crate) fn wp_content_dir(&mut self) -> Value {
+        let dir = self.content_dir.clone();
+        self.find_folder(&dir)
+    }
+
+    pub(crate) fn wp_plugins_dir(&mut self) -> Value {
+        let dir = self.plugin_dir.clone();
+        self.find_folder(&dir)
+    }
+
+    pub(crate) fn wp_lang_dir(&mut self) -> Value {
+        let dir = self.lang_dir.clone();
+        self.find_folder(&dir)
+    }
+
+    pub(crate) fn find_folder(&mut self, folder: &[u8]) -> Value {
+        if let Some(hit) = self.cache.get(folder) {
+            return Value::String(hit.clone());
+        }
+        let slashed = |bytes: &[u8]| -> Vec<u8> {
+            bytes
+                .iter()
+                .map(|c| if *c == b'\\' { b'/' } else { *c })
+                .collect()
+        };
+        if !self.method.to_ascii_lowercase().contains("ftp") && self.method == "direct" {
+            return Value::String(wprs_formatting::strings::trailingslashit(&slashed(folder)));
+        }
+        // Strip a Windows drive letter, then sanitise backslashes.
+        let mut folder = folder.to_vec();
+        if folder.len() >= 2 && folder[0].is_ascii_alphabetic() && folder[1] == b':' {
+            folder.drain(..2);
+        }
+        let folder = slashed(&folder);
+        if let Some(hit) = self.cache.get(&folder) {
+            return Value::String(hit.clone());
+        }
+        if self.fs.exists(&folder) {
+            let folder = wprs_formatting::strings::trailingslashit(&folder);
+            self.cache.insert(folder.clone(), folder.clone());
+            return Value::String(folder);
+        }
+        let found = self.search_for_folder(&folder, b".", false);
+        if let Value::String(path) = &found
+            && !path.is_empty()
+            && path != b"0"
+        {
+            self.cache.insert(folder, path.clone());
+        }
+        found
+    }
+
+    pub(crate) fn search_for_folder(&mut self, folder: &[u8], base: &[u8], looped: bool) -> Value {
+        let base = if base.is_empty() || base == b"." {
+            match self.fs.cwd() {
+                Value::String(cwd) => wprs_formatting::strings::trailingslashit(&cwd),
+                _ => b"/".to_vec(),
+            }
+        } else {
+            base.to_vec()
+        };
+        let folder = wprs_formatting::strings::untrailingslashit(folder);
+        let parts: Vec<&[u8]> = folder.split(|c| *c == b'/').collect();
+        let last_index = parts.len() - 1;
+        let last_path = parts[last_index];
+        let files = self.fs.dirlist(&base, true, false);
+        let has = |name: &[u8]| match &files {
+            Value::Array(a) => a.get(&Key::from_bytes(name.to_vec())).is_some(),
+            _ => false,
+        };
+        for (index, key) in parts.iter().enumerate() {
+            if index == last_index {
+                continue;
+            }
+            if has(key) {
+                let newdir = wprs_formatting::strings::trailingslashit(&path_join(&base, key));
+                let newfolder = parts[index + 1..].join(&b'/');
+                let found = self.search_for_folder(&newfolder, &newdir, looped);
+                if found.to_bool() {
+                    return found;
+                }
+            }
+        }
+        if has(last_path) {
+            let mut full = base.clone();
+            full.extend_from_slice(last_path);
+            return Value::String(wprs_formatting::strings::trailingslashit(&full));
+        }
+        if looped || base == b"/" {
+            return Value::Bool(false);
+        }
+        self.search_for_folder(&folder, b"/", true)
+    }
+}
+
+/// `WP_Filesystem_Base::is_binary( $text )`.
+pub(crate) fn is_binary(text: &[u8]) -> bool {
+    text.iter().any(|c| !(0x20..=0x7E).contains(c))
+}
+
+/// The abstract operations `WP_Filesystem_Base` defines (every one returns `false`, `getchmod()`
+/// returns `'777'` and `connect()` returns `true`).
+pub(crate) fn base_stub(method: &str) -> Value {
+    match method {
+        "connect" => Value::Bool(true),
+        "getchmod" => text("777"),
+        _ => Value::Bool(false),
+    }
+}
+
+/// Runs a differential script on a fresh temporary directory: `<T>`, `<USER>` and `<GROUP>` in the
+/// string arguments are substituted, every result has the directory path turned back into `<T>`, the
+/// working directory is restored and the directory removed. `run( method, args )` executes a step.
+pub(crate) fn run_script(
+    steps: &Value,
+    run: &mut dyn FnMut(&str, &[Value]) -> Value,
+) -> std::io::Result<Value> {
+    fn walk(v: &Value, f: &dyn Fn(&[u8]) -> Vec<u8>) -> Value {
+        match v {
+            Value::String(s) => Value::String(f(s)),
+            Value::Array(a) => {
+                let mut out = PhpArray::new();
+                for (k, item) in a.iter() {
+                    let key = match k {
+                        Key::String(s) => Key::from_bytes(f(s)),
+                        other => other.clone(),
+                    };
+                    out.insert(key, walk(item, f));
+                }
+                Value::Array(out)
+            }
+            other => other.clone(),
+        }
+    }
+    let name = |flag: &str| tool(&["id", flag]).unwrap_or_default();
+    let (user, group) = (name("-un"), name("-gn"));
+    let tmp = std::env::temp_dir().join(format!("wprs-fsd-rs-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp)?;
+    let canonical = fs::canonicalize(&tmp).unwrap_or_else(|_| tmp.clone());
+    let tmp_text = tmp.to_string_lossy().into_owned();
+    let canonical_text = canonical.to_string_lossy().into_owned();
+    let old_cwd = std::env::current_dir().ok();
+    let mut results = PhpArray::new();
+    if let Value::Array(list) = steps {
+        for (i, (_, step)) in list.iter().enumerate() {
+            let Value::Array(step) = step else { continue };
+            let items: Vec<Value> = step
+                .iter()
+                .map(|(_, v)| {
+                    walk(v, &|s: &[u8]| {
+                        String::from_utf8_lossy(s)
+                            .replace("<T>", &tmp_text)
+                            .replace("<USER>", &user)
+                            .replace("<GROUP>", &group)
+                            .into_bytes()
+                    })
+                })
+                .collect();
+            let method = items
+                .first()
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            let result = run(&method, items.get(1..).unwrap_or(&[]));
+            let result = walk(&result, &|s: &[u8]| {
+                String::from_utf8_lossy(s)
+                    .replace(&canonical_text, "<T>")
+                    .replace(&tmp_text, "<T>")
+                    .into_bytes()
+            });
+            results.insert(Key::Int(i as i64), result);
+        }
+    }
+    if let Some(dir) = old_cwd {
+        let _ = std::env::set_current_dir(dir);
+    }
+    let _ = fs::remove_dir_all(&tmp);
+    Ok(Value::Array(results))
+}
+
 /// Runs one `[ method, args... ]` step of a differential script; `now` is `time()`.
 pub(crate) fn call(fs_direct: &FsDirect, method: &str, args: &[Value], now: i64) -> Value {
     let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
@@ -710,6 +950,13 @@ pub(crate) fn call(fs_direct: &FsDirect, method: &str, args: &[Value], now: i64)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn binary_text() {
+        assert!(!is_binary(b"plain text"));
+        assert!(is_binary(b"tab\there"));
+        assert!(is_binary(&[0x80]));
+    }
 
     #[test]
     fn permission_strings() {

@@ -1030,96 +1030,67 @@ fn dispatch(
         }
         "fs_direct" => {
             use crate::admin::filesystem_direct as fsd;
-            let id_name = |flag: &str| {
-                std::process::Command::new("id")
-                    .arg(flag)
-                    .output()
-                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-                    .unwrap_or_default()
-            };
-            let user = id_name("-un");
-            let group = id_name("-gn");
-            let tmp = std::env::temp_dir().join(format!("wprs-fsd-rs-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&tmp);
-            std::fs::create_dir_all(&tmp)
-                .map_err(|_| QueryError::Unsupported("fs_direct temp dir"))?;
-            let canonical = std::fs::canonicalize(&tmp).unwrap_or_else(|_| tmp.clone());
-            let tmp_text = tmp.to_string_lossy().into_owned();
-            let canonical_text = canonical.to_string_lossy().into_owned();
-            let old_cwd = std::env::current_dir().ok();
-            let substitute = |value: &Value| -> Value {
-                fn walk(v: &Value, f: &dyn Fn(&[u8]) -> Vec<u8>) -> Value {
-                    match v {
-                        Value::String(s) => Value::String(f(s)),
-                        Value::Array(a) => {
-                            let mut out = PhpArray::new();
-                            for (k, item) in a.iter() {
-                                let key = match k {
-                                    Key::String(s) => Key::from_bytes(f(s)),
-                                    other => other.clone(),
-                                };
-                                out.insert(key, walk(item, f));
-                            }
-                            Value::Array(out)
-                        }
-                        other => other.clone(),
-                    }
-                }
-                walk(value, &|s: &[u8]| {
-                    String::from_utf8_lossy(s)
-                        .replace("<T>", &tmp_text)
-                        .replace("<USER>", &user)
-                        .replace("<GROUP>", &group)
-                        .into_bytes()
-                })
-            };
-            let normalise = |value: &Value| -> Value {
-                fn walk(v: &Value, f: &dyn Fn(&[u8]) -> Vec<u8>) -> Value {
-                    match v {
-                        Value::String(s) => Value::String(f(s)),
-                        Value::Array(a) => {
-                            let mut out = PhpArray::new();
-                            for (k, item) in a.iter() {
-                                let key = match k {
-                                    Key::String(s) => Key::from_bytes(f(s)),
-                                    other => other.clone(),
-                                };
-                                out.insert(key, walk(item, f));
-                            }
-                            Value::Array(out)
-                        }
-                        other => other.clone(),
-                    }
-                }
-                walk(value, &|s: &[u8]| {
-                    String::from_utf8_lossy(s)
-                        .replace(&canonical_text, "<T>")
-                        .replace(&tmp_text, "<T>")
-                        .into_bytes()
-                })
-            };
             let fs_direct = fsd::FsDirect {
                 chmod_file: 0o644,
                 chmod_dir: 0o755,
             };
-            let mut results = PhpArray::new();
-            if let Value::Array(steps) = arg(0) {
-                for (i, (_, step)) in steps.iter().enumerate() {
-                    let Value::Array(step) = step else { continue };
-                    let items: Vec<Value> = step.iter().map(|(_, v)| substitute(v)).collect();
-                    let method = items
-                        .first()
-                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
-                        .unwrap_or_default();
-                    let result = fsd::call(&fs_direct, &method, items.get(1..).unwrap_or(&[]), 0);
-                    results.insert(Key::Int(i as i64), normalise(&result));
+            fsd::run_script(&arg(0), &mut |method, step_args| {
+                fsd::call(&fs_direct, method, step_args, 0)
+            })
+            .map_err(|_| QueryError::Unsupported("fs_direct temp dir"))?
+        }
+        "fs_base" => {
+            use crate::admin::filesystem_direct as fsd;
+            let fs_direct = fsd::FsDirect {
+                chmod_file: 0o644,
+                chmod_dir: 0o755,
+            };
+            let method = String::from_utf8_lossy(&bytes_arg(args, 0, "direct")).into_owned();
+            let mut base = fsd::FsBase::new(
+                fs_direct,
+                &method,
+                b"<ABSPATH>/",
+                b"<CONTENT>",
+                b"<CONTENT>/plugins",
+                b"<CONTENT>/languages",
+            );
+            fsd::run_script(&arg(1), &mut |step, step_args| {
+                let bytes = |i: usize| {
+                    step_args
+                        .get(i)
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default()
+                };
+                match step {
+                    "stub" => fsd::base_stub(&String::from_utf8_lossy(&bytes(0))),
+                    "is_binary" => Value::Bool(fsd::is_binary(&bytes(0))),
+                    "abspath" => base.abspath(),
+                    "wp_content_dir" => base.wp_content_dir(),
+                    "wp_plugins_dir" => base.wp_plugins_dir(),
+                    "wp_lang_dir" => base.wp_lang_dir(),
+                    "find_folder" => base.find_folder(&bytes(0)),
+                    "search_for_folder" => base.search_for_folder(
+                        &bytes(0),
+                        &step_args
+                            .get(1)
+                            .map_or(b".".to_vec(), Value::to_string_bytes),
+                        step_args.get(2).is_some_and(Value::to_bool),
+                    ),
+                    "mkdir" => base.fs.mkdir(
+                        &bytes(0),
+                        &Value::Bool(false),
+                        &Value::Bool(false),
+                        &Value::Bool(false),
+                    ),
+                    "put_contents" => {
+                        base.fs
+                            .put_contents(&bytes(0), &bytes(1), &Value::Bool(false))
+                    }
+                    "chdir" => base.fs.chdir(&bytes(0)),
+                    _ => Value::String(format!("unknown step {step}").into_bytes()),
                 }
-            }
-            if let Some(dir) = old_cwd {
-                let _ = std::env::set_current_dir(dir);
-            }
-            let _ = std::fs::remove_dir_all(&tmp);
-            Value::Array(results)
+            })
+            .map_err(|_| QueryError::Unsupported("fs_base temp dir"))?
         }
         "sanitize_category_field" => {
             let field = bytes_arg(args, 0, "");

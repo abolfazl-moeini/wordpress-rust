@@ -794,6 +794,51 @@ foreach ($input['calls'] as $case) {
             exec('rm -rf ' . escapeshellarg($tmp));
             break;
         }
+        case 'fs_base': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+            if (!defined('FS_CHMOD_FILE')) { define('FS_CHMOD_FILE', 0644); }
+            if (!defined('FS_CHMOD_DIR')) { define('FS_CHMOD_DIR', 0755); }
+            if (!class_exists('WPRS_Fs_Probe')) {
+                eval('class WPRS_Fs_Probe extends WP_Filesystem_Direct { public function __construct($m) { parent::__construct(null); $this->method = $m; } }');
+            }
+            $tmp = sys_get_temp_dir() . '/wprs-fsd-php-' . getmypid();
+            exec('rm -rf ' . escapeshellarg($tmp));
+            mkdir($tmp, 0777, true);
+            $canonical = realpath($tmp);
+            $old_cwd = getcwd();
+            $user = posix_getpwuid(posix_geteuid())['name'];
+            $group = posix_getgrgid(posix_getegid())['name'];
+            $sub = static function ($v) use (&$sub, $tmp, $user, $group) {
+                if (is_string($v)) { return str_replace(['<T>', '<USER>', '<GROUP>'], [$tmp, $user, $group], $v); }
+                if (is_array($v)) { $o = []; foreach ($v as $k => $x) { $o[is_string($k) ? $sub($k) : $k] = $sub($x); } return $o; }
+                return $v;
+            };
+            $consts = [WP_PLUGIN_DIR => '<CONTENT>/plugins', WP_LANG_DIR => '<CONTENT>/languages', WP_CONTENT_DIR => '<CONTENT>', ABSPATH => '<ABSPATH>/'];
+            $norm = static function ($v) use (&$norm, $tmp, $canonical, $consts) {
+                if (is_string($v)) {
+                    $v = str_replace([$canonical, $tmp], ['<T>', '<T>'], $v);
+                    foreach ($consts as $from => $to) { $v = str_replace(rtrim($from, '/') . '/', rtrim($to, '/') . '/', $v); }
+                    return $v;
+                }
+                if (is_array($v)) { $o = []; foreach ($v as $k => $x) { $o[is_string($k) ? $norm($k) : $k] = $norm($x); } return $o; }
+                return $v;
+            };
+            $fs = new WPRS_Fs_Probe($cargs[0]);
+            $base = new WP_Filesystem_Base();
+            $val = [];
+            foreach ($cargs[1] as $step) {
+                $m = array_shift($step);
+                $step = $sub($step);
+                if ('stub' === $m) { $r = $base->{$step[0]}('x', 'y'); }
+                elseif ('is_binary' === $m) { $r = $base->is_binary($step[0]); }
+                else { $r = $fs->$m(...$step); }
+                $val[] = $norm($r);
+            }
+            chdir($old_cwd);
+            exec('rm -rf ' . escapeshellarg($tmp));
+            break;
+        }
         case 'get_upload_iframe_src':
             $val = get_upload_iframe_src(...$cargs);
             break;

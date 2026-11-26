@@ -1351,12 +1351,27 @@ def fs_direct_calls():
          ['chown', T + '/o.txt', '<USER>'], ['chgrp', T + '/o.txt', '<GROUP>'], ['chown', T + '/nope', '<USER>'], ['chgrp', T + '/nope', '<GROUP>'],
          ['chown', T + '/o.txt', 'no-such-user-xyz'], ['mkdir', T + '/od'], ['put_contents', T + '/od/i', 'i'],
          ['chown', T + '/od', '<USER>', True], ['chgrp', T + '/od', '<GROUP>', True], ['mkdir', T + '/od2', 0o755, '<USER>', '<GROUP>'], ['owner', T + '/od2'], ['group', T + '/od2'],
-         ['dirlist', T + '/od', True, True]],
+         ['touch', T + '/od/i', t0, t0], ['dirlist', T + '/od', True, True]],
         [['cwd'], ['chdir', T], ['cwd'], ['chdir', T + '/nope'], ['cwd'], ['mkdir', T + '/sub'], ['chdir', T + '/sub'], ['cwd']],
     ]
     calls = [{'fn': 'fs_direct', 'args': [steps]} for steps in scenarios]
     for mode in ('urw-r--r--', 'drwxrwxrwx', 'lrwxrwxrwx', '', 'rwx', '-r-sr-sr-t', 'xyz-wr', '0755', 'urwxr-xr-x ', 'a-b-c-d-e-f-g-h-i-j-k'):
         calls.append({'fn': 'fs_direct', 'args': [[['getnumchmodfromh', mode]]]})
+    stubs = ['get_contents', 'get_contents_array', 'put_contents', 'cwd', 'chdir', 'chgrp', 'chmod', 'chown', 'owner', 'getchmod', 'group', 'copy', 'move', 'delete',
+             'exists', 'is_file', 'is_dir', 'is_readable', 'is_writable', 'atime', 'mtime', 'size', 'touch', 'mkdir', 'rmdir', 'dirlist', 'connect']
+    calls.append({'fn': 'fs_base', 'args': ['direct', [['stub', m] for m in stubs]]})
+    calls.append({'fn': 'fs_base', 'args': ['direct', [['is_binary', t] for t in ('plain', '', 'tab\there', 'new\nline', '\x7f', 'caf\u00e9', '~ok ~')]]})
+    calls.append({'fn': 'fs_base', 'args': ['direct', [['find_folder', '/a/b'], ['find_folder', 'C:\\win\\dir'], ['find_folder', ''], ['find_folder', '<T>/x/'],
+                                                       ['abspath'], ['wp_content_dir'], ['wp_plugins_dir'], ['wp_lang_dir']]]})
+    probe = [['mkdir', '<T>/a'], ['mkdir', '<T>/a/b'], ['mkdir', '<T>/a/b/c'], ['put_contents', '<T>/a/file', 'x'],
+             ['find_folder', '<T>/a/b'], ['find_folder', '<T>/a/b/'], ['find_folder', '<T>/a/none'], ['find_folder', '<T>/a/file'],
+             ['find_folder', 'a/b/c'], ['find_folder', 'b'], ['find_folder', 'nope/deeper'], ['find_folder', 'C:<T>/a'],
+             ['chdir', '<T>/a'], ['search_for_folder', 'b/c'], ['search_for_folder', 'b'], ['search_for_folder', 'c'], ['search_for_folder', 'b/c/'],
+             ['search_for_folder', 'zzz'], ['search_for_folder', 'a/b', '<T>'], ['search_for_folder', 'b/c', '<T>/a/'], ['search_for_folder', 'a/b', '<T>', True],
+             ['search_for_folder', 'x/y/z', '/'], ['find_folder', 'b']]
+    for method in ('test', 'ssh2'):
+        calls.append({'fn': 'fs_base', 'args': [method, probe]})
+    calls.append({'fn': 'fs_base', 'args': ['direct', probe + [['abspath'], ['wp_content_dir'], ['wp_plugins_dir'], ['wp_lang_dir']]]})
     return calls
 
 
