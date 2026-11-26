@@ -720,7 +720,7 @@ fn content_tags_call(ctx: &mut Ctx, call: &serde_json::Value) -> serde_json::Val
             let h = call["size"][1].as_i64().unwrap_or(0);
             let src = call["src"].as_str().unwrap_or("").as_bytes();
             let meta = json_to_php_array(&call["meta"]).unwrap_or_default();
-            wprs_theme::attachment::wp_calculate_image_srcset(ctx, (w, h), src, &meta)
+            wprs_theme::attachment::wp_calculate_image_srcset(ctx, (w, h), src, &meta, 0)
                 .map(|res| match res {
                     Some(s) => json!(String::from_utf8_lossy(&s)),
                     None => json!(false),

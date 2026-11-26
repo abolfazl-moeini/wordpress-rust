@@ -1,0 +1,7 @@
+{"reference_version":"7.1.4","function":"block_core_latest_posts_get_excerpt_length","reference":"wp-includes/blocks/latest-posts.php::block_core_latest_posts_get_excerpt_length",
+"cases":[
+{"id":"golden:block_core_latest_posts_get_excerpt_length:0000","input":{"value":55},"expected":55},
+{"id":"golden:block_core_latest_posts_get_excerpt_length:0001","input":{"value":20},"expected":20},
+{"id":"golden:block_core_latest_posts_get_excerpt_length:0002","input":{"value":null},"expected":null},
+{"id":"golden:block_core_latest_posts_get_excerpt_length:0003","input":{"value":{"hex":"3132"}},"expected":{"hex":"3132"}}
+]}

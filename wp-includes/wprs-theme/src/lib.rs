@@ -45,6 +45,7 @@ mod legacy_widget;
 pub mod lightbox;
 pub mod link_echo;
 mod loginout;
+pub mod media_filters;
 mod media_text;
 mod navigation;
 mod navigation_items;

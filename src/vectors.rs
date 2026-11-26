@@ -2857,6 +2857,208 @@ const VECTORS: &[(&str, Replay)] = &[
         "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::__clone",
         requests,
     ),
+    ("SimplePie\\HTTP\\RawTextResponse::__construct", requests),
+    (
+        "SimplePie\\HTTP\\RawTextResponse::get_permanent_uri",
+        requests,
+    ),
+    (
+        "SimplePie\\HTTP\\RawTextResponse::get_final_requested_uri",
+        requests,
+    ),
+    (
+        "SimplePie\\HTTP\\RawTextResponse::get_status_code",
+        requests,
+    ),
+    ("SimplePie\\HTTP\\RawTextResponse::get_headers", requests),
+    ("SimplePie\\HTTP\\RawTextResponse::has_header", requests),
+    ("SimplePie\\HTTP\\RawTextResponse::get_header", requests),
+    ("SimplePie\\HTTP\\RawTextResponse::with_header", requests),
+    (
+        "SimplePie\\HTTP\\RawTextResponse::get_header_line",
+        requests,
+    ),
+    (
+        "SimplePie\\HTTP\\RawTextResponse::get_body_content",
+        requests,
+    ),
+    ("SimplePie\\HTTP\\Psr7Response::__construct", requests),
+    ("SimplePie\\HTTP\\Psr7Response::get_permanent_uri", requests),
+    (
+        "SimplePie\\HTTP\\Psr7Response::get_final_requested_uri",
+        requests,
+    ),
+    ("SimplePie\\HTTP\\Psr7Response::get_status_code", requests),
+    ("SimplePie\\HTTP\\Psr7Response::get_headers", requests),
+    ("SimplePie\\HTTP\\Psr7Response::has_header", requests),
+    ("SimplePie\\HTTP\\Psr7Response::get_header", requests),
+    ("SimplePie\\HTTP\\Psr7Response::with_header", requests),
+    ("SimplePie\\HTTP\\Psr7Response::get_header_line", requests),
+    ("SimplePie\\HTTP\\Psr7Response::get_body_content", requests),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::withText",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::withFile",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::withFunctionResponse",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::withMessageParts",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::withHistory",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingModel",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingModelPreference",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingModelConfig",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingProvider",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingSystemInstruction",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingMaxTokens",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingTemperature",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingTopP",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingTopK",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingStopSequences",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingCandidateCount",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingFunctionDeclarations",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingPresencePenalty",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingFrequencyPenalty",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingWebSearch",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingRequestOptions",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::usingTopLogprobs",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::asOutputMimeType",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::asOutputSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::asOutputModalities",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::asOutputFileType",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::asOutputMediaOrientation",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::asOutputMediaAspectRatio",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::asOutputSpeechVoice",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::asJsonResponse",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::inferCapabilityFromOutputModalities",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::appendPartToMessages",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::normalizePreferenceIdentifier",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::createProviderModelPreferenceKey",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::createModelPreferenceKey",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::parseMessage",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::validateMessages",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::isMessagesList",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\PromptBuilder::includeOutputModalities",
+        requests,
+    ),
     (
         "WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::__construct",
         requests,
@@ -3307,6 +3509,134 @@ const VECTORS: &[(&str, Replay)] = &[
     ),
     (
         "WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::getRequiredCapabilities",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::getRequiredOptions",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::areMetBy",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::fromPromptData",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::toRequiredOptions",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::includeInRequiredOptions",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\MessageBuilder::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\MessageBuilder::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\MessageBuilder::usingRole",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\MessageBuilder::usingUserRole",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\MessageBuilder::usingModelRole",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\MessageBuilder::withText",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\MessageBuilder::withFile",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\MessageBuilder::withFunctionCall",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\MessageBuilder::withFunctionResponse",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\MessageBuilder::withMessageParts",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Builders\\MessageBuilder::get",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Events\\BeforeGenerateResultEvent::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Events\\BeforeGenerateResultEvent::getMessages",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Events\\BeforeGenerateResultEvent::getModel",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Events\\BeforeGenerateResultEvent::getCapability",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Events\\BeforeGenerateResultEvent::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Events\\AfterGenerateResultEvent::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Events\\AfterGenerateResultEvent::getMessages",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Events\\AfterGenerateResultEvent::getModel",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Events\\AfterGenerateResultEvent::getCapability",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Events\\AfterGenerateResultEvent::getResult",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Events\\AfterGenerateResultEvent::__clone",
         requests,
     ),
     (
@@ -4976,6 +5306,79 @@ const VECTORS: &[(&str, Replay)] = &[
     // WP_Theme block patterns.
     ("WP_Theme::get_block_patterns", theme_patterns),
     ("WP_Theme::cache_add", theme_patterns),
+    // Block render helpers.
+    (
+        "get_border_color_classes_for_block_core_search",
+        block_helpers,
+    ),
+    ("get_color_classes_for_block_core_search", block_helpers),
+    (
+        "get_typography_classes_for_block_core_search",
+        block_helpers,
+    ),
+    ("apply_block_core_search_border_styles", block_helpers),
+    ("block_core_social_link_get_color_classes", block_helpers),
+    ("block_core_social_link_get_color_styles", block_helpers),
+    ("block_core_social_link_services", block_helpers),
+    ("block_core_home_link_build_css_colors", block_helpers),
+    ("block_core_navigation_link_build_css_colors", block_helpers),
+    ("block_core_gallery_get_column_gap_value", block_helpers),
+    (
+        "block_core_gallery_data_id_backcompatibility",
+        block_helpers,
+    ),
+    ("block_core_page_list_get_submenu_visibility", block_helpers),
+    ("block_core_page_list_nest_pages", block_helpers),
+    ("block_core_latest_posts_migrate_categories", block_helpers),
+    ("block_core_latest_posts_get_excerpt_length", block_helpers),
+    ("block_core_navigation_link_maybe_urldecode", block_helpers),
+    (
+        "block_core_navigation_submenu_get_submenu_visibility",
+        block_helpers,
+    ),
+    (
+        "block_core_shared_navigation_render_submenu_icon",
+        block_helpers,
+    ),
+    ("wp_latest_comments_draft_or_post_title", block_helpers),
+    (
+        "block_core_post_template_uses_featured_image",
+        block_helpers,
+    ),
+    ("block_core_navigation_get_post_ids", block_helpers),
+    ("block_core_post_time_to_read_word_count", block_helpers),
+    ("block_core_heading_render", block_helpers),
+    ("block_core_tabs_generate_tabs_list", block_helpers),
+    ("block_core_tabs_provide_context", block_helpers),
+    ("block_core_tab_panel_render", block_helpers),
+    (
+        "WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag",
+        interactivity_directives,
+    ),
+    (
+        "WP_Interactivity_API::process_directives",
+        interactivity_api,
+    ),
+    ("WP_Interactivity_API::state", interactivity_api),
+    (
+        "block_core_navigation_parse_blocks_from_menu_items",
+        block_helpers,
+    ),
+    ("get_template_hierarchy", block_template_helpers),
+    ("wp_is_theme_directory_ignored", block_template_helpers),
+    ("_flatten_blocks", block_template_helpers),
+    (
+        "_inject_theme_attribute_in_template_part_block",
+        block_template_helpers,
+    ),
+    (
+        "_remove_theme_attribute_from_template_part_block",
+        block_template_helpers,
+    ),
+    ("_filter_block_template_part_area", block_template_helpers),
+    ("wp_embed_defaults", embed_helpers),
+    ("WP_Embed::get_embed_handler_html", embed_helpers),
+    ("wp_map_nav_menu_locations", nav_menu_registry),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),
@@ -5150,6 +5553,30 @@ fn block_registries(function: &str, input: Json) -> Result<Json> {
 
 fn theme_patterns(function: &str, input: Json) -> Result<Json> {
     crate::theme_patterns_vectors::evaluate(function, &input)
+}
+
+fn block_helpers(function: &str, input: Json) -> Result<Json> {
+    crate::block_helpers_vectors::evaluate(function, &input)
+}
+
+fn interactivity_directives(function: &str, input: Json) -> Result<Json> {
+    crate::interactivity_directives_vectors::evaluate(function, &input)
+}
+
+fn interactivity_api(function: &str, input: Json) -> Result<Json> {
+    crate::interactivity_api_vectors::evaluate(function, &input)
+}
+
+fn block_template_helpers(function: &str, input: Json) -> Result<Json> {
+    crate::block_template_helpers_vectors::evaluate(function, &input)
+}
+
+fn embed_helpers(function: &str, input: Json) -> Result<Json> {
+    crate::embed_helpers_vectors::evaluate(function, &input)
+}
+
+fn nav_menu_registry(function: &str, input: Json) -> Result<Json> {
+    crate::nav_menu_registry_vectors::evaluate(function, &input)
 }
 
 fn tinymce(function: &str, input: Json) -> Result<Json> {

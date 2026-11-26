@@ -3,10 +3,18 @@
 // Runs against connection-local temporary tables shadowing terms/term_taxonomy/term_relationships/posts/options.
 require_once __DIR__ . '/golden-output.php';
 global $wpdb, $wp_taxonomies, $wp_rewrite, $wp;
+require_once ABSPATH . 'wp-admin/includes/taxonomy.php';
+require_once ABSPATH . 'wp-admin/includes/file.php';
+require_once ABSPATH . 'wp-admin/includes/image.php';
+require_once ABSPATH . 'wp-admin/includes/media.php';
 
 $input = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $wpdb->suppress_errors(true);
 foreach ($input['setup'] as $statement) {
+    if (str_starts_with($statement, '-- rust:')) {
+        continue;
+    }
+    $statement = preg_replace('/^-- (php|both):/', '', $statement);
     $wpdb->query(str_replace('{prefix}', $wpdb->prefix, $statement));
     if ($wpdb->last_error) {
         fwrite(STDERR, 'setup failed: ' . $wpdb->last_error . "\n");
@@ -15,6 +23,10 @@ foreach ($input['setup'] as $statement) {
 }
 
 function wprs_plain($v) {
+    global $wpdb;
+    if (is_string($v)) {
+        return $wpdb->remove_placeholder_escape($v);
+    }
     if (is_object($v)) {
         $o = ['__class' => get_class($v)];
         foreach (get_object_vars($v) as $k => $x) {
@@ -62,6 +74,20 @@ function wprs_arg_in($v) {
         return array_map('wprs_arg_in', $v);
     }
     return $v;
+}
+
+function wprs_tax_snapshot() {
+    global $wpdb;
+    $p = $wpdb->prefix;
+    return [
+        'terms' => $wpdb->get_results("SELECT t.term_id, t.name, t.slug, t.term_group, tt.term_taxonomy_id, tt.taxonomy, tt.parent, tt.count, tt.description FROM {$p}terms t LEFT JOIN {$p}term_taxonomy tt ON t.term_id = tt.term_id ORDER BY t.term_id, tt.term_taxonomy_id", ARRAY_A),
+        'relationships' => $wpdb->get_results("SELECT object_id, term_taxonomy_id, term_order FROM {$p}term_relationships ORDER BY object_id, term_taxonomy_id", ARRAY_A),
+        'termmeta' => $wpdb->get_results("SELECT meta_id, term_id, meta_key, meta_value FROM {$p}termmeta ORDER BY meta_id", ARRAY_A),
+        'options' => array_combine(
+            ['_split_terms', 'default_category', 'default_email_category', 'default_link_category', 'finished_splitting_shared_terms'],
+            array_map(static fn($n) => get_option($n, 'unset'), ['_split_terms', 'default_category', 'default_email_category', 'default_link_category', 'finished_splitting_shared_terms'])
+        ),
+    ];
 }
 
 $orig_taxonomies = $wp_taxonomies;
@@ -360,6 +386,384 @@ foreach ($input['calls'] as $case) {
         case '_get_term_hierarchy':
             $val = _get_term_hierarchy($cargs[0] ?? 'category');
             break;
+        case 'wp_term_is_shared':
+            $val = wp_term_is_shared((int) $cargs[0]);
+            break;
+        case 'has_term_meta':
+            $val = has_term_meta($cargs[0]);
+            break;
+        case 'update_termmeta_cache': {
+            $ids = $cargs[0] ?? [];
+            $ret = update_termmeta_cache($ids);
+            $cached = [];
+            foreach ($ids as $id) {
+                $cached[$id] = wp_cache_get((int) $id, 'term_meta');
+            }
+            $val = ['ret' => $ret, 'cached' => $cached];
+            break;
+        }
+        case 'get_term_meta':
+            $val = get_term_meta($cargs[0], $cargs[1] ?? '', $cargs[2] ?? false);
+            break;
+        case 'add_term_meta':
+            $val = add_term_meta($cargs[0], $cargs[1], $cargs[2], $cargs[3] ?? false);
+            break;
+        case 'update_term_meta':
+            $val = update_term_meta($cargs[0], $cargs[1], $cargs[2], $cargs[3] ?? '');
+            break;
+        case 'delete_term_meta':
+            $val = delete_term_meta($cargs[0], $cargs[1], $cargs[2] ?? '');
+            break;
+        case 'get_objects_in_term':
+            $val = get_objects_in_term($cargs[0], $cargs[1], $cargs[2] ?? []);
+            break;
+        case 'wp_get_object_terms':
+            $val = wp_get_object_terms($cargs[0], $cargs[1], $cargs[2] ?? []);
+            break;
+        case 'is_object_in_term':
+            $val = is_object_in_term($cargs[0], $cargs[1], $cargs[2] ?? null);
+            break;
+        case 'term_exists':
+            $val = term_exists($cargs[0], $cargs[1] ?? '', $cargs[2] ?? null);
+            break;
+        case 'wp_unique_term_slug':
+            $val = wp_unique_term_slug($cargs[0], $cargs[1]);
+            break;
+        case '_update_generic_term_count': {
+            $tax = $cargs[1];
+            _update_generic_term_count($cargs[0], get_taxonomy($tax));
+            $terms = get_terms(['taxonomy' => $tax, 'hide_empty' => false, 'orderby' => 'term_id', 'order' => 'ASC']);
+            $counts = [];
+            foreach ($terms as $t) {
+                $counts[$t->term_id] = $t->count;
+            }
+            $val = $counts;
+            break;
+        }
+        case 'get_term_link':
+            $val = get_term_link($cargs[0], $cargs[1] ?? '');
+            break;
+        case 'get_post_taxonomies':
+            $val = get_post_taxonomies($cargs[0] ?? 0);
+            break;
+        case 'get_the_taxonomies':
+            $val = get_the_taxonomies($cargs[0] ?? 0, $cargs[1] ?? []);
+            break;
+        case 'the_taxonomies':
+            ob_start();
+            the_taxonomies($cargs[0] ?? []);
+            $val = ob_get_clean();
+            break;
+        case 'wp_add_object_terms':
+            $val = wp_add_object_terms($cargs[0], $cargs[1], $cargs[2]);
+            break;
+        case 'wp_delete_category':
+            $val = wp_delete_category($cargs[0]);
+            break;
+        case 'wp_term_query': {
+            $q = new WP_Term_Query($cargs[0] ?? []);
+            $val = ['terms' => $q->terms, 'request' => $q->request, 'query_vars' => $q->query_vars];
+            break;
+        }
+        case 'wp_term_query_cache_key': {
+            $q = new WP_Term_Query();
+            $m = new ReflectionMethod(WP_Term_Query::class, 'generate_cache_key');
+            $m->setAccessible(true);
+            $val = $m->invoke($q, $cargs[0], $cargs[1]);
+            break;
+        }
+        case 'wp_term_query_helpers': {
+            $q = new WP_Term_Query();
+            $rm = static function ($name) { $m = new ReflectionMethod(WP_Term_Query::class, $name); $m->setAccessible(true); return $m; };
+            $val = [
+                'order' => array_map(static fn($o) => $rm('parse_order')->invoke($q, $o), $cargs[0] ?? []),
+                'search' => array_map(static fn($s) => $rm('get_search_sql')->invoke($q, $s), $cargs[1] ?? []),
+            ];
+            break;
+        }
+        case 'wp_insert_term':
+            $val = wp_insert_term($cargs[0], $cargs[1], $cargs[2] ?? []);
+            break;
+        case 'wp_update_term':
+            $val = wp_update_term($cargs[0], $cargs[1], $cargs[2] ?? []);
+            break;
+        case 'wp_delete_term':
+            $val = wp_delete_term($cargs[0], $cargs[1], $cargs[2] ?? []);
+            break;
+        case 'wp_set_object_terms':
+            $val = wp_set_object_terms($cargs[0], $cargs[1], $cargs[2], $cargs[3] ?? false);
+            break;
+        case 'wp_remove_object_terms':
+            $val = wp_remove_object_terms($cargs[0], $cargs[1], $cargs[2]);
+            break;
+        case 'wp_delete_object_term_relationships':
+            wp_delete_object_term_relationships($cargs[0], $cargs[1]);
+            $val = null;
+            break;
+        case 'wp_update_term_count':
+            $val = wp_update_term_count($cargs[0], $cargs[1], $cargs[2] ?? false);
+            break;
+        case 'wp_update_term_count_deferred': {
+            wp_defer_term_counting(true);
+            $first = wp_update_term_count($cargs[0], $cargs[1]);
+            $mid = wprs_tax_snapshot();
+            wp_defer_term_counting(false);
+            $second = wp_update_term_count([], $cargs[1], true);
+            $val = ['first' => $first, 'second' => $second, 'during' => $mid['terms']];
+            break;
+        }
+        case 'wp_update_term_count_now':
+            $val = wp_update_term_count_now($cargs[0], $cargs[1]);
+            break;
+        case '_update_post_term_count':
+            $val = _update_post_term_count($cargs[0], get_taxonomy($cargs[1]));
+            break;
+        case 'wp_check_term_hierarchy_for_loops':
+            $val = wp_check_term_hierarchy_for_loops($cargs[0], $cargs[1], $cargs[2]);
+            break;
+        case '_split_shared_term':
+            $val = _split_shared_term($cargs[0], $cargs[1], $cargs[2] ?? true);
+            break;
+        case '_wp_check_split_default_terms':
+            $val = _wp_check_split_default_terms($cargs[0], $cargs[1], $cargs[2], $cargs[3]);
+            break;
+        case 'category_exists':
+            $val = category_exists($cargs[0], $cargs[1] ?? null);
+            break;
+        case 'get_category_to_edit':
+            $val = get_category_to_edit($cargs[0]);
+            break;
+        case 'wp_create_category':
+            $val = wp_create_category($cargs[0], $cargs[1] ?? 0);
+            break;
+        case 'wp_create_categories':
+            $val = wp_create_categories($cargs[0], $cargs[1] ?? 0);
+            break;
+        case 'wp_insert_category':
+            $val = wp_insert_category($cargs[0], $cargs[1] ?? false);
+            break;
+        case 'wp_update_category':
+            $val = wp_update_category($cargs[0]);
+            break;
+        case 'tag_exists':
+            $val = tag_exists($cargs[0]);
+            break;
+        case 'wp_create_tag':
+            $val = wp_create_tag($cargs[0]);
+            break;
+        case 'wp_create_term':
+            $val = wp_create_term($cargs[0], $cargs[1] ?? 'post_tag');
+            break;
+        case 'get_tags_to_edit':
+            $val = get_tags_to_edit($cargs[0], $cargs[1] ?? 'post_tag');
+            break;
+        case 'get_terms_to_edit':
+            $val = get_terms_to_edit($cargs[0], $cargs[1] ?? 'post_tag');
+            break;
+        case 'get_terms_to_edit_twice':
+            $val = [get_terms_to_edit($cargs[0], $cargs[1] ?? 'post_tag'), get_terms_to_edit($cargs[0], $cargs[1] ?? 'post_tag')];
+            break;
+        case 'wp_get_plugin_file_editable_extensions':
+            $val = wp_get_plugin_file_editable_extensions($cargs[0]);
+            break;
+        case 'wp_get_theme_file_editable_extensions':
+            $val = wp_get_theme_file_editable_extensions($cargs[0]);
+            break;
+        case 'wp_trusted_keys':
+            $val = wp_trusted_keys();
+            break;
+        case 'verify_file_md5': {
+            $path = $cargs[0];
+            $val = verify_file_md5($path, $cargs[1]);
+            break;
+        }
+        case 'list_files': {
+            $listing = list_files($cargs[0], $cargs[1] ?? 100, $cargs[2] ?? [], $cargs[3] ?? false);
+            if (is_array($listing)) {
+                sort($listing);
+            }
+            $val = $listing;
+            break;
+        }
+        case 'wp_get_audio_extensions':
+            $val = wp_get_audio_extensions();
+            break;
+        case 'wp_get_video_extensions':
+            $val = wp_get_video_extensions();
+            break;
+        case 'wp_max_upload_size':
+            $val = wp_max_upload_size();
+            break;
+        case 'wp_get_attachment_id3_keys':
+            $val = wp_get_attachment_id3_keys($cargs[0], $cargs[1] ?? 'display');
+            break;
+        case 'get_media_embedded_in_content':
+            $val = get_media_embedded_in_content($cargs[0], $cargs[1] ?? null);
+            break;
+        case 'wp_calculate_image_sizes_db':
+        case 'wp_calculate_image_sizes':
+            $val = wp_calculate_image_sizes($cargs[0], $cargs[1] ?? null, $cargs[2] ?? null, $cargs[3] ?? 0);
+            break;
+        case 'get_image_tag':
+            $val = get_image_tag($cargs[0], $cargs[1] ?? '', $cargs[2] ?? '', $cargs[3] ?? '', $cargs[4] ?? 'medium');
+            break;
+        case 'wp_get_attachment_image':
+            $val = wp_get_attachment_image($cargs[0], $cargs[1] ?? 'thumbnail', $cargs[2] ?? false, $cargs[3] ?? '');
+            break;
+        case 'image_get_intermediate_size':
+            $val = image_get_intermediate_size($cargs[0], $cargs[1] ?? 'thumbnail');
+            break;
+        case 'get_attached_media': {
+            $res = get_attached_media($cargs[0], $cargs[1] ?? 0);
+            if (is_array($res)) {
+                $mapped = [];
+                foreach ($res as $k => $v) {
+                    $mapped[$k] = ($v instanceof WP_Post) ? (int) $v->ID : $v;
+                }
+                $val = $mapped;
+            } else {
+                $val = $res;
+            }
+            break;
+        }
+        case 'get_intermediate_image_sizes':
+            $val = get_intermediate_image_sizes();
+            break;
+        case 'attachment_url_to_postid':
+            $val = attachment_url_to_postid($cargs[0]);
+            break;
+        case 'wp_audio_shortcode':
+            $val = wp_audio_shortcode($cargs[0], $cargs[1] ?? '');
+            break;
+        case 'wp_video_shortcode':
+            $val = wp_video_shortcode($cargs[0], $cargs[1] ?? '');
+            break;
+        case 'gallery_shortcode':
+            $val = gallery_shortcode($cargs[0]);
+            break;
+        case 'get_post_galleries':
+            $val = get_post_galleries($cargs[0], $cargs[1] ?? true);
+            break;
+        case 'get_post_gallery':
+            $val = get_post_gallery($cargs[0], $cargs[1] ?? true);
+            break;
+        case 'wp_playlist_shortcode':
+            $val = wp_playlist_shortcode($cargs[0]);
+            break;
+        case 'wp_mediaelement_fallback':
+            $val = wp_mediaelement_fallback($cargs[0]);
+            break;
+        case 'img_caption_shortcode':
+            $val = img_caption_shortcode($cargs[0], $cargs[1] ?? '');
+            break;
+        case 'file_is_displayable_image':
+            $val = file_is_displayable_image($cargs[0]);
+            break;
+        case 'get_ancestors':
+            $val = get_ancestors($cargs[0], $cargs[1] ?? '', $cargs[2] ?? '');
+            break;
+        case 'wp_count_terms':
+            $val = wp_count_terms($cargs[0] ?? [], $cargs[1] ?? '');
+            break;
+        case 'rewrite_ops': {
+            $old_perm = get_option('permalink_structure');
+            update_option('permalink_structure', $cargs[0]);
+            $saved_rw = $wp_rewrite;
+            $saved_qvs = $wp->public_query_vars;
+            $wp_rewrite = new WP_Rewrite();
+            $base_codes = $wp_rewrite->rewritecode;
+            $base_extra = array_map(static fn($p) => ['struct' => $p['struct'], 'ep_mask' => (int) $p['ep_mask']], $wp_rewrite->extra_permastructs);
+            $base_map = [];
+            foreach ($base_codes as $i => $code) {
+                $base_map[$code] = [$wp_rewrite->rewritereplace[$i], $wp_rewrite->queryreplace[$i]];
+            }
+            foreach ($cargs[1] as $op) {
+                $name = array_shift($op);
+                $name(...$op);
+            }
+            $added = [];
+            foreach ($wp_rewrite->rewritecode as $i => $code) {
+                $pair = [$wp_rewrite->rewritereplace[$i], $wp_rewrite->queryreplace[$i]];
+                if (!isset($base_map[$code]) || $base_map[$code] !== $pair) {
+                    $added[$code] = $pair;
+                }
+            }
+            $removed = array_values(array_diff($base_codes, $wp_rewrite->rewritecode));
+            $val = [
+                'tags' => $added,
+                'removed' => $removed,
+                'rules' => [$wp_rewrite->extra_rules, $wp_rewrite->extra_rules_top, ($wp_rewrite->non_wp_rules ?? [])],
+                'endpoints' => $wp_rewrite->endpoints,
+                'extra' => array_filter(
+                    array_map(static fn($p) => ['struct' => $p['struct'], 'ep_mask' => (int) $p['ep_mask']], $wp_rewrite->extra_permastructs),
+                    static fn($e, $n) => !isset($base_extra[$n]) || $base_extra[$n] !== $e,
+                    ARRAY_FILTER_USE_BOTH
+                ),
+                'extra_removed' => array_values(array_diff(array_keys($base_extra), array_keys($wp_rewrite->extra_permastructs))),
+                'qvs' => array_values(array_diff($wp->public_query_vars, $saved_qvs)),
+            ];
+            $wp_rewrite = $saved_rw;
+            $wp->public_query_vars = $saved_qvs;
+            update_option('permalink_structure', $old_perm);
+            break;
+        }
+        case '_wp_filter_taxonomy_base':
+            $val = _wp_filter_taxonomy_base($cargs[0]);
+            break;
+        case 'wp_resolve_numeric_slug_conflicts': {
+            $old_perm = get_option('permalink_structure');
+            update_option('permalink_structure', $cargs[0]);
+            $val = wp_resolve_numeric_slug_conflicts($cargs[1]);
+            update_option('permalink_structure', $old_perm);
+            break;
+        }
+        case 'media_upload_text_after':
+        case 'media_upload_html_bypass':
+        case 'media_upload_flash_bypass':
+            ob_start();
+            $fn();
+            $val = ob_get_clean();
+            break;
+        case 'wp_caption_input_textarea':
+            $val = wp_caption_input_textarea((object) $cargs[0]);
+            break;
+        case 'image_align_input_fields':
+            $val = image_align_input_fields((object) $cargs[0], $cargs[1] ?? '');
+            break;
+        case 'get_file_description': {
+            global $allowed_files, $wp_file_descriptions;
+            if (empty($wp_file_descriptions)) {
+                // file.php assigns the table at file scope, which is a function scope under eval-file.
+                $src = file_get_contents(ABSPATH . 'wp-admin/includes/file.php');
+                preg_match('/\$wp_file_descriptions = array\((.*?)\n\);/s', $src, $m);
+                eval('$wp_file_descriptions = array(' . $m[1] . ');');
+            }
+            $allowed_files = $cargs[1] ?? [];
+            $val = get_file_description($cargs[0]);
+            break;
+        }
+        case 'wp_get_attachment_image_src': {
+            $r = wp_get_attachment_image_src($cargs[0], $cargs[1] ?? 'thumbnail');
+            $val = $r ? array_slice($r, 0, 3) : false;
+            break;
+        }
+        case 'wp_get_attachment_url':
+            $val = wp_get_attachment_url($cargs[0]);
+            break;
+        case 'wp_get_attachment_metadata': {
+            $m = wp_get_attachment_metadata($cargs[0]);
+            $val = (is_array($m) && $m) ? $m : false;
+            break;
+        }
+        case 'wp_calculate_image_srcset':
+            $val = wp_calculate_image_srcset($cargs[0], $cargs[1], $cargs[2], $cargs[3] ?? 0);
+            break;
+        case 'wp_constrain_dimensions':
+            $val = wp_constrain_dimensions($cargs[0], $cargs[1], $cargs[2] ?? 0, $cargs[3] ?? 0);
+            break;
+        case 'image_resize_dimensions':
+            $val = image_resize_dimensions($cargs[0], $cargs[1], $cargs[2], $cargs[3], $cargs[4] ?? false);
+            break;
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
@@ -369,6 +773,9 @@ foreach ($input['calls'] as $case) {
         remove_filter($hook, $cb, $prio);
     }
 
+    if (!empty($case['snapshot'])) {
+        $val = ['ret' => $val, 'state' => wprs_tax_snapshot()];
+    }
     if (isset($case['record_hooks'])) {
         $out[] = ['value' => wprs_url_transport(wprs_plain($val)), 'hooks' => wprs_url_transport($trace)];
     } else {

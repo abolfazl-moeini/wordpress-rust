@@ -367,7 +367,7 @@ import, media import, db query/export.
 4. REST note resolution and user writes, then canonical redirect gaps.
 
 ## Verification gaps
-- wp-includes/taxonomy.php: 31 functions (registry, sanitising, cache-only `get_term`/relationship cache, `create_initial_taxonomies`) plus `_get_custom_object_labels` are proved by golden cases (port/core-api). The rest (term meta, `get_term` DB path, `clean_term_cache`, `_pad_term_counts`, split-term upgrade helpers, `get_tax_sql`, `wp_*_object_terms` writers) need a MySQL-backed state suite and stay verified through end-to-end cases only.
+- wp-includes/taxonomy.php, category.php, class-wp-term(-query)/taxonomy/tax-query and wp-admin/includes/taxonomy.php are ported in wprs-query (`taxonomy_functions`, `term_query`, `term_writes`, `term_admin`) and proved against PHP on temporary tables by the `taxonomy_api_check` suite (ids `taxonomy-api:*`: values, hook arguments, DB state). Not ported: `_wp_batch_split_terms`, `_wp_check_for_scheduled_split_terms`, `_wp_check_split_nav_menu_terms`, `_wp_check_split_terms_in_menus` (need cron, theme mods, post meta), `wp_create_categories` with a post id, `get_ancestors` post-type branch.
 
 Process-wide object cache, browser suites, PHPUnit ports, performance
 acceptance, MariaDB 10.6+ and Linux CI differential runs. The release smoke

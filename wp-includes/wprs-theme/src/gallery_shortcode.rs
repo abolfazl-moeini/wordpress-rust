@@ -116,9 +116,6 @@ pub fn render<C: ThemeContext>(
     instance: i64,
 ) -> Result<Vec<u8>, ThemeError> {
     for hook in [
-        "post_gallery",
-        "use_default_gallery_style",
-        "gallery_style",
         "wp_get_attachment_link",
         "wp_get_attachment_link_attributes",
         "attachment_link",
@@ -138,6 +135,15 @@ pub fn render<C: ThemeContext>(
             attr.insert(key("orderby"), text(b"post__in"));
         }
         attr.insert(key("include"), text(&ids));
+    }
+    let override_out = wprs_hooks::apply_filters(
+        ctx,
+        "post_gallery",
+        text(b""),
+        &[Value::Array(attr.clone()), Value::Int(instance)],
+    );
+    if override_out.to_bool() {
+        return Ok(override_out.to_string_bytes());
     }
     let html5 = if crate::classic::loaded(ctx).is_some() {
         crate::classic::supports::current_theme_supports(ctx, "html5", &[text(b"gallery")])?
@@ -297,7 +303,9 @@ pub fn render<C: ThemeContext>(
     let size_class = crate::query_loop::sanitize_html_class(ctx, &size_class_raw, b"")?;
     let selector = format!("gallery-{instance}");
     let mut out = Vec::new();
-    if !html5 {
+    if wprs_hooks::apply_filters(ctx, "use_default_gallery_style", Value::Bool(!html5), &[])
+        .to_bool()
+    {
         let itemwidth = if columns > 0 { 100 / columns } else { 100 };
         let float = if crate::classic::general::is_rtl(ctx)? {
             "right"
@@ -318,6 +326,8 @@ pub fn render<C: ThemeContext>(
         )
         .as_bytes(),
     );
+    let mut out =
+        wprs_hooks::apply_filters(ctx, "gallery_style", Value::String(out), &[]).to_string_bytes();
     let link = get("link");
     let mut i: i64 = 0;
     for attachment in &attachments {
@@ -499,9 +509,6 @@ pub fn get_post_galleries<C: ThemeContext>(
     post_id: i64,
     html: bool,
 ) -> Result<Vec<Value>, ThemeError> {
-    if ctx.hooks().has("get_post_galleries", None, None).to_bool() {
-        return unsupported("get_post_galleries callbacks");
-    }
     let post = if post_id == 0 {
         ctx.feed_state().post.clone()
     } else {
@@ -660,7 +667,30 @@ pub fn get_post_galleries<C: ThemeContext>(
         }
     }
 
-    Ok(galleries)
+    let mut post_val = content::post_value(&post);
+    if let Value::Object { properties, .. } = &mut post_val {
+        for fld in ["ID", "post_parent", "menu_order"] {
+            if let Some(val) = properties.get(&key(fld)) {
+                let n = val.to_int();
+                properties.insert(key(fld), Value::Int(n));
+            }
+        }
+        properties.insert(key("filter"), text(b"raw"));
+    }
+    let mut galleries_arr = PhpArray::new();
+    for (i, g) in galleries.into_iter().enumerate() {
+        galleries_arr.insert(Key::Int(i as i64), g);
+    }
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "get_post_galleries",
+        Value::Array(galleries_arr),
+        &[post_val],
+    );
+    Ok(match filtered {
+        Value::Array(arr) => arr.iter().map(|(_, v)| v.clone()).collect(),
+        _ => Vec::new(),
+    })
 }
 
 /// wp-includes/media.php::get_post_gallery( $post = 0, $html = true ).
@@ -669,11 +699,18 @@ pub fn get_post_gallery<C: ThemeContext>(
     post_id: i64,
     html: bool,
 ) -> Result<Value, ThemeError> {
-    if ctx.hooks().has("get_post_gallery", None, None).to_bool() {
-        return unsupported("get_post_gallery callbacks");
-    }
     let galleries = get_post_galleries(ctx, post_id, html)?;
-    Ok(galleries.into_iter().next().unwrap_or(Value::Bool(false)))
+    let gallery = galleries.first().cloned().unwrap_or(Value::Bool(false));
+    let mut galleries_arr = PhpArray::new();
+    for (i, g) in galleries.into_iter().enumerate() {
+        galleries_arr.insert(Key::Int(i as i64), g);
+    }
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "get_post_gallery",
+        gallery,
+        &[Value::Int(post_id), Value::Array(galleries_arr)],
+    ))
 }
 
 /// wp-includes/media.php::get_post_galleries_images( $post = 0 ).

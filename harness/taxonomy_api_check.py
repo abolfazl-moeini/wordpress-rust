@@ -14,7 +14,7 @@ def esc(s):
 def dataset():
     """Deterministic taxonomy hierarchy, tags, shared terms, link categories, and posts."""
     setup = []
-    for table in ('terms', 'term_taxonomy', 'term_relationships', 'termmeta', 'posts', 'options'):
+    for table in ('terms', 'term_taxonomy', 'term_relationships', 'termmeta', 'posts', 'postmeta', 'options'):
         setup.append(f'CREATE TEMPORARY TABLE {{prefix}}tax_probe_{table} LIKE {{prefix}}{table}')
         if table == 'options':
             setup.append(f'INSERT INTO {{prefix}}tax_probe_{table} SELECT * FROM {{prefix}}{table}')
@@ -109,6 +109,52 @@ def dataset():
             for pid, t, sl, st, pt in posts
         )
     )
+    setup.append(
+        'INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,'
+        'post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,'
+        'post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES '
+        + ','.join(
+            f"({pid},1,'2025-01-01 00:00:00','2025-01-01 00:00:00','body','Page {pid}','','publish','open','open','','page-{pid}','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',{par},'',0,'page','',0)"
+            for pid, par in [(1006, 0), (1007, 1006), (1008, 1007), (1009, 1010), (1010, 1009), (1011, 1011)]
+        )
+    )
+    setup.append(
+        'INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,'
+        'post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,'
+        'post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES '
+        "(1012,1,'2025-03-05 00:00:00','2025-03-05 00:00:00','a<!--nextpage-->b<!--nextpage-->c','Num','','publish','open','open','','2025','','','2025-03-05 00:00:00','2025-03-05 00:00:00','',0,'',0,'post','',0),"
+        "(1013,1,'2024-07-01 00:00:00','2024-07-01 00:00:00','single page','Num2','','publish','open','open','','07','','','2024-07-01 00:00:00','2024-07-01 00:00:00','',0,'',0,'post','',0)"
+    )
+    def php_ser(v):
+        if isinstance(v, dict):
+            return 'a:%d:{' % len(v) + ''.join(php_ser(k) + php_ser(x) for k, x in v.items()) + '}'
+        if isinstance(v, int):
+            return 'i:%d;' % v
+        b = v.encode()
+        return 's:%d:"%s";' % (len(b), v)
+    jpeg_meta = {'width': 1000, 'height': 800, 'file': '2025/01/a.jpg', 'sizes': {
+        'thumbnail': {'file': 'a-150x150.jpg', 'width': 150, 'height': 150, 'mime-type': 'image/jpeg'},
+        'medium': {'file': 'a-300x240.jpg', 'width': 300, 'height': 240, 'mime-type': 'image/jpeg'},
+        'medium_large': {'file': 'a-768x614.jpg', 'width': 768, 'height': 614, 'mime-type': 'image/jpeg'}},
+        'image_meta': {'aperture': '0', 'credit': ''}}
+    png_meta = {'width': 64, 'height': 48, 'file': '2025/01/b.png', 'sizes': {}}
+    att_rows = [(2001, 'a', 'image/jpeg', '2025/01/a.jpg', jpeg_meta, 1001), (2002, 'b', 'image/png', '2025/01/b.png', png_meta, 0),
+                (2003, 'c', 'application/pdf', '2025/01/c.pdf', None, 1001), (2004, 'd', 'image/jpeg', '2025/01/d.jpg', None, 0)]
+    setup.append(
+        'INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,'
+        'post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,'
+        'post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES '
+        + ','.join(
+            f"({pid},1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Att {nm}','','inherit','open','closed','','att-{nm}','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',{parent},'http://127.0.0.1:8081/wp-content/uploads/{rel}',0,'attachment',{esc(mime)},0)"
+            for pid, nm, mime, rel, _, parent in att_rows
+        )
+        + ",(2009,1,'2025-01-01 00:00:00','2025-01-01 00:00:00','[gallery ids=\"2001\"]','Gallery Post','','publish','open','open','','gallery-post','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'',0,'post','',0)"
+    )
+    for pid, nm, mime, rel, meta, _ in att_rows:
+        setup.append(f"-- both:INSERT INTO {{prefix}}postmeta (post_id, meta_key, meta_value) VALUES ({pid}, '_wp_attached_file', {esc(rel)})")
+        if meta is not None:
+            setup.append(f"-- php:INSERT INTO {{prefix}}postmeta (post_id, meta_key, meta_value) VALUES ({pid}, '_wp_attachment_metadata', {esc(php_ser(meta))})")
+            setup.append(f"-- rust:INSERT INTO {{prefix}}postmeta (post_id, meta_key, meta_value) VALUES ({pid}, '_wp_attachment_metadata', {esc(json.dumps(meta, separators=(',', ':')))})")
     rels = [
         (1001, 110, 0),  # Post 1 -> News
         (1002, 110, 0),  # Post 2 -> News
@@ -280,6 +326,10 @@ def category_calls():
         {'fn': 'sanitize_category_field', 'args': ['name', 'Tech & "Science"', 13, 'js']},
         {'fn': 'sanitize_category_field', 'args': ['term_id', '13', 13, 'raw']},
         {'fn': 'sanitize_category_field', 'args': ['parent', '10', 13, 'db']},
+        {'fn': 'sanitize_category_field', 'args': ['slug', 'Hello World', 13, 'db'], 'record_hooks': ['pre_category_nicename']},
+        {'fn': 'sanitize_category_field', 'args': ['slug', 'Hello World', 13, 'db'],
+         'filters': {'pre_category_nicename': 'filtered-slug'}},
+        {'fn': 'sanitize_category_field', 'args': ['slug', 'Hello World', 13, 'display']},
         # get_category
         {'fn': 'get_category', 'args': [10, 'OBJECT', 'raw']},
         {'fn': 'get_category', 'args': [13, 'OBJECT', 'display']},
@@ -372,6 +422,1030 @@ def category_calls():
     return calls
 
 
+def term_meta_calls():
+    meta_hooks = ['add_term_meta', 'added_term_meta', 'update_term_meta', 'updated_term_meta',
+                  'delete_term_meta', 'deleted_term_meta']
+    calls = [
+        {'fn': 'wp_term_is_shared', 'args': [30]},
+        {'fn': 'wp_term_is_shared', 'args': [31]},
+        {'fn': 'wp_term_is_shared', 'args': [32]},
+        {'fn': 'wp_term_is_shared', 'args': [10]},
+        {'fn': 'wp_term_is_shared', 'args': [99999]},
+        {'fn': 'wp_term_is_shared', 'args': [0]},
+        {'fn': 'has_term_meta', 'args': [10]},
+        {'fn': 'has_term_meta', 'args': [0]},
+        {'fn': 'get_term_meta', 'args': [10, '', False]},
+        {'fn': 'get_term_meta', 'args': [10, 'color', True]},
+        {'fn': 'get_term_meta', 'args': [10, 'color', False]},
+        {'fn': 'get_term_meta', 'args': [0, 'color', True]},
+        {'fn': 'get_term_meta', 'args': [-1, 'color', True]},
+        {'fn': 'get_term_meta', 'args': ['abc', 'color', True]},
+        # add (hooks, unique, arrays, slashes)
+        {'fn': 'add_term_meta', 'args': [10, 'color', 'red', False], 'record_hooks': meta_hooks},
+        {'fn': 'add_term_meta', 'args': [10, 'color', 'blue', False], 'record_hooks': meta_hooks},
+        {'fn': 'add_term_meta', 'args': [10, 'color', 'green', True], 'record_hooks': meta_hooks},
+        {'fn': 'add_term_meta', 'args': [10, 'size', 12, True], 'record_hooks': meta_hooks},
+        {'fn': 'add_term_meta', 'args': [11, 'list', ['a', 'b', {'k': 1}], False], 'record_hooks': meta_hooks},
+        {'fn': 'add_term_meta', 'args': [11, 'slash', 'back\\slash "q"', False]},
+        {'fn': 'add_term_meta', 'args': [11, 'empty', '', False]},
+        {'fn': 'add_term_meta', 'args': [11, 'flag', True, False]},
+        {'fn': 'add_term_meta', 'args': [11, 'nothing', None, False]},
+        {'fn': 'add_term_meta', 'args': [0, 'color', 'x', False]},
+        {'fn': 'add_term_meta', 'args': ['', 'color', 'x', False]},
+        {'fn': 'add_term_meta', 'args': [10, '', 'x', False]},
+        {'fn': 'add_term_meta', 'args': [99999, 'color', 'x', False]},
+        {'fn': 'add_term_meta', 'args': [20, 'hook_blocked', 'x', False], 'filters': {'add_term_metadata': 777}},
+        {'fn': 'add_term_meta', 'args': [21, '_private', 'x', False]},
+        # reads after writes
+        {'fn': 'has_term_meta', 'args': [10]},
+        {'fn': 'has_term_meta', 'args': [11]},
+        {'fn': 'has_term_meta', 'args': [20]},
+        {'fn': 'get_term_meta', 'args': [10, '', False]},
+        {'fn': 'get_term_meta', 'args': [10, 'color', True]},
+        {'fn': 'get_term_meta', 'args': [10, 'color', False]},
+        {'fn': 'get_term_meta', 'args': [10, 'size', True]},
+        {'fn': 'get_term_meta', 'args': [11, 'list', True]},
+        {'fn': 'get_term_meta', 'args': [11, 'slash', True]},
+        {'fn': 'get_term_meta', 'args': [11, 'empty', True]},
+        {'fn': 'get_term_meta', 'args': [11, 'flag', True]},
+        {'fn': 'get_term_meta', 'args': [11, 'nothing', False]},
+        {'fn': 'get_term_meta', 'args': [10, 'missing', True]},
+        {'fn': 'get_term_meta', 'args': [10, 'missing', False]},
+        {'fn': 'get_term_meta', 'args': [10, 'color', True], 'filters': {'get_term_metadata': 'filtered'}},
+        {'fn': 'update_termmeta_cache', 'args': [[10, 11, 20]]},
+        {'fn': 'update_termmeta_cache', 'args': [[]]},
+        {'fn': 'update_termmeta_cache', 'args': [[10, 10, 0]]},
+        # update
+        {'fn': 'update_term_meta', 'args': [10, 'size', 24], 'record_hooks': meta_hooks},
+        {'fn': 'update_term_meta', 'args': [10, 'size', 24], 'record_hooks': meta_hooks},
+        {'fn': 'update_term_meta', 'args': [10, 'color', 'purple', 'red'], 'record_hooks': meta_hooks},
+        {'fn': 'update_term_meta', 'args': [10, 'color', 'cyan', 'nonexistent'], 'record_hooks': meta_hooks},
+        {'fn': 'update_term_meta', 'args': [10, 'color', 'orange'], 'record_hooks': meta_hooks},
+        {'fn': 'update_term_meta', 'args': [20, 'fresh', 'new'], 'record_hooks': meta_hooks},
+        {'fn': 'update_term_meta', 'args': [20, 'fresh_arr', ['x', 'y']], 'record_hooks': meta_hooks},
+        {'fn': 'update_term_meta', 'args': [20, 'fresh_arr', ['x', 'y']], 'record_hooks': meta_hooks},
+        {'fn': 'update_term_meta', 'args': [0, 'z', 1]},
+        {'fn': 'update_term_meta', 'args': [20, '', 1]},
+        {'fn': 'update_term_meta', 'args': [20, 'fresh', 'blocked'], 'filters': {'update_term_metadata': 5}},
+        {'fn': 'get_term_meta', 'args': [10, '', False]},
+        {'fn': 'get_term_meta', 'args': [20, '', False]},
+        # delete
+        {'fn': 'delete_term_meta', 'args': [10, 'color', 'purple'], 'record_hooks': meta_hooks},
+        {'fn': 'delete_term_meta', 'args': [10, 'color', 'nonexistent'], 'record_hooks': meta_hooks},
+        {'fn': 'delete_term_meta', 'args': [10, 'color'], 'record_hooks': meta_hooks},
+        {'fn': 'delete_term_meta', 'args': [10, 'color'], 'record_hooks': meta_hooks},
+        {'fn': 'delete_term_meta', 'args': [10, 'size', 24], 'record_hooks': meta_hooks},
+        {'fn': 'delete_term_meta', 'args': [0, 'size']},
+        {'fn': 'delete_term_meta', 'args': [10, '']},
+        {'fn': 'delete_term_meta', 'args': [20, 'fresh'], 'filters': {'delete_term_metadata': 9}},
+        {'fn': 'delete_term_meta', 'args': [20, 'fresh_arr', ['x', 'y']]},
+        {'fn': 'get_term_meta', 'args': [10, '', False]},
+        {'fn': 'get_term_meta', 'args': [20, '', False]},
+        {'fn': 'has_term_meta', 'args': [10]},
+    ]
+    return calls
+
+
+def object_term_calls():
+    ot_hooks = ['wp_get_object_terms', 'get_object_terms', 'wp_get_object_terms_args']
+    calls = []
+    for objs, tax, args in [
+        (1001, 'category', {}),
+        (1001, ['category', 'post_tag'], {}),
+        ([1001, 1002], 'category', {'fields': 'all_with_object_id'}),
+        ([1001, 1002, 1003], ['category', 'post_tag'], {'fields': 'all_with_object_id', 'orderby': 'term_id'}),
+        (1001, 'category', {'fields': 'ids'}),
+        (1001, 'category', {'fields': 'names'}),
+        (1001, 'category', {'fields': 'slugs'}),
+        (1001, 'category', {'fields': 'tt_ids'}),
+        (1001, 'category', {'fields': 'id=>parent'}),
+        (1001, 'category', {'fields': 'id=>name'}),
+        (1001, 'category', {'fields': 'id=>slug'}),
+        (1001, 'category', {'orderby': 'term_id', 'order': 'DESC'}),
+        (1001, 'category', {'orderby': 'name', 'order': 'ASC'}),
+        (1002, 'category', {'orderby': 'term_order'}),
+        (1001, 'post_tag', {'orderby': 'count', 'order': 'DESC'}),
+        (1005, 'category', {}),
+        (1005, 'post_tag', {}),
+        (99999, 'category', {}),
+        ([], 'category', {}),
+        ([1001], [], {}),
+        (1001, 'bogus_tax', {}),
+        (1001, ['category', 'bogus_tax'], {}),
+        (0, 'category', {}),
+        ('1001', 'category', {'fields': 'ids'}),
+        (1001, 'category', {'update_term_meta_cache': False}),
+        (1001, 'category', {'fields': 'ids', 'orderby': 'none'}),
+        (1001, 'link_category', {}),
+        (1001, 'category', {'hide_empty': True, 'fields': 'ids'}),
+        ([1001, 1002], 'category', {'fields': 'ids'}),
+        (1001, 'category', {'fields': 'all', 'orderby': 'slug'}),
+    ]:
+        calls.append({'fn': 'wp_get_object_terms', 'args': [objs, tax, args]})
+    calls.append({'fn': 'wp_get_object_terms', 'args': [1001, 'category', {}], 'record_hooks': ot_hooks})
+    calls.append({'fn': 'wp_get_object_terms', 'args': [[1001, 1002], ['category', 'post_tag'], {'fields': 'ids'}],
+                  'record_hooks': ot_hooks})
+    calls.append({'fn': 'wp_get_object_terms', 'args': [1001, 'bogus_tax', {}], 'record_hooks': ot_hooks})
+    calls.append({'fn': 'wp_get_object_terms', 'args': [1001, 'category', {}],
+                  'filters': {'wp_get_object_terms_args': {'fields': 'ids'}}, 'record_hooks': ['wp_get_object_terms_args']})
+    for term_ids, taxes, args in [
+        (10, 'category', {}),
+        ([10, 11], 'category', {}),
+        ([10, 11], 'category', {'order': 'DESC'}),
+        (20, 'post_tag', {}),
+        ([20, 21, 23], ['post_tag'], {'order': 'DESC'}),
+        (20, ['category', 'post_tag'], {}),
+        (30, ['category', 'post_tag'], {}),
+        (110, 'category', {}),
+        (99999, 'category', {}),
+        ([], 'category', {}),
+        (10, 'bogus_tax', {}),
+        ('10', 'category', {}),
+        (10, [], {}),
+        ([10, 14], 'category', {'order': 'asc'}),
+        ([10, 14], 'category', {'order': 'sideways'}),
+    ]:
+        calls.append({'fn': 'get_objects_in_term', 'args': [term_ids, taxes, args]})
+    calls.append({'fn': 'get_objects_in_term', 'args': [10, 'category', {}], 'record_hooks': ['get_objects_in_term']})
+    calls.append({'fn': 'get_objects_in_term', 'args': [10, 'category', {}],
+                  'filters': {'get_objects_in_term': [5, 6]}})
+    for obj, tax, terms in [
+        (1001, 'category', 10),
+        (1001, 'category', 'news'),
+        (1001, 'category', 'News'),
+        (1001, 'category', [10, 11]),
+        (1001, 'category', [11, 12]),
+        (1001, 'category', ['world', 'europe']),
+        (1002, 'category', [10]),
+        (1002, 'category', 111),
+        (1003, 'category', 'europe'),
+        (1003, 'category', 10),
+        (1001, 'post_tag', 'rust'),
+        (1001, 'post_tag', 20),
+        (1001, 'post_tag', 21),
+        (1001, 'category', 130),
+        (1001, 'category', 30),
+        (1001, 'bogus_tax', 10),
+        (99999, 'category', 10),
+        (0, 'category', 10),
+        (1001, 'category', None),
+        (1001, 'category', ''),
+        (1001, 'category', []),
+        (1001, 'category', 0),
+        ('1001', 'category', '10'),
+        (1001, 'category', 'nonexistent-term'),
+        (1001, 'category', [999, 'news']),
+    ]:
+        calls.append({'fn': 'is_object_in_term', 'args': [obj, tax, terms]})
+    calls.append({'fn': 'is_object_in_term', 'args': [1001, 'category', 10], 'record_hooks': ['get_object_terms']})
+    return calls
+
+
+def slug_link_calls():
+    link_hooks = ['pre_term_link', 'term_link', 'category_link', 'tag_link']
+    calls = []
+    for term, tax, parent in [
+        (10, 'category', None),
+        (10, '', None),
+        ('10', 'category', None),
+        ('news', 'category', None),
+        ('News', 'category', None),
+        ('NEWS', 'category', None),
+        ('world', 'category', 10),
+        ('world', 'category', 11),
+        ('world', 'category', 0),
+        (11, 'category', 10),
+        (11, 'category', 99),
+        ('europe', 'category', 11),
+        ('Café', 'category', None),
+        ('cafe', 'category', None),
+        ('rust', 'post_tag', None),
+        ('Rust', 'post_tag', None),
+        ('rust', 'category', None),
+        (20, 'post_tag', None),
+        (20, 'category', None),
+        (110, 'category', None),
+        (0, 'category', None),
+        ('', 'category', None),
+        (None, 'category', None),
+        (' ', 'category', None),
+        ('  news  ', 'category', None),
+        ('missing', 'category', None),
+        (99999, 'category', None),
+        (-3, 'category', None),
+        ('shared-valid', 'category', None),
+        ('shared-valid', 'post_tag', None),
+        (30, 'category', None),
+        (30, 'bogus_tax', None),
+        ('shared-valid', '', None),
+        ('news', 'bogus_tax', None),
+        ('Quotes "A" & <B>', 'post_tag', None),
+        ('quotes-a-b', 'post_tag', None),
+        (10, 'category', ''),
+        (10, 'category', 0),
+    ]:
+        calls.append({'fn': 'term_exists', 'args': [term, tax, parent]})
+    calls.append({'fn': 'term_exists', 'args': ['news', 'category'],
+                  'record_hooks': ['term_exists_default_query_args']})
+    calls.append({'fn': 'term_exists', 'args': ['news', 'category'],
+                  'filters': {'term_exists_default_query_args': {'hide_empty': True}}})
+    # wp_unique_term_slug
+    def tobj(taxonomy, parent=0, term_id=0, name='x', slug=''):
+        return {'__class': 'stdClass', 'taxonomy': taxonomy, 'parent': parent, 'term_id': term_id,
+                'name': name, 'slug': slug}
+    for slug, term in [
+        ('free-slug', tobj('category')),
+        ('news', tobj('category')),
+        ('news', tobj('category', 0, 10)),
+        ('news', tobj('category', 11, 0)),
+        ('news', tobj('category', 11, 55)),
+        ('world', tobj('category', 10, 0)),
+        ('world', tobj('category', 13, 0)),
+        ('world', tobj('category', 0, 0)),
+        ('world-2', tobj('category', 10, 0)),
+        ('rust', tobj('post_tag')),
+        ('rust', tobj('post_tag', 0, 20)),
+        ('rust', tobj('post_tag', 0, 99)),
+        ('rust', tobj('category')),
+        ('shared-valid', tobj('post_tag')),
+        ('europe', tobj('category', 11, 0)),
+        ('europe', tobj('category', 12, 0)),
+        ('news', tobj('category', 0, 0, 'News')),
+        ('', tobj('category')),
+    ]:
+        calls.append({'fn': 'wp_unique_term_slug', 'args': [slug, term]})
+    calls.append({'fn': 'wp_unique_term_slug', 'args': ['news', tobj('category')],
+                  'record_hooks': ['wp_unique_term_slug_is_bad_slug', 'wp_unique_term_slug']})
+    calls.append({'fn': 'wp_unique_term_slug', 'args': ['free-slug', tobj('category')],
+                  'record_hooks': ['wp_unique_term_slug_is_bad_slug', 'wp_unique_term_slug']})
+    calls.append({'fn': 'wp_unique_term_slug', 'args': ['free-slug', tobj('category')],
+                  'filters': {'wp_unique_term_slug_is_bad_slug': True}})
+    # term links
+    for term, tax in [
+        (10, 'category'), (11, 'category'), (12, 'category'), (20, 'post_tag'), ('rust', 'post_tag'),
+        ('news', 'category'), (10, ''), (20, ''), (23, 'post_tag'), (40, 'link_category'),
+        (10, 'post_tag'), (99999, 'category'), (0, 'category'), ('missing', 'category'),
+        (10, 'bogus_tax'), (30, 'category'), (30, 'post_tag'), (17, 'category'),
+        ({'__class': 'WP_Term', 'term_id': 11, 'name': 'World', 'slug': 'world', 'term_group': 0,
+          'term_taxonomy_id': 111, 'taxonomy': 'category', 'description': '', 'parent': 10, 'count': 1}, 'category'),
+        ({'__class': 'WP_Error', 'errors': {'bad': ['x']}}, 'category'),
+    ]:
+        calls.append({'fn': 'get_term_link', 'args': [term, tax]})
+    calls.append({'fn': 'get_term_link', 'args': [10, 'category'], 'record_hooks': link_hooks})
+    calls.append({'fn': 'get_term_link', 'args': [20, 'post_tag'], 'record_hooks': link_hooks})
+    calls.append({'fn': 'get_term_link', 'args': [40, 'link_category'], 'record_hooks': link_hooks})
+    calls.append({'fn': 'get_term_link', 'args': [10, 'category'], 'filters': {'pre_term_link': '/custom/%category%'}})
+    # taxonomies of a post
+    for post in [1001, 1005, 99999, 0, '1002', {'__class': 'stdClass', 'ID': 1001, 'post_type': 'post'},
+                 {'__class': 'stdClass', 'ID': 5, 'post_type': 'page'},
+                 {'__class': 'stdClass', 'ID': 5, 'post_type': 'attachment'},
+                 {'__class': 'stdClass', 'ID': 5, 'post_type': 'nav_menu_item'}]:
+        calls.append({'fn': 'get_post_taxonomies', 'args': [post]})
+    for post, args in [
+        (1001, {}),
+        (1002, {}),
+        (1003, {'template': '%s -> %l', 'term_template': '<i>%2$s</i>'}),
+        (1004, {'template': '<b>%s</b>: %l.', 'term_template': '<a href="%1$s">%2$s</a>'}),
+        (1001, {'term_template': '%2$s'}),
+        (1005, {}),
+        (99999, {}),
+        (1001, {'template': '%s'}),
+        (1001, {'term_template': '[%1$s|%2$s]'}),
+        (0, {}),
+    ]:
+        calls.append({'fn': 'get_the_taxonomies', 'args': [post, args]})
+    calls.append({'fn': 'get_the_taxonomies', 'args': [1001, {}], 'record_hooks': link_hooks})
+    for args in [{'post': 1001}, {'post': 1002, 'before': '<p>', 'sep': '; ', 'after': '</p>'},
+                 {'post': 1003, 'template': '%s -- %l'}, {'post': 1005}, {'post': 99999}]:
+        calls.append({'fn': 'the_taxonomies', 'args': [args]})
+    calls.append({'fn': 'wp_term_query_helpers',
+                  'args': [['ASC', 'asc', 'DESC', 'desc', '', None, 'bogus', ['ASC'], 5, True],
+                           ['rust', '50% off', 'a_b', "o'neil", 'back\\slash', '', 'a%b_c']]})
+    return calls
+
+
+def term_query_calls():
+    calls = []
+    hooks = ['parse_term_query', 'pre_get_terms', 'terms_pre_query', 'terms_clauses', 'get_terms_orderby',
+             'get_terms_fields', 'get_terms_args', 'get_terms_defaults', 'list_terms_exclusions', 'get_terms']
+    base = {'hide_empty': False, 'orderby': 'term_id'}
+    queries = [
+        {'taxonomy': 'category', **base},
+        {'taxonomy': ['category', 'post_tag'], **base},
+        {'taxonomy': 'post_tag', 'hide_empty': True, 'orderby': 'name'},
+        {'taxonomy': 'category', **base, 'fields': 'ids'},
+        {'taxonomy': 'category', **base, 'fields': 'names'},
+        {'taxonomy': 'category', **base, 'fields': 'slugs'},
+        {'taxonomy': 'category', **base, 'fields': 'tt_ids'},
+        {'taxonomy': 'category', **base, 'fields': 'id=>parent'},
+        {'taxonomy': 'category', **base, 'fields': 'id=>name'},
+        {'taxonomy': 'category', **base, 'fields': 'id=>slug'},
+        {'taxonomy': 'category', **base, 'fields': 'count'},
+        {'taxonomy': 'category', **base, 'number': 3},
+        {'taxonomy': 'category', **base, 'number': 3, 'offset': 2},
+        {'taxonomy': 'category', **base, 'order': 'DESC'},
+        {'taxonomy': 'category', 'hide_empty': False, 'orderby': 'name'},
+        {'taxonomy': 'category', 'hide_empty': False, 'orderby': 'slug', 'order': 'DESC'},
+        {'taxonomy': 'category', 'hide_empty': False, 'orderby': 'count'},
+        {'taxonomy': 'category', 'hide_empty': False, 'orderby': 'description'},
+        {'taxonomy': 'category', 'hide_empty': False, 'orderby': 'parent'},
+        {'taxonomy': 'category', 'hide_empty': False, 'orderby': 'term_group'},
+        {'taxonomy': 'category', 'hide_empty': False, 'orderby': 'include', 'include': [14, 10, 11]},
+        {'taxonomy': 'category', 'hide_empty': False, 'orderby': 'slug__in', 'slug': ['news', 'europe', 'ai']},
+        {'taxonomy': 'category', 'hide_empty': False, 'orderby': 'none'},
+        {'taxonomy': 'category', 'hide_empty': False, 'orderby': 'id'},
+        {'taxonomy': 'category', 'hide_empty': False, 'orderby': 'bogus_col'},
+        {'taxonomy': 'category', **base, 'include': [10, 11, 12]},
+        {'taxonomy': 'category', **base, 'exclude': [10, 11]},
+        {'taxonomy': 'category', **base, 'exclude_tree': [10]},
+        {'taxonomy': 'category', **base, 'exclude': [10], 'exclude_tree': [13]},
+        {'taxonomy': 'category', **base, 'include': [10], 'exclude': [11]},
+        {'taxonomy': 'category', **base, 'name': 'News'},
+        {'taxonomy': 'category', **base, 'name': ['News', 'AI']},
+        {'taxonomy': 'category', **base, 'slug': 'world'},
+        {'taxonomy': 'category', **base, 'slug': ['world', 'ai']},
+        {'taxonomy': 'category', **base, 'term_taxonomy_id': [110, 112]},
+        {'taxonomy': 'category', **base, 'term_taxonomy_id': 114},
+        {'taxonomy': 'category', **base, 'parent': 0},
+        {'taxonomy': 'category', **base, 'parent': 10},
+        {'taxonomy': 'category', **base, 'child_of': 10},
+        {'taxonomy': 'category', **base, 'child_of': 13},
+        {'taxonomy': 'category', **base, 'child_of': 99999},
+        {'taxonomy': 'category', **base, 'childless': True},
+        {'taxonomy': 'category', **base, 'hierarchical': False},
+        {'taxonomy': 'category', 'hide_empty': True, 'orderby': 'term_id'},
+        {'taxonomy': 'category', 'hide_empty': True, 'orderby': 'term_id', 'hierarchical': False},
+        {'taxonomy': 'category', 'hide_empty': True, 'orderby': 'term_id', 'pad_counts': True},
+        {'taxonomy': 'category', **base, 'pad_counts': True},
+        {'taxonomy': 'category', **base, 'search': 'ne'},
+        {'taxonomy': 'category', **base, 'search': 'AI'},
+        {'taxonomy': 'category', **base, 'name__like': 'Eu'},
+        {'taxonomy': 'category', **base, 'name__like': 'o'},
+        {'taxonomy': 'category', **base, 'description__like': 'news'},
+        {'taxonomy': 'category', **base, 'description__like': 'Coffee'},
+        {'taxonomy': 'post_tag', **base, 'search': 'ust'},
+        {'taxonomy': 'post_tag', **base, 'search': '"'},
+        {'taxonomy': 'post_tag', **base, 'search': '%'},
+        {'taxonomy': 'post_tag', **base, 'get': 'all'},
+        {'taxonomy': 'post_tag', 'get': 'all', 'hide_empty': True},
+        {'taxonomy': 'post_tag', **base, 'object_ids': 1001},
+        {'taxonomy': 'post_tag', **base, 'object_ids': [1001, 1002]},
+        {'taxonomy': 'category', **base, 'object_ids': [1001, 1002, 1003], 'fields': 'ids'},
+        {'taxonomy': 'category', **base, 'object_ids': 99999},
+        {'taxonomy': 'category', **base, 'cache_results': False},
+        {'taxonomy': 'category', **base, 'update_term_meta_cache': False},
+        {'taxonomy': 'category', **base, 'fields': 'all_with_object_id', 'object_ids': [1001, 1002]},
+        {'taxonomy': 'bogus_tax', **base},
+        {'taxonomy': ['category', 'bogus_tax'], **base},
+        {'taxonomy': [], **base},
+        {'taxonomy': '', **base},
+        {'taxonomy': 'category', **base, 'number': -5},
+        {'taxonomy': 'category', **base, 'number': 'abc'},
+        {'taxonomy': 'category', **base, 'offset': 3},
+        {'taxonomy': 'category', **base, 'include': 'bad'},
+        {'taxonomy': 'category', **base, 'include': '10,11'},
+        {'taxonomy': 'category', **base, 'exclude': '10,11'},
+        {'taxonomy': 'category', **base, 'order': 'sideways'},
+        {'taxonomy': 'category', **base, 'orderby': 'meta_value', 'meta_key': 'color'},
+        {'taxonomy': 'category', **base, 'meta_key': 'color'},
+        {'taxonomy': 'category', **base, 'meta_key': 'color', 'meta_value': 'red'},
+        {'taxonomy': 'category', **base, 'meta_query': [{'key': 'color', 'value': 'red', 'compare': '='}]},
+        {'taxonomy': 'category', **base, 'meta_query': [{'key': 'color', 'compare': 'NOT EXISTS'}]},
+        {'taxonomy': 'category', 'hide_empty': False, 'orderby': 'meta_value_num', 'meta_key': 'size'},
+        {'taxonomy': 'category', 'hide_empty': False, 'orderby': 'color', 'meta_query': {'color': {'key': 'color', 'compare': 'EXISTS'}}},
+        'taxonomy=category&hide_empty=0&orderby=term_id',
+        'taxonomy[]=category&taxonomy[]=post_tag&hide_empty=0',
+        '',
+    ]
+    for q in queries:
+        calls.append({'fn': 'wp_term_query', 'args': [q]})
+    for fields in ('all', 'ids', 'names', 'count', 'all_with_object_id', 'id=>slug'):
+        calls.append({'fn': 'wp_term_query_cache_key', 'args': [
+            {'taxonomy': ['category'], 'fields': fields, 'cache_results': True, 'update_term_meta_cache': True,
+             'orderby': 'name', 'order': 'ASC', 'number': 5, 'hide_empty': False, 'include': [1, 2],
+             'meta_query': [{'key': 'color', 'value': 'red'}], 'unrelated': 'dropped'},
+            "SELECT  t.*, tt.* FROM wp_terms AS t WHERE t.name LIKE '%x%' ORDER BY t.name ASC"]})
+    # get_terms (function) including hooks and legacy signatures
+    for q in [
+        {'taxonomy': 'category', **base},
+        {'taxonomy': 'category', **base, 'fields': 'ids'},
+        {'taxonomy': ['category', 'post_tag'], 'hide_empty': True, 'orderby': 'name'},
+    ]:
+        calls.append({'fn': 'get_terms', 'args': [q], 'record_hooks': hooks})
+    calls.append({'fn': 'get_terms', 'args': [{'taxonomy': 'category', **base}],
+                  'filters': {'terms_pre_query': [1, 2]}, 'record_hooks': hooks})
+    calls.append({'fn': 'get_terms', 'args': [{'taxonomy': 'category', **base}],
+                  'filters': {'get_terms_orderby': 't.name'}})
+    calls.append({'fn': 'get_terms', 'args': [{'taxonomy': 'category', **base}],
+                  'filters': {'get_terms_fields': ['t.term_id', 'tt.parent']}})
+    calls.append({'fn': 'get_terms', 'args': [{'taxonomy': 'category', 'hide_empty': False, 'orderby': 'name', 'exclude': [10]}],
+                  'record_hooks': ['list_terms_exclusions']})
+    calls.append({'fn': 'get_terms', 'args': [{'taxonomy': 'category', **base}],
+                  'filters': {'list_terms_exclusions': " AND t.term_id <> 10"}})
+    return calls
+
+
+def write_calls():
+    ot_hooks = ['wp_set_object_terms', 'set_object_terms', 'added_term_relationship', 'add_term_relationship',
+                'created_term', 'create_term', 'pre_insert_term', 'term_id_filter']
+    del_hooks = ['pre_delete_term', 'delete_term', 'deleted_term', 'delete_category', 'deleted_category',
+                 'delete_term_taxonomy', 'deleted_term_taxonomy']
+    calls = []
+    calls.append({'fn': '_update_generic_term_count', 'args': [[110, 111, 112, 113, 114], 'category']})
+    calls.append({'fn': '_update_generic_term_count', 'args': [110, 'category']})
+    calls.append({'fn': '_update_generic_term_count', 'args': [[120, 121, 122, 123], 'post_tag']})
+    calls.append({'fn': '_update_generic_term_count', 'args': [[], 'post_tag']})
+    calls.append({'fn': '_update_generic_term_count', 'args': [[9999, 130], 'category']})
+    calls.append({'fn': 'wp_add_object_terms', 'args': [1004, [10], 'category']})
+    calls.append({'fn': 'wp_add_object_terms', 'args': [1004, [10], 'category']})
+    calls.append({'fn': 'wp_add_object_terms', 'args': [1004, [11, 12], 'category']})
+    calls.append({'fn': 'wp_add_object_terms', 'args': [1004, ['brand-new', 'another'], 'post_tag']})
+    calls.append({'fn': 'wp_add_object_terms', 'args': [1004, ['rust', 21], 'post_tag']})
+    calls.append({'fn': 'wp_add_object_terms', 'args': [1004, [], 'post_tag']})
+    calls.append({'fn': 'wp_add_object_terms', 'args': [1004, [999999], 'category']})
+    calls.append({'fn': 'wp_get_object_terms', 'args': [1004, ['category', 'post_tag'], {'fields': 'all_with_object_id'}]})
+    calls.append({'fn': 'get_terms', 'args': [{'taxonomy': 'category', 'hide_empty': False, 'fields': 'id=>count'}]})
+    calls.append({'fn': 'wp_delete_category', 'args': [10]})
+    calls.append({'fn': 'get_categories', 'args': [{'hide_empty': False, 'orderby': 'term_id'}]})
+    calls.append({'fn': 'wp_delete_category', 'args': [10]})
+    calls.append({'fn': 'wp_delete_category', 'args': [0]})
+    calls.append({'fn': 'wp_delete_category', 'args': [99999]})
+    calls.append({'fn': 'wp_delete_category', 'args': [20]})
+    calls.append({'fn': 'wp_delete_category', 'args': [14]})
+    calls.append({'fn': 'wp_delete_category', 'args': [13]})
+    calls.append({'fn': 'get_categories', 'args': [{'hide_empty': False, 'orderby': 'term_id'}]})
+    return calls
+
+
+def term_write_calls():
+    all_hooks = ['pre_insert_term', 'wp_insert_term_data', 'wp_insert_term_duplicate_term_check', 'edit_terms', 'edited_terms',
+                 'create_term', 'create_category', 'term_id_filter', 'created_term', 'created_category', 'saved_term',
+                 'saved_category', 'wp_update_term_data', 'wp_update_term_parent', 'edit_term_taxonomy', 'edited_term_taxonomy',
+                 'edit_term', 'edit_category', 'edited_term', 'edited_category', 'split_shared_term']
+    del_hooks = ['pre_delete_term', 'delete_term', 'deleted_term', 'delete_category', 'deleted_category', 'delete_term_taxonomy',
+                 'deleted_term_taxonomy', 'edit_term_taxonomies', 'edited_term_taxonomies', 'delete_term_relationships',
+                 'deleted_term_relationships', 'set_object_terms', 'clean_term_cache', 'clean_object_term_cache']
+    rel_hooks = ['add_term_relationship', 'added_term_relationship', 'delete_term_relationships', 'deleted_term_relationships',
+                 'set_object_terms', 'update_term_count', 'edit_term_taxonomy', 'edited_term_taxonomy']
+    calls = []
+
+    def add(fn, args, **extra):
+        calls.append({'fn': fn, 'args': args, 'snapshot': True, **extra})
+
+    # --- wp_insert_term ---
+    add('wp_insert_term', ['Brand New', 'category'], record_hooks=all_hooks)
+    add('wp_insert_term', ['Brand New', 'category'])
+    add('wp_insert_term', ['News', 'category'])
+    add('wp_insert_term', ['News', 'category', {'parent': 10}])
+    add('wp_insert_term', ['Sub Of News', 'category', {'parent': 10, 'slug': 'sub-of-news', 'description': 'Desc <b>x</b>'}])
+    add('wp_insert_term', ['Orphan', 'category', {'parent': 99999}])
+    add('wp_insert_term', ['Tag One', 'post_tag'], record_hooks=all_hooks)
+    add('wp_insert_term', ['rust', 'post_tag'])
+    add('wp_insert_term', ['RUST', 'post_tag'])
+    add('wp_insert_term', ['Rusty', 'post_tag', {'slug': 'rust'}])
+    add('wp_insert_term', ['', 'category'])
+    add('wp_insert_term', [0, 'category'])
+    add('wp_insert_term', ['   ', 'category'])
+    add('wp_insert_term', [5, 'category'])
+    add('wp_insert_term', ['x', 'bogus_tax'])
+    add('wp_insert_term', ['Alias Member', 'category', {'alias_of': 'news'}])
+    add('wp_insert_term', ['Alias Member 2', 'category', {'alias_of': 'world'}])
+    add('wp_insert_term', ['Alias Member 3', 'category', {'alias_of': 'missing-alias'}])
+    add('wp_insert_term', ['Same Slug', 'category', {'slug': 'world'}])
+    add('wp_insert_term', ['World', 'category', {'parent': 0}])
+    add('wp_insert_term', ['World', 'category', {'parent': 10}])
+    add('wp_insert_term', ['Caf\u00e9 D\u00e9j\u00e0 <i>vu</i>', 'category'])
+    add('wp_insert_term', ['Quote "q" & \'s\'', 'post_tag'])
+    add('wp_insert_term', ['!!!', 'category'], record_hooks=all_hooks)
+    add('wp_insert_term', ['Slashed \\\\ name', 'post_tag'])
+    add('wp_insert_term', ['Link Cat', 'link_category', {'description': 'links'}])
+    add('wp_insert_term', ['Str Parent', 'category', {'parent': '10'}])
+    add('wp_insert_term', ['Hooked Data', 'category'], filters={'wp_insert_term_data': {'name': 'Filtered', 'slug': 'filtered-slug', 'term_group': 0}})
+    add('wp_insert_term', ['Hooked Pre', 'category'], filters={'pre_insert_term': 'Replaced name'})
+    add('wp_insert_term', ['Hooked Err', 'category'], filters={'pre_insert_term': {'__class': 'WP_Error', 'errors': {'nope': ['No']}}})
+    add('wp_insert_term', ['Hooked Dup', 'category'], filters={'wp_insert_term_duplicate_term_check': {'__class': 'stdClass', 'term_id': 10, 'term_taxonomy_id': 110, 'slug': 'news', 'taxonomy': 'category'}})
+    add('wp_insert_term', ['Hooked Id', 'category'], filters={'term_id_filter': 777}, record_hooks=['created_term'])
+    # --- wp_update_term ---
+    add('wp_update_term', [10, 'category', {'name': 'News Renamed'}], record_hooks=all_hooks)
+    add('wp_update_term', [10, 'category', {'slug': 'world'}])
+    add('wp_update_term', [10, 'category', {'slug': 'world', 'parent': 13}])
+    add('wp_update_term', [13, 'category', {'parent': 13}])
+    add('wp_update_term', [12, 'category', {'parent': 10}])
+    add('wp_update_term', [10, 'category', {'parent': 12}])
+    add('wp_update_term', [99999, 'category'])
+    add('wp_update_term', [10, 'bogus_tax'])
+    add('wp_update_term', [10, 'category', {'name': ''}])
+    add('wp_update_term', [10, 'post_tag', {'name': 'x'}])
+    add('wp_update_term', [14, 'category', {'name': 'AI Renamed', 'description': 'd', 'slug': ''}], record_hooks=all_hooks)
+    add('wp_update_term', [20, 'post_tag', {'description': 'new desc', 'alias_of': 'php'}])
+    add('wp_update_term', [21, 'post_tag', {'alias_of': 'rust'}])
+    add('wp_update_term', [15, 'category', {'parent': 99999}])
+    add('wp_update_term', [17, 'category', {'name': 'Caf\u00e9 Renamed', 'description': '<b>bold</b> & more'}])
+    add('wp_update_term', [30, 'category', {'name': 'Shared renamed'}], record_hooks=all_hooks)
+    add('wp_update_term', [31, 'category', {'name': 'Shared two renamed'}])
+    add('wp_update_term', [16, 'category', {'name': 'Hooked update'}], filters={'wp_update_term_data': {'name': 'Hooked Name', 'slug': 'hooked-name', 'term_group': 0}})
+    add('wp_update_term', [16, 'category', {'name': 'Hooked parent'}], filters={'wp_update_term_parent': 13})
+    # --- wp_delete_term ---
+    add('wp_delete_term', [15, 'category'], record_hooks=del_hooks)
+    add('wp_delete_term', [11, 'category'], record_hooks=del_hooks)
+    add('wp_delete_term', [11, 'category'])
+    add('wp_delete_term', [99999, 'category'])
+    add('wp_delete_term', [0, 'category'])
+    add('wp_delete_term', [10, 'bogus_tax'])
+    add('wp_delete_term', [20, 'category'])
+    add('wp_delete_term', [20, 'post_tag'], record_hooks=del_hooks)
+    add('wp_delete_term', [21, 'post_tag', {'default': 22}])
+    add('wp_delete_term', [123, 'post_tag'])
+    add('wp_delete_term', [22, 'post_tag', {'default': 23, 'force_default': True}])
+    add('wp_delete_term', [1, 'category'])
+    calls.append({'fn': 'add_term_meta', 'args': [14, 'doomed', 'v', False], 'snapshot': True})
+    add('wp_delete_term', [14, 'category', {'default': 13}], record_hooks=del_hooks)
+    add('wp_delete_term', [13, 'category', {'default': 99999}])
+    add('wp_delete_term', [40, 'link_category'])
+    add('wp_delete_term', [30, 'post_tag'])
+    # --- relationships ---
+    add('wp_set_object_terms', [1004, [10], 'category'], record_hooks=rel_hooks)
+    add('wp_set_object_terms', [1004, [10], 'category'], record_hooks=rel_hooks)
+    add('wp_set_object_terms', [1004, [17], 'category', True], record_hooks=rel_hooks)
+    add('wp_set_object_terms', [1004, [17, 20], 'category'])
+    add('wp_set_object_terms', [1004, ['brand-new-tag', 'another tag', 20], 'post_tag'], record_hooks=rel_hooks)
+    add('wp_set_object_terms', [1004, ['rust', 21], 'post_tag', True])
+    add('wp_set_object_terms', [1004, [], 'post_tag'])
+    add('wp_set_object_terms', [1004, 'solo', 'post_tag'])
+    add('wp_set_object_terms', [1004, [999999], 'category'])
+    add('wp_set_object_terms', [1004, [' ', ''], 'category'])
+    add('wp_set_object_terms', [1004, [10], 'bogus_tax'])
+    add('wp_set_object_terms', [1003, ['', 'x'], 'category'])
+    add('wp_set_object_terms', [1002, [110, 111], 'category'])
+    add('wp_add_object_terms', [1001, [11], 'category'])
+    add('wp_add_object_terms', [1001, ['new add tag'], 'post_tag'])
+    add('wp_remove_object_terms', [1001, [10, 'ai'], 'category'], record_hooks=rel_hooks)
+    add('wp_remove_object_terms', [1001, [999], 'category'])
+    add('wp_remove_object_terms', [1001, 'rust', 'post_tag'])
+    add('wp_remove_object_terms', [1001, [10], 'bogus_tax'])
+    add('wp_remove_object_terms', [1001, [' '], 'post_tag'])
+    add('wp_delete_object_term_relationships', [1002, ['category', 'post_tag']], record_hooks=rel_hooks)
+    add('wp_delete_object_term_relationships', [1003, 'category'])
+    add('wp_delete_object_term_relationships', [99999, 'category'])
+    # --- term counts ---
+    add('wp_update_term_count', [[110, 111, 112], 'category'], record_hooks=rel_hooks)
+    add('wp_update_term_count', [[120, 121], 'post_tag'])
+    add('wp_update_term_count', [[140], 'link_category'], record_hooks=rel_hooks)
+    add('wp_update_term_count', [[], 'category'])
+    add('wp_update_term_count', [110, 'category'])
+    add('wp_update_term_count_deferred', [[110, 111], 'category'])
+    add('wp_update_term_count_now', [[110, '111', 'x'], 'category'], record_hooks=rel_hooks)
+    add('wp_update_term_count_now', [[120], 'post_tag'], filters={'update_post_term_count_statuses': ['publish', 'draft']})
+    add('_update_post_term_count', [[110, 114], 'category'], record_hooks=['update_term_count', 'edit_term_taxonomy'])
+    # --- loops, splits ---
+    for parent, term in [(0, 10), (10, 10), (11, 10), (12, 10), (13, 10), (99999, 10), (14, 13), (10, 14), (16, 13)]:
+        add('wp_check_term_hierarchy_for_loops', [parent, term, 'category'])
+    add('_split_shared_term', [30, 131], record_hooks=['split_shared_term'])
+    add('_split_shared_term', [30, 130, False])
+    add('_split_shared_term', [31, 132])
+    add('_split_shared_term', [10, 110])
+    add('_split_shared_term', [10, 111])
+    add('_wp_check_split_default_terms', [1, 55, 1, 'category'])
+    add('_wp_check_split_default_terms', [1, 56, 1, 'post_tag'])
+    return calls
+
+
+def admin_taxonomy_calls():
+    calls = []
+
+    def read(fn, args, **extra):
+        calls.append({'fn': fn, 'args': args, **extra})
+
+    def write(fn, args, **extra):
+        calls.append({'fn': fn, 'args': args, 'snapshot': True, **extra})
+
+    for name, parent in [('News', None), ('News', 0), ('World', 10), ('World', 0), ('world', 10), (10, None), ('10', None),
+                         ('missing', None), ('', None), (0, None), ('Caf\u00e9', None), ('rust', None), (20, None), (' news ', None)]:
+        read('category_exists', [name, parent])
+    for cid in (10, 13, 17, 99999, 0, 20, '11'):
+        read('get_category_to_edit', [cid])
+    write('wp_create_category', ['News'])
+    write('wp_create_category', ['Fresh Category'], record_hooks=['created_term', 'edited_term'])
+    write('wp_create_category', ['Child Cat', 10])
+    write('wp_create_category', ['Child Cat', 10])
+    write('wp_create_category', ['Orphan Cat', 99999])
+    write('wp_create_category', ['', 0])
+    write('wp_create_category', ['Parent Str', '11'])
+    write('wp_create_categories', [['News', 'Brand New', 'Another', 'Brand New', '', 'World']])
+    write('wp_create_categories', [[]])
+    for cat, wp_error in [
+        ({'cat_name': 'Inserted'}, False),
+        ({'cat_name': 'Inserted Full', 'category_description': 'Desc <b>x</b>', 'category_nicename': 'inserted-full', 'category_parent': 10}, False),
+        ({'cat_name': ''}, False),
+        ({'cat_name': '   '}, True),
+        ({'cat_name': 'Neg Parent', 'category_parent': -4}, False),
+        ({'cat_name': 'Missing Parent', 'category_parent': 99999}, False),
+        ({'cat_name': 'News'}, False),
+        ({'cat_name': 'News'}, True),
+        ({'cat_name': 'Tag via cat', 'taxonomy': 'post_tag'}, False),
+        ({'cat_name': 'Bad Tax', 'taxonomy': 'bogus_tax'}, True),
+        ({'cat_name': 'Bad Tax', 'taxonomy': 'bogus_tax'}, False),
+        ({'cat_ID': 10, 'cat_name': 'News Updated', 'category_parent': 0}, False),
+        ({'cat_ID': 10, 'cat_name': 'News Looped', 'category_parent': 12}, False),
+        ({'cat_ID': 12, 'cat_name': 'Europe Moved', 'category_parent': 10}, False),
+        ({'cat_ID': 99999, 'cat_name': 'Ghost'}, True),
+        ({'cat_ID': 99999, 'cat_name': 'Ghost'}, False),
+        ({'cat_ID': 11, 'cat_name': 'World', 'category_nicename': 'europe'}, True),
+    ]:
+        write('wp_insert_category', [cat, wp_error])
+    for cat in [
+        {'cat_ID': 13, 'cat_name': 'Tech Updated'},
+        {'cat_ID': 13, 'category_parent': 13},
+        {'cat_ID': 14, 'category_parent': 10, 'category_description': 'moved'},
+        {'cat_ID': 17},
+        {'cat_ID': 11, 'cat_name': ''},
+    ]:
+        write('wp_update_category', [cat])
+    for tag in ('rust', 'Rust', 'zzz', 20, '21', '', 'Quotes "A" & <B>'):
+        read('tag_exists', [tag])
+    write('wp_create_tag', ['rust'])
+    write('wp_create_tag', ['Fresh Tag'])
+    write('wp_create_tag', ['Fresh Tag'])
+    write('wp_create_tag', [''])
+    write('wp_create_term', ['Link X', 'link_category'])
+    write('wp_create_term', ['News', 'category'])
+    write('wp_create_term', ['Term Y', 'bogus_tax'])
+    for post, tax in [(1001, 'post_tag'), (1001, 'category'), (1002, 'post_tag'), (1003, 'post_tag'), (1005, 'post_tag'),
+                      (1005, 'category'), (0, 'post_tag'), (99999, 'post_tag'), ('1001', 'post_tag'), (1004, 'post_tag')]:
+        read('get_terms_to_edit', [post, tax])
+        read('get_tags_to_edit', [post, tax])
+        read('get_terms_to_edit_twice', [post, tax])
+    read('get_tags_to_edit', [1001])
+    read('get_terms_to_edit', [1001, 'bogus_tax'])
+    read('get_terms_to_edit', [1004, 'post_tag'], filters={'terms_to_edit': 'filtered'}, record_hooks=['terms_to_edit'])
+    read('get_terms_to_edit', [1004, 'post_tag'], record_hooks=['terms_to_edit'])
+    return calls
+
+
+def file_helper_calls(root_dir):
+    d = str(root_dir)
+    calls = []
+    for plugin in ('hello.php', 'akismet/akismet.php'):
+        calls.append({'fn': 'wp_get_plugin_file_editable_extensions', 'args': [plugin]})
+        calls.append({'fn': 'wp_get_plugin_file_editable_extensions', 'args': [plugin],
+                      'filters': {'editable_extensions': ['txt', 'php']}, 'record_hooks': ['editable_extensions']})
+    calls.append({'fn': 'wp_get_plugin_file_editable_extensions', 'args': ['x'], 'filters': {'editable_extensions': 'single'}})
+    calls.append({'fn': 'wp_get_plugin_file_editable_extensions', 'args': ['x'], 'filters': {'editable_extensions': None}})
+    for theme in ('twentytwentyone', 'x'):
+        calls.append({'fn': 'wp_get_theme_file_editable_extensions', 'args': [theme]})
+        calls.append({'fn': 'wp_get_theme_file_editable_extensions', 'args': [theme],
+                      'filters': {'wp_theme_editor_filetypes': ['pdf', 'txt', 'pdf', 'twig']},
+                      'record_hooks': ['wp_theme_editor_filetypes']})
+    calls.append({'fn': 'wp_get_theme_file_editable_extensions', 'args': ['x'], 'filters': {'wp_theme_editor_filetypes': []}})
+    for name in ('img.png', 'img.gif', 'img.bmp', 'trunc.png', 'text.png', 'icon.svg', 'empty.txt', 'missing.png'):
+        calls.append({'fn': 'file_is_displayable_image', 'args': [d + '/' + name]})
+    calls.append({'fn': 'file_is_displayable_image', 'args': [d + '/img.png'], 'record_hooks': ['file_is_displayable_image']})
+    calls.append({'fn': 'file_is_displayable_image', 'args': [d + '/img.png'], 'filters': {'file_is_displayable_image': False}})
+    calls.append({'fn': 'file_is_displayable_image', 'args': [d + '/text.png'], 'filters': {'file_is_displayable_image': True}})
+    allowed = {'tpl.php': d + '/tpl.php', 'tpl2.php': d + '/tpl2.php', 'plain.php': d + '/plain.php', 'crlf.php': d + '/crlf.php',
+               'functions.php': d + '/plain.php', 'sub/functions.php': d + '/tpl.php', 'sub/tpl.php': d + '/tpl.php',
+               'missing.php': d + '/missing.php', ' padded .php ': d + '/plain.php', './style.css': d + '/plain.php'}
+    for name in ('functions.php', 'style.css', 'tpl.php', 'tpl2.php', 'plain.php', 'crlf.php', 'sub/functions.php', 'sub/tpl.php', 'missing.php',
+                 ' padded .php ', './style.css', 'theme.json', '.htaccess', 'unlisted.php', 'wp-comments-popup.php', 'a/b/c/index.php'):
+        calls.append({'fn': 'get_file_description', 'args': [name, allowed]})
+    calls.append({'fn': 'wp_trusted_keys', 'args': []})
+    calls.append({'fn': 'wp_trusted_keys', 'args': [], 'filters': {'wp_trusted_keys': ['k1', 'k2']}, 'record_hooks': ['wp_trusted_keys']})
+    # md5 of "hello\n" is b1946ac92492d2347c6235b4d2611184
+    hello = d + '/hello.txt'
+    empty = d + '/empty.txt'
+    for path, expected in [
+        (hello, 'b1946ac92492d2347c6235b4d2611184'),
+        (hello, 'B1946AC92492D2347C6235B4D2611184'),
+        (hello, 'sZRqySSS0jR8YjW00mERhA=='),
+        (hello, '0' * 32),
+        (hello, 'AAAAAAAAAAAAAAAAAAAAAA=='),
+        (hello, 'short'),
+        (hello, ''),
+        (empty, 'd41d8cd98f00b204e9800998ecf8427e'),
+        (empty, 'b1946ac92492d2347c6235b4d2611184'),
+    ]:
+        calls.append({'fn': 'verify_file_md5', 'args': [path, expected]})
+    for folder, levels, exclusions, hidden in [
+        (d + '/tree', 100, [], False),
+        (d + '/tree/', 100, [], False),
+        (d + '/tree', 1, [], False),
+        (d + '/tree', 2, [], False),
+        (d + '/tree', 100, ['skip'], False),
+        (d + '/tree', 100, [], True),
+        (d + '/tree', 100, ['.hidden', 'skip'], True),
+        (d + '/tree/empty-dir', 100, [], False),
+        (d + '/missing', 100, [], False),
+        ('', 100, [], False),
+        (d + '/tree', 0, [], False),
+        (d + '/tree//', 100, [], False),
+    ]:
+        calls.append({'fn': 'list_files', 'args': [folder, levels, exclusions, hidden]})
+    return calls
+
+
+def media_filter_calls():
+    calls = []
+    for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
+        calls.append({'fn': fn, 'args': []})
+        calls.append({'fn': fn, 'args': [], 'record_hooks': [hook]})
+        calls.append({'fn': fn, 'args': [], 'filters': {hook: ['x', 'y']}})
+    calls.append({'fn': 'wp_max_upload_size', 'args': []})
+    calls.append({'fn': 'wp_max_upload_size', 'args': [], 'record_hooks': ['upload_size_limit']})
+    calls.append({'fn': 'wp_max_upload_size', 'args': [], 'filters': {'upload_size_limit': 12345}})
+    att = {'__class': 'stdClass', 'ID': 5, 'post_mime_type': 'audio/mpeg'}
+    for ctx_name in ('display', 'js', 'other'):
+        calls.append({'fn': 'wp_get_attachment_id3_keys', 'args': [att, ctx_name]})
+        calls.append({'fn': 'wp_get_attachment_id3_keys', 'args': [att, ctx_name], 'record_hooks': ['wp_get_attachment_id3_keys']})
+    calls.append({'fn': 'wp_get_attachment_id3_keys', 'args': [att], 'filters': {'wp_get_attachment_id3_keys': {'artist': 'A'}}})
+    content = ('<p>x</p><audio src="a.mp3"></audio><video controls><source src="v.mp4"/></video>'
+               '<iframe src="https://example.com/x"></iframe><embed src="e.swf" /><object data="o.swf"></object><div></div>'
+               '<audio src="b.mp3" /> <iframe src="y" >text</iframe> <video>unclosed')
+    for types in (None, 'audio', ['video', 'iframe'], [], 'bogus', ['audio', 'bogus']):
+        calls.append({'fn': 'get_media_embedded_in_content', 'args': [content, types]})
+    calls.append({'fn': 'get_media_embedded_in_content', 'args': [content], 'record_hooks': ['media_embedded_in_content_allowed_types']})
+    calls.append({'fn': 'get_media_embedded_in_content', 'args': [content], 'filters': {'media_embedded_in_content_allowed_types': ['audio']}})
+    calls.append({'fn': 'get_media_embedded_in_content', 'args': [content], 'filters': {'media_embedded_in_content_allowed_types': []}})
+    calls.append({'fn': 'get_media_embedded_in_content', 'args': [content, 'audio'], 'filters': {'media_embedded_in_content_allowed_types': ['video', 'audio']}})
+    calls.append({'fn': 'get_media_embedded_in_content', 'args': ['', None]})
+    meta = {'width': 1000, 'height': 800, 'file': '2025/01/a.jpg',
+            'sizes': {'medium': {'file': 'a-300x240.jpg', 'width': 300, 'height': 240}, 'broken': {}}}
+    for size, src, m in [([300, 200], None, None), ([-300, 200], 'a.jpg', None), ([0, 0], None, None), ('medium', 'a.jpg', meta),
+                         ('full', 'a.jpg', meta), ('large', 'a.jpg', meta), ('broken', 'a.jpg', meta), ('medium', None, None),
+                         ('full', None, {'width': 0, 'height': 0}), ([640, 480], 'a.jpg', meta), (['x'], None, None)]:
+        calls.append({'fn': 'wp_calculate_image_sizes', 'args': [size, src, m]})
+    calls.append({'fn': 'wp_calculate_image_sizes', 'args': [[300, 200], 'a.jpg', meta, 7], 'record_hooks': ['wp_calculate_image_sizes']})
+    calls.append({'fn': 'wp_calculate_image_sizes', 'args': [[300, 200]], 'filters': {'wp_calculate_image_sizes': '100vw'}})
+    calls.append({'fn': 'wp_calculate_image_sizes', 'args': [[0, 0]], 'filters': {'wp_calculate_image_sizes': '100vw'}})
+    for fn in ('media_upload_text_after', 'media_upload_html_bypass', 'media_upload_flash_bypass'):
+        calls.append({'fn': fn, 'args': []})
+    for post in ({'ID': 5, 'post_excerpt': 'Cap <b>x</b> & "q"'}, {'ID': 0, 'post_excerpt': ''}, {'ID': 123456, 'post_excerpt': "it's"}):
+        calls.append({'fn': 'wp_caption_input_textarea', 'args': [post]})
+        for checked in ('none', 'left', 'center', 'right', 'bogus', 'LEFT', 0, '0', 5):
+            calls.append({'fn': 'image_align_input_fields', 'args': [post, checked]})
+    for aid in (2001, 2002, 2003, 2004, 2005, 0):
+        for size in ('thumbnail', 'medium', 'medium_large', 'large', 'full', 'bogus'):
+            calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size]})
+    for hook in ('wp_get_attachment_image_src', 'editor_max_image_size', 'wp_constrain_dimensions', 'image_downsize'):
+        for aid, size in ((2001, 'medium'), (2001, 'full'), (2002, 'large'), (2003, 'full'), (99999, 'full')):
+            calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'record_hooks': [hook]})
+    for aid, size in ((2001, 'medium'), (2001, 'full'), (2003, 'full'), (99999, 'full')):
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size],
+                      'filters': {'wp_get_attachment_image_src': ['http://x/y.jpg', '55', '66', False]}})
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'wp_get_attachment_image_src': False}})
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'wp_get_attachment_image_src': 'nope'}})
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'image_downsize': ['http://d/z.jpg', 11, 12, True]}})
+    for aid, size in ((2001, 'medium'), (2001, 'full'), (2001, 'large'), (2002, 'full')):
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'editor_max_image_size': [100, 100]}})
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'editor_max_image_size': [0, 0]}})
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'wp_constrain_dimensions': [7, 8]}})
+    for aid in (2001, 2002, 2003, 2004, 99999, 1001, 0):
+        calls.append({'fn': 'wp_get_attachment_url', 'args': [aid]})
+        calls.append({'fn': 'wp_get_attachment_metadata', 'args': [aid]})
+        calls.append({'fn': 'wp_get_attachment_url', 'args': [aid], 'record_hooks': ['wp_get_attachment_url']})
+        calls.append({'fn': 'wp_get_attachment_metadata', 'args': [aid], 'record_hooks': ['wp_get_attachment_metadata']})
+        calls.append({'fn': 'wp_get_attachment_url', 'args': [aid], 'filters': {'wp_get_attachment_url': 'http://f/x.jpg'}})
+        calls.append({'fn': 'wp_get_attachment_url', 'args': [aid], 'filters': {'wp_get_attachment_url': ''}})
+        calls.append({'fn': 'wp_get_attachment_metadata', 'args': [aid], 'filters': {'wp_get_attachment_metadata': {'width': 5, 'height': 6}}})
+        calls.append({'fn': 'wp_get_attachment_metadata', 'args': [aid], 'filters': {'wp_get_attachment_metadata': 'junk'}})
+    for size in ('full', 'thumbnail'):
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [2001, size], 'filters': {'wp_get_attachment_url': 'http://f/a.jpg'}})
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [2001, size], 'filters': {'wp_get_attachment_metadata': {'width': 9, 'height': 8, 'file': 'q.jpg', 'sizes': {'thumbnail': {'file': 't.jpg', 'width': 3, 'height': 2}}}}})
+    base = 'http://127.0.0.1:8081/wp-content/uploads/2025/01/'
+    smeta = {'width': 1000, 'height': 800, 'file': '2025/01/a.jpg', 'sizes': {
+        'thumbnail': {'file': 'a-150x150.jpg', 'width': 150, 'height': 150, 'mime-type': 'image/jpeg'},
+        'medium': {'file': 'a-300x240.jpg', 'width': 300, 'height': 240, 'mime-type': 'image/jpeg'},
+        'medium_large': {'file': 'a-768x614.jpg', 'width': 768, 'height': 614, 'mime-type': 'image/jpeg'},
+        'large': {'file': 'a-1024x819.jpg', 'width': 1024, 'height': 819, 'mime-type': 'image/jpeg'},
+        'huge': {'file': 'a-3000x2400.jpg', 'width': 3000, 'height': 2400, 'mime-type': 'image/jpeg'}}}
+    for size, src in [([1000, 800], base + 'a.jpg'), ([300, 240], base + 'a-300x240.jpg'), ([768, 614], base + 'a-768x614.jpg'),
+                      ([150, 150], base + 'a-150x150.jpg'), ([300, 240], base + 'other.jpg'), ([0, 0], base + 'a.jpg'),
+                      ([1000, 800], base + 'a-e1700000000000.jpg'), ([300, 240], base + 'a with space.jpg')]:
+        calls.append({'fn': 'wp_calculate_image_srcset', 'args': [size, src, smeta, 7]})
+    calls.append({'fn': 'wp_calculate_image_srcset', 'args': [[300, 240], base + 'a-300x240.jpg', {'width': 1, 'height': 1, 'file': 'ab'}, 0]})
+    gif_meta = dict(smeta, sizes=dict(smeta['sizes'], thumbnail={'file': 'a-150x150.gif', 'width': 150, 'height': 150, 'mime-type': 'image/gif'}))
+    calls.append({'fn': 'wp_calculate_image_srcset', 'args': [[300, 240], base + 'a-300x240.jpg', gif_meta, 0]})
+    calls.append({'fn': 'wp_calculate_image_srcset', 'args': [[300, 240], base + 'a.jpg', gif_meta, 0]})
+    for hook in ('wp_calculate_image_srcset_meta', 'max_srcset_image_width', 'wp_calculate_image_srcset'):
+        calls.append({'fn': 'wp_calculate_image_srcset', 'args': [[300, 240], base + 'a-300x240.jpg', smeta, 7], 'record_hooks': [hook]})
+    for flt in ({'max_srcset_image_width': 500}, {'max_srcset_image_width': 0}, {'max_srcset_image_width': 100},
+                {'wp_calculate_image_srcset': False}, {'wp_calculate_image_srcset': []},
+                {'wp_calculate_image_srcset': {'1': {'url': 'http://u/a b.jpg', 'descriptor': 'w', 'value': 1}, '2': {'url': 'http://u/c.jpg', 'descriptor': 'x', 'value': 2}}},
+                {'wp_calculate_image_srcset_meta': {'width': 1, 'height': 1, 'file': 'x/y.jpg', 'sizes': {}}},
+                {'wp_calculate_image_srcset_meta': smeta}, {'wp_calculate_image_srcset_meta': 'junk'}):
+        calls.append({'fn': 'wp_calculate_image_srcset', 'args': [[300, 240], base + 'a-300x240.jpg', smeta, 7], 'filters': flt})
+    for aid in (2001, 2002, 2003, 2004, 99999):
+        for size in ('medium', 'full', 'thumbnail', 'bogus', [320, 200]):
+            calls.append({'fn': 'wp_calculate_image_sizes_db', 'args': [size, 'a.jpg', None, aid]})
+    for size in ('medium', 'full'):
+        calls.append({'fn': 'wp_calculate_image_sizes_db', 'args': [size, 'a.jpg', None, 2001], 'record_hooks': ['wp_calculate_image_sizes']})
+        calls.append({'fn': 'wp_calculate_image_sizes_db', 'args': [size, 'a.jpg', None, 2001], 'filters': {'wp_calculate_image_sizes': '100vw'}})
+        calls.append({'fn': 'wp_calculate_image_sizes_db', 'args': [size, None, {'width': 50, 'height': 40, 'sizes': {'medium': {'width': 20, 'height': 10}}}, 2001],
+                      'record_hooks': ['wp_calculate_image_sizes']})
+    # get_image_tag + get_image_tag_class / get_image_tag filters
+    for aid in (2001, 2002, 2003, 99999):
+        calls.append({'fn': 'get_image_tag', 'args': [aid, 'Alt text', 'Title text', 'left', 'medium']})
+    calls.append({'fn': 'get_image_tag', 'args': [2001, 'Alt', '', 'none', [300, 240]]})
+    calls.append({'fn': 'get_image_tag', 'args': [2001, 'Alt', 'Tit', 'right', 'medium'], 'record_hooks': ['get_image_tag_class', 'get_image_tag']})
+    calls.append({'fn': 'get_image_tag', 'args': [2001, 'Alt', 'Tit', 'right', 'medium'], 'filters': {'get_image_tag_class': 'custom-cls'}})
+    calls.append({'fn': 'get_image_tag', 'args': [2001, 'Alt', 'Tit', 'right', 'medium'], 'filters': {'get_image_tag': '<figure/>'}})
+    # wp_get_attachment_image + wp_get_attachment_image filter
+    for aid, size in ((2001, 'medium'), (2001, 'full'), (2002, 'thumbnail'), (2003, 'full'), (99999, 'medium')):
+        calls.append({'fn': 'wp_get_attachment_image', 'args': [aid, size]})
+        calls.append({'fn': 'wp_get_attachment_image', 'args': [aid, size], 'record_hooks': ['wp_get_attachment_image']})
+    calls.append({'fn': 'wp_get_attachment_image', 'args': [2001, 'medium', False, {'class': 'my-img', 'alt': 'A & B'}],
+                  'record_hooks': ['wp_get_attachment_image']})
+    calls.append({'fn': 'wp_get_attachment_image', 'args': [2001, 'medium'], 'filters': {'wp_get_attachment_image': '<picture/>'}})
+    calls.append({'fn': 'wp_get_attachment_image', 'args': [99999, 'medium'], 'filters': {'wp_get_attachment_image': '<fallback/>'}})
+    # image_get_intermediate_size + filter
+    for aid in (2001, 2002, 2003, 99999):
+        for size in ('thumbnail', 'medium', 'large', 'bogus', [300, 240], [100, 100]):
+            calls.append({'fn': 'image_get_intermediate_size', 'args': [aid, size]})
+    calls.append({'fn': 'image_get_intermediate_size', 'args': [2001, 'medium'], 'record_hooks': ['image_get_intermediate_size']})
+    calls.append({'fn': 'image_get_intermediate_size', 'args': [2001, [300, 240]], 'record_hooks': ['image_get_intermediate_size']})
+    calls.append({'fn': 'image_get_intermediate_size', 'args': [2001, 'medium'],
+                  'filters': {'image_get_intermediate_size': {'file': 'x.jpg', 'width': 12, 'height': 34}}})
+    calls.append({'fn': 'wp_get_attachment_image_src', 'args': [2001, 'medium'],
+                  'filters': {'image_get_intermediate_size': {'file': 'x.jpg', 'width': 12, 'height': 34}}})
+    # get_attached_media + get_attached_media_args / get_attached_media filters
+    for mtype, pid in (('image', 1001), ('', 1001), ('application/pdf', 1001), ('audio', 1001), ('image', 99999), ('image', 0)):
+        calls.append({'fn': 'get_attached_media', 'args': [mtype, pid]})
+    calls.append({'fn': 'get_attached_media', 'args': ['image', 1001], 'record_hooks': ['get_attached_media_args', 'get_attached_media']})
+    calls.append({'fn': 'get_attached_media', 'args': ['image', 1001], 'filters': {'get_attached_media': []}})
+    calls.append({'fn': 'get_attached_media', 'args': ['image', 1001],
+                  'filters': {'get_attached_media_args': {'post_parent': 1001, 'post_type': 'attachment', 'post_mime_type': 'application/pdf', 'posts_per_page': -1, 'orderby': 'menu_order', 'order': 'ASC'}}})
+    # get_intermediate_image_sizes + intermediate_image_sizes filter
+    calls.append({'fn': 'get_intermediate_image_sizes', 'args': []})
+    calls.append({'fn': 'get_intermediate_image_sizes', 'args': [], 'record_hooks': ['intermediate_image_sizes']})
+    calls.append({'fn': 'get_intermediate_image_sizes', 'args': [], 'filters': {'intermediate_image_sizes': ['thumb', 'custom']}})
+    # attachment_url_to_postid + pre_attachment_url_to_postid / attachment_url_to_postid filters
+    for url in ('http://127.0.0.1:8081/wp-content/uploads/2025/01/a.jpg',
+                'https://127.0.0.1:8081/wp-content/uploads/2025/01/b.png',
+                'http://127.0.0.1:8081/wp-content/uploads/2025/01/missing.jpg',
+                '2025/01/c.pdf', ''):
+        calls.append({'fn': 'attachment_url_to_postid', 'args': [url]})
+    calls.append({'fn': 'attachment_url_to_postid', 'args': ['http://127.0.0.1:8081/wp-content/uploads/2025/01/a.jpg'],
+                  'record_hooks': ['pre_attachment_url_to_postid', 'attachment_url_to_postid']})
+    calls.append({'fn': 'attachment_url_to_postid', 'args': ['http://127.0.0.1:8081/wp-content/uploads/2025/01/missing.jpg'],
+                  'record_hooks': ['pre_attachment_url_to_postid', 'attachment_url_to_postid']})
+    calls.append({'fn': 'attachment_url_to_postid', 'args': ['http://127.0.0.1:8081/wp-content/uploads/2025/01/a.jpg'],
+                  'filters': {'pre_attachment_url_to_postid': 777}})
+    calls.append({'fn': 'attachment_url_to_postid', 'args': ['http://127.0.0.1:8081/wp-content/uploads/2025/01/a.jpg'],
+                  'filters': {'pre_attachment_url_to_postid': 0}})
+    calls.append({'fn': 'attachment_url_to_postid', 'args': ['http://127.0.0.1:8081/wp-content/uploads/2025/01/missing.jpg'],
+                  'filters': {'attachment_url_to_postid': 888}})
+    # wp_audio_shortcode + 4 hooks
+    calls.append({'fn': 'wp_audio_shortcode', 'args': [{'src': 'http://example.com/a.mp3'}]})
+    calls.append({'fn': 'wp_audio_shortcode', 'args': [{'src': 'http://example.com/a.mp3'}],
+                  'record_hooks': ['wp_audio_shortcode_override', 'wp_audio_shortcode_library', 'wp_audio_shortcode_class', 'wp_audio_shortcode']})
+    calls.append({'fn': 'wp_audio_shortcode', 'args': [{'src': 'http://example.com/a.mp3'}],
+                  'filters': {'wp_audio_shortcode_override': '<custom-audio/>'}})
+    calls.append({'fn': 'wp_audio_shortcode', 'args': [{'src': 'http://example.com/a.mp3'}],
+                  'filters': {'wp_audio_shortcode_library': 'custom', 'wp_audio_shortcode_class': 'my-audio'}})
+    calls.append({'fn': 'wp_audio_shortcode', 'args': [{'src': 'http://example.com/a.mp3'}],
+                  'filters': {'wp_audio_shortcode': '<wrapped-audio/>'}})
+    # wp_video_shortcode + 4 hooks
+    calls.append({'fn': 'wp_video_shortcode', 'args': [{'src': 'http://example.com/v.mp4'}]})
+    calls.append({'fn': 'wp_video_shortcode', 'args': [{'src': 'http://example.com/v.mp4'}],
+                  'record_hooks': ['wp_video_shortcode_override', 'wp_video_shortcode_library', 'wp_video_shortcode_class', 'wp_video_shortcode']})
+    calls.append({'fn': 'wp_video_shortcode', 'args': [{'src': 'http://example.com/v.mp4'}],
+                  'filters': {'wp_video_shortcode_override': '<custom-video/>'}})
+    calls.append({'fn': 'wp_video_shortcode', 'args': [{'src': 'http://example.com/v.mp4'}],
+                  'filters': {'wp_video_shortcode_library': 'custom', 'wp_video_shortcode_class': 'my-video'}})
+    calls.append({'fn': 'wp_video_shortcode', 'args': [{'src': 'http://example.com/v.mp4'}],
+                  'filters': {'wp_video_shortcode': '<wrapped-video/>'}})
+    # gallery_shortcode + post_gallery / use_default_gallery_style / gallery_style
+    calls.append({'fn': 'gallery_shortcode', 'args': [{'ids': '2001'}],
+                  'record_hooks': ['post_gallery', 'use_default_gallery_style', 'gallery_style']})
+    calls.append({'fn': 'gallery_shortcode', 'args': [{'ids': '2001'}],
+                  'filters': {'post_gallery': '<custom-gallery/>'}})
+    calls.append({'fn': 'gallery_shortcode', 'args': [{'ids': '2001'}],
+                  'filters': {'use_default_gallery_style': True}})
+    calls.append({'fn': 'gallery_shortcode', 'args': [{'ids': '2001'}],
+                  'filters': {'use_default_gallery_style': False, 'gallery_style': '<div class="g">'}})
+    # get_post_galleries + get_post_gallery (post 2009 has [gallery ids="2001"])
+    calls.append({'fn': 'get_post_galleries', 'args': [1001, False]})
+    calls.append({'fn': 'get_post_galleries', 'args': [2009, False], 'record_hooks': ['get_post_galleries']})
+    calls.append({'fn': 'get_post_galleries', 'args': [2009, False], 'filters': {'get_post_galleries': ['custom']}})
+    calls.append({'fn': 'get_post_gallery', 'args': [2009, False], 'record_hooks': ['get_post_gallery']})
+    calls.append({'fn': 'get_post_gallery', 'args': [2009, False], 'filters': {'get_post_gallery': '<g/>'}})
+    # wp_playlist_shortcode + post_playlist / wp_playlist_scripts
+    calls.append({'fn': 'wp_playlist_shortcode', 'args': [{'ids': '2001'}],
+                  'record_hooks': ['post_playlist', 'wp_playlist_scripts']})
+    calls.append({'fn': 'wp_playlist_shortcode', 'args': [{'ids': '2001'}],
+                  'filters': {'post_playlist': '<custom-playlist/>'}})
+    for url in ('https://example.com/a.mp3', 'a b.mp3?x=1&y=2', '', "http://x/'q\"'"):
+        calls.append({'fn': 'wp_mediaelement_fallback', 'args': [url]})
+    calls.append({'fn': 'wp_mediaelement_fallback', 'args': ['https://example.com/a.mp3'], 'record_hooks': ['wp_mediaelement_fallback']})
+    calls.append({'fn': 'wp_mediaelement_fallback', 'args': ['u'], 'filters': {'wp_mediaelement_fallback': '<b>x</b>'}})
+    img = '<img src="a.jpg" width="10" height="10" />'
+    for attr, content in [({'width': 100, 'caption': 'Cap'}, img), ({'width': 100, 'id': 'attachment_5', 'caption': 'Cap'}, img),
+                          ({'width': 100, 'id': 'attachment_5', 'caption': 'Cap 2', 'align': 'alignright', 'class': 'extra'}, img),
+                          ({'width': 100, 'id': 'a b', 'caption_id': 'cid', 'caption': 'x'}, img),
+                          ({'width': 0, 'caption': 'x'}, img), ({'width': 100}, img + ' tail text'), ({}, img), ({'width': 20, 'caption': 'Q &amp; A'}, img)]:
+        calls.append({'fn': 'img_caption_shortcode', 'args': [attr, content]})
+    calls.append({'fn': 'img_caption_shortcode', 'args': [{'width': 100, 'caption': 'C'}, img], 'record_hooks': ['img_caption_shortcode', 'img_caption_shortcode_width']})
+    calls.append({'fn': 'img_caption_shortcode', 'args': [{'width': 100, 'caption': 'C'}, img], 'filters': {'img_caption_shortcode': '<custom/>'}})
+    calls.append({'fn': 'img_caption_shortcode', 'args': [{'width': 100, 'caption': 'C'}, img], 'filters': {'img_caption_shortcode_width': 55}})
+    dims = [(800, 600, 400, 300), (800, 600, 0, 300), (800, 600, 400, 0), (800, 600, 0, 0), (100, 100, 400, 300), (465, 700, 177, 177),
+            (1, 1000, 10, 10), (1000, 1, 10, 10), (0, 0, 10, 10), (300, 200, 299, 0), (300, 200, 0, 199), (5000, 3000, 1024, 1024)]
+    for w, h, mw, mh in dims:
+        calls.append({'fn': 'wp_constrain_dimensions', 'args': [w, h, mw, mh]})
+    calls.append({'fn': 'wp_constrain_dimensions', 'args': [800, 600, 400, 300], 'record_hooks': ['wp_constrain_dimensions']})
+    calls.append({'fn': 'wp_constrain_dimensions', 'args': [800, 600, 0, 0], 'record_hooks': ['wp_constrain_dimensions']})
+    calls.append({'fn': 'wp_constrain_dimensions', 'args': [800, 600, 400, 300], 'filters': {'wp_constrain_dimensions': [1, 2]}})
+    for ow, oh, dw, dh, crop in [
+        (800, 600, 400, 300, False), (800, 600, 400, 300, True), (800, 600, 150, 150, True), (800, 600, 150, 150, False),
+        (800, 600, 0, 300, False), (800, 600, 400, 0, True), (100, 100, 200, 200, False), (100, 100, 200, 200, True),
+        (100, 100, 100, 100, False), (100, 100, 99, 99, False), (100, 100, 100, 99, True), (0, 100, 10, 10, False),
+        (100, 100, 0, 0, False), (800, 600, 150, 150, ['left', 'top']), (800, 600, 150, 150, ['right', 'bottom']),
+        (800, 600, 150, 150, ['left']), (800, 600, 150, 150, ['center', 'bottom']), (1000, 1, 10, 10, True), (3, 1000, 10, 10, True),
+        (800, 600, 800, 600, False), (801, 600, 800, 600, False),
+    ]:
+        calls.append({'fn': 'image_resize_dimensions', 'args': [ow, oh, dw, dh, crop]})
+    calls.append({'fn': 'image_resize_dimensions', 'args': [800, 600, 400, 300, False], 'record_hooks': ['image_resize_dimensions']})
+    calls.append({'fn': 'image_resize_dimensions', 'args': [800, 600, 400, 300, False], 'filters': {'image_resize_dimensions': [0, 0, 1, 2, 3, 4, 5, 6]}})
+    calls.append({'fn': 'image_resize_dimensions', 'args': [100, 100, 100, 100, False], 'record_hooks': ['wp_image_resize_identical_dimensions']})
+    calls.append({'fn': 'image_resize_dimensions', 'args': [100, 100, 100, 100, False], 'filters': {'wp_image_resize_identical_dimensions': True}})
+    return calls
+
+
+def ancestor_calls():
+    calls = []
+    for oid, otype, rtype in [(12, 'category', ''), (11, 'category', ''), (10, 'category', ''), (16, 'category', ''), (14, 'category', 'taxonomy'),
+                              (20, 'post_tag', ''), (20, 'post_tag', 'taxonomy'), (99999, 'category', ''), (0, 'category', ''), ('12', 'category', ''),
+                              (1008, 'page', ''), (1007, 'page', ''), (1006, 'page', ''), (1009, 'page', ''), (1010, 'page', ''), (1011, 'page', ''),
+                              (1001, 'post', ''), (99999, 'page', ''), (1008, 'page', 'post_type'), (1008, 'bogus', ''), (1008, 'page', 'other'),
+                              (12, 'category', 'post_type')]:
+        calls.append({'fn': 'get_ancestors', 'args': [oid, otype, rtype]})
+    calls.append({'fn': 'get_ancestors', 'args': [12, 'category'], 'record_hooks': ['get_ancestors']})
+    calls.append({'fn': 'get_ancestors', 'args': [0, 'category'], 'record_hooks': ['get_ancestors']})
+    calls.append({'fn': 'get_ancestors', 'args': [12, 'category'], 'filters': {'get_ancestors': [1, 2]}})
+    for args in [{'taxonomy': 'category'}, {'taxonomy': 'category', 'hide_empty': True}, {'taxonomy': 'post_tag', 'ignore_empty': True},
+                 {'taxonomy': ['category', 'post_tag']}, {'taxonomy': 'category', 'parent': 10}, {'taxonomy': 'category', 'search': 'ne'}, {}, 'category',
+                 'post_tag', 'bogus_tax', ['category'], {'taxonomy': 'bogus_tax'}, 'taxonomy=post_tag&hide_empty=1']:
+        calls.append({'fn': 'wp_count_terms', 'args': [args]})
+    calls.append({'fn': 'wp_count_terms', 'args': ['category', {'hide_empty': True}]})
+    calls.append({'fn': 'wp_count_terms', 'args': ['category', {'ignore_empty': True, 'parent': 0}]})
+    calls.append({'fn': 'wp_count_terms', 'args': [['category', 'post_tag'], {'hide_empty': True}]})
+    return calls
+
+
+def rewrite_function_calls():
+    calls = []
+    for base in ('', '/index.php/', '/index.php/topic/', '/topic/', 'a/b', '//x//', '0', '/index.php/'):
+        calls.append({'fn': '_wp_filter_taxonomy_base', 'args': [base]})
+    for perm in ('/%postname%/', '', '/index.php/%year%/%postname%/'):
+        for ops in [
+            [['add_rewrite_tag', '%custom%', '([^/]+)', 'custom=']],
+            [['add_rewrite_tag', '%custom%', '([^/]+)']],
+            [['add_rewrite_tag', '%custom%', '([^/]+)'], ['add_rewrite_tag', '%custom%', '(\\d+)', 'x=']],
+            [['add_rewrite_tag', 'custom', 'x'], ['add_rewrite_tag', '%a', 'x'], ['add_rewrite_tag', '%%', 'x'], ['add_rewrite_tag', '%ab%', 'x']],
+            [['add_rewrite_tag', '%year%', '([0-9]{4})', 'year=']],
+            [['remove_rewrite_tag', '%year%'], ['remove_rewrite_tag', '%nothing%']],
+            [['add_rewrite_tag', '%a_b%', '(x)'], ['remove_rewrite_tag', '%a_b%']],
+            [['add_permastruct', 'thing', '/thing/%thing%', {}]],
+            [['add_permastruct', 'thing', '/thing/%thing%', {'with_front': False}]],
+            [['add_permastruct', 'thing', '/thing/%thing%', {'ep_mask': 512, 'with_front': True}]],
+            [['add_permastruct', 'thing', '/thing/%thing%', False]],
+            [['add_permastruct', 'thing', '/a'], ['add_permastruct', 'thing', '/b', {'ep_mask': 3}]],
+            [['add_permastruct', 'thing', '/a'], ['remove_permastruct', 'thing'], ['remove_permastruct', 'nothing']],
+            [['add_rewrite_rule', '^foo/?$', 'index.php?pagename=foo']],
+            [['add_rewrite_rule', '^foo/?$', 'index.php?pagename=foo', 'top'], ['add_rewrite_rule', '^bar/?$', 'index.php?x=1']],
+            [['add_rewrite_rule', '^ext/?$', 'other.php?x=1']],
+            [['add_rewrite_rule', '^foo/?$', 'index.php'], ['add_rewrite_rule', '^foo/?$', 'index.php?p=2', 'weird']],
+            [['add_rewrite_rule', '^ext/?$', 'static.html'], ['add_rewrite_rule', '^ext/?$', 'static2.html', 'top']],
+            [['add_rewrite_rule', '^a$', 'index.php?a=1'], ['add_rewrite_rule', '^b$', 'index.php?b=1', 'top'], ['add_rewrite_rule', '^a$', 'index.php?a=2']],
+            [['add_rewrite_endpoint', 'myep', 1]],
+            [['add_rewrite_endpoint', 'myep', 4, 'custom_qv']],
+            [['add_rewrite_endpoint', 'myep', 4, False]],
+            [['add_rewrite_endpoint', 'myep', 4, None], ['add_rewrite_endpoint', 'other', 8, True]],
+            [['add_rewrite_endpoint', 'myep', 4, 'page'], ['add_rewrite_endpoint', 'myep', 8, 'page']],
+            [['add_permastruct', 'one', '/1'], ['add_permastruct', 'two', '/2', {'with_front': False}], ['remove_permastruct', 'one']],
+        ]:
+            calls.append({'fn': 'rewrite_ops', 'args': [perm, ops]})
+    return calls
+
+
+def numeric_slug_calls():
+    calls = []
+    for perm, vars_ in [
+        ('/%postname%/', {'year': '2025'}), ('/%postname%/', {'year': '2025', 'monthnum': '2'}), ('/%postname%/', {'year': '2025', 'monthnum': '3'}),
+        ('/%postname%/', {'year': '2025', 'monthnum': '3/'}), ('/%postname%/', {'monthnum': '2025'}), ('/%postname%/', {'day': '2025'}),
+        ('/%postname%/', {'year': 'post-1'}), ('/%postname%/', {'year': 'nonexistent'}), ('/%postname%/', {}), ('/%postname%/', {'name': 'x'}),
+        ('/%postname%/', {'year': '2025', 'monthnum': 'x', 'day': '1'}),
+        ('/%year%/%postname%/', {'year': '2025', 'monthnum': '07'}), ('/%year%/%postname%/', {'year': '2024', 'monthnum': '07'}),
+        ('/%year%/%postname%/', {'year': '2024', 'monthnum': '07', 'day': '3'}), ('/%year%/%postname%/', {'year': '2025', 'day': '07'}),
+        ('/%year%/%postname%/', {'year': '2024', 'day': '07'}), ('/%year%/%postname%/', {'year': '2024'}), ('/%year%/%postname%/', {'monthnum': '07'}),
+        ('/%year%/%monthnum%/%postname%/', {'year': '2024', 'monthnum': '07', 'day': '07'}), ('/%year%/%monthnum%/%postname%/', {'year': '2024', 'monthnum': '06', 'day': '07'}),
+        ('/%year%/%monthnum%/%postname%/', {'year': '2025', 'monthnum': '03', 'day': '2025'}), ('/%year%/%monthnum%/%postname%/', {'year': '2025', 'monthnum': '03', 'day': '2'}),
+        ('/%year%/%monthnum%/%postname%/', {'year': '2025', 'monthnum': '03'}),
+        ('/%category%/%postname%/', {'year': '2025'}), ('/archives/%post_id%', {'year': '2025'}), ('', {'year': '2025'}), ('/blog/%postname%', {'year': '2025'}),
+        ('/%postname%/', {'year': '2025', 'monthnum': '2', 'day': '3', 'name': 'keep', 'page': 5}),
+    ]:
+        calls.append({'fn': 'wp_resolve_numeric_slug_conflicts', 'args': [perm, vars_]})
+    return calls
+
+
 def run_suite(suite, native, root, local, binary, config, selected, calls):
     if selected is not None and selected != suite:
         return []
@@ -402,10 +1476,69 @@ def run_suite(suite, native, root, local, binary, config, selected, calls):
     }]
 
 
+def make_file_fixture(local):
+    import shutil
+    base = local / f'file-api-{os.getpid()}'
+    shutil.rmtree(base, ignore_errors=True)
+    (base / 'tree' / 'a' / 'b').mkdir(parents=True)
+    (base / 'tree' / 'empty-dir').mkdir()
+    (base / 'tree' / 'skip').mkdir()
+    (base / 'tree' / '.hidden').mkdir()
+    (base / 'hello.txt').write_text('hello\n')
+    (base / 'empty.txt').write_text('')
+    import struct, zlib
+    def png(w, h):
+        def chunk(kind, data):
+            body = kind + data
+            return struct.pack('>I', len(data)) + body + struct.pack('>I', zlib.crc32(body) & 0xffffffff)
+        raw = b''.join(b'\x00' + b'\x00\x00\x00' * w for _ in range(h))
+        return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+                + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+    (base / 'img.png').write_bytes(png(3, 2))
+    (base / 'img.gif').write_bytes(b'GIF89a\x02\x00\x03\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff;')
+    (base / 'img.bmp').write_bytes(b'BM' + struct.pack('<IHHI', 66, 0, 0, 54) + struct.pack('<IiiHHIIiiII', 40, 2, 2, 1, 24, 0, 12, 0, 0, 0, 0) + b'\x00' * 12)
+    (base / 'trunc.png').write_bytes(b'\x89PNG\r\n\x1a\n')
+    (base / 'text.png').write_text('not an image')
+    (base / 'icon.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>')
+    (base / 'tpl.php').write_text('<?php\n/*\nTemplate Name: My Tpl */ \n*/\n')
+    (base / 'tpl2.php').write_text('<?php\n/* tEmPlAtE nAmE:   Spaced Name   \nOther */\n')
+    (base / 'plain.php').write_text('<?php echo 1;')
+    (base / 'crlf.php').write_bytes(b'<?php\r\n/* Template Name: Crlf Tpl\r\n*/')
+    for rel in ('tree/top.txt', 'tree/a/one.php', 'tree/a/b/two.js', 'tree/skip/ignored.txt', 'tree/.hidden/h.txt', 'tree/.dotfile'):
+        (base / rel).write_text('x')
+    return base
+
+
 def cases(native, root, local, binary, config, selected, fetch=None):
+    if selected is None or selected == 'taxonomy-api:file-helpers':
+        fixture = make_file_fixture(local)
+        file_calls = file_helper_calls(fixture)
+    else:
+        fixture, file_calls = None, []
+    try:
+        return _cases(native, root, local, binary, config, selected, file_calls)
+    finally:
+        if fixture is not None:
+            import shutil
+            shutil.rmtree(fixture, ignore_errors=True)
+
+
+def _cases(native, root, local, binary, config, selected, file_calls):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
         + run_suite('taxonomy-api:taxonomy-class', native, root, local, binary, config, selected, taxonomy_class_calls())
         + run_suite('taxonomy-api:tax-query', native, root, local, binary, config, selected, tax_query_calls())
         + run_suite('taxonomy-api:category', native, root, local, binary, config, selected, category_calls())
+        + run_suite('taxonomy-api:term-meta', native, root, local, binary, config, selected, term_meta_calls())
+        + run_suite('taxonomy-api:object-terms', native, root, local, binary, config, selected, object_term_calls())
+        + run_suite('taxonomy-api:slug-link', native, root, local, binary, config, selected, slug_link_calls())
+        + run_suite('taxonomy-api:term-query', native, root, local, binary, config, selected, term_query_calls())
+        + run_suite('taxonomy-api:term-writes', native, root, local, binary, config, selected, term_write_calls())
+        + run_suite('taxonomy-api:admin-taxonomy', native, root, local, binary, config, selected, admin_taxonomy_calls())
+        + run_suite('taxonomy-api:file-helpers', native, root, local, binary, config, selected, file_calls)
+        + run_suite('taxonomy-api:media-filters', native, root, local, binary, config, selected, media_filter_calls())
+        + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
+        + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
+        + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
+        + run_suite('taxonomy-api:writes', native, root, local, binary, config, selected, write_calls())
     )

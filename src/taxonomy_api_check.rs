@@ -29,6 +29,7 @@ use wprs_query::{
         get_category_by_slug, get_tag, get_tags, get_term, get_term_by, get_terms,
         taxonomy_add_rewrite_rules, taxonomy_remove_rewrite_rules, wp_term_get_instance,
     },
+    term_admin as ta, term_writes as tw,
     wp::PUBLIC_QUERY_VARS,
 };
 
@@ -134,6 +135,100 @@ fn value_from_json(v: &Json) -> Value {
 /// taxonomy Ajax hooks so `sanitize_term_field`, `WP_Term::filter`, and
 /// `WP_Taxonomy::add_hooks`/`remove_hooks` match a booted WordPress instance.
 fn register_default_term_filters(registry: &mut Registry<Ctx>) {
+    // default-filters.php: add_filter( 'pre_term_slug', 'sanitize_title' ).
+    registry.add(
+        "pre_term_slug",
+        "sanitize_title",
+        10,
+        Callback {
+            accepted_args: 1,
+            function: Arc::new(|ctx, args| {
+                let title = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                match wprs_formatting::slug::sanitize_title::<_, ()>(ctx, &title, b"") {
+                    Ok(slug) => Value::String(slug),
+                    Err(_) => Value::String(title),
+                }
+            }),
+        },
+    );
+    // default-filters.php: add_filter( 'wp_update_term_parent', 'wp_check_term_hierarchy_for_loops', 10, 3 ).
+    registry.add(
+        "wp_update_term_parent",
+        "wp_check_term_hierarchy_for_loops",
+        10,
+        Callback {
+            accepted_args: 3,
+            function: Arc::new(|ctx, args| {
+                let reg = TaxonomyRegistry::with_core_defaults();
+                let parent = args.first().cloned().unwrap_or(Value::Null);
+                let term_id = args.get(1).cloned().unwrap_or(Value::Null);
+                let taxonomy = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                tw::wp_check_term_hierarchy_for_loops(ctx, &reg, &parent, &term_id, &taxonomy)
+                    .unwrap_or(Value::Int(0))
+            }),
+        },
+    );
+    // default-filters.php: add_action( 'split_shared_term', '_wp_check_split_default_terms', 10, 4 ).
+    registry.add(
+        "split_shared_term",
+        "_wp_check_split_default_terms",
+        10,
+        Callback {
+            accepted_args: 4,
+            function: Arc::new(|ctx, args| {
+                let taxonomy = args.get(3).map(Value::to_string_bytes).unwrap_or_default();
+                let _ = tw::_wp_check_split_default_terms(
+                    ctx,
+                    args.first().map_or(0, Value::to_int),
+                    args.get(1).map_or(0, Value::to_int),
+                    &taxonomy,
+                );
+                Value::Null
+            }),
+        },
+    );
+    // default-filters.php: add_filter( 'wp_sprintf', 'wp_sprintf_l', 10, 2 ).
+    registry.add(
+        "wp_sprintf",
+        "wp_sprintf_l",
+        10,
+        Callback {
+            accepted_args: 2,
+            function: Arc::new(|ctx, args| {
+                let pattern = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                let list = args.get(1).cloned().unwrap_or(Value::Null);
+                Value::String(wprs_formatting::strings::wp_sprintf_l(ctx, &pattern, &list))
+            }),
+        },
+    );
+    // default-filters.php: wp_check_term_meta_support_prefilter on the term metadata hooks.
+    for hook in [
+        "get_term_metadata",
+        "add_term_metadata",
+        "update_term_metadata",
+        "delete_term_metadata",
+        "get_term_metadata_by_mid",
+        "update_term_metadata_by_mid",
+        "delete_term_metadata_by_mid",
+        "update_term_metadata_cache",
+    ] {
+        registry.add(
+            hook,
+            "wp_check_term_meta_support_prefilter",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|ctx, args| {
+                    let db_version =
+                        wprs_options::get(ctx, "db_version", None).map_or(0, |v| v.to_int());
+                    model::wp_check_term_meta_support_prefilter(
+                        db_version,
+                        args.first().cloned().unwrap_or(Value::Null),
+                    )
+                }),
+            },
+        );
+    }
     // pre_term_name: sanitize_text_field (10), wp_filter_kses (10), _wp_specialchars (30)
     registry.add(
         "pre_term_name",
@@ -377,10 +472,15 @@ fn run(
     };
     let prefix = database.prefix().to_string();
     for statement in input["setup"].as_array().into_iter().flatten() {
-        let sql = statement
-            .as_str()
-            .unwrap_or_default()
-            .replace("{prefix}", &prefix);
+        let raw = statement.as_str().unwrap_or_default();
+        if raw.starts_with("-- php:") {
+            continue;
+        }
+        let raw = raw
+            .strip_prefix("-- rust:")
+            .or_else(|| raw.strip_prefix("-- both:"))
+            .unwrap_or(raw);
+        let sql = raw.replace("{prefix}", &prefix);
         database.query_rows(&mut ctx.connection, &sql)?;
     }
 
@@ -389,7 +489,9 @@ fn run(
         ctx.cache = Default::default();
         let mut reg = TaxonomyRegistry::with_core_defaults();
         let mut registry = Registry::<Ctx>::default();
-        register_default_term_filters(&mut registry);
+        if !case["bare_hooks"].as_bool().unwrap_or(false) {
+            register_default_term_filters(&mut registry);
+        }
         let trace: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
 
         for (hook, constant) in case["filters"].as_object().into_iter().flatten() {
@@ -463,7 +565,24 @@ fn run(
         let fn_name = case["fn"].as_str().unwrap_or_default();
         let args = case["args"].as_array().map(Vec::as_slice).unwrap_or(&[]);
 
-        let val = dispatch(&mut ctx, &mut reg, fn_name, args)?;
+        let val = match dispatch(&mut ctx, &mut reg, fn_name, args) {
+            Ok(val) => val,
+            Err(error) => {
+                // A failing call is reported as a difference, not as an aborted run.
+                let mut entry = PhpArray::new();
+                put(&mut entry, "wprs_error", text(&format!("{error:?}")));
+                Value::Array(entry)
+            }
+        };
+        let val = if case["snapshot"].as_bool().unwrap_or(false) {
+            let mut wrapped = PhpArray::new();
+            put(&mut wrapped, "ret", val);
+            let state = taxonomy_snapshot(&mut ctx).unwrap_or(Value::Null);
+            put(&mut wrapped, "state", state);
+            Value::Array(wrapped)
+        } else {
+            val
+        };
         let recorded = trace.lock().expect("trace lock").clone();
         if case["record_hooks"].is_array() {
             let mut hook_arr = PhpArray::new();
@@ -481,6 +600,97 @@ fn run(
         }
     }
     Ok(Json::Array(out))
+}
+
+fn rows_value(ctx: &mut Ctx, sql: &str) -> std::result::Result<Value, QueryError> {
+    let mut out = PhpArray::new();
+    for (i, row) in wprs_query::QueryContext::query_rows(ctx, sql)?
+        .into_iter()
+        .enumerate()
+    {
+        let mut entry = PhpArray::new();
+        for (col, val) in row {
+            put(&mut entry, &col, val.map_or(Value::Null, Value::String));
+        }
+        out.insert(Key::Int(i as i64), Value::Array(entry));
+    }
+    Ok(Value::Array(out))
+}
+
+/// The same four tables the PHP oracle's `wprs_tax_snapshot()` reads.
+fn taxonomy_snapshot(ctx: &mut Ctx) -> std::result::Result<Value, QueryError> {
+    let p = wprs_query::QueryContext::table_prefix(ctx);
+    let mut res = PhpArray::new();
+    let queries = [
+        (
+            "terms",
+            format!(
+                "SELECT t.term_id, t.name, t.slug, t.term_group, tt.term_taxonomy_id, tt.taxonomy, tt.parent, tt.count, tt.description FROM {p}terms t LEFT JOIN {p}term_taxonomy tt ON t.term_id = tt.term_id ORDER BY t.term_id, tt.term_taxonomy_id"
+            ),
+        ),
+        (
+            "relationships",
+            format!(
+                "SELECT object_id, term_taxonomy_id, term_order FROM {p}term_relationships ORDER BY object_id, term_taxonomy_id"
+            ),
+        ),
+        (
+            "termmeta",
+            format!(
+                "SELECT meta_id, term_id, meta_key, meta_value FROM {p}termmeta ORDER BY meta_id"
+            ),
+        ),
+    ];
+    for (key, sql) in queries {
+        put(&mut res, key, rows_value(ctx, &sql)?);
+    }
+    let mut options = PhpArray::new();
+    for name in [
+        "_split_terms",
+        "default_category",
+        "default_email_category",
+        "default_link_category",
+        "finished_splitting_shared_terms",
+    ] {
+        put(
+            &mut options,
+            name,
+            wprs_options::get(ctx, name, Some(text("unset")))?,
+        );
+    }
+    put(&mut res, "options", Value::Array(options));
+    Ok(Value::Array(res))
+}
+
+fn int_list(v: Option<&Json>) -> Vec<i64> {
+    v.and_then(Json::as_array)
+        .map(|a| a.iter().map(|x| value_from_json(x).to_int()).collect())
+        .unwrap_or_default()
+}
+
+/// `wp_list_pluck( get_terms( hide_empty=false, orderby=term_id ), 'count', 'term_id' )`.
+fn term_counts(
+    ctx: &mut Ctx,
+    reg: &mut TaxonomyRegistry,
+    tax: &[u8],
+) -> std::result::Result<Value, QueryError> {
+    let mut qargs = PhpArray::new();
+    put(&mut qargs, "taxonomy", Value::String(tax.to_vec()));
+    put(&mut qargs, "hide_empty", Value::Bool(false));
+    put(&mut qargs, "orderby", text("term_id"));
+    put(&mut qargs, "order", text("ASC"));
+    let Value::Array(terms) = get_terms(ctx, reg, &Value::Array(qargs), &text(""))? else {
+        return Ok(Value::Null);
+    };
+    let mut counts = PhpArray::new();
+    for (_, t) in terms.iter() {
+        if let Value::Object { properties, .. } = t {
+            let tid = properties.get_bytes(b"term_id").map_or(0, Value::to_int);
+            let cnt = properties.get_bytes(b"count").map_or(0, Value::to_int);
+            counts.insert(Key::Int(tid), Value::Int(cnt));
+        }
+    }
+    Ok(Value::Array(counts))
 }
 
 fn dispatch(
@@ -912,6 +1122,953 @@ fn dispatch(
         "_get_term_hierarchy" => {
             let tax = bytes_arg(args, 0, "category");
             Value::Array(_get_term_hierarchy(ctx, reg, &tax)?)
+        }
+        "wp_add_object_terms" => {
+            tw::wp_add_object_terms(ctx, reg, arg(0).to_int(), &arg(1), &bytes_arg(args, 2, ""))?
+        }
+        "wp_delete_category" => tw::wp_delete_category(ctx, reg, arg(0).to_int())?,
+        "wp_insert_term" => {
+            let a2 = if args.len() > 2 {
+                arg(2)
+            } else {
+                Value::Array(PhpArray::new())
+            };
+            tw::wp_insert_term(ctx, reg, &arg(0), &bytes_arg(args, 1, ""), &a2)?
+        }
+        "wp_update_term" => {
+            let a2 = if args.len() > 2 {
+                arg(2)
+            } else {
+                Value::Array(PhpArray::new())
+            };
+            tw::wp_update_term(ctx, reg, arg(0).to_int(), &bytes_arg(args, 1, ""), &a2)?
+        }
+        "wp_delete_term" => {
+            let a2 = if args.len() > 2 {
+                arg(2)
+            } else {
+                Value::Array(PhpArray::new())
+            };
+            tw::wp_delete_term(ctx, reg, arg(0).to_int(), &bytes_arg(args, 1, ""), &a2)?
+        }
+        "wp_set_object_terms" => {
+            let append = args.get(3).and_then(Json::as_bool).unwrap_or(false);
+            tw::wp_set_object_terms(
+                ctx,
+                reg,
+                arg(0).to_int(),
+                &arg(1),
+                &bytes_arg(args, 2, ""),
+                append,
+            )?
+        }
+        "wp_remove_object_terms" => {
+            tw::wp_remove_object_terms(ctx, reg, arg(0).to_int(), &arg(1), &bytes_arg(args, 2, ""))?
+        }
+        "wp_delete_object_term_relationships" => {
+            tw::wp_delete_object_term_relationships(ctx, reg, arg(0).to_int(), &arg(1))?;
+            Value::Null
+        }
+        "wp_update_term_count" => {
+            let do_deferred = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+            Value::Bool(tw::wp_update_term_count(
+                ctx,
+                reg,
+                &arg(0),
+                &bytes_arg(args, 1, ""),
+                do_deferred,
+            )?)
+        }
+        "wp_update_term_count_deferred" => {
+            let tax = bytes_arg(args, 1, "");
+            if let Some(state) = wprs_query::QueryContext::term_count_state(ctx) {
+                state.defer = true;
+            }
+            let first = tw::wp_update_term_count(ctx, reg, &arg(0), &tax, false)?;
+            let during = taxonomy_snapshot(ctx)?;
+            if let Some(state) = wprs_query::QueryContext::term_count_state(ctx) {
+                state.defer = false;
+            }
+            let second =
+                tw::wp_update_term_count(ctx, reg, &Value::Array(PhpArray::new()), &tax, true)?;
+            let mut res = PhpArray::new();
+            put(&mut res, "first", Value::Bool(first));
+            put(&mut res, "second", Value::Bool(second));
+            if let Value::Array(snapshot) = during {
+                put(
+                    &mut res,
+                    "during",
+                    snapshot.get_bytes(b"terms").cloned().unwrap_or(Value::Null),
+                );
+            }
+            Value::Array(res)
+        }
+        "wp_update_term_count_now" => Value::Bool(tw::wp_update_term_count_now(
+            ctx,
+            reg,
+            &arg(0),
+            &bytes_arg(args, 1, ""),
+        )?),
+        "_update_post_term_count" => {
+            let tax = bytes_arg(args, 1, "");
+            let Some(tax_obj) = reg.get(&tax).cloned() else {
+                return Ok(Value::Null);
+            };
+            tw::_update_post_term_count(ctx, &arg(0), &tax_obj)?;
+            Value::Null
+        }
+        "wp_check_term_hierarchy_for_loops" => tw::wp_check_term_hierarchy_for_loops(
+            ctx,
+            reg,
+            &arg(0),
+            &arg(1),
+            &bytes_arg(args, 2, ""),
+        )?,
+        "_split_shared_term" => {
+            let record = args.get(2).and_then(Json::as_bool).unwrap_or(true);
+            tw::_split_shared_term(ctx, reg, &arg(0), &arg(1), record)?
+        }
+        "_wp_check_split_default_terms" => {
+            tw::_wp_check_split_default_terms(
+                ctx,
+                arg(0).to_int(),
+                arg(1).to_int(),
+                &bytes_arg(args, 3, ""),
+            )?;
+            Value::Null
+        }
+        "category_exists" => ta::category_exists(ctx, reg, &arg(0), &arg(1))?,
+        "get_category_to_edit" => ta::get_category_to_edit(ctx, reg, &arg(0))?,
+        "wp_create_category" => {
+            let parent = if args.len() > 1 {
+                arg(1)
+            } else {
+                Value::Int(0)
+            };
+            ta::wp_create_category(ctx, reg, &arg(0), &parent)?
+        }
+        "wp_create_categories" => ta::wp_create_categories(ctx, reg, &arg(0), arg(1).to_int())?,
+        "wp_insert_category" => {
+            let wp_error = args.get(1).and_then(Json::as_bool).unwrap_or(false);
+            ta::wp_insert_category(ctx, reg, &arg(0), wp_error)?
+        }
+        "wp_update_category" => ta::wp_update_category(ctx, reg, &arg(0))?,
+        "tag_exists" => ta::tag_exists(ctx, reg, &arg(0))?,
+        "wp_create_tag" => ta::wp_create_tag(ctx, reg, &arg(0))?,
+        "wp_create_term" => {
+            let tax = if args.len() > 1 {
+                bytes_arg(args, 1, "")
+            } else {
+                b"post_tag".to_vec()
+            };
+            ta::wp_create_term(ctx, reg, &arg(0), &tax)?
+        }
+        "get_tags_to_edit" | "get_terms_to_edit" => {
+            let tax = if args.len() > 1 {
+                bytes_arg(args, 1, "")
+            } else {
+                b"post_tag".to_vec()
+            };
+            ta::get_terms_to_edit(ctx, reg, &arg(0), &tax)?
+        }
+        "get_terms_to_edit_twice" => {
+            let tax = if args.len() > 1 {
+                bytes_arg(args, 1, "")
+            } else {
+                b"post_tag".to_vec()
+            };
+            let first = ta::get_terms_to_edit(ctx, reg, &arg(0), &tax)?;
+            let second = ta::get_terms_to_edit(ctx, reg, &arg(0), &tax)?;
+            let mut out = PhpArray::new();
+            out.insert(Key::Int(0), first);
+            out.insert(Key::Int(1), second);
+            Value::Array(out)
+        }
+        "wp_get_plugin_file_editable_extensions" => {
+            crate::admin::file_helpers::wp_get_plugin_file_editable_extensions(ctx, &arg(0))
+        }
+        "wp_get_theme_file_editable_extensions" => {
+            crate::admin::file_helpers::wp_get_theme_file_editable_extensions(ctx, &arg(0))
+        }
+        "wp_trusted_keys" => {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs() as i64);
+            crate::admin::file_helpers::wp_trusted_keys(ctx, now)
+        }
+        "verify_file_md5" => crate::admin::file_helpers::verify_file_md5(
+            &bytes_arg(args, 0, ""),
+            &bytes_arg(args, 1, ""),
+        ),
+        "list_files" => {
+            let levels = if args.len() > 1 { arg(1).to_int() } else { 100 };
+            let exclusions: Vec<Vec<u8>> = match arg(2) {
+                Value::Array(a) => a.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+                _ => Vec::new(),
+            };
+            let hidden = args.get(3).and_then(Json::as_bool).unwrap_or(false);
+            let listing = crate::admin::file_helpers::list_files(
+                &bytes_arg(args, 0, ""),
+                levels,
+                &exclusions,
+                hidden,
+            );
+            // The PHP oracle sorts the listing: readdir order is not part of the contract.
+            match listing {
+                Value::Array(a) => {
+                    let mut names: Vec<Vec<u8>> =
+                        a.iter().map(|(_, v)| v.to_string_bytes()).collect();
+                    names.sort();
+                    let mut out = PhpArray::new();
+                    for (i, n) in names.into_iter().enumerate() {
+                        out.insert(Key::Int(i as i64), Value::String(n));
+                    }
+                    Value::Array(out)
+                }
+                other => other,
+            }
+        }
+        "wp_get_audio_extensions" => wprs_theme::media_filters::wp_get_audio_extensions(ctx),
+        "wp_get_video_extensions" => wprs_theme::media_filters::wp_get_video_extensions(ctx),
+        "wp_max_upload_size" => wprs_theme::media_filters::wp_max_upload_size(ctx),
+        "wp_get_attachment_id3_keys" => {
+            let context = if args.len() > 1 {
+                bytes_arg(args, 1, "")
+            } else {
+                b"display".to_vec()
+            };
+            wprs_theme::media_filters::wp_get_attachment_id3_keys(ctx, &arg(0), &context)
+        }
+        "get_media_embedded_in_content" => {
+            wprs_theme::media_filters::get_media_embedded_in_content(
+                ctx,
+                &bytes_arg(args, 0, ""),
+                &arg(1),
+            )
+        }
+        "wp_calculate_image_sizes" => wprs_theme::media_filters::wp_calculate_image_sizes(
+            ctx,
+            &arg(0),
+            &arg(1),
+            &arg(2),
+            arg(3).to_int(),
+        )
+        .unwrap_or(Value::Null),
+        "wp_mediaelement_fallback" => {
+            match wprs_feeds::content::shortcodes::wp_mediaelement_fallback(
+                ctx,
+                &bytes_arg(args, 0, ""),
+            ) {
+                Ok(out) => Value::String(out),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_feed_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "img_caption_shortcode" => {
+            let attr = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            match wprs_feeds::content::shortcodes::img_caption_shortcode(
+                ctx,
+                attr,
+                &bytes_arg(args, 1, ""),
+            ) {
+                Ok(out) => Value::String(out),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_feed_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "file_is_displayable_image" => {
+            wprs_theme::media_filters::file_is_displayable_image(ctx, &bytes_arg(args, 0, ""))
+        }
+        "get_ancestors" => {
+            let rtype = if args.len() > 2 {
+                bytes_arg(args, 2, "")
+            } else {
+                Vec::new()
+            };
+            ta::get_ancestors(ctx, reg, &arg(0), &bytes_arg(args, 1, ""), &rtype)?
+        }
+        "wp_count_terms" => {
+            let a0 = if args.is_empty() {
+                Value::Array(PhpArray::new())
+            } else {
+                arg(0)
+            };
+            let a1 = if args.len() > 1 { arg(1) } else { text("") };
+            ta::wp_count_terms(ctx, reg, &a0, &a1)?
+        }
+        "_wp_filter_taxonomy_base" => text(&wprs_query::rewrite::filter_taxonomy_base(
+            &String::from_utf8_lossy(&bytes_arg(args, 0, "")),
+        )),
+        "rewrite_ops" => {
+            use wprs_query::rewrite_functions as rf;
+            let perm = String::from_utf8_lossy(&bytes_arg(args, 0, "")).into_owned();
+            let mut rw = Rewrite::new(&perm, "", "", 0, true);
+            let base_codes: Vec<String> = rw.rewrite_code().to_vec();
+            let base_pairs: Vec<(String, String)> = rw
+                .rewrite_replace()
+                .iter()
+                .cloned()
+                .zip(rw.query_replace().iter().cloned())
+                .collect();
+            let base_extra: Vec<(String, String, u32)> = rw
+                .extra_permastruct_entries()
+                .into_iter()
+                .map(|(n, s, e)| (n.to_owned(), s.to_owned(), e))
+                .collect();
+            let mut extras = rf::RewriteExtras::default();
+            let mut qvs: Vec<String> = PUBLIC_QUERY_VARS.iter().map(|s| (*s).to_string()).collect();
+            let baseline = qvs.clone();
+            let s = |v: Option<&Json>| v.and_then(Json::as_str).unwrap_or_default().to_owned();
+            for op in args.get(1).and_then(Json::as_array).into_iter().flatten() {
+                let parts = op.as_array().cloned().unwrap_or_default();
+                match parts.first().and_then(Json::as_str).unwrap_or_default() {
+                    "add_rewrite_tag" => {
+                        rf::add_rewrite_tag(
+                            &mut rw,
+                            &mut qvs,
+                            &s(parts.get(1)),
+                            &s(parts.get(2)),
+                            &s(parts.get(3)),
+                        );
+                    }
+                    "remove_rewrite_tag" => rf::remove_rewrite_tag(&mut rw, &s(parts.get(1))),
+                    "add_permastruct" => {
+                        let a = parts
+                            .get(3)
+                            .map(value_from_json)
+                            .unwrap_or(Value::Array(PhpArray::new()));
+                        rf::add_permastruct(&mut rw, &s(parts.get(1)), &s(parts.get(2)), &a);
+                    }
+                    "remove_permastruct" => rf::remove_permastruct(&mut rw, &s(parts.get(1))),
+                    "add_rewrite_rule" => {
+                        let after = parts.get(3).map_or("bottom".to_owned(), |v| s(Some(v)));
+                        rf::add_rewrite_rule(
+                            &mut extras,
+                            &s(parts.get(1)),
+                            &s(parts.get(2)),
+                            &after,
+                        );
+                    }
+                    "add_rewrite_endpoint" => {
+                        let qv = parts.get(3).map_or(Value::Bool(true), value_from_json);
+                        let places = parts.get(2).and_then(Json::as_i64).unwrap_or(0);
+                        rf::add_rewrite_endpoint(
+                            &mut extras,
+                            &mut qvs,
+                            &s(parts.get(1)),
+                            places,
+                            &qv,
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            let strs = |v: &[String]| {
+                let mut a = PhpArray::new();
+                for (i, x) in v.iter().enumerate() {
+                    a.insert(Key::Int(i as i64), text(x));
+                }
+                Value::Array(a)
+            };
+            let mut extra = PhpArray::new();
+            for (name, structure, ep) in rw.extra_permastruct_entries() {
+                if base_extra
+                    .iter()
+                    .any(|(n, s, e)| n == name && s == structure && *e == ep)
+                {
+                    continue;
+                }
+                let mut e = PhpArray::new();
+                put(&mut e, "struct", text(structure));
+                put(&mut e, "ep_mask", Value::Int(i64::from(ep)));
+                extra.insert(Key::from_bytes(name.as_bytes().to_vec()), Value::Array(e));
+            }
+            let new_qvs: Vec<String> = qvs.into_iter().filter(|q| !baseline.contains(q)).collect();
+            let mut res = PhpArray::new();
+            let mut tags = PhpArray::new();
+            for (i, code) in rw.rewrite_code().iter().enumerate() {
+                // Rewrite::new() also registers the taxonomy tags WP_Rewrite gets from init hooks.
+                let pair_now = (
+                    rw.rewrite_replace()[i].clone(),
+                    rw.query_replace()[i].clone(),
+                );
+                if base_codes
+                    .iter()
+                    .position(|c| c == code)
+                    .is_some_and(|b| base_pairs[b] == pair_now)
+                {
+                    continue;
+                }
+                let mut pair = PhpArray::new();
+                pair.insert(Key::Int(0), text(&rw.rewrite_replace()[i]));
+                pair.insert(Key::Int(1), text(&rw.query_replace()[i]));
+                tags.insert(
+                    Key::from_bytes(code.as_bytes().to_vec()),
+                    Value::Array(pair),
+                );
+            }
+            let removed: Vec<String> = base_codes
+                .iter()
+                .filter(|c| !rw.rewrite_code().contains(c))
+                .cloned()
+                .collect();
+            put(&mut res, "tags", Value::Array(tags));
+            put(&mut res, "removed", strs(&removed));
+            let rule_table = |rules: &[(String, String)]| {
+                let mut a = PhpArray::new();
+                for (k, v) in rules {
+                    a.insert(Key::from_bytes(k.as_bytes().to_vec()), text(v));
+                }
+                Value::Array(a)
+            };
+            let mut rules = PhpArray::new();
+            rules.insert(Key::Int(0), rule_table(&extras.extra_rules));
+            rules.insert(Key::Int(1), rule_table(&extras.extra_rules_top));
+            rules.insert(Key::Int(2), rule_table(&extras.non_wp_rules));
+            put(&mut res, "rules", Value::Array(rules));
+            let mut endpoints = PhpArray::new();
+            for (i, (places, name, qv)) in extras.endpoints.iter().enumerate() {
+                let mut e = PhpArray::new();
+                e.insert(Key::Int(0), Value::Int(*places));
+                e.insert(Key::Int(1), text(name));
+                e.insert(Key::Int(2), qv.clone());
+                endpoints.insert(Key::Int(i as i64), Value::Array(e));
+            }
+            put(&mut res, "endpoints", Value::Array(endpoints));
+            put(&mut res, "extra", Value::Array(extra));
+            let extra_removed: Vec<String> = base_extra
+                .iter()
+                .filter(|(n, _, _)| {
+                    !rw.extra_permastruct_entries()
+                        .iter()
+                        .any(|(m, _, _)| m == n)
+                })
+                .map(|(n, _, _)| n.clone())
+                .collect();
+            put(&mut res, "extra_removed", strs(&extra_removed));
+            put(&mut res, "qvs", strs(&new_qvs));
+            Value::Array(res)
+        }
+        "wp_resolve_numeric_slug_conflicts" => {
+            let old = wprs_options::get(ctx, "permalink_structure", None)?;
+            wprs_options::update(
+                ctx,
+                "permalink_structure",
+                Value::String(bytes_arg(args, 0, "")),
+                &Value::Null,
+            )?;
+            let vars = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            let out = wprs_query::wp::resolve_numeric_slug_conflicts(ctx, vars);
+            wprs_options::update(ctx, "permalink_structure", old, &Value::Null)?;
+            Value::Array(out?)
+        }
+        "media_upload_text_after" => {
+            Value::String(crate::admin::media_helpers::media_upload_text_after())
+        }
+        "media_upload_html_bypass" => {
+            Value::String(crate::admin::media_helpers::media_upload_html_bypass())
+        }
+        "media_upload_flash_bypass" => {
+            Value::String(crate::admin::media_helpers::media_upload_flash_bypass())
+        }
+        "wp_caption_input_textarea" => {
+            let post = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let excerpt = post
+                .get_bytes(b"post_excerpt")
+                .map(Value::to_string_bytes)
+                .unwrap_or_default();
+            Value::String(crate::admin::media_helpers::wp_caption_input_textarea(
+                post.get_bytes(b"ID").map_or(0, Value::to_int),
+                &excerpt,
+            ))
+        }
+        "image_align_input_fields" => {
+            let post = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let checked = if args.len() > 1 { arg(1) } else { text("") };
+            Value::String(crate::admin::media_helpers::image_align_input_fields(
+                post.get_bytes(b"ID").map_or(0, Value::to_int),
+                &checked,
+                "none",
+            ))
+        }
+        "get_file_description" => {
+            let allowed: Vec<(Vec<u8>, Vec<u8>)> = match arg(1) {
+                Value::Array(a) => a
+                    .iter()
+                    .map(|(k, v)| {
+                        let key = match k {
+                            Key::Int(i) => i.to_string().into_bytes(),
+                            Key::String(s) => s.clone(),
+                        };
+                        (key, v.to_string_bytes())
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            Value::String(crate::admin::file_helpers::get_file_description(
+                &bytes_arg(args, 0, ""),
+                &allowed,
+            ))
+        }
+        "wp_get_attachment_image_src" => {
+            let size = if args.len() > 1 {
+                bytes_arg(args, 1, "")
+            } else {
+                b"thumbnail".to_vec()
+            };
+            match wprs_theme::attachment::wp_get_attachment_image_src(ctx, arg(0).to_int(), &size) {
+                Ok(Some((url, w, h))) => {
+                    let mut out = PhpArray::new();
+                    out.insert(Key::Int(0), Value::String(url));
+                    out.insert(Key::Int(1), Value::Int(w));
+                    out.insert(Key::Int(2), Value::Int(h));
+                    Value::Array(out)
+                }
+                Ok(None) => Value::Bool(false),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_get_attachment_url" => {
+            match wprs_theme::attachment::wp_get_attachment_url(ctx, arg(0).to_int()) {
+                Ok(Some(url)) => Value::String(url),
+                Ok(None) => Value::Bool(false),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_get_attachment_metadata" => {
+            match wprs_theme::attachment::wp_get_attachment_metadata(ctx, arg(0).to_int()) {
+                Ok(Some(meta)) => Value::Array(meta),
+                Ok(None) => Value::Bool(false),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_calculate_image_srcset" => {
+            let size = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let dims = (
+                size.get(&Key::Int(0)).map_or(0, Value::to_int),
+                size.get(&Key::Int(1)).map_or(0, Value::to_int),
+            );
+            let meta = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            match wprs_theme::attachment::wp_calculate_image_srcset(
+                ctx,
+                dims,
+                &bytes_arg(args, 1, ""),
+                &meta,
+                arg(3).to_int(),
+            ) {
+                Ok(Some(set)) => Value::String(set),
+                Ok(None) => Value::Bool(false),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_calculate_image_sizes_db" => {
+            let meta = match arg(2) {
+                Value::Array(a) => Some(a),
+                _ => None,
+            };
+            let src = match arg(1) {
+                Value::String(s) => Some(s),
+                _ => None,
+            };
+            match wprs_theme::attachment::wp_calculate_image_sizes(
+                ctx,
+                &arg(0),
+                src.as_deref(),
+                meta.as_ref(),
+                arg(3).to_int(),
+            ) {
+                Ok(Some(sizes)) => Value::String(sizes),
+                Ok(None) => Value::Bool(false),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "get_image_tag" => {
+            let size = if args.len() > 4 {
+                arg(4)
+            } else {
+                text("medium")
+            };
+            match wprs_theme::attachment::get_image_tag(
+                ctx,
+                arg(0).to_int(),
+                &bytes_arg(args, 1, ""),
+                &bytes_arg(args, 2, ""),
+                &bytes_arg(args, 3, ""),
+                &size,
+            ) {
+                Ok(html) => Value::String(html),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_get_attachment_image" => {
+            let size = if args.len() > 1 {
+                arg(1)
+            } else {
+                text("thumbnail")
+            };
+            let icon = arg(2).to_bool();
+            let mut attr_vec = Vec::new();
+            if let Value::Array(arr) = arg(3) {
+                for (k, v) in arr.iter() {
+                    let kb = match k {
+                        Key::String(s) => s.clone(),
+                        Key::Int(n) => n.to_string().into_bytes(),
+                    };
+                    attr_vec.push((kb, v.clone()));
+                }
+            }
+            match wprs_theme::attachment::wp_get_attachment_image_full(
+                ctx,
+                arg(0).to_int(),
+                &size,
+                icon,
+                &attr_vec,
+                false,
+            ) {
+                Ok(html) => Value::String(html),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "image_get_intermediate_size" => {
+            let size = if args.len() > 1 {
+                arg(1)
+            } else {
+                text("thumbnail")
+            };
+            match wprs_theme::attachment::image_get_intermediate_size(ctx, arg(0).to_int(), &size) {
+                Ok(v) => v,
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "get_attached_media" => {
+            let mtype = String::from_utf8_lossy(&bytes_arg(args, 0, "")).into_owned();
+            match wprs_theme::attachment::get_attached_media_value(ctx, &mtype, arg(1).to_int()) {
+                Ok(Value::Array(arr)) => {
+                    let mut out = PhpArray::new();
+                    for (k, v) in arr.iter() {
+                        let mapped = match v {
+                            Value::Array(post) => post
+                                .get(&Key::String(b"ID".to_vec()))
+                                .map(|id| Value::Int(id.to_int()))
+                                .unwrap_or_else(|| v.clone()),
+                            Value::Object { properties, .. } => properties
+                                .get(&Key::String(b"ID".to_vec()))
+                                .map(|id| Value::Int(id.to_int()))
+                                .unwrap_or_else(|| v.clone()),
+                            other => other.clone(),
+                        };
+                        out.insert(k.clone(), mapped);
+                    }
+                    Value::Array(out)
+                }
+                Ok(other) => other,
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "get_intermediate_image_sizes" => {
+            wprs_theme::media_filters::get_intermediate_image_sizes(ctx)
+        }
+        "attachment_url_to_postid" => {
+            match crate::admin::post_ajax::attachment_url_to_postid(ctx, &bytes_arg(args, 0, "")) {
+                Ok(id) => Value::Int(id),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_error", text(&error));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_audio_shortcode" => {
+            let attr = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            match wprs_feeds::content::shortcodes::wp_audio_shortcode(ctx, &attr) {
+                Ok(Some(html)) => Value::String(html),
+                Ok(None) => Value::Null,
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_feed_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_video_shortcode" => {
+            let attr = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            match wprs_feeds::content::shortcodes::wp_video_shortcode(ctx, &attr) {
+                Ok(Some(html)) => Value::String(html),
+                Ok(None) => Value::Null,
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_feed_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "gallery_shortcode" => {
+            let attr = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let inst = {
+                let st = wprs_feeds::FeedContext::feed_state(ctx);
+                st.shortcodes.gallery_instance += 1;
+                st.shortcodes.gallery_instance
+            };
+            match wprs_theme::gallery_shortcode::render(ctx, &attr, inst) {
+                Ok(html) => Value::String(html),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "get_post_galleries" => {
+            let html = if args.len() > 1 {
+                arg(1).to_bool()
+            } else {
+                true
+            };
+            match wprs_theme::gallery_shortcode::get_post_galleries(ctx, arg(0).to_int(), html) {
+                Ok(list) => {
+                    let mut out = PhpArray::new();
+                    for (i, v) in list.into_iter().enumerate() {
+                        out.insert(Key::Int(i as i64), v);
+                    }
+                    Value::Array(out)
+                }
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "get_post_gallery" => {
+            let html = if args.len() > 1 {
+                arg(1).to_bool()
+            } else {
+                true
+            };
+            match wprs_theme::gallery_shortcode::get_post_gallery(ctx, arg(0).to_int(), html) {
+                Ok(v) => v,
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_playlist_shortcode" => {
+            let attr = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            match wprs_theme::playlist_shortcode::render(ctx, &attr) {
+                Ok(html) => Value::String(html),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
+            ctx,
+            arg(0).to_int(),
+            arg(1).to_int(),
+            arg(2).to_int(),
+            arg(3).to_int(),
+        ),
+        "image_resize_dimensions" => wprs_theme::media_filters::image_resize_dimensions(
+            ctx,
+            arg(0).to_int(),
+            arg(1).to_int(),
+            arg(2).to_int(),
+            arg(3).to_int(),
+            &arg(4),
+        ),
+        "wp_term_is_shared" => Value::Bool(tf::wp_term_is_shared(ctx, arg(0).to_int())?),
+        "has_term_meta" => tf::has_term_meta(ctx, arg(0).to_int())?,
+        "update_termmeta_cache" => {
+            let ids = int_list(args.first());
+            let ret = tf::update_termmeta_cache(ctx, &ids)?;
+            let mut cached = PhpArray::new();
+            for &id in &ids {
+                let v = match ctx.cache().get(&Value::Int(id), b"term_meta", false) {
+                    Ok(l) if l.found => l.value,
+                    _ => Value::Bool(false),
+                };
+                cached.insert(Key::Int(id), v);
+            }
+            let mut res = PhpArray::new();
+            put(&mut res, "ret", ret);
+            put(&mut res, "cached", Value::Array(cached));
+            Value::Array(res)
+        }
+        "get_term_meta" => {
+            let single = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+            tf::get_term_meta(ctx, &arg(0), &bytes_arg(args, 1, ""), single)?
+        }
+        "add_term_meta" => {
+            let unique = args.get(3).and_then(Json::as_bool).unwrap_or(false);
+            tf::add_term_meta(ctx, reg, &arg(0), &bytes_arg(args, 1, ""), &arg(2), unique)?
+        }
+        "update_term_meta" => {
+            let prev = if args.len() > 3 { arg(3) } else { text("") };
+            tf::update_term_meta(ctx, reg, &arg(0), &bytes_arg(args, 1, ""), &arg(2), &prev)?
+        }
+        "delete_term_meta" => {
+            let val = if args.len() > 2 { arg(2) } else { text("") };
+            tf::delete_term_meta(ctx, &arg(0), &bytes_arg(args, 1, ""), &val)?
+        }
+        "get_objects_in_term" => {
+            let a2 = if args.len() > 2 {
+                arg(2)
+            } else {
+                Value::Array(PhpArray::new())
+            };
+            tf::get_objects_in_term(ctx, reg, &arg(0), &arg(1), &a2)?
+        }
+        "wp_get_object_terms" => {
+            let a2 = if args.len() > 2 {
+                arg(2)
+            } else {
+                Value::Array(PhpArray::new())
+            };
+            tf::wp_get_object_terms(ctx, reg, &arg(0), &arg(1), &a2)?
+        }
+        "is_object_in_term" => {
+            tf::is_object_in_term(ctx, reg, &arg(0), &bytes_arg(args, 1, ""), &arg(2))?
+        }
+        "term_exists" => tf::term_exists(ctx, reg, &arg(0), &bytes_arg(args, 1, ""), &arg(2))?,
+        "wp_unique_term_slug" => Value::String(tf::wp_unique_term_slug(
+            ctx,
+            reg,
+            &bytes_arg(args, 0, ""),
+            &arg(1),
+        )?),
+        "_update_generic_term_count" => {
+            let tax = bytes_arg(args, 1, "");
+            let Some(tax_obj) = reg.get(&tax).cloned() else {
+                return Ok(Value::Null);
+            };
+            tf::_update_generic_term_count(ctx, &arg(0), &tax_obj)?;
+            term_counts(ctx, reg, &tax)?
+        }
+        "get_term_link" => tf::get_term_link(ctx, reg, &arg(0), &bytes_arg(args, 1, ""))?,
+        "get_post_taxonomies" => tf::get_post_taxonomies(ctx, reg, &arg(0))?,
+        "get_the_taxonomies" => {
+            let a1 = if args.len() > 1 {
+                arg(1)
+            } else {
+                Value::Array(PhpArray::new())
+            };
+            tf::get_the_taxonomies(ctx, reg, &arg(0), &a1)?
+        }
+        "the_taxonomies" => {
+            let a0 = if args.is_empty() {
+                Value::Array(PhpArray::new())
+            } else {
+                arg(0)
+            };
+            Value::String(tf::the_taxonomies(ctx, reg, &a0)?)
+        }
+        "wp_term_query" => {
+            let q = wprs_query::term_query::TermQuery::with_query(ctx, reg, &arg(0))?;
+            let mut res = PhpArray::new();
+            put(&mut res, "terms", q.terms.clone());
+            put(
+                &mut res,
+                "request",
+                if q.request.is_empty() {
+                    Value::Null
+                } else {
+                    text(&q.request)
+                },
+            );
+            put(
+                &mut res,
+                "query_vars",
+                if q.query_vars.iter().next().is_none() {
+                    Value::Null
+                } else {
+                    Value::Array(q.query_vars.clone())
+                },
+            );
+            Value::Array(res)
+        }
+        "wp_term_query_cache_key" => {
+            let query_args = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let sql = args.get(1).and_then(Json::as_str).unwrap_or_default();
+            text(&wprs_query::term_query::TermQuery::new().generate_cache_key(&query_args, sql)?)
+        }
+        "wp_term_query_helpers" => {
+            let mut res = PhpArray::new();
+            let mut orders = PhpArray::new();
+            for (i, o) in args
+                .first()
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                let v = value_from_json(o);
+                orders.insert(
+                    Key::Int(i as i64),
+                    text(&wprs_query::term_query::TermQuery::parse_order(Some(&v))),
+                );
+            }
+            put(&mut res, "order", Value::Array(orders));
+            let mut searches = PhpArray::new();
+            for (i, sv) in args
+                .get(1)
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+                .enumerate()
+            {
+                let sql = wprs_query::term_query::TermQuery::get_search_sql(
+                    sv.as_str().unwrap_or_default().as_bytes(),
+                )?;
+                searches.insert(Key::Int(i as i64), text(&sql));
+            }
+            put(&mut res, "search", Value::Array(searches));
+            Value::Array(res)
         }
         _ => {
             let _ = tf::Output::Object;
