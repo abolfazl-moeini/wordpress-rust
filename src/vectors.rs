@@ -1962,6 +1962,89 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_get_attachment_metadata", post_api),
     ("wp_attachment_is", post_api),
     ("get_post_type_capabilities", post_api),
+    ("register_post_type", post_type_api),
+    ("unregister_post_type", post_type_api),
+    ("create_initial_post_types", post_type_api),
+    ("wpdb::_escape_identifier_value", post_type_api),
+    ("wpdb::parse_db_host", post_type_api),
+    ("wpdb::get_charset_collate", wpdb_api),
+    ("wpdb::init_charset", wpdb_api),
+    ("wpdb::get_blog_prefix", wpdb_api),
+    ("wpdb::tables", wpdb_api),
+    ("wpdb::set_prefix", wpdb_api),
+    ("wpdb::set_blog_id", wpdb_api),
+    ("wpdb::show_errors", wpdb_api),
+    ("wpdb::hide_errors", wpdb_api),
+    ("wpdb::suppress_errors", wpdb_api),
+    ("wpdb::flush", wpdb_api),
+    ("wpdb::print_error", wpdb_api),
+    ("wpdb::bail", wpdb_api),
+    ("wpdb::placeholder_escape", wpdb_api),
+    ("wpdb::remove_placeholder_escape", wpdb_api),
+    ("wpdb::process_field_formats", wpdb_api),
+    ("wpdb::has_cap", wpdb_api),
+    ("wpdb::supports_collation", wpdb_api),
+    ("wpdb::db_version", wpdb_api),
+    ("wpdb::check_database_version", wpdb_api),
+    ("wpdb::timer_start", wpdb_api),
+    ("wpdb::timer_stop", wpdb_api),
+    ("wpdb::log_query", wpdb_api),
+    ("wpdb::__get", wpdb_api),
+    ("wpdb::__set", wpdb_api),
+    ("wpdb::__isset", wpdb_api),
+    ("wpdb::__unset", wpdb_api),
+    ("wpdb::strip_invalid_text", wpdb_api),
+    ("wpdb::get_caller", wpdb_api),
+    ("wpdb::get_table_charset", wpdb_query),
+    ("wpdb::get_col_charset", wpdb_query),
+    ("wpdb::get_col_length", wpdb_query),
+    ("wpdb::process_field_charsets", wpdb_query),
+    ("wpdb::process_field_lengths", wpdb_query),
+    ("wpdb::process_fields", wpdb_query),
+    ("wpdb::check_safe_collation", wpdb_query),
+    ("wpdb::strip_invalid_text_from_query", wpdb_query),
+    ("wpdb::strip_invalid_text_for_column", wpdb_query),
+    ("wpdb::get_var", wpdb_query),
+    ("wpdb::get_row", wpdb_query),
+    ("wpdb::get_col", wpdb_query),
+    ("wpdb::get_results", wpdb_query),
+    ("wpdb::insert", wpdb_query),
+    ("wpdb::replace", wpdb_query),
+    ("wpdb::_insert_replace_helper", wpdb_query),
+    ("wpdb::update", wpdb_query),
+    ("wpdb::delete", wpdb_query),
+    ("wpdb::query", wpdb_query),
+    ("wpdb::_do_query", wpdb_query),
+    ("wpdb::set_sql_mode", wpdb_query),
+    ("wpdb::set_charset", wpdb_query),
+    ("wpdb::select", wpdb_query),
+    ("wpdb::close", wpdb_query),
+    ("wpdb::db_connect", wpdb_query),
+    ("wpdb::check_connection", wpdb_query),
+    ("wpdb::__construct", wpdb_query),
+    ("wpdb::db_server_info", wpdb_query),
+    ("wpdb::load_col_info", wpdb_query),
+    ("wpdb::get_col_info", wpdb_query),
+    ("add_rewrite_endpoint", post_type_api),
+    ("WP_Rewrite::mod_rewrite_rules", post_type_api),
+    ("WP_Rewrite::__construct", user_rewrite_api),
+    ("WP_Rewrite::iis7_url_rewrite_rules", user_rewrite_api),
+    ("WP_Rewrite::set_permalink_structure", user_rewrite_api),
+    ("WP_Rewrite::set_category_base", user_rewrite_api),
+    ("WP_Rewrite::set_tag_base", user_rewrite_api),
+    ("WP_Rewrite::refresh_rewrite_rules", user_rewrite_api),
+    ("WP_Rewrite::page_uri_index", user_rewrite_api),
+    ("WP_User::__construct", user_rewrite_api),
+    ("WP_User::__set", user_rewrite_api),
+    ("WP_User::__unset", user_rewrite_api),
+    ("WP_User::__call", user_rewrite_api),
+    ("WP_User::_init_caps", user_rewrite_api),
+    ("WP_User::for_blog", user_rewrite_api),
+    ("WP_User::for_site", user_rewrite_api),
+    ("WP_User::get_caps_data", user_rewrite_api),
+    ("WP_User::get_site_id", user_rewrite_api),
+    ("WP_User::level_reduction", user_rewrite_api),
+    ("_wp_filter_taxonomy_base", post_type_api),
     ("_post_type_meta_capabilities", post_api),
     // Core Taxonomy API (wp-includes/taxonomy.php) + _get_custom_object_labels (post.php).
     ("taxonomy_exists", taxonomy_api),
@@ -1990,6 +2073,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_get_split_term", taxonomy_api),
     ("update_term_cache", taxonomy_api),
     ("wp_lazyload_term_meta", taxonomy_api),
+    ("wp_queue_posts_for_term_meta_lazyload", taxonomy_api),
     ("create_initial_taxonomies", taxonomy_api),
     ("get_term", taxonomy_api),
     ("wp_get_term_taxonomy_parent_id", taxonomy_api),
@@ -2771,6 +2855,458 @@ const VECTORS: &[(&str, Replay)] = &[
     ),
     (
         "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::getName",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::getValue",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getName",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::isSupportedValue",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::normalizeValue",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::normalizeArrayForComparison",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getSupportedValues",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata::getId",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata::getName",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata::getSupportedCapabilities",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata::getSupportedOptions",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata::getId",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata::getName",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata::getDescription",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata::getType",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata::getCredentialsUrl",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata::getAuthenticationMethod",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata::getLogoPath",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::getProvider",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::getModels",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\TokenUsage::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\TokenUsage::getPromptTokens",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\TokenUsage::getCompletionTokens",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\TokenUsage::getTotalTokens",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\TokenUsage::getThoughtTokens",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\TokenUsage::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\TokenUsage::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\TokenUsage::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\MessagePart::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\MessagePart::getChannel",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\MessagePart::getType",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\MessagePart::getThoughtSignature",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\MessagePart::getText",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFile",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFunctionCall",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFunctionResponse",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\MessagePart::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\MessagePart::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\MessagePart::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\MessagePart::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\Message::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\Message::getRole",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\Message::getParts",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\Message::withPart",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\Message::validateParts",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\Message::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\Message::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\Message::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\Message::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\ModelMessage::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Messages\\DTO\\UserMessage::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\Candidate::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\Candidate::getMessage",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\Candidate::getFinishReason",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\Candidate::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\Candidate::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\Candidate::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\Candidate::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::getId",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::getCandidates",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::getTokenUsage",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::getProviderMetadata",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::getModelMetadata",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::getAdditionalData",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::getCandidateCount",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::hasMultipleCandidates",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::toText",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::toFile",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::toImageFile",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::toAudioFile",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::toVideoFile",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::toMessage",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::toTexts",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::toFiles",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::toImageFiles",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::toAudioFiles",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::toVideoFiles",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::toMessages",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getId",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getState",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getResult",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::fromArray",
         requests,
     ),
     (
@@ -4373,6 +4909,28 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Block_Editor_Context::__construct", block_registries),
     ("WP_Block_Parser::freeform", block_registries),
     ("WP_Block_Type_Registry::register", block_registries),
+    // WP_Theme block patterns.
+    ("WP_Theme::get_block_patterns", theme_patterns),
+    ("WP_Theme::cache_add", theme_patterns),
+    // TinyMCE scripts.
+    ("wp_register_tinymce_scripts", tinymce),
+    ("wp_register_development_scripts", tinymce),
+    ("wp_tinymce_inline_scripts", tinymce),
+    ("_WP_Editors::wp_fullscreen_html", tinymce),
+    ("_WP_Editors::print_default_editor_scripts", tinymce),
+    // functions.wp-scripts.php & functions.wp-styles.php.
+    ("wp_register_script", scripts_functions),
+    ("wp_print_scripts", scripts_functions),
+    ("wp_register_style", scripts_functions),
+    ("wp_print_styles", scripts_functions),
+    // wp-includes/template.php.
+    ("get_query_template", template),
+    ("locate_template", template),
+    ("wp_finalize_template_enhancement_output_buffer", template),
+    // wp-includes/author-template.php & get_header/footer/sidebar.
+    ("get_the_author", author_template),
+    ("wp_list_authors", author_template),
+    ("get_header", author_template),
     // _WP_Editors helpers.
     ("_WP_Editors::get_translation", editor),
     ("_WP_Editors::wp_mce_translation", editor),
@@ -4526,6 +5084,26 @@ fn block_registries(function: &str, input: Json) -> Result<Json> {
     crate::block_registries_vectors::evaluate(function, &input)
 }
 
+fn theme_patterns(function: &str, input: Json) -> Result<Json> {
+    crate::theme_patterns_vectors::evaluate(function, &input)
+}
+
+fn tinymce(function: &str, input: Json) -> Result<Json> {
+    crate::tinymce_vectors::evaluate(function, &input)
+}
+
+fn scripts_functions(function: &str, input: Json) -> Result<Json> {
+    crate::scripts_functions_vectors::evaluate(function, &input)
+}
+
+fn template(function: &str, input: Json) -> Result<Json> {
+    crate::template_vectors::evaluate(function, &input)
+}
+
+fn author_template(function: &str, input: Json) -> Result<Json> {
+    crate::author_template_vectors::evaluate(function, &input)
+}
+
 fn editor(function: &str, input: Json) -> Result<Json> {
     crate::editor_vectors::evaluate(function, &input)
 }
@@ -4556,6 +5134,22 @@ fn sodium(function: &str, input: Json) -> Result<Json> {
 
 fn comment_api(function: &str, input: Json) -> Result<Json> {
     Ok(crate::comment_api_vectors::replay(function, &input)?)
+}
+
+fn post_type_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::post_type_vectors::replay(function, &input)?)
+}
+
+fn wpdb_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::wpdb_api_vectors::replay(function, &input)?)
+}
+
+fn wpdb_query(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::wpdb_query_vectors::replay(function, &input)?)
+}
+
+fn user_rewrite_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::user_rewrite_vectors::replay(function, &input)?)
 }
 
 fn taxonomy_api(function: &str, input: Json) -> Result<Json> {

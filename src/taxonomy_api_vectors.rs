@@ -910,6 +910,73 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 })),
             }
         }
+        "wp_queue_posts_for_term_meta_lazyload" => {
+            let mut ctx = TaxVecCtx::default();
+            let reg = TaxonomyRegistry::with_core_defaults();
+            for row in input
+                .get("cache")
+                .and_then(Json::as_array)
+                .ok_or("missing cache")?
+            {
+                let group = format!(
+                    "{}_relationships",
+                    String::from_utf8_lossy(&hex_bytes(row.get("taxonomy").ok_or("taxonomy")?)?)
+                );
+                let post_id = row.get("post_id").and_then(Json::as_i64).unwrap_or(0);
+                let mut terms = PhpArray::new();
+                if !row.get("raw").and_then(Json::as_bool).unwrap_or(false) {
+                    for (i, term) in row
+                        .get("terms")
+                        .and_then(Json::as_array)
+                        .into_iter()
+                        .flatten()
+                        .enumerate()
+                    {
+                        let value = if let Some(o) = term.get("o").and_then(Json::as_i64) {
+                            let mut props = PhpArray::new();
+                            props.insert(Key::from_bytes(b"term_id".to_vec()), Value::Int(o));
+                            Value::Object {
+                                class: "stdClass".to_owned(),
+                                properties: props,
+                            }
+                        } else if let Some(s) = term.get("s").and_then(Json::as_str) {
+                            Value::String(s.as_bytes().to_vec())
+                        } else if let Some(n) = term.as_i64() {
+                            Value::Int(n)
+                        } else {
+                            Value::String(term.as_str().unwrap_or_default().as_bytes().to_vec())
+                        };
+                        terms.insert(Key::Int(i as i64), value);
+                    }
+                }
+                let _ = ctx.cache.set(
+                    &Value::Int(post_id),
+                    Value::Array(terms),
+                    group.as_bytes(),
+                    0,
+                );
+            }
+            let mut posts = Vec::new();
+            for post in input
+                .get("posts")
+                .and_then(Json::as_array)
+                .ok_or("missing posts")?
+            {
+                if post.get("kind").and_then(Json::as_str) == Some("post") {
+                    posts.push((
+                        post.get("id").and_then(Json::as_i64).unwrap_or(0),
+                        hex_bytes(post.get("type").ok_or("type")?)?,
+                    ));
+                }
+            }
+            wprs_model::taxonomy_api::wp_queue_posts_for_term_meta_lazyload(&mut ctx, &reg, &posts);
+            let pending = ctx.lazyloader.pending_ids("term").to_vec();
+            let has_filter = matches!(
+                ctx.hooks.has("get_term_metadata", None, None),
+                Value::Bool(true)
+            );
+            Ok(json!({"pending": pending, "has_filter": has_filter}))
+        }
         "wp_lazyload_term_meta" => {
             let mut ctx = TaxVecCtx::default();
             let ids: Vec<i64> = input
