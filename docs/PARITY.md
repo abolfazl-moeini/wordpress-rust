@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 115 |
-| class | 824 | 415 |
+| class | 824 | 420 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2780 |
+| function | 4383 | 2784 |
 | hook | 3110 | 825 |
-| method | 7528 | 3777 |
+| method | 7528 | 3893 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -492,8 +492,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Comments_List_Table | wp-admin/includes/class-wp-comments-list-table.php | verified | src/admin/comments_list.rs (WP_Comments_List_Table); admin:edit-comments, admin:comment-moderation |
 | class | WP_Community_Events | wp-admin/includes/class-wp-community-events.php | not started |  |
 | class | WP_Debug_Data | wp-admin/includes/class-wp-debug-data.php | verified | src/admin/site_health.rs::info_tab; admin:core, admin:core-writes |
-| class | WP_Filesystem_Base | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| class | WP_Filesystem_Direct | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
+| class | WP_Filesystem_Base | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::FsBase; taxonomy-api:fs-direct |
+| class | WP_Filesystem_Direct | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect; taxonomy-api:fs-direct |
 | class | WP_Filesystem_FTPext | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
 | class | WP_Filesystem_ftpsockets | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
 | class | WP_Filesystem_SSH2 | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
@@ -532,9 +532,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | getid3_exception | wp-includes/ID3/getid3.php | not started |  |
 | class | getid3_handler | wp-includes/ID3/getid3.php | not started |  |
 | class | getid3_asf | wp-includes/ID3/module.audio-video.asf.php | not started |  |
-| class | AMFReader | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| class | AMFStream | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| class | AVCSequenceParameterSetReader | wp-includes/ID3/module.audio-video.flv.php | not started |  |
+| class | AMFReader | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv; suite:AMFReader::__construct, suite:AMFReader::readData, suite:AMFReader::readDouble, suite:AMFReader::readBoolean, suite:AMFReader::readString, suite:AMFReader::readObject, suite:AMFReader::readMixedArray, suite:AMFReader::readArray, suite:AMFReader::readDate, suite:AMFReader::readLongString, suite:AMFReader::readXML, suite:AMFReader::readTypedObject |
+| class | AMFStream | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv; suite:AMFStream::__construct, suite:AMFStream::readByte, suite:AMFStream::readInt, suite:AMFStream::readLong, suite:AMFStream::readDouble, suite:AMFStream::readUTF, suite:AMFStream::readLongUTF, suite:AMFStream::read, suite:AMFStream::peekByte, suite:AMFStream::peekInt, suite:AMFStream::peekLong, suite:AMFStream::peekDouble, suite:AMFStream::peekUTF, suite:AMFStream::peekLongUTF |
+| class | AVCSequenceParameterSetReader | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv; suite:AVCSequenceParameterSetReader::__construct, suite:AVCSequenceParameterSetReader::readData, suite:AVCSequenceParameterSetReader::skipBits, suite:AVCSequenceParameterSetReader::getBit, suite:AVCSequenceParameterSetReader::getBits, suite:AVCSequenceParameterSetReader::expGolombUe, suite:AVCSequenceParameterSetReader::expGolombSe, suite:AVCSequenceParameterSetReader::getWidth, suite:AVCSequenceParameterSetReader::getHeight |
 | class | getid3_flv | wp-includes/ID3/module.audio-video.flv.php | not started |  |
 | class | getid3_matroska | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
 | class | getid3_quicktime | wp-includes/ID3/module.audio-video.quicktime.php | not started |  |
@@ -1812,11 +1812,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_set_link_cats | wp-admin/includes/bookmark.php | not started |  |
 | function | wp_update_link | wp-admin/includes/bookmark.php | verified | src/admin/links.rs::save; admin:core-writes |
 | function | PclZipUtilCopyBlock | wp-admin/includes/class-pclzip.php | not started |  |
-| function | PclZipUtilOptionText | wp-admin/includes/class-pclzip.php | not started |  |
-| function | PclZipUtilPathInclusion | wp-admin/includes/class-pclzip.php | not started |  |
-| function | PclZipUtilPathReduction | wp-admin/includes/class-pclzip.php | not started |  |
+| function | PclZipUtilOptionText | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::option_text; suite:PclZipUtilOptionText |
+| function | PclZipUtilPathInclusion | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::path_inclusion; suite:PclZipUtilPathInclusion |
+| function | PclZipUtilPathReduction | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::path_reduction; suite:PclZipUtilPathReduction |
 | function | PclZipUtilRename | wp-admin/includes/class-pclzip.php | not started |  |
-| function | PclZipUtilTranslateWinPath | wp-admin/includes/class-pclzip.php | not started |  |
+| function | PclZipUtilTranslateWinPath | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::translate_win_path; suite:PclZipUtilTranslateWinPath |
 | function | get_cli_args | wp-admin/includes/class-wp-importer.php | not started |  |
 | function | comment_exists | wp-admin/includes/comment.php | not started |  |
 | function | comment_footer_die | wp-admin/includes/comment.php | verified | admin::comment::confirm::footer_die and admin::comment::form::edit (missing, denied and trashed comments); admin:comment-moderation, admin:core-writes |
@@ -9350,16 +9350,16 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | Language_Pack_Upgrader::get_name_for_update | wp-admin/includes/class-language-pack-upgrader.php | not started |  |
 | method | Language_Pack_Upgrader::upgrade | wp-admin/includes/class-language-pack-upgrader.php | not started |  |
 | method | Language_Pack_Upgrader::upgrade_strings | wp-admin/includes/class-language-pack-upgrader.php | not started |  |
-| method | PclZip::PclZip | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::__construct | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::PclZip | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::construct; suite:PclZip::PclZip |
+| method | PclZip::__construct | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::new; suite:PclZip::__construct |
 | method | PclZip::add | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::create | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::delete | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::deleteByIndex | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::duplicate | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::errorCode | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::errorInfo | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::errorName | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::errorCode | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::error_code; suite:PclZip::errorCode |
+| method | PclZip::errorInfo | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::error_info; suite:PclZip::errorInfo |
+| method | PclZip::errorName | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::error_name; suite:PclZip::errorName |
 | method | PclZip::extract | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::extractByIndex | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::listContent | wp-admin/includes/class-pclzip.php | not started |  |
@@ -9369,18 +9369,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | PclZip::privAddFileList | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privAddFileUsingTempFile | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privAddList | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privCalculateStoredFilename | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::privCalculateStoredFilename | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::calculate_stored_filename; suite:PclZip::privCalculateStoredFilename |
 | method | PclZip::privCheckFileHeaders | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privCheckFormat | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privCloseFd | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privConvertHeader2FileInfo | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::privConvertHeader2FileInfo | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::convert_header2file_info; suite:PclZip::privConvertHeader2FileInfo |
 | method | PclZip::privCreate | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privDeleteByRule | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privDirCheck | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privDisableMagicQuotes | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privDuplicate | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privErrorLog | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privErrorReset | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::privErrorLog | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::error_log; suite:PclZip::privErrorLog |
+| method | PclZip::privErrorReset | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::error_reset; suite:PclZip::privErrorReset |
 | method | PclZip::privExtractByRule | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privExtractFile | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privExtractFileAsString | wp-admin/includes/class-pclzip.php | not started |  |
@@ -9391,7 +9391,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | PclZip::privList | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privMerge | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privOpenFd | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privOptionDefaultThreshold | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::privOptionDefaultThreshold | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::option_default_threshold; suite:PclZip::privOptionDefaultThreshold |
 | method | PclZip::privParseOptions | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privReadCentralFileHeader | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privReadEndCentralDir | wp-admin/includes/class-pclzip.php | not started |  |
@@ -9534,72 +9534,72 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Debug_Data::get_wp_plugins_raw_data | wp-admin/includes/class-wp-debug-data.php | not started |  |
 | method | WP_Debug_Data::get_wp_server | wp-admin/includes/class-wp-debug-data.php | verified | src/admin/site_health.rs::wp_server; admin:core |
 | method | WP_Debug_Data::get_wp_themes_inactive | wp-admin/includes/class-wp-debug-data.php | verified | src/admin/site_health.rs::wp_themes; admin:core |
-| method | WP_Filesystem_Base::abspath | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::atime | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::chdir | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::chgrp | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::chmod | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::chown | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::connect | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::copy | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::cwd | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::delete | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::dirlist | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::exists | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
+| method | WP_Filesystem_Base::abspath | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::FsBase::abspath; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::atime | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::chdir | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::chgrp | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::chmod | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::chown | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::connect | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::copy | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::cwd | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::delete | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::dirlist | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::exists | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
 | method | WP_Filesystem_Base::find_base_dir | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::find_folder | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
+| method | WP_Filesystem_Base::find_folder | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::FsBase::find_folder; taxonomy-api:fs-direct |
 | method | WP_Filesystem_Base::get_base_dir | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::get_contents | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::get_contents_array | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::getchmod | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::gethchmod | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::getnumchmodfromh | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::group | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::is_binary | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::is_dir | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::is_file | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::is_readable | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::is_writable | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::mkdir | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::move | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::mtime | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::owner | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::put_contents | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::rmdir | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::search_for_folder | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::size | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::touch | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::wp_content_dir | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::wp_lang_dir | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Base::wp_plugins_dir | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
+| method | WP_Filesystem_Base::get_contents | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::get_contents_array | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::getchmod | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::gethchmod | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::gethchmod; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::getnumchmodfromh | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::getnumchmodfromh; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::group | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::is_binary | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::is_binary; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::is_dir | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::is_file | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::is_readable | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::is_writable | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::mkdir | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::move | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::mtime | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::owner | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::put_contents | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::rmdir | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::search_for_folder | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::FsBase::search_for_folder; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::size | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::touch | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::base_stub; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::wp_content_dir | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::FsBase::wp_content_dir; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::wp_lang_dir | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::FsBase::wp_lang_dir; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Base::wp_plugins_dir | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::FsBase::wp_plugins_dir; taxonomy-api:fs-direct |
 | method | WP_Filesystem_Base::wp_themes_dir | wp-admin/includes/class-wp-filesystem-base.php | not started |  |
-| method | WP_Filesystem_Direct::__construct | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::atime | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::chdir | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::chgrp | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::chmod | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::chown | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::copy | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::cwd | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::delete | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::dirlist | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::exists | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::get_contents | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::get_contents_array | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::getchmod | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::group | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::is_dir | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::is_file | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::is_readable | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::is_writable | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::mkdir | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::move | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::mtime | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::owner | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::put_contents | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::rmdir | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::size | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
-| method | WP_Filesystem_Direct::touch | wp-admin/includes/class-wp-filesystem-direct.php | not started |  |
+| method | WP_Filesystem_Direct::__construct | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::atime | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::atime; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::chdir | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::chdir; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::chgrp | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::chgrp; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::chmod | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::chmod; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::chown | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::chown; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::copy | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::copy; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::cwd | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::cwd; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::delete | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::delete; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::dirlist | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::dirlist; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::exists | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::exists; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::get_contents | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::get_contents; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::get_contents_array | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::get_contents_array; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::getchmod | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::getchmod; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::group | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::group; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::is_dir | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::is_dir; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::is_file | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::is_file; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::is_readable | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::is_readable; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::is_writable | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::is_writable; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::mkdir | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::mkdir; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::move | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::move_path; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::mtime | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::mtime; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::owner | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::owner; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::put_contents | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::put_contents; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::rmdir | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::rmdir; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::size | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::size; taxonomy-api:fs-direct |
+| method | WP_Filesystem_Direct::touch | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::touch; taxonomy-api:fs-direct |
 | method | WP_Filesystem_FTPext::__construct | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
 | method | WP_Filesystem_FTPext::__destruct | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
 | method | WP_Filesystem_FTPext::atime | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
@@ -10313,41 +10313,41 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_asf::__construct | wp-includes/ID3/module.audio-video.asf.php | not started |  |
 | method | getid3_asf::codecListObjectTypeLookup | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_codec_list_object_type_lookup; suite:getid3_asf::codecListObjectTypeLookup |
 | method | getid3_asf::metadataLibraryObjectDataTypeLookup | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_metadata_library_object_data_type_lookup; suite:getid3_asf::metadataLibraryObjectDataTypeLookup |
-| method | AMFReader::__construct | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readArray | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readBoolean | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readData | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readDate | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readDouble | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readLongString | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readMixedArray | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readObject | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readString | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readTypedObject | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readXML | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::__construct | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::peekByte | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::peekDouble | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::peekInt | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::peekLong | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::peekLongUTF | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::peekUTF | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::read | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::readByte | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::readDouble | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::readInt | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::readLong | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::readLongUTF | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::readUTF | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::__construct | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::expGolombSe | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::expGolombUe | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::getBit | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::getBits | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::getHeight | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::getWidth | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::readData | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::skipBits | wp-includes/ID3/module.audio-video.flv.php | not started |  |
+| method | AMFReader::__construct | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::new; suite:AMFReader::__construct |
+| method | AMFReader::readArray | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_array; suite:AMFReader::readArray |
+| method | AMFReader::readBoolean | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_boolean; suite:AMFReader::readBoolean |
+| method | AMFReader::readData | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_data; suite:AMFReader::readData |
+| method | AMFReader::readDate | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_date; suite:AMFReader::readDate |
+| method | AMFReader::readDouble | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_double; suite:AMFReader::readDouble |
+| method | AMFReader::readLongString | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_long_string; suite:AMFReader::readLongString |
+| method | AMFReader::readMixedArray | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_mixed_array; suite:AMFReader::readMixedArray |
+| method | AMFReader::readObject | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_object; suite:AMFReader::readObject |
+| method | AMFReader::readString | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_string; suite:AMFReader::readString |
+| method | AMFReader::readTypedObject | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_typed_object; suite:AMFReader::readTypedObject |
+| method | AMFReader::readXML | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_xml; suite:AMFReader::readXML |
+| method | AMFStream::__construct | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::new; suite:AMFStream::__construct |
+| method | AMFStream::peekByte | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::peek_byte; suite:AMFStream::peekByte |
+| method | AMFStream::peekDouble | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::peek_double; suite:AMFStream::peekDouble |
+| method | AMFStream::peekInt | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::peek_int; suite:AMFStream::peekInt |
+| method | AMFStream::peekLong | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::peek_long; suite:AMFStream::peekLong |
+| method | AMFStream::peekLongUTF | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::peek_long_utf; suite:AMFStream::peekLongUTF |
+| method | AMFStream::peekUTF | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::peek_utf; suite:AMFStream::peekUTF |
+| method | AMFStream::read | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read; suite:AMFStream::read |
+| method | AMFStream::readByte | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read_byte; suite:AMFStream::readByte |
+| method | AMFStream::readDouble | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read_double; suite:AMFStream::readDouble |
+| method | AMFStream::readInt | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read_int; suite:AMFStream::readInt |
+| method | AMFStream::readLong | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read_long; suite:AMFStream::readLong |
+| method | AMFStream::readLongUTF | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read_long_utf; suite:AMFStream::readLongUTF |
+| method | AMFStream::readUTF | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read_utf; suite:AMFStream::readUTF |
+| method | AVCSequenceParameterSetReader::__construct | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::new; suite:AVCSequenceParameterSetReader::__construct |
+| method | AVCSequenceParameterSetReader::expGolombSe | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::exp_golomb_se; suite:AVCSequenceParameterSetReader::expGolombSe |
+| method | AVCSequenceParameterSetReader::expGolombUe | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::exp_golomb_ue; suite:AVCSequenceParameterSetReader::expGolombUe |
+| method | AVCSequenceParameterSetReader::getBit | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::get_bit; suite:AVCSequenceParameterSetReader::getBit |
+| method | AVCSequenceParameterSetReader::getBits | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::get_bits; suite:AVCSequenceParameterSetReader::getBits |
+| method | AVCSequenceParameterSetReader::getHeight | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::height; suite:AVCSequenceParameterSetReader::getHeight |
+| method | AVCSequenceParameterSetReader::getWidth | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::width; suite:AVCSequenceParameterSetReader::getWidth |
+| method | AVCSequenceParameterSetReader::readData | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::read_data; suite:AVCSequenceParameterSetReader::readData |
+| method | AVCSequenceParameterSetReader::skipBits | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::skip_bits; suite:AVCSequenceParameterSetReader::skipBits |
 | method | getid3_flv::Analyze | wp-includes/ID3/module.audio-video.flv.php | not started |  |
 | method | getid3_flv::audioBitDepthLookup | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_modules::flv_audio_bit_depth_lookup; suite:getid3_flv::audioBitDepthLookup |
 | method | getid3_flv::audioFormatLookup | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_modules::flv_audio_format_lookup; suite:getid3_flv::audioFormatLookup |
@@ -10445,7 +10445,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_flac::parsePICTURE | wp-includes/ID3/module.audio.flac.php | not started |  |
 | method | getid3_flac::parseSEEKTABLE | wp-includes/ID3/module.audio.flac.php | not started |  |
 | method | getid3_flac::parseSTREAMINFO | wp-includes/ID3/module.audio.flac.php | not started |  |
-| method | getid3_flac::parseSTREAMINFOdata | wp-includes/ID3/module.audio.flac.php | not started |  |
+| method | getid3_flac::parseSTREAMINFOdata | wp-includes/ID3/module.audio.flac.php | verified | wprs_media::getid3_modules::flac_parse_streaminfo_data; suite:getid3_flac::parseSTREAMINFOdata |
 | method | getid3_flac::parseVORBIS_COMMENT | wp-includes/ID3/module.audio.flac.php | not started |  |
 | method | getid3_flac::pictureTypeLookup | wp-includes/ID3/module.audio.flac.php | verified | wprs_media::getid3_modules::flac_picture_type_lookup; suite:getid3_flac::pictureTypeLookup |
 | method | getid3_mp3::Analyze | wp-includes/ID3/module.audio.mp3.php | not started |  |
@@ -10508,13 +10508,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_id3v2::IsValidDateStampString | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_is_valid_date_stamp_string; suite:getid3_id3v2::IsValidDateStampString |
 | method | getid3_id3v2::IsValidID3v2FrameName | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_is_valid_frame_name; suite:getid3_id3v2::IsValidID3v2FrameName |
 | method | getid3_id3v2::LanguageLookup | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_language_lookup; suite:getid3_id3v2::LanguageLookup |
-| method | getid3_id3v2::LookupCurrencyCountry | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::LookupCurrencyUnits | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize | wp-includes/ID3/module.tag.id3v2.php | not started |  |
+| method | getid3_id3v2::LookupCurrencyCountry | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_currency_country; suite:getid3_id3v2::LookupCurrencyCountry |
+| method | getid3_id3v2::LookupCurrencyUnits | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_currency_units; suite:getid3_id3v2::LookupCurrencyUnits |
+| method | getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_ext_header_image_encoding; suite:getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding |
+| method | getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_ext_header_image_size_size; suite:getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize |
+| method | getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_ext_header_tag_size_limits; suite:getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits |
+| method | getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_ext_header_text_encodings; suite:getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings |
+| method | getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_lookup_ext_header_text_field_size; suite:getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize |
 | method | getid3_id3v2::MakeUTF16emptyStringEmpty | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_make_utf16_empty_string_empty; suite:getid3_id3v2::MakeUTF16emptyStringEmpty |
 | method | getid3_id3v2::ParseID3v2Frame | wp-includes/ID3/module.tag.id3v2.php | not started |  |
 | method | getid3_id3v2::ParseID3v2GenreString | wp-includes/ID3/module.tag.id3v2.php | not started |  |
