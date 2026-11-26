@@ -197,6 +197,31 @@ impl Blake2bContext {
         salt: Option<&[u8]>,
         personal: Option<&[u8]>,
     ) -> Result<Self, SodiumError> {
+        Self::init_inner(key, outlen, 0, salt, personal)
+    }
+
+    /// `init` for a PHP integer `$outlen`: negative values only change the low parameter word
+    /// (`load64` ORs the full integer into it), exactly as the PHP does.
+    pub fn init_signed(
+        key: Option<&[u8]>,
+        outlen: i64,
+        salt: Option<&[u8]>,
+        personal: Option<&[u8]>,
+    ) -> Result<Self, SodiumError> {
+        if outlen > 64 {
+            return Self::init_inner(key, outlen as usize, 0, salt, personal);
+        }
+        let extra = (outlen as u32) & !0xff;
+        Self::init_inner(key, (outlen & 0xff) as usize, extra, salt, personal)
+    }
+
+    fn init_inner(
+        key: Option<&[u8]>,
+        outlen: usize,
+        extra_low: u32,
+        salt: Option<&[u8]>,
+        personal: Option<&[u8]>,
+    ) -> Result<Self, SodiumError> {
         let klen = match key {
             Some(k) => {
                 if k.len() > 64 {
@@ -206,7 +231,7 @@ impl Blake2bContext {
             }
             None => 0,
         };
-        if outlen > 64 {
+        if outlen > 64 && extra_low == 0 {
             return Err(SodiumError::sodium("Invalid output size"));
         }
 
@@ -229,6 +254,14 @@ impl Blake2bContext {
         }
 
         ctx.h[0] = xor64(ctx.h[0], load64(&p, 0));
+        if extra_low != 0 {
+            // bits of a negative `$outlen` above the first byte are OR-ed into the low word
+            let l0 = u32::from(p[0])
+                | (u32::from(p[1]) << 8)
+                | (u32::from(p[2]) << 16)
+                | (u32::from(p[3]) << 24);
+            ctx.h[0][1] ^= extra_low & !l0;
+        }
         if salt.is_some() || personal.is_some() {
             for (i, slot) in ctx.h.iter_mut().enumerate().skip(1) {
                 *slot = xor64(*slot, load64(&p, i << 3));

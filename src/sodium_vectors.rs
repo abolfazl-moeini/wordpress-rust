@@ -9,10 +9,12 @@ use wprs_auth::sodium::{
     base64::Base64Variant,
     blake2b::{self, Blake2bContext, Word64},
     chacha20::{self, ChaCha20Ctx},
+    compat::{self as compat, Ret},
+    crypto as cr,
     curve25519::{self as curve, Fe, GeArg, GeCached, GeP1p1, GeP2, GeP3, GePrecomp},
     curve25519_ge as ge, ed25519 as ed,
     poly1305::{self, Poly1305State},
-    require_string, salsa20,
+    polyfill, require_string, ristretto255 as ri, salsa20,
     secretstream::SecretStreamState,
     siphash, util, x25519 as x,
 };
@@ -1078,6 +1080,112 @@ fn curve_arg(v: &Json) -> Result<CurveArg, SodiumError> {
         }
         bytes
     };
+    if let Some(call) = map.get("call") {
+        let name = call["fn"].as_str().unwrap_or("");
+        let mut cargs = Vec::new();
+        for a in call["args"].as_array().cloned().unwrap_or_default() {
+            cargs.push(curve_arg_to_value(curve_arg(&a)?)?);
+        }
+        let mut ret = compat::call(name, &mut cargs)?;
+        if let Some(i) = call.get("pick").and_then(Json::as_u64)
+            && let Ret::List(items) = ret
+        {
+            ret = items.into_iter().nth(i as usize).unwrap_or(Ret::Null);
+        }
+        return match ret {
+            Ret::Bytes(b) => Ok(CurveArg::Bytes(tamper(
+                b,
+                call.get("tamper").unwrap_or(&Json::Null),
+            ))),
+            _ => Err(SodiumError::runtime(
+                "call argument did not return a string",
+            )),
+        };
+    }
+    if let Some(seed) = map.get("seed_keypair") {
+        return Ok(CurveArg::Bytes(cr::box_seed_keypair(&curve_hex(seed)?)?));
+    }
+    if let Some(seed) = map.get("bsk_of") {
+        return Ok(CurveArg::Bytes(
+            cr::box_seed_keypair(&curve_hex(seed)?)?[..32].to_vec(),
+        ));
+    }
+    if let Some(seed) = map.get("bpk_of") {
+        return Ok(CurveArg::Bytes(
+            cr::box_seed_keypair(&curve_hex(seed)?)?[32..].to_vec(),
+        ));
+    }
+    if let Some(pair) = map.get("keypair_of").and_then(Json::as_array) {
+        let a = cr::box_seed_keypair(&curve_hex(&pair[0])?)?;
+        let b = cr::box_seed_keypair(&curve_hex(&pair[1])?)?;
+        return Ok(CurveArg::Bytes([&a[..32], &b[32..]].concat()));
+    }
+    if let Some(spec) = map.get("secretbox_of").and_then(Json::as_array) {
+        let ct = cr::secretbox(
+            &curve_hex(&spec[0])?,
+            &curve_hex(&spec[1])?,
+            &curve_hex(&spec[2])?,
+        )?;
+        return Ok(CurveArg::Bytes(tamper(ct, &spec[3])));
+    }
+    if let Some(spec) = map.get("xsecretbox_of").and_then(Json::as_array) {
+        let ct = cr::secretbox_xchacha20poly1305(
+            &curve_hex(&spec[0])?,
+            &curve_hex(&spec[1])?,
+            &curve_hex(&spec[2])?,
+        )?;
+        return Ok(CurveArg::Bytes(tamper(ct, &spec[3])));
+    }
+    if let Some(spec) = map.get("box_of").and_then(Json::as_array) {
+        let a = cr::box_seed_keypair(&curve_hex(&spec[2])?)?;
+        let b = cr::box_seed_keypair(&curve_hex(&spec[3])?)?;
+        let kp = [&a[..32], &b[32..]].concat();
+        let ct = cr::box_(&curve_hex(&spec[0])?, &curve_hex(&spec[1])?, &kp)?;
+        return Ok(CurveArg::Bytes(tamper(ct, &spec[4])));
+    }
+    if let Some(spec) = map.get("aead_of").and_then(Json::as_array) {
+        let (m, ad, n, k) = (
+            curve_hex(&spec[1])?,
+            curve_hex(&spec[2])?,
+            curve_hex(&spec[3])?,
+            curve_hex(&spec[4])?,
+        );
+        let ct = match spec[0].as_str().unwrap_or("") {
+            "chacha" => cr::aead_chacha20poly1305_encrypt(&m, &ad, &n, &k)?,
+            "ietf" => cr::aead_chacha20poly1305_ietf_encrypt(&m, &ad, &n, &k)?,
+            _ => cr::aead_xchacha20poly1305_ietf_encrypt(&m, &ad, &n, &k)?,
+        };
+        return Ok(CurveArg::Bytes(tamper(ct, &spec[5])));
+    }
+    if let Some(spec) = map.get("auth_of").and_then(Json::as_array) {
+        let mac = cr::auth(&curve_hex(&spec[0])?, &curve_hex(&spec[1])?)?;
+        return Ok(CurveArg::Bytes(tamper(mac, &spec[2])));
+    }
+    if let Some(spec) = map.get("sealed_of").and_then(Json::as_array) {
+        let pk = cr::box_seed_keypair(&curve_hex(&spec[1])?)?[32..].to_vec();
+        let sealed = cr::box_seal(&curve_hex(&spec[0])?, &pk)?;
+        return Ok(CurveArg::Bytes(tamper(sealed, &spec[2])));
+    }
+    if let Some(spec) = map.get("gh_ctx").and_then(Json::as_array) {
+        let mut ctx = cr::generichash_init(&curve_hex(&spec[0])?, spec[1].as_i64().unwrap_or(32))?;
+        for m in spec[2].as_array().cloned().unwrap_or_default() {
+            ctx = cr::generichash_update(&ctx, &curve_hex(&m)?)?;
+        }
+        return Ok(CurveArg::Bytes(ctx));
+    }
+    if let Some(spec) = map.get("stream_state").and_then(Json::as_array) {
+        return Ok(CurveArg::Bytes(
+            cr::secretstream_xchacha20poly1305_init_pull(
+                &curve_hex(&spec[0])?,
+                &curve_hex(&spec[1])?,
+            )?,
+        ));
+    }
+    if let Some(sc) = map.get("rpoint_of") {
+        return Ok(CurveArg::Bytes(ri::scalarmult_ristretto255_base(
+            &curve_hex(sc)?,
+        )?));
+    }
     if let Some(seed) = map.get("pk_of") {
         return Ok(CurveArg::Bytes(ed::publickey_from_secretkey(&curve_hex(
             seed,
@@ -1149,7 +1257,7 @@ fn curve_out(arg: CurveArg) -> Json {
     }
 }
 
-fn curve_fn(name: &str, args: &[Json]) -> Result<Json, SodiumError> {
+fn curve_fn(name: &str, args: &[Json], open_seed: Option<Vec<u8>>) -> Result<Json, SodiumError> {
     let mut decoded: Vec<Option<CurveArg>> = Vec::new();
     for a in args {
         decoded.push(Some(curve_arg(a)?));
@@ -1291,6 +1399,324 @@ fn curve_fn(name: &str, args: &[Json]) -> Result<Json, SodiumError> {
             0,
         )?)?)),
         "clamp" => out(CurveArg::Bytes(ge::clamp(&bytes(&mut decoded, 0)?))),
+        "aead_chacha20poly1305_encrypt"
+        | "aead_chacha20poly1305_decrypt"
+        | "aead_chacha20poly1305_ietf_encrypt"
+        | "aead_chacha20poly1305_ietf_decrypt"
+        | "aead_xchacha20poly1305_ietf_encrypt"
+        | "aead_xchacha20poly1305_ietf_decrypt" => {
+            let (m, ad, n, k) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 1)?,
+                bytes(&mut decoded, 2)?,
+                bytes(&mut decoded, 3)?,
+            );
+            out(CurveArg::Bytes(match name {
+                "aead_chacha20poly1305_encrypt" => {
+                    cr::aead_chacha20poly1305_encrypt(&m, &ad, &n, &k)?
+                }
+                "aead_chacha20poly1305_decrypt" => {
+                    cr::aead_chacha20poly1305_decrypt(&m, &ad, &n, &k)?
+                }
+                "aead_chacha20poly1305_ietf_encrypt" => {
+                    cr::aead_chacha20poly1305_ietf_encrypt(&m, &ad, &n, &k)?
+                }
+                "aead_chacha20poly1305_ietf_decrypt" => {
+                    cr::aead_chacha20poly1305_ietf_decrypt(&m, &ad, &n, &k)?
+                }
+                "aead_xchacha20poly1305_ietf_encrypt" => {
+                    cr::aead_xchacha20poly1305_ietf_encrypt(&m, &ad, &n, &k)?
+                }
+                _ => cr::aead_xchacha20poly1305_ietf_decrypt(&m, &ad, &n, &k)?,
+            }))
+        }
+        "auth" => {
+            let (m, k) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(cr::auth(&m, &k)?))
+        }
+        "auth_verify" => {
+            let (mac, m, k) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 1)?,
+                bytes(&mut decoded, 2)?,
+            );
+            Ok(json!(cr::auth_verify(&mac, &m, &k)?))
+        }
+        "box"
+        | "box_open"
+        | "secretbox"
+        | "secretbox_open"
+        | "secretbox_xchacha20poly1305"
+        | "secretbox_xchacha20poly1305_open" => {
+            let (a, n, k) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 1)?,
+                bytes(&mut decoded, 2)?,
+            );
+            out(CurveArg::Bytes(match name {
+                "box" => cr::box_(&a, &n, &k)?,
+                "box_open" => cr::box_open(&a, &n, &k)?,
+                "secretbox" => cr::secretbox(&a, &n, &k)?,
+                "secretbox_open" => cr::secretbox_open(&a, &n, &k)?,
+                "secretbox_xchacha20poly1305" => cr::secretbox_xchacha20poly1305(&a, &n, &k)?,
+                _ => cr::secretbox_xchacha20poly1305_open(&a, &n, &k)?,
+            }))
+        }
+        "box_seal" => {
+            let (m, pk) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            let sealed = cr::box_seal(&m, &pk)?;
+            let mut result = json!({"len": sealed.len()});
+            if let Some(seed) = open_seed {
+                let kp = cr::box_seed_keypair(&seed)?;
+                result["opens"] = json!(cr::box_seal_open(&sealed, &kp)? == m);
+            }
+            Ok(result)
+        }
+        "box_seal_open" => {
+            let (m, kp) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(cr::box_seal_open(&m, &kp)?))
+        }
+        "box_beforenm" => {
+            let (sk, pk) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(cr::box_beforenm(&sk, &pk)?))
+        }
+        "box_keypair" => {
+            let kp = cr::box_keypair()?;
+            Ok(json!({"len": kp.len(), "consistent": cr::scalarmult_base(&kp[..32])? == kp[32..]}))
+        }
+        "box_seed_keypair" => out(CurveArg::Bytes(cr::box_seed_keypair(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "box_keypair_from_secretkey_and_publickey" => {
+            let (sk, pk) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(
+                cr::box_keypair_from_secretkey_and_publickey(&sk, &pk),
+            ))
+        }
+        "box_secretkey" => out(CurveArg::Bytes(cr::box_secretkey(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "box_publickey" => out(CurveArg::Bytes(cr::box_publickey(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "box_publickey_from_secretkey" => out(CurveArg::Bytes(cr::box_publickey_from_secretkey(
+            &bytes(&mut decoded, 0)?,
+        )?)),
+        "generichash" => {
+            let (m, k) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(cr::generichash(&m, &k, int(2))?))
+        }
+        "generichash_final" => {
+            let ctx = match decoded.get_mut(0).and_then(Option::take) {
+                Some(CurveArg::Bytes(b)) => Value::String(b),
+                Some(CurveArg::Val(v)) => v,
+                _ => return Err(bad()),
+            };
+            out(CurveArg::Bytes(cr::generichash_final(&ctx, int(1))?))
+        }
+        "generichash_init" => {
+            let k = bytes(&mut decoded, 0)?;
+            out(CurveArg::Bytes(cr::generichash_init(&k, int(1))?))
+        }
+        "generichash_init_salt_personal" => {
+            let (k, salt, personal) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 2)?,
+                bytes(&mut decoded, 3)?,
+            );
+            out(CurveArg::Bytes(cr::generichash_init_salt_personal(
+                &k,
+                int(1),
+                &salt,
+                &personal,
+            )?))
+        }
+        "generichash_update" => {
+            let (ctx, m) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(cr::generichash_update(&ctx, &m)?))
+        }
+        "keyExchange" => {
+            let (a, b, c, d) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 1)?,
+                bytes(&mut decoded, 2)?,
+                bytes(&mut decoded, 3)?,
+            );
+            out(CurveArg::Bytes(cr::key_exchange(&a, &b, &c, &d)?))
+        }
+        "scalarmult" => {
+            let (sk, pk) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(cr::scalarmult(&sk, &pk)?))
+        }
+        "scalarmult_base" => out(CurveArg::Bytes(cr::scalarmult_base(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "scalarmult_throw_if_zero" => {
+            cr::scalarmult_throw_if_zero(&bytes(&mut decoded, 0)?)?;
+            Ok(Json::Null)
+        }
+        "secretstream_xchacha20poly1305_init_push" => {
+            let key = bytes(&mut decoded, 0)?;
+            let (state, header) = cr::secretstream_xchacha20poly1305_init_push(&key)?;
+            Ok(json!({
+                "hlen": header.len(),
+                "same": cr::secretstream_xchacha20poly1305_init_pull(&key, &header)? == state,
+            }))
+        }
+        "secretstream_xchacha20poly1305_init_pull" => {
+            let (k, h) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(
+                cr::secretstream_xchacha20poly1305_init_pull(&k, &h)?,
+            ))
+        }
+        "secretstream_xchacha20poly1305_rekey" => {
+            let mut state = bytes(&mut decoded, 0)?;
+            cr::secretstream_xchacha20poly1305_rekey(&mut state)?;
+            Ok(json!({"hex": hex_encode(&state)}))
+        }
+        "sign_verify_detached" => {
+            let (sig, m, pk) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 1)?,
+                bytes(&mut decoded, 2)?,
+            );
+            Ok(json!(cr::sign_verify_detached(&sig, &m, &pk)?))
+        }
+        "fe_cneg" => out(CurveArg::Fe(ri::fe_cneg(&arg!(0, Fe), int(1)))),
+        "fe_abs" => out(CurveArg::Fe(ri::fe_abs(&arg!(0, Fe)))),
+        "fe_iszero" => Ok(json!(ri::fe_iszero(&arg!(0, Fe)))),
+        "ristretto255_sqrt_ratio_m1" => {
+            let (x, nonsquare) = ri::ristretto255_sqrt_ratio_m1(&arg!(0, Fe), &arg!(1, Fe));
+            Ok(json!({"x": curve_out(CurveArg::Fe(x)), "nonsquare": nonsquare}))
+        }
+        "ristretto255_point_is_canonical" => Ok(json!(ri::ristretto255_point_is_canonical(
+            &bytes(&mut decoded, 0)?
+        )?)),
+        "ristretto255_frombytes" => {
+            let s = bytes(&mut decoded, 0)?;
+            let skip = match args.get(1) {
+                Some(Json::Bool(b)) => *b,
+                Some(Json::Number(n)) => n.as_i64().unwrap_or(0) != 0,
+                _ => false,
+            };
+            let (hh, res) = ri::ristretto255_frombytes(&s, skip)?;
+            Ok(json!({"h": curve_out(CurveArg::P3(hh)), "res": res}))
+        }
+        "ristretto255_p3_tobytes" => {
+            out(CurveArg::Bytes(ri::ristretto255_p3_tobytes(&arg!(0, P3))))
+        }
+        "ristretto255_elligator" => out(CurveArg::P3(ri::ristretto255_elligator(&arg!(0, Fe)))),
+        "ristretto255_from_hash" => out(CurveArg::Bytes(ri::ristretto255_from_hash(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "is_valid_point" => Ok(json!(ri::is_valid_point(&bytes(&mut decoded, 0)?)?)),
+        "ristretto255_add" => {
+            let (p, q) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(ri::ristretto255_add(&p, &q)?))
+        }
+        "ristretto255_sub" => {
+            let (p, q) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(ri::ristretto255_sub(&p, &q)?))
+        }
+        "h2c_string_to_hash_sha256"
+        | "h2c_string_to_hash_sha512"
+        | "h2c_string_to_hash"
+        | "_string_to_element"
+        | "ristretto255_scalar_from_string" => {
+            let alg_at = |i: usize| -> Result<Value, SodiumError> {
+                value_in(args.get(i).unwrap_or(&Json::Null)).map_err(SodiumError::runtime)
+            };
+            let opt = |decoded: &mut Vec<Option<CurveArg>>,
+                       i: usize|
+             -> Result<Option<Vec<u8>>, SodiumError> {
+                match decoded.get_mut(i).and_then(Option::take) {
+                    Some(CurveArg::Bytes(b)) => Ok(Some(b)),
+                    Some(CurveArg::Val(Value::Null)) => Ok(None),
+                    _ => Err(SodiumError::runtime("curve argument has the wrong type")),
+                }
+            };
+            match name {
+                "h2c_string_to_hash_sha256"
+                | "h2c_string_to_hash_sha512"
+                | "h2c_string_to_hash" => {
+                    let ctx = opt(&mut decoded, 1)?;
+                    let msg = bytes(&mut decoded, 2)?;
+                    let r = match name {
+                        "h2c_string_to_hash_sha256" => {
+                            ri::h2c_string_to_hash_sha256(int(0), ctx.as_deref(), &msg)?
+                        }
+                        "h2c_string_to_hash_sha512" => {
+                            ri::h2c_string_to_hash_sha512(int(0), ctx.as_deref(), &msg)?
+                        }
+                        _ => ri::h2c_string_to_hash(int(0), ctx.as_deref(), &msg, &alg_at(3)?)?,
+                    };
+                    out(CurveArg::Bytes(r))
+                }
+                "_string_to_element" => {
+                    let ctx = opt(&mut decoded, 0)?;
+                    let msg = bytes(&mut decoded, 1)?;
+                    out(CurveArg::Bytes(ri::string_to_element(
+                        ctx.as_deref(),
+                        &msg,
+                        &alg_at(2)?,
+                    )?))
+                }
+                _ => {
+                    let ctx = opt(&mut decoded, 0)?;
+                    let msg = bytes(&mut decoded, 1)?;
+                    out(CurveArg::Bytes(ri::ristretto255_scalar_from_string(
+                        ctx.as_deref(),
+                        &msg,
+                        &alg_at(2)?,
+                    )?))
+                }
+            }
+        }
+        "ristretto255_random" => {
+            let r = ri::ristretto255_random()?;
+            Ok(json!({"len": r.len(), "valid": ri::is_valid_point(&r)?}))
+        }
+        "ristretto255_scalar_random" => {
+            let r = ri::ristretto255_scalar_random()?;
+            Ok(json!({
+                "len": r.len(),
+                "lt_l": ed::check_s_lt_l(&r)?,
+                "top_clear": (r[31] & 0xe0) == 0,
+                "nonzero": r != vec![0u8; 32],
+            }))
+        }
+        "ristretto255_scalar_complement" => out(CurveArg::Bytes(
+            ri::ristretto255_scalar_complement(&bytes(&mut decoded, 0)?)?,
+        )),
+        "ristretto255_scalar_invert" => out(CurveArg::Bytes(ri::ristretto255_scalar_invert(
+            &bytes(&mut decoded, 0)?,
+        )?)),
+        "ristretto255_scalar_negate" => out(CurveArg::Bytes(ri::ristretto255_scalar_negate(
+            &bytes(&mut decoded, 0)?,
+        )?)),
+        "ristretto255_scalar_reduce" => out(CurveArg::Bytes(ri::ristretto255_scalar_reduce(
+            &bytes(&mut decoded, 0)?,
+        )?)),
+        "ristretto255_scalar_add" | "ristretto255_scalar_sub" | "ristretto255_scalar_mul" => {
+            let (a, b) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(match name {
+                "ristretto255_scalar_add" => ri::ristretto255_scalar_add(&a, &b)?,
+                "ristretto255_scalar_sub" => ri::ristretto255_scalar_sub(&a, &b)?,
+                _ => ri::ristretto255_scalar_mul(&a, &b)?,
+            }))
+        }
+        "scalarmult_ristretto255" => {
+            let (n, p) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(ri::scalarmult_ristretto255(&n, &p)?))
+        }
+        "scalarmult_ristretto255_base" => out(CurveArg::Bytes(ri::scalarmult_ristretto255_base(
+            &bytes(&mut decoded, 0)?,
+        )?)),
         "fe_cswap" => {
             let mut f = arg!(0, Fe);
             let mut g = arg!(1, Fe);
@@ -1436,7 +1862,77 @@ fn replay_curve(spec: &Json) -> Result<Json, String> {
             let args = spec["args"]
                 .as_array()
                 .ok_or_else(|| SodiumError::runtime("args"))?;
-            curve_fn(name, args)
+            let open_seed = match spec.get("open_seed").and_then(Json::as_str) {
+                Some(h) => Some(hex_decode(h).map_err(SodiumError::runtime)?),
+                None => None,
+            };
+            curve_fn(name, args, open_seed)
+        }
+        "stream_ops" => {
+            let key = curve_hex(&spec["key"])?;
+            let header = curve_hex(&spec["header"])?;
+            let mut push = cr::secretstream_xchacha20poly1305_init_pull(&key, &header)?;
+            let mut pull = push.clone();
+            let mut last: Vec<u8> = Vec::new();
+            let steps = spec["ops"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("ops"))?;
+            let mut results = Vec::with_capacity(steps.len());
+            for step in steps {
+                let a = step
+                    .as_array()
+                    .ok_or_else(|| SodiumError::runtime("step"))?;
+                let r: Result<Json, SodiumError> = (|| match a[0].as_str().unwrap_or("") {
+                    "push" => {
+                        let tag = a[3].as_i64().unwrap_or(0);
+                        last = cr::secretstream_xchacha20poly1305_push(
+                            &mut push,
+                            &curve_hex(&a[1])?,
+                            &curve_hex(&a[2])?,
+                            tag,
+                        )?;
+                        Ok(json!({"ct": hex_encode(&last)}))
+                    }
+                    "pull" => {
+                        let mut ct = if a[1].as_str() == Some("last") {
+                            last.clone()
+                        } else {
+                            curve_hex(&a[1])?
+                        };
+                        if let Some(t) = a.get(3).and_then(Json::as_u64)
+                            && !ct.is_empty()
+                        {
+                            let i = t as usize % ct.len();
+                            ct[i] ^= 1;
+                        }
+                        Ok(
+                            match cr::secretstream_xchacha20poly1305_pull(
+                                &mut pull,
+                                &ct,
+                                &curve_hex(&a[2])?,
+                            )? {
+                                None => json!({"failed": true}),
+                                Some((m, tag)) => json!({"msg": hex_encode(&m), "tag": tag}),
+                            },
+                        )
+                    }
+                    "rekey" => {
+                        let target = if a[1].as_str() == Some("push") {
+                            &mut push
+                        } else {
+                            &mut pull
+                        };
+                        cr::secretstream_xchacha20poly1305_rekey(target)?;
+                        Ok(json!({"hex": hex_encode(target)}))
+                    }
+                    other => Err(SodiumError::runtime(format!("unknown stream op: {other}"))),
+                })();
+                results.push(match r {
+                    Ok(v) => json!({"ok": v}),
+                    Err(e) => json!({"thrown": [e.class, e.message]}),
+                });
+            }
+            Ok(json!({"results": results, "push": hex_encode(&push), "pull": hex_encode(&pull)}))
         }
         "ge_ctor" => {
             let args = spec["args"]
@@ -1470,8 +1966,357 @@ fn replay_curve(spec: &Json) -> Result<Json, String> {
     })
 }
 
+fn curve_arg_to_value(arg: CurveArg) -> Result<Value, SodiumError> {
+    match arg {
+        CurveArg::Bytes(b) => Ok(Value::String(b)),
+        CurveArg::Val(v) => Ok(v),
+        _ => Err(SodiumError::runtime(
+            "argument cannot be used as a PHP value",
+        )),
+    }
+}
+
+fn compat_ret_json(r: &Ret) -> Json {
+    match r {
+        Ret::Null => Json::Null,
+        Ret::Bool(b) => json!(b),
+        Ret::Int(i) => json!(i),
+        Ret::Bytes(b) => json!({"hex": hex_encode(b)}),
+        Ret::List(items) => Json::Array(items.iter().map(compat_ret_json).collect()),
+    }
+}
+
+fn compat_summarize(
+    name: &str,
+    ret: &Ret,
+    args: &[Value],
+    open_seed: Option<&[u8]>,
+) -> Result<Json, SodiumError> {
+    let bytes = |r: &Ret| match r {
+        Ret::Bytes(b) => b.clone(),
+        _ => Vec::new(),
+    };
+    if name.ends_with("_keygen") {
+        return Ok(json!({"len": bytes(ret).len()}));
+    }
+    Ok(match name {
+        "randombytes_buf" => json!({"len": bytes(ret).len()}),
+        "randombytes_uniform" => {
+            let r = match ret {
+                Ret::Int(i) => *i,
+                _ => -1,
+            };
+            json!({"in_range": r >= 0 && r < args.first().map_or(0, Value::to_int)})
+        }
+        "randombytes_random16" => {
+            let r = match ret {
+                Ret::Int(i) => *i,
+                _ => -1,
+            };
+            json!({"in_range": (0..=65535).contains(&r)})
+        }
+        "crypto_sign_keypair" => {
+            let kp = bytes(ret);
+            let pk = ed::publickey_from_secretkey(&kp[..32])?;
+            json!({"len": kp.len(), "consistent": kp[32..64] == pk[..] && kp[64..96] == pk[..]})
+        }
+        "crypto_box_keypair" | "crypto_kx_keypair" => {
+            let kp = bytes(ret);
+            json!({"len": kp.len(), "consistent": cr::scalarmult_base(&kp[..32])? == kp[32..]})
+        }
+        "ristretto255_random" => {
+            let r = bytes(ret);
+            json!({"len": r.len(), "valid": matches!(compat::call("ristretto255_is_valid_point", &mut vec![Value::String(r.clone())])?, Ret::Bool(true))})
+        }
+        "ristretto255_scalar_random" => {
+            let r = bytes(ret);
+            json!({
+                "len": r.len(),
+                "lt_l": ed::check_s_lt_l(&r)?,
+                "top_clear": (r[31] & 0xe0) == 0,
+                "nonzero": r != vec![0u8; 32],
+            })
+        }
+        "crypto_secretstream_xchacha20poly1305_init_push" => {
+            let Ret::List(items) = ret else {
+                return Ok(Json::Null);
+            };
+            let (state, header) = (bytes(&items[0]), bytes(&items[1]));
+            let key = match args.first() {
+                Some(Value::String(k)) => k.clone(),
+                _ => Vec::new(),
+            };
+            json!({"hlen": header.len(), "same": cr::secretstream_xchacha20poly1305_init_pull(&key, &header)? == state})
+        }
+        "crypto_box_seal" => {
+            let sealed = bytes(ret);
+            let mut o = json!({"len": sealed.len()});
+            if let Some(seed) = open_seed {
+                let kp = cr::box_seed_keypair(seed)?;
+                let msg = match args.first() {
+                    Some(Value::String(m)) => m.clone(),
+                    _ => Vec::new(),
+                };
+                o["opens"] = json!(cr::box_seal_open(&sealed, &kp)? == msg);
+            }
+            o
+        }
+        _ => compat_ret_json(ret),
+    })
+}
+
+fn replay_compat(spec: &Json) -> Result<Json, String> {
+    let res: Result<Json, SodiumError> = (|| {
+        let is_lib = spec["op"].as_str() == Some("lib_fn");
+        let name = spec["fn"].as_str().unwrap_or("");
+        let target = if is_lib {
+            polyfill::target(name)
+                .ok_or_else(|| SodiumError::runtime("unknown polyfill function"))?
+        } else {
+            name
+        };
+        let mut args = Vec::new();
+        for a in spec["args"].as_array().cloned().unwrap_or_default() {
+            args.push(curve_arg_to_value(curve_arg(&a)?)?);
+        }
+        let open_seed = match spec.get("open_seed").and_then(Json::as_str) {
+            Some(h) => Some(hex_decode(h).map_err(SodiumError::runtime)?),
+            None => None,
+        };
+        let ret = if is_lib {
+            polyfill::call(name, &mut args)?
+        } else {
+            compat::call(name, &mut args)?
+        };
+        let mut out = json!({"ret": compat_summarize(target, &ret, &args, open_seed.as_deref())?});
+        if matches!(
+            target,
+            "add"
+                | "sub"
+                | "increment"
+                | "memzero"
+                | "crypto_generichash_final"
+                | "crypto_generichash_update"
+                | "crypto_secretstream_xchacha20poly1305_push"
+                | "crypto_secretstream_xchacha20poly1305_pull"
+                | "crypto_secretstream_xchacha20poly1305_rekey"
+        ) {
+            out["after"] = match &args[0] {
+                Value::String(b) => json!({"hex": hex_encode(b)}),
+                other => json!(other.to_int()),
+            };
+        }
+        Ok(out)
+    })();
+    Ok(match res {
+        Ok(val) => json!({"ok": val}),
+        Err(err) => json!({"thrown": [err.class, err.message]}),
+    })
+}
+
+/// A PHP value as the golden JSON transport: strings are `{"hex": ...}`, lists are arrays,
+/// other arrays are objects.
+fn smtp_value_json(v: &Value) -> Json {
+    match v {
+        Value::Null => Json::Null,
+        Value::Bool(b) => json!(b),
+        Value::Int(i) => json!(i),
+        Value::Float(f) => json!(f),
+        Value::String(b) => json!({"hex": hex_encode(b)}),
+        Value::Array(a) => {
+            let items: Vec<(&Key, &Value)> = a.iter().collect();
+            let is_list = items
+                .iter()
+                .enumerate()
+                .all(|(i, (k, _))| matches!(k, Key::Int(n) if *n == i as i64));
+            if is_list {
+                Json::Array(items.iter().map(|(_, v)| smtp_value_json(v)).collect())
+            } else {
+                let mut map = serde_json::Map::new();
+                for (k, v) in items {
+                    let key = match k {
+                        Key::Int(i) => i.to_string(),
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    };
+                    map.insert(key, smtp_value_json(v));
+                }
+                Json::Object(map)
+            }
+        }
+        Value::Object { .. } => Json::Null,
+    }
+}
+
+fn smtp_normalize_output(out: &[u8]) -> Vec<u8> {
+    // `TS` stands for the timestamp the PHP prints (it differs between runs).
+    let mut result = Vec::with_capacity(out.len());
+    let mut at_line_start = true;
+    let mut i = 0;
+    while i < out.len() {
+        if at_line_start
+            && i + 19 <= out.len()
+            && out[i..i + 19].iter().enumerate().all(|(k, &c)| match k {
+                4 | 7 => c == b'-',
+                10 => c == b' ',
+                13 | 16 => c == b':',
+                _ => c.is_ascii_digit(),
+            })
+        {
+            result.extend_from_slice(b"TS");
+            i += 19;
+        } else {
+            result.push(out[i]);
+            at_line_start = out[i] == b'\n';
+            i += 1;
+        }
+    }
+    result
+}
+
+fn replay_smtp(spec: &Json) -> Result<Json, String> {
+    use wprs_mail::smtp_state::Smtp;
+    let mut smtp = Smtp::new();
+    let steps = spec["ops"].as_array().ok_or("smtp ops")?;
+    let mut results = Vec::with_capacity(steps.len());
+    for step in steps {
+        let a = step.as_array().ok_or("smtp step")?;
+        let name = a[0].as_str().unwrap_or("");
+        let args: Vec<Value> = a.iter().skip(2).map(value_in).collect::<Result<_, _>>()?;
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        let or_default = |i: usize, d: Value| args.get(i).cloned().unwrap_or(d);
+        let r: Json = match name {
+            "set" => {
+                let v = value_in(&a[2])?;
+                match a[1].as_str().unwrap_or("") {
+                    "do_debug" => smtp.do_debug = v,
+                    "Debugoutput" => smtp.debugoutput = v,
+                    "do_verp" => smtp.do_verp = v,
+                    "do_smtputf8" => smtp.do_smtputf8 = v,
+                    "Timeout" => smtp.timeout = v,
+                    "Timelimit" => smtp.timelimit = v,
+                    "helo_rply" => smtp.helo_rply = v,
+                    "server_caps" => smtp.server_caps = v,
+                    "last_reply" => smtp.last_reply = v,
+                    other => return Err(format!("unknown smtp property {other}")),
+                }
+                Json::Null
+            }
+            "state" => json!({
+                "do_debug": smtp_value_json(&smtp.do_debug),
+                "Debugoutput": smtp_value_json(&smtp.debugoutput),
+                "do_verp": smtp_value_json(&smtp.do_verp),
+                "do_smtputf8": smtp_value_json(&smtp.do_smtputf8),
+                "Timeout": smtp_value_json(&smtp.timeout),
+                "Timelimit": smtp_value_json(&smtp.timelimit),
+                "last_smtp_transaction_id": smtp_value_json(&smtp.last_smtp_transaction_id),
+                "error": smtp_value_json(&smtp.error),
+                "helo_rply": smtp_value_json(&smtp.helo_rply),
+                "server_caps": smtp_value_json(&smtp.server_caps),
+                "last_reply": smtp_value_json(&smtp.last_reply),
+            }),
+            "call" => {
+                let method = a[1].as_str().unwrap_or("");
+                let v = match method {
+                    "getDebugLevel" => smtp.get_debug_level(),
+                    "setDebugLevel" => {
+                        smtp.set_debug_level(or_default(0, Value::Int(0)));
+                        Value::Null
+                    }
+                    "getDebugOutput" => smtp.get_debug_output(),
+                    "setDebugOutput" => {
+                        smtp.set_debug_output(or_default(0, Value::String(b"echo".to_vec())));
+                        Value::Null
+                    }
+                    "getVerp" => smtp.get_verp(),
+                    "setVerp" => {
+                        smtp.set_verp(or_default(0, Value::Bool(false)));
+                        Value::Null
+                    }
+                    "getSMTPUTF8" => smtp.get_smtputf8(),
+                    "setSMTPUTF8" => {
+                        smtp.set_smtputf8(or_default(0, Value::Bool(false)));
+                        Value::Null
+                    }
+                    "getTimeout" => smtp.get_timeout(),
+                    "setTimeout" => {
+                        smtp.set_timeout(or_default(0, Value::Int(0)));
+                        Value::Null
+                    }
+                    "getError" => smtp.get_error(),
+                    "setError" => {
+                        let empty = Value::String(Vec::new());
+                        smtp.set_error(
+                            arg(0),
+                            or_default(1, empty.clone()),
+                            or_default(2, empty.clone()),
+                            or_default(3, empty),
+                        );
+                        Value::Null
+                    }
+                    "getServerExtList" => smtp.get_server_ext_list(),
+                    "getServerExt" => smtp.get_server_ext(&arg(0)),
+                    "getLastReply" => smtp.get_last_reply(),
+                    "getLastTransactionID" => smtp.get_last_transaction_id(),
+                    "recordLastTransactionID" => smtp.record_last_transaction_id(),
+                    "parseHelloFields" => {
+                        smtp.parse_hello_fields(&arg(0));
+                        Value::Null
+                    }
+                    "hmac" => Value::String(Smtp::hmac(
+                        &arg(0).to_string_bytes(),
+                        &arg(1).to_string_bytes(),
+                    )),
+                    "iterateLines" => Value::Array({
+                        let mut list = PhpArray::new();
+                        for (i, line) in Smtp::iterate_lines(&arg(0).to_string_bytes())
+                            .into_iter()
+                            .enumerate()
+                        {
+                            list.insert(Key::Int(i as i64), Value::String(line));
+                        }
+                        list
+                    }),
+                    "edebug" => {
+                        smtp.edebug(
+                            &arg(0).to_string_bytes(),
+                            or_default(1, Value::Int(0)).to_int(),
+                            0,
+                        );
+                        Value::String(smtp_normalize_output(&std::mem::take(&mut smtp.output)))
+                    }
+                    "errorHandler" => {
+                        let empty = Value::String(Vec::new());
+                        smtp.error_handler(
+                            &arg(0),
+                            &arg(1),
+                            &or_default(2, empty),
+                            &or_default(3, Value::Int(0)),
+                            0,
+                        );
+                        Value::String(smtp_normalize_output(&std::mem::take(&mut smtp.output)))
+                    }
+                    other => return Err(format!("unknown smtp method {other}")),
+                };
+                smtp_value_json(&v)
+            }
+            other => return Err(format!("unknown smtp op {other}")),
+        };
+        results.push(json!({"ok": r}));
+    }
+    Ok(json!({"ok": {"results": results}}))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if let Some(spec) = input.get("smtp") {
+        return replay_smtp(spec);
+    }
     if let Some(spec) = input.get("curve") {
+        if matches!(
+            spec.get("op").and_then(Json::as_str),
+            Some("compat_fn" | "lib_fn")
+        ) {
+            return replay_compat(spec);
+        }
         return replay_curve(spec);
     }
     if let Some(spec) = input.get("aegis") {
