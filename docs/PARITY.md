@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 0 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
-| class | 824 | 235 |
+| class | 824 | 236 |
 | cli-command | 415 | 0 |
 | function | 4383 | 724 |
 | hook | 3110 | 148 |
-| method | 7528 | 1776 |
+| method | 7528 | 1790 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -686,7 +686,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | SimplePie\Credit | wp-includes/SimplePie/src/Credit.php | verified | wprs_http_client::simplepie::value_classes::Object; suite:SimplePie\Credit::__construct |
 | class | SimplePie\Enclosure | wp-includes/SimplePie/src/Enclosure.php | verified | wprs_http_client::simplepie::enclosure::Enclosure; suite:SimplePie\Enclosure::__construct, suite:SimplePie\Enclosure::embed |
 | class | SimplePie\Exception | wp-includes/SimplePie/src/Exception.php | not started |  |
-| class | SimplePie\File | wp-includes/SimplePie/src/File.php | not started |  |
+| class | SimplePie\File | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::__construct |
 | class | SimplePie\Gzdecode | wp-includes/SimplePie/src/Gzdecode.php | verified | wprs_http_client::simplepie::gzdecode::Gzdecode; suite:SimplePie\Gzdecode::parse |
 | class | SimplePie\HTTP\Client | wp-includes/SimplePie/src/HTTP/Client.php | not started |  |
 | class | SimplePie\HTTP\ClientException | wp-includes/SimplePie/src/HTTP/ClientException.php | not started |  |
@@ -11109,20 +11109,20 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | SimplePie\Enclosure::get_type | wp-includes/SimplePie/src/Enclosure.php | verified | wprs_http_client::simplepie::enclosure::Enclosure::get_type; suite:SimplePie\Enclosure::get_type |
 | method | SimplePie\Enclosure::get_width | wp-includes/SimplePie/src/Enclosure.php | verified | wprs_http_client::simplepie::enclosure::Enclosure::get_width; suite:SimplePie\Enclosure::get_width |
 | method | SimplePie\Enclosure::native_embed | wp-includes/SimplePie/src/Enclosure.php | verified | wprs_http_client::simplepie::enclosure::Enclosure::native_embed; suite:SimplePie\Enclosure::native_embed |
-| method | SimplePie\File::__construct | wp-includes/SimplePie/src/File.php | not started |  |
-| method | SimplePie\File::flatten_headers | wp-includes/SimplePie/src/File.php | not started |  |
-| method | SimplePie\File::fromResponse | wp-includes/SimplePie/src/File.php | not started |  |
-| method | SimplePie\File::get_body_content | wp-includes/SimplePie/src/File.php | not started |  |
-| method | SimplePie\File::get_final_requested_uri | wp-includes/SimplePie/src/File.php | not started |  |
-| method | SimplePie\File::get_header | wp-includes/SimplePie/src/File.php | not started |  |
-| method | SimplePie\File::get_header_line | wp-includes/SimplePie/src/File.php | not started |  |
-| method | SimplePie\File::get_headers | wp-includes/SimplePie/src/File.php | not started |  |
-| method | SimplePie\File::get_permanent_uri | wp-includes/SimplePie/src/File.php | not started |  |
-| method | SimplePie\File::get_status_code | wp-includes/SimplePie/src/File.php | not started |  |
-| method | SimplePie\File::has_header | wp-includes/SimplePie/src/File.php | not started |  |
-| method | SimplePie\File::maybe_update_headers | wp-includes/SimplePie/src/File.php | not started |  |
-| method | SimplePie\File::set_headers | wp-includes/SimplePie/src/File.php | not started |  |
-| method | SimplePie\File::with_header | wp-includes/SimplePie/src/File.php | not started |  |
+| method | SimplePie\File::__construct | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::__construct |
+| method | SimplePie\File::flatten_headers | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::flatten_headers |
+| method | SimplePie\File::fromResponse | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::fromResponse |
+| method | SimplePie\File::get_body_content | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::get_body_content |
+| method | SimplePie\File::get_final_requested_uri | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::get_final_requested_uri |
+| method | SimplePie\File::get_header | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::get_header |
+| method | SimplePie\File::get_header_line | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::get_header_line |
+| method | SimplePie\File::get_headers | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::get_headers |
+| method | SimplePie\File::get_permanent_uri | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::get_permanent_uri |
+| method | SimplePie\File::get_status_code | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::get_status_code |
+| method | SimplePie\File::has_header | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::has_header |
+| method | SimplePie\File::maybe_update_headers | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::maybe_update_headers |
+| method | SimplePie\File::set_headers | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::set_headers |
+| method | SimplePie\File::with_header | wp-includes/SimplePie/src/File.php | verified | wprs_http_client::simplepie::file::File; suite:SimplePie\File::with_header |
 | method | SimplePie\Gzdecode::__construct | wp-includes/SimplePie/src/Gzdecode.php | verified | wprs_http_client::simplepie::gzdecode::Gzdecode::__construct; suite:SimplePie\Gzdecode::__construct |
 | method | SimplePie\Gzdecode::__set | wp-includes/SimplePie/src/Gzdecode.php | verified | wprs_http_client::simplepie::gzdecode::Gzdecode::__set; suite:SimplePie\Gzdecode::__set |
 | method | SimplePie\Gzdecode::parse | wp-includes/SimplePie/src/Gzdecode.php | verified | wprs_http_client::simplepie::gzdecode::Gzdecode::parse; suite:SimplePie\Gzdecode::parse |
