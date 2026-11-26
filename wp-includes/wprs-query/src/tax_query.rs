@@ -233,6 +233,16 @@ impl TaxQuery {
         primary_table: &str,
         primary_id_column: &str,
     ) -> Result<Sql, QueryError> {
+        self.get_sql_clauses(ctx, primary_table, primary_id_column)
+    }
+
+    /// WP_Tax_Query::get_sql_clauses().
+    pub fn get_sql_clauses<C: QueryContext>(
+        &self,
+        ctx: &mut C,
+        primary_table: &str,
+        primary_id_column: &str,
+    ) -> Result<Sql, QueryError> {
         let mut aliases: Vec<String> = Vec::new();
         let (join, where_) = self.sql_for_query(
             ctx,
@@ -250,6 +260,84 @@ impl TaxQuery {
                 format!(" AND {where_}")
             },
         })
+    }
+
+    /// WP_Tax_Query::find_compatible_table_alias($clause, $parent_query) over
+    /// sibling `(operator, alias)` tuples.
+    pub fn find_compatible_table_alias(
+        clause_operator: &str,
+        parent_relation: Option<&str>,
+        siblings: &[(String, Option<String>)],
+    ) -> Option<String> {
+        if clause_operator != "IN" || parent_relation != Some("OR") {
+            return None;
+        }
+        siblings
+            .iter()
+            .find(|(op, alias)| {
+                !op.is_empty()
+                    && op != "0"
+                    && op.eq_ignore_ascii_case("IN")
+                    && alias.as_ref().is_some_and(|a| !a.is_empty() && a != "0")
+            })
+            .and_then(|(_, alias)| alias.clone())
+            .map(|alias| {
+                alias
+                    .chars()
+                    .map(|c| {
+                        if c.is_ascii_alphanumeric() || c == '_' {
+                            c
+                        } else {
+                            '_'
+                        }
+                    })
+                    .collect::<String>()
+            })
+    }
+
+    /// WP_Tax_Query::find_compatible_table_alias($clause, $parent_query) on PHP
+    /// arrays, returning `Value::Bool(false)` or `Value::String(alias)`.
+    pub fn find_compatible_table_alias_array(clause: &PhpArray, parent_query: &PhpArray) -> Value {
+        let clause_op = match clause.get(&key("operator")) {
+            Some(Value::String(s)) => String::from_utf8_lossy(s).into_owned(),
+            _ => return Value::Bool(false),
+        };
+        if clause_op != "IN" {
+            return Value::Bool(false);
+        }
+        let parent_rel = match parent_query.get(&key("relation")) {
+            Some(Value::String(s)) => String::from_utf8_lossy(s).into_owned(),
+            _ => return Value::Bool(false),
+        };
+        if parent_rel != "OR" {
+            return Value::Bool(false);
+        }
+        let mut siblings = Vec::new();
+        for (_, v) in parent_query.iter() {
+            let Value::Array(sibling) = v else {
+                continue;
+            };
+            if !is_first_order(sibling) {
+                continue;
+            }
+            let alias = sibling
+                .get(&key("alias"))
+                .filter(|v| v.to_bool())
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned());
+            let op = sibling
+                .get(&key("operator"))
+                .filter(|v| v.to_bool())
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            if alias.is_none() || op.is_empty() {
+                continue;
+            }
+            siblings.push((op, alias));
+        }
+        match Self::find_compatible_table_alias(&clause_op, Some(&parent_rel), &siblings) {
+            Some(alias) => Value::String(alias.into_bytes()),
+            None => Value::Bool(false),
+        }
     }
 
     /// WP_Tax_Query::get_sql_for_query.
@@ -342,32 +430,11 @@ impl TaxQuery {
                 }
                 // find_compatible_table_alias: an IN clause under an OR
                 // relation shares the first earlier IN sibling's alias.
-                let shared = if clause.operator == "IN" && parent.relation.as_deref() == Some("OR")
-                {
-                    siblings
-                        .iter()
-                        .find(|(op, alias)| {
-                            !op.is_empty()
-                                && op != "0"
-                                && op.eq_ignore_ascii_case("IN")
-                                && alias.as_ref().is_some_and(|a| !a.is_empty() && a != "0")
-                        })
-                        .and_then(|(_, alias)| alias.clone())
-                        .map(|alias| {
-                            alias
-                                .chars()
-                                .map(|c| {
-                                    if c.is_ascii_alphanumeric() || c == '_' {
-                                        c
-                                    } else {
-                                        '_'
-                                    }
-                                })
-                                .collect::<String>()
-                        })
-                } else {
-                    None
-                };
+                let shared = Self::find_compatible_table_alias(
+                    &clause.operator,
+                    parent.relation.as_deref(),
+                    siblings,
+                );
                 let mut join = String::new();
                 let alias = match shared {
                     Some(alias) => {
@@ -684,4 +751,15 @@ fn term_children(hierarchy: &[(i64, Vec<i64>)], term: i64) -> Vec<i64> {
         }
     }
     children
+}
+
+/// `wp-includes/taxonomy.php::get_tax_sql( $tax_query, $primary_table, $primary_id_column )`.
+pub fn get_tax_sql<C: QueryContext>(
+    ctx: &mut C,
+    tax_query: &PhpArray,
+    primary_table: &str,
+    primary_id_column: &str,
+) -> Result<Sql, QueryError> {
+    let query = TaxQuery::from_array(tax_query)?;
+    query.get_sql(ctx, primary_table, primary_id_column)
 }

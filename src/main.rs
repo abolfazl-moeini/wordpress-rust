@@ -53,9 +53,11 @@ mod sanitize_option_vectors;
 mod scripts_pure_vectors;
 mod setup_config;
 mod shortcodes_vectors;
+mod sodium_vectors;
 mod starter_content;
 mod strings_vectors;
 mod tag_vectors;
+mod taxonomy_api_check;
 mod taxonomy_api_vectors;
 mod texturize_vectors;
 mod theme_api_check;
@@ -173,6 +175,13 @@ enum Command {
     },
     /// Run post.php table readers against temporary tables (test tooling).
     PostApiCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON object with `setup` SQL statements and `calls`.
+        input: PathBuf,
+    },
+    /// Run taxonomy/category/term APIs against temporary tables (test tooling).
+    TaxonomyApiCheck {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
         /// JSON object with `setup` SQL statements and `calls`.
@@ -1033,6 +1042,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         Command::PostApiCheck { config, input } => {
             post_api_check::post_api_check_file(&config, &input)?
+        }
+        Command::TaxonomyApiCheck { config, input } => {
+            taxonomy_api_check::taxonomy_api_check_file(&config, &input)?
         }
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?
