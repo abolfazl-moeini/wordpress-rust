@@ -2857,6 +2857,20 @@ const VECTORS: &[(&str, Replay)] = &[
         "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::__clone",
         requests,
     ),
+    ("SimplePie\\File::__construct", requests),
+    ("SimplePie\\File::get_permanent_uri", requests),
+    ("SimplePie\\File::get_final_requested_uri", requests),
+    ("SimplePie\\File::get_status_code", requests),
+    ("SimplePie\\File::get_headers", requests),
+    ("SimplePie\\File::has_header", requests),
+    ("SimplePie\\File::get_header", requests),
+    ("SimplePie\\File::with_header", requests),
+    ("SimplePie\\File::get_header_line", requests),
+    ("SimplePie\\File::get_body_content", requests),
+    ("SimplePie\\File::maybe_update_headers", requests),
+    ("SimplePie\\File::set_headers", requests),
+    ("SimplePie\\File::flatten_headers", requests),
+    ("SimplePie\\File::fromResponse", requests),
     ("SimplePie\\HTTP\\RawTextResponse::__construct", requests),
     (
         "SimplePie\\HTTP\\RawTextResponse::get_permanent_uri",
@@ -5451,6 +5465,13 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_embed_defaults", embed_helpers),
     ("WP_Embed::get_embed_handler_html", embed_helpers),
     ("wp_map_nav_menu_locations", nav_menu_registry),
+    ("WP_Widget_Media::__construct", media_widget_helpers),
+    (
+        "WP_Widget_Media::render_control_template_scripts",
+        media_widget_templates,
+    ),
+    ("print_embed_sharing_button", embed_template),
+    ("_search_terms_tidy", deprecated_pure),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),
@@ -5645,6 +5666,22 @@ fn block_template_helpers(function: &str, input: Json) -> Result<Json> {
 
 fn embed_helpers(function: &str, input: Json) -> Result<Json> {
     crate::embed_helpers_vectors::evaluate(function, &input)
+}
+
+fn deprecated_pure(function: &str, input: Json) -> Result<Json> {
+    crate::deprecated_pure_vectors::evaluate(function, &input)
+}
+
+fn embed_template(function: &str, input: Json) -> Result<Json> {
+    crate::embed_template_vectors::evaluate(function, &input)
+}
+
+fn media_widget_templates(function: &str, input: Json) -> Result<Json> {
+    crate::media_widget_templates_vectors::evaluate(function, &input)
+}
+
+fn media_widget_helpers(function: &str, input: Json) -> Result<Json> {
+    crate::media_widget_helpers_vectors::evaluate(function, &input)
 }
 
 fn nav_menu_registry(function: &str, input: Json) -> Result<Json> {

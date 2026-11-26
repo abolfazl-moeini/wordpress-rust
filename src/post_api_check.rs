@@ -23,6 +23,26 @@ pub fn post_api_check_file(config: &Path, input: &Path) -> Result<()> {
     Ok(())
 }
 
+fn mask_confirm_key(input: &[u8]) -> Vec<u8> {
+    const NEEDLE: &[u8] = b"confirm_key=";
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        if input[i..].starts_with(NEEDLE) {
+            out.extend_from_slice(NEEDLE);
+            out.extend_from_slice(b"MASKED");
+            i += NEEDLE.len();
+            while i < input.len() && input[i].is_ascii_alphanumeric() {
+                i += 1;
+            }
+        } else {
+            out.push(input[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
 /// Objects become `[ '__class' => class, ...properties ]` before transport.
 fn plain(value: &Value) -> Value {
     match value {
@@ -382,52 +402,6 @@ fn write_call(
             wprs_rest::query_api::wp_get_original_image_path(ctx, id, unfiltered, Some(basedir))
                 .map_err(rest)?
         }
-        "count_users" => {
-            let strategy = args
-                .first()
-                .and_then(Json::as_str)
-                .unwrap_or("time")
-                .as_bytes()
-                .to_vec();
-            let site_id = args
-                .get(1)
-                .and_then(Json::as_i64)
-                .map_or(Value::Null, Value::Int);
-            let pre = wprs_hooks::apply_filters(
-                ctx,
-                "pre_count_users",
-                Value::Null,
-                &[Value::String(strategy), site_id],
-            );
-            if !matches!(pre, Value::Null) {
-                pre
-            } else {
-                return Err(wprs_query::QueryError::Unsupported(
-                    "unfiltered count_users in post_api_check",
-                ));
-            }
-        }
-        "count_many_users_posts" => {
-            let users = arg(0);
-            let post_type = args
-                .get(1)
-                .map(|v| Value::from_json(v.clone()))
-                .unwrap_or_else(|| Value::String(b"post".to_vec()));
-            let public_only = Value::Bool(args.get(2).and_then(Json::as_bool).unwrap_or(false));
-            let pre = wprs_hooks::apply_filters(
-                ctx,
-                "pre_count_many_users_posts",
-                Value::Null,
-                &[users, post_type, public_only],
-            );
-            if !matches!(pre, Value::Null) {
-                pre
-            } else {
-                return Err(wprs_query::QueryError::Unsupported(
-                    "unfiltered count_many_users_posts in post_api_check",
-                ));
-            }
-        }
         "set_post_type" => {
             wprs_rest::post_api_writes::set_post_type(ctx, id, &bytes_arg(args, 1, ""))
                 .map_err(rest)?
@@ -519,6 +493,63 @@ fn write_call(
         "wp_update_user" => wp_update_user_case(ctx, &arg(0), &arg(1))?,
         "user_query_ops" => user_query_ops(ctx, &arg(0), &arg(1))?,
         "get_users" => wprs_rest::user_api::get_users(ctx, &arg(0)).map_err(rest)?,
+        "new_user_email_admin_notice" => {
+            let pagenow = bytes_arg(args, 0, "");
+            let has_updated = args.get(1).and_then(Json::as_bool).unwrap_or(false);
+            let uid = args.get(2).and_then(Json::as_i64).unwrap_or(0);
+            crate::user_privacy_api::new_user_email_admin_notice(ctx, &pagenow, has_updated, uid)
+                .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_user_personal_data_exporter" => {
+            let email = bytes_arg(args, 0, "");
+            crate::user_privacy_api::wp_user_personal_data_exporter(ctx, &email)
+                .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_user_request_action_description" => {
+            let action = bytes_arg(args, 0, "");
+            Value::String(crate::user_privacy_api::wp_user_request_action_description(
+                ctx, &action,
+            ))
+        }
+        "reset_privacy_request" => {
+            use wprs_db::Field;
+            use wprs_model::RowContext;
+            let status = bytes_arg(args, 1, "request-pending");
+            let action = bytes_arg(args, 2, "export_personal_data");
+            ctx.update_rows(
+                "posts",
+                &[
+                    ("post_status", Field::Text(status)),
+                    ("post_name", Field::Text(action)),
+                ],
+                &[("ID", Field::Int(id))],
+            )
+            .map_err(|_| wprs_query::QueryError::Database)?;
+            wprs_rest::post_meta::delete_post_meta_value(ctx, id, b"_wp_admin_notified", None)
+                .map_err(rest)?;
+            wprs_rest::post_meta::delete_post_meta_value(ctx, id, b"_wp_user_notified", None)
+                .map_err(rest)?;
+            wprs_query::cache::clean_post_cache(ctx, &[id]);
+            Value::Bool(true)
+        }
+        "wp_send_user_request" => crate::user_privacy_api::wp_send_user_request(ctx, id)
+            .map_err(|_| wprs_query::QueryError::Database)?,
+        "_wp_privacy_send_request_confirmation_notification" => {
+            crate::user_privacy_api::wp_privacy_send_request_confirmation_notification(ctx, id)
+                .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "_wp_privacy_send_erasure_fulfillment_notification" => {
+            crate::user_privacy_api::wp_privacy_send_erasure_fulfillment_notification(ctx, id)
+                .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_dropdown_users" => crate::user_privacy_api::wp_dropdown_users(ctx, &arg(0))
+            .map_err(|_| wprs_query::QueryError::Database)?,
+        "reset_password_call" => {
+            let pw = bytes_arg(args, 1, "");
+            crate::user_auth::reset_password(ctx, id, &pw)
+                .map_err(|_| wprs_query::QueryError::Database)?;
+            Value::Bool(true)
+        }
         "_wp_get_current_user" => {
             let state = match args.first().and_then(|v| v["kind"].as_str()) {
                 Some("user") => {
@@ -1143,6 +1174,82 @@ fn write_call(
                     .map_err(rest)?,
             )
         }
+        "count_users" => wprs_rest::user_counts::count_users(
+            ctx,
+            &bytes_arg(args, 0, "time"),
+            &args
+                .get(1)
+                .map_or(Value::Null, |v| Value::from_json(v.clone())),
+        )
+        .map_err(rest)?,
+        "count_many_users_posts" => wprs_rest::user_counts::count_many_users_posts(
+            ctx,
+            &arg(0),
+            &args.get(1).map_or(Value::String(b"post".to_vec()), |v| {
+                Value::from_json(v.clone())
+            }),
+            &args
+                .get(2)
+                .map_or(Value::Bool(false), |v| Value::from_json(v.clone())),
+        )
+        .map_err(rest)?,
+        "count_user_posts" => wprs_rest::user_counts::count_user_posts(
+            ctx,
+            &arg(0),
+            &args.get(1).map_or(Value::String(b"post".to_vec()), |v| {
+                Value::from_json(v.clone())
+            }),
+            &args
+                .get(2)
+                .map_or(Value::Bool(false), |v| Value::from_json(v.clone())),
+        )
+        .map_err(rest)?,
+        "get_posts_by_author_sql" => {
+            let types: Vec<Vec<u8>> = match arg(0) {
+                Value::Array(list) => list.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+                other => vec![other.to_string_bytes()],
+            };
+            let full = args.get(1).and_then(Json::as_bool).unwrap_or(true);
+            let author = args.get(2).and_then(Json::as_i64);
+            Value::String(
+                wprs_rest::user_counts::get_posts_by_author_sql(
+                    ctx,
+                    &types,
+                    full,
+                    author,
+                    &args
+                        .get(3)
+                        .map_or(Value::Bool(false), |v| Value::from_json(v.clone())),
+                )
+                .map_err(rest)?,
+            )
+        }
+        "trackback_url_list" => {
+            let post_id = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            crate::comment_pings::trackback_url_list(ctx, &bytes_arg(args, 0, ""), post_id)
+                .map_err(|_| wprs_query::QueryError::Unsupported("trackback_url_list"))?;
+            Value::Null
+        }
+        "wp_post_filter" => {
+            let Some(row) = wprs_query::cache::get_post(ctx, id)? else {
+                return Ok(Value::Null);
+            };
+            let filter = bytes_arg(args, 1, "");
+            let post = pf::wp_post_value(&row);
+            let post = if filter == b"raw" {
+                post
+            } else {
+                wprs_model::post_read::sanitize_post(ctx, post, &filter)
+                    .map_err(|_| wprs_query::QueryError::Unsupported("sanitize_post"))?
+            };
+            let mut vars = pf::post_vars(&post);
+            for key in ["ancestors", "page_template", "post_category", "tags_input"] {
+                let value = wprs_rest::post_api_writes::wp_post_get(ctx, id, key.as_bytes())
+                    .map_err(rest)?;
+                vars.insert(Key::from_bytes(key.as_bytes().to_vec()), value);
+            }
+            Value::Array(vars)
+        }
         "wp_post_get" => wprs_rest::post_api_writes::wp_post_get(ctx, id, &bytes_arg(args, 1, ""))
             .map_err(rest)?,
         "wp_post_to_array" => {
@@ -1410,7 +1517,7 @@ fn run(
         ctx.cache = Default::default();
         let mut registry = wprs_hooks::Registry::<Ctx>::default();
         for (hook, constant) in case["filters"].as_object().into_iter().flatten() {
-            let constant = Value::from_json(constant.clone());
+            let constant = constant_value(constant);
             let (hook, priority) = hook_spec(hook);
             registry.add(
                 hook,
@@ -1457,14 +1564,67 @@ fn run(
                 accepted_args: 9,
             },
         );
-        ctx.hooks = wprs_hooks::Hooks::new(Arc::new(registry));
         let name = case["fn"].as_str().unwrap_or_default();
+        let capture_mail = matches!(
+            name,
+            "wp_send_user_request"
+                | "_wp_privacy_send_request_confirmation_notification"
+                | "_wp_privacy_send_erasure_fulfillment_notification"
+        );
+        let captured_mail: Arc<std::sync::Mutex<Option<Value>>> =
+            Arc::new(std::sync::Mutex::new(None));
+        if capture_mail {
+            let slot = Arc::clone(&captured_mail);
+            registry.add(
+                "pre_wp_mail",
+                "capture",
+                99,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, args: &[Value]| {
+                        if let Some(Value::Array(atts)) = args.get(1) {
+                            let get = |k: &str| {
+                                atts.get(&Key::from_bytes(k.as_bytes().to_vec()))
+                                    .cloned()
+                                    .unwrap_or_else(|| Value::String(Vec::new()))
+                            };
+                            let msg = mask_confirm_key(&get("message").to_string_bytes());
+                            let mut out = PhpArray::new();
+                            out.insert(Key::from_bytes(b"to".to_vec()), get("to"));
+                            out.insert(Key::from_bytes(b"subject".to_vec()), get("subject"));
+                            out.insert(Key::from_bytes(b"message".to_vec()), Value::String(msg));
+                            out.insert(Key::from_bytes(b"headers".to_vec()), get("headers"));
+                            if let Ok(mut guard) = slot.lock() {
+                                *guard = Some(Value::Array(out));
+                            }
+                        }
+                        Value::Bool(true)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+        }
+        ctx.hooks = wprs_hooks::Hooks::new(Arc::new(registry));
         let args: Vec<Json> = case["args"].as_array().cloned().unwrap_or_default();
         let ids: Option<Vec<i64>> = case["ids"]
             .as_array()
             .map(|list| list.iter().filter_map(Json::as_i64).collect());
         let mut row = match call(&mut ctx, name, &args) {
-            Ok(value) => json!({ "value": crate::url_vectors::transport(&plain(&value)) }),
+            Ok(value) => {
+                let value = if capture_mail {
+                    let sent = captured_mail
+                        .lock()
+                        .ok()
+                        .and_then(|mut g| g.take())
+                        .unwrap_or(Value::Null);
+                    let mut pair = PhpArray::new();
+                    pair.insert(Key::Int(0), value);
+                    pair.insert(Key::Int(1), sent);
+                    Value::Array(pair)
+                } else {
+                    value
+                };
+                json!({ "value": crate::url_vectors::transport(&plain(&value)) })
+            }
             Err(wprs_query::QueryError::Unsupported(why)) => {
                 json!({ "refused": why })
             }
@@ -1507,7 +1667,7 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
         ctx.cache = Default::default();
         let mut registry = wprs_hooks::Registry::<Ctx>::default();
         for (hook, constant) in case["filters"].as_object().into_iter().flatten() {
-            let constant = Value::from_json(constant.clone());
+            let constant = constant_value(constant);
             let (hook, priority) = hook_spec(hook);
             registry.add(
                 hook,
@@ -2326,70 +2486,8 @@ fn wp_insert_user_case(
     let Value::Array(data) = data else {
         return Err(wprs_query::QueryError::Unsupported("non-array userdata"));
     };
-    let text = |name: &str| -> Option<Vec<u8>> {
-        data.get(&Key::from_bytes(name.as_bytes().to_vec()))
-            .map(Value::to_string_bytes)
-    };
-    for (key, _) in data.iter() {
-        let name = match key {
-            Key::String(b) => String::from_utf8_lossy(b).into_owned(),
-            Key::Int(i) => i.to_string(),
-        };
-        if ![
-            "user_login",
-            "user_pass",
-            "user_email",
-            "user_nicename",
-            "user_url",
-            "nickname",
-            "first_name",
-            "last_name",
-            "display_name",
-            "description",
-            "locale",
-            "role",
-            "user_registered",
-        ]
-        .contains(&name.as_str())
-        {
-            return Err(wprs_query::QueryError::Unsupported("unported userdata key"));
-        }
-    }
-    let (login, password, email) = (
-        text("user_login").unwrap_or_default(),
-        text("user_pass").unwrap_or_default(),
-        text("user_email").unwrap_or_default(),
-    );
-    let (nicename, url, nickname, first, last, display, description, locale, role, registered) = (
-        text("user_nicename"),
-        text("user_url"),
-        text("nickname"),
-        text("first_name"),
-        text("last_name"),
-        text("display_name"),
-        text("description"),
-        text("locale"),
-        text("role"),
-        text("user_registered"),
-    );
-    let new_user = wprs_model::user::NewUser {
-        login: &login,
-        password: &password,
-        email: &email,
-        nicename: nicename.as_deref(),
-        url: url.as_deref(),
-        nickname: nickname.as_deref(),
-        first_name: first.as_deref(),
-        last_name: last.as_deref(),
-        display_name: display.as_deref(),
-        description: description.as_deref(),
-        locale: locale.as_deref(),
-        role: role.as_deref(),
-        user_registered: registered.as_deref(),
-        ..wprs_model::user::NewUser::default()
-    };
     let mut out = PhpArray::new();
-    let id = match wprs_model::user::insert_new_user(ctx, &new_user) {
+    let id = match wprs_model::user_save::wp_insert_user(ctx, data) {
         Ok(id) => id,
         Err(wprs_model::ModelError::Invalid(code, _)) => {
             out.insert(
@@ -2429,10 +2527,11 @@ fn wp_insert_user_case(
     out.insert(Key::Int(0), Value::Int(id as i64));
     out.insert(
         Key::Int(1),
+        // $wpdb->get_row() is null when the user row does not exist.
         rows_to_list(user)
             .get(&Key::Int(0))
             .cloned()
-            .unwrap_or(Value::Array(PhpArray::new())),
+            .unwrap_or(Value::Null),
     );
     out.insert(Key::Int(2), Value::Array(rows_to_list(meta)));
     Ok(Value::Array(out))
@@ -2542,4 +2641,39 @@ fn wp_update_user_case(
     );
     out.insert(Key::Int(2), Value::Array(cells(meta)));
     Ok(Value::Array(out))
+}
+
+/// A hook constant from the case JSON. `{"__wp_error": [code, message]}` is a
+/// WP_Error and `{"__wp_user": id}` a WP_User; anything else is plain data.
+fn constant_value(json: &Json) -> Value {
+    if let Some(pair) = json.get("__wp_error").and_then(Json::as_array) {
+        let code = pair.first().and_then(Json::as_str).unwrap_or_default();
+        let message = pair.get(1).and_then(Json::as_str).unwrap_or_default();
+        let mut list = PhpArray::new();
+        list.insert(Key::Int(0), Value::String(message.as_bytes().to_vec()));
+        let mut errors = PhpArray::new();
+        errors.insert(
+            Key::from_bytes(code.as_bytes().to_vec()),
+            Value::Array(list),
+        );
+        let mut properties = PhpArray::new();
+        properties.insert(Key::from_bytes(b"errors".to_vec()), Value::Array(errors));
+        properties.insert(
+            Key::from_bytes(b"error_data".to_vec()),
+            Value::Array(PhpArray::new()),
+        );
+        return Value::Object {
+            class: "WP_Error".into(),
+            properties,
+        };
+    }
+    if let Some(id) = json.get("__wp_user").and_then(Json::as_i64) {
+        let mut properties = PhpArray::new();
+        properties.insert(Key::from_bytes(b"ID".to_vec()), Value::Int(id));
+        return Value::Object {
+            class: "WP_User".into(),
+            properties,
+        };
+    }
+    Value::from_json(json.clone())
 }

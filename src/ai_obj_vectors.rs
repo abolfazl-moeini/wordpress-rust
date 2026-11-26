@@ -19,6 +19,7 @@ use wprs_http_client::ai_client::tools::{
     FunctionCall, FunctionDeclaration, FunctionResponse, WebSearch,
 };
 use wprs_http_client::requests::Thrown;
+use wprs_http_client::simplepie::file::{CLASS as SP_FILE_CLASS, File as SpFile};
 use wprs_http_client::simplepie::http_response::{
     PSR7_CLASS, Psr7Response, RAW_CLASS, RawTextResponse,
 };
@@ -121,6 +122,7 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "DummyModel" => new_dummy_model(args),
         "FunctionDeclaration" => FunctionDeclaration::new(args, false).map(|o| o.to_value()),
         "WebSearch" => WebSearch::new(args).map(|o| o.to_value()),
+        "SpFile" => SpFile::new(args).map(|o| o.to_value()),
         "RawTextResponse" => RawTextResponse::new(args).map(|o| o.to_value()),
         "Psr7Response" => Psr7Response::new(args).map(|o| o.to_value()),
         "ProviderRegistry" => Ok(plain_object(REGISTRY_CLASS)),
@@ -309,6 +311,32 @@ pub fn call_object(
             }
             res
         }
+        SP_FILE_CLASS => {
+            let mut o = SpFile::from_value(obj)?;
+            let res = match method {
+                "get_permanent_uri" => Ok(Value::String(o.get_permanent_uri())),
+                "get_final_requested_uri" => Ok(Value::String(o.get_final_requested_uri())),
+                "get_status_code" => Ok(Value::Int(o.get_status_code())),
+                "get_headers" => o.get_headers(),
+                "has_header" => o.has_header(args).map(Value::Bool),
+                "get_header" => o.get_header(args),
+                "with_header" => o.with_header(args).map(|n| n.to_value()),
+                "get_header_line" => o.get_header_line(args).map(Value::String),
+                "get_body_content" => Ok(Value::String(o.get_body_content())),
+                "maybe_update_headers" => o.maybe_update_headers().map(|()| Value::Null),
+                "set_headers" => o
+                    .set_headers_method(args.first().unwrap_or(&Value::Null))
+                    .map(|()| Value::Null),
+                "flatten_headers" => {
+                    SpFile::flatten_headers_method(args.first().unwrap_or(&Value::Null))
+                        .map(Value::Array)
+                }
+                _ => Err(bad()),
+            };
+            // maybe_update_headers() and set_headers() change the object even when a later step throws.
+            *obj = o.to_value();
+            res
+        }
         RAW_CLASS => {
             let o = RawTextResponse::from_value(obj)?;
             match method {
@@ -479,6 +507,7 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
         ("ProviderModelsMetadata", "isArrayShape") => {
             ProviderModelsMetadata::is_array_shape(&arg(0)).map(Value::Bool)
         }
+        ("SpFile", "fromResponse") => SpFile::from_response(&arg(0)).map(|o| o.to_value()),
         ("TokenUsage", "fromArray") => TokenUsage::from_array_value(&arg(0)).map(|o| o.to_value()),
         ("TokenUsage", "getJsonSchema") => Ok(arr(TokenUsage::get_json_schema())),
         ("TokenUsage", "isArrayShape") => TokenUsage::is_array_shape(&arg(0)).map(Value::Bool),
@@ -564,7 +593,8 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
             | "BeforeGenerateResultEvent"
             | "AfterGenerateResultEvent"
             | "DummyModel"
-            | "PromptBuilder",
+            | "PromptBuilder"
+            | "SpFile",
             _,
         ) => Err(bad()),
         _ => return None,

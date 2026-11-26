@@ -76,6 +76,12 @@ fn plain(value: &Value) -> Value {
     }
 }
 
+fn error_entry(error: &str) -> Value {
+    let mut entry = PhpArray::new();
+    put(&mut entry, "wprs_theme_error", text(error));
+    Value::Array(entry)
+}
+
 fn put(arr: &mut PhpArray, k: &str, v: Value) {
     arr.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
 }
@@ -98,6 +104,19 @@ fn bytes_arg(args: &[Json], at: usize, default: &str) -> Vec<u8> {
         .unwrap_or(default)
         .as_bytes()
         .to_vec()
+}
+
+/// Whether a JSON array or object holds an object with a `__class` member.
+fn contains_class(v: &Json) -> bool {
+    match v {
+        Json::Array(items) => items
+            .iter()
+            .any(|i| i.get("__class").is_some() || contains_class(i)),
+        Json::Object(items) => items
+            .values()
+            .any(|i| i.get("__class").is_some() || contains_class(i)),
+        _ => false,
+    }
 }
 
 fn value_from_json(v: &Json) -> Value {
@@ -127,6 +146,26 @@ fn value_from_json(v: &Json) -> Value {
             class: class.to_owned(),
             properties: props,
         };
+    }
+    if contains_class(v) {
+        let mut out = PhpArray::new();
+        match v {
+            Json::Array(items) => {
+                for (i, item) in items.iter().enumerate() {
+                    out.insert(Key::Int(i as i64), value_from_json(item));
+                }
+            }
+            Json::Object(items) => {
+                for (k, item) in items {
+                    out.insert(
+                        Key::from_bytes(k.as_bytes().to_vec()),
+                        value_from_json(item),
+                    );
+                }
+            }
+            _ => {}
+        }
+        return Value::Array(out);
     }
     Value::from_json(v.clone())
 }
@@ -939,6 +978,56 @@ fn dispatch(
             let context = bytes_arg(args, 1, "display");
             sanitize_category(ctx, cat, &context)?
         }
+        "sanitize_term_field" => wprs_model::taxonomy_api::sanitize_term_field(
+            ctx,
+            &bytes_arg(args, 0, ""),
+            arg(1),
+            arg(2).to_int(),
+            &bytes_arg(args, 3, ""),
+            &bytes_arg(args, 4, ""),
+        )?,
+        "register_taxonomy" => {
+            match wprs_model::taxonomy_api::register_taxonomy(
+                ctx,
+                reg,
+                &bytes_arg(args, 0, ""),
+                &arg(1),
+                &arg(2),
+                false,
+                b"",
+            ) {
+                Ok(object) => Value::String(object.name),
+                Err(_) => text("wp_error"),
+            }
+        }
+        "walk_category_tree" => {
+            match crate::category_template::walk_category_tree(ctx, &[arg(0), arg(1), arg(2)]) {
+                Ok(html) => Value::String(html),
+                Err(error) => error_entry(&error),
+            }
+        }
+        "get_adjacent_image_link" => {
+            let row = wprs_theme::comments::get_post(ctx, arg(0).to_int())
+                .map_err(|_| QueryError::Unsupported("get_post for the adjacent image check"))?;
+            wprs_feeds::FeedContext::feed_state(ctx).post = row;
+            match wprs_theme::attachment::get_adjacent_image_link(
+                ctx,
+                arg(1).to_bool(),
+                &arg(2),
+                &arg(3),
+            ) {
+                Ok(html) => Value::String(html),
+                Err(error) => error_entry(&format!("{error:?}")),
+            }
+        }
+        "wp_media_insert_url_form" => {
+            let align = wprs_options::get(ctx, "image_default_align", None)?;
+            Value::String(crate::admin::media_helpers::wp_media_insert_url_form(
+                ctx,
+                &bytes_arg(args, 0, "image"),
+                &align,
+            ))
+        }
         "sanitize_category_field" => {
             let field = bytes_arg(args, 0, "");
             let val = arg(1);
@@ -1596,6 +1685,171 @@ fn dispatch(
                 &checked,
                 "none",
             ))
+        }
+        "get_the_terms"
+        | "get_the_category"
+        | "get_the_tags"
+        | "get_the_category_list"
+        | "get_the_tag_list"
+        | "get_the_term_list"
+        | "the_terms"
+        | "wp_generate_tag_cloud" => {
+            let outcome: std::result::Result<Value, String> = match name {
+                "get_the_terms" => {
+                    crate::category_template::get_the_terms(ctx, &arg(0), &bytes_arg(args, 1, ""))
+                }
+                "get_the_category" => crate::category_template::get_the_category(ctx, &arg(0)),
+                "get_the_tags" => crate::category_template::get_the_tags(ctx, &arg(0)),
+                "get_the_category_list" => {
+                    crate::category_template::get_the_category_list(ctx, &arg(0), &arg(1), &arg(2))
+                }
+                "get_the_tag_list" => crate::category_template::get_the_tag_list(
+                    ctx,
+                    &arg(0),
+                    &arg(1),
+                    &arg(2),
+                    &arg(3),
+                ),
+                "get_the_term_list" => crate::category_template::get_the_term_list(
+                    ctx,
+                    &arg(0),
+                    &bytes_arg(args, 1, ""),
+                    &arg(2),
+                    &arg(3),
+                    &arg(4),
+                ),
+                "the_terms" => crate::category_template::the_terms(
+                    ctx,
+                    &arg(0),
+                    &bytes_arg(args, 1, ""),
+                    &arg(2),
+                    &arg(3),
+                    &arg(4),
+                )
+                .map(|(_, echoed)| Value::String(echoed)),
+                _ => crate::category_template::wp_generate_tag_cloud(ctx, &arg(0), &arg(1)),
+            };
+            match outcome {
+                Ok(value) => value,
+                Err(error) => error_entry(&error),
+            }
+        }
+        "url_to_postid" => match wprs_rest::oembed::url_to_postid(ctx, &bytes_arg(args, 0, "")) {
+            Ok(id) => Value::Int(id),
+            Err(error) => error_entry(&format!("{error:?}")),
+        },
+        "image_add_caption" => {
+            let html = String::from_utf8_lossy(&bytes_arg(args, 0, "")).into_owned();
+            let caption = String::from_utf8_lossy(&bytes_arg(args, 2, "")).into_owned();
+            let title = String::from_utf8_lossy(&bytes_arg(args, 3, "")).into_owned();
+            let align = String::from_utf8_lossy(&bytes_arg(args, 4, "")).into_owned();
+            let url = String::from_utf8_lossy(&bytes_arg(args, 5, "")).into_owned();
+            let alt = String::from_utf8_lossy(&bytes_arg(args, 7, "")).into_owned();
+            match crate::admin::media::image_add_caption(
+                ctx,
+                &html,
+                arg(1).to_int(),
+                &caption,
+                &title,
+                &align,
+                &url,
+                &arg(6),
+                &alt,
+            ) {
+                Ok(out) => Value::String(out.into_bytes()),
+                Err(error) => error_entry(&error),
+            }
+        }
+        "get_upload_iframe_src" => {
+            match crate::admin::media_helpers::get_upload_iframe_src(
+                ctx,
+                &arg(0),
+                &arg(1),
+                &arg(2),
+                0,
+            ) {
+                Ok(src) => Value::String(src),
+                Err(error) => error_entry(&error),
+            }
+        }
+        "image_size_input_fields" => {
+            let check = if args.len() > 1 { arg(1) } else { text("") };
+            match crate::admin::media_helpers::image_size_input_fields(
+                ctx,
+                arg(0).to_int(),
+                &check,
+                b"medium",
+            ) {
+                Ok(fields) => fields,
+                Err(error) => error_entry(&error),
+            }
+        }
+        "image_link_input_fields" => {
+            let url_type = if args.len() > 1 { arg(1) } else { text("") };
+            match crate::admin::media_helpers::image_link_input_fields(
+                ctx,
+                arg(0).to_int(),
+                &url_type,
+                b"post",
+            ) {
+                Ok(html) => Value::String(html),
+                Err(error) => error_entry(&error),
+            }
+        }
+        "image_attachment_fields_to_edit" => {
+            crate::admin::media_helpers::image_attachment_fields_to_edit(arg(0))
+        }
+        "media_single_attachment_fields_to_edit" => {
+            crate::admin::media_helpers::media_single_attachment_fields_to_edit(arg(0))
+        }
+        "media_post_single_attachment_fields_to_edit" => {
+            crate::admin::media_helpers::media_post_single_attachment_fields_to_edit(arg(0))
+        }
+        "media_upload_max_image_resize" => {
+            match crate::admin::media_helpers::media_upload_max_image_resize(
+                ctx,
+                false,
+                arg(0).to_bool(),
+            ) {
+                Ok(html) => Value::String(html),
+                Err(error) => error_entry(&error),
+            }
+        }
+        "wp_print_file_editor_templates" => {
+            Value::String(crate::admin::file_helpers::wp_print_file_editor_templates())
+        }
+        "validate_file_to_edit" => {
+            let allowed: Vec<Vec<u8>> = match arg(1) {
+                Value::Array(a) => a.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+                _ => Vec::new(),
+            };
+            let mut out = PhpArray::new();
+            match crate::admin::file_helpers::validate_file_to_edit(
+                &bytes_arg(args, 0, ""),
+                &allowed,
+            ) {
+                Ok(Some(file)) => put(&mut out, "file", Value::String(file)),
+                Ok(None) => put(&mut out, "file", Value::Null),
+                Err(message) => put(&mut out, "die", Value::String(message)),
+            }
+            Value::Array(out)
+        }
+        "get_home_path" => {
+            let old_home = wprs_options::get(ctx, "home", None)?;
+            let old_siteurl = wprs_options::get(ctx, "siteurl", None)?;
+            wprs_options::update(ctx, "home", arg(0), &Value::Null)?;
+            wprs_options::update(ctx, "siteurl", arg(1), &Value::Null)?;
+            let out = crate::admin::file_helpers::get_home_path(
+                ctx,
+                b"<ABSPATH>",
+                &bytes_arg(args, 2, ""),
+            );
+            wprs_options::update(ctx, "home", old_home, &Value::Null)?;
+            wprs_options::update(ctx, "siteurl", old_siteurl, &Value::Null)?;
+            match out {
+                Ok(path) => Value::String(path),
+                Err(error) => error_entry(&error),
+            }
         }
         "get_file_description" => {
             let allowed: Vec<(Vec<u8>, Vec<u8>)> = match arg(1) {

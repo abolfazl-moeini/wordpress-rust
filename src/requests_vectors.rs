@@ -4130,6 +4130,46 @@ fn key_bytes(k: &Key) -> Vec<u8> {
     }
 }
 
+thread_local! {
+    /// The scratch directory of the program being replayed (`files` input), if any.
+    static AI_HTTP_TMP: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Replaces the scratch directory path with `{TMP}` in every string of a value.
+fn ai_http_scrub(v: &Value) -> Value {
+    let Some(tmp) = AI_HTTP_TMP.with(|t| t.borrow().clone()) else {
+        return v.clone();
+    };
+    let needle = tmp.to_string_lossy().into_owned().into_bytes();
+    fn walk(v: &Value, needle: &[u8]) -> Value {
+        match v {
+            Value::String(s) => {
+                let mut out = Vec::new();
+                let mut i = 0;
+                while i < s.len() {
+                    if s[i..].starts_with(needle) {
+                        out.extend_from_slice(b"{TMP}");
+                        i += needle.len();
+                    } else {
+                        out.push(s[i]);
+                        i += 1;
+                    }
+                }
+                Value::String(out)
+            }
+            Value::Array(a) => {
+                let mut out = PhpArray::new();
+                for (k, x) in a.iter() {
+                    out.insert(k.clone(), walk(x, needle));
+                }
+                Value::Array(out)
+            }
+            other => other.clone(),
+        }
+    }
+    walk(v, &needle)
+}
+
 /// One ai_http argument: object references, PSR-7 requests and throwables resolve here,
 /// arrays decode element by element, everything else is a plain tagged value.
 fn ai_http_decode(
@@ -4140,6 +4180,14 @@ fn ai_http_decode(
     use wprs_http_client::psr7_message::Message;
     if let Some(name) = raw.get("ref").and_then(Json::as_str) {
         return Ok(objs.get(name).cloned().unwrap_or(Value::Null));
+    }
+    if let Some(rel) = raw.get("tmp_path").and_then(Json::as_str) {
+        let dir = AI_HTTP_TMP
+            .with(|t| t.borrow().clone())
+            .ok_or("tmp_path without files")?;
+        return Ok(Value::String(
+            dir.join(rel).to_string_lossy().as_bytes().to_vec(),
+        ));
     }
     if let Some(items) = raw.get("array").and_then(Json::as_array) {
         let mut out = PhpArray::new();
@@ -4214,6 +4262,11 @@ fn ai_http_program(input: &Json) -> Result<Json, String> {
     let mut objs: HashMap<String, Value> = HashMap::new();
     let mut psr: Vec<Message> = Vec::new();
     let mut results = Vec::new();
+    let tmp = match input.get("files").and_then(Json::as_object) {
+        Some(f) => Some(Psr7TmpDir::new(Some(f))?),
+        None => None,
+    };
+    AI_HTTP_TMP.with(|t| *t.borrow_mut() = tmp.as_ref().map(|d| d.0.clone()));
 
     for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
         let op = op.as_array().ok_or("op")?;
@@ -4293,13 +4346,20 @@ fn ai_http_program(input: &Json) -> Result<Json, String> {
                 if let (Some(d), Value::Object { .. }) = (dest, &v) {
                     objs.insert(d, v.clone());
                 }
-                results.push(json!({"ok": value_out(&ai_http_summary(&v))}));
+                results.push(json!({"ok": value_out(&ai_http_scrub(&ai_http_summary(&v)))}));
             }
             Ok(None) => results.push(json!({"ok": null})),
-            Err(e) => results.push(thrown(&e)),
+            Err(e) => {
+                let scrubbed = ai_http_scrub(&Value::String(e.message.clone().into_bytes()));
+                results.push(thrown(&Thrown {
+                    class: e.class,
+                    message: String::from_utf8_lossy(&scrubbed.to_string_bytes()).into_owned(),
+                }));
+            }
         }
         let _ = &h::CLIENT_EXCEPTION;
     }
+    AI_HTTP_TMP.with(|t| *t.borrow_mut() = None);
     Ok(json!({"results": results}))
 }
 

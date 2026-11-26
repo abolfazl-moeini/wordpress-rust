@@ -107,6 +107,10 @@ EXTRA = {
     'SimplePie\\HTTP\\Psr7Response': ('wp-includes/SimplePie/src/HTTP/Psr7Response.php', [
         '__construct', 'get_permanent_uri', 'get_final_requested_uri', 'get_status_code', 'get_headers', 'has_header',
         'get_header', 'with_header', 'get_header_line', 'get_body_content']),
+    'SimplePie\\File': ('wp-includes/SimplePie/src/File.php', [
+        '__construct', 'get_permanent_uri', 'get_final_requested_uri', 'get_status_code', 'get_headers', 'has_header',
+        'get_header', 'with_header', 'get_header_line', 'get_body_content', 'maybe_update_headers', 'set_headers',
+        'flatten_headers', 'fromResponse']),
     AI_NS + 'Events\\BeforeGenerateResultEvent': ('Events/BeforeGenerateResultEvent.php', [
         '__construct', 'getMessages', 'getModel', 'getCapability', '__clone']),
     AI_NS + 'Events\\AfterGenerateResultEvent': ('Events/AfterGenerateResultEvent.php', [
@@ -114,6 +118,7 @@ EXTRA = {
 }
 
 SHORT = {full: full.rsplit('\\', 1)[1] for full in list(CLASSES) + list(EXTRA)}
+SHORT['SimplePie\\File'] = 'SpFile'
 
 
 def program(rng, full_cls, method):
@@ -1567,6 +1572,77 @@ def psr7_response_program(rng, method):
     return {'ai_http': 1, 'ops': ops}
 
 
+
+# ---- SimplePie\File ---------------------------------------------------------------
+
+SP_FILES = {'feed.xml': hx('<?xml version="1.0"?><rss/>'), 'ws.xml': hx(' \n\t<rss/>'), 'vt.xml': hx('\x0b\x0c<a/>'),
+            'nel.xml': hx(b'\x85<a/>'), 'plain.txt': hx('no angle bracket here'), 'empty.xml': hx(''),
+            'ws_only.xml': hx('   \n'), 'two.xml': hx('\n\n  <a/>  <b/>')}
+
+
+def sp_ctor_url(rng):
+    return rng.choice([{'tmp_path': n} for n in SP_FILES] + [hx('/nonexistent/wprs.xml'), hx(''), hx('0'), 5, None, True, hx('relative/none.xml')])
+
+
+def sp_headers_value(rng):
+    return rng.choice([hx('v'), hx('a, b ,c'), hx(''), seq([hx('x'), hx('y')]), 5, None, seq([]), hx(',')])
+
+
+def sp_file_ops(rng, name='f'):
+    """Ops producing SpFile `name`; the file comes from a constructor or fromResponse()."""
+    ops = []
+    if rng.random() < .45:
+        args = [sp_ctor_url(rng)]
+        if rng.random() < .3:
+            args += [rng.choice([5, 10, hx('3'), None, hx('x')]), rng.choice([2, 5])]
+            if rng.random() < .5:
+                args += [rng.choice([None, seq([]), arr([('A', hx('b'))]), hx('x')]), rng.choice([None, hx('UA'), 5])]
+        ops.append(['new', name, 'SpFile'] + args)
+    else:
+        if rng.random() < .6:
+            ops.append(['new', 'src', 'RawTextResponse', rng.choice([hx('<rss/>'), hx(''), hx('b')]), rng.choice([hx('http://x/feed'), hx('/p')])])
+            for _ in range(rng.randint(0, 3)):
+                ops.append(['callto', 'src', 'src', 'with_header', rng.choice([hx(n) for n in HDR_NAMES[:7]]),
+                            rng.choice([hx('v'), seq([hx('a'), hx('b')]), seq([hx('x, y')]), seq([]), 5])])
+        else:
+            hdrs = arr([(rng.choice(['Content-Type', 'x-test', 'Location']), seq([hx(v) for v in rng.choice([['a'], ['a', 'b'], ['t/h']])]))
+                        for _ in range(rng.randint(0, 3))])
+            ops.append(['new', 'src', 'Psr7Response', {'psr_response': [rng.choice([200, 301, 404]), hdrs, hx('<feed/>')]},
+                        hx('http://perm/'), hx('http://req/')])
+        ops.append(['staticto', name, 'SpFile', 'fromResponse', {'ref': 'src'} if rng.random() < .93 else rng.choice([None, hx('x')])])
+    return ops
+
+
+def sp_file_program(rng, method):
+    ops = sp_file_ops(rng)
+    nm = lambda: rng.choice([hx(n) for n in HDR_NAMES[:8]] + [5, None, hx('X-Test')])
+    if method == 'with_header':
+        for _ in range(rng.randint(1, 3)):
+            ops.append(['callto', 'f', 'f', 'with_header', nm(), sp_headers_value(rng)])
+        ops.append(['call', 'f', 'get_headers'])
+    elif method in ('has_header', 'get_header', 'get_header_line'):
+        if rng.random() < .5:
+            ops.append(['callto', 'f', 'f', 'with_header', hx('X-Test'), sp_headers_value(rng)])
+        for _ in range(rng.randint(1, 4)):
+            ops.append(['call', 'f', method, nm()])
+    elif method == 'set_headers':
+        d = rng.choice([arr([('a', seq([hx('1'), hx('2')])), ('B', seq([hx('x')]))]), arr([]), arr([('a', hx('str'))]), hx('x'), None,
+                        arr([('a', seq([5, None, True]))])])
+        ops.append(['call', 'f', 'set_headers', d])
+        ops.append(['call', 'f', 'get_headers'])
+    elif method == 'flatten_headers':
+        d = rng.choice([arr([('a', seq([hx('1'), hx('2')])), ('B', seq([hx('x')]))]), arr([]), arr([('a', hx('s'))]), hx('x'), None])
+        ops.append(['call', 'f', 'flatten_headers', d])
+    elif method == 'maybe_update_headers':
+        ops.append(['call', 'f', 'maybe_update_headers'])
+        ops.append(['call', 'f', 'get_headers'])
+    elif method == 'fromResponse':
+        pass
+    elif method != '__construct':
+        ops.append(['call', 'f', method])
+    return {'ai_http': 1, 'ops': ops, 'files': SP_FILES}
+
+
 GENERATORS = {
     'HeadersCollection': hc_program,
     'RequestOptions': ro_program,
@@ -1597,6 +1673,7 @@ GENERATORS = {
     'MessageBuilder': msg_builder_program,
     'PromptBuilder': pb_program,
     'RawTextResponse': raw_text_program,
+    'SpFile': sp_file_program,
     'Psr7Response': psr7_response_program,
     'BeforeGenerateResultEvent': before_event_program,
     'AfterGenerateResultEvent': after_event_program,
