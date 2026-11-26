@@ -696,7 +696,7 @@ pub fn get_page_by_path<C: QueryContext>(
 }
 
 /// rewrite.php::wp_resolve_numeric_slug_conflicts.
-fn resolve_numeric_slug_conflicts<C: QueryContext>(
+pub fn resolve_numeric_slug_conflicts<C: QueryContext>(
     ctx: &mut C,
     mut vars: PhpArray,
 ) -> Result<PhpArray, QueryError> {
@@ -763,7 +763,7 @@ fn resolve_numeric_slug_conflicts<C: QueryContext>(
     let maybe_page = Value::String(trim_slashes(&maybe_page)).to_int();
     let content = post_field(&post, "post_content").unwrap_or_default();
     let pages = 1 + content
-        .windows(14)
+        .windows(15)
         .filter(|w| *w == b"<!--nextpage-->")
         .count() as i64;
     if pages == 1 && maybe_page != 0 {

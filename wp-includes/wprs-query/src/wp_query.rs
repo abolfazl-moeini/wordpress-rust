@@ -2120,13 +2120,21 @@ impl WpQuery {
             && (self.flags.is_single || self.flags.is_page)
             && ctx.query_can("edit_post", &[Value::Int(post_id(&self.posts[0]))])?
         {
-            // apply_filters_ref_array( 'the_preview', ... ): only the core
-            // _set_preview callback that _show_post_preview() adds.
-            if ctx.hooks().has("the_preview", None, None).to_bool() {
-                return Err(QueryError::Unsupported("callbacks on the_preview"));
-            }
             if ctx.show_post_preview() {
                 set_preview(ctx, &mut self.posts[0])?;
+            }
+            if ctx.hooks().has("the_preview", None, None).to_bool() {
+                let post_val = crate::post_functions::wp_post_value(&self.posts[0]);
+                let filtered = apply_filters(ctx, "the_preview", post_val, &[Value::Null]);
+                if let Value::Object { properties, .. } = filtered {
+                    for (key, value) in properties.iter() {
+                        if let Key::String(name) = key
+                            && let Ok(name) = std::str::from_utf8(name)
+                        {
+                            set_post_field(&mut self.posts[0], name, value.to_string_bytes());
+                        }
+                    }
+                }
             }
         }
         if !self.posts.is_empty() && self.flags.is_comment_feed && self.flags.is_singular {

@@ -1,6 +1,16 @@
 //! Port of `wp-includes/php-ai-client/src` common enums, DTOs, and tool types.
 pub mod dto;
 pub mod enums;
+pub mod files;
+pub mod http;
+pub mod http_util;
+pub mod messages;
+pub mod model_config;
+pub mod obj;
+pub mod prompt_builder;
+pub mod providers;
+pub mod requirements;
+pub mod results;
 pub mod tools;
 
 use crate::requests::{Thrown, zend_type};

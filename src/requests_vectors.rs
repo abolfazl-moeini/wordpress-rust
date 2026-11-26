@@ -78,6 +78,12 @@ pub(crate) fn value_in(v: &Json) -> Result<Value, String> {
             .map_err(|e| e.message)?;
         return Ok(inst.to_value());
     }
+    if let Some(raw) = v.get("ai_mime") {
+        let val = value_in(raw)?;
+        let mime = wprs_http_client::ai_client::files::MimeType::new(&val, false)
+            .map_err(|e| e.message)?;
+        return Ok(mime.to_value());
+    }
     if let Some(items) = v.get("stdclass").and_then(Json::as_array) {
         let mut properties = PhpArray::new();
         for pair in items {
@@ -1057,6 +1063,435 @@ fn phpmailer(name: &str, input: &Json, args: &[Value]) -> Result<Json, String> {
     Ok(reply(result))
 }
 
+/// A call whose arguments include by-reference parameters: the result and the
+/// arguments as they are afterwards.
+fn byref_program(function: &str, spec: &Json) -> Result<Json, String> {
+    use wprs_media::{getid3_lib, getid3_modules as m};
+    let mut args: Vec<Value> = spec
+        .get("args")
+        .and_then(Json::as_array)
+        .ok_or("args")?
+        .iter()
+        .map(value_in)
+        .collect::<Result<_, _>>()?;
+    let arg = |args: &[Value], i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let conv = |e: getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let result: Result<Value, Thrown> = match function {
+        "getid3_lib::ksort_recursive" => m::ksort_recursive(&arg(&args, 0))
+            .map(|sorted| {
+                args[0] = sorted;
+                Value::Bool(true)
+            })
+            .map_err(conv),
+        "getid3_lib::safe_inc" => {
+            let inc = args.get(1).cloned().unwrap_or(Value::Int(1));
+            m::safe_inc(&arg(&args, 0), &inc)
+                .map(|updated| {
+                    args[0] = updated;
+                    Value::Bool(true)
+                })
+                .map_err(conv)
+        }
+        "getid3_riff::parseComments" => m::riff_parse_comments(&arg(&args, 0), &arg(&args, 1))
+            .map(|target| {
+                if args.len() < 2 {
+                    args.resize(2, Value::Null);
+                }
+                args[1] = target;
+                Value::Bool(true)
+            })
+            .map_err(conv),
+        other => return Err(format!("unknown by-reference vector {other}")),
+    };
+    let mut after = wprs_php::PhpArray::new();
+    for (i, v) in args.into_iter().enumerate() {
+        after.insert(wprs_php::Key::Int(i as i64), v);
+    }
+    Ok(json!({"result": reply(result), "args": value_out(&Value::Array(after))}))
+}
+
+/// An FLV helper object: each op is a method call, then the object state.
+fn flv_program(spec: &Json) -> Result<Json, String> {
+    use wprs_media::getid3_flv::{AmfReader, AmfStream, AvcReader};
+    enum Obj {
+        Stream(AmfStream),
+        Reader(AmfReader),
+        Avc(AvcReader),
+    }
+    let bytes = value_in(spec.get("bytes").ok_or("bytes")?)?.to_string_bytes();
+    let mut obj = match spec.get("kind").and_then(Json::as_str).ok_or("kind")? {
+        "stream" => Obj::Stream(AmfStream::new(bytes)),
+        "reader" => Obj::Reader(AmfReader::new(AmfStream::new(bytes))),
+        _ => Obj::Avc(AvcReader::new(bytes)),
+    };
+    let conv = |e: wprs_media::getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let mut results = Vec::new();
+    for op in spec.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let name = op.get("m").and_then(Json::as_str).ok_or("m")?;
+        let args: Vec<Value> = match op.get("a").and_then(Json::as_array) {
+            Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        let int = |i: usize| args.get(i).map_or(0, Value::to_int);
+        let text = |b: Vec<u8>| Ok(Value::String(b));
+        let result: Result<Value, Thrown> = match &mut obj {
+            Obj::Stream(st) => match name {
+                "readByte" => Ok(Value::Int(st.read_byte())),
+                "readInt" => Ok(Value::Int(st.read_int())),
+                "readLong" => Ok(Value::Int(st.read_long())),
+                "readDouble" => st.read_double().map_err(conv),
+                "readUTF" => text(st.read_utf()),
+                "readLongUTF" => text(st.read_long_utf()),
+                "read" => text(st.read(int(0))),
+                "peekByte" => Ok(Value::Int(st.peek_byte())),
+                "peekInt" => Ok(Value::Int(st.peek_int())),
+                "peekLong" => Ok(Value::Int(st.peek_long())),
+                "peekDouble" => st.peek_double().map_err(conv),
+                "peekUTF" => text(st.peek_utf()),
+                "peekLongUTF" => text(st.peek_long_utf()),
+                other => return Err(format!("unknown AMFStream method {other}")),
+            },
+            Obj::Reader(r) => match name {
+                "readData" => r.read_data().map_err(conv),
+                "readDouble" => r.read_double().map_err(conv),
+                "readBoolean" => Ok(r.read_boolean()),
+                "readString" => Ok(r.read_string()),
+                "readObject" => r.read_object().map_err(conv),
+                "readMixedArray" => r.read_mixed_array().map_err(conv),
+                "readArray" => r.read_array().map_err(conv),
+                "readDate" => r.read_date().map_err(conv),
+                "readLongString" => Ok(r.read_long_string()),
+                "readXML" => Ok(r.read_xml()),
+                "readTypedObject" => r.read_typed_object().map_err(conv),
+                other => return Err(format!("unknown AMFReader method {other}")),
+            },
+            Obj::Avc(a) => match name {
+                "readData" => {
+                    a.read_data();
+                    Ok(Value::Null)
+                }
+                "skipBits" => {
+                    a.skip_bits(int(0));
+                    Ok(Value::Null)
+                }
+                "getBit" => Ok(Value::Int(a.get_bit())),
+                "getBits" => Ok(Value::Int(a.get_bits(int(0)))),
+                "expGolombUe" => Ok(Value::Int(a.exp_golomb_ue())),
+                "expGolombSe" => Ok(Value::Int(a.exp_golomb_se())),
+                "getWidth" => Ok(a.width.clone()),
+                "getHeight" => Ok(a.height.clone()),
+                other => return Err(format!("unknown AVC method {other}")),
+            },
+        };
+        results.push(reply(result));
+    }
+    let state = match &obj {
+        Obj::Stream(st) => st.properties(),
+        Obj::Reader(r) => {
+            let mut out = wprs_php::PhpArray::new();
+            out.insert(
+                wprs_php::Key::String(b"stream".to_vec()),
+                Value::Array(r.stream.properties()),
+            );
+            out
+        }
+        Obj::Avc(a) => a.properties(),
+    };
+    Ok(json!({"results": results, "state": value_out(&Value::Array(state))}))
+}
+
+/// A global PclZip helper function.
+fn pclzip_fn(function: &str, input: &Json) -> Result<Json, String> {
+    use wprs_media::pclzip as p;
+    let args: Vec<Value> = input
+        .get("args")
+        .and_then(Json::as_array)
+        .ok_or("args")?
+        .iter()
+        .map(value_in)
+        .collect::<Result<_, _>>()?;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let conv = |e: wprs_media::getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let result: Result<Value, Thrown> = match function {
+        "PclZipUtilPathReduction" => p::path_reduction(&arg(0)).map_err(conv),
+        "PclZipUtilPathInclusion" => p::path_inclusion(&arg(0), &arg(1)).map_err(conv),
+        "PclZipUtilTranslateWinPath" => Ok(p::translate_win_path(&arg(0))),
+        "PclZipUtilOptionText" => p::option_text(&arg(0)).map_err(conv),
+        other => return Err(format!("unknown PclZip function {other}")),
+    };
+    Ok(reply(result))
+}
+
+/// A PclZip object: every op is a method call; each reports its result and its
+/// arguments afterwards (the by-reference ones change).
+fn pclzip_program(spec: &Json) -> Result<Json, String> {
+    use wprs_media::pclzip::PclZip;
+    let ctor: Vec<Value> = match spec.get("ctor").and_then(Json::as_array) {
+        Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+        None => vec![Value::String(Vec::new())],
+    };
+    let mut zip = PclZip::new(&ctor.first().cloned().unwrap_or(Value::Null));
+    if let Some(limit) = spec.get("memory_limit") {
+        zip.memory_limit = value_in(limit)?.to_string_bytes();
+    }
+    let conv = |e: wprs_media::getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let mut results = Vec::new();
+    for op in spec.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let name = op.get("m").and_then(Json::as_str).ok_or("m")?;
+        let mut args: Vec<Value> = match op.get("a").and_then(Json::as_array) {
+            Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        let arg = |args: &[Value], i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        let result: Result<Value, Thrown> = match name {
+            "errorCode" => Ok(zip.error_code()),
+            "errorName" => Ok(zip.error_name(&arg(&args, 0))),
+            "errorInfo" => Ok(zip.error_info(&arg(&args, 0))),
+            "privErrorLog" => {
+                let code = args.first().cloned().unwrap_or(Value::Int(0));
+                let string = args.get(1).cloned().unwrap_or(Value::String(Vec::new()));
+                zip.error_log(&code, &string);
+                Ok(Value::Null)
+            }
+            "privErrorReset" => {
+                zip.error_reset();
+                Ok(Value::Null)
+            }
+            "PclZip" | "__construct" => {
+                zip.construct(&arg(&args, 0));
+                Ok(Value::Null)
+            }
+            "privConvertHeader2FileInfo" => zip
+                .convert_header2file_info(&arg(&args, 0), &arg(&args, 1))
+                .map(|info| {
+                    if args.len() < 2 {
+                        args.resize(2, Value::Null);
+                    }
+                    args[1] = info;
+                    Value::Int(1)
+                })
+                .map_err(conv),
+            "privOptionDefaultThreshold" => {
+                if args.is_empty() {
+                    args.push(Value::Null);
+                }
+                args[0] = zip.option_default_threshold(&args[0]);
+                Ok(Value::Int(1))
+            }
+            "privCalculateStoredFilename" => zip
+                .calculate_stored_filename(&arg(&args, 0), &arg(&args, 1))
+                .map(|descr| {
+                    args[0] = descr;
+                    Value::Int(1)
+                })
+                .map_err(conv),
+            other => return Err(format!("unknown PclZip method {other}")),
+        };
+        let mut after = wprs_php::PhpArray::new();
+        for (i, v) in args.iter().enumerate() {
+            after.insert(wprs_php::Key::Int(i as i64), v.clone());
+        }
+        results.push(json!({"result": reply(result), "args": value_out(&Value::Array(after))}));
+    }
+    let mut state = zip.properties();
+    state.insert(
+        wprs_php::Key::String(b"::memory_limit".to_vec()),
+        Value::String(zip.memory_limit.clone()),
+    );
+    Ok(json!({"results": results, "state": value_out(&Value::Array(state))}))
+}
+
+/// The pure static helpers of the getID3 modules.
+fn getid3_module(name: &str, args: &[Value]) -> Result<Json, String> {
+    use wprs_media::getid3_modules as m;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let or = |i: usize, default: Value| args.get(i).cloned().unwrap_or(default);
+    let conv = |e: wprs_media::getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let result: Result<Value, Thrown> = match name {
+        "getid3_ac3::sampleRateCodeLookup" => m::ac3_sample_rate_code_lookup(&arg(0)),
+        "getid3_ac3::sampleRateCodeLookup2" => m::ac3_sample_rate_code_lookup2(&arg(0)),
+        "getid3_ac3::serviceTypeLookup" => m::ac3_service_type_lookup(&arg(0), &arg(1)),
+        "getid3_ac3::audioCodingModeLookup" => m::ac3_audio_coding_mode_lookup(&arg(0)),
+        "getid3_ac3::centerMixLevelLookup" => m::ac3_center_mix_level_lookup(&arg(0)),
+        "getid3_ac3::surroundMixLevelLookup" => m::ac3_surround_mix_level_lookup(&arg(0)),
+        "getid3_ac3::dolbySurroundModeLookup" => m::ac3_dolby_surround_mode_lookup(&arg(0)),
+        "getid3_ac3::channelsEnabledLookup" => m::ac3_channels_enabled_lookup(&arg(0), &arg(1)),
+        "getid3_ac3::heavyCompression" => m::ac3_heavy_compression(&arg(0)),
+        "getid3_ac3::roomTypeLookup" => m::ac3_room_type_lookup(&arg(0)),
+        "getid3_ac3::frameSizeLookup" => m::ac3_frame_size_lookup(&arg(0), &arg(1)),
+        "getid3_ac3::bitrateLookup" => m::ac3_bitrate_lookup(&arg(0)),
+        "getid3_ac3::blocksPerSyncFrame" => m::ac3_blocks_per_sync_frame(&arg(0)),
+        "getid3_dts::bitrateLookup" => m::dts_bitrate_lookup(&arg(0)),
+        "getid3_dts::sampleRateLookup" => m::dts_sample_rate_lookup(&arg(0)),
+        "getid3_dts::bitPerSampleLookup" => m::dts_bit_per_sample_lookup(&arg(0)),
+        "getid3_dts::numChannelsLookup" => Ok(m::dts_num_channels_lookup(&arg(0))),
+        "getid3_dts::channelArrangementLookup" => m::dts_channel_arrangement_lookup(&arg(0)),
+        "getid3_dts::dialogNormalization" => m::dts_dialog_normalization(&arg(0), &arg(1)),
+        "getid3_flac::metaBlockTypeLookup" => m::flac_meta_block_type_lookup(&arg(0)),
+        "getid3_flac::applicationIDLookup" => m::flac_application_id_lookup(&arg(0)),
+        "getid3_flac::pictureTypeLookup" => m::flac_picture_type_lookup(&arg(0)),
+        "getid3_ogg::SpeexBandModeLookup" => m::ogg_speex_band_mode_lookup(&arg(0)),
+        "getid3_ogg::OggPageSegmentLength" => {
+            m::ogg_page_segment_length(&arg(0), &or(1, Value::Int(1)))
+        }
+        "getid3_ogg::get_quality_from_nominal_bitrate" => {
+            m::ogg_get_quality_from_nominal_bitrate(&arg(0))
+        }
+        "getid3_ogg::TheoraColorSpace" => m::ogg_theora_color_space(&arg(0)),
+        "getid3_ogg::TheoraPixelFormat" => m::ogg_theora_pixel_format(&arg(0)),
+        "getid3_flv::audioFormatLookup" => m::flv_audio_format_lookup(&arg(0)),
+        "getid3_flv::audioRateLookup" => m::flv_audio_rate_lookup(&arg(0)),
+        "getid3_flv::audioBitDepthLookup" => m::flv_audio_bit_depth_lookup(&arg(0)),
+        "getid3_flv::videoCodecLookup" => m::flv_video_codec_lookup(&arg(0)),
+        "getid3_id3v2::LanguageLookup" => {
+            m::id3v2_language_lookup(&arg(0), &or(1, Value::Bool(false)))
+        }
+        "getid3_id3v2::ETCOEventLookup" => m::id3v2_etco_event_lookup(&arg(0)),
+        "getid3_id3v2::SYTLContentTypeLookup" => m::id3v2_sytl_content_type_lookup(&arg(0)),
+        "getid3_id3v2::APICPictureTypeLookup" => {
+            m::id3v2_apic_picture_type_lookup(&arg(0), &or(1, Value::Bool(false)))
+        }
+        "getid3_id3v2::COMRReceivedAsLookup" => m::id3v2_comr_received_as_lookup(&arg(0)),
+        "getid3_id3v2::RVA2ChannelTypeLookup" => m::id3v2_rva2_channel_type_lookup(&arg(0)),
+        "getid3_id3v2::FrameNameLongLookup" => m::id3v2_frame_name_long_lookup(&arg(0)),
+        "getid3_id3v2::FrameNameShortLookup" => m::id3v2_frame_name_short_lookup(&arg(0)),
+        "getid3_id3v2::TextEncodingTerminatorLookup" => {
+            m::id3v2_text_encoding_terminator_lookup(&arg(0))
+        }
+        "getid3_id3v2::TextEncodingNameLookup" => m::id3v2_text_encoding_name_lookup(&arg(0)),
+        "getid3_id3v2::RemoveStringTerminator" => {
+            m::id3v2_remove_string_terminator(&arg(0), &arg(1))
+        }
+        "getid3_id3v2::MakeUTF16emptyStringEmpty" => {
+            Ok(m::id3v2_make_utf16_empty_string_empty(&arg(0)))
+        }
+        "getid3_id3v2::IsValidID3v2FrameName" => m::id3v2_is_valid_frame_name(&arg(0), &arg(1)),
+        "getid3_id3v2::IsANumber" => m::id3v2_is_a_number(
+            &arg(0),
+            &or(1, Value::Bool(false)),
+            &or(2, Value::Bool(false)),
+        ),
+        "getid3_id3v2::IsValidDateStampString" => m::id3v2_is_valid_date_stamp_string(&arg(0)),
+        "getid3_id3v2::ID3v2HeaderLength" => Ok(m::id3v2_header_length(&arg(0))),
+        "getid3_id3v2::ID3v22iTunesBrokenFrameName" => m::id3v2_itunes_broken_frame_name(&arg(0)),
+        "getid3_mp3::MPEGaudioVersionArray" => Ok(m::mp3_version_array()),
+        "getid3_mp3::MPEGaudioLayerArray" => Ok(m::mp3_layer_array()),
+        "getid3_mp3::MPEGaudioBitrateArray" => Ok(m::mp3_bitrate_array()),
+        "getid3_mp3::MPEGaudioFrequencyArray" => Ok(m::mp3_frequency_array()),
+        "getid3_mp3::MPEGaudioChannelModeArray" => Ok(m::mp3_channel_mode_array()),
+        "getid3_mp3::MPEGaudioModeExtensionArray" => Ok(m::mp3_mode_extension_array()),
+        "getid3_mp3::MPEGaudioEmphasisArray" => Ok(m::mp3_emphasis_array()),
+        "getid3_mp3::MPEGaudioHeaderBytesValid" => {
+            m::mp3_header_bytes_valid(&arg(0), &or(1, Value::Bool(false)))
+        }
+        "getid3_mp3::MPEGaudioHeaderValid" => m::mp3_header_valid(
+            &arg(0),
+            &or(1, Value::Bool(false)),
+            &or(2, Value::Bool(false)),
+        ),
+        "getid3_mp3::MPEGaudioHeaderDecode" => m::mp3_header_decode(&arg(0)),
+        "getid3_mp3::MPEGaudioFrameLength" => {
+            m::mp3_frame_length(&arg(0), &arg(1), &arg(2), &arg(3), &arg(4))
+        }
+        "getid3_mp3::ClosestStandardMP3Bitrate" => m::mp3_closest_standard_bitrate(&arg(0)),
+        "getid3_mp3::XingVBRidOffset" => m::mp3_xing_vbr_id_offset(&arg(0), &arg(1)),
+        "getid3_mp3::LAMEvbrMethodLookup" => m::mp3_lame_vbr_method_lookup(&arg(0)),
+        "getid3_mp3::LAMEmiscStereoModeLookup" => m::mp3_lame_misc_stereo_mode_lookup(&arg(0)),
+        "getid3_mp3::LAMEmiscSourceSampleFrequencyLookup" => {
+            m::mp3_lame_misc_source_sample_frequency_lookup(&arg(0))
+        }
+        "getid3_mp3::LAMEsurroundInfoLookup" => m::mp3_lame_surround_info_lookup(&arg(0)),
+        "getid3_mp3::LAMEpresetUsedLookup" => m::mp3_lame_preset_used_lookup(&arg(0)),
+        "getid3_matroska::TargetTypeValue" => m::mkv_target_type_value(&arg(0)),
+        "getid3_matroska::BlockLacingType" => m::mkv_block_lacing_type(&arg(0)),
+        "getid3_matroska::CodecIDtoCommonName" => m::mkv_codec_id_to_common_name(&arg(0)),
+        "getid3_matroska::displayUnit" => m::mkv_display_unit(&arg(0)),
+        "getid3_riff::waveSNDMtagLookup" => m::riff_wave_sndm_tag_lookup(&arg(0)),
+        "getid3_riff::wFormatTagLookup" => m::riff_wformat_tag_lookup(&arg(0)),
+        "getid3_riff::fourccLookup" => m::riff_fourcc_lookup(&arg(0)),
+        "getid3_asf::codecListObjectTypeLookup" => m::asf_codec_list_object_type_lookup(&arg(0)),
+        "getid3_asf::KnownGUIDs" => Ok(m::asf_known_guids()),
+        "getid3_asf::GUIDname" => Ok(m::asf_guid_name(&arg(0))),
+        "getid3_asf::ASFIndexObjectIndexTypeLookup" => {
+            m::asf_index_object_index_type_lookup(&arg(0))
+        }
+        "getid3_asf::GUIDtoBytestring" => m::asf_guid_to_bytestring(&arg(0)),
+        "getid3_asf::BytestringToGUID" => m::asf_bytestring_to_guid(&arg(0)),
+        "getid3_asf::FILETIMEtoUNIXtime" => {
+            m::asf_filetime_to_unix_time(&arg(0), &or(1, Value::Bool(true)))
+        }
+        "getid3_asf::WMpictureTypeLookup" => m::asf_wm_picture_type_lookup(&arg(0)),
+        "getid3_asf::metadataLibraryObjectDataTypeLookup" => {
+            m::asf_metadata_library_object_data_type_lookup(&arg(0))
+        }
+        "getid3_asf::TrimTerm" => m::asf_trim_term(&arg(0)),
+        "getid3_riff::parseWAVEFORMATex" => m::riff_parse_waveformatex(&arg(0)),
+        "getid3_riff::ParseBITMAPINFOHEADER" => {
+            m::riff_parse_bitmapinfoheader(&arg(0), &or(1, Value::Bool(true)))
+        }
+        "getid3_riff::ParseDIVXTAG" => m::riff_parse_divxtag(&arg(0), &or(1, Value::Bool(false))),
+        "getID3::GetFileFormatArray" => Ok(m::getid3_get_file_format_array()),
+        "getID3::GetFileFormat" => {
+            m::getid3_get_file_format(&arg(0), &or(1, Value::String(Vec::new())))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits" => {
+            m::id3v2_lookup_ext_header_tag_size_limits(&arg(0))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings" => {
+            m::id3v2_lookup_ext_header_text_encodings(&arg(0))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize" => {
+            m::id3v2_lookup_ext_header_text_field_size(&arg(0))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding" => {
+            m::id3v2_lookup_ext_header_image_encoding(&arg(0))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize" => {
+            m::id3v2_lookup_ext_header_image_size_size(&arg(0))
+        }
+        "getid3_id3v2::LookupCurrencyUnits" => m::id3v2_lookup_currency_units(&arg(0)),
+        "getid3_id3v2::LookupCurrencyCountry" => m::id3v2_lookup_currency_country(&arg(0)),
+        "getid3_flac::parseSTREAMINFOdata" => m::flac_parse_streaminfo_data(&arg(0)),
+        "getid3_id3v1::cutfield" => m::id3v1_cutfield(&arg(0)).map(Value::String),
+        "getid3_id3v1::ArrayOfGenres" => Ok(m::id3v1_array_of_genres(&or(0, Value::Bool(false)))),
+        "getid3_id3v1::LookupGenreName" => {
+            m::id3v1_lookup_genre_name(&arg(0), &or(1, Value::Bool(true)))
+        }
+        "getid3_id3v1::LookupGenreID" => {
+            m::id3v1_lookup_genre_id(&arg(0), &or(1, Value::Bool(false)))
+        }
+        "getid3_id3v1::StandardiseID3v1GenreName" => m::id3v1_standardise_genre_name(&arg(0)),
+        "getid3_id3v1::GenerateID3v1Tag" => m::id3v1_generate_tag(
+            &arg(0),
+            &arg(1),
+            &arg(2),
+            &arg(3),
+            &arg(4),
+            &arg(5),
+            &or(6, Value::String(Vec::new())),
+        )
+        .map(Value::String),
+        other => return Err(format!("unknown getID3 module vector {other}")),
+    }
+    .map_err(conv);
+    Ok(reply(result))
+}
+
 /// `getid3_lib` helpers.
 fn getid3(name: &str, args: &[Value]) -> Result<Json, String> {
     use wprs_media::getid3_lib as g;
@@ -1134,6 +1569,34 @@ fn getid3(name: &str, args: &[Value]) -> Result<Json, String> {
         "ImageExtFromMime" => Ok(g::image_ext_from_mime(&arg(0))),
         "BigEndian2Float" => value(g::big_endian2float(&arg(0))),
         "LittleEndian2Float" => value(g::little_endian2float(&arg(0))),
+        "array_max" => Ok(g::array_max(&arg(0), &or(1, no.clone()))),
+        "array_min" => Ok(g::array_min(&arg(0), &or(1, no.clone()))),
+        "array_merge_clobber" => Ok(g::array_merge_clobber(&arg(0), &arg(1))),
+        "array_merge_noclobber" => Ok(g::array_merge_noclobber(&arg(0), &arg(1))),
+        "flipped_array_merge_noclobber" => Ok(g::flipped_array_merge_noclobber(&arg(0), &arg(1))),
+        "CreateDeepArray" => value(g::create_deep_array(&arg(0), &arg(1), &arg(2))),
+        "fileextension" => bytes(g::fileextension(&arg(0), &or(1, Value::Int(1)))),
+        "mb_basename" => bytes(g::mb_basename(&arg(0), &or(1, Value::String(Vec::new())))),
+        "PrintHexBytes" => bytes(g::print_hex_bytes(
+            &arg(0),
+            &or(1, Value::Bool(true)),
+            &or(2, Value::Bool(true)),
+            &or(3, Value::String(b"UTF-8".to_vec())),
+        )),
+        "MultiByteCharString2HTML" => bytes(g::multi_byte_char_string2html(
+            &arg(0),
+            &or(1, Value::String(b"ISO-8859-1".to_vec())),
+        )),
+        "recursiveMultiByteCharString2HTML" => value(g::recursive_multi_byte_char_string2html(
+            &arg(0),
+            &or(1, Value::String(b"ISO-8859-1".to_vec())),
+        )),
+        "Float2BinaryDecimal" => Ok(Value::String(g::float2binary_decimal(&arg(0)))),
+        "NormalizeBinaryPoint" => value(g::normalize_binary_point(
+            &arg(0).to_string_bytes(),
+            or(1, Value::Int(52)).to_int(),
+        )),
+        "Float2String" => value(g::float2string(&arg(0), &arg(1))),
         other => return Err(format!("unknown getid3_lib vector {other}")),
     };
     Ok(reply(result))
@@ -2986,7 +3449,1217 @@ fn ai_tok_exc_program(input: &Json) -> Result<Json, String> {
     }
 }
 
+/// One PHPMailer program: a fresh object, each op (a method call, a property
+/// write or an ini write), then the object state.
+fn mailer_program(spec: &Json) -> Result<Json, String> {
+    use wprs_mail::mailer_obj::MailerObject;
+    let exceptions = match spec.get("exceptions") {
+        Some(v) => value_in(v)?,
+        None => Value::Null,
+    };
+    let mut mailer = MailerObject::new(&exceptions);
+    let mut results = Vec::new();
+    let mut any_norm = false;
+    for op in spec.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        if let Some(prop) = op.get("prop").and_then(Json::as_str) {
+            mailer.assign(prop, value_in(op.get("value").ok_or("value")?)?);
+            results.push(json!({"ok": null}));
+            continue;
+        }
+        let name = op.get("m").and_then(Json::as_str).ok_or("m")?;
+        let args: Vec<Value> = match op.get("a").and_then(Json::as_array) {
+            Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        let mut result = mailer.call(name, &args).map_err(|e| Thrown {
+            class: e.class,
+            message: e.message,
+        });
+        if op.get("norm").and_then(Json::as_bool).unwrap_or(false) {
+            // A random value (unique id, current date): its shape, with the unique id masked.
+            any_norm = true;
+            let shape = |pattern: &[u8], v: &Value| {
+                wprs_php::pcre::preg_match(pattern, &v.to_string_bytes())
+                    .map(|m| m.is_some())
+                    .unwrap_or(false)
+            };
+            result = result.map(|v| match name {
+                "generateId" => Value::Bool(shape(br"/^[A-Za-z0-9]{30,43}\z/", &v)),
+                "rfcDate" => Value::Bool(shape(
+                    br"/^[A-Z][a-z]{2}, \d{1,2} [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d [+-]\d{4}\z/",
+                    &v,
+                )),
+                _ => mask_uid(&v, &mailer.get("uniqueid").to_string_bytes()),
+            });
+        }
+        results.push(reply(result));
+    }
+    let state = if any_norm {
+        let uid = mailer.get("uniqueid").to_string_bytes();
+        let ok = wprs_php::pcre::preg_match(br"/^[A-Za-z0-9]{30,43}\z/", &uid)
+            .map(|m| m.is_some())
+            .unwrap_or(false);
+        mailer_state_norm(&mailer, &uid, ok)
+    } else {
+        mailer_state(&mailer)
+    };
+    Ok(json!({"results": results, "state": state}))
+}
+
+/// `$v` with the unique id replaced by `UNIQ` in every string.
+fn mask_uid(v: &Value, uid: &[u8]) -> Value {
+    if uid.is_empty() {
+        return v.clone();
+    }
+    match v {
+        Value::String(text) => {
+            let mut out = Vec::with_capacity(text.len());
+            let mut i = 0;
+            while i < text.len() {
+                if text[i..].starts_with(uid) {
+                    out.extend_from_slice(b"UNIQ");
+                    i += uid.len();
+                } else {
+                    out.push(text[i]);
+                    i += 1;
+                }
+            }
+            Value::String(out)
+        }
+        Value::Array(items) => {
+            let mut out = wprs_php::PhpArray::new();
+            for (k, item) in items.iter() {
+                out.insert(k.clone(), mask_uid(item, uid));
+            }
+            Value::Array(out)
+        }
+        other => other.clone(),
+    }
+}
+
+fn mailer_state_norm(mailer: &wprs_mail::mailer_obj::MailerObject, uid: &[u8], ok: bool) -> Json {
+    let mut state = match mask_uid(&Value::Array(mailer.properties()), uid) {
+        Value::Array(a) => a,
+        _ => wprs_php::PhpArray::new(),
+    };
+    let put = |state: &mut wprs_php::PhpArray, name: &str, value: Value| {
+        state.insert(wprs_php::Key::String(name.as_bytes().to_vec()), value);
+    };
+    put(&mut state, "::uid_ok", Value::Bool(ok));
+    put(&mut state, "::validator", mailer.validator.clone());
+    put(
+        &mut state,
+        "::language_count",
+        Value::Int(mailer.language_count()),
+    );
+    put(
+        &mut state,
+        "::invalid_address",
+        mailer
+            .language_entry(b"invalid_address")
+            .map_or(Value::Null, Value::String),
+    );
+    value_out(&Value::Array(state))
+}
+
+/// The object's properties plus the static validator/language summary.
+fn mailer_state(mailer: &wprs_mail::mailer_obj::MailerObject) -> Json {
+    let mut state = mailer.properties();
+    let text = |bytes: &[u8]| Value::String(bytes.to_vec());
+    let put = |state: &mut wprs_php::PhpArray, name: &str, value: Value| {
+        state.insert(wprs_php::Key::String(name.as_bytes().to_vec()), value);
+    };
+    put(&mut state, "::validator", mailer.validator.clone());
+    put(
+        &mut state,
+        "::language_count",
+        Value::Int(mailer.language_count()),
+    );
+    put(
+        &mut state,
+        "::invalid_address",
+        mailer
+            .language_entry(b"invalid_address")
+            .map_or(Value::Null, |v| text(&v)),
+    );
+    value_out(&Value::Array(state))
+}
+
+/// A `DSNConfigurator` call on a fresh PHPMailer; `{"mailer_obj": 1}` arguments
+/// are that mailer.
+fn dsn_program(spec: &Json) -> Result<Json, String> {
+    use wprs_mail::{dsn, mailer_obj::MailerObject};
+    let exceptions = match spec.get("exceptions") {
+        Some(v) => value_in(v)?,
+        None => Value::Null,
+    };
+    let mut mailer = MailerObject::new(&exceptions);
+    let name = spec.get("m").and_then(Json::as_str).ok_or("m")?;
+    let raw = spec.get("args").and_then(Json::as_array).ok_or("args")?;
+    let mut args: Vec<Option<Value>> = Vec::new();
+    for a in raw {
+        args.push(if a.get("mailer_obj").is_some() {
+            None
+        } else {
+            Some(value_in(a)?)
+        });
+    }
+    let arg = |i: usize| args.get(i).cloned().flatten().unwrap_or(Value::Null);
+    let object = || Value::Object {
+        class: "PHPMailer\\PHPMailer\\PHPMailer".to_owned(),
+        properties: wprs_php::PhpArray::new(),
+    };
+    let config = |v: Value| match v {
+        Value::Array(a) => a,
+        _ => wprs_php::PhpArray::new(),
+    };
+    let mut replaced: Option<MailerObject> = None;
+    let conv = |e: wprs_mail::phpmailer_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let result: Result<Value, Thrown> = match name {
+        "parseUrl" => dsn::parse_url(&arg(0)).map_err(conv),
+        "parseDSN" => dsn::parse_dsn(&arg(0)).map(Value::Array).map_err(conv),
+        "applyConfig" => dsn::apply_config(&mut mailer, &config(arg(1)))
+            .map(|()| Value::Null)
+            .map_err(conv),
+        "configureSMTP" => {
+            dsn::configure_smtp(&mut mailer, &config(arg(1)));
+            Ok(Value::Null)
+        }
+        "configureOptions" => dsn::configure_options(&mut mailer, &arg(1))
+            .map(|()| Value::Null)
+            .map_err(conv),
+        "configure" => dsn::configure(&mut mailer, &arg(1))
+            .map(|()| object())
+            .map_err(conv),
+        "mailer" => dsn::mailer(&arg(0), &arg(1))
+            .map(|m| {
+                replaced = Some(m);
+                object()
+            })
+            .map_err(conv),
+        other => return Err(format!("unknown DSNConfigurator method {other}")),
+    };
+    let state = mailer_state(replaced.as_ref().unwrap_or(&mailer));
+    Ok(json!({"result": reply(result), "state": state}))
+}
+
+/// A POP3 object: each op (a method call or a property write), then its properties.
+fn pop3_program(spec: &Json) -> Result<Json, String> {
+    let mut pop3 = wprs_mail::pop3::Pop3::new();
+    let mut results = Vec::new();
+    for op in spec.as_array().ok_or("pop3 ops")? {
+        if let Some(prop) = op.get("prop").and_then(Json::as_str) {
+            pop3.assign(prop, value_in(op.get("value").ok_or("value")?)?);
+            results.push(json!({"ok": null}));
+            continue;
+        }
+        let name = op.get("m").and_then(Json::as_str).ok_or("m")?;
+        let args: Vec<Value> = match op.get("a").and_then(Json::as_array) {
+            Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        results.push(reply(pop3.call(name, &args).map_err(|e| Thrown {
+            class: e.class,
+            message: e.message,
+        })));
+    }
+    Ok(json!({"results": results, "state": value_out(&Value::Array(pop3.properties()))}))
+}
+
+/// `Exception::errorMessage()` for one message.
+fn mailexc_program(input: &Json) -> Result<Json, String> {
+    let message = value_in(input.get("mailexc").ok_or("mailexc")?)?;
+    Ok(reply(Ok(Value::String(wprs_mail::dsn::error_message(
+        &message.to_string_bytes(),
+    )))))
+}
+
+/// One program over `WordPress\AiClient\Files\ValueObjects\MimeType`.
+fn ai_mime_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::ai_client::files::MimeType;
+    let mut inst: Option<MimeType> = None;
+    if let Some(init) = input.get("init").and_then(Json::as_array) {
+        let mode = init[0].as_str().ok_or("ai_mime init mode")?;
+        let arg0 = value_in(init.get(1).ok_or("ai_mime init arg")?)?;
+        let created = match mode {
+            "construct" => MimeType::new(&arg0, false),
+            "fromExtension" => MimeType::from_extension(&arg0, false),
+            other => return Err(format!("unknown ai_mime init {other}")),
+        };
+        match created {
+            Ok(m) => inst = Some(m),
+            Err(e) => return Ok(json!({"init": [e.class, e.message]})),
+        }
+    }
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("op name")?;
+        let args: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        match method {
+            "isValid" => results.push(reply(MimeType::is_valid(&arg(0)).map(Value::Bool))),
+            "fromExtension" => match MimeType::from_extension(&arg(0), false) {
+                Ok(m) => {
+                    results.push(json!({"mime": value_out(&Value::String(m.to_string_bytes()))}))
+                }
+                Err(e) => results.push(thrown(&e)),
+            },
+            "toExtension" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(m.to_extension().map(Value::String)));
+            }
+            "isType" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(m.is_type(&arg(0)).map(Value::Bool)));
+            }
+            "isImage" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(Ok(Value::Bool(m.is_image()))));
+            }
+            "isAudio" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(Ok(Value::Bool(m.is_audio()))));
+            }
+            "isVideo" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(Ok(Value::Bool(m.is_video()))));
+            }
+            "isText" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(Ok(Value::Bool(m.is_text()))));
+            }
+            "isDocument" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(Ok(Value::Bool(m.is_document()))));
+            }
+            "equals" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(m.equals(&arg(0)).map(Value::Bool)));
+            }
+            "__toString" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(Ok(Value::String(m.to_string_bytes()))));
+            }
+            other => return Err(format!("unknown ai_mime op {other}")),
+        }
+    }
+    Ok(json!({"results": results}))
+}
+
+/// One program over `WordPress\AiClient\Files\DTO\File`.
+fn ai_file_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::ai_client::files::File;
+    let tmp = match input.get("files").and_then(Json::as_object) {
+        Some(f) => Some(Psr7TmpDir::new(Some(f))?),
+        None => None,
+    };
+    let decode = |raw: &Json| -> Result<Value, String> {
+        if let Some(rel) = raw
+            .as_object()
+            .and_then(|m| m.get("tmp_path"))
+            .and_then(Json::as_str)
+        {
+            let p = tmp.as_ref().ok_or("tmp_path without tmp")?.path(rel);
+            return Ok(Value::String(p.to_string_lossy().as_bytes().to_vec()));
+        }
+        value_in(raw)
+    };
+    let mut inst: Option<File> = None;
+    if let Some(ctor_json) = input.get("ctor").and_then(Json::as_array) {
+        let ctor: Vec<Value> = ctor_json.iter().map(decode).collect::<Result<_, _>>()?;
+        match File::new(&ctor, false) {
+            Ok(f) => inst = Some(f),
+            Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+        }
+    }
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("op name")?;
+        let args: Vec<Value> = op[1..].iter().map(decode).collect::<Result<_, _>>()?;
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        match method {
+            "getJsonSchema" => results.push(reply(Ok(Value::Array(File::get_json_schema())))),
+            "fromArray" => results.push(reply(
+                File::from_array(&arg(0)).and_then(|f| f.to_array().map(Value::Array)),
+            )),
+            "isArrayShape" => results.push(reply(File::is_array_shape(&arg(0)).map(Value::Bool))),
+            "isUrl" => results.push(reply(File::is_url_method(&arg(0)).map(Value::Bool))),
+            "convertFileToBase64" => {
+                results.push(reply(File::convert_file_to_base64_method(&arg(0))));
+            }
+            "determineMimeType" => match File::determine_mime_type_method(&args) {
+                Ok(m) => {
+                    results.push(json!({"mime": value_out(&Value::String(m.to_string_bytes()))}))
+                }
+                Err(e) => results.push(thrown(&e)),
+            },
+            "detectAndProcessFile" => {
+                let f = inst.as_mut().ok_or("no file instance")?;
+                match f.detect_and_process_file_method(&args) {
+                    Ok(()) => results.push(reply(Ok(Value::Null))),
+                    Err(e) => results.push(thrown(&e)),
+                }
+            }
+            "__clone" => {
+                let f = inst.as_ref().ok_or("no file instance")?;
+                let c = f.clone();
+                match c.to_array() {
+                    Ok(arr) => results.push(json!({
+                        "clone": {
+                            "same_mime": false,
+                            "arr": value_out(&Value::Array(arr)),
+                        }
+                    })),
+                    Err(e) => results.push(thrown(&e)),
+                }
+            }
+            "getFileType" => {
+                let f = inst.as_ref().ok_or("no file instance")?;
+                results.push(json!({"enum": value_out(&f.get_file_type().dump())}));
+            }
+            "getMimeTypeObject" => {
+                let f = inst.as_ref().ok_or("no file instance")?;
+                results.push(json!({"mime": value_out(&Value::String(f.get_mime_type_object().to_string_bytes()))}));
+            }
+            "isInline" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_inline(),
+            )))),
+            "isRemote" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_remote(),
+            )))),
+            "getUrl" => results.push(reply(Ok(inst.as_ref().ok_or("no file")?.get_url()))),
+            "getBase64Data" => {
+                results.push(reply(Ok(inst.as_ref().ok_or("no file")?.get_base64_data())));
+            }
+            "getDataUri" => results.push(reply(Ok(inst.as_ref().ok_or("no file")?.get_data_uri()))),
+            "getMimeType" => {
+                results.push(reply(Ok(inst.as_ref().ok_or("no file")?.get_mime_type())))
+            }
+            "isVideo" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_video(),
+            )))),
+            "isImage" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_image(),
+            )))),
+            "isAudio" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_audio(),
+            )))),
+            "isText" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_text(),
+            )))),
+            "isDocument" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_document(),
+            )))),
+            "isMimeType" => {
+                let f = inst.as_ref().ok_or("no file")?;
+                results.push(reply(f.is_mime_type(&arg(0)).map(Value::Bool)));
+            }
+            "toArray" => {
+                let f = inst.as_ref().ok_or("no file")?;
+                results.push(reply(f.to_array().map(Value::Array)));
+            }
+            "jsonSerialize" => {
+                let f = inst.as_ref().ok_or("no file")?;
+                results.push(reply(f.json_serialize()));
+            }
+            other => return Err(format!("unknown ai_file op {other}")),
+        }
+    }
+    Ok(json!({"results": results}))
+}
+
+/// One program over `WordPress\AiClient\Providers\Models\DTO\ModelConfig`.
+fn ai_model_config_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::ai_client::model_config::ModelConfig;
+    use wprs_http_client::ai_client::tools::{FunctionDeclaration, WebSearch};
+    let mut cfg = ModelConfig::default();
+    let dump_enum = |e: &wprs_http_client::ai_client::enums::EnumInstance| json!({"enum": value_out(&e.dump())});
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("op name")?;
+        let raw_args = &op[1..];
+        let decode_plain = || -> Result<Vec<Value>, String> {
+            raw_args.iter().map(value_in).collect::<Result<_, _>>()
+        };
+        match method {
+            "setFunctionDeclarations" => {
+                let Some(first) = raw_args.first() else {
+                    results.push(thrown(&Thrown {
+                        class: "TypeError",
+                        message: format!(
+                            "{}::setFunctionDeclarations(): Argument #1 ($functionDeclarations) must be of type array, null given",
+                            ModelConfig::CLASS
+                        ),
+                    }));
+                    continue;
+                };
+                let Some(entries) = first.get("array").and_then(Json::as_array) else {
+                    let v = value_in(first)?;
+                    results.push(thrown(&Thrown {
+                        class: "TypeError",
+                        message: format!(
+                            "{}::setFunctionDeclarations(): Argument #1 ($functionDeclarations) must be of type array, {} given",
+                            ModelConfig::CLASS,
+                            wprs_http_client::requests::zend_type(&v)
+                        ),
+                    }));
+                    continue;
+                };
+                let mut is_list = true;
+                let mut decls = Vec::with_capacity(entries.len());
+                for (i, pair) in entries.iter().enumerate() {
+                    let pair = pair.as_array().ok_or("fn_decl entry")?;
+                    let k = value_in(&pair[0])?;
+                    if !matches!(k, Value::Int(n) if n == i as i64) {
+                        is_list = false;
+                    }
+                    if let Some(fd_args) = pair[1].get("ai_fn_decl").and_then(Json::as_array) {
+                        let a: Vec<Value> =
+                            fd_args.iter().map(value_in).collect::<Result<_, _>>()?;
+                        let fd = FunctionDeclaration::new(&a, false).map_err(|e| e.message)?;
+                        decls.push(fd);
+                    }
+                }
+                results.push(reply(
+                    cfg.set_function_declarations_raw(is_list, decls)
+                        .map(|()| Value::Null),
+                ));
+            }
+            "setWebSearch" => {
+                let first = raw_args.first();
+                if let Some(ws_args) = first
+                    .and_then(|v| v.get("ai_web_search"))
+                    .and_then(Json::as_array)
+                {
+                    let a: Vec<Value> = ws_args.iter().map(value_in).collect::<Result<_, _>>()?;
+                    let ws = WebSearch::new(&a).map_err(|e| e.message)?;
+                    cfg.set_web_search(ws);
+                    results.push(reply(Ok(Value::Null)));
+                } else {
+                    let v = match first {
+                        Some(r) => value_in(r)?,
+                        None => Value::Null,
+                    };
+                    results.push(thrown(&Thrown {
+                        class: "TypeError",
+                        message: format!(
+                            "{}::setWebSearch(): Argument #1 ($webSearch) must be of type {}, {} given",
+                            ModelConfig::CLASS,
+                            WebSearch::CLASS,
+                            wprs_http_client::requests::zend_type(&v)
+                        ),
+                    }));
+                }
+            }
+            "getOutputModalities" => match cfg.get_output_modalities() {
+                Some(list) => {
+                    let enums: Vec<Json> = list.iter().map(dump_enum).collect();
+                    results.push(json!({"enums": enums}));
+                }
+                None => results.push(json!({"ok": Json::Null})),
+            },
+            "getFunctionDeclarations" => match cfg.get_function_declarations() {
+                Some(list) => {
+                    let fns: Vec<Json> = list
+                        .iter()
+                        .map(|f| value_out(&Value::Array(f.to_array())))
+                        .collect();
+                    results.push(json!({"fns": fns}));
+                }
+                None => results.push(json!({"ok": Json::Null})),
+            },
+            "getWebSearch" => match cfg.get_web_search() {
+                Some(ws) => results.push(json!({"ws": value_out(&Value::Array(ws.to_array()))})),
+                None => results.push(json!({"ok": Json::Null})),
+            },
+            "getOutputFileType" => match cfg.get_output_file_type() {
+                Some(e) => results.push(dump_enum(e)),
+                None => results.push(json!({"ok": Json::Null})),
+            },
+            "getOutputMediaOrientation" => match cfg.get_output_media_orientation() {
+                Some(e) => results.push(dump_enum(e)),
+                None => results.push(json!({"ok": Json::Null})),
+            },
+            "__clone" => {
+                let c = cfg.clone();
+                let same_ws = cfg.get_web_search().map(|_| false);
+                let same_fd0 = cfg
+                    .get_function_declarations()
+                    .filter(|l| !l.is_empty())
+                    .map(|_| false);
+                results.push(json!({
+                    "clone": {
+                        "same_ws": same_ws,
+                        "same_fd0": same_fd0,
+                        "arr": value_out(&Value::Array(c.to_array())),
+                    }
+                }));
+            }
+            _ => {
+                let args = decode_plain()?;
+                let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+                let res: Result<Value, Thrown> = match method {
+                    "getJsonSchema" => Ok(Value::Array(ModelConfig::get_json_schema())),
+                    "fromArray" => {
+                        ModelConfig::from_array(&arg(0)).map(|m| Value::Array(m.to_array()))
+                    }
+                    "isArrayShape" => ModelConfig::is_array_shape(&arg(0)).map(Value::Bool),
+                    "toArray" => Ok(Value::Array(cfg.to_array())),
+                    "jsonSerialize" => Ok(cfg.json_serialize()),
+                    "validateMediaOrientationAspectRatioCompatibility" => {
+                        match (
+                            cfg.get_output_media_orientation(),
+                            cfg.output_media_aspect_ratio.as_deref(),
+                        ) {
+                            (Some(o), Some(ar)) => {
+                                ModelConfig::validate_media_orientation_aspect_ratio_compatibility(
+                                    o, ar,
+                                )
+                                .map(|()| Value::Null)
+                            }
+                            _ => Ok(Value::Null),
+                        }
+                    }
+                    "setOutputModalities" => {
+                        cfg.set_output_modalities(&arg(0)).map(|()| Value::Null)
+                    }
+                    "setSystemInstruction" => cfg
+                        .set_system_instruction(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getSystemInstruction" => Ok(cfg.get_system_instruction()),
+                    "setCandidateCount" => cfg
+                        .set_candidate_count(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getCandidateCount" => Ok(cfg.get_candidate_count()),
+                    "setMaxTokens" => cfg.set_max_tokens(&arg(0), false).map(|()| Value::Null),
+                    "getMaxTokens" => Ok(cfg.get_max_tokens()),
+                    "setTemperature" => cfg.set_temperature(&arg(0), false).map(|()| Value::Null),
+                    "getTemperature" => Ok(cfg.get_temperature()),
+                    "setTopP" => cfg.set_top_p(&arg(0), false).map(|()| Value::Null),
+                    "getTopP" => Ok(cfg.get_top_p()),
+                    "setTopK" => cfg.set_top_k(&arg(0), false).map(|()| Value::Null),
+                    "getTopK" => Ok(cfg.get_top_k()),
+                    "setStopSequences" => cfg.set_stop_sequences(&arg(0)).map(|()| Value::Null),
+                    "getStopSequences" => Ok(cfg.get_stop_sequences()),
+                    "setPresencePenalty" => cfg
+                        .set_presence_penalty(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getPresencePenalty" => Ok(cfg.get_presence_penalty()),
+                    "setFrequencyPenalty" => cfg
+                        .set_frequency_penalty(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getFrequencyPenalty" => Ok(cfg.get_frequency_penalty()),
+                    "setLogprobs" => cfg.set_logprobs(&arg(0), false).map(|()| Value::Null),
+                    "getLogprobs" => Ok(cfg.get_logprobs()),
+                    "setTopLogprobs" => cfg.set_top_logprobs(&arg(0), false).map(|()| Value::Null),
+                    "getTopLogprobs" => Ok(cfg.get_top_logprobs()),
+                    "setOutputFileType" => cfg.set_output_file_type(&arg(0)).map(|()| Value::Null),
+                    "setOutputMimeType" => cfg
+                        .set_output_mime_type(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getOutputMimeType" => Ok(cfg.get_output_mime_type()),
+                    "setOutputSchema" => cfg.set_output_schema(&arg(0)).map(|()| Value::Null),
+                    "getOutputSchema" => Ok(cfg.get_output_schema()),
+                    "setOutputMediaOrientation" => cfg
+                        .set_output_media_orientation(&arg(0))
+                        .map(|()| Value::Null),
+                    "setOutputMediaAspectRatio" => cfg
+                        .set_output_media_aspect_ratio(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getOutputMediaAspectRatio" => Ok(cfg.get_output_media_aspect_ratio()),
+                    "setOutputSpeechVoice" => cfg
+                        .set_output_speech_voice(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getOutputSpeechVoice" => Ok(cfg.get_output_speech_voice()),
+                    "setCustomOption" => cfg
+                        .set_custom_option(&arg(0), &arg(1))
+                        .map(|()| Value::Null),
+                    "setCustomOptions" => cfg.set_custom_options(&arg(0)).map(|()| Value::Null),
+                    "getCustomOptions" => Ok(cfg.get_custom_options()),
+                    other => return Err(format!("unknown ai_model_config op {other}")),
+                };
+                results.push(reply(res));
+            }
+        }
+    }
+    Ok(json!({"results": results}))
+}
+
+/// Summary of an object value for the ai_http programs: class plus properties (keys sorted).
+fn ai_http_summary(v: &Value) -> Value {
+    match v {
+        Value::Object { class, properties } => {
+            let mut items: Vec<(Key, Value)> = properties
+                .iter()
+                .map(|(k, v)| (k.clone(), ai_http_summary(v)))
+                .collect();
+            items.sort_by_key(|a| key_bytes(&a.0));
+            let mut props = PhpArray::new();
+            for (k, v) in items {
+                props.insert(k, v);
+            }
+            let mut out = PhpArray::new();
+            out.insert(
+                Key::from_bytes(b"class".to_vec()),
+                Value::String(class.as_bytes().to_vec()),
+            );
+            out.insert(Key::from_bytes(b"props".to_vec()), Value::Array(props));
+            Value::Array(out)
+        }
+        Value::Array(a) => {
+            let mut out = PhpArray::new();
+            for (k, v) in a.iter() {
+                out.insert(k.clone(), ai_http_summary(v));
+            }
+            Value::Array(out)
+        }
+        other => other.clone(),
+    }
+}
+
+fn key_bytes(k: &Key) -> Vec<u8> {
+    match k {
+        Key::Int(i) => i.to_string().into_bytes(),
+        Key::String(s) => s.clone(),
+    }
+}
+
+thread_local! {
+    /// The scratch directory of the program being replayed (`files` input), if any.
+    static AI_HTTP_TMP: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Replaces the scratch directory path with `{TMP}` in every string of a value.
+fn ai_http_scrub(v: &Value) -> Value {
+    let Some(tmp) = AI_HTTP_TMP.with(|t| t.borrow().clone()) else {
+        return v.clone();
+    };
+    let needle = tmp.to_string_lossy().into_owned().into_bytes();
+    fn walk(v: &Value, needle: &[u8]) -> Value {
+        match v {
+            Value::String(s) => {
+                let mut out = Vec::new();
+                let mut i = 0;
+                while i < s.len() {
+                    if s[i..].starts_with(needle) {
+                        out.extend_from_slice(b"{TMP}");
+                        i += needle.len();
+                    } else {
+                        out.push(s[i]);
+                        i += 1;
+                    }
+                }
+                Value::String(out)
+            }
+            Value::Array(a) => {
+                let mut out = PhpArray::new();
+                for (k, x) in a.iter() {
+                    out.insert(k.clone(), walk(x, needle));
+                }
+                Value::Array(out)
+            }
+            other => other.clone(),
+        }
+    }
+    walk(v, &needle)
+}
+
+/// One ai_http argument: object references, PSR-7 requests and throwables resolve here,
+/// arrays decode element by element, everything else is a plain tagged value.
+fn ai_http_decode(
+    raw: &Json,
+    objs: &std::collections::HashMap<String, Value>,
+    psr: &mut Vec<wprs_http_client::psr7_message::Message>,
+) -> Result<Value, String> {
+    use wprs_http_client::psr7_message::Message;
+    if let Some(name) = raw.get("ref").and_then(Json::as_str) {
+        return Ok(objs.get(name).cloned().unwrap_or(Value::Null));
+    }
+    if let Some(rel) = raw.get("tmp_path").and_then(Json::as_str) {
+        let dir = AI_HTTP_TMP
+            .with(|t| t.borrow().clone())
+            .ok_or("tmp_path without files")?;
+        return Ok(Value::String(
+            dir.join(rel).to_string_lossy().as_bytes().to_vec(),
+        ));
+    }
+    if let Some(items) = raw.get("array").and_then(Json::as_array) {
+        let mut out = PhpArray::new();
+        for pair in items {
+            let pair = pair.as_array().ok_or("array pair")?;
+            let k = value_in(pair.first().ok_or("array key")?)?;
+            let key = match k {
+                Value::Int(i) => Key::Int(i),
+                other => Key::from_bytes(other.to_string_bytes()),
+            };
+            out.insert(
+                key,
+                ai_http_decode(pair.get(1).ok_or("array value")?, objs, psr)?,
+            );
+        }
+        return Ok(Value::Array(out));
+    }
+    if let Some(parts) = raw.get("psr_request").and_then(Json::as_array) {
+        let args: Vec<Value> = parts.iter().map(value_in).collect::<Result<_, _>>()?;
+        let m = Message::new_request(&args).map_err(|e| e.message)?;
+        psr.push(m);
+        let mut props = PhpArray::new();
+        props.insert(
+            Key::from_bytes(b"idx".to_vec()),
+            Value::Int(psr.len() as i64 - 1),
+        );
+        return Ok(Value::Object {
+            class: "psr_request".to_owned(),
+            properties: props,
+        });
+    }
+    if let Some(parts) = raw.get("psr_response").and_then(Json::as_array) {
+        use wprs_http_client::simplepie::http_response::{PSR_DOUBLE_CLASS, response_shape};
+        let args: Vec<Value> = parts.iter().map(value_in).collect::<Result<_, _>>()?;
+        let m = Message::new_response(&args).map_err(|e| e.message)?;
+        let Value::Array(shape) = response_shape(&m) else {
+            return Err("response shape".into());
+        };
+        return Ok(Value::Object {
+            class: PSR_DOUBLE_CLASS.to_owned(),
+            properties: shape,
+        });
+    }
+    if raw.get("psr_response_plain").is_some() {
+        return Ok(Value::Object {
+            class: "WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response".to_owned(),
+            properties: PhpArray::new(),
+        });
+    }
+    if let Some(pair) = raw.get("throwable").and_then(Json::as_array) {
+        let cls = pair
+            .first()
+            .and_then(Json::as_str)
+            .ok_or("throwable class")?;
+        let msg = value_in(pair.get(1).ok_or("throwable message")?)?;
+        let mut props = PhpArray::new();
+        props.insert(Key::from_bytes(b"message".to_vec()), msg);
+        return Ok(Value::Object {
+            class: cls.to_owned(),
+            properties: props,
+        });
+    }
+    value_in(raw)
+}
+
+/// One program over the php-ai-client `Providers\Http` classes.
+fn ai_http_program(input: &Json) -> Result<Json, String> {
+    use std::collections::HashMap;
+    use wprs_http_client::ai_client::http as h;
+    use wprs_http_client::psr7_message::Message;
+
+    let mut objs: HashMap<String, Value> = HashMap::new();
+    let mut psr: Vec<Message> = Vec::new();
+    let mut results = Vec::new();
+    let tmp = match input.get("files").and_then(Json::as_object) {
+        Some(f) => Some(Psr7TmpDir::new(Some(f))?),
+        None => None,
+    };
+    AI_HTTP_TMP.with(|t| *t.borrow_mut() = tmp.as_ref().map(|d| d.0.clone()));
+
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let kind = op[0].as_str().ok_or("op kind")?;
+        let text = |i: usize| -> Result<&str, String> { op[i].as_str().ok_or("op name".into()) };
+
+        // Decode arguments (ops[from..]) into PHP values.
+        let decode = |from: usize,
+                      objs: &HashMap<String, Value>,
+                      psr: &mut Vec<Message>|
+         -> Result<Vec<Value>, String> {
+            op[from..]
+                .iter()
+                .map(|raw| ai_http_decode(raw, objs, psr))
+                .collect()
+        };
+
+        let outcome: Result<Option<(Option<String>, Value)>, Thrown> = match kind {
+            "new" => {
+                let name = text(1)?.to_owned();
+                let args = decode(3, &objs, &mut psr)?;
+                let built = ai_http_new(text(2)?, &args);
+                built.map(|v| {
+                    objs.insert(name, v.clone());
+                    Some((None, v))
+                })
+            }
+            "clone" => match objs.get(text(2)?).cloned() {
+                None => Err(Thrown {
+                    class: "Error",
+                    message: "__clone method called on non-object".to_owned(),
+                }),
+                Some(v) => match crate::ai_obj_vectors::clone_object(&v) {
+                    Some(Err(e)) => Err(e),
+                    Some(Ok(cloned)) => {
+                        objs.insert(text(1)?.to_owned(), cloned.clone());
+                        Ok(Some((None, cloned)))
+                    }
+                    None => {
+                        objs.insert(text(1)?.to_owned(), v.clone());
+                        Ok(Some((None, v)))
+                    }
+                },
+            },
+            "call" | "callto" => {
+                let (dest, o) = if kind == "callto" {
+                    (Some(text(1)?.to_owned()), 2)
+                } else {
+                    (None, 1)
+                };
+                let name = text(o)?.to_owned();
+                let method = text(o + 1)?.to_owned();
+                let args = decode(o + 2, &objs, &mut psr)?;
+                match objs.get_mut(&name) {
+                    None => Err(Thrown {
+                        class: "Error",
+                        message: format!("Call to a member function {method}() on null"),
+                    }),
+                    Some(obj) => ai_http_call(obj, &method, &args).map(|v| Some((dest, v))),
+                }
+            }
+            "static" | "staticto" => {
+                let (dest, o) = if kind == "staticto" {
+                    (Some(text(1)?.to_owned()), 2)
+                } else {
+                    (None, 1)
+                };
+                let class = text(o)?.to_owned();
+                let method = text(o + 1)?.to_owned();
+                let args = decode(o + 2, &objs, &mut psr)?;
+                ai_http_static(&class, &method, &args, &psr).map(|v| Some((dest, v)))
+            }
+            other => return Err(format!("unknown ai_http op {other}")),
+        };
+        match outcome {
+            Ok(Some((dest, v))) => {
+                if let (Some(d), Value::Object { .. }) = (dest, &v) {
+                    objs.insert(d, v.clone());
+                }
+                results.push(json!({"ok": value_out(&ai_http_scrub(&ai_http_summary(&v)))}));
+            }
+            Ok(None) => results.push(json!({"ok": null})),
+            Err(e) => {
+                let scrubbed = ai_http_scrub(&Value::String(e.message.clone().into_bytes()));
+                results.push(thrown(&Thrown {
+                    class: e.class,
+                    message: String::from_utf8_lossy(&scrubbed.to_string_bytes()).into_owned(),
+                }));
+            }
+        }
+        let _ = &h::CLIENT_EXCEPTION;
+    }
+    AI_HTTP_TMP.with(|t| *t.borrow_mut() = None);
+    Ok(json!({"results": results}))
+}
+
+fn ai_http_new(class: &str, args: &[Value]) -> Result<Value, Thrown> {
+    use wprs_http_client::ai_client::http as h;
+    if let Some(r) = crate::ai_obj_vectors::new_object(class, args) {
+        return r;
+    }
+    match class {
+        "HeadersCollection" => h::HeadersCollection::new(args).map(|v| v.to_value()),
+        "RequestOptions" => Ok(h::RequestOptions::default().to_value()),
+        "Request" => h::Request::new(args, false).map(|v| v.to_value()),
+        "Response" => h::Response::new(args, false).map(|v| v.to_value()),
+        "ApiKeyRequestAuthentication" => {
+            h::ApiKeyRequestAuthentication::new(args, false).map(|v| v.to_value())
+        }
+        other => Err(Thrown {
+            class: "Error",
+            message: format!("unknown class {other}"),
+        }),
+    }
+}
+
+fn bytes_or_null(v: Option<Vec<u8>>) -> Value {
+    v.map_or(Value::Null, Value::String)
+}
+
+/// A call on a stored object: the value form is updated in place by mutators.
+fn ai_http_call(obj: &mut Value, method: &str, args: &[Value]) -> Result<Value, Thrown> {
+    use wprs_http_client::ai_client::http as h;
+    let class = match obj {
+        Value::Object { class, .. } => class.clone(),
+        _ => String::new(),
+    };
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let no_method = || Thrown {
+        class: "Error",
+        message: format!("Call to undefined method {class}::{method}()"),
+    };
+    if let Some(r) = crate::ai_obj_vectors::call_object(obj, &class, method, args) {
+        return r;
+    }
+    match class.as_str() {
+        h::HeadersCollection::CLASS => {
+            let mut c = h::HeadersCollection::from_value(obj).ok_or_else(no_method)?;
+            let r = match method {
+                "get" => c.get(args),
+                "getAll" => Ok(c.get_all()),
+                "getAsString" => c.get_as_string(args),
+                "has" => c.has(args).map(Value::Bool),
+                "set" => c.set_value(&arg(0), &arg(1), false).map(|()| Value::Null),
+                "withHeader" => c.with_header(&arg(0), &arg(1), false).map(|n| n.to_value()),
+                _ => Err(no_method()),
+            };
+            *obj = c.to_value();
+            r
+        }
+        h::RequestOptions::CLASS => {
+            let mut o = h::RequestOptions::from_value(obj).ok_or_else(no_method)?;
+            let r = match method {
+                "setTimeout" => o.set_timeout(&arg(0), false).map(|()| Value::Null),
+                "setConnectTimeout" => o.set_connect_timeout(&arg(0), false).map(|()| Value::Null),
+                "setMaxRedirects" => o.set_max_redirects(&arg(0), false).map(|()| Value::Null),
+                "getTimeout" => Ok(o.get_timeout()),
+                "getConnectTimeout" => Ok(o.get_connect_timeout()),
+                "allowsRedirects" => Ok(o.allows_redirects()),
+                "getMaxRedirects" => Ok(o.get_max_redirects()),
+                "toArray" => Ok(Value::Array(o.to_array())),
+                "validateTimeout" => o.validate_timeout_method(args).map(|()| Value::Null),
+                _ => Err(no_method()),
+            };
+            *obj = o.to_value();
+            r
+        }
+        h::Request::CLASS => {
+            let r = h::Request::from_value(obj).ok_or_else(no_method)?;
+            match method {
+                "getMethod" => Ok(r.get_method()),
+                "getUri" => Ok(Value::String(r.get_uri())),
+                "getHeaders" => Ok(r.get_headers()),
+                "getHeader" => r.get_header(args),
+                "getHeaderAsString" => r.get_header_as_string(args),
+                "hasHeader" => r.has_header(args).map(Value::Bool),
+                "getBody" => r.get_body().map(bytes_or_null),
+                "getContentType" => r.get_content_type().map(bytes_or_null),
+                "withHeader" => r.with_header(&arg(0), &arg(1), false).map(|n| n.to_value()),
+                "withData" => Ok(r.with_data(&arg(0)).to_value()),
+                "getData" => Ok(r.get_data()),
+                "getOptions" => Ok(r.get_options()),
+                "withOptions" => r.with_options(&arg(0)).map(|n| n.to_value()),
+                "toArray" => r.to_array().map(Value::Array),
+                _ => Err(no_method()),
+            }
+        }
+        h::Response::CLASS => {
+            let r = h::Response::from_value(obj).ok_or_else(no_method)?;
+            match method {
+                "getStatusCode" => Ok(Value::Int(r.get_status_code())),
+                "getHeaders" => Ok(r.get_headers()),
+                "getHeader" => r.get_header(args),
+                "getHeaderAsString" => r.get_header_as_string(args),
+                "getBody" => Ok(r.get_body()),
+                "hasHeader" => r.has_header(args).map(Value::Bool),
+                "isSuccessful" => Ok(Value::Bool(r.is_successful())),
+                "getData" => Ok(r.get_data()),
+                "toArray" => Ok(Value::Array(r.to_array())),
+                _ => Err(no_method()),
+            }
+        }
+        h::ApiKeyRequestAuthentication::CLASS => {
+            let a = h::ApiKeyRequestAuthentication {
+                api_key: match obj {
+                    Value::Object { properties, .. } => properties
+                        .get(&Key::from_bytes(b"apiKey".to_vec()))
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default(),
+                    _ => Vec::new(),
+                },
+            };
+            match method {
+                "authenticateRequest" => a.authenticate_request(&arg(0)).map(|r| r.to_value()),
+                "getApiKey" => Ok(Value::String(a.get_api_key())),
+                "toArray" => Ok(Value::Array(a.to_array())),
+                _ => Err(no_method()),
+            }
+        }
+        h::CLIENT_EXCEPTION | h::NETWORK_EXCEPTION => {
+            let e = ai_http_exception_from_value(obj);
+            match method {
+                "getRequest" => e.get_request().map(|r| r.to_value()),
+                _ => Err(no_method()),
+            }
+        }
+        _ => Err(no_method()),
+    }
+}
+
+fn ai_http_exception_from_value(v: &Value) -> wprs_http_client::ai_client::http::HttpException {
+    use wprs_http_client::ai_client::http as h;
+    let (class, request) = match v {
+        Value::Object { class, properties } => (
+            class.clone(),
+            properties
+                .get(&Key::from_bytes(b"request".to_vec()))
+                .and_then(h::Request::from_value),
+        ),
+        _ => (String::new(), None),
+    };
+    let class: &'static str = if class == h::NETWORK_EXCEPTION {
+        h::NETWORK_EXCEPTION
+    } else {
+        h::CLIENT_EXCEPTION
+    };
+    h::HttpException {
+        class,
+        message: Vec::new(),
+        code: 0,
+        request,
+        previous: None,
+    }
+}
+
+fn ai_http_static(
+    class: &str,
+    method: &str,
+    args: &[Value],
+    psr: &[wprs_http_client::psr7_message::Message],
+) -> Result<Value, Thrown> {
+    use wprs_http_client::ai_client::http as h;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let no_method = || Thrown {
+        class: "Error",
+        message: format!("Call to undefined method {class}::{method}()"),
+    };
+    let schema = |a: wprs_php::PhpArray| Ok(Value::Array(a));
+    let psr_of = |v: &Value, f: &str, pos: usize, name: &str| -> Result<usize, Thrown> {
+        match v {
+            Value::Object { class, properties } if class == "psr_request" => properties
+                .get(&Key::from_bytes(b"idx".to_vec()))
+                .map(Value::to_int)
+                .map(|i| i as usize)
+                .ok_or_else(no_method),
+            other => Err(Thrown {
+                class: "TypeError",
+                message: format!(
+                    "{f}(): Argument #{pos} (${name}) must be of type WordPress\\AiClientDependencies\\Psr\\Http\\Message\\RequestInterface, {} given",
+                    wprs_http_client::requests::zend_type(other)
+                ),
+            }),
+        }
+    };
+    let exc = |r: Result<h::HttpException, Thrown>| r.map(|e| e.to_value());
+    if let Some(r) = crate::ai_obj_vectors::static_call(class, method, args) {
+        return r;
+    }
+    match (class, method) {
+        ("RequestOptions", "fromArray") => {
+            h::RequestOptions::from_array_value(&arg(0), false).map(|v| v.to_value())
+        }
+        ("RequestOptions", "getJsonSchema") => schema(h::RequestOptions::get_json_schema()),
+        ("RequestOptions", "isArrayShape") => {
+            h::RequestOptions::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("Request", "fromArray") => h::Request::from_array_value(&arg(0)).map(|v| v.to_value()),
+        ("Request", "getJsonSchema") => schema(h::Request::get_json_schema()),
+        ("Request", "isArrayShape") => h::Request::is_array_shape(&arg(0)).map(Value::Bool),
+        ("Request", "fromPsrRequest") => {
+            let i = psr_of(
+                &arg(0),
+                "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::fromPsrRequest",
+                1,
+                "psrRequest",
+            )?;
+            h::Request::from_psr_request(&psr[i]).map(|v| v.to_value())
+        }
+        ("Response", "fromArray") => h::Response::from_array_value(&arg(0)).map(|v| v.to_value()),
+        ("Response", "getJsonSchema") => schema(h::Response::get_json_schema()),
+        ("Response", "isArrayShape") => h::Response::is_array_shape(&arg(0)).map(Value::Bool),
+        ("ApiKeyRequestAuthentication", "fromArray") => {
+            h::ApiKeyRequestAuthentication::from_array_value(&arg(0)).map(|v| v.to_value())
+        }
+        ("ApiKeyRequestAuthentication", "getJsonSchema") => {
+            schema(h::ApiKeyRequestAuthentication::get_json_schema())
+        }
+        ("ApiKeyRequestAuthentication", "isArrayShape") => {
+            h::ApiKeyRequestAuthentication::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("ClientException", "fromClientErrorResponse") => {
+            exc(h::client_exception_from_response(args))
+        }
+        ("ServerException", "fromServerErrorResponse") => {
+            exc(h::server_exception_from_response(args))
+        }
+        ("RedirectException", "fromRedirectResponse") => {
+            exc(h::redirect_exception_from_response(args))
+        }
+        ("ResponseException", "fromMissingData") => {
+            exc(h::response_exception_from_missing_data(args))
+        }
+        ("ResponseException", "fromInvalidData") => {
+            exc(h::response_exception_from_invalid_data(args))
+        }
+        ("NetworkException", "fromPsr18NetworkException") => {
+            let f = format!("{}::fromPsr18NetworkException", h::NETWORK_EXCEPTION);
+            let i = psr_of(&arg(0), &f, 1, "psrRequest")?;
+            let (pc, pm) = match arg(1) {
+                Value::Object { class, properties } if class != "psr_request" => (
+                    class,
+                    properties
+                        .get(&Key::from_bytes(b"message".to_vec()))
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default(),
+                ),
+                other => {
+                    return Err(Thrown {
+                        class: "TypeError",
+                        message: format!(
+                            "{f}(): Argument #2 ($networkException) must be of type Throwable, {} given",
+                            wprs_http_client::requests::zend_type(&other)
+                        ),
+                    });
+                }
+            };
+            exc(h::network_exception_from_psr18(&psr[i], &pc, &pm))
+        }
+        ("ErrorMessageExtractor", "extractFromResponseData") => {
+            Ok(h::extract_error_message_method(args))
+        }
+        ("ResponseUtil", "throwIfNotSuccessful") => h::throw_if_not_successful(args)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_thrown()),
+        _ => Err(no_method()),
+    }
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if let Some(spec) = input.get("mailer") {
+        return mailer_program(spec);
+    }
+    if let Some(spec) = input.get("dsn") {
+        return dsn_program(spec);
+    }
+    if let Some(spec) = input.get("pop3") {
+        return pop3_program(spec);
+    }
+    if let Some(spec) = input.get("byref") {
+        return byref_program(function, spec);
+    }
+    if let Some(spec) = input.get("pclzip") {
+        return pclzip_program(spec);
+    }
+    if let Some(spec) = input.get("flv") {
+        return flv_program(spec);
+    }
+    if input.get("fn").is_some() {
+        return pclzip_fn(function, input);
+    }
+    if input.get("mailexc").is_some() {
+        return mailexc_program(input);
+    }
     if input.get("ai_enum").is_some() {
         return ai_enum_program(input);
     }
@@ -2995,6 +4668,18 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     }
     if input.get("ai_tok_exc").is_some() {
         return ai_tok_exc_program(input);
+    }
+    if input.get("ai_mime").is_some() {
+        return ai_mime_program(input);
+    }
+    if input.get("ai_file").is_some() {
+        return ai_file_program(input);
+    }
+    if input.get("ai_http").is_some() {
+        return ai_http_program(input);
+    }
+    if input.get("ai_model_config").is_some() {
+        return ai_model_config_program(input);
     }
     if input.get("sp_enclosure").is_some() {
         return sp_enclosure_program(input);
@@ -3069,6 +4754,11 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         "Ipv6::check_ipv6" => reply(ipv6::check_ipv6(&arg(0)).map(Value::Bool)),
         name if name.starts_with("Misc::") => return misc(name, &args),
         name if name.starts_with("getid3_lib::") => return getid3(name, &args),
+        name if (name.starts_with("getid3_") || name.starts_with("getID3::"))
+            && name.contains("::") =>
+        {
+            return getid3_module(name, &args);
+        }
         name if name.starts_with("PHPMailer::") => return phpmailer(name, input, &args),
         "Parser::prepareHeaders" => {
             let function = "SimplePie\\HTTP\\Parser::prepareHeaders";

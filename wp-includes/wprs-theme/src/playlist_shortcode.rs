@@ -143,11 +143,18 @@ pub fn wp_playlist_shortcode<C: ThemeContext>(
     render(ctx, attr)
 }
 
+/// wp_playlist_shortcode's static $instance.
+#[derive(Debug, Default)]
+struct PlaylistInstance(i64);
+
 /// wp_playlist_shortcode( $attr ).
 pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, ThemeError> {
+    let instance = {
+        let inst = ctx.theme_state().features.get_mut::<PlaylistInstance>();
+        inst.0 += 1;
+        inst.0
+    };
     for hook in [
-        "post_playlist",
-        "wp_playlist_scripts",
         "wp_get_attachment_id3_keys",
         "wp_get_attachment_link",
         "wp_get_attachment_link_attributes",
@@ -173,6 +180,15 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
             attr.insert(key("orderby"), text(b"post__in"));
         }
         attr.insert(key("include"), text(&ids));
+    }
+    let override_out = wprs_hooks::apply_filters(
+        ctx,
+        "post_playlist",
+        text(b""),
+        &[Value::Array(attr.clone()), Value::Int(instance)],
+    );
+    if override_out.to_bool() {
+        return Ok(override_out.to_string_bytes());
     }
     let post_id = post
         .as_ref()
@@ -422,8 +438,14 @@ pub fn render<C: ThemeContext>(ctx: &mut C, attr: &PhpArray) -> Result<Vec<u8>, 
         items.push([b"<li>".as_slice(), &link, b"</li>"].concat());
     }
     data.push_str("]}");
-    // The first playlist runs do_action( 'wp_playlist_scripts' ).
+    // The first playlist runs do_action( 'wp_playlist_scripts', $atts['type'], $atts['style'] ).
     if !templates_loaded(ctx) {
+        let style_arg = get("style");
+        wprs_hooks::do_action(
+            ctx,
+            "wp_playlist_scripts",
+            &[text(kind.as_bytes()), text(&style_arg)],
+        );
         wp_playlist_scripts(ctx, kind);
     }
     let safe_style = content::esc_attr(ctx, &get("style"))?;

@@ -155,6 +155,55 @@ fn authenticate(
             )])
         });
     };
+    // apply_filters( 'wp_authenticate_user', $user, $password ): a WP_Error
+    // ends the check; another WP_User replaces the user.
+    let mut user_object = PhpArray::new();
+    put(&mut user_object, "ID", Value::Int(id));
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_authenticate_user",
+        Value::Object {
+            class: "WP_User".into(),
+            properties: user_object,
+        },
+        &[text(password)],
+    );
+    let (id, hash) = match &filtered {
+        Value::Object { class, properties } if class == "WP_Error" => {
+            let mut pairs: Vec<(String, Vec<u8>)> = Vec::new();
+            if let Some(Value::Array(errors)) = properties.get(&Key::from_bytes(b"errors".to_vec()))
+            {
+                for (code, messages) in errors.iter() {
+                    let code = match code {
+                        Key::Int(i) => i.to_string(),
+                        Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                    };
+                    if let Value::Array(messages) = messages {
+                        for (_, message) in messages.iter() {
+                            pairs.push((code.clone(), message.to_string_bytes()));
+                        }
+                    }
+                }
+            }
+            let pairs: Vec<(&str, Vec<u8>)> =
+                pairs.iter().map(|(c, m)| (c.as_str(), m.clone())).collect();
+            return Ok(error_value(&pairs));
+        }
+        Value::Object { class, properties } if class == "WP_User" => {
+            let replaced = properties
+                .get(&Key::from_bytes(b"ID".to_vec()))
+                .map_or(id, Value::to_int);
+            if replaced == id {
+                (id, hash)
+            } else {
+                match user_row(ctx, "ID", replaced.to_string().as_bytes())? {
+                    Some(found) => found,
+                    None => return Err("wp_authenticate_user returning a missing user".into()),
+                }
+            }
+        }
+        _ => return Err("wp_authenticate_user returning a non-user".into()),
+    };
     if !wprs_auth::pluggable::check_password(password, &hash) {
         let name = crate::login::esc_html(ctx, login)?;
         let lost = crate::login::wp_lostpassword_url(ctx)?;
@@ -249,16 +298,6 @@ pub(crate) fn _wp_get_current_user(
 }
 
 const APP_PASSWORDS_KEY: &[u8] = b"_application_passwords";
-
-/// A hook the check context cannot run callbacks for.
-fn refuse_hooked(ctx: &mut Ctx, names: &[&str]) -> Result<()> {
-    for name in names {
-        if ctx.hooks.has(name, None, None).to_bool() {
-            return Err(format!("{name} callbacks").into());
-        }
-    }
-    Ok(())
-}
 
 /// do_action( 'application_password_failed_authentication', $error ) with the
 /// error as a WP_Error object.
@@ -445,19 +484,27 @@ pub(crate) fn wp_authenticate_application_password(
         if !check_application_password(&password, &hash) {
             continue;
         }
-        // The errors action fills a WP_Error passed by handle.
-        refuse_hooked(ctx, &["wp_authenticate_application_password_errors"])?;
-        let uuid = item
-            .get(&Key::from_bytes(b"uuid".to_vec()))
-            .cloned()
-            .unwrap_or(Value::Null);
-        record_application_password_usage(ctx, id, &uuid)?;
         let mut props = PhpArray::new();
         put(&mut props, "ID", Value::Int(id));
         let user_object = Value::Object {
             class: "WP_User".into(),
             properties: props,
         };
+        wprs_hooks::do_action(
+            ctx,
+            "wp_authenticate_application_password_errors",
+            &[
+                error_value(&[]),
+                user_object.clone(),
+                Value::Array(item.clone()),
+                text(&password),
+            ],
+        );
+        let uuid = item
+            .get(&Key::from_bytes(b"uuid".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null);
+        record_application_password_usage(ctx, id, &uuid)?;
         wprs_hooks::do_action(
             ctx,
             "application_password_did_authenticate",
@@ -828,6 +875,13 @@ pub(crate) fn get_password_reset_key(ctx: &mut Ctx, user_id: i64) -> Result<Valu
 pub(crate) fn reset_password(ctx: &mut Ctx, user_id: i64, new_pass: &[u8]) -> Result<()> {
     use wprs_db::Field;
     use wprs_model::RowContext;
+    let mut props = PhpArray::new();
+    put(&mut props, "ID", Value::Int(user_id));
+    let user_obj = Value::Object {
+        class: "WP_User".into(),
+        properties: props,
+    };
+    wprs_hooks::do_action(ctx, "password_reset", &[user_obj.clone(), text(new_pass)]);
     let hash = wprs_auth::pluggable::hash_password(new_pass).map_err(|e| e.to_string())?;
     ctx.update_rows(
         "users",
@@ -846,7 +900,27 @@ pub(crate) fn reset_password(ctx: &mut Ctx, user_id: i64, new_pass: &[u8]) -> Re
         Value::Bool(false),
     )
     .map_err(|e| e.to_string())?;
+    wprs_hooks::do_action(ctx, "after_password_reset", &[user_obj, text(new_pass)]);
     Ok(())
+}
+
+/// A WP_Error in the post-api harness transport (`__class`, `errors`, `error_data`).
+pub(crate) fn wp_error_value(code: &str, message: &[u8]) -> Value {
+    let Value::Array(plain) = error_value(&[(code, message.to_vec())]) else {
+        return Value::Null;
+    };
+    let mut out = PhpArray::new();
+    put(&mut out, "__class", text(b"WP_Error"));
+    put(
+        &mut out,
+        "errors",
+        plain
+            .get(&Key::from_bytes(b"errors".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+    put(&mut out, "error_data", Value::Array(PhpArray::new()));
+    Value::Array(out)
 }
 
 /// `wp_validate_user_request_key( $request_id, $key )` for an existing request:

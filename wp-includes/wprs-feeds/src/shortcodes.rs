@@ -917,18 +917,20 @@ fn video_shortcode<C: FeedContext>(
             ctx.feed_state().shortcodes.video_instance
         }
     };
-    refuse_hooks(
+    refuse_hooks(ctx, &["wp_video_extensions", "mime_types"])?;
+    let override_val = apply_filters(
         ctx,
+        "wp_video_shortcode_override",
+        text(b""),
         &[
-            "wp_video_shortcode_override",
-            "wp_video_extensions",
-            "mime_types",
-            "wp_video_shortcode_library",
-            "wp_video_shortcode_class",
-            "wp_mediaelement_fallback",
-            "wp_video_shortcode",
+            Value::Array(attr.clone()),
+            text(content.unwrap_or(b"")),
+            Value::Int(instance),
         ],
-    )?;
+    );
+    if !matches!(&override_val, Value::String(s) if s.is_empty()) {
+        return Ok(Some(callback_output(&override_val)?));
+    }
     let types = ["mp4", "m4v", "webm", "ogv", "flv"];
     let mut defaults = PhpArray::new();
     for (name, value) in [
@@ -1002,8 +1004,25 @@ fn video_shortcode<C: FeedContext>(
         atts.insert(key("src"), Value::String(url));
         sources.insert(0, "src");
     }
+    let library = apply_filters(
+        ctx,
+        "wp_video_shortcode_library",
+        text(b"mediaelement"),
+        &[],
+    );
+    let library_bytes = bytes(&library);
+    if library_bytes == b"mediaelement" {
+        ctx.enqueue_mediaelement(true)?;
+    }
+    let class_in = atts.get(&key("class")).cloned().unwrap_or(Value::Null);
+    let class_out = apply_filters(
+        ctx,
+        "wp_video_shortcode_class",
+        class_in,
+        &[Value::Array(atts.clone())],
+    );
+    atts.insert(key("class"), class_out);
     let get = |name: &str| atts.get(&key(name)).cloned().unwrap_or(Value::Null);
-    ctx.enqueue_mediaelement(true)?;
     let mut attrs: Vec<Vec<u8>> = Vec::new();
     let class = bytes(&get("class"));
     if !php_empty(&class) {
@@ -1042,21 +1061,33 @@ fn video_shortcode<C: FeedContext>(
         };
         html.extend(php_trim(&content));
     }
-    html.extend(fallback_link(ctx, &fileurl)?);
+    if library_bytes == b"mediaelement" {
+        html.extend(fallback_link(ctx, &fileurl)?);
+    }
     html.extend(b"</video>");
     let width_rule = if get("width").to_bool() {
         format!("width: {}px;", get("width").to_int())
     } else {
         String::new()
     };
-    Ok(Some(
-        [
-            format!("<div style=\"{width_rule}\" class=\"wp-video\">").as_bytes(),
-            &html,
-            b"</div>",
-        ]
-        .concat(),
-    ))
+    let output = [
+        format!("<div style=\"{width_rule}\" class=\"wp-video\">").as_bytes(),
+        &html,
+        b"</div>",
+    ]
+    .concat();
+    let filtered = apply_filters(
+        ctx,
+        "wp_video_shortcode",
+        text(&output),
+        &[
+            Value::Array(atts.clone()),
+            Value::Null,
+            Value::Int(post_id),
+            library,
+        ],
+    );
+    Ok(Some(callback_output(&filtered)?))
 }
 
 fn current_post_id<C: FeedContext>(ctx: &mut C) -> i64 {
@@ -1287,18 +1318,20 @@ fn audio_shortcode<C: FeedContext>(
             ctx.feed_state().shortcodes.audio_instance
         }
     };
-    refuse_hooks(
+    refuse_hooks(ctx, &["wp_audio_extensions", "mime_types"])?;
+    let override_val = apply_filters(
         ctx,
+        "wp_audio_shortcode_override",
+        text(b""),
         &[
-            "wp_audio_shortcode_override",
-            "wp_audio_extensions",
-            "mime_types",
-            "wp_audio_shortcode_library",
-            "wp_audio_shortcode_class",
-            "wp_mediaelement_fallback",
-            "wp_audio_shortcode",
+            Value::Array(attr.clone()),
+            text(_content.unwrap_or(b"")),
+            Value::Int(instance),
         ],
-    )?;
+    );
+    if !matches!(&override_val, Value::String(s) if s.is_empty()) {
+        return Ok(Some(callback_output(&override_val)?));
+    }
     let types = ["mp3", "ogg", "flac", "m4a", "wav"];
     let mut defaults = PhpArray::new();
     for (name, value) in [
@@ -1338,11 +1371,31 @@ fn audio_shortcode<C: FeedContext>(
         atts.insert(key("src"), Value::String(url));
         sources.insert(0, "src");
     }
-    let get = |name: &str| atts.get(&key(name)).cloned().unwrap_or(Value::Null);
+    let library = apply_filters(
+        ctx,
+        "wp_audio_shortcode_library",
+        text(b"mediaelement"),
+        &[],
+    );
+    let library_bytes = bytes(&library);
     // 'mediaelement' === $library && did_action( 'init' ).
-    ctx.enqueue_mediaelement(false)?;
+    if library_bytes == b"mediaelement" {
+        ctx.enqueue_mediaelement(false)?;
+    }
+    let class_in = atts.get(&key("class")).cloned().unwrap_or(Value::Null);
+    let class_out = apply_filters(
+        ctx,
+        "wp_audio_shortcode_class",
+        class_in,
+        &[Value::Array(atts.clone())],
+    );
+    atts.insert(key("class"), class_out);
+    let get = |name: &str| atts.get(&key(name)).cloned().unwrap_or(Value::Null);
     let mut attrs: Vec<Vec<u8>> = Vec::new();
-    attrs.push(attribute(ctx, "class", &bytes(&get("class")))?);
+    let class = bytes(&get("class"));
+    if !php_empty(&class) {
+        attrs.push(attribute(ctx, "class", &class)?);
+    }
     let id = format!("audio-{post_id}-{instance}");
     attrs.push(attribute(ctx, "id", id.as_bytes())?);
     boolean_attributes(ctx, &get, &mut attrs)?;
@@ -1354,9 +1407,22 @@ fn audio_shortcode<C: FeedContext>(
     ]
     .concat();
     let fileurl = source_tags(ctx, &get, &sources, instance, &mut html)?;
-    html.extend(fallback_link(ctx, &fileurl)?);
+    if library_bytes == b"mediaelement" {
+        html.extend(fallback_link(ctx, &fileurl)?);
+    }
     html.extend(b"</audio>");
-    Ok(Some(html))
+    let filtered = apply_filters(
+        ctx,
+        "wp_audio_shortcode",
+        text(&html),
+        &[
+            Value::Array(atts.clone()),
+            Value::Null,
+            Value::Int(post_id),
+            library,
+        ],
+    );
+    Ok(Some(callback_output(&filtered)?))
 }
 
 fn unique_id<C: FeedContext>(

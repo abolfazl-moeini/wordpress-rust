@@ -313,7 +313,7 @@ pub(crate) fn mysql_week<C: QueryContext>(ctx: &mut C, column: &str) -> Result<S
 }
 
 /// functions.php::wp_checkdate with already integer-cast values.
-pub(crate) fn wp_checkdate<C: QueryContext>(
+pub fn wp_checkdate<C: QueryContext>(
     ctx: &mut C,
     month: i64,
     day: i64,

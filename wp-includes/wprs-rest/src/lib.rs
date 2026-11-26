@@ -24,11 +24,13 @@ mod comment_note_meta;
 mod comment_writes;
 mod comments;
 pub mod cron;
+pub mod post_meta;
 pub mod request;
 pub mod response;
 pub mod rest_misc;
 pub mod schema;
 pub mod server_registry;
+pub mod user_counts;
 pub use cron::wp_cron;
 pub use cron::{
     clear_hook as cron_clear_hook, scheduled_events as cron_scheduled_events,
@@ -49,8 +51,9 @@ pub use post_deletes::{
     wp_delete_post_unforced_check, wp_trash_post, wp_untrash_post,
 };
 pub use post_save::{
-    gmt_from_date, set_post_format, update_term_count, wp_insert_draft_page, wp_save_post_fields,
-    wp_set_object_terms, wp_unique_post_slug, wp_unique_post_slug_value, wp_update_post_fields,
+    gmt_from_date, set_post_format, update_term_count, wp_insert_draft_page, wp_save_post_array,
+    wp_save_post_fields, wp_set_object_terms, wp_unique_post_slug, wp_unique_post_slug_value,
+    wp_update_post_fields,
 };
 pub use post_writes::KsesFiltersRemoved;
 pub use users_delete::wp_delete_user;
