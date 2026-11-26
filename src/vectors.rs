@@ -5097,6 +5097,79 @@ const VECTORS: &[(&str, Replay)] = &[
     // WP_Theme block patterns.
     ("WP_Theme::get_block_patterns", theme_patterns),
     ("WP_Theme::cache_add", theme_patterns),
+    // Block render helpers.
+    (
+        "get_border_color_classes_for_block_core_search",
+        block_helpers,
+    ),
+    ("get_color_classes_for_block_core_search", block_helpers),
+    (
+        "get_typography_classes_for_block_core_search",
+        block_helpers,
+    ),
+    ("apply_block_core_search_border_styles", block_helpers),
+    ("block_core_social_link_get_color_classes", block_helpers),
+    ("block_core_social_link_get_color_styles", block_helpers),
+    ("block_core_social_link_services", block_helpers),
+    ("block_core_home_link_build_css_colors", block_helpers),
+    ("block_core_navigation_link_build_css_colors", block_helpers),
+    ("block_core_gallery_get_column_gap_value", block_helpers),
+    (
+        "block_core_gallery_data_id_backcompatibility",
+        block_helpers,
+    ),
+    ("block_core_page_list_get_submenu_visibility", block_helpers),
+    ("block_core_page_list_nest_pages", block_helpers),
+    ("block_core_latest_posts_migrate_categories", block_helpers),
+    ("block_core_latest_posts_get_excerpt_length", block_helpers),
+    ("block_core_navigation_link_maybe_urldecode", block_helpers),
+    (
+        "block_core_navigation_submenu_get_submenu_visibility",
+        block_helpers,
+    ),
+    (
+        "block_core_shared_navigation_render_submenu_icon",
+        block_helpers,
+    ),
+    ("wp_latest_comments_draft_or_post_title", block_helpers),
+    (
+        "block_core_post_template_uses_featured_image",
+        block_helpers,
+    ),
+    ("block_core_navigation_get_post_ids", block_helpers),
+    ("block_core_post_time_to_read_word_count", block_helpers),
+    ("block_core_heading_render", block_helpers),
+    ("block_core_tabs_generate_tabs_list", block_helpers),
+    ("block_core_tabs_provide_context", block_helpers),
+    ("block_core_tab_panel_render", block_helpers),
+    (
+        "WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag",
+        interactivity_directives,
+    ),
+    (
+        "WP_Interactivity_API::process_directives",
+        interactivity_api,
+    ),
+    ("WP_Interactivity_API::state", interactivity_api),
+    (
+        "block_core_navigation_parse_blocks_from_menu_items",
+        block_helpers,
+    ),
+    ("get_template_hierarchy", block_template_helpers),
+    ("wp_is_theme_directory_ignored", block_template_helpers),
+    ("_flatten_blocks", block_template_helpers),
+    (
+        "_inject_theme_attribute_in_template_part_block",
+        block_template_helpers,
+    ),
+    (
+        "_remove_theme_attribute_from_template_part_block",
+        block_template_helpers,
+    ),
+    ("_filter_block_template_part_area", block_template_helpers),
+    ("wp_embed_defaults", embed_helpers),
+    ("WP_Embed::get_embed_handler_html", embed_helpers),
+    ("wp_map_nav_menu_locations", nav_menu_registry),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),
@@ -5271,6 +5344,30 @@ fn block_registries(function: &str, input: Json) -> Result<Json> {
 
 fn theme_patterns(function: &str, input: Json) -> Result<Json> {
     crate::theme_patterns_vectors::evaluate(function, &input)
+}
+
+fn block_helpers(function: &str, input: Json) -> Result<Json> {
+    crate::block_helpers_vectors::evaluate(function, &input)
+}
+
+fn interactivity_directives(function: &str, input: Json) -> Result<Json> {
+    crate::interactivity_directives_vectors::evaluate(function, &input)
+}
+
+fn interactivity_api(function: &str, input: Json) -> Result<Json> {
+    crate::interactivity_api_vectors::evaluate(function, &input)
+}
+
+fn block_template_helpers(function: &str, input: Json) -> Result<Json> {
+    crate::block_template_helpers_vectors::evaluate(function, &input)
+}
+
+fn embed_helpers(function: &str, input: Json) -> Result<Json> {
+    crate::embed_helpers_vectors::evaluate(function, &input)
+}
+
+fn nav_menu_registry(function: &str, input: Json) -> Result<Json> {
+    crate::nav_menu_registry_vectors::evaluate(function, &input)
 }
 
 fn tinymce(function: &str, input: Json) -> Result<Json> {
