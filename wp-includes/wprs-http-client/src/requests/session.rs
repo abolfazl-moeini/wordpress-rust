@@ -317,7 +317,8 @@ fn inflate(data: &[u8], mode: Mode) -> Option<Vec<u8>> {
                     && decoder.total_out() == before_out
                     && out.capacity() > out.len()
                 {
-                    return Some(out);
+                    // The input ended before the stream did: PHP reports failure.
+                    return None;
                 }
             }
             Err(_) => return None,
@@ -365,13 +366,18 @@ fn gunzip(data: &[u8]) -> Option<Vec<u8>> {
                     && decoder.total_out() == before_out
                     && out.capacity() > out.len()
                 {
-                    return Some(out);
+                    // The input ended before the stream did: PHP reports failure.
+                    return None;
                 }
             }
             Err(_) => return None,
         }
     }
     let trailer = body.get(decoder.total_in() as usize..)?;
+    // zlib's gzip trailer is read leniently: one missing byte still succeeds.
+    if trailer.len() < 7 {
+        return None;
+    }
     if trailer.len() >= 8 {
         let mut crc = flate2::Crc::new();
         crc.update(&out);

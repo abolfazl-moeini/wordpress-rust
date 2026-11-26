@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2170 |
 | hook | 3110 | 509 |
-| method | 7528 | 1709 |
+| method | 7528 | 1711 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -10879,9 +10879,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WpOrg\Requests\Proxy\Http::register | wp-includes/Requests/src/Proxy/Http.php | verified | wprs_http_client::requests::hooks::Proxy::register; suite:WpOrg\Requests\Proxy\Http::register |
 | method | WpOrg\Requests\Requests::__construct | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::add_transport | wp-includes/Requests/src/Requests.php | not started |  |
-| method | WpOrg\Requests\Requests::compatible_gzinflate | wp-includes/Requests/src/Requests.php | not started |  |
+| method | WpOrg\Requests\Requests::compatible_gzinflate | wp-includes/Requests/src/Requests.php | verified | wprs_http_client::requests::session::compatible_gzinflate; suite:WpOrg\Requests\Requests::compatible_gzinflate |
 | method | WpOrg\Requests\Requests::decode_chunked | wp-includes/Requests/src/Requests.php | verified | wprs_http_client::requests::session::decode_chunked; suite:WpOrg\Requests\Requests::decode_chunked |
-| method | WpOrg\Requests\Requests::decompress | wp-includes/Requests/src/Requests.php | not started |  |
+| method | WpOrg\Requests\Requests::decompress | wp-includes/Requests/src/Requests.php | verified | wprs_http_client::requests::session::decompress; suite:WpOrg\Requests\Requests::decompress |
 | method | WpOrg\Requests\Requests::delete | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::flatten | wp-includes/Requests/src/Requests.php | verified | wprs_http_client::requests::session::flatten; suite:WpOrg\Requests\Requests::flatten |
 | method | WpOrg\Requests\Requests::get | wp-includes/Requests/src/Requests.php | not started |  |
