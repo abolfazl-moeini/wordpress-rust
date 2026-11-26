@@ -4,9 +4,11 @@
 //! `sodium_compat` implementation (with `ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = true`).
 
 pub mod base64;
+pub mod blake2b;
 pub mod chacha20;
 pub mod poly1305;
 pub mod salsa20;
+pub mod secretstream;
 pub mod siphash;
 pub mod util;
 

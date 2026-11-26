@@ -5,9 +5,12 @@ use serde_json::{Value as Json, json};
 use wprs_auth::sodium::{
     SodiumError,
     base64::Base64Variant,
+    blake2b::{self, Blake2bContext, Word64},
     chacha20::{self, ChaCha20Ctx},
     poly1305::{self, Poly1305State},
-    require_string, salsa20, siphash, util,
+    require_string, salsa20,
+    secretstream::SecretStreamState,
+    siphash, util,
 };
 use wprs_php::{Key, PhpArray, Value};
 
@@ -278,7 +281,293 @@ fn replay_poly_state(spec: &Json) -> Result<Json, String> {
     }))
 }
 
+fn word64_from_json(v: &Json) -> Result<Word64, String> {
+    let arr = v.as_array().ok_or("word64 array")?;
+    if arr.len() != 2 {
+        return Err("word64 len 2".to_owned());
+    }
+    Ok([
+        value_in(&arr[0])?.to_int() as u32,
+        value_in(&arr[1])?.to_int() as u32,
+    ])
+}
+
+fn word64_to_json(w: Word64) -> Json {
+    json!([i64::from(w[0]), i64::from(w[1])])
+}
+
+fn replay_blake2b(spec: &Json) -> Result<Json, String> {
+    let op = spec.get("op").and_then(Json::as_str).ok_or("blake2b op")?;
+    let res: Result<Json, SodiumError> = (|| match op {
+        "new64" => {
+            let hi = value_in(&spec["hi"])
+                .map_err(SodiumError::runtime)?
+                .to_int();
+            let lo = value_in(&spec["lo"])
+                .map_err(SodiumError::runtime)?
+                .to_int();
+            Ok(word64_to_json(blake2b::new64(hi, lo)))
+        }
+        "to64" => {
+            let num = value_in(&spec["num"]).map_err(SodiumError::runtime)?;
+            Ok(word64_to_json(blake2b::to64(&num)))
+        }
+        "add64" => {
+            let x = word64_from_json(&spec["x"]).map_err(SodiumError::runtime)?;
+            let y = word64_from_json(&spec["y"]).map_err(SodiumError::runtime)?;
+            Ok(word64_to_json(blake2b::add64(x, y)))
+        }
+        "add364" => {
+            let x = word64_from_json(&spec["x"]).map_err(SodiumError::runtime)?;
+            let y = word64_from_json(&spec["y"]).map_err(SodiumError::runtime)?;
+            let z = word64_from_json(&spec["z"]).map_err(SodiumError::runtime)?;
+            Ok(word64_to_json(blake2b::add364(x, y, z)))
+        }
+        "xor64" => {
+            let check = |key: &str, name: &str| -> Result<Word64, SodiumError> {
+                let arr = spec[key]
+                    .as_array()
+                    .ok_or_else(|| SodiumError::runtime("arr"))?;
+                let v0 = value_in(&arr[0]).map_err(SodiumError::runtime)?;
+                let v1 = value_in(&arr[1]).map_err(SodiumError::runtime)?;
+                if v0.numeric_value().is_none() {
+                    return Err(SodiumError::sodium(format!("{name}[0] is not an integer")));
+                }
+                if v1.numeric_value().is_none() {
+                    return Err(SodiumError::sodium(format!("{name}[1] is not an integer")));
+                }
+                Ok(blake2b::new64(v0.to_int(), v1.to_int()))
+            };
+            let x = check("x", "x")?;
+            let y = check("y", "y")?;
+            Ok(word64_to_json(blake2b::xor64(x, y)))
+        }
+        "rotr64" => {
+            let x = word64_from_json(&spec["x"]).map_err(SodiumError::runtime)?;
+            let c = value_in(&spec["c"]).map_err(SodiumError::runtime)?.to_int();
+            Ok(word64_to_json(blake2b::rotr64(x, c)))
+        }
+        "flatten64" => {
+            let x = word64_from_json(&spec["x"]).map_err(SodiumError::runtime)?;
+            Ok(json!(blake2b::flatten64(x)))
+        }
+        "load64" => {
+            let bytes =
+                hex_decode(spec["bytes"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let i = spec["i"].as_u64().unwrap_or(0) as usize;
+            Ok(word64_to_json(blake2b::load64(&bytes, i)))
+        }
+        "store64" => {
+            let mut buf = vec![0u8; spec["len"].as_u64().unwrap_or(8) as usize];
+            let i = spec["i"].as_u64().unwrap_or(0) as usize;
+            let u = word64_from_json(&spec["u"]).map_err(SodiumError::runtime)?;
+            blake2b::store64(&mut buf, i, u);
+            Ok(json!({"hex": hex_encode(&buf)}))
+        }
+        "pseudoConstructor" => Ok(Json::Null),
+        "context" => Ok(json!({"hex": hex_encode(&Blake2bContext::new().to_bytes())})),
+        "G" => {
+            let r = spec["r"].as_u64().unwrap_or(0) as usize;
+            let i = spec["i"].as_u64().unwrap_or(0) as usize;
+            let a = spec["a"].as_u64().unwrap_or(0) as usize;
+            let b = spec["b"].as_u64().unwrap_or(0) as usize;
+            let c = spec["c"].as_u64().unwrap_or(0) as usize;
+            let d = spec["d"].as_u64().unwrap_or(0) as usize;
+            let v_arr = spec["v"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("v"))?;
+            let m_arr = spec["m"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("m"))?;
+            let mut v = [[0u32; 2]; 16];
+            let mut m = [[0u32; 2]; 16];
+            for idx in 0..16 {
+                v[idx] = word64_from_json(&v_arr[idx]).map_err(SodiumError::runtime)?;
+                m[idx] = word64_from_json(&m_arr[idx]).map_err(SodiumError::runtime)?;
+            }
+            blake2b::g_mix(r, i, a, b, c, d, &mut v, &m);
+            Ok(Json::Array(v.into_iter().map(word64_to_json).collect()))
+        }
+        "compress" => {
+            let mut ctx = Blake2bContext::new();
+            let block =
+                hex_decode(spec["block"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            ctx.compress(&block);
+            Ok(json!({"hex": hex_encode(&ctx.to_bytes())}))
+        }
+        "increment_counter" => {
+            let mut ctx = Blake2bContext::new();
+            for inc_v in spec["incs"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("incs"))?
+            {
+                let inc = value_in(inc_v).map_err(SodiumError::runtime)?.to_int();
+                ctx.increment_counter(inc)?;
+            }
+            Ok(json!({"hex": hex_encode(&ctx.to_bytes())}))
+        }
+        "init" => {
+            let key = spec
+                .get("key")
+                .and_then(Json::as_str)
+                .map(hex_decode)
+                .transpose()
+                .map_err(SodiumError::runtime)?;
+            let outlen = spec.get("outlen").and_then(Json::as_u64).unwrap_or(64) as usize;
+            let salt = spec
+                .get("salt")
+                .and_then(Json::as_str)
+                .map(hex_decode)
+                .transpose()
+                .map_err(SodiumError::runtime)?;
+            let personal = spec
+                .get("personal")
+                .and_then(Json::as_str)
+                .map(hex_decode)
+                .transpose()
+                .map_err(SodiumError::runtime)?;
+            let ctx =
+                Blake2bContext::init(key.as_deref(), outlen, salt.as_deref(), personal.as_deref())?;
+            Ok(json!({"hex": hex_encode(&ctx.to_bytes())}))
+        }
+        "hash" | "update" | "finish" | "contextToString" | "stringToContext" => {
+            let key = spec
+                .get("key")
+                .and_then(Json::as_str)
+                .map(hex_decode)
+                .transpose()
+                .map_err(SodiumError::runtime)?;
+            let outlen = spec.get("outlen").and_then(Json::as_u64).unwrap_or(64) as usize;
+            let salt = spec
+                .get("salt")
+                .and_then(Json::as_str)
+                .map(hex_decode)
+                .transpose()
+                .map_err(SodiumError::runtime)?;
+            let personal = spec
+                .get("personal")
+                .and_then(Json::as_str)
+                .map(hex_decode)
+                .transpose()
+                .map_err(SodiumError::runtime)?;
+            let mut ctx =
+                Blake2bContext::init(key.as_deref(), outlen, salt.as_deref(), personal.as_deref())?;
+            if let Some(chunks) = spec.get("chunks").and_then(Json::as_array) {
+                for ch in chunks {
+                    let b = hex_decode(ch.as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+                    ctx.update(&b)?;
+                }
+            }
+            if op == "contextToString" || op == "update" {
+                Ok(json!({"hex": hex_encode(&ctx.to_bytes())}))
+            } else if op == "stringToContext" {
+                let raw = if let Some(s) = spec.get("raw").and_then(Json::as_str) {
+                    hex_decode(s).map_err(SodiumError::runtime)?
+                } else {
+                    ctx.to_bytes()
+                };
+                let mut restored = Blake2bContext::from_bytes(&raw)?;
+                if let Some(tail) = spec.get("tail").and_then(Json::as_str) {
+                    let b = hex_decode(tail).map_err(SodiumError::runtime)?;
+                    restored.update(&b)?;
+                }
+                let digest = restored.finish(outlen)?;
+                Ok(json!({"hex": hex_encode(&digest)}))
+            } else {
+                let digest = ctx.finish(outlen)?;
+                Ok(json!({"hex": hex_encode(&digest)}))
+            }
+        }
+        "stringToSplFixedArray" => {
+            let bytes =
+                hex_decode(spec["bytes"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let ints: Vec<Json> = bytes.into_iter().map(|b| json!(i64::from(b))).collect();
+            Ok(Json::Array(ints))
+        }
+        "SplFixedArrayToString" => {
+            let ints = spec["ints"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("ints"))?;
+            let bytes: Vec<u8> = ints
+                .iter()
+                .map(|v| (v.as_i64().unwrap_or(0) & 0xff) as u8)
+                .collect();
+            Ok(json!({"hex": hex_encode(&bytes)}))
+        }
+        other => Err(SodiumError::runtime(format!("unknown blake2b op: {other}"))),
+    })();
+    Ok(match res {
+        Ok(val) => json!({"ok": val}),
+        Err(err) => json!({"thrown": [err.class, err.message]}),
+    })
+}
+
+fn replay_secretstream(spec: &Json) -> Result<Json, String> {
+    let mut state = if let Some(raw) = spec.get("fromString").and_then(Json::as_str) {
+        let bytes = hex_decode(raw)?;
+        match SecretStreamState::from_bytes(&bytes) {
+            Ok(s) => s,
+            Err(e) => return Ok(json!({"thrown": [e.class, e.message]})),
+        }
+    } else {
+        let key = hex_decode(spec["key"].as_str().ok_or("ss key")?)?;
+        let nonce = spec
+            .get("nonce")
+            .and_then(Json::as_str)
+            .map(hex_decode)
+            .transpose()?;
+        SecretStreamState::new(&key, nonce.as_deref())
+    };
+    let ops = spec.get("ops").and_then(Json::as_array).ok_or("ss ops")?;
+    let mut results = Vec::with_capacity(ops.len());
+    for op in ops {
+        let arr = op.as_array().ok_or("ss op")?;
+        let name = arr[0].as_str().ok_or("ss op name")?;
+        let step: Result<Value, SodiumError> = match name {
+            "counterReset" => {
+                state.counter_reset();
+                Ok(Value::Null)
+            }
+            "getKey" => Ok(Value::String(state.get_key().to_vec())),
+            "getCounter" => Ok(Value::String(state.get_counter().to_vec())),
+            "getNonce" => Ok(Value::String(state.get_nonce().to_vec())),
+            "getCombinedNonce" => Ok(Value::String(state.get_combined_nonce())),
+            "incrementCounter" => {
+                let times = arr.get(1).and_then(Json::as_u64).unwrap_or(1);
+                for _ in 0..times {
+                    state.increment_counter();
+                }
+                Ok(Value::Null)
+            }
+            "needsRekey" => Ok(Value::Bool(state.needs_rekey())),
+            "rekey" => {
+                let b = hex_decode(arr[1].as_str().ok_or("rekey hex")?)?;
+                state.rekey(&b);
+                Ok(Value::Null)
+            }
+            "xorNonce" => {
+                let b = hex_decode(arr[1].as_str().ok_or("xor hex")?)?;
+                state.xor_nonce(&b);
+                Ok(Value::Null)
+            }
+            "toString" => Ok(Value::String(state.to_bytes())),
+            other => return Err(format!("unknown secretstream op: {other}")),
+        };
+        results.push(finish(step));
+    }
+    Ok(json!({
+        "results": results,
+        "serialized": {"hex": hex_encode(&state.to_bytes())},
+    }))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if let Some(spec) = input.get("blake2b") {
+        return replay_blake2b(spec);
+    }
+    if let Some(spec) = input.get("secretstream") {
+        return replay_secretstream(spec);
+    }
     if let Some(spec) = input.get("chacha_ctx") {
         return replay_chacha_ctx(spec);
     }

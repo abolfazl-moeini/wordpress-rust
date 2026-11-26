@@ -90,6 +90,20 @@ register('ParagonIE_Sodium_Core_Poly1305', 'src/Core/Poly1305.php', [
     'onetimeauth', 'onetimeauth_verify',
 ], 64)
 
+# Slice 3: BLAKE2b (21 methods) + SecretStream\State (12 methods)
+register('ParagonIE_Sodium_Core_BLAKE2b', 'src/Core/BLAKE2b.php', [
+    'new64', 'to64', 'add64', 'add364', 'xor64', 'rotr64', 'flatten64',
+    'load64', 'store64', 'pseudoConstructor', 'context', 'compress', 'G',
+    'increment_counter', 'update', 'finish', 'init',
+    'stringToSplFixedArray', 'SplFixedArrayToString', 'contextToString', 'stringToContext',
+], 64)
+
+register('ParagonIE_Sodium_Core_SecretStream_State', 'src/Core/SecretStream/State.php', [
+    '__construct', 'counterReset', 'getKey', 'getCounter', 'getNonce',
+    'getCombinedNonce', 'incrementCounter', 'needsRekey', 'rekey',
+    'xorNonce', 'fromString', 'toString',
+], 64)
+
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
 
@@ -1005,6 +1019,251 @@ def poly1305_programs(rng, cls, method, n):
     raise KeyError((cls, method))
 
 
+def blake2b_programs(rng, method, n):
+    def w64():
+        return [rng.getrandbits(32), rng.getrandbits(32)]
+
+    if method == 'new64':
+        fixed = [[0, 0], [0xffffffff, 0xffffffff], [-1, -1], [0x123456789, 0xabcdef012]]
+        out = [{'blake2b': {'op': 'new64', 'hi': a, 'lo': b}} for a, b in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'new64', 'hi': rng.randint(-1 << 40, 1 << 40), 'lo': rng.randint(-1 << 40, 1 << 40)}})
+        return out[:n]
+
+    if method == 'to64':
+        fixed = [0, 1, -1, 42, 0xffffffff, 0x100000000, 0x123456789abcdef, -0x100000000]
+        out = [{'blake2b': {'op': 'to64', 'num': v}} for v in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'to64', 'num': rng.randint(-1 << 52, 1 << 52)}})
+        return out[:n]
+
+    if method == 'add64':
+        fixed = [
+            ([0, 0], [0, 0]), ([0, 0xffffffff], [0, 1]),
+            ([0xffffffff, 0xffffffff], [0, 1]), ([0x12345678, 0x9abcdef0], [0x87654321, 0xfedcba98]),
+        ]
+        out = [{'blake2b': {'op': 'add64', 'x': x, 'y': y}} for x, y in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'add64', 'x': w64(), 'y': w64()}})
+        return out[:n]
+
+    if method == 'add364':
+        fixed = [([0, 0xffffffff], [0, 0xffffffff], [0, 2]), ([0xffffffff, 0xffffffff], [0xffffffff, 0xffffffff], [0, 1])]
+        out = [{'blake2b': {'op': 'add364', 'x': x, 'y': y, 'z': z}} for x, y, z in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'add364', 'x': w64(), 'y': w64(), 'z': w64()}})
+        return out[:n]
+
+    if method == 'xor64':
+        fixed = [
+            ([0, 0], [0xffffffff, 0xffffffff]),
+            ([0x12345678, 0x9abcdef0], [0xfedcba98, 0x76543210]),
+            ([hx('bad'), 0], [0, 0]),
+            ([0, hx('bad')], [0, 0]),
+            ([0, 0], [hx('bad'), 0]),
+            ([0, 0], [0, hx('bad')]),
+        ]
+        out = [{'blake2b': {'op': 'xor64', 'x': x, 'y': y}} for x, y in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'xor64', 'x': w64(), 'y': w64()}})
+        return out[:n]
+
+    if method == 'rotr64':
+        fixed = [([0x12345678, 0x9abcdef0], c) for c in (0, 1, 16, 24, 31, 32, 33, 48, 63, 64, 65)]
+        out = [{'blake2b': {'op': 'rotr64', 'x': x, 'c': c}} for x, c in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'rotr64', 'x': w64(), 'c': rng.randint(0, 128)}})
+        return out[:n]
+
+    if method == 'flatten64':
+        fixed = [[0, 0], [0, 1], [1, 0], [0x7fffffff, 0xffffffff], [0x80000000, 0], [0xffffffff, 0xffffffff]]
+        out = [{'blake2b': {'op': 'flatten64', 'x': x}} for x in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'flatten64', 'x': [rng.randint(0, 0x7fffffff), rng.getrandbits(32)]}})
+        return out[:n]
+
+    if method == 'load64':
+        fixed = [(bytes(range(16)), 0), (bytes(range(16)), 8), (b'\xff' * 8, 0), (b'\x00' * 8, 0)]
+        out = [{'blake2b': {'op': 'load64', 'bytes': b.hex(), 'i': i}} for b, i in fixed]
+        while len(out) < n:
+            ln = rng.randint(8, 32)
+            i = rng.randint(0, ln - 8)
+            out.append({'blake2b': {'op': 'load64', 'bytes': rand_bytes(rng, ln, ln).hex(), 'i': i}})
+        return out[:n]
+
+    if method == 'store64':
+        fixed = [(8, 0, [0x01020304, 0x05060708]), (4, 0, [0x01020304, 0x05060708]), (12, 4, [0xffffffff, 0x11223344]), (10, 6, [0xaabbccdd, 0xeeff0011])]
+        out = [{'blake2b': {'op': 'store64', 'len': ln, 'i': i, 'u': u}} for ln, i, u in fixed]
+        while len(out) < n:
+            ln = rng.randint(1, 24)
+            i = rng.randint(0, ln - 1)
+            out.append({'blake2b': {'op': 'store64', 'len': ln, 'i': i, 'u': w64()}})
+        return out[:n]
+
+    if method in ('pseudoConstructor', 'context'):
+        return [{'blake2b': {'op': method}} for _ in range(n)]
+
+    if method == 'G':
+        out = []
+        for _ in range(n):
+            r = rng.randint(0, 11)
+            i = rng.randint(0, 7)
+            a, b, c, d = rng.sample(range(16), 4)
+            out.append({'blake2b': {'op': 'G', 'r': r, 'i': i, 'a': a, 'b': b, 'c': c, 'd': d, 'v': [w64() for _ in range(16)], 'm': [w64() for _ in range(16)]}})
+        return out[:n]
+
+    if method == 'compress':
+        fixed = [b'\x00' * 128, b'\xff' * 128, bytes(range(128))]
+        out = [{'blake2b': {'op': 'compress', 'block': b.hex()}} for b in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'compress', 'block': rand_bytes(rng, 128, 128).hex()}})
+        return out[:n]
+
+    if method == 'increment_counter':
+        fixed = [[0], [1], [128], [128, 128, 128], [-1], [0x7fffffff, 0x7fffffff]]
+        out = [{'blake2b': {'op': 'increment_counter', 'incs': incs}} for incs in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': 'increment_counter', 'incs': [rng.randint(0, 1 << 30) for _ in range(rng.randint(1, 4))]}})
+        return out[:n]
+
+    if method == 'init':
+        fixed = [
+            {}, {'outlen': 32}, {'outlen': 64}, {'outlen': 16}, {'outlen': 65},
+            {'key': b'secret'.hex(), 'outlen': 32},
+            {'key': (b'k' * 64).hex(), 'outlen': 64},
+            {'key': (b'k' * 65).hex(), 'outlen': 64},
+            {'salt': bytes(range(16)).hex(), 'outlen': 32},
+            {'personal': bytes(range(16, 32)).hex(), 'outlen': 64},
+            {'key': bytes(range(32)).hex(), 'outlen': 32, 'salt': bytes(range(16)).hex(), 'personal': bytes(range(16)).hex()},
+        ]
+        out = [{'blake2b': {'op': 'init', **f}} for f in fixed]
+        while len(out) < n:
+            spec = {'op': 'init', 'outlen': rng.choice([16, 20, 32, 48, 64])}
+            if rng.random() < 0.5:
+                spec['key'] = rand_bytes(rng, 0, 64).hex()
+            if rng.random() < 0.3:
+                spec['salt'] = rand_bytes(rng, 16, 16).hex()
+            if rng.random() < 0.3:
+                spec['personal'] = rand_bytes(rng, 16, 16).hex()
+            out.append({'blake2b': spec})
+        return out[:n]
+
+    if method in ('update', 'finish', 'contextToString', 'stringToContext'):
+        # RFC 7693 test vectors: "", "abc", keyed, multi-block >128B and >256B
+        fixed = [
+            {'chunks': []},
+            {'chunks': [b''.hex()]},
+            {'chunks': [b'abc'.hex()]},
+            {'chunks': [b'abc'.hex()], 'outlen': 32},
+            {'chunks': [b'a'.hex(), b'b'.hex(), b'c'.hex()], 'outlen': 64},
+            {'chunks': [(b'x' * 128).hex()], 'outlen': 64},
+            {'chunks': [(b'x' * 129).hex()], 'outlen': 64},
+            {'chunks': [(b'x' * 256).hex()], 'outlen': 64},
+            {'chunks': [(b'x' * 257).hex()], 'outlen': 64},
+            {'chunks': [(b'a' * 100).hex(), (b'b' * 200).hex(), (b'c' * 50).hex()], 'outlen': 32},
+            {'key': bytes(range(32)).hex(), 'chunks': [b'abc'.hex()], 'outlen': 32},
+            {'key': bytes(range(64)).hex(), 'chunks': [bytes(range(256)).hex()], 'outlen': 64},
+            {'salt': bytes(range(16)).hex(), 'personal': bytes(range(16, 32)).hex(), 'chunks': [b'hello'.hex()], 'outlen': 32},
+        ]
+        if method == 'stringToContext':
+            for f in fixed:
+                f['tail'] = b'extra-tail'.hex()
+        out = [{'blake2b': {'op': method, **f}} for f in fixed]
+        while len(out) < n:
+            spec = {
+                'op': method,
+                'outlen': rng.choice([16, 24, 32, 48, 64]),
+                'chunks': [rand_bytes(rng, 0, 180).hex() for _ in range(rng.randint(1, 4))],
+            }
+            if rng.random() < 0.4:
+                spec['key'] = rand_bytes(rng, 1, 64).hex()
+            if method == 'stringToContext':
+                spec['tail'] = rand_bytes(rng, 0, 150).hex()
+            out.append({'blake2b': spec})
+        return out[:n]
+
+    if method == 'stringToSplFixedArray':
+        fixed = [b'', b'\x00', b'\xff', b'hello', bytes(range(256))]
+        out = [{'blake2b': {'op': method, 'bytes': b.hex()}} for b in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': method, 'bytes': rand_bytes(rng, 0, 64).hex()}})
+        return out[:n]
+
+    if method == 'SplFixedArrayToString':
+        fixed = [[], [0], [255], [72, 101, 108, 108, 111], list(range(256))]
+        out = [{'blake2b': {'op': method, 'ints': x}} for x in fixed]
+        while len(out) < n:
+            out.append({'blake2b': {'op': method, 'ints': [rng.randint(0, 255) for _ in range(rng.randint(0, 48))]}})
+        return out[:n]
+    raise KeyError(method)
+
+
+def secretstream_programs(rng, method, n):
+    k32 = bytes(range(32))
+    n12 = bytes(range(12))
+    out = []
+    if method == '__construct':
+        fixed = [
+            {'key': k32.hex(), 'ops': [['getKey'], ['getCounter'], ['getNonce'], ['getCombinedNonce']]},
+            {'key': k32.hex(), 'nonce': n12.hex(), 'ops': [['getKey'], ['getCounter'], ['getNonce'], ['getCombinedNonce']]},
+            {'key': k32.hex(), 'nonce': b'short'.hex(), 'ops': [['getNonce']]},
+            {'key': b''.hex(), 'nonce': b''.hex(), 'ops': [['toString']]},
+        ]
+        out = [{'secretstream': f} for f in fixed]
+        while len(out) < n:
+            spec = {'key': rand_bytes(rng, 32, 32).hex(), 'ops': [['getKey'], ['getCounter'], ['getNonce']]}
+            if rng.random() < 0.7:
+                spec['nonce'] = rand_bytes(rng, 0, 16).hex()
+            out.append({'secretstream': spec})
+        return out[:n]
+
+    if method == 'fromString':
+        # 32B key + 4B counter + 12B nonce + 8B pad = 56B
+        good = k32 + b'\x05\x00\x00\x00' + n12 + b'\x01\x02\x03\x04\x05\x06\x07\x08'
+        rekey_at = k32 + b'\x00\x00\x01\x00' + n12 + b'\x00' * 8
+        fixed = [
+            {'fromString': good.hex(), 'ops': [['getKey'], ['getCounter'], ['getNonce'], ['getCombinedNonce'], ['needsRekey'], ['toString']]},
+            {'fromString': rekey_at.hex(), 'ops': [['needsRekey'], ['getCounter']]},
+            {'fromString': b'short'.hex(), 'ops': []},
+            {'fromString': (b'x' * 35).hex(), 'ops': []},
+        ]
+        out = [{'secretstream': f} for f in fixed]
+        while len(out) < n:
+            raw = rand_bytes(rng, 56, 56)
+            out.append({'secretstream': {'fromString': raw.hex(), 'ops': [['getKey'], ['getCounter'], ['getNonce'], ['toString']]}})
+        return out[:n]
+
+    # Method-focused stateful programs
+    fixed_ops = [
+        [['getKey'], ['getCounter'], ['getNonce'], ['getCombinedNonce'], ['needsRekey'], ['toString']],
+        [['incrementCounter', 1], ['getCounter'], ['getCombinedNonce'], ['needsRekey']],
+        [['incrementCounter', 65535], ['needsRekey'], ['getCounter'], ['counterReset'], ['getCounter'], ['needsRekey']],
+        [['xorNonce', bytes(range(12)).hex()], ['getNonce'], ['getCombinedNonce']],
+        [['xorNonce', b'\xff\xaa'.hex()], ['getNonce']],
+        [['rekey', (bytes(range(32, 64)) + bytes(range(8))).hex()], ['getKey'], ['getNonce'], ['toString']],
+        [['rekey', bytes(range(44)).hex()], ['incrementCounter', 5], ['xorNonce', b'12345678'.hex()], ['counterReset'], ['toString']],
+    ]
+    for ops in fixed_ops:
+        out.append({'secretstream': {'key': k32.hex(), 'nonce': n12.hex(), 'ops': ops}})
+    while len(out) < n:
+        ops = []
+        for _ in range(rng.randint(1, 5)):
+            choice = rng.choice(['inc', 'reset', 'rekey', 'xor', 'reads'])
+            if choice == 'inc':
+                ops.append(['incrementCounter', rng.choice([1, 2, 10, 65535])])
+            elif choice == 'reset':
+                ops.append(['counterReset'])
+            elif choice == 'rekey':
+                ops.append(['rekey', rand_bytes(rng, 32, 48).hex()])
+            elif choice == 'xor':
+                ops.append(['xorNonce', rand_bytes(rng, 0, 12).hex()])
+            else:
+                ops.extend([['getKey'], ['getCounter'], ['getNonce'], ['getCombinedNonce'], ['needsRekey']])
+        ops.append(['toString'])
+        out.append({'secretstream': {'key': rand_bytes(rng, 32, 32).hex(), 'nonce': rand_bytes(rng, 0, 12).hex(), 'ops': ops}})
+    return out[:n]
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
@@ -1027,4 +1286,8 @@ def programs_for(function):
         return chacha20_programs(rng, cls, method, n)
     if cls in ('ParagonIE_Sodium_Core_Poly1305', 'ParagonIE_Sodium_Core_Poly1305_State'):
         return poly1305_programs(rng, cls, method, n)
+    if cls == 'ParagonIE_Sodium_Core_BLAKE2b':
+        return blake2b_programs(rng, method, n)
+    if cls == 'ParagonIE_Sodium_Core_SecretStream_State':
+        return secretstream_programs(rng, method, n)
     raise KeyError(function)
