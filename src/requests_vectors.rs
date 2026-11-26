@@ -56,6 +56,19 @@ pub(crate) fn value_in(v: &Json) -> Result<Value, String> {
     if let Some(data) = v.get("ixr_base64") {
         return Ok(wprs_http_client::ixr_classes::new_base64(&value_in(data)?));
     }
+    if let Some(pair) = v.get("sp_val").and_then(Json::as_array) {
+        let cls_name = pair.first().and_then(Json::as_str).ok_or("sp_val class")?;
+        let raw_args = pair.get(1).and_then(Json::as_array).ok_or("sp_val args")?;
+        let args: Vec<Value> = raw_args.iter().map(value_in).collect::<Result<_, _>>()?;
+        let cls = wprs_http_client::simplepie::value_classes::class(cls_name)
+            .ok_or_else(|| format!("unknown sp_val class {cls_name}"))?;
+        let obj = wprs_http_client::simplepie::value_classes::Object::new(cls, &args)
+            .map_err(|e| e.message)?;
+        return Ok(Value::Object {
+            class: cls_name.to_owned(),
+            properties: obj.properties(),
+        });
+    }
     if let Some(items) = v.get("stdclass").and_then(Json::as_array) {
         let mut properties = PhpArray::new();
         for pair in items {
@@ -2584,7 +2597,31 @@ fn psr7_factory_program(input: &Json) -> Result<Json, String> {
     Ok(json!({"results": results}))
 }
 
+/// One program over a `SimplePie\Enclosure`.
+fn sp_enclosure_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::simplepie::enclosure::Enclosure;
+    let ctor: Vec<Value> = match input.get("ctor").and_then(Json::as_array) {
+        Some(items) => items.iter().map(value_in).collect::<Result<_, _>>()?,
+        None => Vec::new(),
+    };
+    let enc = match Enclosure::new(&ctor) {
+        Ok(e) => e,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("op name")?;
+        let args: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        results.push(reply(enc.call(method, &args)));
+    }
+    Ok(json!({"results": results, "props": value_out(&Value::Array(enc.properties()))}))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("sp_enclosure").is_some() {
+        return sp_enclosure_program(input);
+    }
     if input.get("psr7_server").is_some() {
         return psr7_server_program(input);
     }

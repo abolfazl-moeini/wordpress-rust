@@ -38,6 +38,10 @@ function wprs_rq_in($v) {
     if (array_key_exists('psr_stream', $v)) { return \WordPress\AiClientDependencies\Nyholm\Psr7\Stream::create(wprs_rq_in($v['psr_stream'])); }
     if (array_key_exists('ixr_date', $v)) { return new IXR_Date(wprs_rq_in($v['ixr_date'])); }
     if (array_key_exists('ixr_base64', $v)) { return new IXR_Base64(wprs_rq_in($v['ixr_base64'])); }
+    if (array_key_exists('sp_val', $v)) {
+        [$cls, $a] = $v['sp_val'];
+        return new $cls(...array_map('wprs_rq_in', $a));
+    }
     if (array_key_exists('stdclass', $v)) {
         $o = new stdClass();
         foreach ($v['stdclass'] as [$name, $item]) { $o->{wprs_rq_in($name)} = wprs_rq_in($item); }
@@ -771,6 +775,25 @@ function wprs_rq_psr7_factory_program(array $in) {
     wprs_psr7_tmp_cleanup($tmpDir);
     return ['results' => $results];
 }
+/** One program over a SimplePie\Enclosure. */
+function wprs_rq_sp_enclosure_program(array $in) {
+    $cls = 'SimplePie\\Enclosure';
+    set_error_handler(static fn() => true);
+    try {
+        $o = new $cls(...array_map('wprs_rq_in', $in['ctor'] ?? []));
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    }
+    restore_error_handler();
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $method = $op[0];
+        $a = array_map('wprs_rq_in', array_slice($op, 1));
+        $results[] = wprs_rq_run(static fn() => $o->$method(...$a));
+    }
+    return ['results' => $results, 'props' => wprs_rq_out(get_object_vars($o))];
+}
 /** One program over a Nyholm PSR-7 Uri: the constructor, then each op, where a returned Uri replaces the current one. */
 function wprs_rq_uri_program(array $in) {
     $cls = 'WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Uri';
@@ -852,6 +875,11 @@ $function = $inputs['function'];
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
+    if (array_key_exists('sp_enclosure', $in)) {
+        $value = wprs_rq_sp_enclosure_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (array_key_exists('psr7_server', $in)) {
         $value = wprs_rq_psr7_server_program($in);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

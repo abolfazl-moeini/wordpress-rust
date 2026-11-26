@@ -210,6 +210,20 @@ for _cls, (_path, _methods) in PSR7_EXTRA_CLASSES.items():
     for _m in _methods:
         COUNTS[f'{PSR7_NS}{_cls}::{_m}'] = 128
         SOURCES[f'{PSR7_NS}{_cls}::{_m}'] = f'wp-includes/php-ai-client/third-party/Nyholm/Psr7/{_path}'
+SP_ENCLOSURE_CLASS = 'SimplePie\\Enclosure'
+SP_ENCLOSURE_METHODS = [
+    '__construct', '__toString', 'get_bitrate', 'get_caption', 'get_captions',
+    'get_category', 'get_categories', 'get_channels', 'get_copyright', 'get_credit',
+    'get_credits', 'get_description', 'get_duration', 'get_expression', 'get_extension',
+    'get_framerate', 'get_handler', 'get_hash', 'get_hashes', 'get_height', 'get_language',
+    'get_keyword', 'get_keywords', 'get_length', 'get_link', 'get_medium', 'get_player',
+    'get_rating', 'get_ratings', 'get_restriction', 'get_restrictions', 'get_sampling_rate',
+    'get_size', 'get_thumbnail', 'get_thumbnails', 'get_title', 'get_type', 'get_width',
+    'native_embed', 'embed', 'get_real_type',
+]
+for _m in SP_ENCLOSURE_METHODS:
+    COUNTS[f'{SP_ENCLOSURE_CLASS}::{_m}'] = 128
+    SOURCES[f'{SP_ENCLOSURE_CLASS}::{_m}'] = 'wp-includes/SimplePie/src/Enclosure.php'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -2142,11 +2156,110 @@ def psr7_factory_program(rng, method):
     return {'psr7_factory': 1, 'files': files, 'ops': [[method] + args]}
 
 
+SP_ENC_LINKS = [
+    None, hx(''), hx('http://example.com/a.mp3'), hx('https://example.com/v/clip.MP4?q=1'),
+    hx('http://example.com/movie.flv'), hx('http://example.com/anim.swf'),
+    hx('http://example.com/clip.wmv'), hx('http://example.com/song.aac'),
+    hx('http://example.com/track.wav'), hx('http://example.com/noext'),
+    hx('http://example.com/dir/'), hx('http://example.com/a.tar.gz'),
+    hx('http://example.com/foo.spl'), hx('http://example.com/bar.mov'),
+    hx('http://example.com/baz.m4a'), hx('http://example.com/x.3gp'),
+]
+SP_ENC_TYPES = [
+    None, hx('audio/mpeg'), hx('AUDIO/MP3'), hx('video/mp4'), hx('video/x-flv'),
+    hx('application/x-shockwave-flash'), hx('video/x-ms-wmv'), hx('audio/wav'),
+    hx('image/png'), hx('text/plain'), hx(''),
+]
+
+
+def sp_val(cls, args):
+    return {'sp_val': [cls, args]}
+
+
+def sp_enclosure_program(rng, method):
+    opt_s = lambda pool: rng.choice([None] + [hx(x) for x in pool])
+    captions = rng.choice([None, seq([]), seq([sp_val('SimplePie\\Caption', [hx('text/plain'), hx('en'), hx('0'), hx('10'), hx('hi')])])])
+    categories = rng.choice([None, seq([]), seq([sp_val('SimplePie\\Category', [hx('news'), None, hx('News')])])])
+    copyright_obj = rng.choice([None, sp_val('SimplePie\\Copyright', [hx('http://c.example'), hx('CC')])])
+    credits = rng.choice([None, seq([]), seq([sp_val('SimplePie\\Credit', [hx('author'), None, hx('Alice')])])])
+    hashes = rng.choice([None, seq([]), seq([hx('md5:abc'), hx('sha1:def')])])
+    keywords = rng.choice([None, seq([]), seq([hx('rust'), hx('rss')])])
+    ratings = rng.choice([None, seq([]), seq([sp_val('SimplePie\\Rating', [hx('urn:simple'), hx('nonadult')])])])
+    restrictions = rng.choice([None, seq([]), seq([sp_val('SimplePie\\Restriction', [hx('allow'), hx('country'), hx('us')])])])
+    thumbnails = rng.choice([None, seq([]), seq([hx('http://example.com/t1.jpg'), hx('http://example.com/t2.jpg')])])
+    ctor = [
+        rng.choice(SP_ENC_LINKS),
+        rng.choice(SP_ENC_TYPES),
+        rng.choice([None, 0, 1, 524288, 1048576, 2500000, -100]),
+        None,
+        opt_s(['128', '320']),
+        captions,
+        categories,
+        rng.choice([None, 1, 2, 6]),
+        copyright_obj,
+        credits,
+        opt_s(['A clip', '']),
+        rng.choice([None, 0, 65, 3661]),
+        opt_s(['sample', 'full', 'nonstop', 'clip']),
+        opt_s(['24', '29.97']),
+        hashes,
+        opt_s(['360', '720']),
+        keywords,
+        opt_s(['en', 'fr']),
+        opt_s(['audio', 'video', 'image']),
+        opt_s(['http://example.com/player']),
+        ratings,
+        restrictions,
+        opt_s(['44.1', '48']),
+        thumbnails,
+        opt_s(['Episode 1', '']),
+        opt_s(['640', '1280']),
+    ]
+    if method == '__construct' and rng.random() < .2:
+        idx = rng.choice([0, 2, 5, 8])
+        ctor[idx] = rng.choice([seq([]), obj('plain'), hx('not-int')])
+    if method == '__construct':
+        return {'sp_enclosure': 1, 'ctor': ctor, 'ops': [['get_link'], ['get_handler'], ['get_real_type'], ['__toString']]}
+    if method in ('get_caption', 'get_category', 'get_credit', 'get_hash', 'get_keyword', 'get_rating', 'get_restriction', 'get_thumbnail'):
+        arg = rng.choice([[], [0], [1], [-1], [5], [hx('0')], [hx('bad')], [None]])
+        ops = [[method] + arg]
+    elif method == 'get_duration':
+        ops = [['get_duration'] + rng.choice([[], [False], [True], [1], [0], [seq([])]])]
+    elif method == 'get_real_type':
+        ops = [['get_real_type'] + rng.choice([[], [False], [True], [1], [seq([])]])]
+    elif method in ('embed', 'native_embed'):
+        opt_choices = [
+            hx(''),
+            hx('width:640,height:360,loop:true,bgcolor:#000000,alt:Download,altclass:dl'),
+            hx('width:auto,height:auto,widescreen:true,mediaplayer:/mp.swf,audio:/a.png,video:/v.png'),
+            hx('width:auto,height:360,widescreen:true'),
+            hx('width:auto,height:360'),
+            hx('width:480,height:auto,widescreen:true'),
+            hx('width:480,height:auto'),
+            arr([('width', 320), ('height', 240), ('loop', hx('true')), ('mediaplayer', hx('/p.swf')), ('alt', hx('Click')), ('altclass', hx('btn'))]),
+            arr([('width', hx('auto')), ('height', hx('auto')), ('widescreen', True), ('audio', hx('/a.jpg')), ('video', hx('/v.jpg'))]),
+            arr([('width', hx('auto')), ('height', 180), ('widescreen', False)]),
+            5,
+            None,
+        ]
+        opt = rng.choice(opt_choices)
+        if method == 'native_embed':
+            ops = [['native_embed'] + ([] if rng.random() < .2 else [opt])]
+        else:
+            native_arg = [] if rng.random() < .35 else [rng.choice([False, True, 1, 0, seq([])])]
+            ops = [['embed', opt] + native_arg]
+    else:
+        ops = [[method]]
+    return {'sp_enclosure': 1, 'ctor': ctor, 'ops': ops}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
+    if function.startswith(SP_ENCLOSURE_CLASS + '::'):
+        return [sp_enclosure_program(rng, method) for _ in range(n)]
     if function.startswith(PSR7_NS):
         sub = function[len(PSR7_NS):].split('::')[0]
         if sub in PSR7_CLASSES:
