@@ -53787,5 +53787,29 @@
     "cases": [
       "suite:getID3::GetFileFormat"
     ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::createBody": {
+    "rust": "wprs_mail::mailer_mime::MailerObject::create_body",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::createBody"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::generateId": {
+    "rust": "wprs_mail::mailer_mime::MailerObject::generate_id",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::generateId"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::setBoundaries": {
+    "rust": "wprs_mail::mailer_mime::MailerObject::set_boundaries",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::setBoundaries"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::rfcDate": {
+    "rust": "wprs_mail::mailer_mime::rfc_date",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::rfcDate"
+    ]
   }
 }

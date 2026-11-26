@@ -121,16 +121,39 @@ function wprs_rq_mailer_program(array $spec) {
             continue;
         }
         $a = array_map('wprs_rq_in', $op['a'] ?? []);
-        $results[] = wprs_rq_run(Closure::bind(fn() => $this->{$op['m']}(...$a), $m, $cls));
+        if (empty($op['norm'])) {
+            $results[] = wprs_rq_run(Closure::bind(fn() => $this->{$op['m']}(...$a), $m, $cls));
+            continue;
+        }
+        // A random value (unique id, current date): compare its shape, with the unique id masked.
+        $anyNorm = true;
+        $results[] = wprs_rq_run(function () use ($m, $op, $a, $cls) {
+            $v = Closure::bind(fn() => $this->{$op['m']}(...$a), $m, $cls)();
+            if ($op['m'] === 'generateId') { return (bool) preg_match('/^[A-Za-z0-9]{30,43}$/D', $v); }
+            if ($op['m'] === 'rfcDate') { return (bool) preg_match('/^[A-Z][a-z]{2}, \d{1,2} [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d [+-]\d{4}$/D', $v); }
+            return wprs_rq_uid_norm($v, (function () { return $this->uniqueid; })->call($m));
+        });
     }
-    $state = wprs_rq_mailer_state($m);
+    $state = wprs_rq_mailer_state($m, !empty($anyNorm));
     (static function () { self::$validator = 'php'; self::$language = []; self::$LE = "\r\n"; })->bindTo(null, $cls)();
     return ['results' => $results, 'state' => $state];
 }
+/** `$v` with the mailer's unique id replaced by `UNIQ` in every string. */
+function wprs_rq_uid_norm($v, $uid) {
+    if ($uid === '' || $uid === null) { return $v; }
+    if (is_string($v)) { return str_replace($uid, 'UNIQ', $v); }
+    if (is_array($v)) { foreach ($v as $k => $item) { $v[$k] = wprs_rq_uid_norm($item, $uid); } }
+    return $v;
+}
 /** The object's properties (declared, then dynamic) and the static validator/language summary. */
-function wprs_rq_mailer_state($m) {
+function wprs_rq_mailer_state($m, $norm = false) {
     $cls = \PHPMailer\PHPMailer\PHPMailer::class;
     $state = (function () { return get_object_vars($this); })->call($m);
+    if ($norm) {
+        $uid = (function () { return $this->uniqueid; })->call($m);
+        $state = wprs_rq_uid_norm($state, $uid);
+        $state['::uid_ok'] = (bool) preg_match('/^[A-Za-z0-9]{30,43}$/D', (string) $uid);
+    }
     $statics = (static function () { return [self::$validator, self::$language]; })->bindTo(null, $cls)();
     $state['::validator'] = $statics[0];
     $state['::language_count'] = count($statics[1]);

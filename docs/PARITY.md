@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2542 |
 | hook | 3110 | 656 |
-| method | 7528 | 3587 |
+| method | 7528 | 3591 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -10635,7 +10635,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | PHPMailer\PHPMailer\PHPMailer::clearCustomHeaders | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call; suite:PHPMailer\PHPMailer\PHPMailer::clearCustomHeaders |
 | method | PHPMailer\PHPMailer\PHPMailer::clearQueuedAddresses | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::clear_queued_addresses; suite:PHPMailer\PHPMailer\PHPMailer::clearQueuedAddresses |
 | method | PHPMailer\PHPMailer\PHPMailer::clearReplyTos | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call; suite:PHPMailer\PHPMailer\PHPMailer::clearReplyTos |
-| method | PHPMailer\PHPMailer\PHPMailer::createBody | wp-includes/PHPMailer/PHPMailer.php | not started |  |
+| method | PHPMailer\PHPMailer\PHPMailer::createBody | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_mime::MailerObject::create_body; suite:PHPMailer\PHPMailer\PHPMailer::createBody |
 | method | PHPMailer\PHPMailer\PHPMailer::createHeader | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::create_header; suite:PHPMailer\PHPMailer\PHPMailer::createHeader |
 | method | PHPMailer\PHPMailer\PHPMailer::decodeHeader | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_mime::decode_header; suite:PHPMailer\PHPMailer\PHPMailer::decodeHeader |
 | method | PHPMailer\PHPMailer\PHPMailer::doCallback | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call (doCallback); suite:PHPMailer\PHPMailer\PHPMailer::doCallback |
@@ -10648,7 +10648,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | PHPMailer\PHPMailer\PHPMailer::endBoundary | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::end_boundary; suite:PHPMailer\PHPMailer\PHPMailer::endBoundary |
 | method | PHPMailer\PHPMailer\PHPMailer::fileIsAccessible | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::file_is_accessible; suite:PHPMailer\PHPMailer\PHPMailer::fileIsAccessible |
 | method | PHPMailer\PHPMailer\PHPMailer::filenameToType | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::phpmailer_lib::filename_to_type; suite:PHPMailer\PHPMailer\PHPMailer::filenameToType |
-| method | PHPMailer\PHPMailer\PHPMailer::generateId | wp-includes/PHPMailer/PHPMailer.php | not started |  |
+| method | PHPMailer\PHPMailer\PHPMailer::generateId | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_mime::MailerObject::generate_id; suite:PHPMailer\PHPMailer\PHPMailer::generateId |
 | method | PHPMailer\PHPMailer\PHPMailer::getAllRecipientAddresses | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call; suite:PHPMailer\PHPMailer\PHPMailer::getAllRecipientAddresses |
 | method | PHPMailer\PHPMailer\PHPMailer::getAttachments | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call; suite:PHPMailer\PHPMailer\PHPMailer::getAttachments |
 | method | PHPMailer\PHPMailer\PHPMailer::getBccAddresses | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call; suite:PHPMailer\PHPMailer\PHPMailer::getBccAddresses |
@@ -10699,14 +10699,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | PHPMailer\PHPMailer\PHPMailer::punyencodeAddress | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::punyencode_address; suite:PHPMailer\PHPMailer\PHPMailer::punyencodeAddress |
 | method | PHPMailer\PHPMailer\PHPMailer::quotedString | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::phpmailer_lib::quoted_string; suite:PHPMailer\PHPMailer\PHPMailer::quotedString |
 | method | PHPMailer\PHPMailer\PHPMailer::replaceCustomHeader | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::replace_custom_header; suite:PHPMailer\PHPMailer\PHPMailer::replaceCustomHeader |
-| method | PHPMailer\PHPMailer\PHPMailer::rfcDate | wp-includes/PHPMailer/PHPMailer.php | not started |  |
+| method | PHPMailer\PHPMailer\PHPMailer::rfcDate | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_mime::rfc_date; suite:PHPMailer\PHPMailer\PHPMailer::rfcDate |
 | method | PHPMailer\PHPMailer\PHPMailer::sanitiseDate | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_mime::sanitise_date; suite:PHPMailer\PHPMailer\PHPMailer::sanitiseDate |
 | method | PHPMailer\PHPMailer\PHPMailer::secureHeader | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::phpmailer_lib::secure_header; suite:PHPMailer\PHPMailer\PHPMailer::secureHeader |
 | method | PHPMailer\PHPMailer\PHPMailer::send | wp-includes/PHPMailer/PHPMailer.php | not started |  |
 | method | PHPMailer\PHPMailer\PHPMailer::sendmailSend | wp-includes/PHPMailer/PHPMailer.php | not started |  |
 | method | PHPMailer\PHPMailer\PHPMailer::serverHostname | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::server_hostname; suite:PHPMailer\PHPMailer\PHPMailer::serverHostname |
 | method | PHPMailer\PHPMailer\PHPMailer::set | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::set; suite:PHPMailer\PHPMailer\PHPMailer::set |
-| method | PHPMailer\PHPMailer\PHPMailer::setBoundaries | wp-includes/PHPMailer/PHPMailer.php | not started |  |
+| method | PHPMailer\PHPMailer\PHPMailer::setBoundaries | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_mime::MailerObject::set_boundaries; suite:PHPMailer\PHPMailer\PHPMailer::setBoundaries |
 | method | PHPMailer\PHPMailer\PHPMailer::setError | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::set_error; suite:PHPMailer\PHPMailer\PHPMailer::setError |
 | method | PHPMailer\PHPMailer\PHPMailer::setFrom | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::set_from; suite:PHPMailer\PHPMailer\PHPMailer::setFrom |
 | method | PHPMailer\PHPMailer\PHPMailer::setLE | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call (setLE); suite:PHPMailer\PHPMailer\PHPMailer::setLE |

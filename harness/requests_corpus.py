@@ -139,7 +139,8 @@ MAILER_METHODS = ['isHTML', 'isSMTP', 'isMail', 'isSendmail', 'isQmail', 'parseS
                   'getAttachments', 'addAttachment', 'addStringAttachment', 'addEmbeddedImage', 'addStringEmbeddedImage',
                   '__construct', 'setLE', 'fileIsAccessible', 'isValidHost', 'serverHostname', 'setSMTPXclientAttribute', 'getSMTPXclientAttributes',
                   'sign', 'getBoundaries', 'getMailMIME', 'getSentMIMEMessage', 'encodeFile', 'attachAll', 'sanitiseDate', 'createHeader',
-                  'decodeHeader', 'parseEmailString', 'parseSimplerAddresses', 'parseAddresses', 'html2text', 'msgHTML', 'getOAuth', 'doCallback', 'edebug']
+                  'decodeHeader', 'parseEmailString', 'parseSimplerAddresses', 'parseAddresses', 'html2text', 'msgHTML', 'getOAuth', 'doCallback', 'edebug',
+                  'createBody', 'generateId', 'setBoundaries', 'rfcDate']
 for _m in MAILER_METHODS:
     COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
     SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
@@ -1702,6 +1703,8 @@ def mailer_op(rng, name, final=False):
         if rng.random() < .7:
             args.append(hx(rng.choice(MAILER_ENCODINGS)))
         return a(*args)
+    if name in ('createBody', 'generateId', 'setBoundaries', 'rfcDate'):
+        return {'m': name, 'a': [], 'norm': True}
     if name == 'attachAll':
         return a(hx(rng.choice(['attachment', 'inline', ''])), hx(rng.choice(['b1=_fixed', 'bound123'])))
     if name == 'sanitiseDate':
@@ -1818,6 +1821,27 @@ def mailer_program(rng, function):
     if name == 'getSMTPXclientAttributes':
         for _ in range(rng.choice([0, 1, 2])):
             ops.append(mailer_op(rng, 'setSMTPXclientAttribute'))
+    if name == 'createBody':
+        if rng.random() < .7:
+            ops = []
+        long_line = 'word ' * 220
+        ops.append({'prop': 'Body', 'value': hx(rng.choice(['Hello body', '<p>Hi there</p>', 'caf\u00e9 body', '', 'x', 'line1\nline2\r\nline3', long_line, 'tab\tsep']))})
+        if rng.random() < .6:
+            ops.append({'prop': 'AltBody', 'value': hx(rng.choice(['Plain alt', 'caf\u00e9 alt', long_line, 'alt\nbody']))})
+        ops.append({'prop': 'Encoding', 'value': hx(rng.choice(['8bit', '8bit', '8bit', '7bit', '7bit', 'base64', 'quoted-printable', 'binary', 'bogus']))})
+        if rng.random() < .3:
+            ops.append({'prop': 'Ical', 'value': hx(rng.choice(['BEGIN:VCALENDAR\nMETHOD:PUBLISH\nEND:VCALENDAR', 'BEGIN:VCALENDAR\nmethod:cancel\nEND:VCALENDAR', 'BEGIN:VCALENDAR\nEND:VCALENDAR', '0']))})
+        if rng.random() < .25:
+            ops.append({'prop': 'UseSMTPUTF8', 'value': rng.choice([True, False])})
+        if rng.random() < .2:
+            ops.append({'prop': 'CharSet', 'value': hx(rng.choice(['utf-8', 'iso-8859-1', 'us-ascii']))})
+        if rng.random() < .2:
+            ops.append({'prop': 'WordWrap', 'value': rng.choice([20, 40, 76])})
+        if rng.random() < .15:
+            ops.append({'prop': 'Mailer', 'value': hx(rng.choice(['smtp', 'sendmail', 'mail']))})
+        for _ in range(rng.choice([0, 0, 1, 2, 3])):
+            ops.append(mailer_op(rng, rng.choice(['addStringAttachment', 'addStringEmbeddedImage', 'addStringAttachment', 'addStringAttachment', 'addAttachment'])))
+        ops.append(mailer_op(rng, 'setMessageType'))
     if name == 'attachAll':
         ops.append(mailer_op(rng, 'addStringAttachment'))
         if rng.random() < .5:

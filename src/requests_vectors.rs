@@ -3241,6 +3241,7 @@ fn mailer_program(spec: &Json) -> Result<Json, String> {
     };
     let mut mailer = MailerObject::new(&exceptions);
     let mut results = Vec::new();
+    let mut any_norm = false;
     for op in spec.get("ops").and_then(Json::as_array).ok_or("ops")? {
         if let Some(prop) = op.get("prop").and_then(Json::as_str) {
             mailer.assign(prop, value_in(op.get("value").ok_or("value")?)?);
@@ -3252,13 +3253,95 @@ fn mailer_program(spec: &Json) -> Result<Json, String> {
             Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
             None => Vec::new(),
         };
-        let result = mailer.call(name, &args).map_err(|e| Thrown {
+        let mut result = mailer.call(name, &args).map_err(|e| Thrown {
             class: e.class,
             message: e.message,
         });
+        if op.get("norm").and_then(Json::as_bool).unwrap_or(false) {
+            // A random value (unique id, current date): its shape, with the unique id masked.
+            any_norm = true;
+            let shape = |pattern: &[u8], v: &Value| {
+                wprs_php::pcre::preg_match(pattern, &v.to_string_bytes())
+                    .map(|m| m.is_some())
+                    .unwrap_or(false)
+            };
+            result = result.map(|v| match name {
+                "generateId" => Value::Bool(shape(br"/^[A-Za-z0-9]{30,43}\z/", &v)),
+                "rfcDate" => Value::Bool(shape(
+                    br"/^[A-Z][a-z]{2}, \d{1,2} [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d [+-]\d{4}\z/",
+                    &v,
+                )),
+                _ => mask_uid(&v, &mailer.get("uniqueid").to_string_bytes()),
+            });
+        }
         results.push(reply(result));
     }
-    Ok(json!({"results": results, "state": mailer_state(&mailer)}))
+    let state = if any_norm {
+        let uid = mailer.get("uniqueid").to_string_bytes();
+        let ok = wprs_php::pcre::preg_match(br"/^[A-Za-z0-9]{30,43}\z/", &uid)
+            .map(|m| m.is_some())
+            .unwrap_or(false);
+        mailer_state_norm(&mailer, &uid, ok)
+    } else {
+        mailer_state(&mailer)
+    };
+    Ok(json!({"results": results, "state": state}))
+}
+
+/// `$v` with the unique id replaced by `UNIQ` in every string.
+fn mask_uid(v: &Value, uid: &[u8]) -> Value {
+    if uid.is_empty() {
+        return v.clone();
+    }
+    match v {
+        Value::String(text) => {
+            let mut out = Vec::with_capacity(text.len());
+            let mut i = 0;
+            while i < text.len() {
+                if text[i..].starts_with(uid) {
+                    out.extend_from_slice(b"UNIQ");
+                    i += uid.len();
+                } else {
+                    out.push(text[i]);
+                    i += 1;
+                }
+            }
+            Value::String(out)
+        }
+        Value::Array(items) => {
+            let mut out = wprs_php::PhpArray::new();
+            for (k, item) in items.iter() {
+                out.insert(k.clone(), mask_uid(item, uid));
+            }
+            Value::Array(out)
+        }
+        other => other.clone(),
+    }
+}
+
+fn mailer_state_norm(mailer: &wprs_mail::mailer_obj::MailerObject, uid: &[u8], ok: bool) -> Json {
+    let mut state = match mask_uid(&Value::Array(mailer.properties()), uid) {
+        Value::Array(a) => a,
+        _ => wprs_php::PhpArray::new(),
+    };
+    let put = |state: &mut wprs_php::PhpArray, name: &str, value: Value| {
+        state.insert(wprs_php::Key::String(name.as_bytes().to_vec()), value);
+    };
+    put(&mut state, "::uid_ok", Value::Bool(ok));
+    put(&mut state, "::validator", mailer.validator.clone());
+    put(
+        &mut state,
+        "::language_count",
+        Value::Int(mailer.language_count()),
+    );
+    put(
+        &mut state,
+        "::invalid_address",
+        mailer
+            .language_entry(b"invalid_address")
+            .map_or(Value::Null, Value::String),
+    );
+    value_out(&Value::Array(state))
 }
 
 /// The object's properties plus the static validator/language summary.

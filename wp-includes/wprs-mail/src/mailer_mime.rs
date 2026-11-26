@@ -1393,3 +1393,271 @@ impl MailerObject {
         Ok(self.get("Body").to_string_bytes())
     }
 }
+
+const ICAL_METHODS: [&str; 8] = [
+    "REQUEST",
+    "PUBLISH",
+    "REPLY",
+    "ADD",
+    "CANCEL",
+    "REFRESH",
+    "COUNTER",
+    "DECLINECOUNTER",
+];
+
+impl MailerObject {
+    /// `PHPMailer::generateId()`: 32 random bytes, hashed, base64, without `=+/`.
+    pub fn generate_id() -> Vec<u8> {
+        let mut bytes = [0u8; 32];
+        let _ = getrandom::fill(&mut bytes);
+        let digest = Sha256::digest(bytes);
+        base64::engine::general_purpose::STANDARD
+            .encode(digest)
+            .bytes()
+            .filter(|b| !matches!(b, b'=' | b'+' | b'/'))
+            .collect()
+    }
+
+    /// `PHPMailer::setBoundaries()`.
+    pub fn set_boundaries(&mut self) {
+        let uid = Self::generate_id();
+        self.put("uniqueid", Value::String(uid.clone()));
+        let mut boundary = self.array("boundary");
+        for n in 1..=3 {
+            let text = [format!("b{n}=_").as_bytes(), &uid].concat();
+            boundary.insert(Key::Int(n), Value::String(text));
+        }
+        self.put("boundary", Value::Array(boundary));
+    }
+
+    /// One MIME part header, the encoded content and the closing break.
+    fn mime_part(
+        &mut self,
+        boundary: i64,
+        charset: &Value,
+        content_type: &[u8],
+        encoding: &Value,
+        content: &Value,
+    ) -> R<Vec<u8>> {
+        let b = Value::String(self.boundary_at(boundary));
+        let mut out = self.get_boundary(&b, charset, &s(content_type), encoding)?;
+        out.extend(self.encode_string_obj(content, encoding)?);
+        out.extend_from_slice(&self.le.clone());
+        Ok(out)
+    }
+
+    /// `--boundary` + `Content-Type: multipart/...;` + ` boundary="..."` lines.
+    fn multipart_open(&mut self, outer: i64, kind: &[u8], inner: i64, html_type: bool) -> Vec<u8> {
+        let mut out = self.text_line_le(&[b"--".as_slice(), &self.boundary_at(outer)].concat());
+        out.extend(self.header_line_le(b"Content-Type", &[kind, b";"].concat()));
+        let tail: &[u8] = if html_type { b"\";" } else { b"\"" };
+        out.extend(
+            self.text_line_le(
+                &[b" boundary=\"".as_slice(), &self.boundary_at(inner), tail].concat(),
+            ),
+        );
+        if html_type {
+            out.extend(self.text_line_le(b" type=\"text/html\""));
+        }
+        out.extend_from_slice(&self.le.clone());
+        out
+    }
+
+    /// The text/calendar part of an `alt` message.
+    fn ical_part(&mut self, boundary: i64, trailing_break: bool) -> R<Vec<u8>> {
+        let ical = self.get("Ical");
+        let mut method = "REQUEST";
+        let lowered = ical.to_string_bytes().to_ascii_lowercase();
+        for candidate in ICAL_METHODS {
+            let needle = format!("method:{candidate}").to_ascii_lowercase();
+            if lowered
+                .windows(needle.len())
+                .any(|w| w == needle.as_bytes())
+            {
+                method = candidate;
+                break;
+            }
+        }
+        let b = Value::String(self.boundary_at(boundary));
+        let mut out = self.get_boundary(
+            &b,
+            &s(b""),
+            &s(format!("text/calendar; method={method}").as_bytes()),
+            &s(b""),
+        )?;
+        let encoding = self.get("Encoding");
+        out.extend(self.encode_string_obj(&ical, &encoding)?);
+        if trailing_break {
+            out.extend_from_slice(&self.le.clone());
+        }
+        Ok(out)
+    }
+
+    /// `PHPMailer::createBody()` (without S/MIME signing).
+    pub fn create_body(&mut self) -> R<Vec<u8>> {
+        let mut body: Vec<u8> = Vec::new();
+        self.set_boundaries();
+        self.set_word_wrap()?;
+        let encoding = self.get("Encoding");
+        if !self.validate_encoding(&encoding)? {
+            let mut message = self.lang(b"encoding");
+            message.extend_from_slice(&encoding.to_string_bytes());
+            return Err(exception(message));
+        }
+        let (seven, eight, base64v, qp) =
+            (s(b"7bit"), s(b"8bit"), s(b"base64"), s(b"quoted-printable"));
+        let body_text = self.get("Body");
+        let alt_text = self.get("AltBody");
+        let mut body_encoding = encoding.clone();
+        let mut body_charset = self.get("CharSet");
+        if self.get("UseSMTPUTF8").to_bool() {
+            body_encoding = eight.clone();
+        } else if identical(&eight, &body_encoding) && !lib::has_8bit_chars(&body_text)? {
+            body_encoding = seven.clone();
+            body_charset = s(b"us-ascii");
+        }
+        if !identical(&base64v, &encoding) && lib::has_line_longer_than_max(&body_text)? {
+            body_encoding = qp.clone();
+        }
+        let mut alt_encoding = encoding.clone();
+        let mut alt_charset = self.get("CharSet");
+        if identical(&eight, &alt_encoding) && !lib::has_8bit_chars(&alt_text)? {
+            alt_encoding = seven.clone();
+            alt_charset = s(b"us-ascii");
+        }
+        if !identical(&base64v, &alt_encoding) && lib::has_line_longer_than_max(&alt_text)? {
+            alt_encoding = qp.clone();
+        }
+        if self.get("sign_key_file").to_bool() {
+            return Err(Thrown {
+                class: "Error",
+                message: "Unsupported: S/MIME signing needs openssl".into(),
+            });
+        }
+        let le = self.le.clone();
+        let b1 = Value::String(self.boundary_at(1));
+        let b2 = Value::String(self.boundary_at(2));
+        let b3 = Value::String(self.boundary_at(3));
+        let message_type = self.get("message_type").to_string_bytes();
+        let empty_ct = s(b"");
+        match message_type.as_slice() {
+            b"inline" | b"attach" => {
+                let disposition: &[u8] = if message_type == b"inline" {
+                    b"inline"
+                } else {
+                    b"attachment"
+                };
+                body.extend(self.get_boundary(&b1, &body_charset, &empty_ct, &body_encoding)?);
+                body.extend(self.encode_string_obj(&body_text, &body_encoding)?);
+                body.extend_from_slice(&le);
+                body.extend(self.attach_all(&s(disposition), &b1)?);
+            }
+            b"inline_attach" => {
+                body.extend(self.multipart_open(1, b"multipart/related", 2, true));
+                body.extend(self.get_boundary(&b2, &body_charset, &empty_ct, &body_encoding)?);
+                body.extend(self.encode_string_obj(&body_text, &body_encoding)?);
+                body.extend_from_slice(&le);
+                body.extend(self.attach_all(&s(b"inline"), &b2)?);
+                body.extend_from_slice(&le);
+                body.extend(self.attach_all(&s(b"attachment"), &b1)?);
+            }
+            b"alt" => {
+                body.extend(self.mime_part(
+                    1,
+                    &alt_charset,
+                    b"text/plain",
+                    &alt_encoding,
+                    &alt_text,
+                )?);
+                body.extend(self.mime_part(
+                    1,
+                    &body_charset,
+                    b"text/html",
+                    &body_encoding,
+                    &body_text,
+                )?);
+                if !empty(&self.get("Ical")) {
+                    body.extend(self.ical_part(1, true)?);
+                }
+                body.extend(self.end_boundary(&b1)?);
+            }
+            b"alt_inline" => {
+                body.extend(self.mime_part(
+                    1,
+                    &alt_charset,
+                    b"text/plain",
+                    &alt_encoding,
+                    &alt_text,
+                )?);
+                body.extend(self.multipart_open(1, b"multipart/related", 2, true));
+                body.extend(self.mime_part(
+                    2,
+                    &body_charset,
+                    b"text/html",
+                    &body_encoding,
+                    &body_text,
+                )?);
+                body.extend(self.attach_all(&s(b"inline"), &b2)?);
+                body.extend_from_slice(&le);
+                body.extend(self.end_boundary(&b1)?);
+            }
+            b"alt_attach" => {
+                body.extend(self.multipart_open(1, b"multipart/alternative", 2, false));
+                body.extend(self.mime_part(
+                    2,
+                    &alt_charset,
+                    b"text/plain",
+                    &alt_encoding,
+                    &alt_text,
+                )?);
+                body.extend(self.mime_part(
+                    2,
+                    &body_charset,
+                    b"text/html",
+                    &body_encoding,
+                    &body_text,
+                )?);
+                if !empty(&self.get("Ical")) {
+                    body.extend(self.ical_part(2, false)?);
+                }
+                body.extend(self.end_boundary(&b2)?);
+                body.extend_from_slice(&le);
+                body.extend(self.attach_all(&s(b"attachment"), &b1)?);
+            }
+            b"alt_inline_attach" => {
+                body.extend(self.multipart_open(1, b"multipart/alternative", 2, false));
+                body.extend(self.mime_part(
+                    2,
+                    &alt_charset,
+                    b"text/plain",
+                    &alt_encoding,
+                    &alt_text,
+                )?);
+                body.extend(self.multipart_open(2, b"multipart/related", 3, true));
+                body.extend(self.mime_part(
+                    3,
+                    &body_charset,
+                    b"text/html",
+                    &body_encoding,
+                    &body_text,
+                )?);
+                body.extend(self.attach_all(&s(b"inline"), &b3)?);
+                body.extend_from_slice(&le);
+                body.extend(self.end_boundary(&b2)?);
+                body.extend_from_slice(&le);
+                body.extend(self.attach_all(&s(b"attachment"), &b1)?);
+            }
+            _ => {
+                self.put("Encoding", body_encoding.clone());
+                body.extend(self.encode_string_obj(&body_text, &body_encoding)?);
+            }
+        }
+        if self.get("error_count").to_float() > 0.0 {
+            body.clear();
+            if self.exceptions() {
+                return Err(exception(self.lang(b"empty_message")));
+            }
+        }
+        Ok(body)
+    }
+}
