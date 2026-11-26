@@ -47,6 +47,8 @@ mod editor_translation;
 mod editor_vectors;
 mod embed_helpers;
 mod embed_helpers_vectors;
+mod embed_template;
+mod embed_template_vectors;
 mod escaping_vectors;
 mod fonts;
 mod fonts_vectors;

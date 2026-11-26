@@ -12,8 +12,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 23 |
 | cli-command | 415 | 0 |
-| function | 4383 | 336 |
-| hook | 3110 | 58 |
+| function | 4383 | 343 |
+| hook | 3110 | 61 |
 | method | 7528 | 240 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
@@ -3741,22 +3741,22 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _oembed_filter_feed_content | wp-includes/embed.php | verified | wprs-feeds::content; http:feed |
 | function | _oembed_rest_pre_serve_request | wp-includes/embed.php | implemented | wprs-rest::oembed::serve_xml; media:upload:rest-oembed-embed-xml |
 | function | _wp_oembed_get_object | wp-includes/embed.php | not started |  |
-| function | enqueue_embed_scripts | wp-includes/embed.php | not started |  |
+| function | enqueue_embed_scripts | wp-includes/embed.php | verified | src/embed_template.rs::enqueue_embed_scripts; suite:print_embed_sharing_button |
 | function | get_oembed_endpoint_url | wp-includes/embed.php | implemented | wprs-theme::page::oembed_discovery_links; http:post-1, http:page-2 |
 | function | get_oembed_response_data | wp-includes/embed.php | implemented | wprs-rest::oembed::local_oembed_data; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml |
 | function | get_oembed_response_data_for_url | wp-includes/embed.php | implemented | wprs-rest::oembed::local_oembed_data; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml |
 | function | get_oembed_response_data_rich | wp-includes/embed.php | implemented | wprs-rest::oembed::local_oembed_data; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml |
 | function | get_post_embed_html | wp-includes/embed.php | implemented | wp-includes/wprs-theme/src/page.rs::post_embed_html_for; http:home |
 | function | get_post_embed_url | wp-includes/embed.php | not started |  |
-| function | print_embed_comments_button | wp-includes/embed.php | not started |  |
+| function | print_embed_comments_button | wp-includes/embed.php | verified | src/embed_template.rs::print_embed_comments_button; suite:print_embed_sharing_button |
 | function | print_embed_scripts | wp-includes/embed.php | not started |  |
-| function | print_embed_sharing_button | wp-includes/embed.php | not started |  |
+| function | print_embed_sharing_button | wp-includes/embed.php | verified | src/embed_template.rs::print_embed_sharing_button; suite:print_embed_sharing_button |
 | function | print_embed_sharing_dialog | wp-includes/embed.php | not started |  |
-| function | the_embed_site_title | wp-includes/embed.php | not started |  |
-| function | the_excerpt_embed | wp-includes/embed.php | not started |  |
+| function | the_embed_site_title | wp-includes/embed.php | verified | src/embed_template.rs::the_embed_site_title; suite:print_embed_sharing_button |
+| function | the_excerpt_embed | wp-includes/embed.php | verified | src/embed_template.rs::the_excerpt_embed; suite:print_embed_sharing_button |
 | function | wp_embed_defaults | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_defaults; suite:wp_embed_defaults |
 | function | wp_embed_excerpt_attachment | wp-includes/embed.php | not started |  |
-| function | wp_embed_excerpt_more | wp-includes/embed.php | not started |  |
+| function | wp_embed_excerpt_more | wp-includes/embed.php | verified | src/embed_template.rs::wp_embed_excerpt_more; suite:print_embed_sharing_button |
 | function | wp_embed_handler_audio | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_handler_audio; suite:WP_Embed::get_embed_handler_html |
 | function | wp_embed_handler_video | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_handler_video; suite:WP_Embed::get_embed_handler_html |
 | function | wp_embed_handler_youtube | wp-includes/embed.php | not started |  |
@@ -3769,7 +3769,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_maybe_enqueue_oembed_host_js | wp-includes/embed.php | implemented | wprs-feeds::content::maybe_enqueue_oembed_host_js (block themes; classic late enqueue unsupported); synced_blocks_check:embed |
 | function | wp_maybe_load_embeds | wp-includes/embed.php | not started |  |
 | function | wp_oembed_add_discovery_links | wp-includes/embed.php | implemented | wprs-theme::page::oembed_discovery_links; http:home, http:post-1, http:page-2 |
-| function | wp_oembed_add_host_js | wp-includes/embed.php | not started |  |
+| function | wp_oembed_add_host_js | wp-includes/embed.php | verified | src/embed_template.rs::wp_oembed_add_host_js; suite:print_embed_sharing_button |
 | function | wp_oembed_add_provider | wp-includes/embed.php | implemented | wprs-http-client::oembed::WpOEmbed::add_provider; http_client:oembed-add-provider-wildcard, http_client:oembed-add-provider-regex |
 | function | wp_oembed_ensure_format | wp-includes/embed.php | implemented | wprs-http-client::oembed::wp_oembed_ensure_format; http_client:oembed-ensure-format-json, http_client:oembed-ensure-format-xml, http_client:oembed-ensure-format-invalid |
 | function | wp_oembed_get | wp-includes/embed.php | implemented | wprs-http-client::oembed::wp_oembed_get; http_client:oembed-get-json, http_client:oembed-get-xml, http_client:oembed-get-unknown |
@@ -7654,8 +7654,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_img_tag_add_loading_attr | wp-includes/deprecated.php | not started |  |
 | hook | embed_defaults | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_defaults; suite:wp_embed_defaults |
 | hook | embed_html | wp-includes/embed.php | not started |  |
-| hook | embed_site_title_html | wp-includes/embed.php | not started |  |
-| hook | enqueue_embed_scripts | wp-includes/embed.php | not started |  |
+| hook | embed_site_title_html | wp-includes/embed.php | verified | src/embed_template.rs::the_embed_site_title; suite:print_embed_sharing_button |
+| hook | enqueue_embed_scripts | wp-includes/embed.php | verified | src/embed_template.rs::enqueue_embed_scripts; suite:print_embed_sharing_button |
 | hook | load_default_embeds | wp-includes/embed.php | not started |  |
 | hook | oembed_discovery_links | wp-includes/embed.php | not started |  |
 | hook | oembed_endpoint_url | wp-includes/embed.php | not started |  |
@@ -7664,7 +7664,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | oembed_request_post_id | wp-includes/embed.php | not started |  |
 | hook | oembed_response_data | wp-includes/embed.php | not started |  |
 | hook | post_embed_url | wp-includes/embed.php | not started |  |
-| hook | the_excerpt_embed | wp-includes/embed.php | not started |  |
+| hook | the_excerpt_embed | wp-includes/embed.php | verified | src/embed_template.rs::the_excerpt_embed; suite:print_embed_sharing_button |
 | hook | wp_audio_embed_handler | wp-includes/embed.php | not started |  |
 | hook | wp_embed_handler_audio | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_handler_audio; suite:WP_Embed::get_embed_handler_html |
 | hook | wp_embed_handler_video | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_handler_video; suite:WP_Embed::get_embed_handler_html |
