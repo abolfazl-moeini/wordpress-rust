@@ -101,6 +101,12 @@ EXTRA = {
         'asJsonResponse', 'inferCapabilityFromOutputModalities', 'appendPartToMessages',
         'normalizePreferenceIdentifier', 'createProviderModelPreferenceKey', 'createModelPreferenceKey',
         'parseMessage', 'validateMessages', 'isMessagesList', 'includeOutputModalities']),
+    'SimplePie\\HTTP\\RawTextResponse': ('wp-includes/SimplePie/src/HTTP/RawTextResponse.php', [
+        '__construct', 'get_permanent_uri', 'get_final_requested_uri', 'get_status_code', 'get_headers', 'has_header',
+        'get_header', 'with_header', 'get_header_line', 'get_body_content']),
+    'SimplePie\\HTTP\\Psr7Response': ('wp-includes/SimplePie/src/HTTP/Psr7Response.php', [
+        '__construct', 'get_permanent_uri', 'get_final_requested_uri', 'get_status_code', 'get_headers', 'has_header',
+        'get_header', 'with_header', 'get_header_line', 'get_body_content']),
     AI_NS + 'Events\\BeforeGenerateResultEvent': ('Events/BeforeGenerateResultEvent.php', [
         '__construct', 'getMessages', 'getModel', 'getCapability', '__clone']),
     AI_NS + 'Events\\AfterGenerateResultEvent': ('Events/AfterGenerateResultEvent.php', [
@@ -116,7 +122,8 @@ def program(rng, full_cls, method):
 
 def source(full_cls):
     if full_cls in EXTRA:
-        return 'wp-includes/php-ai-client/src/' + EXTRA[full_cls][0]
+        path = EXTRA[full_cls][0]
+        return path if path.startswith('wp-includes/') else 'wp-includes/php-ai-client/src/' + path
     return SRC.replace('wp-includes/php-ai-client/src/', 'wp-includes/php-ai-client/src/') + CLASSES[full_cls][0]
 
 
@@ -1505,6 +1512,61 @@ def pb_program(rng, method):
     return {'ai_http': 1, 'ops': ops}
 
 
+
+# ---- SimplePie\HTTP\RawTextResponse / Psr7Response ----------------------------
+
+HDR_NAMES = ['Content-Type', 'content-type', 'X-Test', 'x-test', 'Location', 'ACCEPT', 'accept', '123', 'a b', '']
+
+
+def sp_name(rng):
+    return rng.choice([hx(n) for n in HDR_NAMES] + [5, None, True, seq([])])
+
+
+def sp_value(rng):
+    return rng.choice([hx('v'), hx('a, b'), hx(''), 5, 1.5, True, None, seq([hx('x'), hx('y')]), seq([]),
+                       arr([('k', hx('v'))]), seq([5, hx('z')])])
+
+
+def raw_text_program(rng, method):
+    ops = [['new', 'r', 'RawTextResponse', rng.choice([hx('<rss/>'), hx(''), hx('body\nx'), 5, None]) if rng.random() < .1 else hx('<rss/>'),
+            rng.choice([hx('/tmp/feed.xml'), hx('http://x/y'), hx(''), 7]) if rng.random() < .15 else hx('/tmp/feed.xml')]]
+    for i in range(rng.randint(0, 3)):
+        ops.append(['callto', 'r', 'r', 'with_header', sp_name(rng), sp_value(rng)])
+    if method == 'with_header':
+        ops.append(['callto', 'r2', 'r', 'with_header', sp_name(rng), sp_value(rng)])
+        ops.append(['call', 'r2', 'get_headers'])
+        ops.append(['call', 'r', 'get_headers'])
+    elif method in ('has_header', 'get_header', 'get_header_line'):
+        for _ in range(rng.randint(1, 4)):
+            ops.append(['call', 'r', method, sp_name(rng)])
+    elif method != '__construct':
+        ops.append(['call', 'r', method])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def psr7_response_program(rng, method):
+    st = rng.choice([200, 200, 301, 404, 500, 204])
+    hdrs = arr([(rng.choice(['Content-Type', 'x-test', 'Location', 'X-Empty']), seq([hx(v) for v in rng.choice([['a'], ['a', 'b'], ['text/html']])]))
+                for _ in range(rng.randint(0, 3))])
+    resp = {'psr_response': [st, hdrs, rng.choice([hx('<feed/>'), hx(''), hx('payload')])]}
+    if rng.random() < .1:
+        resp = rng.choice([{'psr_response_plain': 1}, None, hx('x')])
+    ops = [['new', 'r', 'Psr7Response', resp, rng.choice([hx('http://perm/'), hx(''), 5]) if rng.random() < .1 else hx('http://perm/'),
+            hx('http://req/') if rng.random() < .9 else rng.choice([None, 7])]]
+    if method == 'with_header':
+        for _ in range(rng.randint(1, 3)):
+            ops.append(['callto', 'r2', 'r', 'with_header', rng.choice([hx(n) for n in HDR_NAMES[:8]] + [5, None]),
+                        rng.choice([hx('v'), seq([hx('a'), hx('b')]), hx(''), 5, None, seq([]), arr([('k', hx('v'))])])])
+            ops.append(['call', 'r2', 'get_headers'])
+        ops.append(['call', 'r', 'get_headers'])
+    elif method in ('has_header', 'get_header', 'get_header_line'):
+        for _ in range(rng.randint(1, 4)):
+            ops.append(['call', 'r', method, rng.choice([hx(n) for n in HDR_NAMES[:8]] + [5, None, hx('X-Empty')])])
+    elif method != '__construct':
+        ops.append(['call', 'r', method])
+    return {'ai_http': 1, 'ops': ops}
+
+
 GENERATORS = {
     'HeadersCollection': hc_program,
     'RequestOptions': ro_program,
@@ -1534,6 +1596,8 @@ GENERATORS = {
     'ModelRequirements': model_req_program,
     'MessageBuilder': msg_builder_program,
     'PromptBuilder': pb_program,
+    'RawTextResponse': raw_text_program,
+    'Psr7Response': psr7_response_program,
     'BeforeGenerateResultEvent': before_event_program,
     'AfterGenerateResultEvent': after_event_program,
 }

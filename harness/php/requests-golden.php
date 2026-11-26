@@ -1043,6 +1043,11 @@ function wprs_ai_http_summary($v) {
             'request' => $req,
         ]];
     }
+    if ($v instanceof WprsPsrResponseDouble) {
+        $r = $v->inner;
+        return ['statusCode' => $r->getStatusCode(), 'headers' => $r->getHeaders(), 'body' => (string) $r->getBody(),
+            'protocol' => $r->getProtocolVersion(), 'reason' => $r->getReasonPhrase()];
+    }
     if ($v instanceof \WordPress\AiClient\Providers\ProviderRegistry) {
         return ['class' => get_class($v), 'props' => []];
     }
@@ -1076,6 +1081,23 @@ function wprs_rq_ai_http_program(array $in) {
             public function providerMetadata(): \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata { return new \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata("dummy-provider", "Dummy", \\WordPress\\AiClient\\Providers\\Enums\\ProviderTypeEnum::cloud()); }
             public function setConfig(\\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig $config): void {}
             public function getConfig(): \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig { return new \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig(); }
+        }');
+    }
+    if (!interface_exists('Psr\\Http\\Message\\ResponseInterface', false)) {
+        eval('namespace Psr\\Http\\Message { interface ResponseInterface {} }');
+    }
+    if (!class_exists('WprsPsrResponseDouble', false)) {
+        // Test double for the unscoped Psr\\Http\\Message\\ResponseInterface that SimplePie's Psr7Response is typed against.
+        eval('class WprsPsrResponseDouble implements \\Psr\\Http\\Message\\ResponseInterface {
+            public $inner;
+            public function __construct($inner) { $this->inner = $inner; }
+            public function getStatusCode() { return $this->inner->getStatusCode(); }
+            public function getHeaders() { return $this->inner->getHeaders(); }
+            public function hasHeader($n) { return $this->inner->hasHeader($n); }
+            public function withHeader($n, $v) { return new self($this->inner->withHeader($n, $v)); }
+            public function getHeader($n) { return $this->inner->getHeader($n); }
+            public function getHeaderLine($n) { return $this->inner->getHeaderLine($n); }
+            public function getBody() { return $this->inner->getBody(); }
         }');
     }
     if (!class_exists('WprsDummyEventDispatcher', false)) {
@@ -1116,6 +1138,8 @@ function wprs_rq_ai_http_program(array $in) {
         'DummyModel' => 'WprsDummyAiModel',
         'ProviderRegistry' => 'WordPress\\AiClient\\Providers\\ProviderRegistry',
         'DummyDispatcher' => 'WprsDummyEventDispatcher',
+        'RawTextResponse' => 'SimplePie\\HTTP\\RawTextResponse',
+        'Psr7Response' => 'SimplePie\\HTTP\\Psr7Response',
         'FunctionDeclaration' => 'WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration',
         'WebSearch' => 'WordPress\\AiClient\\Tools\\DTO\\WebSearch',
         'PromptBuilder' => 'WordPress\\AiClient\\Builders\\PromptBuilder',
@@ -1132,6 +1156,13 @@ function wprs_rq_ai_http_program(array $in) {
         if (is_array($v) && array_key_exists('psr_request', $v)) {
             [$m, $u, $h, $b] = $v['psr_request'];
             return new \WordPress\AiClientDependencies\Nyholm\Psr7\Request(wprs_rq_in($m), wprs_rq_in($u), wprs_rq_in($h), wprs_rq_in($b));
+        }
+        if (is_array($v) && array_key_exists('psr_response', $v)) {
+            [$st, $h, $b] = $v['psr_response'];
+            return new WprsPsrResponseDouble(new \WordPress\AiClientDependencies\Nyholm\Psr7\Response(wprs_rq_in($st), wprs_rq_in($h), wprs_rq_in($b)));
+        }
+        if (is_array($v) && array_key_exists('psr_response_plain', $v)) {
+            return new \WordPress\AiClientDependencies\Nyholm\Psr7\Response(200);
         }
         if (is_array($v) && array_key_exists('throwable', $v)) { [$c, $m] = $v['throwable']; return new $c(wprs_rq_in($m)); }
         return wprs_rq_in($v);

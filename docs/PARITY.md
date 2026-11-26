@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 0 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
-| class | 824 | 232 |
+| class | 824 | 235 |
 | cli-command | 415 | 0 |
 | function | 4383 | 724 |
 | hook | 3110 | 148 |
-| method | 7528 | 1747 |
+| method | 7528 | 1776 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -693,9 +693,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | SimplePie\HTTP\FileClient | wp-includes/SimplePie/src/HTTP/FileClient.php | not started |  |
 | class | SimplePie\HTTP\Parser | wp-includes/SimplePie/src/HTTP/Parser.php | verified | wprs_http_client::simplepie::http_parser::Parser; suite:SimplePie\HTTP\Parser::parse |
 | class | SimplePie\HTTP\Psr18Client | wp-includes/SimplePie/src/HTTP/Psr18Client.php | not started |  |
-| class | SimplePie\HTTP\Psr7Response | wp-includes/SimplePie/src/HTTP/Psr7Response.php | not started |  |
-| class | SimplePie\HTTP\RawTextResponse | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | not started |  |
-| class | SimplePie\HTTP\Response | wp-includes/SimplePie/src/HTTP/Response.php | not started |  |
+| class | SimplePie\HTTP\Psr7Response | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::__construct |
+| class | SimplePie\HTTP\RawTextResponse | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | verified | wprs_http_client::simplepie::http_response::RawTextResponse; suite:SimplePie\HTTP\RawTextResponse::__construct |
+| class | SimplePie\HTTP\Response | wp-includes/SimplePie/src/HTTP/Response.php | verified | wprs_http_client::simplepie::http_response (interface; RawTextResponse and Psr7Response); suite:SimplePie\HTTP\RawTextResponse::__construct, suite:SimplePie\HTTP\Psr7Response::__construct |
 | class | SimplePie\IRI | wp-includes/SimplePie/src/IRI.php | not started |  |
 | class | SimplePie\Item | wp-includes/SimplePie/src/Item.php | not started |  |
 | class | SimplePie\Locator | wp-includes/SimplePie/src/Locator.php | not started |  |
@@ -11156,35 +11156,35 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | SimplePie\HTTP\Psr18Client::request | wp-includes/SimplePie/src/HTTP/Psr18Client.php | not started |  |
 | method | SimplePie\HTTP\Psr18Client::requestLocalFile | wp-includes/SimplePie/src/HTTP/Psr18Client.php | not started |  |
 | method | SimplePie\HTTP\Psr18Client::requestUrl | wp-includes/SimplePie/src/HTTP/Psr18Client.php | not started |  |
-| method | SimplePie\HTTP\Psr7Response::__construct | wp-includes/SimplePie/src/HTTP/Psr7Response.php | not started |  |
-| method | SimplePie\HTTP\Psr7Response::get_body_content | wp-includes/SimplePie/src/HTTP/Psr7Response.php | not started |  |
-| method | SimplePie\HTTP\Psr7Response::get_final_requested_uri | wp-includes/SimplePie/src/HTTP/Psr7Response.php | not started |  |
-| method | SimplePie\HTTP\Psr7Response::get_header | wp-includes/SimplePie/src/HTTP/Psr7Response.php | not started |  |
-| method | SimplePie\HTTP\Psr7Response::get_header_line | wp-includes/SimplePie/src/HTTP/Psr7Response.php | not started |  |
-| method | SimplePie\HTTP\Psr7Response::get_headers | wp-includes/SimplePie/src/HTTP/Psr7Response.php | not started |  |
-| method | SimplePie\HTTP\Psr7Response::get_permanent_uri | wp-includes/SimplePie/src/HTTP/Psr7Response.php | not started |  |
-| method | SimplePie\HTTP\Psr7Response::get_status_code | wp-includes/SimplePie/src/HTTP/Psr7Response.php | not started |  |
-| method | SimplePie\HTTP\Psr7Response::has_header | wp-includes/SimplePie/src/HTTP/Psr7Response.php | not started |  |
-| method | SimplePie\HTTP\Psr7Response::with_header | wp-includes/SimplePie/src/HTTP/Psr7Response.php | not started |  |
-| method | SimplePie\HTTP\RawTextResponse::__construct | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | not started |  |
-| method | SimplePie\HTTP\RawTextResponse::get_body_content | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | not started |  |
-| method | SimplePie\HTTP\RawTextResponse::get_final_requested_uri | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | not started |  |
-| method | SimplePie\HTTP\RawTextResponse::get_header | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | not started |  |
-| method | SimplePie\HTTP\RawTextResponse::get_header_line | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | not started |  |
-| method | SimplePie\HTTP\RawTextResponse::get_headers | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | not started |  |
-| method | SimplePie\HTTP\RawTextResponse::get_permanent_uri | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | not started |  |
-| method | SimplePie\HTTP\RawTextResponse::get_status_code | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | not started |  |
-| method | SimplePie\HTTP\RawTextResponse::has_header | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | not started |  |
-| method | SimplePie\HTTP\RawTextResponse::with_header | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | not started |  |
-| method | SimplePie\HTTP\Response::get_body_content | wp-includes/SimplePie/src/HTTP/Response.php | not started |  |
-| method | SimplePie\HTTP\Response::get_final_requested_uri | wp-includes/SimplePie/src/HTTP/Response.php | not started |  |
-| method | SimplePie\HTTP\Response::get_header | wp-includes/SimplePie/src/HTTP/Response.php | not started |  |
-| method | SimplePie\HTTP\Response::get_header_line | wp-includes/SimplePie/src/HTTP/Response.php | not started |  |
-| method | SimplePie\HTTP\Response::get_headers | wp-includes/SimplePie/src/HTTP/Response.php | not started |  |
-| method | SimplePie\HTTP\Response::get_permanent_uri | wp-includes/SimplePie/src/HTTP/Response.php | not started |  |
-| method | SimplePie\HTTP\Response::get_status_code | wp-includes/SimplePie/src/HTTP/Response.php | not started |  |
-| method | SimplePie\HTTP\Response::has_header | wp-includes/SimplePie/src/HTTP/Response.php | not started |  |
-| method | SimplePie\HTTP\Response::with_header | wp-includes/SimplePie/src/HTTP/Response.php | not started |  |
+| method | SimplePie\HTTP\Psr7Response::__construct | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::__construct |
+| method | SimplePie\HTTP\Psr7Response::get_body_content | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::get_body_content |
+| method | SimplePie\HTTP\Psr7Response::get_final_requested_uri | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::get_final_requested_uri |
+| method | SimplePie\HTTP\Psr7Response::get_header | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::get_header |
+| method | SimplePie\HTTP\Psr7Response::get_header_line | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::get_header_line |
+| method | SimplePie\HTTP\Psr7Response::get_headers | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::get_headers |
+| method | SimplePie\HTTP\Psr7Response::get_permanent_uri | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::get_permanent_uri |
+| method | SimplePie\HTTP\Psr7Response::get_status_code | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::get_status_code |
+| method | SimplePie\HTTP\Psr7Response::has_header | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::has_header |
+| method | SimplePie\HTTP\Psr7Response::with_header | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::with_header |
+| method | SimplePie\HTTP\RawTextResponse::__construct | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | verified | wprs_http_client::simplepie::http_response::RawTextResponse; suite:SimplePie\HTTP\RawTextResponse::__construct |
+| method | SimplePie\HTTP\RawTextResponse::get_body_content | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | verified | wprs_http_client::simplepie::http_response::RawTextResponse; suite:SimplePie\HTTP\RawTextResponse::get_body_content |
+| method | SimplePie\HTTP\RawTextResponse::get_final_requested_uri | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | verified | wprs_http_client::simplepie::http_response::RawTextResponse; suite:SimplePie\HTTP\RawTextResponse::get_final_requested_uri |
+| method | SimplePie\HTTP\RawTextResponse::get_header | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | verified | wprs_http_client::simplepie::http_response::RawTextResponse; suite:SimplePie\HTTP\RawTextResponse::get_header |
+| method | SimplePie\HTTP\RawTextResponse::get_header_line | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | verified | wprs_http_client::simplepie::http_response::RawTextResponse; suite:SimplePie\HTTP\RawTextResponse::get_header_line |
+| method | SimplePie\HTTP\RawTextResponse::get_headers | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | verified | wprs_http_client::simplepie::http_response::RawTextResponse; suite:SimplePie\HTTP\RawTextResponse::get_headers |
+| method | SimplePie\HTTP\RawTextResponse::get_permanent_uri | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | verified | wprs_http_client::simplepie::http_response::RawTextResponse; suite:SimplePie\HTTP\RawTextResponse::get_permanent_uri |
+| method | SimplePie\HTTP\RawTextResponse::get_status_code | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | verified | wprs_http_client::simplepie::http_response::RawTextResponse; suite:SimplePie\HTTP\RawTextResponse::get_status_code |
+| method | SimplePie\HTTP\RawTextResponse::has_header | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | verified | wprs_http_client::simplepie::http_response::RawTextResponse; suite:SimplePie\HTTP\RawTextResponse::has_header |
+| method | SimplePie\HTTP\RawTextResponse::with_header | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | verified | wprs_http_client::simplepie::http_response::RawTextResponse; suite:SimplePie\HTTP\RawTextResponse::with_header |
+| method | SimplePie\HTTP\Response::get_body_content | wp-includes/SimplePie/src/HTTP/Response.php | verified | wprs_http_client::simplepie::http_response (interface contract; RawTextResponse and Psr7Response implementations); suite:SimplePie\HTTP\RawTextResponse::get_body_content, suite:SimplePie\HTTP\Psr7Response::get_body_content |
+| method | SimplePie\HTTP\Response::get_final_requested_uri | wp-includes/SimplePie/src/HTTP/Response.php | verified | wprs_http_client::simplepie::http_response (interface contract; RawTextResponse and Psr7Response implementations); suite:SimplePie\HTTP\RawTextResponse::get_final_requested_uri, suite:SimplePie\HTTP\Psr7Response::get_final_requested_uri |
+| method | SimplePie\HTTP\Response::get_header | wp-includes/SimplePie/src/HTTP/Response.php | verified | wprs_http_client::simplepie::http_response (interface contract; RawTextResponse and Psr7Response implementations); suite:SimplePie\HTTP\RawTextResponse::get_header, suite:SimplePie\HTTP\Psr7Response::get_header |
+| method | SimplePie\HTTP\Response::get_header_line | wp-includes/SimplePie/src/HTTP/Response.php | verified | wprs_http_client::simplepie::http_response (interface contract; RawTextResponse and Psr7Response implementations); suite:SimplePie\HTTP\RawTextResponse::get_header_line, suite:SimplePie\HTTP\Psr7Response::get_header_line |
+| method | SimplePie\HTTP\Response::get_headers | wp-includes/SimplePie/src/HTTP/Response.php | verified | wprs_http_client::simplepie::http_response (interface contract; RawTextResponse and Psr7Response implementations); suite:SimplePie\HTTP\RawTextResponse::get_headers, suite:SimplePie\HTTP\Psr7Response::get_headers |
+| method | SimplePie\HTTP\Response::get_permanent_uri | wp-includes/SimplePie/src/HTTP/Response.php | verified | wprs_http_client::simplepie::http_response (interface contract; RawTextResponse and Psr7Response implementations); suite:SimplePie\HTTP\RawTextResponse::get_permanent_uri, suite:SimplePie\HTTP\Psr7Response::get_permanent_uri |
+| method | SimplePie\HTTP\Response::get_status_code | wp-includes/SimplePie/src/HTTP/Response.php | verified | wprs_http_client::simplepie::http_response (interface contract; RawTextResponse and Psr7Response implementations); suite:SimplePie\HTTP\RawTextResponse::get_status_code, suite:SimplePie\HTTP\Psr7Response::get_status_code |
+| method | SimplePie\HTTP\Response::has_header | wp-includes/SimplePie/src/HTTP/Response.php | verified | wprs_http_client::simplepie::http_response (interface contract; RawTextResponse and Psr7Response implementations); suite:SimplePie\HTTP\RawTextResponse::has_header, suite:SimplePie\HTTP\Psr7Response::has_header |
+| method | SimplePie\HTTP\Response::with_header | wp-includes/SimplePie/src/HTTP/Response.php | verified | wprs_http_client::simplepie::http_response (interface contract; RawTextResponse and Psr7Response implementations); suite:SimplePie\HTTP\RawTextResponse::with_header, suite:SimplePie\HTTP\Psr7Response::with_header |
 | method | SimplePie\IRI::__construct | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::__construct; suite:SimplePie\IRI::__construct |
 | method | SimplePie\IRI::__destruct | wp-includes/SimplePie/src/IRI.php | not started |  |
 | method | SimplePie\IRI::__get | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::__get; suite:SimplePie\IRI::__get |

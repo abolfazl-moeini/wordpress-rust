@@ -19,6 +19,9 @@ use wprs_http_client::ai_client::tools::{
     FunctionCall, FunctionDeclaration, FunctionResponse, WebSearch,
 };
 use wprs_http_client::requests::Thrown;
+use wprs_http_client::simplepie::http_response::{
+    PSR7_CLASS, Psr7Response, RAW_CLASS, RawTextResponse,
+};
 use wprs_php::{PhpArray, Value};
 
 fn undefined(class: &str, method: &str) -> Thrown {
@@ -118,6 +121,8 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "DummyModel" => new_dummy_model(args),
         "FunctionDeclaration" => FunctionDeclaration::new(args, false).map(|o| o.to_value()),
         "WebSearch" => WebSearch::new(args).map(|o| o.to_value()),
+        "RawTextResponse" => RawTextResponse::new(args).map(|o| o.to_value()),
+        "Psr7Response" => Psr7Response::new(args).map(|o| o.to_value()),
         "ProviderRegistry" => Ok(plain_object(REGISTRY_CLASS)),
         "DummyDispatcher" => Ok(plain_object(DISPATCHER_CLASS)),
         "PromptBuilder" => PromptBuilder::new(args).map(|o| o.to_value()),
@@ -303,6 +308,36 @@ pub fn call_object(
                 *obj = o.to_value();
             }
             res
+        }
+        RAW_CLASS => {
+            let o = RawTextResponse::from_value(obj)?;
+            match method {
+                "get_permanent_uri" => Ok(Value::String(o.get_permanent_uri())),
+                "get_final_requested_uri" => Ok(Value::String(o.get_final_requested_uri())),
+                "get_status_code" => Ok(Value::Int(o.get_status_code())),
+                "get_headers" => Ok(o.get_headers()),
+                "has_header" => o.has_header(args).map(Value::Bool),
+                "get_header" => o.get_header(args),
+                "with_header" => o.with_header(args).map(|n| n.to_value()),
+                "get_header_line" => o.get_header_line(args).map(Value::String),
+                "get_body_content" => Ok(Value::String(o.get_body_content())),
+                _ => Err(bad()),
+            }
+        }
+        PSR7_CLASS => {
+            let o = Psr7Response::from_value(obj)?;
+            match method {
+                "get_permanent_uri" => Ok(Value::String(o.get_permanent_uri())),
+                "get_final_requested_uri" => Ok(Value::String(o.get_final_requested_uri())),
+                "get_status_code" => Ok(Value::Int(o.get_status_code())),
+                "get_headers" => Ok(o.get_headers()),
+                "has_header" => o.has_header(args).map(Value::Bool),
+                "get_header" => o.get_header(args),
+                "with_header" => o.with_header(args).map(|n| n.to_value()),
+                "get_header_line" => o.get_header_line(args).map(Value::String),
+                "get_body_content" => Ok(Value::String(o.get_body_content())),
+                _ => Err(bad()),
+            }
         }
         PromptBuilder::CLASS => {
             let mut o = PromptBuilder::from_value(obj)?;
