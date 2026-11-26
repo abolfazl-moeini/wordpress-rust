@@ -13,7 +13,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | 824 | 361 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2345 |
-| hook | 3110 | 600 |
+| hook | 3110 | 603 |
 | method | 7528 | 2688 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
@@ -4664,7 +4664,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_add_crossorigin_attributes | wp-includes/media.php | verified | src/admin/cross_origin.rs::add_crossorigin_attributes; media:content-tags |
 | function | wp_audio_shortcode | wp-includes/media.php | verified | wp-includes/wprs-feeds/src/shortcodes.rs::wp_audio_shortcode; media:content-tags |
 | function | wp_calculate_image_sizes | wp-includes/media.php | verified | wprs-media::srcset::calculate_sizes and wprs-theme::attachment::wp_calculate_image_sizes; wprs-theme::media_filters::wp_calculate_image_sizes; media:content-tags, media:upload, taxonomy-api:media-filters
-| function | wp_calculate_image_srcset | wp-includes/media.php | verified | wprs-media::srcset::calculate_srcset and wprs-theme::attachment::wp_calculate_image_srcset; media:content-tags, media:upload |
+| function | wp_calculate_image_srcset | wp-includes/media.php | verified | wprs-media::srcset::calculate_srcset and wprs-theme::attachment::wp_calculate_image_srcset; wprs-theme::attachment::calculate_srcset_for; media:content-tags, media:upload, taxonomy-api:media-filters
 | function | wp_constrain_dimensions | wp-includes/media.php | verified | wprs-media::editor::constrain_dimensions and wprs-theme::attachment::constrain_dimensions; wprs-theme::media_filters::wp_constrain_dimensions; media:upload, taxonomy-api:media-filters
 | function | wp_enqueue_img_auto_sizes_contain_css_fix | wp-includes/media.php | verified | wprs-theme::page and wprs-theme::classic::head (wp-img-auto-sizes-contain); media:upload |
 | function | wp_enqueue_media | wp-includes/media.php | verified | src/admin/media_enqueue.rs::wp_enqueue_media; admin:screen:administrator:/wp-admin/upload.php, media:upload |
@@ -8105,7 +8105,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | img_caption_shortcode_width | wp-includes/media.php | verified | wprs-feeds::content::shortcodes::img_caption_shortcode; taxonomy-api:media-filters
 | hook | intermediate_image_sizes | wp-includes/media.php | not started |  |
 | hook | jpeg_quality | wp-includes/media.php | not started |  |
-| hook | max_srcset_image_width | wp-includes/media.php | not started |  |
+| hook | max_srcset_image_width | wp-includes/media.php | verified | wprs-theme::attachment::calculate_srcset_for; taxonomy-api:media-filters
 | hook | media_embedded_in_content_allowed_types | wp-includes/media.php | verified | wprs-theme::media_filters::get_media_embedded_in_content; taxonomy-api:media-filters
 | hook | media_library_infinite_scrolling | wp-includes/media.php | not started |  |
 | hook | media_library_months_with_files | wp-includes/media.php | not started |  |
@@ -8128,8 +8128,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_audio_shortcode_library | wp-includes/media.php | not started |  |
 | hook | wp_audio_shortcode_override | wp-includes/media.php | not started |  |
 | hook | wp_calculate_image_sizes | wp-includes/media.php | verified | wprs-theme::media_filters::wp_calculate_image_sizes; taxonomy-api:media-filters
-| hook | wp_calculate_image_srcset | wp-includes/media.php | not started |  |
-| hook | wp_calculate_image_srcset_meta | wp-includes/media.php | not started |  |
+| hook | wp_calculate_image_srcset | wp-includes/media.php | verified | wprs-theme::attachment::calculate_srcset_for; taxonomy-api:media-filters
+| hook | wp_calculate_image_srcset_meta | wp-includes/media.php | verified | wprs-theme::attachment::calculate_srcset_for; taxonomy-api:media-filters
 | hook | wp_client_side_media_processing_enabled | wp-includes/media.php | not started |  |
 | hook | wp_constrain_dimensions | wp-includes/media.php | verified | wprs-theme::media_filters::wp_constrain_dimensions; taxonomy-api:media-filters
 | hook | wp_content_img_tag | wp-includes/media.php | verified | wprs-feeds::media::wp_filter_content_tags; media:content-tags, media:upload |

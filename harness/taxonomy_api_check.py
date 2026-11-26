@@ -1209,6 +1209,29 @@ def media_filter_calls():
     for size in ('full', 'thumbnail'):
         calls.append({'fn': 'wp_get_attachment_image_src', 'args': [2001, size], 'filters': {'wp_get_attachment_url': 'http://f/a.jpg'}})
         calls.append({'fn': 'wp_get_attachment_image_src', 'args': [2001, size], 'filters': {'wp_get_attachment_metadata': {'width': 9, 'height': 8, 'file': 'q.jpg', 'sizes': {'thumbnail': {'file': 't.jpg', 'width': 3, 'height': 2}}}}})
+    base = 'http://127.0.0.1:8081/wp-content/uploads/2025/01/'
+    smeta = {'width': 1000, 'height': 800, 'file': '2025/01/a.jpg', 'sizes': {
+        'thumbnail': {'file': 'a-150x150.jpg', 'width': 150, 'height': 150, 'mime-type': 'image/jpeg'},
+        'medium': {'file': 'a-300x240.jpg', 'width': 300, 'height': 240, 'mime-type': 'image/jpeg'},
+        'medium_large': {'file': 'a-768x614.jpg', 'width': 768, 'height': 614, 'mime-type': 'image/jpeg'},
+        'large': {'file': 'a-1024x819.jpg', 'width': 1024, 'height': 819, 'mime-type': 'image/jpeg'},
+        'huge': {'file': 'a-3000x2400.jpg', 'width': 3000, 'height': 2400, 'mime-type': 'image/jpeg'}}}
+    for size, src in [([1000, 800], base + 'a.jpg'), ([300, 240], base + 'a-300x240.jpg'), ([768, 614], base + 'a-768x614.jpg'),
+                      ([150, 150], base + 'a-150x150.jpg'), ([300, 240], base + 'other.jpg'), ([0, 0], base + 'a.jpg'),
+                      ([1000, 800], base + 'a-e1700000000000.jpg'), ([300, 240], base + 'a with space.jpg')]:
+        calls.append({'fn': 'wp_calculate_image_srcset', 'args': [size, src, smeta, 7]})
+    calls.append({'fn': 'wp_calculate_image_srcset', 'args': [[300, 240], base + 'a-300x240.jpg', {'width': 1, 'height': 1, 'file': 'ab'}, 0]})
+    gif_meta = dict(smeta, sizes=dict(smeta['sizes'], thumbnail={'file': 'a-150x150.gif', 'width': 150, 'height': 150, 'mime-type': 'image/gif'}))
+    calls.append({'fn': 'wp_calculate_image_srcset', 'args': [[300, 240], base + 'a-300x240.jpg', gif_meta, 0]})
+    calls.append({'fn': 'wp_calculate_image_srcset', 'args': [[300, 240], base + 'a.jpg', gif_meta, 0]})
+    for hook in ('wp_calculate_image_srcset_meta', 'max_srcset_image_width', 'wp_calculate_image_srcset'):
+        calls.append({'fn': 'wp_calculate_image_srcset', 'args': [[300, 240], base + 'a-300x240.jpg', smeta, 7], 'record_hooks': [hook]})
+    for flt in ({'max_srcset_image_width': 500}, {'max_srcset_image_width': 0}, {'max_srcset_image_width': 100},
+                {'wp_calculate_image_srcset': False}, {'wp_calculate_image_srcset': []},
+                {'wp_calculate_image_srcset': {'1': {'url': 'http://u/a b.jpg', 'descriptor': 'w', 'value': 1}, '2': {'url': 'http://u/c.jpg', 'descriptor': 'x', 'value': 2}}},
+                {'wp_calculate_image_srcset_meta': {'width': 1, 'height': 1, 'file': 'x/y.jpg', 'sizes': {}}},
+                {'wp_calculate_image_srcset_meta': smeta}, {'wp_calculate_image_srcset_meta': 'junk'}):
+        calls.append({'fn': 'wp_calculate_image_srcset', 'args': [[300, 240], base + 'a-300x240.jpg', smeta, 7], 'filters': flt})
     for url in ('https://example.com/a.mp3', 'a b.mp3?x=1&y=2', '', "http://x/'q\"'"):
         calls.append({'fn': 'wp_mediaelement_fallback', 'args': [url]})
     calls.append({'fn': 'wp_mediaelement_fallback', 'args': ['https://example.com/a.mp3'], 'record_hooks': ['wp_mediaelement_fallback']})

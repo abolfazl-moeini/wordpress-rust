@@ -708,6 +708,9 @@ foreach ($input['calls'] as $case) {
             $val = (is_array($m) && $m) ? $m : false;
             break;
         }
+        case 'wp_calculate_image_srcset':
+            $val = wp_calculate_image_srcset($cargs[0], $cargs[1], $cargs[2], $cargs[3] ?? 0);
+            break;
         case 'wp_constrain_dimensions':
             $val = wp_constrain_dimensions($cargs[0], $cargs[1], $cargs[2] ?? 0, $cargs[3] ?? 0);
             break;

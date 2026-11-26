@@ -496,14 +496,34 @@ pub(crate) fn calculate_srcset<C: ThemeContext>(
     src: &[u8],
     meta: &PhpArray,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    require_unhooked(
+    calculate_srcset_for(ctx, size, src, meta, 0)
+}
+
+/// wp_calculate_image_srcset( $size_array, $image_src, $image_meta, $attachment_id ).
+pub(crate) fn calculate_srcset_for<C: ThemeContext>(
+    ctx: &mut C,
+    size: (i64, i64),
+    src: &[u8],
+    meta_in: &PhpArray,
+    attachment_id: i64,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let mut size_array = PhpArray::new();
+    size_array.insert(Key::Int(0), Value::Int(size.0));
+    size_array.insert(Key::Int(1), Value::Int(size.1));
+    let filtered_meta = wprs_hooks::apply_filters(
         ctx,
+        "wp_calculate_image_srcset_meta",
+        Value::Array(meta_in.clone()),
         &[
-            "wp_calculate_image_srcset_meta",
-            "max_srcset_image_width",
-            "wp_calculate_image_srcset",
+            Value::Array(size_array.clone()),
+            Value::String(src.to_vec()),
+            Value::Int(attachment_id),
         ],
-    )?;
+    );
+    let Value::Array(meta_owned) = filtered_meta else {
+        return Ok(None);
+    };
+    let meta = &meta_owned;
     let Some(sizes) = array(meta.get(&key("sizes"))).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
@@ -546,7 +566,17 @@ pub(crate) fn calculate_srcset<C: ThemeContext>(
     }
     base.extend(&dirname);
     let src_hash = wprs_media::srcset::edit_hash(basename(src)).map(<[u8]>::to_vec);
-    let max_width = 2048;
+    let max_width_value = wprs_hooks::apply_filters(
+        ctx,
+        "max_srcset_image_width",
+        Value::Int(2048),
+        &[Value::Array(size_array.clone())],
+    );
+    let max_width = if max_width_value.to_bool() {
+        max_width_value.to_int()
+    } else {
+        i64::MAX
+    };
     // Keyed by width, in PHP array order.
     let mut sources: Vec<(i64, Vec<u8>)> = Vec::new();
     let mut src_matched = false;
@@ -564,7 +594,7 @@ pub(crate) fn calculate_srcset<C: ThemeContext>(
                 continue;
             }
         }
-        if width > max_width && !is_src {
+        if max_width != i64::MAX && width > max_width && !is_src {
             continue;
         }
         if matches_ratio(ctx, image_width, image_height, width, height)? {
@@ -579,13 +609,55 @@ pub(crate) fn calculate_srcset<C: ThemeContext>(
             }
         }
     }
-    if !src_matched || sources.len() < 2 {
+    let mut source_array = PhpArray::new();
+    for (width, url) in sources {
+        let mut source = PhpArray::new();
+        source.insert(key("url"), Value::String(url));
+        source.insert(key("descriptor"), text(b"w"));
+        source.insert(key("value"), Value::Int(width));
+        source_array.insert(Key::Int(width), Value::Array(source));
+    }
+    let filtered_sources = wprs_hooks::apply_filters(
+        ctx,
+        "wp_calculate_image_srcset",
+        Value::Array(source_array),
+        &[
+            Value::Array(size_array),
+            Value::String(src.to_vec()),
+            Value::Array(meta_owned.clone()),
+            Value::Int(attachment_id),
+        ],
+    );
+    let Value::Array(filtered_sources) = filtered_sources else {
+        return Ok(None);
+    };
+    if !src_matched || filtered_sources.iter().count() < 2 {
         return Ok(None);
     }
     let mut srcset = Vec::new();
-    for (width, url) in sources {
+    for (_, source) in filtered_sources.iter() {
+        let Value::Array(source) = source else {
+            continue;
+        };
+        let url = source
+            .get(&key("url"))
+            .map(Value::to_string_bytes)
+            .unwrap_or_default();
         srcset.extend(replace(&url, b" ", b"%20"));
-        srcset.extend(format!(" {width}w, ").as_bytes());
+        srcset.push(b' ');
+        srcset.extend(
+            source
+                .get(&key("value"))
+                .map(Value::to_string_bytes)
+                .unwrap_or_default(),
+        );
+        srcset.extend(
+            source
+                .get(&key("descriptor"))
+                .map(Value::to_string_bytes)
+                .unwrap_or_default(),
+        );
+        srcset.extend(b", ");
     }
     while srcset.last().is_some_and(|b| *b == b' ' || *b == b',') {
         srcset.pop();
@@ -1326,8 +1398,9 @@ pub fn wp_calculate_image_srcset<C: ThemeContext>(
     size: (i64, i64),
     src: &[u8],
     meta: &PhpArray,
+    attachment_id: i64,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    calculate_srcset(ctx, size, src, meta)
+    calculate_srcset_for(ctx, size, src, meta, attachment_id)
 }
 
 /// media.php::wp_calculate_image_sizes.

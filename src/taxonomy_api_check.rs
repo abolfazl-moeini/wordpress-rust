@@ -1660,6 +1660,29 @@ fn dispatch(
                 }
             }
         }
+        "wp_calculate_image_srcset" => {
+            let size = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let dims = (
+                size.get(&Key::Int(0)).map_or(0, Value::to_int),
+                size.get(&Key::Int(1)).map_or(0, Value::to_int),
+            );
+            let meta = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            match wprs_theme::attachment::wp_calculate_image_srcset(
+                ctx,
+                dims,
+                &bytes_arg(args, 1, ""),
+                &meta,
+                arg(3).to_int(),
+            ) {
+                Ok(Some(set)) => Value::String(set),
+                Ok(None) => Value::Bool(false),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
         "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
             ctx,
             arg(0).to_int(),
