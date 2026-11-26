@@ -39053,5 +39053,131 @@
     "cases": [
       "suite:wpdb::set_sql_mode"
     ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::__construct": {
+    "rust": "wprs_model::user_object::WpUserObject::construct",
+    "cases": [
+      "suite:WP_User::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::__set": {
+    "rust": "wprs_model::user_object::WpUserObject::magic_set",
+    "cases": [
+      "suite:WP_User::__set"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::__unset": {
+    "rust": "wprs_model::user_object::WpUserObject::magic_unset",
+    "cases": [
+      "suite:WP_User::__unset"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::__call": {
+    "rust": "wprs_model::user_object::WpUserObject::magic_call",
+    "cases": [
+      "suite:WP_User::__call"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::_init_caps": {
+    "rust": "wprs_model::user_object::WpUserObject::init_caps",
+    "cases": [
+      "suite:WP_User::_init_caps"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::for_blog": {
+    "rust": "wprs_model::user_object::WpUserObject::for_blog",
+    "cases": [
+      "suite:WP_User::for_blog"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::for_site": {
+    "rust": "wprs_model::user_object::WpUserObject::for_site",
+    "cases": [
+      "suite:WP_User::for_site"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::get_caps_data": {
+    "rust": "wprs_model::user_object::WpUserObject::get_caps_data",
+    "cases": [
+      "suite:WP_User::get_caps_data"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::get_site_id": {
+    "rust": "wprs_model::user_object::WpUserObject::get_site_id",
+    "cases": [
+      "suite:WP_User::get_site_id"
+    ]
+  },
+  "method:wp-includes/class-wp-user.php:WP_User::level_reduction": {
+    "rust": "wprs_model::user_object::WpUserObject::level_reduction",
+    "cases": [
+      "suite:WP_User::level_reduction"
+    ]
+  },
+  "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::__construct": {
+    "rust": "wprs_model::rewrite_state::RewriteState::new",
+    "cases": [
+      "suite:WP_Rewrite::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::iis7_url_rewrite_rules": {
+    "rust": "wprs_model::rewrite_state::RewriteState::iis7_url_rewrite_rules",
+    "cases": [
+      "suite:WP_Rewrite::iis7_url_rewrite_rules"
+    ]
+  },
+  "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::set_permalink_structure": {
+    "rust": "wprs_model::rewrite_state::RewriteState::set_permalink_structure",
+    "cases": [
+      "suite:WP_Rewrite::set_permalink_structure"
+    ]
+  },
+  "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::set_category_base": {
+    "rust": "wprs_model::rewrite_state::RewriteState::set_category_base",
+    "cases": [
+      "suite:WP_Rewrite::set_category_base"
+    ]
+  },
+  "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::set_tag_base": {
+    "rust": "wprs_model::rewrite_state::RewriteState::set_tag_base",
+    "cases": [
+      "suite:WP_Rewrite::set_tag_base"
+    ]
+  },
+  "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::refresh_rewrite_rules": {
+    "rust": "wprs_model::rewrite_state::RewriteState::refresh_rewrite_rules",
+    "cases": [
+      "suite:WP_Rewrite::refresh_rewrite_rules"
+    ]
+  },
+  "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::page_uri_index": {
+    "rust": "wprs_model::rewrite_state::RewriteState::page_uri_index",
+    "cases": [
+      "suite:WP_Rewrite::page_uri_index"
+    ]
+  },
+  "hook:wp-includes/class-wp-rewrite.php:iis7_url_rewrite_rules": {
+    "rust": "wprs_model::rewrite_state::RewriteState::iis7_url_rewrite_rules",
+    "cases": [
+      "suite:WP_Rewrite::iis7_url_rewrite_rules"
+    ]
+  },
+  "hook:wp-includes/class-wp-rewrite.php:permalink_structure_changed": {
+    "rust": "wprs_model::rewrite_state::RewriteState::set_permalink_structure",
+    "cases": [
+      "suite:WP_Rewrite::set_permalink_structure"
+    ]
+  },
+  "hook:wp-includes/class-wp-rewrite.php:flush_rewrite_rules_hard": {
+    "rust": "wprs_model::rewrite_state::RewriteState::refresh_rewrite_rules",
+    "cases": [
+      "suite:WP_Rewrite::refresh_rewrite_rules"
+    ]
+  },
+  "hook:wp-includes/class-wp-rewrite.php:dynamic: \"{$permastructname}_rewrite_rules\", $rules ); if ( 'post_tag' === $permastructname ) { /** * Filters rewrite rules used specifically for Tags. * * @since 2.3.0 * @deprecated 3.1.0 Use {@see 'post_tag_rewrite_rules'} instead. * * @param string[] $rules Array of rewrite rules generated for tags, keyed by their regex pattern. */ $rules = apply_filters_deprecated( 'tag_rewrite_rules'": {
+    "rust": "wprs_model::rewrite_state::RewriteState::refresh_rewrite_rules",
+    "cases": [
+      "suite:WP_Rewrite::refresh_rewrite_rules"
+    ]
   }
 }

@@ -175,6 +175,14 @@ COUNTS = {
     'wpdb::query': 64, 'wpdb::_do_query': 32, 'wpdb::set_sql_mode': 48, 'wpdb::set_charset': 32,
     'wpdb::select': 32, 'wpdb::close': 16, 'wpdb::db_connect': 16, 'wpdb::check_connection': 16,
     'wpdb::__construct': 16, 'wpdb::db_server_info': 8, 'wpdb::load_col_info': 32, 'wpdb::get_col_info': 48,
+    'WP_User::__construct': 64, 'WP_User::__set': 48, 'WP_User::__unset': 48,
+    'WP_User::__call': 48, 'WP_User::_init_caps': 48, 'WP_User::for_blog': 32,
+    'WP_User::for_site': 48, 'WP_User::get_caps_data': 48, 'WP_User::get_site_id': 32,
+    'WP_User::level_reduction': 64,
+    'WP_Rewrite::__construct': 48, 'WP_Rewrite::iis7_url_rewrite_rules': 64,
+    'WP_Rewrite::set_permalink_structure': 48, 'WP_Rewrite::set_category_base': 32,
+    'WP_Rewrite::set_tag_base': 32, 'WP_Rewrite::refresh_rewrite_rules': 48,
+    'WP_Rewrite::page_uri_index': 32,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -267,7 +275,19 @@ WPDB = {
     'wpdb::__construct', 'wpdb::db_server_info', 'wpdb::load_col_info', 'wpdb::get_col_info',
 }
 REWRITE = {'add_rewrite_endpoint', '_wp_filter_taxonomy_base'}
-REWRITE_CLASS = {'WP_Rewrite::mod_rewrite_rules'}
+REWRITE_CLASS = {
+    'WP_Rewrite::mod_rewrite_rules',
+    'WP_Rewrite::__construct', 'WP_Rewrite::iis7_url_rewrite_rules',
+    'WP_Rewrite::set_permalink_structure', 'WP_Rewrite::set_category_base',
+    'WP_Rewrite::set_tag_base', 'WP_Rewrite::refresh_rewrite_rules',
+    'WP_Rewrite::page_uri_index',
+}
+USER_CLASS = {
+    'WP_User::__construct', 'WP_User::__set', 'WP_User::__unset',
+    'WP_User::__call', 'WP_User::_init_caps', 'WP_User::for_blog',
+    'WP_User::for_site', 'WP_User::get_caps_data', 'WP_User::get_site_id',
+    'WP_User::level_reduction',
+}
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
     'get_taxonomies', 'is_object_in_taxonomy', 'register_taxonomy',
@@ -292,6 +312,7 @@ FUNCTIONS = {
            'wp-includes/post.php' if name in POST else
            'wp-includes/class-wpdb.php' if name in WPDB else
            'wp-includes/class-wp-rewrite.php' if name in REWRITE_CLASS else
+           'wp-includes/class-wp-user.php' if name in USER_CLASS else
            'wp-includes/rewrite.php' if name in REWRITE else
            'wp-includes/taxonomy.php' if name in TAXONOMY else SOURCE, count)
     for name, count in COUNTS.items()
@@ -1684,6 +1705,190 @@ def wpdb_api_program(rng, function):
         return item
 
     raise KeyError(f'Unknown wpdb_api_program function: {function}')
+
+
+def user_rewrite_program(rng, function):
+    users = [
+        {'ID': 810001, 'user_login': 'alice_test', 'user_email': 'alice@example.test'},
+        {'ID': 810002, 'user_login': 'bob_test', 'user_email': 'bob@example.test'},
+        {'ID': 810003, 'user_login': 'carol_test', 'user_email': 'carol@example.test'},
+    ]
+    meta = [
+        {'user_id': 810001, 'key': 'wp_capabilities', 'value': {'__assoc': [[{'__hex': _wpdb_hex('administrator')}, True]]}},
+        {'user_id': 810001, 'key': 'custom_caps', 'value': {'__assoc': [[{'__hex': _wpdb_hex('editor')}, True], [{'__hex': _wpdb_hex('custom_cap')}, True]]}},
+        {'user_id': 810002, 'key': 'wp_capabilities', 'value': {'__assoc': [[{'__hex': _wpdb_hex('subscriber')}, True], [{'__hex': _wpdb_hex('edit_posts')}, False]]}},
+        {'user_id': 810003, 'key': 'wp_capabilities', 'value': {'__hex': _wpdb_hex('not_an_array')}},
+    ]
+
+    def rand_id_arg():
+        kind = rng.choice(['id', 'id_str', 'login', 'missing_id', 'missing_login', 'zero', 'obj', 'obj_no_id'])
+        if kind == 'id':
+            return {'scalar': rng.choice([810001, 810002, 810003])}
+        if kind == 'id_str':
+            return {'scalar': {'__hex': _wpdb_hex(rng.choice(['810001', '810002']))}}
+        if kind == 'login':
+            return {'scalar': {'__hex': _wpdb_hex(rng.choice(['alice_test', 'bob_test']))}}
+        if kind == 'missing_id':
+            return {'scalar': 899999}
+        if kind == 'missing_login':
+            return {'scalar': {'__hex': _wpdb_hex('nobody_here')}}
+        if kind == 'zero':
+            return {'scalar': 0}
+        if kind == 'obj':
+            return {'object': {'__assoc': [
+                [{'__hex': _wpdb_hex('ID')}, rng.choice([810001, 810002, 810003])],
+                [{'__hex': _wpdb_hex('user_login')}, {'__hex': _wpdb_hex('obj_user')}],
+            ]}}
+        return {'object': {'__assoc': [[{'__hex': _wpdb_hex('user_login')}, {'__hex': _wpdb_hex('no_id')}]]}}
+
+    if function == 'WP_User::__construct':
+        id_arg = rand_id_arg()
+        name = {'__hex': _wpdb_hex(rng.choice(['', 'alice_test', 'bob_test', 'missing']))}
+        return {
+            'prefix': 'wp_', 'blog_id': 1, 'users': users, 'meta': meta,
+            'id_arg': id_arg, 'name': name, 'site_id': rng.choice([0, 1, 2, -3]),
+        }
+
+    if function in ('WP_User::__set', 'WP_User::__unset'):
+        keys = ['id', 'user_email', 'display_name', 'custom_prop', 'nickname']
+        ops = []
+        for _ in range(rng.randint(1, 4)):
+            op = rng.choice(['set', 'unset']) if function == 'WP_User::__unset' else rng.choice(['set', 'set', 'unset'])
+            k = rng.choice(keys)
+            step = {'op': op, 'key': k}
+            if op == 'set':
+                step['value'] = rng.choice([42, 810002, {'__hex': _wpdb_hex('new_val')}, True]) if k != 'id' else rng.choice([0, 7, 810002])
+            ops.append(step)
+        return {'prefix': 'wp_', 'blog_id': 1, 'users': users, 'meta': meta, 'id_arg': rand_id_arg(), 'ops': ops}
+
+    if function == 'WP_User::__call':
+        method = rng.choice(['_init_caps', '_init_caps', 'unknown_method', 'foo'])
+        args = []
+        if method == '_init_caps':
+            args = rng.choice([[], [{'__hex': _wpdb_hex('')}], [{'__hex': _wpdb_hex('custom_caps')}], [{'__hex': _wpdb_hex('wp_capabilities')}]])
+        return {'prefix': 'wp_', 'blog_id': 1, 'users': users, 'meta': meta, 'id_arg': rand_id_arg(), 'method': method, 'args': args}
+
+    if function == 'WP_User::_init_caps':
+        return {
+            'prefix': 'wp_', 'blog_id': 1, 'users': users, 'meta': meta,
+            'id_arg': rand_id_arg(),
+            'cap_key': rng.choice(['', '0', 'wp_capabilities', 'custom_caps', 'empty_caps']),
+        }
+
+    if function == 'WP_User::for_blog':
+        return {
+            'prefix': 'wp_', 'blog_id': 1, 'users': users, 'meta': meta,
+            'id_arg': rand_id_arg(), 'arg_blog_id': rng.choice([0, 1, 2, -5, 10]),
+        }
+
+    if function == 'WP_User::for_site':
+        return {
+            'prefix': 'wp_', 'blog_id': 1, 'users': users, 'meta': meta,
+            'id_arg': rand_id_arg(), 'arg_site_id': rng.choice([0, 1, 2, -4, 7]),
+        }
+
+    if function == 'WP_User::get_caps_data':
+        return {
+            'prefix': 'wp_', 'blog_id': 1, 'users': users, 'meta': meta,
+            'id_arg': rand_id_arg(), 'cap_key': rng.choice(['wp_capabilities', 'custom_caps', 'missing_key']),
+        }
+
+    if function == 'WP_User::get_site_id':
+        return {
+            'prefix': 'wp_', 'blog_id': 1, 'users': users, 'meta': meta,
+            'id_arg': rand_id_arg(),
+            'site_id': rng.choice([0, 1, 3, -2]),
+            'switch_site': rng.choice([None, 0, 1, 5, -9]),
+        }
+
+    if function == 'WP_User::level_reduction':
+        items = [
+            'level_0', 'level_1', 'level_5', 'level_9', 'level_10', 'LEVEL_7', 'Level_10',
+            'level_11', 'level_-1', 'level_', 'read', 'edit_posts', 'my_level_5', 'level_5_extra', '',
+        ]
+        return {'max': rng.choice([-1, 0, 2, 5, 10, 15]), 'item': _wpdb_hex(rng.choice(items))}
+
+    structs = [
+        '', '/%postname%/', '/%year%/%monthnum%/%postname%/', '/%category%/%postname%/',
+        '/blog/%postname%', '/index.php/%year%/%postname%/', '/index.php/%author%/%post_id%/',
+        '/archives/%post_id%', '/%tag%/%postname%/', '/plain-no-tags/',
+    ]
+
+    if function == 'WP_Rewrite::__construct':
+        return {'structure': _wpdb_hex(rng.choice(structs))}
+
+    if function == 'WP_Rewrite::iis7_url_rewrite_rules':
+        homes = [
+            'http://example.test', 'https://example.test/blog',
+            'http://example.test/?a=1&b=2', 'http://example.test/"quoted"',
+            "http://example.test/'single'",
+        ]
+        return {
+            'structure': _wpdb_hex(rng.choice(structs)),
+            'home': _wpdb_hex(rng.choice(homes)),
+            'add_parent_tags': rng.choice([True, False]),
+            'filter_suffix': rng.choice([None, None, _wpdb_hex('\n<!-- filtered -->')]),
+        }
+
+    if function == 'WP_Rewrite::set_permalink_structure':
+        return {
+            'initial': _wpdb_hex(rng.choice(structs)),
+            'next': _wpdb_hex(rng.choice(structs)),
+        }
+
+    if function == 'WP_Rewrite::set_category_base':
+        bases = ['', 'category', 'topics', 'sections/cat']
+        return {
+            'structure': _wpdb_hex(rng.choice(structs)),
+            'initial': _wpdb_hex(rng.choice(bases)),
+            'next': _wpdb_hex(rng.choice(bases)),
+        }
+
+    if function == 'WP_Rewrite::set_tag_base':
+        bases = ['', 'tag', 'labels', 'topics/tag']
+        return {
+            'structure': _wpdb_hex(rng.choice(structs)),
+            'initial': _wpdb_hex(rng.choice(bases)),
+            'next': _wpdb_hex(rng.choice(bases)),
+        }
+
+    if function == 'WP_Rewrite::refresh_rewrite_rules':
+        return {
+            'structure': _wpdb_hex(rng.choice(['', '/%postname%/', '/%year%/%monthnum%/%postname%/'])),
+            'wp_loaded': rng.choice([True, False]),
+            'hard': rng.choice([True, False]),
+            'allow_hard': rng.choice([True, False]),
+        }
+
+    if function == 'WP_Rewrite::page_uri_index':
+        presets = [
+            [],
+            [
+                {'ID': 820001, 'post_name': _wpdb_hex('about'), 'post_parent': 0, 'post_type': 'page', 'post_status': 'publish'},
+                {'ID': 820002, 'post_name': _wpdb_hex('contact'), 'post_parent': 0, 'post_type': 'page', 'post_status': 'publish'},
+            ],
+            [
+                {'ID': 820001, 'post_name': _wpdb_hex('parent'), 'post_parent': 0, 'post_type': 'page', 'post_status': 'publish'},
+                {'ID': 820002, 'post_name': _wpdb_hex('child'), 'post_parent': 820001, 'post_type': 'page', 'post_status': 'publish'},
+                {'ID': 820003, 'post_name': _wpdb_hex('grandchild'), 'post_parent': 820002, 'post_type': 'page', 'post_status': 'publish'},
+                {'ID': 820004, 'post_name': _wpdb_hex('photo'), 'post_parent': 820002, 'post_type': 'attachment', 'post_status': 'inherit'},
+            ],
+            [
+                {'ID': 820001, 'post_name': _wpdb_hex('draft-skip'), 'post_parent': 0, 'post_type': 'page', 'post_status': 'auto-draft'},
+                {'ID': 820002, 'post_name': _wpdb_hex('real-page'), 'post_parent': 0, 'post_type': 'page', 'post_status': 'publish'},
+                {'ID': 820003, 'post_name': _wpdb_hex('img-one'), 'post_parent': 820002, 'post_type': 'attachment', 'post_status': 'inherit'},
+                {'ID': 820004, 'post_name': _wpdb_hex('img-two'), 'post_parent': 820002, 'post_type': 'attachment', 'post_status': 'inherit'},
+            ],
+            [
+                {'ID': 820001, 'post_name': _wpdb_hex('company'), 'post_parent': 0, 'post_type': 'page', 'post_status': 'publish'},
+                {'ID': 820002, 'post_name': _wpdb_hex('team'), 'post_parent': 820001, 'post_type': 'page', 'post_status': 'publish'},
+                {'ID': 820003, 'post_name': _wpdb_hex('careers'), 'post_parent': 820001, 'post_type': 'page', 'post_status': 'publish'},
+                {'ID': 820004, 'post_name': _wpdb_hex('hello%20world'), 'post_parent': 820003, 'post_type': 'page', 'post_status': 'publish'},
+            ],
+        ]
+        return {'rows': rng.choice(presets)}
+
+    raise KeyError(f'Unknown user_rewrite_program function: {function}')
 
 
 def programs(function):
@@ -3927,6 +4132,8 @@ def programs(function):
                                           'http://example.test/x?y=1', 'http://example.test/sub/dir/'])),
                     'external': [[h(rng.choice(['^x/(.+?)/y$', 'wp-content/.+?/z', '^plain$'])), h(rng.choice(['x.php?a=$1', 'y.php', 'wp-admin/z.php?q=1']))] for _ in range(rng.choice([0, 0, 1, 2]))],
                     'filter': rng.choice([None, None, h('#extra\n')]), 'deprecated': rng.random() < .25}
+        elif function.startswith(('WP_User::', 'WP_Rewrite::')):
+            item = user_rewrite_program(rng, function)
         elif function == 'add_rewrite_endpoint':
             item = rewrite_program(rng)
         elif function == '_wp_filter_taxonomy_base':

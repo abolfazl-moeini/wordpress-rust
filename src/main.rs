@@ -67,6 +67,7 @@ mod tooling;
 mod transient_vectors;
 mod url_vectors;
 mod user_auth;
+mod user_rewrite_vectors;
 mod vectors;
 mod widget_class_vectors;
 mod widget_factory_vectors;

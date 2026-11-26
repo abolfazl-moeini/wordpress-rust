@@ -823,6 +823,23 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wpdb::get_col_info", wpdb_query),
     ("add_rewrite_endpoint", post_type_api),
     ("WP_Rewrite::mod_rewrite_rules", post_type_api),
+    ("WP_Rewrite::__construct", user_rewrite_api),
+    ("WP_Rewrite::iis7_url_rewrite_rules", user_rewrite_api),
+    ("WP_Rewrite::set_permalink_structure", user_rewrite_api),
+    ("WP_Rewrite::set_category_base", user_rewrite_api),
+    ("WP_Rewrite::set_tag_base", user_rewrite_api),
+    ("WP_Rewrite::refresh_rewrite_rules", user_rewrite_api),
+    ("WP_Rewrite::page_uri_index", user_rewrite_api),
+    ("WP_User::__construct", user_rewrite_api),
+    ("WP_User::__set", user_rewrite_api),
+    ("WP_User::__unset", user_rewrite_api),
+    ("WP_User::__call", user_rewrite_api),
+    ("WP_User::_init_caps", user_rewrite_api),
+    ("WP_User::for_blog", user_rewrite_api),
+    ("WP_User::for_site", user_rewrite_api),
+    ("WP_User::get_caps_data", user_rewrite_api),
+    ("WP_User::get_site_id", user_rewrite_api),
+    ("WP_User::level_reduction", user_rewrite_api),
     ("_wp_filter_taxonomy_base", post_type_api),
     ("_post_type_meta_capabilities", post_api),
     // Core Taxonomy API (wp-includes/taxonomy.php) + _get_custom_object_labels (post.php).
@@ -1623,6 +1640,10 @@ fn wpdb_api(function: &str, input: Json) -> Result<Json> {
 
 fn wpdb_query(function: &str, input: Json) -> Result<Json> {
     Ok(crate::wpdb_query_vectors::replay(function, &input)?)
+}
+
+fn user_rewrite_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::user_rewrite_vectors::replay(function, &input)?)
 }
 
 fn taxonomy_api(function: &str, input: Json) -> Result<Json> {
