@@ -38567,5 +38567,11 @@
     "cases": [
       "post-api:users"
     ]
+  },
+  "function:wp-includes/user.php:wp_signon": {
+    "rust": "src/login_post.rs (wp-login.php password sign-on: wp_signon over the authenticate chain, wp_set_auth_cookie and the activation key reset)",
+    "cases": [
+      "login:password-sign-on"
+    ]
   }
 }
