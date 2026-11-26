@@ -4764,6 +4764,28 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Block_Editor_Context::__construct", block_registries),
     ("WP_Block_Parser::freeform", block_registries),
     ("WP_Block_Type_Registry::register", block_registries),
+    // WP_Theme block patterns.
+    ("WP_Theme::get_block_patterns", theme_patterns),
+    ("WP_Theme::cache_add", theme_patterns),
+    // TinyMCE scripts.
+    ("wp_register_tinymce_scripts", tinymce),
+    ("wp_register_development_scripts", tinymce),
+    ("wp_tinymce_inline_scripts", tinymce),
+    ("_WP_Editors::wp_fullscreen_html", tinymce),
+    ("_WP_Editors::print_default_editor_scripts", tinymce),
+    // functions.wp-scripts.php & functions.wp-styles.php.
+    ("wp_register_script", scripts_functions),
+    ("wp_print_scripts", scripts_functions),
+    ("wp_register_style", scripts_functions),
+    ("wp_print_styles", scripts_functions),
+    // wp-includes/template.php.
+    ("get_query_template", template),
+    ("locate_template", template),
+    ("wp_finalize_template_enhancement_output_buffer", template),
+    // wp-includes/author-template.php & get_header/footer/sidebar.
+    ("get_the_author", author_template),
+    ("wp_list_authors", author_template),
+    ("get_header", author_template),
     // _WP_Editors helpers.
     ("_WP_Editors::get_translation", editor),
     ("_WP_Editors::wp_mce_translation", editor),
@@ -4915,6 +4937,26 @@ fn requests(function: &str, input: Json) -> Result<Json> {
 
 fn block_registries(function: &str, input: Json) -> Result<Json> {
     crate::block_registries_vectors::evaluate(function, &input)
+}
+
+fn theme_patterns(function: &str, input: Json) -> Result<Json> {
+    crate::theme_patterns_vectors::evaluate(function, &input)
+}
+
+fn tinymce(function: &str, input: Json) -> Result<Json> {
+    crate::tinymce_vectors::evaluate(function, &input)
+}
+
+fn scripts_functions(function: &str, input: Json) -> Result<Json> {
+    crate::scripts_functions_vectors::evaluate(function, &input)
+}
+
+fn template(function: &str, input: Json) -> Result<Json> {
+    crate::template_vectors::evaluate(function, &input)
+}
+
+fn author_template(function: &str, input: Json) -> Result<Json> {
+    crate::author_template_vectors::evaluate(function, &input)
 }
 
 fn editor(function: &str, input: Json) -> Result<Json> {
