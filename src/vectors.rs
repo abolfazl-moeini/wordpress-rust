@@ -811,6 +811,70 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_update_comment_count", comment_api),
     ("wp_check_comment_flood", comment_api),
     ("check_comment_flood_db", comment_api),
+    ("WpOrg\\Requests\\Response\\Headers::getIterator", requests),
+    ("WpOrg\\Requests\\Response\\Headers::flatten", requests),
+    ("WpOrg\\Requests\\Response\\Headers::getValues", requests),
+    ("WpOrg\\Requests\\Response\\Headers::offsetSet", requests),
+    ("WpOrg\\Requests\\Response\\Headers::offsetGet", requests),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getAll",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getIterator",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetUnset",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetSet",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetGet",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetExists",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::__construct",
+        requests,
+    ),
+    ("WpOrg\\Requests\\Port::get", requests),
+    ("WpOrg\\Requests\\Ssl::verify_certificate", requests),
+    ("WpOrg\\Requests\\Ssl::match_domain", requests),
+    ("WpOrg\\Requests\\Ssl::verify_reference_name", requests),
+    ("WpOrg\\Requests\\Ipv6::uncompress", requests),
+    ("WpOrg\\Requests\\Ipv6::compress", requests),
+    ("WpOrg\\Requests\\Ipv6::check_ipv6", requests),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_string_or_stringable",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_numeric_array_key",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_stringable_object",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::has_array_access",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_iterable",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_curl_handle",
+        requests,
+    ),
     ("wp_check_widget_editor_deps", comment_api),
     ("wp_strip_inline_note_markers", comment_api),
     ("wp_create_initial_comment_meta", comment_api),
@@ -1299,6 +1363,10 @@ fn widgets_api(function: &str, input: Json) -> Result<Json> {
 
 fn rest_schema(function: &str, input: Json) -> Result<Json> {
     Ok(crate::rest_schema_vectors::replay(function, &input)?)
+}
+
+fn requests(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::requests_vectors::replay(function, &input)?)
 }
 
 fn comment_api(function: &str, input: Json) -> Result<Json> {
