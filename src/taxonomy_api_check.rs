@@ -1006,6 +1006,20 @@ fn dispatch(
                 Err(error) => error_entry(&error),
             }
         }
+        "get_adjacent_image_link" => {
+            let row = wprs_theme::comments::get_post(ctx, arg(0).to_int())
+                .map_err(|_| QueryError::Unsupported("get_post for the adjacent image check"))?;
+            wprs_feeds::FeedContext::feed_state(ctx).post = row;
+            match wprs_theme::attachment::get_adjacent_image_link(
+                ctx,
+                arg(1).to_bool(),
+                &arg(2),
+                &arg(3),
+            ) {
+                Ok(html) => Value::String(html),
+                Err(error) => error_entry(&format!("{error:?}")),
+            }
+        }
         "sanitize_category_field" => {
             let field = bytes_arg(args, 0, "");
             let val = arg(1);

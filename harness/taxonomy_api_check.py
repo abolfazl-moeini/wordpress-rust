@@ -1287,6 +1287,19 @@ def walker_category_calls():
     return calls
 
 
+def adjacent_image_calls():
+    calls = []
+    for pid in (2001, 2002, 2004, 2003, 1002):
+        for prev in (True, False):
+            for size, text in (('thumbnail', False), ('medium', 'Text <b>x</b>'), ('full', '')):
+                calls.append({'fn': 'get_adjacent_image_link', 'args': [pid, prev, size, text]})
+    for hook in ('previous_image_link', 'next_image_link'):
+        for pid in (2002, 2004, 2001):
+            calls.append({'fn': 'get_adjacent_image_link', 'args': [pid, hook.startswith('previous'), 'thumbnail', False], 'record_hooks': [hook]})
+            calls.append({'fn': 'get_adjacent_image_link', 'args': [pid, hook.startswith('previous'), 'thumbnail', False], 'filters': {hook: '<i>filtered</i>'}})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -1718,6 +1731,7 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:image-caption', native, root, local, binary, config, selected, image_caption_calls())
         + run_suite('taxonomy-api:sanitize-register-hooks', native, root, local, binary, config, selected, sanitize_register_hook_calls())
         + run_suite('taxonomy-api:walker-category', native, root, local, binary, config, selected, walker_category_calls())
+        + run_suite('taxonomy-api:adjacent-image', native, root, local, binary, config, selected, adjacent_image_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

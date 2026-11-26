@@ -754,6 +754,11 @@ foreach ($input['calls'] as $case) {
         case 'walk_category_tree':
             $val = walk_category_tree(...$cargs);
             break;
+        case 'get_adjacent_image_link':
+            $GLOBALS['post'] = get_post($cargs[0]);
+            $val = get_adjacent_image_link($cargs[1], $cargs[2], $cargs[3]);
+            unset($GLOBALS['post']);
+            break;
         case 'get_upload_iframe_src':
             $val = get_upload_iframe_src(...$cargs);
             break;

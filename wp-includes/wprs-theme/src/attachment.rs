@@ -2575,7 +2575,6 @@ pub fn get_adjacent_image_link<C: ThemeContext>(
     } else {
         "next_image_link"
     };
-    require_unhooked(ctx, &[filter_name])?;
     let Some(post) = ctx.feed_state().post.clone() else {
         return Ok(Vec::new());
     };
@@ -2599,10 +2598,8 @@ pub fn get_adjacent_image_link<C: ThemeContext>(
         .query(ctx, vars)
         .map_err(|e| ThemeError::Unsupported(format!("get_adjacent_image_link query: {e}")))?;
     let attachments = query.posts;
-    if attachments.is_empty() {
-        return Ok(Vec::new());
-    }
-
+    let mut output = Vec::new();
+    let mut attachment_id = 0;
     let mut k: isize = 0;
     for (idx, attachment) in attachments.iter().enumerate() {
         k = idx as isize;
@@ -2610,20 +2607,29 @@ pub fn get_adjacent_image_link<C: ThemeContext>(
             break;
         }
     }
-    let target = if prev { k - 1 } else { k + 1 };
-    if target < 0 || (target as usize) >= attachments.len() {
-        return Ok(Vec::new());
+    if !attachments.is_empty() {
+        let target = if prev { k - 1 } else { k + 1 };
+        if target >= 0 && (target as usize) < attachments.len() {
+            let target_att = &attachments[target as usize];
+            attachment_id = wprs_query::wp_query::post_id(target_att);
+            let alt = crate::classic::post::get_the_title_of(ctx, target_att)?;
+            output = crate::gallery_shortcode::attachment_link_with_text(
+                ctx,
+                target_att,
+                size,
+                true,
+                link_text,
+                &[(b"alt".to_vec(), Value::String(alt))],
+            )?;
+        }
     }
-    let target_att = &attachments[target as usize];
-    let alt = crate::classic::post::get_the_title_of(ctx, target_att)?;
-    crate::gallery_shortcode::attachment_link_with_text(
+    Ok(wprs_hooks::apply_filters(
         ctx,
-        target_att,
-        size,
-        true,
-        link_text,
-        &[(b"alt".to_vec(), Value::String(alt))],
+        filter_name,
+        Value::String(output),
+        &[Value::Int(attachment_id), size.clone(), link_text.clone()],
     )
+    .to_string_bytes())
 }
 
 /// wp-includes/media.php::adjacent_image_link( $prev = true, $size = 'thumbnail', $text = false ).
