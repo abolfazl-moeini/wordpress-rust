@@ -759,6 +759,38 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wpdb::_weak_escape", post_type_api),
     ("wpdb::check_ascii", post_type_api),
     ("wpdb::parse_db_host", post_type_api),
+    ("wpdb::get_table_from_query", wpdb_api),
+    ("wpdb::get_charset_collate", wpdb_api),
+    ("wpdb::init_charset", wpdb_api),
+    ("wpdb::get_blog_prefix", wpdb_api),
+    ("wpdb::tables", wpdb_api),
+    ("wpdb::set_prefix", wpdb_api),
+    ("wpdb::set_blog_id", wpdb_api),
+    ("wpdb::_escape", wpdb_api),
+    ("wpdb::escape", wpdb_api),
+    ("wpdb::escape_by_ref", wpdb_api),
+    ("wpdb::show_errors", wpdb_api),
+    ("wpdb::hide_errors", wpdb_api),
+    ("wpdb::suppress_errors", wpdb_api),
+    ("wpdb::flush", wpdb_api),
+    ("wpdb::print_error", wpdb_api),
+    ("wpdb::bail", wpdb_api),
+    ("wpdb::placeholder_escape", wpdb_api),
+    ("wpdb::remove_placeholder_escape", wpdb_api),
+    ("wpdb::process_field_formats", wpdb_api),
+    ("wpdb::has_cap", wpdb_api),
+    ("wpdb::supports_collation", wpdb_api),
+    ("wpdb::db_version", wpdb_api),
+    ("wpdb::check_database_version", wpdb_api),
+    ("wpdb::timer_start", wpdb_api),
+    ("wpdb::timer_stop", wpdb_api),
+    ("wpdb::log_query", wpdb_api),
+    ("wpdb::__get", wpdb_api),
+    ("wpdb::__set", wpdb_api),
+    ("wpdb::__isset", wpdb_api),
+    ("wpdb::__unset", wpdb_api),
+    ("wpdb::strip_invalid_text", wpdb_api),
+    ("wpdb::get_caller", wpdb_api),
     ("add_rewrite_endpoint", post_type_api),
     ("WP_Rewrite::mod_rewrite_rules", post_type_api),
     ("_wp_filter_taxonomy_base", post_type_api),
@@ -1553,6 +1585,10 @@ fn comment_api(function: &str, input: Json) -> Result<Json> {
 
 fn post_type_api(function: &str, input: Json) -> Result<Json> {
     Ok(crate::post_type_vectors::replay(function, &input)?)
+}
+
+fn wpdb_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::wpdb_vectors::replay(function, &input)?)
 }
 
 fn taxonomy_api(function: &str, input: Json) -> Result<Json> {

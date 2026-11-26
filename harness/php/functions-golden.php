@@ -3973,6 +3973,471 @@ foreach ($inputs['cases'] as $case) {
             $r = $GLOBALS['wpdb']->parse_db_host(hex2bin($in['hex']));
             return false === $r ? false : [bin2hex($r[0]), $r[1], null === $r[2] ? null : bin2hex($r[2]), $r[3]];
         })(),
+        'wpdb::get_table_from_query',
+        'wpdb::get_charset_collate',
+        'wpdb::init_charset',
+        'wpdb::get_blog_prefix',
+        'wpdb::tables',
+        'wpdb::set_prefix',
+        'wpdb::set_blog_id',
+        'wpdb::_escape',
+        'wpdb::escape',
+        'wpdb::escape_by_ref',
+        'wpdb::show_errors',
+        'wpdb::hide_errors',
+        'wpdb::suppress_errors',
+        'wpdb::flush',
+        'wpdb::print_error',
+        'wpdb::bail',
+        'wpdb::placeholder_escape',
+        'wpdb::remove_placeholder_escape',
+        'wpdb::process_field_formats',
+        'wpdb::has_cap',
+        'wpdb::supports_collation',
+        'wpdb::db_version',
+        'wpdb::check_database_version',
+        'wpdb::timer_start',
+        'wpdb::timer_stop',
+        'wpdb::log_query',
+        'wpdb::__get',
+        'wpdb::__set',
+        'wpdb::__isset',
+        'wpdb::__unset',
+        'wpdb::strip_invalid_text',
+        'wpdb::get_caller' => (static function () use ($function, $in) {
+            if (!class_exists('WprsWpdbProbe')) {
+                eval('
+                    class WprsBailDieException extends Exception {}
+                    class WprsWpdbProbe extends wpdb {
+                        public $wprs_server_info = "8.0.0";
+                        public function __construct() {}
+                        public function wprs_set_connected(bool $c) {
+                            $this->dbh = $c ? $GLOBALS["wpdb"]->dbh : null;
+                        }
+                        public function db_server_info() {
+                            return $this->wprs_server_info;
+                        }
+                        public function call_get_table_from_query($q) {
+                            return $this->get_table_from_query($q);
+                        }
+                        public function call_process_field_formats($data, $format) {
+                            return $this->process_field_formats($data, $format);
+                        }
+                        public function call_strip_invalid_text($data) {
+                            return $this->strip_invalid_text($data);
+                        }
+                    }
+                    class WprsCallerHelper {
+                        public function run(bool $via_wpdb, string $outer): string {
+                            $res = $GLOBALS["wpdb"]->get_caller();
+                            $pos = strpos($res, $outer);
+                            return $pos === false ? $res : substr($res, $pos);
+                        }
+                    }
+                    function wprs_caller_entry_a(bool $via_wpdb): string {
+                        return (new WprsCallerHelper())->run($via_wpdb, "wprs_caller_entry_a");
+                    }
+                    function wprs_caller_entry_b(bool $via_wpdb): string {
+                        return (new WprsCallerHelper())->run($via_wpdb, "wprs_caller_entry_b");
+                    }
+                ');
+            }
+            $val_in = null;
+            $val_in = static function ($v) use (&$val_in) {
+                if (is_array($v)) {
+                    if (array_key_exists('__hex', $v) && count($v) === 1) {
+                        return hex2bin($v['__hex']);
+                    }
+                    if (array_key_exists('__assoc', $v) && count($v) === 1) {
+                        $out = [];
+                        foreach ($v['__assoc'] as [$k, $item]) {
+                            $key = (is_array($k) && array_key_exists('__hex', $k)) ? hex2bin($k['__hex']) : $k;
+                            $out[$key] = $val_in($item);
+                        }
+                        return $out;
+                    }
+                    return array_map($val_in, $v);
+                }
+                return $v;
+            };
+            $val_out = null;
+            $val_out = static function ($v) use (&$val_out) {
+                if (is_string($v)) {
+                    return ['__hex' => bin2hex($v)];
+                }
+                if (is_array($v)) {
+                    $entries = [];
+                    foreach ($v as $k => $item) {
+                        $kj = is_int($k) ? $k : ['__hex' => bin2hex((string) $k)];
+                        $entries[] = [$kj, $val_out($item)];
+                    }
+                    return ['__assoc' => $entries];
+                }
+                return $v;
+            };
+            $norm_ph = null;
+            $norm_ph = static function ($v, string $ph) use (&$norm_ph) {
+                if (is_string($v)) {
+                    return str_replace($ph, '<PH>', $v);
+                }
+                if (is_array($v)) {
+                    $out = [];
+                    foreach ($v as $k => $item) {
+                        $out[$k] = $norm_ph($item, $ph);
+                    }
+                    return $out;
+                }
+                return $v;
+            };
+            $make = static function () use ($in): WprsWpdbProbe {
+                $w = new WprsWpdbProbe();
+                if (array_key_exists('base_prefix', $in) && null !== $in['base_prefix']) {
+                    $w->base_prefix = hex2bin($in['base_prefix']);
+                }
+                if (array_key_exists('prefix', $in) && null !== $in['prefix']) {
+                    $w->prefix = hex2bin($in['prefix']);
+                }
+                if (isset($in['blogid'])) {
+                    $w->blogid = $in['blogid'];
+                }
+                if (isset($in['siteid'])) {
+                    $w->siteid = $in['siteid'];
+                }
+                if (array_key_exists('charset', $in) && null !== $in['charset']) {
+                    $w->charset = hex2bin($in['charset']);
+                }
+                if (array_key_exists('collate', $in) && null !== $in['collate']) {
+                    $w->collate = hex2bin($in['collate']);
+                }
+                if (isset($in['show_errors'])) {
+                    $w->show_errors = (bool) $in['show_errors'];
+                }
+                if (isset($in['suppress_errors'])) {
+                    $w->suppress_errors = (bool) $in['suppress_errors'];
+                }
+                if (isset($in['server_info'])) {
+                    $w->wprs_server_info = hex2bin($in['server_info']);
+                }
+                if (isset($in['connected'])) {
+                    $w->wprs_set_connected((bool) $in['connected']);
+                }
+                if (array_key_exists('last_query', $in) && null !== $in['last_query']) {
+                    $w->last_query = hex2bin($in['last_query']);
+                }
+                if (isset($in['field_types']) && is_array($in['field_types'])) {
+                    $ft = [];
+                    foreach ($in['field_types'] as $k => $v) {
+                        $ft[$k] = hex2bin($v);
+                    }
+                    $w->field_types = $ft;
+                }
+                if (!empty($in['extra_tables'])) {
+                    foreach ($in['extra_tables'] as $t) {
+                        $w->tables[] = $t;
+                    }
+                }
+                return $w;
+            };
+            $table_props = static function (WprsWpdbProbe $w): array {
+                $names = array_merge($w->global_tables, $w->tables, $w->old_tables);
+                $out = [];
+                foreach ($names as $t) {
+                    if (isset($w->$t)) {
+                        $out[$t] = bin2hex((string) $w->$t);
+                    }
+                }
+                ksort($out);
+                return $out;
+            };
+
+            switch ($function) {
+                case 'wpdb::get_table_from_query':
+                    $r = $make()->call_get_table_from_query(hex2bin($in['query']));
+                    return false === $r ? false : bin2hex($r);
+                case 'wpdb::get_charset_collate':
+                    return bin2hex($make()->get_charset_collate());
+                case 'wpdb::init_charset':
+                    $w = $make();
+                    $w->init_charset();
+                    return [
+                        'charset' => null === $w->charset ? null : bin2hex($w->charset),
+                        'collate' => null === $w->collate ? null : bin2hex($w->collate),
+                    ];
+                case 'wpdb::get_blog_prefix':
+                    return bin2hex((string) $make()->get_blog_prefix($in['arg_blog_id']));
+                case 'wpdb::tables':
+                    $r = $make()->tables($in['scope'], (bool) $in['use_prefix'], (int) $in['arg_blog_id']);
+                    if (!$in['use_prefix'] || empty($r)) {
+                        return ['kind' => 'list', 'items' => array_values($r)];
+                    }
+                    $entries = [];
+                    foreach ($r as $k => $v) {
+                        $entries[] = [(string) $k, bin2hex((string) $v)];
+                    }
+                    return ['kind' => 'map', 'items' => $entries];
+                case 'wpdb::set_prefix':
+                    $w = $make();
+                    $r = $w->set_prefix(hex2bin($in['new_prefix']), (bool) $in['set_table_names']);
+                    $res = is_wp_error($r)
+                        ? ['error' => ['code' => $r->get_error_code(), 'message' => $r->get_error_message()]]
+                        : ['ok' => bin2hex((string) $r)];
+                    return [
+                        'result' => $res,
+                        'base_prefix' => null === $w->base_prefix ? null : bin2hex((string) $w->base_prefix),
+                        'prefix' => bin2hex((string) $w->prefix),
+                        'tables' => (object) $table_props($w),
+                    ];
+                case 'wpdb::set_blog_id':
+                    $w = $make();
+                    $old = $w->set_blog_id((int) $in['new_blog_id'], (int) $in['network_id']);
+                    return [
+                        'old' => $old,
+                        'blogid' => $w->blogid,
+                        'siteid' => $w->siteid,
+                        'prefix' => bin2hex((string) $w->prefix),
+                        'tables' => (object) $table_props($w),
+                    ];
+                case 'wpdb::_escape':
+                    $w = $make();
+                    $ph = $w->placeholder_escape();
+                    $res = $w->_escape($val_in($in['data']));
+                    return $val_out($norm_ph($res, $ph));
+                case 'wpdb::escape':
+                    $w = $make();
+                    return $val_out($w->escape($val_in($in['data'])));
+                case 'wpdb::escape_by_ref':
+                    $w = $make();
+                    $ph = $w->placeholder_escape();
+                    $d = $val_in($in['data']);
+                    $w->escape_by_ref($d);
+                    return $val_out($norm_ph($d, $ph));
+                case 'wpdb::show_errors':
+                    $w = $make();
+                    $out = [];
+                    foreach ($in['steps'] as $s) {
+                        $prev = null === $s ? $w->show_errors() : $w->show_errors((bool) $s);
+                        $out[] = [$prev, $w->show_errors];
+                    }
+                    return $out;
+                case 'wpdb::hide_errors':
+                    $w = $make();
+                    $out = [];
+                    foreach ($in['steps'] as $op) {
+                        $prev = 'hide' === $op ? $w->hide_errors() : $w->show_errors(true);
+                        $out[] = [$prev, $w->show_errors];
+                    }
+                    return $out;
+                case 'wpdb::suppress_errors':
+                    $w = $make();
+                    $out = [];
+                    foreach ($in['steps'] as $s) {
+                        $prev = null === $s ? $w->suppress_errors() : $w->suppress_errors((bool) $s);
+                        $out[] = [$prev, $w->suppress_errors];
+                    }
+                    return $out;
+                case 'wpdb::flush':
+                    $w = $make();
+                    $w->last_result = [1, 2];
+                    $w->__set('col_info', ['id']);
+                    $w->last_query = 'SELECT 1';
+                    $w->rows_affected = (int) $in['rows_affected'];
+                    $w->num_rows = (int) $in['num_rows'];
+                    $w->last_error = hex2bin($in['last_error']);
+                    $w->num_queries = (int) $in['num_queries'];
+                    $w->insert_id = (int) $in['insert_id'];
+                    $w->flush();
+                    return [
+                        'last_result_len' => count($w->last_result),
+                        'col_info_null' => !$w->__isset('col_info'),
+                        'last_query_null' => null === $w->last_query,
+                        'rows_affected' => $w->rows_affected,
+                        'num_rows' => $w->num_rows,
+                        'last_error' => bin2hex($w->last_error),
+                        'num_queries' => $w->num_queries,
+                        'insert_id' => $w->insert_id,
+                    ];
+                case 'wpdb::print_error':
+                    $w = $make();
+                    $saved_ez = $GLOBALS['EZSQL_ERROR'] ?? null;
+                    $GLOBALS['EZSQL_ERROR'] = [];
+                    $old_log = ini_set('error_log', '/dev/null');
+                    ob_start();
+                    try {
+                        $res = $w->print_error(hex2bin($in['error']));
+                        $printed = ob_get_clean();
+                        $logged = array_map(static fn($e) => [
+                            'query' => null === $e['query'] ? null : bin2hex((string) $e['query']),
+                            'error_str' => bin2hex((string) $e['error_str']),
+                        ], $GLOBALS['EZSQL_ERROR']);
+                    } finally {
+                        if (ob_get_level() > 0 && !isset($printed)) {
+                            ob_end_clean();
+                        }
+                        if (false !== $old_log) {
+                            ini_set('error_log', $old_log);
+                        }
+                        $GLOBALS['EZSQL_ERROR'] = $saved_ez;
+                    }
+                    return [
+                        'result' => $res,
+                        'output' => bin2hex($printed),
+                        'logged' => $logged,
+                    ];
+                case 'wpdb::bail':
+                    $w = $make();
+                    $handler = static fn() => static function ($msg) {
+                        throw new WprsBailDieException((string) $msg);
+                    };
+                    add_filter('wp_die_handler', $handler, 999);
+                    try {
+                        $ret = $w->bail(hex2bin($in['message']), (string) $in['code']);
+                        $err = is_wp_error($w->error)
+                            ? ['code' => $w->error->get_error_code(), 'message' => bin2hex($w->error->get_error_message())]
+                            : null;
+                        return ['died' => false, 'return' => $ret, 'error' => $err];
+                    } catch (WprsBailDieException $e) {
+                        return ['died' => true, 'message' => bin2hex($e->getMessage())];
+                    } finally {
+                        remove_filter('wp_die_handler', $handler, 999);
+                    }
+                case 'wpdb::placeholder_escape':
+                    $w = $make();
+                    $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+                    try {
+                        $GLOBALS['wp_filter'] = [];
+                        $first = $w->placeholder_escape();
+                        $same = true;
+                        for ($i = 1; $i < (int) $in['calls']; $i++) {
+                            if ($w->placeholder_escape() !== $first) {
+                                $same = false;
+                            }
+                        }
+                        $valid = (bool) preg_match('/^\{[0-9a-f]{64}\}$/', $first);
+                        $prio = has_filter('query', [$w, 'remove_placeholder_escape']);
+                        return [
+                            'valid_format' => $valid,
+                            'stable' => $same,
+                            'filter_priority' => false === $prio ? null : $prio,
+                        ];
+                    } finally {
+                        $GLOBALS['wp_filter'] = $saved_filters;
+                    }
+                case 'wpdb::remove_placeholder_escape':
+                    $w = $make();
+                    $ph = $w->placeholder_escape();
+                    $q = str_replace('<PH>', $ph, hex2bin($in['query']));
+                    return bin2hex($w->remove_placeholder_escape($q));
+                case 'wpdb::process_field_formats':
+                    $w = $make();
+                    return $val_out($w->call_process_field_formats($val_in($in['data']), $val_in($in['format'])));
+                case 'wpdb::has_cap':
+                    return $make()->has_cap(hex2bin($in['cap']));
+                case 'wpdb::supports_collation':
+                    return $make()->supports_collation();
+                case 'wpdb::db_version':
+                    return bin2hex((string) $make()->db_version());
+                case 'wpdb::check_database_version':
+                    $saved_req = $GLOBALS['required_mysql_version'] ?? null;
+                    $GLOBALS['required_mysql_version'] = hex2bin($in['required']);
+                    try {
+                        $r = $make()->check_database_version();
+                        return is_wp_error($r)
+                            ? ['error' => ['code' => $r->get_error_code(), 'message' => $r->get_error_message()]]
+                            : null;
+                    } finally {
+                        $GLOBALS['required_mysql_version'] = $saved_req;
+                    }
+                case 'wpdb::timer_start':
+                    $w = $make();
+                    $w->time_start = $in['initial'];
+                    $ret = $w->timer_start();
+                    return ['return' => $ret, 'is_positive_float' => is_float($w->time_start) && $w->time_start > 0.0];
+                case 'wpdb::timer_stop':
+                    $w = $make();
+                    $w->time_start = microtime(true) - (float) $in['delta'];
+                    return (int) round($w->timer_stop());
+                case 'wpdb::log_query':
+                    $w = $make();
+                    $w->queries = [];
+                    $cb = null;
+                    if (null !== $in['filter_tag']) {
+                        $tag = $in['filter_tag'];
+                        $cb = static function ($data, $q) use ($tag) {
+                            if (!is_array($data)) {
+                                $data = [];
+                            }
+                            $data['tag'] = $tag;
+                            $data['qlen'] = strlen((string) $q);
+                            return $data;
+                        };
+                        add_filter('log_query_custom_data', $cb, 10, 5);
+                    }
+                    try {
+                        foreach ($in['entries'] as $e) {
+                            $w->log_query(hex2bin($e['query']), (float) $e['time'], hex2bin($e['callstack']), (float) $e['start'], $val_in($e['data']));
+                        }
+                    } finally {
+                        if (null !== $cb) {
+                            remove_filter('log_query_custom_data', $cb, 10);
+                        }
+                    }
+                    return array_map(static fn($q) => [
+                        bin2hex((string) $q[0]),
+                        $q[1],
+                        bin2hex((string) $q[2]),
+                        $q[3],
+                        $val_out($q[4]),
+                    ], $w->queries);
+                case 'wpdb::__get':
+                case 'wpdb::__set':
+                case 'wpdb::__isset':
+                case 'wpdb::__unset':
+                    $w = $make();
+                    $out = [];
+                    foreach ($in['ops'] as $op) {
+                        $name = $op['name'];
+                        if ('get' === $op['op']) {
+                            $out[] = $val_out(@$w->$name);
+                        } elseif ('set' === $op['op']) {
+                            $w->$name = $val_in($op['value']);
+                            $out[] = null;
+                        } elseif ('isset' === $op['op']) {
+                            $out[] = isset($w->$name);
+                        } elseif ('unset' === $op['op']) {
+                            unset($w->$name);
+                            $out[] = null;
+                        }
+                    }
+                    return $out;
+                case 'wpdb::strip_invalid_text':
+                    $w = $make();
+                    $data = [];
+                    foreach ($in['fields'] as $f) {
+                        $entry = [
+                            'value' => $val_in($f['value']),
+                            'charset' => false === $f['charset'] ? false : hex2bin($f['charset']),
+                            'length' => $f['length'],
+                        ];
+                        if (array_key_exists('ascii', $f)) {
+                            $entry['ascii'] = $f['ascii'];
+                        }
+                        $data[$f['name']] = $entry;
+                    }
+                    $r = $w->call_strip_invalid_text($data);
+                    if (is_wp_error($r)) {
+                        return ['error' => ['code' => $r->get_error_code(), 'message' => $r->get_error_message()]];
+                    }
+                    $items = [];
+                    foreach ($r as $k => $v) {
+                        $items[] = [$k, $val_out($v['value'])];
+                    }
+                    return ['ok' => $items];
+                case 'wpdb::get_caller':
+                    $fn = $in['outer'];
+                    return bin2hex($fn((bool) $in['via_wpdb']));
+            }
+            return null;
+        })(),
         'register_post_type', 'unregister_post_type' => wprs_pt_run($in, static function () use ($in) {
             $counts = ['registered' => 0, 'dynamic' => 0, 'unregistered' => 0];
             add_action('registered_post_type', function () use (&$counts) { $counts['registered']++; }, 10, 2);
@@ -4571,7 +5036,21 @@ $post_fns = [
 ];
 $rewrite_fns = ['add_rewrite_endpoint', '_wp_filter_taxonomy_base'];
 $rewrite_class_fns = ['WP_Rewrite::mod_rewrite_rules'];
-$wpdb_fns = ['wpdb::prepare', 'wpdb::esc_like', 'wpdb::quote_identifier', 'wpdb::_escape_identifier_value', 'wpdb::_weak_escape', 'wpdb::check_ascii', 'wpdb::parse_db_host'];
+$wpdb_fns = [
+    'wpdb::prepare', 'wpdb::esc_like', 'wpdb::quote_identifier', 'wpdb::_escape_identifier_value',
+    'wpdb::_weak_escape', 'wpdb::check_ascii', 'wpdb::parse_db_host',
+    'wpdb::get_table_from_query', 'wpdb::get_charset_collate', 'wpdb::init_charset',
+    'wpdb::get_blog_prefix', 'wpdb::tables', 'wpdb::set_prefix', 'wpdb::set_blog_id',
+    'wpdb::_escape', 'wpdb::escape', 'wpdb::escape_by_ref',
+    'wpdb::show_errors', 'wpdb::hide_errors', 'wpdb::suppress_errors',
+    'wpdb::flush', 'wpdb::print_error', 'wpdb::bail',
+    'wpdb::placeholder_escape', 'wpdb::remove_placeholder_escape',
+    'wpdb::process_field_formats', 'wpdb::has_cap', 'wpdb::supports_collation',
+    'wpdb::db_version', 'wpdb::check_database_version',
+    'wpdb::timer_start', 'wpdb::timer_stop', 'wpdb::log_query',
+    'wpdb::__get', 'wpdb::__set', 'wpdb::__isset', 'wpdb::__unset',
+    'wpdb::strip_invalid_text', 'wpdb::get_caller',
+];
 $taxonomy_fns = [
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
     'get_taxonomies', 'is_object_in_taxonomy', 'register_taxonomy',
