@@ -78,6 +78,12 @@ pub(crate) fn value_in(v: &Json) -> Result<Value, String> {
             .map_err(|e| e.message)?;
         return Ok(inst.to_value());
     }
+    if let Some(raw) = v.get("ai_mime") {
+        let val = value_in(raw)?;
+        let mime = wprs_http_client::ai_client::files::MimeType::new(&val, false)
+            .map_err(|e| e.message)?;
+        return Ok(mime.to_value());
+    }
     if let Some(items) = v.get("stdclass").and_then(Json::as_array) {
         let mut properties = PhpArray::new();
         for pair in items {
@@ -2986,6 +2992,420 @@ fn ai_tok_exc_program(input: &Json) -> Result<Json, String> {
     }
 }
 
+/// One program over `WordPress\AiClient\Files\ValueObjects\MimeType`.
+fn ai_mime_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::ai_client::files::MimeType;
+    let mut inst: Option<MimeType> = None;
+    if let Some(init) = input.get("init").and_then(Json::as_array) {
+        let mode = init[0].as_str().ok_or("ai_mime init mode")?;
+        let arg0 = value_in(init.get(1).ok_or("ai_mime init arg")?)?;
+        let created = match mode {
+            "construct" => MimeType::new(&arg0, false),
+            "fromExtension" => MimeType::from_extension(&arg0, false),
+            other => return Err(format!("unknown ai_mime init {other}")),
+        };
+        match created {
+            Ok(m) => inst = Some(m),
+            Err(e) => return Ok(json!({"init": [e.class, e.message]})),
+        }
+    }
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("op name")?;
+        let args: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        match method {
+            "isValid" => results.push(reply(MimeType::is_valid(&arg(0)).map(Value::Bool))),
+            "fromExtension" => match MimeType::from_extension(&arg(0), false) {
+                Ok(m) => {
+                    results.push(json!({"mime": value_out(&Value::String(m.to_string_bytes()))}))
+                }
+                Err(e) => results.push(thrown(&e)),
+            },
+            "toExtension" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(m.to_extension().map(Value::String)));
+            }
+            "isType" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(m.is_type(&arg(0)).map(Value::Bool)));
+            }
+            "isImage" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(Ok(Value::Bool(m.is_image()))));
+            }
+            "isAudio" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(Ok(Value::Bool(m.is_audio()))));
+            }
+            "isVideo" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(Ok(Value::Bool(m.is_video()))));
+            }
+            "isText" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(Ok(Value::Bool(m.is_text()))));
+            }
+            "isDocument" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(Ok(Value::Bool(m.is_document()))));
+            }
+            "equals" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(m.equals(&arg(0)).map(Value::Bool)));
+            }
+            "__toString" => {
+                let m = inst.as_ref().ok_or("no mime instance")?;
+                results.push(reply(Ok(Value::String(m.to_string_bytes()))));
+            }
+            other => return Err(format!("unknown ai_mime op {other}")),
+        }
+    }
+    Ok(json!({"results": results}))
+}
+
+/// One program over `WordPress\AiClient\Files\DTO\File`.
+fn ai_file_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::ai_client::files::File;
+    let tmp = match input.get("files").and_then(Json::as_object) {
+        Some(f) => Some(Psr7TmpDir::new(Some(f))?),
+        None => None,
+    };
+    let decode = |raw: &Json| -> Result<Value, String> {
+        if let Some(rel) = raw
+            .as_object()
+            .and_then(|m| m.get("tmp_path"))
+            .and_then(Json::as_str)
+        {
+            let p = tmp.as_ref().ok_or("tmp_path without tmp")?.path(rel);
+            return Ok(Value::String(p.to_string_lossy().as_bytes().to_vec()));
+        }
+        value_in(raw)
+    };
+    let mut inst: Option<File> = None;
+    if let Some(ctor_json) = input.get("ctor").and_then(Json::as_array) {
+        let ctor: Vec<Value> = ctor_json.iter().map(decode).collect::<Result<_, _>>()?;
+        match File::new(&ctor, false) {
+            Ok(f) => inst = Some(f),
+            Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+        }
+    }
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("op name")?;
+        let args: Vec<Value> = op[1..].iter().map(decode).collect::<Result<_, _>>()?;
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        match method {
+            "getJsonSchema" => results.push(reply(Ok(Value::Array(File::get_json_schema())))),
+            "fromArray" => results.push(reply(
+                File::from_array(&arg(0)).and_then(|f| f.to_array().map(Value::Array)),
+            )),
+            "isArrayShape" => results.push(reply(File::is_array_shape(&arg(0)).map(Value::Bool))),
+            "isUrl" => results.push(reply(File::is_url_method(&arg(0)).map(Value::Bool))),
+            "convertFileToBase64" => {
+                results.push(reply(File::convert_file_to_base64_method(&arg(0))));
+            }
+            "determineMimeType" => match File::determine_mime_type_method(&args) {
+                Ok(m) => {
+                    results.push(json!({"mime": value_out(&Value::String(m.to_string_bytes()))}))
+                }
+                Err(e) => results.push(thrown(&e)),
+            },
+            "detectAndProcessFile" => {
+                let f = inst.as_mut().ok_or("no file instance")?;
+                match f.detect_and_process_file_method(&args) {
+                    Ok(()) => results.push(reply(Ok(Value::Null))),
+                    Err(e) => results.push(thrown(&e)),
+                }
+            }
+            "__clone" => {
+                let f = inst.as_ref().ok_or("no file instance")?;
+                let c = f.clone();
+                match c.to_array() {
+                    Ok(arr) => results.push(json!({
+                        "clone": {
+                            "same_mime": false,
+                            "arr": value_out(&Value::Array(arr)),
+                        }
+                    })),
+                    Err(e) => results.push(thrown(&e)),
+                }
+            }
+            "getFileType" => {
+                let f = inst.as_ref().ok_or("no file instance")?;
+                results.push(json!({"enum": value_out(&f.get_file_type().dump())}));
+            }
+            "getMimeTypeObject" => {
+                let f = inst.as_ref().ok_or("no file instance")?;
+                results.push(json!({"mime": value_out(&Value::String(f.get_mime_type_object().to_string_bytes()))}));
+            }
+            "isInline" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_inline(),
+            )))),
+            "isRemote" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_remote(),
+            )))),
+            "getUrl" => results.push(reply(Ok(inst.as_ref().ok_or("no file")?.get_url()))),
+            "getBase64Data" => {
+                results.push(reply(Ok(inst.as_ref().ok_or("no file")?.get_base64_data())));
+            }
+            "getDataUri" => results.push(reply(Ok(inst.as_ref().ok_or("no file")?.get_data_uri()))),
+            "getMimeType" => {
+                results.push(reply(Ok(inst.as_ref().ok_or("no file")?.get_mime_type())))
+            }
+            "isVideo" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_video(),
+            )))),
+            "isImage" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_image(),
+            )))),
+            "isAudio" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_audio(),
+            )))),
+            "isText" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_text(),
+            )))),
+            "isDocument" => results.push(reply(Ok(Value::Bool(
+                inst.as_ref().ok_or("no file")?.is_document(),
+            )))),
+            "isMimeType" => {
+                let f = inst.as_ref().ok_or("no file")?;
+                results.push(reply(f.is_mime_type(&arg(0)).map(Value::Bool)));
+            }
+            "toArray" => {
+                let f = inst.as_ref().ok_or("no file")?;
+                results.push(reply(f.to_array().map(Value::Array)));
+            }
+            "jsonSerialize" => {
+                let f = inst.as_ref().ok_or("no file")?;
+                results.push(reply(f.json_serialize()));
+            }
+            other => return Err(format!("unknown ai_file op {other}")),
+        }
+    }
+    Ok(json!({"results": results}))
+}
+
+/// One program over `WordPress\AiClient\Providers\Models\DTO\ModelConfig`.
+fn ai_model_config_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::ai_client::model_config::ModelConfig;
+    use wprs_http_client::ai_client::tools::{FunctionDeclaration, WebSearch};
+    let mut cfg = ModelConfig::default();
+    let dump_enum = |e: &wprs_http_client::ai_client::enums::EnumInstance| json!({"enum": value_out(&e.dump())});
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("op name")?;
+        let raw_args = &op[1..];
+        let decode_plain = || -> Result<Vec<Value>, String> {
+            raw_args.iter().map(value_in).collect::<Result<_, _>>()
+        };
+        match method {
+            "setFunctionDeclarations" => {
+                let Some(first) = raw_args.first() else {
+                    results.push(thrown(&Thrown {
+                        class: "TypeError",
+                        message: format!(
+                            "{}::setFunctionDeclarations(): Argument #1 ($functionDeclarations) must be of type array, null given",
+                            ModelConfig::CLASS
+                        ),
+                    }));
+                    continue;
+                };
+                let Some(entries) = first.get("array").and_then(Json::as_array) else {
+                    let v = value_in(first)?;
+                    results.push(thrown(&Thrown {
+                        class: "TypeError",
+                        message: format!(
+                            "{}::setFunctionDeclarations(): Argument #1 ($functionDeclarations) must be of type array, {} given",
+                            ModelConfig::CLASS,
+                            wprs_http_client::requests::zend_type(&v)
+                        ),
+                    }));
+                    continue;
+                };
+                let mut is_list = true;
+                let mut decls = Vec::with_capacity(entries.len());
+                for (i, pair) in entries.iter().enumerate() {
+                    let pair = pair.as_array().ok_or("fn_decl entry")?;
+                    let k = value_in(&pair[0])?;
+                    if !matches!(k, Value::Int(n) if n == i as i64) {
+                        is_list = false;
+                    }
+                    if let Some(fd_args) = pair[1].get("ai_fn_decl").and_then(Json::as_array) {
+                        let a: Vec<Value> =
+                            fd_args.iter().map(value_in).collect::<Result<_, _>>()?;
+                        let fd = FunctionDeclaration::new(&a, false).map_err(|e| e.message)?;
+                        decls.push(fd);
+                    }
+                }
+                results.push(reply(
+                    cfg.set_function_declarations_raw(is_list, decls)
+                        .map(|()| Value::Null),
+                ));
+            }
+            "setWebSearch" => {
+                let first = raw_args.first();
+                if let Some(ws_args) = first
+                    .and_then(|v| v.get("ai_web_search"))
+                    .and_then(Json::as_array)
+                {
+                    let a: Vec<Value> = ws_args.iter().map(value_in).collect::<Result<_, _>>()?;
+                    let ws = WebSearch::new(&a).map_err(|e| e.message)?;
+                    cfg.set_web_search(ws);
+                    results.push(reply(Ok(Value::Null)));
+                } else {
+                    let v = match first {
+                        Some(r) => value_in(r)?,
+                        None => Value::Null,
+                    };
+                    results.push(thrown(&Thrown {
+                        class: "TypeError",
+                        message: format!(
+                            "{}::setWebSearch(): Argument #1 ($webSearch) must be of type {}, {} given",
+                            ModelConfig::CLASS,
+                            WebSearch::CLASS,
+                            wprs_http_client::requests::zend_type(&v)
+                        ),
+                    }));
+                }
+            }
+            "getOutputModalities" => match cfg.get_output_modalities() {
+                Some(list) => {
+                    let enums: Vec<Json> = list.iter().map(dump_enum).collect();
+                    results.push(json!({"enums": enums}));
+                }
+                None => results.push(json!({"ok": Json::Null})),
+            },
+            "getFunctionDeclarations" => match cfg.get_function_declarations() {
+                Some(list) => {
+                    let fns: Vec<Json> = list
+                        .iter()
+                        .map(|f| value_out(&Value::Array(f.to_array())))
+                        .collect();
+                    results.push(json!({"fns": fns}));
+                }
+                None => results.push(json!({"ok": Json::Null})),
+            },
+            "getWebSearch" => match cfg.get_web_search() {
+                Some(ws) => results.push(json!({"ws": value_out(&Value::Array(ws.to_array()))})),
+                None => results.push(json!({"ok": Json::Null})),
+            },
+            "getOutputFileType" => match cfg.get_output_file_type() {
+                Some(e) => results.push(dump_enum(e)),
+                None => results.push(json!({"ok": Json::Null})),
+            },
+            "getOutputMediaOrientation" => match cfg.get_output_media_orientation() {
+                Some(e) => results.push(dump_enum(e)),
+                None => results.push(json!({"ok": Json::Null})),
+            },
+            "__clone" => {
+                let c = cfg.clone();
+                let same_ws = cfg.get_web_search().map(|_| false);
+                let same_fd0 = cfg
+                    .get_function_declarations()
+                    .filter(|l| !l.is_empty())
+                    .map(|_| false);
+                results.push(json!({
+                    "clone": {
+                        "same_ws": same_ws,
+                        "same_fd0": same_fd0,
+                        "arr": value_out(&Value::Array(c.to_array())),
+                    }
+                }));
+            }
+            _ => {
+                let args = decode_plain()?;
+                let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+                let res: Result<Value, Thrown> = match method {
+                    "getJsonSchema" => Ok(Value::Array(ModelConfig::get_json_schema())),
+                    "fromArray" => {
+                        ModelConfig::from_array(&arg(0)).map(|m| Value::Array(m.to_array()))
+                    }
+                    "isArrayShape" => ModelConfig::is_array_shape(&arg(0)).map(Value::Bool),
+                    "toArray" => Ok(Value::Array(cfg.to_array())),
+                    "jsonSerialize" => Ok(cfg.json_serialize()),
+                    "validateMediaOrientationAspectRatioCompatibility" => {
+                        match (
+                            cfg.get_output_media_orientation(),
+                            cfg.output_media_aspect_ratio.as_deref(),
+                        ) {
+                            (Some(o), Some(ar)) => {
+                                ModelConfig::validate_media_orientation_aspect_ratio_compatibility(
+                                    o, ar,
+                                )
+                                .map(|()| Value::Null)
+                            }
+                            _ => Ok(Value::Null),
+                        }
+                    }
+                    "setOutputModalities" => {
+                        cfg.set_output_modalities(&arg(0)).map(|()| Value::Null)
+                    }
+                    "setSystemInstruction" => cfg
+                        .set_system_instruction(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getSystemInstruction" => Ok(cfg.get_system_instruction()),
+                    "setCandidateCount" => cfg
+                        .set_candidate_count(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getCandidateCount" => Ok(cfg.get_candidate_count()),
+                    "setMaxTokens" => cfg.set_max_tokens(&arg(0), false).map(|()| Value::Null),
+                    "getMaxTokens" => Ok(cfg.get_max_tokens()),
+                    "setTemperature" => cfg.set_temperature(&arg(0), false).map(|()| Value::Null),
+                    "getTemperature" => Ok(cfg.get_temperature()),
+                    "setTopP" => cfg.set_top_p(&arg(0), false).map(|()| Value::Null),
+                    "getTopP" => Ok(cfg.get_top_p()),
+                    "setTopK" => cfg.set_top_k(&arg(0), false).map(|()| Value::Null),
+                    "getTopK" => Ok(cfg.get_top_k()),
+                    "setStopSequences" => cfg.set_stop_sequences(&arg(0)).map(|()| Value::Null),
+                    "getStopSequences" => Ok(cfg.get_stop_sequences()),
+                    "setPresencePenalty" => cfg
+                        .set_presence_penalty(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getPresencePenalty" => Ok(cfg.get_presence_penalty()),
+                    "setFrequencyPenalty" => cfg
+                        .set_frequency_penalty(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getFrequencyPenalty" => Ok(cfg.get_frequency_penalty()),
+                    "setLogprobs" => cfg.set_logprobs(&arg(0), false).map(|()| Value::Null),
+                    "getLogprobs" => Ok(cfg.get_logprobs()),
+                    "setTopLogprobs" => cfg.set_top_logprobs(&arg(0), false).map(|()| Value::Null),
+                    "getTopLogprobs" => Ok(cfg.get_top_logprobs()),
+                    "setOutputFileType" => cfg.set_output_file_type(&arg(0)).map(|()| Value::Null),
+                    "setOutputMimeType" => cfg
+                        .set_output_mime_type(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getOutputMimeType" => Ok(cfg.get_output_mime_type()),
+                    "setOutputSchema" => cfg.set_output_schema(&arg(0)).map(|()| Value::Null),
+                    "getOutputSchema" => Ok(cfg.get_output_schema()),
+                    "setOutputMediaOrientation" => cfg
+                        .set_output_media_orientation(&arg(0))
+                        .map(|()| Value::Null),
+                    "setOutputMediaAspectRatio" => cfg
+                        .set_output_media_aspect_ratio(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getOutputMediaAspectRatio" => Ok(cfg.get_output_media_aspect_ratio()),
+                    "setOutputSpeechVoice" => cfg
+                        .set_output_speech_voice(&arg(0), false)
+                        .map(|()| Value::Null),
+                    "getOutputSpeechVoice" => Ok(cfg.get_output_speech_voice()),
+                    "setCustomOption" => cfg
+                        .set_custom_option(&arg(0), &arg(1))
+                        .map(|()| Value::Null),
+                    "setCustomOptions" => cfg.set_custom_options(&arg(0)).map(|()| Value::Null),
+                    "getCustomOptions" => Ok(cfg.get_custom_options()),
+                    other => return Err(format!("unknown ai_model_config op {other}")),
+                };
+                results.push(reply(res));
+            }
+        }
+    }
+    Ok(json!({"results": results}))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     if input.get("ai_enum").is_some() {
         return ai_enum_program(input);
@@ -2995,6 +3415,15 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     }
     if input.get("ai_tok_exc").is_some() {
         return ai_tok_exc_program(input);
+    }
+    if input.get("ai_mime").is_some() {
+        return ai_mime_program(input);
+    }
+    if input.get("ai_file").is_some() {
+        return ai_file_program(input);
+    }
+    if input.get("ai_model_config").is_some() {
+        return ai_model_config_program(input);
     }
     if input.get("sp_enclosure").is_some() {
         return sp_enclosure_program(input);

@@ -244,6 +244,42 @@ AI_EXTRA_METHODS = {
     f'{AI_NS}Tools\\DTO\\FunctionCall': ('Tools/DTO/FunctionCall.php', ['__construct', 'getId', 'getName', 'getArgs', 'getJsonSchema', 'toArray', 'fromArray']),
     f'{AI_NS}Tools\\DTO\\FunctionResponse': ('Tools/DTO/FunctionResponse.php', ['__construct', 'getId', 'getName', 'getResponse', 'getJsonSchema', 'toArray', 'fromArray']),
     f'{AI_NS}Tools\\DTO\\WebSearch': ('Tools/DTO/WebSearch.php', ['__construct', 'getAllowedDomains', 'getDisallowedDomains', 'getJsonSchema', 'toArray', 'fromArray']),
+    f'{AI_NS}Files\\ValueObjects\\MimeType': ('Files/ValueObjects/MimeType.php', [
+        '__construct', 'isValid', 'fromExtension', 'toExtension', 'isType',
+        'isImage', 'isAudio', 'isVideo', 'isText', 'isDocument', 'equals', '__toString',
+    ]),
+    f'{AI_NS}Files\\DTO\\File': ('Files/DTO/File.php', [
+        '__construct', 'detectAndProcessFile', 'isUrl', 'convertFileToBase64',
+        'getFileType', 'isInline', 'isRemote', 'getUrl', 'getBase64Data',
+        'getDataUri', 'getMimeType', 'getMimeTypeObject', 'isVideo', 'isImage',
+        'isAudio', 'isText', 'isDocument', 'isMimeType', 'determineMimeType',
+        'getJsonSchema', 'toArray', 'fromArray', '__clone',
+    ]),
+    f'{AI_NS}Providers\\Models\\DTO\\ModelConfig': ('Providers/Models/DTO/ModelConfig.php', [
+        'setOutputModalities', 'getOutputModalities',
+        'setSystemInstruction', 'getSystemInstruction',
+        'setCandidateCount', 'getCandidateCount',
+        'setMaxTokens', 'getMaxTokens',
+        'setTemperature', 'getTemperature',
+        'setTopP', 'getTopP',
+        'setTopK', 'getTopK',
+        'setStopSequences', 'getStopSequences',
+        'setPresencePenalty', 'getPresencePenalty',
+        'setFrequencyPenalty', 'getFrequencyPenalty',
+        'setLogprobs', 'getLogprobs',
+        'setTopLogprobs', 'getTopLogprobs',
+        'setFunctionDeclarations', 'getFunctionDeclarations',
+        'setWebSearch', 'getWebSearch',
+        'setOutputFileType', 'getOutputFileType',
+        'setOutputMimeType', 'getOutputMimeType',
+        'setOutputSchema', 'getOutputSchema',
+        'validateMediaOrientationAspectRatioCompatibility',
+        'setOutputMediaOrientation', 'getOutputMediaOrientation',
+        'setOutputMediaAspectRatio', 'getOutputMediaAspectRatio',
+        'setOutputSpeechVoice', 'getOutputSpeechVoice',
+        'setCustomOption', 'setCustomOptions', 'getCustomOptions',
+        'getJsonSchema', 'toArray', 'fromArray', '__clone',
+    ]),
 }
 for _cls, (_path, _methods) in AI_EXTRA_METHODS.items():
     for _m in _methods:
@@ -2480,6 +2516,278 @@ def ai_tok_exc_program(rng):
     return {'ai_tok_exc': 1, 'ctor': ctor}
 
 
+AI_VALID_MIMES = [
+    'text/plain', 'text/html', 'text/csv', 'text/markdown', 'image/png', 'image/jpeg',
+    'image/svg+xml', 'audio/mpeg', 'audio/wav', 'video/mp4', 'video/quicktime',
+    'application/pdf', 'application/json', 'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/zip', 'font/woff2', 'application/octet-stream', 'IMAGE/PNG',
+    'Text/Plain', 'application/x-custom',
+]
+AI_BAD_MIMES = [
+    '', 'text', 'text/', '/plain', 'text/plain; charset=utf-8', 'text/plain ',
+    ' text/plain', 'a/b/c', '-bad/type', 'bad/-type', 'text/pla in', 'text/plain\n',
+]
+AI_EXTS = [
+    'txt', 'TXT', '.png', 'jpg', 'jpeg', 'pdf', 'docx', 'mp3', 'mp4', 'woff2',
+    'svg', 'json', 'csv', 'unknownext', '', '.html', '7z',
+]
+
+
+def ai_mime_program(rng, method):
+    if method == '__construct':
+        arg = rng.choice([hx(x) for x in AI_VALID_MIMES + AI_BAD_MIMES] + [5, None, seq([])])
+        return {'ai_mime': 1, 'init': ['construct', arg], 'ops': [['__toString'], ['isImage'], ['isDocument']]}
+    if method == 'isValid':
+        arg = rng.choice([hx(x) for x in AI_VALID_MIMES + AI_BAD_MIMES] + [5, None, seq([])])
+        return {'ai_mime': 1, 'ops': [['isValid', arg]]}
+    if method == 'fromExtension':
+        arg = rng.choice([hx(x) for x in AI_EXTS] + [5, None, seq([])])
+        return {'ai_mime': 1, 'ops': [['fromExtension', arg]]}
+    base = hx(rng.choice(AI_VALID_MIMES))
+    if method == 'isType':
+        p = rng.choice([hx('image'), hx('text'), hx('audio'), hx('video'), hx('application'), hx('IMAGE'), hx(''), 5, None, seq([])])
+        ops = [['isType', p]]
+    elif method == 'equals':
+        other = rng.choice([
+            {'ai_mime': hx(rng.choice(AI_VALID_MIMES[:8]))},
+            hx(rng.choice(AI_VALID_MIMES[:8] + AI_BAD_MIMES[:4])),
+            5, 1.5, True, None, seq([]), obj('plain'),
+        ])
+        ops = [['equals', other]]
+    else:
+        ops = [[method]]
+    return {'ai_mime': 1, 'init': ['construct', base], 'ops': ops}
+
+
+def ai_file_program(rng, method):
+    files = {
+        'note.txt': hx('hello file'),
+        'pic.png': hx('fakepngdata'),
+        'noext': hx('plain'),
+        'doc.pdf': hx('%PDF-1.4'),
+    }
+    def valid_ctor():
+        k = rng.random()
+        if k < .35:
+            url = rng.choice([
+                'https://example.com/a.png', 'http://example.com/song.mp3?x=1',
+                'https://example.com/clip.mp4#frag', 'https://example.com/doc.pdf',
+                'https://example.com/noext',
+            ])
+            mime = hx(rng.choice(['image/png', 'audio/mpeg', 'application/pdf', 'text/plain'])) if url.endswith('noext') or rng.random() < .4 else None
+            return [hx(url)] + ([mime] if mime is not None else [])
+        if k < .65:
+            uri = rng.choice([
+                'data:image/png;base64,aGVsbG8=',
+                'data:text/plain;charset=utf-8;base64,d29ybGQ=',
+                'data:audio/mpeg;base64,AAAA',
+                'data:video/mp4;base64,BBBB',
+                'data:application/pdf;base64,Q0ND',
+                'data:base64,aGVsbG8=',
+            ])
+            mime = hx('text/plain') if uri == 'data:base64,aGVsbG8=' else (hx('image/jpeg') if rng.random() < .25 else None)
+            return [hx(uri)] + ([mime] if mime is not None else [])
+        if k < .85:
+            f = rng.choice(['note.txt', 'pic.png', 'doc.pdf', 'noext'])
+            mime = hx('text/plain') if f == 'noext' else (hx('text/markdown') if rng.random() < .2 else None)
+            return [{'tmp_path': f}] + ([mime] if mime is not None else [])
+        b64 = rng.choice(['aGVsbG8=', 'd29ybGQ=', ''])
+        return [hx(b64), hx(rng.choice(['text/plain', 'image/png', 'audio/wav', 'video/mp4', 'application/pdf']))]
+
+    if method == '__construct':
+        if rng.random() < .35:
+            ctor = rng.choice([
+                [hx('https://example.com/noext')],
+                [hx('ftp://example.com/a.png')],
+                [hx('not valid base64!!!')],
+                [hx('aGVsbG8=')],
+                [hx('data:base64,aGVsbG8=')],
+                [hx('data:image/png;base64,aGVsbG8='), hx('bad-mime')],
+                [{'tmp_path': 'noext'}],
+                [None],
+                [hx('https://example.com/a.png'), seq([])],
+            ])
+        else:
+            ctor = valid_ctor()
+        return {'ai_file': 1, 'files': files, 'ctor': ctor, 'ops': [['toArray'], ['getDataUri'], ['isInline'], ['isRemote']]}
+    if method == 'getJsonSchema':
+        return {'ai_file': 1, 'ops': [['getJsonSchema']]}
+    if method in ('fromArray', 'isArrayShape'):
+        payload = rng.choice([
+            arr([('fileType', hx('remote')), ('mimeType', hx('image/png')), ('url', hx('https://example.com/a.png'))]),
+            arr([('fileType', hx('remote')), ('url', hx('https://example.com/a.png'))]),
+            arr([('fileType', hx('inline')), ('mimeType', hx('text/plain')), ('base64Data', hx('aGVsbG8='))]),
+            arr([('fileType', hx('inline')), ('base64Data', hx('data:image/png;base64,aGVsbG8='))]),
+            arr([('fileType', hx('inline'))]),
+            arr([('mimeType', hx('image/png')), ('url', hx('https://example.com/a.png'))]),
+            arr([]),
+            hx('not-array'),
+        ])
+        return {'ai_file': 1, 'ops': [[method, payload]]}
+    if method == 'isUrl':
+        cand = rng.choice([
+            hx('https://example.com/a.png'), hx('HTTP://EXAMPLE.COM/x'), hx('ftp://example.com/x'),
+            hx('not a url'), hx(''), hx('http://'), hx('https://ex.com:8080/a?b=1#c'),
+            hx('javascript:alert(1)'), hx('data:text/plain;base64,YQ=='), None, seq([]),
+        ])
+        return {'ai_file': 1, 'ctor': [hx('https://example.com/a.png')], 'ops': [['isUrl', cand]]}
+    if method == 'convertFileToBase64':
+        cand = rng.choice([
+            {'tmp_path': 'note.txt'}, {'tmp_path': 'pic.png'}, {'tmp_path': 'doc.pdf'},
+            hx('/nonexistent_wprs_ai_file_xyz.txt'), hx(''), None, seq([]),
+        ])
+        return {'ai_file': 1, 'files': files, 'ctor': [hx('https://example.com/a.png')], 'ops': [['convertFileToBase64', cand]]}
+    if method == 'determineMimeType':
+        p = rng.choice([None, hx('image/png'), hx('bad'), hx('text/plain'), seq([])])
+        e = rng.choice([None, hx('audio/mpeg'), hx('text/plain;charset=utf-8'), hx('invalid')])
+        u = rng.choice([None, hx('https://example.com/a.jpg?q=1'), hx('/tmp/file.PDF'), hx('https://example.com/noext'), hx('https://example.com/a.unknown')])
+        return {'ai_file': 1, 'ctor': [hx('https://example.com/a.png')], 'ops': [['determineMimeType', p, e, u]]}
+    if method == 'detectAndProcessFile':
+        c = valid_ctor() if rng.random() < .7 else rng.choice([
+            [hx('not-valid!!!')], [hx('aGVsbG8=')], [hx('https://example.com/noext')], [None],
+        ])
+        c = c + [None] if len(c) == 1 else c  # private method: two required parameters
+        return {'ai_file': 1, 'files': files, 'ctor': valid_ctor(), 'ops': [['detectAndProcessFile'] + c, ['toArray']]}
+    if method == 'isMimeType':
+        arg = rng.choice([hx('image'), hx('text'), hx('audio'), hx('video'), hx('application'), hx(''), 5, None, seq([])])
+        return {'ai_file': 1, 'files': files, 'ctor': valid_ctor(), 'ops': [['isMimeType', arg]]}
+    return {'ai_file': 1, 'files': files, 'ctor': valid_ctor(), 'ops': [[method]]}
+
+
+def ai_model_config_program(rng, method):
+    mod_cls = f'{AI_NS}Messages\\Enums\\ModalityEnum'
+    ft_cls = f'{AI_NS}Files\\Enums\\FileTypeEnum'
+    or_cls = f'{AI_NS}Files\\Enums\\MediaOrientationEnum'
+    mod_enum = lambda v: {'ai_enum': [mod_cls, hx(v)]}
+    ft_enum = lambda v: {'ai_enum': [ft_cls, hx(v)]}
+    or_enum = lambda v: {'ai_enum': [or_cls, hx(v)]}
+    fn_decl = lambda n, d, p=None: {'ai_fn_decl': [hx(n), hx(d)] + ([p] if p is not None else [])}
+    ws_obj = lambda a=None, d=None: {'ai_web_search': [a if a is not None else seq([]), d if d is not None else seq([])]}
+
+    if method == 'getJsonSchema':
+        return {'ai_model_config': 1, 'ops': [['getJsonSchema']]}
+    if method in ('fromArray', 'isArrayShape'):
+        payload = rng.choice([
+            arr([]),
+            arr([
+                ('outputModalities', seq([hx('text'), hx('image')])),
+                ('systemInstruction', hx('be helpful')),
+                ('candidateCount', 2),
+                ('maxTokens', 512),
+                ('temperature', 0.7),
+                ('topP', 0.9),
+                ('topK', 40),
+                ('stopSequences', seq([hx('END'), hx('STOP')])),
+                ('presencePenalty', 0.1),
+                ('frequencyPenalty', -0.2),
+                ('logprobs', True),
+                ('topLogprobs', 5),
+                ('functionDeclarations', seq([arr([('name', hx('f1')), ('description', hx('d1'))])])),
+                ('webSearch', arr([('allowedDomains', seq([hx('a.com')]))])),
+                ('outputFileType', hx('inline')),
+                ('outputMimeType', hx('application/json')),
+                ('outputSchema', arr([('type', hx('object'))])),
+                ('outputMediaOrientation', hx('landscape')),
+                ('outputMediaAspectRatio', hx('16:9')),
+                ('outputSpeechVoice', hx('alloy')),
+                ('customOptions', arr([('k', hx('v'))])),
+            ]),
+            arr([('outputMediaOrientation', hx('square')), ('outputMediaAspectRatio', hx('16:9'))]),
+            arr([('outputMediaOrientation', hx('portrait')), ('outputMediaAspectRatio', hx('3:4'))]),
+            arr([('outputMediaAspectRatio', hx('bad'))]),
+            arr([('outputModalities', seq([hx('invalid')]))]),
+            arr([('outputFileType', hx('bad'))]),
+            arr([('temperature', hx('not-float'))]),
+            arr([('maxTokens', hx('100'))]),
+            arr([('outputSchema', arr([('type', hx('object'))]))]),
+            arr([('customOptions', arr([]))]),
+            hx('not-array'),
+        ])
+        return {'ai_model_config': 1, 'ops': [[method, payload]]}
+
+    def sample_setter(m):
+        if m == 'setOutputModalities':
+            return [m, rng.choice([seq([mod_enum('text'), mod_enum('image')]), seq([]), arr([('a', mod_enum('text'))]), hx('bad'), None])]
+        if m == 'setSystemInstruction':
+            return [m, rng.choice([hx('sys prompt'), hx(''), 42, None, seq([])])]
+        if m in ('setCandidateCount', 'setMaxTokens', 'setTopK', 'setTopLogprobs'):
+            return [m, rng.choice([1, 0, 100, -5, hx('10'), hx('bad'), 1.5, None, seq([])])]
+        if m in ('setTemperature', 'setTopP', 'setPresencePenalty', 'setFrequencyPenalty'):
+            return [m, rng.choice([0.0, 0.7, 1, -0.5, hx('0.5'), hx('bad'), True, None, seq([])])]
+        if m == 'setStopSequences':
+            return [m, rng.choice([seq([hx('END')]), seq([]), arr([('a', hx('x'))]), hx('bad'), None])]
+        if m == 'setLogprobs':
+            return [m, rng.choice([True, False, 1, 0, hx('yes'), None, seq([])])]
+        if m == 'setFunctionDeclarations':
+            return [m, rng.choice([seq([fn_decl('f', 'desc'), fn_decl('g', 'desc2', arr([('type', hx('object'))]))]), seq([]), arr([('a', fn_decl('f', 'd'))]), hx('bad'), None])]
+        if m == 'setWebSearch':
+            return [m, rng.choice([ws_obj(seq([hx('a.com')]), seq([hx('b.com')])), ws_obj(), hx('bad'), None, arr([])])]
+        if m == 'setOutputFileType':
+            return [m, rng.choice([ft_enum('inline'), ft_enum('remote'), mod_enum('text'), hx('inline'), None])]
+        if m == 'setOutputMimeType':
+            return [m, rng.choice([hx('application/json'), hx('text/plain'), hx(''), 5, None, seq([])])]
+        if m == 'setOutputSchema':
+            return [m, rng.choice([arr([('type', hx('object'))]), arr([]), hx('bad'), None])]
+        if m == 'setOutputMediaOrientation':
+            return [m, rng.choice([or_enum('square'), or_enum('landscape'), or_enum('portrait'), mod_enum('text'), hx('square'), None])]
+        if m == 'setOutputMediaAspectRatio':
+            return [m, rng.choice([hx('16:9'), hx('1:1'), hx('4:4'), hx('04:4'), hx('3:4'), hx('10:2'), hx('2:10'), hx('16:9\n'), hx('bad'), hx('16:'), hx(':9'), hx('16:9:1'), 5, None, seq([])])]
+        if m == 'setOutputSpeechVoice':
+            return [m, rng.choice([hx('alloy'), hx(''), 5, None, seq([])])]
+        if m == 'setCustomOption':
+            return [m, rng.choice([hx('k1'), hx('k2'), hx(''), 5, None, seq([])]), rng.choice([hx('v'), 1, True, None, arr([('a', 1)])])]
+        if m == 'setCustomOptions':
+            return [m, rng.choice([arr([('a', 1), ('b', hx('x'))]), arr([]), hx('bad'), None])]
+        return [m]
+
+    ops = []
+    if method == 'validateMediaOrientationAspectRatioCompatibility':
+        if rng.random() < .8:
+            ops.append(['setOutputMediaOrientation', rng.choice([or_enum('square'), or_enum('landscape'), or_enum('portrait')])])
+        if rng.random() < .8:
+            ops.append(['setOutputMediaAspectRatio', rng.choice([hx('1:1'), hx('4:4'), hx('04:4'), hx('16:9'), hx('9:16'), hx('10:2'), hx('2:10')])])
+        ops.append(['validateMediaOrientationAspectRatioCompatibility'])
+        return {'ai_model_config': 1, 'ops': ops}
+    if method in ('setOutputMediaOrientation', 'setOutputMediaAspectRatio'):
+        if rng.random() < .55:
+            other = 'setOutputMediaAspectRatio' if method == 'setOutputMediaOrientation' else 'setOutputMediaOrientation'
+            ops.append(sample_setter(other))
+        ops.append(sample_setter(method))
+        ops.append(['toArray'])
+        return {'ai_model_config': 1, 'ops': ops}
+    if method == 'setOutputSchema':
+        if rng.random() < .4:
+            ops.append(['setOutputMimeType', hx('text/plain')])
+        ops.append(sample_setter(method))
+        ops.append(['getOutputMimeType'])
+        ops.append(['getOutputSchema'])
+        return {'ai_model_config': 1, 'ops': ops}
+    if method in ('toArray', '__clone'):
+        for s_m in rng.sample([
+            'setOutputModalities', 'setSystemInstruction', 'setCandidateCount', 'setMaxTokens',
+            'setTemperature', 'setTopP', 'setTopK', 'setStopSequences', 'setPresencePenalty',
+            'setFrequencyPenalty', 'setLogprobs', 'setTopLogprobs', 'setFunctionDeclarations',
+            'setWebSearch', 'setOutputFileType', 'setOutputMimeType', 'setOutputSchema',
+            'setOutputMediaOrientation', 'setOutputSpeechVoice', 'setCustomOptions',
+        ], rng.randint(0, 6)):
+            ops.append(sample_setter(s_m))
+        ops.append([method])
+        if method == 'toArray':
+            ops.append(['jsonSerialize'])
+        return {'ai_model_config': 1, 'ops': ops}
+    if method.startswith('get'):
+        setter = 'set' + method[3:]
+        if rng.random() < .7:
+            ops.append(sample_setter(setter))
+        ops.append([method])
+        return {'ai_model_config': 1, 'ops': ops}
+    ops.append(sample_setter(method))
+    getter = 'get' + method[3:] if method != 'setCustomOption' else 'getCustomOptions'
+    ops.append([getter])
+    return {'ai_model_config': 1, 'ops': ops}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
@@ -2491,6 +2799,12 @@ def programs_for(function):
             return [ai_tok_exc_program(rng) for _ in range(n)]
         if full_cls.endswith(('AbstractEnum', 'HttpMethodEnum', 'RequestAuthenticationMethod', 'OptionEnum')):
             return [ai_enum_program(rng, full_cls, method) for _ in range(n)]
+        if full_cls.endswith('ValueObjects\\MimeType'):
+            return [ai_mime_program(rng, method) for _ in range(n)]
+        if full_cls.endswith('Files\\DTO\\File'):
+            return [ai_file_program(rng, method) for _ in range(n)]
+        if full_cls.endswith('Models\\DTO\\ModelConfig'):
+            return [ai_model_config_program(rng, method) for _ in range(n)]
         return [ai_dto_program(rng, full_cls, method) for _ in range(n)]
     if function.startswith(SP_ENCLOSURE_CLASS + '::'):
         return [sp_enclosure_program(rng, method) for _ in range(n)]
