@@ -3357,6 +3357,11 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_tinymce_inline_scripts", tinymce),
     ("_WP_Editors::wp_fullscreen_html", tinymce),
     ("_WP_Editors::print_default_editor_scripts", tinymce),
+    // functions.wp-scripts.php & functions.wp-styles.php.
+    ("wp_register_script", scripts_functions),
+    ("wp_print_scripts", scripts_functions),
+    ("wp_register_style", scripts_functions),
+    ("wp_print_styles", scripts_functions),
     // _WP_Editors helpers.
     ("_WP_Editors::get_translation", editor),
     ("_WP_Editors::wp_mce_translation", editor),
@@ -3516,6 +3521,10 @@ fn theme_patterns(function: &str, input: Json) -> Result<Json> {
 
 fn tinymce(function: &str, input: Json) -> Result<Json> {
     crate::tinymce_vectors::evaluate(function, &input)
+}
+
+fn scripts_functions(function: &str, input: Json) -> Result<Json> {
+    crate::scripts_functions_vectors::evaluate(function, &input)
 }
 
 fn editor(function: &str, input: Json) -> Result<Json> {
