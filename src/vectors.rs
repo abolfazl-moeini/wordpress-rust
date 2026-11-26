@@ -170,6 +170,199 @@ const VECTORS: &[(&str, Replay)] = &[
         sodium,
     ),
     ("ParagonIE_Sodium_Core_SecretStream_State::toString", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::__construct", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::init", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::fromArray", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::offsetSet", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::offsetExists", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::offsetUnset", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::offsetGet", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::__debugInfo", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::swapN", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::swap2", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::swap4", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::swap8", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::orthogonalize", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::shiftRows", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::rotr16", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::mixColumns", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::inverseMixColumns", sodium),
+    ("ParagonIE_Sodium_Core_AES_Block::inverseShiftRows", sodium),
+    ("ParagonIE_Sodium_Core_AES_KeySchedule::__construct", sodium),
+    ("ParagonIE_Sodium_Core_AES_KeySchedule::get", sodium),
+    (
+        "ParagonIE_Sodium_Core_AES_KeySchedule::getNumRounds",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core_AES_KeySchedule::getRoundKey", sodium),
+    ("ParagonIE_Sodium_Core_AES_KeySchedule::expand", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS128L::decrypt", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS128L::encrypt", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS128L::init", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS256::decrypt", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS256::encrypt", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS256::init", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State128L::__construct", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State128L::getState", sodium),
+    (
+        "ParagonIE_Sodium_Core_AEGIS_State128L::initForUnitTests",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core_AEGIS_State128L::init", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State128L::absorb", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State128L::dec", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State128L::decPartial", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State128L::enc", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State128L::finalize", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State128L::update", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State256::__construct", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State256::getState", sodium),
+    (
+        "ParagonIE_Sodium_Core_AEGIS_State256::initForUnitTests",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core_AEGIS_State256::init", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State256::absorb", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State256::dec", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State256::decPartial", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State256::enc", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State256::finalize", sodium),
+    ("ParagonIE_Sodium_Core_AEGIS_State256::update", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519_Fe::__construct", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519_Fe::fromArray", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519_Fe::offsetSet", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519_Fe::offsetExists", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519_Fe::offsetUnset", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519_Fe::offsetGet", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519_Fe::__debugInfo", sodium),
+    (
+        "ParagonIE_Sodium_Core_Curve25519_Ge_P1p1::__construct",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core_Curve25519_Ge_P2::__construct",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core_Curve25519_Ge_P3::__construct",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core_Curve25519_Ge_Cached::__construct",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core_Curve25519_Ge_Precomp::__construct",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_0", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_1", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_add", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_cmov", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_copy", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_frombytes", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_tobytes", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_isnegative", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_isnonzero", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_mul", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_neg", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_sq", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_sq2", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_invert", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_pow22523", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_sub", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::fe_normalize", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_add", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::slide", sodium),
+    (
+        "ParagonIE_Sodium_Core_Curve25519::ge_frombytes_negate_vartime",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_madd", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_msub", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_p1p1_to_p2", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_p1p1_to_p3", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_p2_0", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_p2_dbl", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_p3_0", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_p3_to_cached", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_p3_to_p2", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_p3_tobytes", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_p3_dbl", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_precomp_0", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::equal", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::negative", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::cmov", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_cmov_cached", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_cmov8_cached", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_select", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_sub", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_tobytes", sodium),
+    (
+        "ParagonIE_Sodium_Core_Curve25519::ge_double_scalarmult_vartime",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_scalarmult", sodium),
+    (
+        "ParagonIE_Sodium_Core_Curve25519::ge_scalarmult_base",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core_Curve25519::sc_muladd", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::sc_reduce", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::ge_mul_l", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::sc25519_mul", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::sc25519_sq", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::sc25519_sqmul", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::sc25519_invert", sodium),
+    ("ParagonIE_Sodium_Core_Curve25519::clamp", sodium),
+    ("ParagonIE_Sodium_Core_X25519::fe_cswap", sodium),
+    ("ParagonIE_Sodium_Core_X25519::fe_mul121666", sodium),
+    (
+        "ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core_X25519::edwards_to_montgomery",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10_base",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core_Ed25519::keypair", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::seed_keypair", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::secretkey", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::publickey", sodium),
+    (
+        "ParagonIE_Sodium_Core_Ed25519::publickey_from_secretkey",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core_Ed25519::is_on_main_subgroup", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::pk_to_curve25519", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::sk_to_pk", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::sign", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::sign_open", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::sign_detached", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::verify_detached", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::check_S_lt_L", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::small_order", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::scalar_complement", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::scalar_random", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::scalar_negate", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::scalar_add", sodium),
+    ("ParagonIE_Sodium_Core_Ed25519::scalar_sub", sodium),
+    ("ParagonIE_Sodium_Core_AES::sbox", sodium),
+    ("ParagonIE_Sodium_Core_AES::invSbox", sodium),
+    ("ParagonIE_Sodium_Core_AES::processInversion", sodium),
+    ("ParagonIE_Sodium_Core_AES::subWord", sodium),
+    ("ParagonIE_Sodium_Core_AES::keySchedule", sodium),
+    ("ParagonIE_Sodium_Core_AES::addRoundKey", sodium),
+    ("ParagonIE_Sodium_Core_AES::decryptBlockECB", sodium),
+    ("ParagonIE_Sodium_Core_AES::encryptBlockECB", sodium),
+    ("ParagonIE_Sodium_Core_AES::bitsliceEncryptBlock", sodium),
+    ("ParagonIE_Sodium_Core_AES::aesRound", sodium),
+    ("ParagonIE_Sodium_Core_AES::doubleRound", sodium),
+    ("ParagonIE_Sodium_Core_AES::bitsliceDecryptBlock", sodium),
     // wp-includes/deprecated.php
     ("get_settings", deprecated),
     ("noindex", deprecated),
@@ -1492,6 +1685,569 @@ const VECTORS: &[(&str, Replay)] = &[
     ),
     (
         "WordPress\\AiClient\\Tools\\DTO\\WebSearch::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\ValueObjects\\MimeType::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isValid",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\ValueObjects\\MimeType::fromExtension",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\ValueObjects\\MimeType::toExtension",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isType",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isImage",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isAudio",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isVideo",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isText",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isDocument",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\ValueObjects\\MimeType::equals",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\ValueObjects\\MimeType::__toString",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\DTO\\File::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\DTO\\File::detectAndProcessFile",
+        requests,
+    ),
+    ("WordPress\\AiClient\\Files\\DTO\\File::isUrl", requests),
+    (
+        "WordPress\\AiClient\\Files\\DTO\\File::convertFileToBase64",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\DTO\\File::getFileType",
+        requests,
+    ),
+    ("WordPress\\AiClient\\Files\\DTO\\File::isInline", requests),
+    ("WordPress\\AiClient\\Files\\DTO\\File::isRemote", requests),
+    ("WordPress\\AiClient\\Files\\DTO\\File::getUrl", requests),
+    (
+        "WordPress\\AiClient\\Files\\DTO\\File::getBase64Data",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\DTO\\File::getDataUri",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\DTO\\File::getMimeType",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\DTO\\File::getMimeTypeObject",
+        requests,
+    ),
+    ("WordPress\\AiClient\\Files\\DTO\\File::isVideo", requests),
+    ("WordPress\\AiClient\\Files\\DTO\\File::isImage", requests),
+    ("WordPress\\AiClient\\Files\\DTO\\File::isAudio", requests),
+    ("WordPress\\AiClient\\Files\\DTO\\File::isText", requests),
+    (
+        "WordPress\\AiClient\\Files\\DTO\\File::isDocument",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\DTO\\File::isMimeType",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\DTO\\File::determineMimeType",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Files\\DTO\\File::getJsonSchema",
+        requests,
+    ),
+    ("WordPress\\AiClient\\Files\\DTO\\File::toArray", requests),
+    ("WordPress\\AiClient\\Files\\DTO\\File::fromArray", requests),
+    ("WordPress\\AiClient\\Files\\DTO\\File::__clone", requests),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputModalities",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputModalities",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setSystemInstruction",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getSystemInstruction",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setCandidateCount",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getCandidateCount",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setMaxTokens",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getMaxTokens",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setTemperature",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getTemperature",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setTopP",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getTopP",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setTopK",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getTopK",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setStopSequences",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getStopSequences",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setPresencePenalty",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getPresencePenalty",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setFrequencyPenalty",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getFrequencyPenalty",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setLogprobs",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getLogprobs",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setTopLogprobs",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getTopLogprobs",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setFunctionDeclarations",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getFunctionDeclarations",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setWebSearch",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getWebSearch",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputFileType",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputFileType",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputMimeType",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputMimeType",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::validateMediaOrientationAspectRatioCompatibility",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputMediaOrientation",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputMediaOrientation",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputMediaAspectRatio",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputMediaAspectRatio",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputSpeechVoice",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputSpeechVoice",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setCustomOption",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setCustomOptions",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getCustomOptions",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::get",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::getAll",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::getAsString",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::has",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::set",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::withHeader",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setTimeout",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setConnectTimeout",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setMaxRedirects",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getTimeout",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getConnectTimeout",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::allowsRedirects",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getMaxRedirects",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::validateTimeout",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getMethod",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getUri",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getHeaders",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getHeader",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getHeaderAsString",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::hasHeader",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getBody",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getContentType",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::withHeader",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::withData",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getData",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getOptions",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::withOptions",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::fromPsrRequest",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Response::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Response::__clone",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getStatusCode",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getHeaders",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getHeader",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getHeaderAsString",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getBody",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Response::hasHeader",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Response::isSuccessful",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getData",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Response::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\Response::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\ApiKeyRequestAuthentication::__construct",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\ApiKeyRequestAuthentication::authenticateRequest",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\ApiKeyRequestAuthentication::getApiKey",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\ApiKeyRequestAuthentication::toArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\ApiKeyRequestAuthentication::fromArray",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\DTO\\ApiKeyRequestAuthentication::getJsonSchema",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Exception\\ClientException::getRequest",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Exception\\ClientException::fromClientErrorResponse",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Exception\\NetworkException::getRequest",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Exception\\NetworkException::fromPsr18NetworkException",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Exception\\RedirectException::fromRedirectResponse",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Exception\\ResponseException::fromMissingData",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Exception\\ResponseException::fromInvalidData",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Exception\\ServerException::fromServerErrorResponse",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Util\\ErrorMessageExtractor::extractFromResponseData",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\Http\\Util\\ResponseUtil::throwIfNotSuccessful",
         requests,
     ),
     (
