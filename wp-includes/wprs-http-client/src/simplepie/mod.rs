@@ -6,4 +6,5 @@ pub mod iri;
 pub mod misc;
 pub mod sniffer;
 pub mod strings;
+pub mod value_classes;
 pub mod xml_declaration;

@@ -141,6 +141,19 @@ for _cls, (_path, _kind, _methods) in SP_OBJ.items():
     for _m in _methods:
         COUNTS[f'{_cls}::{_m}'] = 128
         SOURCES[f'{_cls}::{_m}'] = f'wp-includes/SimplePie/src/{_path}'
+VALUE_CLASSES = {
+    'Author': ('Author.php', ['__construct', '__toString', 'get_name', 'get_link', 'get_email']),
+    'Category': ('Category.php', ['__construct', '__toString', 'get_term', 'get_scheme', 'get_label', 'get_type']),
+    'Caption': ('Caption.php', ['__construct', '__toString', 'get_endtime', 'get_language', 'get_starttime', 'get_text', 'get_type']),
+    'Credit': ('Credit.php', ['__construct', '__toString', 'get_role', 'get_scheme', 'get_name']),
+    'Copyright': ('Copyright.php', ['__construct', '__toString', 'get_url', 'get_attribution']),
+    'Rating': ('Rating.php', ['__construct', '__toString', 'get_scheme', 'get_value']),
+    'Restriction': ('Restriction.php', ['__construct', '__toString', 'get_relationship', 'get_type', 'get_value']),
+}
+for _cls, (_path, _methods) in VALUE_CLASSES.items():
+    for _m in _methods:
+        COUNTS[f'SimplePie\\{_cls}::{_m}'] = 64
+        SOURCES[f'SimplePie\\{_cls}::{_m}'] = f'wp-includes/SimplePie/src/{_path}'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -1481,11 +1494,35 @@ def sniffer_program(rng, method):
     return {'spobj': 'sniffer', 'headers': headers, 'body': hx(body), 'ops': ops}
 
 
+VALUE_FIELDS = {'Author': 3, 'Category': 4, 'Caption': 5, 'Credit': 3, 'Copyright': 2, 'Rating': 2, 'Restriction': 3}
+VALUE_METHODS = {cls: [m for m in methods if m != '__construct'] for cls, (path, methods) in VALUE_CLASSES.items()}
+
+
+def valueobj_program(rng, function):
+    cls, method = function.split('::')
+    short = cls.split('\\')[-1]
+    n = VALUE_FIELDS[short]
+    pool = [None, hx(''), hx('0'), hx('text'), hx('http://example.com/x'), hx('a@b.c'), hx('café'), hx('allow'), hx('deny'), hx('1.5'), 5, 0, 1.5, True, False, hx('with "quotes" and \\ back')]
+    count = rng.choice([0, 1, 2, n, n, n, n + 1])
+    ctor = [rng.choice(pool) if rng.random() < .9 else rng.choice([seq([]), seq([hx('a')])]) for _ in range(count)]
+    if method == '__construct':
+        return {'spobj': 'valueobj', 'class': cls, 'ctor': ctor, 'ops': []}
+    ops = [[method]]
+    if method == 'get_label':
+        ops = [['get_label']] if rng.random() < .3 else [['get_label', rng.choice([True, False, 1, 0, hx(''), hx('x'), None, 1.5, seq([])])]]
+    if rng.random() < .3:
+        ops.append([rng.choice(VALUE_METHODS[short])])
+    return {'spobj': 'valueobj', 'class': cls, 'ctor': ctor, 'ops': ops}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
+    for _vc in VALUE_CLASSES:
+        if function.startswith(f'SimplePie\\{_vc}::'):
+            return [valueobj_program(rng, function) for _ in range(n)]
     for _cls, (_path, _kind, _methods) in SP_OBJ.items():
         if function.startswith(_cls + '::'):
             maker = {'xmldecl': xmldecl_program, 'httpparser': httpparser_program, 'gzdecode': gzdecode_program, 'sniffer': sniffer_program}[_kind]

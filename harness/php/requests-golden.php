@@ -405,7 +405,7 @@ function wprs_rq_spobj_program(array $in) {
     $kind = $in['spobj'];
     $map = ['xmldecl' => \SimplePie\XML\Declaration\Parser::class, 'httpparser' => \SimplePie\HTTP\Parser::class,
             'gzdecode' => \SimplePie\Gzdecode::class, 'sniffer' => \SimplePie\Content\Type\Sniffer::class];
-    $cls = $map[$kind];
+    $cls = $in['class'] ?? $map[$kind];
     set_error_handler(static fn() => true);
     try {
         if ($kind === 'sniffer') {

@@ -1532,6 +1532,20 @@ fn spobj_program(input: &Json) -> Result<Json, String> {
             }
             Ok(json!({"results": results, "props": value_out(&p.properties())}))
         }
+        "valueobj" => {
+            use wprs_http_client::simplepie::value_classes;
+            let class_name = input.get("class").and_then(Json::as_str).ok_or("class")?;
+            let class = value_classes::class(class_name).ok_or("unknown value class")?;
+            let object = match value_classes::Object::new(class, &ctor) {
+                Ok(o) => o,
+                Err(e) => return Ok(thrown_ctor(e)),
+            };
+            let mut results = Vec::new();
+            for op in &ops {
+                results.push(reply(object.call(&method_of(op), &op[1..])));
+            }
+            Ok(json!({"results": results, "props": value_out(&Value::Array(object.properties()))}))
+        }
         "gzdecode" => {
             let class = "SimplePie\\Gzdecode";
             let data = match user_string(
