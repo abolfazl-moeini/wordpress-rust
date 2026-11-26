@@ -49,11 +49,45 @@ CLASSES = {
     HTTP_NS + 'Util\\ResponseUtil': ('Util/ResponseUtil.php', ['throwIfNotSuccessful']),
 }
 
-SHORT = {full: full.rsplit('\\', 1)[1] for full in CLASSES}
+
+MODELS_DTO = AI_NS + 'Providers\\Models\\DTO\\'
+EXTRA = {
+    MODELS_DTO + 'RequiredOption': ('Providers/Models/DTO/RequiredOption.php', [
+        '__construct', 'getName', 'getValue', 'getJsonSchema', 'toArray', 'fromArray']),
+    MODELS_DTO + 'SupportedOption': ('Providers/Models/DTO/SupportedOption.php', [
+        '__construct', 'getName', 'isSupportedValue', 'normalizeValue', 'normalizeArrayForComparison',
+        'getSupportedValues', 'getJsonSchema', 'toArray', 'fromArray']),
+    MODELS_DTO + 'ModelMetadata': ('Providers/Models/DTO/ModelMetadata.php', [
+        '__construct', 'getId', 'getName', 'getSupportedCapabilities', 'getSupportedOptions', 'getJsonSchema',
+        'toArray', 'fromArray', '__clone']),
+    AI_NS + 'Providers\\DTO\\ProviderMetadata': ('Providers/DTO/ProviderMetadata.php', [
+        '__construct', 'getId', 'getName', 'getDescription', 'getType', 'getCredentialsUrl',
+        'getAuthenticationMethod', 'getLogoPath', 'getJsonSchema', 'toArray', 'fromArray']),
+    AI_NS + 'Providers\\DTO\\ProviderModelsMetadata': ('Providers/DTO/ProviderModelsMetadata.php', [
+        '__construct', '__clone', 'getProvider', 'getModels', 'getJsonSchema', 'toArray', 'fromArray']),
+    AI_NS + 'Results\\DTO\\TokenUsage': ('Results/DTO/TokenUsage.php', [
+        '__construct', 'getPromptTokens', 'getCompletionTokens', 'getTotalTokens', 'getThoughtTokens',
+        'getJsonSchema', 'toArray', 'fromArray']),
+}
+
+SHORT = {full: full.rsplit('\\', 1)[1] for full in list(CLASSES) + list(EXTRA)}
 
 
 def program(rng, full_cls, method):
     return GENERATORS[SHORT[full_cls]](rng, method)
+
+
+def source(full_cls):
+    if full_cls in EXTRA:
+        return 'wp-includes/php-ai-client/src/' + EXTRA[full_cls][0]
+    return SRC.replace('wp-includes/php-ai-client/src/', 'wp-includes/php-ai-client/src/') + CLASSES[full_cls][0]
+
+
+def all_methods():
+    for table in (CLASSES, EXTRA):
+        for cls, (_path, methods) in table.items():
+            for m in methods:
+                yield cls, m
 
 
 # ---- shared value generators -------------------------------------------------
@@ -439,6 +473,256 @@ def util_program(rng, method):
     return {'ai_http': 1, 'ops': ops}
 
 
+
+# ---- Models / Providers / Results DTOs ---------------------------------------
+
+OPT_ENUM = AI_NS + 'Providers\\Models\\Enums\\OptionEnum'
+CAP_ENUM = AI_NS + 'Providers\\Models\\Enums\\CapabilityEnum'
+PROV_TYPE = AI_NS + 'Providers\\Enums\\ProviderTypeEnum'
+AUTH_ENUM = HTTP_NS + 'Enums\\RequestAuthenticationMethod'
+MOD_ENUM = AI_NS + 'Messages\\Enums\\ModalityEnum'
+OPTIONS = ['inputModalities', 'outputModalities', 'systemInstruction', 'candidateCount', 'maxTokens', 'temperature', 'topP',
+           'topK', 'stopSequences', 'webSearch', 'outputMimeType', 'customOptions', 'logprobs']
+CAPS = ['text_generation', 'image_generation', 'chat_history', 'embedding_generation', 'speech_generation']
+PTYPES = ['cloud', 'server', 'client']
+AUTHS = ['api_key']
+
+
+def e(cls, value):
+    return {'ai_enum': [cls, hx(value)]}
+
+
+def opt_enum(rng):
+    return e(OPT_ENUM, rng.choice(OPTIONS)) if rng.random() < .94 else rng.choice([hx('temperature'), None, 5])
+
+
+def scalar_value(rng):
+    return rng.choice([hx('a'), hx('b'), hx(''), hx('10'), hx('9'), 1, 2, 0, -3, 1.5, 2.5, True, False, None,
+                       e(MOD_ENUM, 'text'), e(MOD_ENUM, 'image')])
+
+
+def homogeneous_list(rng):
+    kind = rng.choice(['str', 'int', 'enum', 'float', 'bool', 'strenum', 'nested'])
+    n = rng.randint(0, 4)
+    if kind == 'str':
+        return seq([hx(rng.choice(['a', 'b', 'c', 'text', 'image', 'x y', ''])) for _ in range(n)])
+    if kind == 'int':
+        return seq([rng.choice([1, 2, 3, 10, 0, -1]) for _ in range(n)])
+    if kind == 'float':
+        return seq([rng.choice([1.5, 2.5, 0.25]) for _ in range(n)])
+    if kind == 'bool':
+        return seq([rng.choice([True, False]) for _ in range(n)])
+    if kind == 'enum':
+        return seq([e(MOD_ENUM, rng.choice(['text', 'image', 'audio'])) for _ in range(n)])
+    if kind == 'strenum':
+        return seq([rng.choice([e(MOD_ENUM, 'text'), hx('text'), hx('image'), e(MOD_ENUM, 'image')]) for _ in range(n)])
+    return seq([seq([hx(rng.choice(['a', 'b'])) for _ in range(rng.randint(0, 2))]) for _ in range(n)])
+
+
+def supported_values(rng):
+    k = rng.random()
+    if k < .15:
+        return None
+    if k < .22:
+        return arr([('a', hx('x'))])
+    if k < .27:
+        return rng.choice([hx('bad'), 5])
+    if k < .5:
+        return seq([scalar_value(rng) for _ in range(rng.randint(0, 4))])
+    return seq([homogeneous_list(rng) if rng.random() < .5 else scalar_value(rng) for _ in range(rng.randint(0, 3))])
+
+
+def required_value(rng):
+    return rng.choice([scalar_value(rng), homogeneous_list(rng), homogeneous_list(rng), arr([('k', hx('v'))])])
+
+
+def ro_new(rng, name='ro'):
+    return ['new', name, 'RequiredOption', opt_enum(rng), required_value(rng)]
+
+
+def so_new(rng, name='so'):
+    return ['new', name, 'SupportedOption', opt_enum(rng), supported_values(rng)]
+
+
+def required_option_program(rng, method):
+    if method == 'getJsonSchema':
+        return {'ai_http': 1, 'ops': [['static', 'RequiredOption', 'getJsonSchema']]}
+    if method == 'fromArray':
+        d = rng.choice([arr([('name', hx(rng.choice(OPTIONS))), ('value', required_value(rng))]),
+                        arr([('name', hx('bogus')), ('value', 1)]), arr([('name', hx('temperature'))]),
+                        arr([('name', 5), ('value', None)]), arr([]), hx('x'), None])
+        return {'ai_http': 1, 'ops': [['staticto', 'o', 'RequiredOption', 'fromArray', d],
+                                      ['static', 'RequiredOption', 'isArrayShape', d], ['call', 'o', 'toArray']]}
+    ops = [ro_new(rng)]
+    if method not in ('__construct',):
+        ops.append(['call', 'ro', method])
+    ops.append(['call', 'ro', 'toArray'])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def supported_option_program(rng, method):
+    if method == 'getJsonSchema':
+        return {'ai_http': 1, 'ops': [['static', 'SupportedOption', 'getJsonSchema']]}
+    if method == 'normalizeValue':
+        return {'ai_http': 1, 'ops': [['static', 'SupportedOption', 'normalizeValue', rng.choice([scalar_value(rng), homogeneous_list(rng)])]]}
+    if method == 'normalizeArrayForComparison':
+        return {'ai_http': 1, 'ops': [['static', 'SupportedOption', 'normalizeArrayForComparison',
+                                       rng.choice([homogeneous_list(rng), homogeneous_list(rng), arr([('k', hx('b')), ('j', hx('a'))]), hx('x'), None])]]}
+    if method == 'fromArray':
+        d = rng.choice([arr([('name', hx(rng.choice(OPTIONS))), ('supportedValues', supported_values(rng))]),
+                        arr([('name', hx(rng.choice(OPTIONS)))]), arr([('name', hx('bogus'))]), arr([]), hx('x'),
+                        arr([('name', hx('topP')), ('supportedValues', None)])])
+        return {'ai_http': 1, 'ops': [['staticto', 'o', 'SupportedOption', 'fromArray', d],
+                                      ['static', 'SupportedOption', 'isArrayShape', d], ['call', 'o', 'toArray']]}
+    ops = [so_new(rng)]
+    if method == 'isSupportedValue':
+        for _ in range(rng.randint(2, 4)):
+            ops.append(['call', 'so', 'isSupportedValue', rng.choice([scalar_value(rng), homogeneous_list(rng), homogeneous_list(rng)])])
+        # probe a value taken from the supported list itself
+    elif method != '__construct':
+        ops.append(['call', 'so', method])
+    ops.append(['call', 'so', 'toArray'])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def so_list(rng, prefix=''):
+    ops, names = [], []
+    for i in range(rng.randint(0, 3)):
+        ops.append(so_new(rng, f'{prefix}so{i}'))
+        names.append({'ref': f'{prefix}so{i}'})
+    return ops, names
+
+
+def caps_list(rng):
+    return [e(CAP_ENUM, rng.choice(CAPS)) for _ in range(rng.randint(0, 3))]
+
+
+def mm_new(rng, name='mm', prefix=''):
+    ops, opts = so_list(rng, prefix)
+    caps = seq(caps_list(rng)) if rng.random() < .9 else rng.choice([arr([('k', e(CAP_ENUM, 'text_generation'))]), seq([hx('text_generation')]), hx('x')])
+    args = [rng.choice([hx('model-1'), hx('gpt'), hx(''), 5, None]) if rng.random() < .15 else hx('model-1'),
+            rng.choice([hx('Model One'), hx('')]) if rng.random() < .8 else None,
+            caps, seq(opts) if rng.random() < .9 else arr([('x', opts[0] if opts else 1)])]
+    ops.append(['new', name, 'ModelMetadata'] + args)
+    return ops
+
+
+def model_metadata_program(rng, method):
+    if method == 'getJsonSchema':
+        return {'ai_http': 1, 'ops': [['static', 'ModelMetadata', 'getJsonSchema']]}
+    if method == 'fromArray':
+        opt = lambda: arr([('name', hx(rng.choice(OPTIONS))), ('supportedValues', supported_values(rng))])
+        d = arr([('id', hx('m1')), ('name', hx('M')),
+                 ('supportedCapabilities', seq([hx(rng.choice(CAPS + ['bogus'])) if rng.random() < .9 else rng.choice([5, None, True]) for _ in range(rng.randint(0, 3))])),
+                 ('supportedOptions', seq([opt() if rng.random() < .85 else rng.choice([hx('x'), None]) for _ in range(rng.randint(0, 2))]))])
+        if rng.random() < .15:
+            d = rng.choice([arr([]), hx('x'), None, arr([('id', hx('a')), ('name', hx('b')), ('supportedCapabilities', hx('no')), ('supportedOptions', seq([]))]),
+                            arr([('id', 5), ('name', hx('b')), ('supportedCapabilities', seq([])), ('supportedOptions', seq([]))])])
+        return {'ai_http': 1, 'ops': [['staticto', 'o', 'ModelMetadata', 'fromArray', d],
+                                      ['static', 'ModelMetadata', 'isArrayShape', d], ['call', 'o', 'toArray']]}
+    ops = mm_new(rng)
+    if method == '__clone':
+        ops.append(['clone', 'mm2', 'mm'])
+        ops.append(['call', 'mm2', 'toArray'])
+    elif method != '__construct':
+        ops.append(['call', 'mm', method])
+    ops.append(['call', 'mm', 'toArray'])
+    return {'ai_http': 1, 'ops': ops}
+
+
+PROV_IDS = ['openai', 'my-provider_1', 'A', 'bad id', '', 'ok\n', '\nbad', 'x' * 20, 'ünï', 'a-b_c']
+
+
+def pm_args(rng):
+    return [rng.choice([hx(x) for x in PROV_IDS]) if rng.random() < .85 else rng.choice([5, None, True]),
+            rng.choice([hx('OpenAI'), hx(''), 5, None]) if rng.random() < .2 else hx('OpenAI'),
+            e(PROV_TYPE, rng.choice(PTYPES)) if rng.random() < .93 else rng.choice([hx('cloud'), None]),
+            rng.choice([None, hx('https://x/creds'), hx(''), 5]),
+            rng.choice([None, e(AUTH_ENUM, 'api_key'), hx('api_key'), 5]),
+            rng.choice([None, hx('A description'), hx(''), 7]),
+            rng.choice([None, hx('/logo.png'), hx('')])]
+
+
+def provider_metadata_program(rng, method):
+    if method == 'getJsonSchema':
+        return {'ai_http': 1, 'ops': [['static', 'ProviderMetadata', 'getJsonSchema']]}
+    if method == 'fromArray':
+        d = arr([('id', hx(rng.choice(PROV_IDS[:5] + ['abc']))), ('name', hx('N')), ('type', hx(rng.choice(PTYPES + ['bogus'])))]
+                + ([('credentialsUrl', rng.choice([hx('u'), None, 5]))] if rng.random() < .5 else [])
+                + ([('authenticationMethod', rng.choice([hx('api_key'), None, hx('bogus'), 5]))] if rng.random() < .5 else [])
+                + ([('description', rng.choice([hx('d'), None]))] if rng.random() < .5 else [])
+                + ([('logoPath', rng.choice([hx('/l'), None]))] if rng.random() < .5 else []))
+        if rng.random() < .1:
+            d = rng.choice([arr([]), hx('x'), None, arr([('id', hx('a')), ('name', hx('b'))])])
+        return {'ai_http': 1, 'ops': [['staticto', 'o', 'ProviderMetadata', 'fromArray', d],
+                                      ['static', 'ProviderMetadata', 'isArrayShape', d], ['call', 'o', 'toArray']]}
+    args = pm_args(rng) if rng.random() < .45 else [hx('prov-1'), hx('P'), e(PROV_TYPE, 'cloud')] + rng.choice([[], [None], [hx('u'), e(AUTH_ENUM, 'api_key'), hx('d'), hx('/l')]])
+    ops = [['new', 'pm', 'ProviderMetadata'] + args]
+    if method != '__construct':
+        ops.append(['call', 'pm', method])
+    ops.append(['call', 'pm', 'toArray'])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def pmm_new(rng, name='pmm'):
+    ops = [['new', 'pm', 'ProviderMetadata', hx('prov-1'), hx('P'), e(PROV_TYPE, rng.choice(PTYPES)), hx('u'), e(AUTH_ENUM, 'api_key')]]
+    mm_names = []
+    for i in range(rng.randint(0, 2)):
+        mops = mm_new(rng, f'mm{i}', prefix=f'm{i}_')
+        ops += mops
+        mm_names.append({'ref': f'mm{i}'})
+    prov = {'ref': 'pm'} if rng.random() < .92 else rng.choice([None, hx('x')])
+    models = seq(mm_names) if rng.random() < .9 else arr([('k', mm_names[0] if mm_names else 1)])
+    ops.append(['new', name, 'ProviderModelsMetadata', prov, models])
+    return ops
+
+
+def provider_models_program(rng, method):
+    if method == 'getJsonSchema':
+        return {'ai_http': 1, 'ops': [['static', 'ProviderModelsMetadata', 'getJsonSchema']]}
+    if method == 'fromArray':
+        model = lambda: arr([('id', hx('m1')), ('name', hx('M')), ('supportedCapabilities', seq([hx('text_generation')])),
+                             ('supportedOptions', seq([arr([('name', hx('temperature')), ('supportedValues', seq([1, 2]))])]))])
+        d = arr([('provider', arr([('id', hx('prov')), ('name', hx('P')), ('type', hx('cloud'))]) if rng.random() < .9 else hx('x')),
+                 ('models', seq([model() if rng.random() < .9 else hx('x') for _ in range(rng.randint(0, 2))]) if rng.random() < .9 else hx('x'))])
+        if rng.random() < .1:
+            d = rng.choice([arr([]), hx('x'), None])
+        return {'ai_http': 1, 'ops': [['staticto', 'o', 'ProviderModelsMetadata', 'fromArray', d],
+                                      ['static', 'ProviderModelsMetadata', 'isArrayShape', d], ['call', 'o', 'toArray']]}
+    ops = pmm_new(rng)
+    if method == '__clone':
+        ops.append(['clone', 'p2', 'pmm'])
+        ops.append(['call', 'p2', 'toArray'])
+    elif method != '__construct':
+        ops.append(['call', 'pmm', method])
+    ops.append(['call', 'pmm', 'toArray'])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def tok(rng):
+    return rng.choice([0, 1, 10, 100, -1, hx('5'), 2.0, 1.5, True, None, hx('abc'), 9223372036854775807, seq([])])
+
+
+def token_usage_program(rng, method):
+    if method == 'getJsonSchema':
+        return {'ai_http': 1, 'ops': [['static', 'TokenUsage', 'getJsonSchema']]}
+    if method == 'fromArray':
+        d = arr([('promptTokens', tok(rng)), ('completionTokens', tok(rng)), ('totalTokens', tok(rng))]
+                + ([('thoughtTokens', tok(rng))] if rng.random() < .5 else []))
+        if rng.random() < .15:
+            d = rng.choice([arr([]), hx('x'), None, arr([('promptTokens', 1)])])
+        return {'ai_http': 1, 'ops': [['staticto', 'o', 'TokenUsage', 'fromArray', d],
+                                      ['static', 'TokenUsage', 'isArrayShape', d], ['call', 'o', 'toArray']]}
+    args = [rng.choice([1, 5, 10, 0]) for _ in range(3)] if rng.random() < .5 else [tok(rng) for _ in range(3)]
+    if rng.random() < .5:
+        args.append(rng.choice([None, 3, 0, hx('2'), 1.5, hx('x')]))
+    ops = [['new', 't', 'TokenUsage'] + args]
+    if method != '__construct':
+        ops.append(['call', 't', method])
+    ops.append(['call', 't', 'toArray'])
+    return {'ai_http': 1, 'ops': ops}
+
+
 GENERATORS = {
     'HeadersCollection': hc_program,
     'RequestOptions': ro_program,
@@ -452,4 +736,10 @@ GENERATORS = {
     'ServerException': server_program,
     'ErrorMessageExtractor': extract_program,
     'ResponseUtil': util_program,
+    'RequiredOption': required_option_program,
+    'SupportedOption': supported_option_program,
+    'ModelMetadata': model_metadata_program,
+    'ProviderMetadata': provider_metadata_program,
+    'ProviderModelsMetadata': provider_models_program,
+    'TokenUsage': token_usage_program,
 }

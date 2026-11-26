@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod admin;
+mod ai_obj_vectors;
 mod assets;
 mod autoload_vectors;
 mod block_processor_vectors;

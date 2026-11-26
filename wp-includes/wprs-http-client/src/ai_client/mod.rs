@@ -5,6 +5,8 @@ pub mod files;
 pub mod http;
 pub mod http_util;
 pub mod model_config;
+pub mod obj;
+pub mod providers;
 pub mod tools;
 
 use crate::requests::{Thrown, zend_type};

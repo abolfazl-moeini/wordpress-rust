@@ -1,0 +1,189 @@
+//! Differential dispatch for the php-ai-client DTO classes beyond `Providers\Http`
+//! (called from `requests_vectors::ai_http_program`).
+use wprs_http_client::ai_client::providers::{
+    ModelMetadata, ProviderMetadata, ProviderModelsMetadata, RequiredOption, SupportedOption,
+    TokenUsage,
+};
+use wprs_http_client::requests::Thrown;
+use wprs_php::{PhpArray, Value};
+
+fn undefined(class: &str, method: &str) -> Thrown {
+    Thrown {
+        class: "Error",
+        message: format!("Call to undefined method {class}::{method}()"),
+    }
+}
+
+fn arr(a: PhpArray) -> Value {
+    Value::Array(a)
+}
+
+/// `clone $obj` for a class this module owns; `None` when it is not one.
+pub fn clone_object(obj: &Value) -> Option<Result<Value, Thrown>> {
+    let Value::Object { class, .. } = obj else {
+        return None;
+    };
+    Some(match class.as_str() {
+        ModelMetadata::CLASS => match ModelMetadata::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        ProviderModelsMetadata::CLASS => match ProviderModelsMetadata::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        _ => return None,
+    })
+}
+
+/// `new Class( ...$args )` for a class this module owns; `None` when it is not one.
+pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> {
+    Some(match class {
+        "RequiredOption" => RequiredOption::new(args).map(|o| o.to_value()),
+        "SupportedOption" => SupportedOption::new(args).map(|o| o.to_value()),
+        "ModelMetadata" => ModelMetadata::new(args, false).map(|o| o.to_value()),
+        "ProviderMetadata" => ProviderMetadata::new(args, false).map(|o| o.to_value()),
+        "ProviderModelsMetadata" => ProviderModelsMetadata::new(args).map(|o| o.to_value()),
+        "TokenUsage" => TokenUsage::new(args, false).map(|o| o.to_value()),
+        _ => return None,
+    })
+}
+
+/// An instance call; `None` when the object's class is not one of ours.
+pub fn call_object(
+    obj: &mut Value,
+    class: &str,
+    method: &str,
+    args: &[Value],
+) -> Option<Result<Value, Thrown>> {
+    let bad = || undefined(class, method);
+    Some(match class {
+        RequiredOption::CLASS => {
+            let o = RequiredOption::from_value(obj)?;
+            match method {
+                "getName" => Ok(o.get_name()),
+                "getValue" => Ok(o.get_value()),
+                "toArray" => Ok(arr(o.to_array())),
+                _ => Err(bad()),
+            }
+        }
+        SupportedOption::CLASS => {
+            let o = SupportedOption::from_value(obj)?;
+            match method {
+                "getName" => Ok(o.get_name()),
+                "isSupportedValue" => o.is_supported_value_method(args).map(Value::Bool),
+                "getSupportedValues" => Ok(o.get_supported_values()),
+                "toArray" => Ok(arr(o.to_array())),
+                _ => Err(bad()),
+            }
+        }
+        ModelMetadata::CLASS => {
+            let o = ModelMetadata::from_value(obj)?;
+            match method {
+                "getId" => Ok(Value::String(o.get_id())),
+                "getName" => Ok(Value::String(o.get_name())),
+                "getSupportedCapabilities" => Ok(o.get_supported_capabilities()),
+                "getSupportedOptions" => Ok(o.get_supported_options()),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        ProviderMetadata::CLASS => {
+            let o = ProviderMetadata::from_value(obj)?;
+            match method {
+                "getId" => Ok(Value::String(o.get_id())),
+                "getName" => Ok(Value::String(o.get_name())),
+                "getDescription" => Ok(o.get_description()),
+                "getType" => Ok(o.get_type()),
+                "getCredentialsUrl" => Ok(o.get_credentials_url()),
+                "getAuthenticationMethod" => Ok(o.get_authentication_method()),
+                "getLogoPath" => Ok(o.get_logo_path()),
+                "toArray" => Ok(arr(o.to_array())),
+                _ => Err(bad()),
+            }
+        }
+        ProviderModelsMetadata::CLASS => {
+            let o = ProviderModelsMetadata::from_value(obj)?;
+            match method {
+                "getProvider" => Ok(o.get_provider()),
+                "getModels" => Ok(o.get_models()),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        TokenUsage::CLASS => {
+            let o = TokenUsage::from_value(obj)?;
+            match method {
+                "getPromptTokens" => Ok(Value::Int(o.get_prompt_tokens())),
+                "getCompletionTokens" => Ok(Value::Int(o.get_completion_tokens())),
+                "getTotalTokens" => Ok(Value::Int(o.get_total_tokens())),
+                "getThoughtTokens" => Ok(o.get_thought_tokens()),
+                "toArray" => Ok(arr(o.to_array())),
+                _ => Err(bad()),
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// A static call; `None` when the class is not one of ours.
+pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<Value, Thrown>> {
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let bad = || undefined(class, method);
+    Some(match (class, method) {
+        ("RequiredOption", "fromArray") => {
+            RequiredOption::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("RequiredOption", "getJsonSchema") => Ok(arr(RequiredOption::get_json_schema())),
+        ("RequiredOption", "isArrayShape") => {
+            RequiredOption::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("SupportedOption", "fromArray") => {
+            SupportedOption::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("SupportedOption", "getJsonSchema") => Ok(arr(SupportedOption::get_json_schema())),
+        ("SupportedOption", "isArrayShape") => {
+            SupportedOption::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("SupportedOption", "normalizeValue") => Ok(SupportedOption::normalize_value(&arg(0))),
+        ("SupportedOption", "normalizeArrayForComparison") => {
+            SupportedOption::normalize_array_method(&arg(0)).map(arr)
+        }
+        ("ModelMetadata", "fromArray") => {
+            ModelMetadata::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("ModelMetadata", "getJsonSchema") => Ok(arr(ModelMetadata::get_json_schema())),
+        ("ModelMetadata", "isArrayShape") => {
+            ModelMetadata::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("ProviderMetadata", "fromArray") => {
+            ProviderMetadata::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("ProviderMetadata", "getJsonSchema") => Ok(arr(ProviderMetadata::get_json_schema())),
+        ("ProviderMetadata", "isArrayShape") => {
+            ProviderMetadata::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("ProviderModelsMetadata", "fromArray") => {
+            ProviderModelsMetadata::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("ProviderModelsMetadata", "getJsonSchema") => {
+            Ok(arr(ProviderModelsMetadata::get_json_schema()))
+        }
+        ("ProviderModelsMetadata", "isArrayShape") => {
+            ProviderModelsMetadata::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("TokenUsage", "fromArray") => TokenUsage::from_array_value(&arg(0)).map(|o| o.to_value()),
+        ("TokenUsage", "getJsonSchema") => Ok(arr(TokenUsage::get_json_schema())),
+        ("TokenUsage", "isArrayShape") => TokenUsage::is_array_shape(&arg(0)).map(Value::Bool),
+        (
+            "RequiredOption"
+            | "SupportedOption"
+            | "ModelMetadata"
+            | "ProviderMetadata"
+            | "ProviderModelsMetadata"
+            | "TokenUsage",
+            _,
+        ) => Err(bad()),
+        _ => return None,
+    })
+}
