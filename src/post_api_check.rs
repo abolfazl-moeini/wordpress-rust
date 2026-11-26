@@ -402,52 +402,6 @@ fn write_call(
             wprs_rest::query_api::wp_get_original_image_path(ctx, id, unfiltered, Some(basedir))
                 .map_err(rest)?
         }
-        "count_users" => {
-            let strategy = args
-                .first()
-                .and_then(Json::as_str)
-                .unwrap_or("time")
-                .as_bytes()
-                .to_vec();
-            let site_id = args
-                .get(1)
-                .and_then(Json::as_i64)
-                .map_or(Value::Null, Value::Int);
-            let pre = wprs_hooks::apply_filters(
-                ctx,
-                "pre_count_users",
-                Value::Null,
-                &[Value::String(strategy), site_id],
-            );
-            if !matches!(pre, Value::Null) {
-                pre
-            } else {
-                return Err(wprs_query::QueryError::Unsupported(
-                    "unfiltered count_users in post_api_check",
-                ));
-            }
-        }
-        "count_many_users_posts" => {
-            let users = arg(0);
-            let post_type = args
-                .get(1)
-                .map(|v| Value::from_json(v.clone()))
-                .unwrap_or_else(|| Value::String(b"post".to_vec()));
-            let public_only = Value::Bool(args.get(2).and_then(Json::as_bool).unwrap_or(false));
-            let pre = wprs_hooks::apply_filters(
-                ctx,
-                "pre_count_many_users_posts",
-                Value::Null,
-                &[users, post_type, public_only],
-            );
-            if !matches!(pre, Value::Null) {
-                pre
-            } else {
-                return Err(wprs_query::QueryError::Unsupported(
-                    "unfiltered count_many_users_posts in post_api_check",
-                ));
-            }
-        }
         "set_post_type" => {
             wprs_rest::post_api_writes::set_post_type(ctx, id, &bytes_arg(args, 1, ""))
                 .map_err(rest)?
@@ -1218,6 +1172,56 @@ fn write_call(
             Value::Bool(
                 wprs_rest::post_api_writes::wp_post_isset(ctx, id, &bytes_arg(args, 1, ""))
                     .map_err(rest)?,
+            )
+        }
+        "count_users" => wprs_rest::user_counts::count_users(
+            ctx,
+            &bytes_arg(args, 0, "time"),
+            &args
+                .get(1)
+                .map_or(Value::Null, |v| Value::from_json(v.clone())),
+        )
+        .map_err(rest)?,
+        "count_many_users_posts" => wprs_rest::user_counts::count_many_users_posts(
+            ctx,
+            &arg(0),
+            &args.get(1).map_or(Value::String(b"post".to_vec()), |v| {
+                Value::from_json(v.clone())
+            }),
+            &args
+                .get(2)
+                .map_or(Value::Bool(false), |v| Value::from_json(v.clone())),
+        )
+        .map_err(rest)?,
+        "count_user_posts" => wprs_rest::user_counts::count_user_posts(
+            ctx,
+            &arg(0),
+            &args.get(1).map_or(Value::String(b"post".to_vec()), |v| {
+                Value::from_json(v.clone())
+            }),
+            &args
+                .get(2)
+                .map_or(Value::Bool(false), |v| Value::from_json(v.clone())),
+        )
+        .map_err(rest)?,
+        "get_posts_by_author_sql" => {
+            let types: Vec<Vec<u8>> = match arg(0) {
+                Value::Array(list) => list.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+                other => vec![other.to_string_bytes()],
+            };
+            let full = args.get(1).and_then(Json::as_bool).unwrap_or(true);
+            let author = args.get(2).and_then(Json::as_i64);
+            Value::String(
+                wprs_rest::user_counts::get_posts_by_author_sql(
+                    ctx,
+                    &types,
+                    full,
+                    author,
+                    &args
+                        .get(3)
+                        .map_or(Value::Bool(false), |v| Value::from_json(v.clone())),
+                )
+                .map_err(rest)?,
             )
         }
         "trackback_url_list" => {

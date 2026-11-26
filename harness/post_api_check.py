@@ -683,6 +683,33 @@ def write_calls(rng, info):
                     {'post_title': 'Mime', 'post_status': 'publish', 'post_mime_type': 'text/x-test', 'post_content': 'x'},
                     {'post_title': 'Tpl page', 'post_status': 'publish', 'post_type': 'page', 'page_template': 'default', 'post_content': 'x'}):
         call('wp_insert_post', postarr, dump_result=True)
+    # User/post counts and the author SQL they share.
+    for strategy in ('time', 'memory', '', 'other'):
+        for site in (None, 0, 1, 2):
+            call('count_users', strategy, site)
+    call('count_users', 'time', None, filters={'pre_count_users': {'total_users': 7, 'avail_roles': {}}})
+    call('count_users', 'time', None, filters={'pre_count_users': False})
+    call('count_users', 'memory', None, filters={'pre_count_users': 5})
+    for users in ([1], [1, 2, 3], [2, 2, 1], [0], [], [999999], ['3', 'x', 4], [U + 1, 1]):
+        for ptype in ('post', 'page', ['post', 'page'], ['page', 'post', 'post'], 'nope', ['post', 'nope'], 'attachment'):
+            for public_only in (False, True):
+                call('count_many_users_posts', users, ptype, public_only)
+    call('count_many_users_posts', [1, 2], 'post', False, filters={'pre_count_many_users_posts': [1]})
+    call('count_many_users_posts', [1, 2], 'post', False, filters={'pre_count_many_users_posts': False})
+    call('count_many_users_posts', [1, 2], 'post', False, filters={'pub_priv_sql_capability': 'read'})
+    call('count_many_users_posts', 5, 'post')
+    call('count_many_users_posts', None)
+    for uid in (1, 2, 3, 0, 999999, '2'):
+        for ptype in ('post', 'page', ['post', 'page'], 'nope', 'attachment'):
+            for public_only in (False, True):
+                call('count_user_posts', uid, ptype, public_only)
+    call('count_user_posts', 1, 'post', False, filters={'get_usernumposts': 99})
+    call('count_user_posts', 1, 'post', False, filters={'pub_priv_sql_capability': 'read'})
+    for ptype in ('post', ['post', 'page'], 'nope', [], ['nope']):
+        for full in (True, False):
+            for author in (None, 1, 2, 0):
+                for public_only in (False, True):
+                    call('get_posts_by_author_sql', ptype, full, author, public_only)
     # WP_Post::filter in every context, on posts with markup and quotes.
     call('wp_update_post', {'ID': B + 208, 'post_title': 'Fil <b>ter</b> "q" & \'s\'', 'post_content': '<p class="x">Para &amp; text</p>\nline2 [gallery]', 'post_excerpt': 'Exc <i>erpt</i> & more', 'post_password': 'pw"1'}, ids=[208])
     for pid in (208, 203, 214, 216, 999999, 0):
