@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2163 |
 | hook | 3110 | 508 |
-| method | 7528 | 1555 |
+| method | 7528 | 1556 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -16616,7 +16616,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Block::form | wp-includes/widgets/class-wp-widget-block.php | verified | wprs_theme::classic::widgets; theme:tags-core-widgets |
 | method | WP_Widget_Block::get_dynamic_classname | wp-includes/widgets/class-wp-widget-block.php | not started |  |
 | method | WP_Widget_Block::set_is_wide_widget_in_customizer | wp-includes/widgets/class-wp-widget-block.php | not started |  |
-| method | WP_Widget_Block::update | wp-includes/widgets/class-wp-widget-block.php | not started |  |
+| method | WP_Widget_Block::update | wp-includes/widgets/class-wp-widget-block.php | verified | wprs_rest::widget_update::update; theme:tags-core-widgets |
 | method | WP_Widget_Block::widget | wp-includes/widgets/class-wp-widget-block.php | verified | wprs_theme::classic::widgets; theme:tags-core-widgets |
 | method | WP_Widget_Calendar::__construct | wp-includes/widgets/class-wp-widget-calendar.php | verified | wprs_model::core_widgets::core_widget; suite:WP_Widget_Calendar::__construct |
 | method | WP_Widget_Calendar::form | wp-includes/widgets/class-wp-widget-calendar.php | verified | wprs_theme::classic::widget_forms::form; theme:tags-core-widgets |
@@ -16633,7 +16633,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Custom_HTML::enqueue_admin_scripts | wp-includes/widgets/class-wp-widget-custom-html.php | not started |  |
 | method | WP_Widget_Custom_HTML::form | wp-includes/widgets/class-wp-widget-custom-html.php | verified | wprs-theme::classic::widget_forms::form (custom_html arm); editor:administrator:widget-html-get, editor:administrator:widget-html-update |
 | method | WP_Widget_Custom_HTML::render_control_template_scripts | wp-includes/widgets/class-wp-widget-custom-html.php | not started |  |
-| method | WP_Widget_Custom_HTML::update | wp-includes/widgets/class-wp-widget-custom-html.php | verified | wprs-rest::widget_update::custom_html (users without unfiltered_html refuse); editor:administrator:widget-html-update, editor:administrator:widget-html-create, editor:administrator:widget-html-form-data, editor:administrator:widget-type-encode-custom-html |
+| method | WP_Widget_Custom_HTML::update | wp-includes/widgets/class-wp-widget-custom-html.php | verified | wprs_rest::widget_update::update; theme:tags-core-widgets |
 | method | WP_Widget_Custom_HTML::widget | wp-includes/widgets/class-wp-widget-custom-html.php | verified | wprs_theme::classic::legacy_widgets::widget; theme:tags-core-widgets |
 | method | WP_Widget_Links::__construct | wp-includes/widgets/class-wp-widget-links.php | verified | wprs_model::core_widgets::core_widget; suite:WP_Widget_Links::__construct |
 | method | WP_Widget_Links::form | wp-includes/widgets/class-wp-widget-links.php | not started |  |
@@ -16720,7 +16720,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Text::inject_video_max_width_style | wp-includes/widgets/class-wp-widget-text.php | not started |  |
 | method | WP_Widget_Text::is_legacy_instance | wp-includes/widgets/class-wp-widget-text.php | not started |  |
 | method | WP_Widget_Text::render_control_template_scripts | wp-includes/widgets/class-wp-widget-text.php | not started |  |
-| method | WP_Widget_Text::update | wp-includes/widgets/class-wp-widget-text.php | verified | wprs-rest::widget_update::text (users without unfiltered_html refuse); editor:administrator:widget-text-update, editor:administrator:widget-text-update-visual-off, editor:administrator:widget-text-update-upgrade, editor:administrator:widget-text-create, editor:administrator:widget-text-form-data, editor:administrator:widget-type-encode-text |
+| method | WP_Widget_Text::update | wp-includes/widgets/class-wp-widget-text.php | verified | wprs_rest::widget_update::update; theme:tags-core-widgets |
 | method | WP_Widget_Text::widget | wp-includes/widgets/class-wp-widget-text.php | verified | wprs_theme::classic::legacy_widgets::widget; theme:tags-core-widgets |
 | rest-route | DELETE /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run | wp-includes/rest-api/ | verified | wprs-rest::abilities::run_permission (rest_ability_invalid_method); http:rest-abilities-run-delete |
 | rest-route | DELETE /wp/v2/blocks/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_writes (WP_REST_Posts_Controller::delete_item, wp_block); editor:administrator:matrix-real-block-delete, editor:author:matrix-real-block-delete, editor:contributor:matrix-real-block-delete, editor:editor:matrix-real-block-delete, editor:subscriber:matrix-real-block-delete, site-editor:administrator:method-blocks |
