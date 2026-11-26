@@ -509,8 +509,12 @@ pub(crate) fn scenario_weblog_ping(
     args: &[serde_json::Value],
 ) -> Result<serde_json::Value> {
     let sc = args.first().unwrap_or(&serde_json::Value::Null);
+    // The scenario's options are restored afterwards, as in the oracle, so that they do not
+    // outlive the case.
+    let mut saved: Vec<(&str, Value)> = Vec::new();
     for (name, key) in [("blogname", "blogname"), ("ping_sites", "sites")] {
         if let Some(value) = sc[key].as_str() {
+            saved.push((name, wprs_options::get(ctx, name, None).map_err(errstr)?));
             wprs_options::update(
                 ctx,
                 name,
@@ -520,15 +524,18 @@ pub(crate) fn scenario_weblog_ping(
             .map_err(errstr)?;
         }
     }
-    if sc["generic"].as_bool() == Some(true) {
-        let id = generic_ping(ctx, sc["post"].as_i64().unwrap_or(0))?;
-        Ok(serde_json::json!({"ret": id}))
+    let result = if sc["generic"].as_bool() == Some(true) {
+        generic_ping(ctx, sc["post"].as_i64().unwrap_or(0)).map(|id| serde_json::json!({"ret": id}))
     } else {
         weblog_ping(
             ctx,
             sc["server"].as_str().unwrap_or(""),
             sc["path"].as_str().unwrap_or(""),
-        )?;
-        Ok(serde_json::json!({"ret": null}))
+        )
+        .map(|()| serde_json::json!({"ret": null}))
+    };
+    for (name, value) in saved {
+        wprs_options::update(ctx, name, value, &Value::Null).map_err(errstr)?;
     }
+    result
 }
