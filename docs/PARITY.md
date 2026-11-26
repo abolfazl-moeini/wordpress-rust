@@ -4910,7 +4910,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _is_valid_nav_menu_item | wp-includes/nav-menu.php | not started |  |
 | function | _wp_auto_add_pages_to_menu | wp-includes/nav-menu.php | not started |  |
 | function | _wp_delete_customize_changeset_dependent_auto_drafts | wp-includes/nav-menu.php | not started |  |
-| function | _wp_delete_post_menu_item | wp-includes/nav-menu.php | verified | wprs-rest::term_writes::delete_post_menu_items (force deletion of post_type menu links on attachment deletion); http:rest-term-create-category, http:rest-term-update-category, media:upload |
+| function | _wp_delete_post_menu_item | wp-includes/nav-menu.php | verified | wprs-rest::term_writes::delete_post_menu_items (wp_delete_post( item, true ) through post_deletes::wp_delete_post, hooks dispatched); http:rest-term-create-category, http:rest-term-update-category, media:upload, post-api:writes |
 | function | _wp_delete_tax_menu_item | wp-includes/nav-menu.php | verified | wp-includes/wprs-rest/src/term_writes.rs::delete_tax_menu_items; http:rest-term-create-category, http:rest-term-update-category |
 | function | _wp_menus_changed | wp-includes/nav-menu.php | not started |  |
 | function | _wp_reset_invalid_menu_item_parent | wp-includes/nav-menu.php | not started |  |
@@ -5228,7 +5228,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_delete_attachment | wp-includes/post.php | verified | wprs-rest::media_writes::wp_delete_attachment and delete (force deletion without comments, terms or menu entries; also importer_scheduled_cleanup / upgrader_scheduled_cleanup); media:upload, cron:wp-cron |
 | function | wp_delete_attachment_files | wp-includes/post.php | verified | wprs-rest::media_writes::delete_attachment_rows_and_files (attached file, sub-sizes, original image and edited-image backups); media:upload |
 | function | wp_delete_auto_drafts | wp-includes/post.php | verified | wprs_rest::post_api_writes::wp_delete_auto_drafts; post-api:writes |
-| function | wp_delete_post | wp-includes/post.php | verified | wp-includes/wprs-rest/src/term_writes.rs::delete_post_menu_items; http:rest-term-create-category, http:rest-term-update-category, post-api:writes |
+| function | wp_delete_post | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_deletes.rs::wp_delete_post (nav_menu_item through the generic path); http:rest-term-create-category, http:rest-term-update-category, post-api:writes |
 | function | wp_get_attachment_caption | wp-includes/post.php | verified | wprs_model::post_attachments::wp_get_attachment_caption; suite:wp_get_attachment_caption |
 | function | wp_get_attachment_metadata | wp-includes/post.php | verified | wprs_model::post_attachments::wp_get_attachment_metadata; suite:wp_get_attachment_metadata |
 | function | wp_get_attachment_thumb_url | wp-includes/post.php | verified | wprs_rest::query_api::wp_get_attachment_thumb_url; post-api:writes |
@@ -12875,7 +12875,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Rewrite::add_rule | wp-includes/class-wp-rewrite.php | not started |  |
 | method | WP_Rewrite::flush_rules | wp-includes/class-wp-rewrite.php | verified | src/admin/permalink.rs::flush_rewrite_rules; admin:permalink:administrator:day-name, admin:permalink:administrator:custom |
 | method | WP_Rewrite::generate_rewrite_rule | wp-includes/class-wp-rewrite.php | not started |  |
-| method | WP_Rewrite::generate_rewrite_rules | wp-includes/class-wp-rewrite.php | verified | wp-includes/wprs-query/src/rewrite.rs::generate_rewrite_rules; admin:permalink:administrator:day-name, admin:permalink:administrator:custom |
+| method | WP_Rewrite::generate_rewrite_rules | wp-includes/class-wp-rewrite.php | verified | wp-includes/wprs-query/src/rewrite.rs::generate_rewrite_rules; admin:permalink:administrator:day-name, admin:permalink:administrator:custom, post-api:writes |
 | method | WP_Rewrite::get_author_permastruct | wp-includes/class-wp-rewrite.php | not started |  |
 | method | WP_Rewrite::get_category_permastruct | wp-includes/class-wp-rewrite.php | not started |  |
 | method | WP_Rewrite::get_comment_feed_permastruct | wp-includes/class-wp-rewrite.php | not started |  |
@@ -12897,7 +12897,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Rewrite::refresh_rewrite_rules | wp-includes/class-wp-rewrite.php | not started |  |
 | method | WP_Rewrite::remove_permastruct | wp-includes/class-wp-rewrite.php | not started |  |
 | method | WP_Rewrite::remove_rewrite_tag | wp-includes/class-wp-rewrite.php | not started |  |
-| method | WP_Rewrite::rewrite_rules | wp-includes/class-wp-rewrite.php | verified | wp-includes/wprs-query/src/rewrite.rs::rewrite_rules; admin:permalink:administrator:day-name, admin:permalink:administrator:custom |
+| method | WP_Rewrite::rewrite_rules | wp-includes/class-wp-rewrite.php | verified | wp-includes/wprs-query/src/rewrite.rs::rewrite_rules; admin:permalink:administrator:day-name, admin:permalink:administrator:custom, post-api:writes |
 | method | WP_Rewrite::set_category_base | wp-includes/class-wp-rewrite.php | not started |  |
 | method | WP_Rewrite::set_permalink_structure | wp-includes/class-wp-rewrite.php | not started |  |
 | method | WP_Rewrite::set_tag_base | wp-includes/class-wp-rewrite.php | not started |  |
