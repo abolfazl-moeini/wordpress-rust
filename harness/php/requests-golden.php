@@ -2,6 +2,7 @@
 require_once __DIR__ . "/golden-output.php";
 // SimplePie classes load through the autoloader this file registers.
 require_once ABSPATH . WPINC . '/class-simplepie.php';
+require_once ABSPATH . WPINC . '/ID3/getid3.lib.php';
 // Test oracle only. Runs the real pinned classes of wp-includes/Requests/src.
 class Wprs_Rq_Stringable { public function __toString(): string { return 'stringable'; } }
 class Wprs_Rq_ArrayAccess implements ArrayAccess {

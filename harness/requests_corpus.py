@@ -107,6 +107,14 @@ SP_IRI_METHODS = ['__construct', '__toString', '__set', '__get', '__isset', '__u
 for _m in SP_IRI_METHODS:
     COUNTS[f'SimplePie\\IRI::{_m}'] = 128
     SOURCES[f'SimplePie\\IRI::{_m}'] = 'wp-includes/SimplePie/src/IRI.php'
+GETID3_FUNCS = ['BigEndian2Int', 'LittleEndian2Int', 'BigEndian2String', 'LittleEndian2String', 'CastAsInt', 'trunc', 'intValueSupported',
+                'iconv_fallback_int_utf8', 'iconv_fallback_iso88591_utf8', 'iconv_fallback_iso88591_utf16be', 'iconv_fallback_iso88591_utf16le',
+                'iconv_fallback_iso88591_utf16', 'iconv_fallback_utf8_iso88591', 'iconv_fallback_utf8_utf16be', 'iconv_fallback_utf8_utf16le',
+                'iconv_fallback_utf8_utf16', 'iconv_fallback_utf16be_utf8', 'iconv_fallback_utf16le_utf8', 'iconv_fallback_utf16be_iso88591',
+                'iconv_fallback_utf16le_iso88591', 'iconv_fallback_utf16_iso88591', 'iconv_fallback_utf16_utf8']
+for _m in GETID3_FUNCS:
+    COUNTS[f'getid3_lib::{_m}'] = 192
+    SOURCES[f'getid3_lib::{_m}'] = 'wp-includes/ID3/getid3.lib.php'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -802,6 +810,70 @@ def misc_program(rng, function):
     return {'args': [hx(rng.choice(MISC_TEXT))]}
 
 
+GETID3_UTF8 = ['', 'a', 'AZ', 'Hello', 'caf\u00e9', '\u20ac', '\U0001f600', 'a\u00e9\u20ac\U0001f600z', '\u0100\u07ff\u0800\uffff', '\x7f\x00']
+GETID3_RAW = [b'\x80', b'\xbf', b'\xc3', b'\xe2\x82', b'\xf0\x9f\x98', b'\xf8\x88\x80\x80\x80', b'\xff', b'\xfe\xff', b'\xff\xfe', b'\xc0\x80', b'\xed\xa0\x80']
+GETID3_UTF16 = [b'\xfe\xff\x00A\x00B', b'\xff\xfeA\x00B\x00', b'\x00A\x00B', b'A\x00B\x00', b'\xfe\xff', b'\xff\xfe', b'\xfe\xff\x00', b'\xff\xfeA', b'\xfe\xff\x20\xac\xd8\x3d\xde\x00',
+                b'\xff\xfe\xac\x20\x3d\xd8\x00\xde', b'\xfe\xff\x01\x00\x00\xe9\xff\xff', b'\xfe\xfe\xff\xff', b'\xff\xff\xfe\xfe', b'\xfe\xff\xfe\xff', b'\xff\xfe\xff\xfe']
+GETID3_ODD = [None, True, False, 0, 5, -3, 65, 1.5, 12345, 99999, hx('12'), hx('abc'), hx('0'), seq([]), seq([hx('a')])]
+GETID3_NUMS = [0, 1, 2, 7, 65, 127, 128, 255, 256, 257, 1000, 2047, 2048, 65535, 65536, 70000, 0x10ffff, 0x110000, 16777215, 16777216, 2**31 - 1, 2**31, 2**32 - 1, 2**32, 2**32 + 7,
+               2**40 + 12345, 2**53, 2**53 + 1, 2**62, 2**62 + 2**61, 2**63 - 1, -1, -2, -128, -255, -256, -65536, -2**31, -2**62]
+GETID3_FLOATS = [0.0, 0.5, -0.5, 1.5, -1.5, 65.0, 65.5, 255.9, 256.0, 1e5, 1e10, 123456789.75, 4.5e15, 9007199254740992.0, 1e18, 9.2e18, 9.223372036854775808e18, 1.5e19, 1.8446744073709552e19,
+                 1e20, 1e30, 1e300, -1e5, -9.223372036854775808e18, -1e19, -1e300, 1e-9, -1e-9]
+
+
+def getid3_string(rng):
+    kind = rng.random()
+    if kind < .25:
+        return hx(rng.choice(GETID3_UTF8))
+    if kind < .35:
+        return hx(rng.choice(GETID3_RAW))
+    if kind < .55:
+        return hx(rng.choice(GETID3_UTF16))
+    if kind < .65:
+        return hx(rng.choice(GETID3_RAW) + rng.choice(GETID3_UTF16))
+    return hx(bytes(rng.choice([0, 0xff, 0x80, 0x7f, rng.randrange(256)]) for _ in range(rng.choice([0, 1, 2, 2, 3, 4, 5, 8, 8, 9, 10]))))
+
+
+def getid3_flag(rng):
+    return rng.choice([False, True, 0, 1, None, hx(''), hx('0'), hx('x'), 2, 0.0, 1.5])
+
+
+def getid3_number(rng, floats=True):
+    kind = rng.random()
+    if kind < .6:
+        return rng.choice(GETID3_NUMS)
+    if kind < .85 and floats:
+        return rng.choice(GETID3_FLOATS)
+    return rng.choice([None, True, False, hx('300'), hx('65.5'), hx(' 7'), hx('1e3')])
+
+
+def getid3_program(rng, function):
+    name = function.split('::')[1]
+    if name in ('BigEndian2Int', 'LittleEndian2Int'):
+        value = getid3_string(rng) if rng.random() < .93 else rng.choice(GETID3_ODD)
+        args = [value] + ([getid3_flag(rng), getid3_flag(rng)] if name == 'BigEndian2Int' else [getid3_flag(rng)])
+        return {'args': args[:rng.choice([1, 2, len(args), len(args)])]}
+    if name in ('BigEndian2String', 'LittleEndian2String'):
+        args = [getid3_number(rng), rng.choice([1, 2, 3, 4, 8, 9, 0, -1, 16]), getid3_flag(rng)]
+        if name == 'BigEndian2String':
+            args.append(getid3_flag(rng))
+        return {'args': args[:rng.choice([1, 2, len(args), len(args)])]}
+    if name in ('CastAsInt', 'trunc', 'intValueSupported'):
+        pool = GETID3_NUMS + GETID3_FLOATS + [None, True, False, hx('12'), hx('12.7'), hx('1e3'), hx(' 5'), hx('9223372036854775807'), hx('9223372036854775808'), hx('-9223372036854775808')]
+        if name != 'trunc':
+            pool += [hx('abc'), hx(''), seq([]), seq([1])]
+        return {'args': [rng.choice(pool)]}
+    if name == 'iconv_fallback_int_utf8':
+        pool = GETID3_NUMS[:30] + [-1, -128, 2**31, 2**40, 2**62] + [65.0, 65.5, 300.7, 1e5, None, True, False, hx('65'), hx('300'), hx('70000')]
+        return {'args': [rng.choice(pool)]}
+    value = getid3_string(rng) if rng.random() < .92 else rng.choice(GETID3_ODD)
+    args = [value]
+    if name in ('iconv_fallback_iso88591_utf8', 'iconv_fallback_iso88591_utf16be', 'iconv_fallback_iso88591_utf16le', 'iconv_fallback_utf8_utf16be',
+                'iconv_fallback_utf8_utf16le') and rng.random() < .6:
+        args.append(getid3_flag(rng))
+    return {'args': args}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
@@ -814,6 +886,8 @@ def programs_for(function):
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls == 'getid3_lib':
+        return [getid3_program(rng, function) for _ in range(n)]
     if cls == 'Misc':
         return [misc_program(rng, function) for _ in range(n)]
     if cls == 'Utility\\FilteredIterator':

@@ -904,6 +904,66 @@ fn misc(name: &str, args: &[Value]) -> Result<Json, String> {
     Ok(reply(result))
 }
 
+/// `getid3_lib` helpers.
+fn getid3(name: &str, args: &[Value]) -> Result<Json, String> {
+    use wprs_media::getid3_lib as g;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let or = |i: usize, default: Value| args.get(i).cloned().unwrap_or(default);
+    let no = Value::Bool(false);
+    let value = |r: Result<Value, g::Thrown>| {
+        r.map_err(|e| Thrown {
+            class: e.class,
+            message: e.message,
+        })
+    };
+    let bytes = |r: Result<Vec<u8>, g::Thrown>| value(r.map(Value::String));
+    let result = match name.trim_start_matches("getid3_lib::") {
+        "BigEndian2Int" => value(g::big_endian2int(
+            &arg(0),
+            &or(1, no.clone()),
+            &or(2, no.clone()),
+        )),
+        "LittleEndian2Int" => value(g::little_endian2int(&arg(0), &or(1, no.clone()))),
+        "BigEndian2String" => bytes(g::big_endian2string(
+            &arg(0),
+            &or(1, Value::Int(1)),
+            &or(2, no.clone()),
+            &or(3, no.clone()),
+        )),
+        "LittleEndian2String" => bytes(g::little_endian2string(
+            &arg(0),
+            &or(1, Value::Int(1)),
+            &or(2, no.clone()),
+        )),
+        "CastAsInt" => Ok(g::cast_as_int(&arg(0))),
+        "trunc" => Ok(g::trunc(&arg(0))),
+        "intValueSupported" => Ok(Value::Bool(g::int_value_supported(&arg(0)))),
+        "iconv_fallback_int_utf8" => Ok(Value::String(g::iconv_fallback_int_utf8(&arg(0)))),
+        "iconv_fallback_iso88591_utf8" => {
+            bytes(g::iconv_fallback_iso88591_utf8(&arg(0), &or(1, no)))
+        }
+        "iconv_fallback_iso88591_utf16be" => {
+            bytes(g::iconv_fallback_iso88591_utf16be(&arg(0), &or(1, no)))
+        }
+        "iconv_fallback_iso88591_utf16le" => {
+            bytes(g::iconv_fallback_iso88591_utf16le(&arg(0), &or(1, no)))
+        }
+        "iconv_fallback_iso88591_utf16" => bytes(g::iconv_fallback_iso88591_utf16(&arg(0))),
+        "iconv_fallback_utf8_iso88591" => bytes(g::iconv_fallback_utf8_iso88591(&arg(0))),
+        "iconv_fallback_utf8_utf16be" => bytes(g::iconv_fallback_utf8_utf16be(&arg(0), &or(1, no))),
+        "iconv_fallback_utf8_utf16le" => bytes(g::iconv_fallback_utf8_utf16le(&arg(0), &or(1, no))),
+        "iconv_fallback_utf8_utf16" => bytes(g::iconv_fallback_utf8_utf16(&arg(0))),
+        "iconv_fallback_utf16be_utf8" => bytes(g::iconv_fallback_utf16be_utf8(&arg(0))),
+        "iconv_fallback_utf16le_utf8" => bytes(g::iconv_fallback_utf16le_utf8(&arg(0))),
+        "iconv_fallback_utf16be_iso88591" => bytes(g::iconv_fallback_utf16be_iso88591(&arg(0))),
+        "iconv_fallback_utf16le_iso88591" => bytes(g::iconv_fallback_utf16le_iso88591(&arg(0))),
+        "iconv_fallback_utf16_iso88591" => value(g::iconv_fallback_utf16_iso88591(&arg(0))),
+        "iconv_fallback_utf16_utf8" => value(g::iconv_fallback_utf16_utf8(&arg(0))),
+        other => return Err(format!("unknown getid3_lib vector {other}")),
+    };
+    Ok(reply(result))
+}
+
 /// An argument of a SimplePie IRI program: `{"iri": "..."}` is an IRI object.
 fn sp_iri_arg(v: &Json) -> Result<Value, String> {
     if let Some(text) = v.get("iri").and_then(Json::as_str) {
@@ -1115,6 +1175,7 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         "Ipv6::compress" => reply(ipv6::compress(&arg(0)).map(text)),
         "Ipv6::check_ipv6" => reply(ipv6::check_ipv6(&arg(0)).map(Value::Bool)),
         name if name.starts_with("Misc::") => return misc(name, &args),
+        name if name.starts_with("getid3_lib::") => return getid3(name, &args),
         "IPv6::uncompress" => reply(ipv6::simplepie::uncompress(&arg(0)).map(text)),
         "IPv6::compress" => reply(ipv6::simplepie::compress(&arg(0)).map(text)),
         "IPv6::check_ipv6" => reply(ipv6::simplepie::check_ipv6(&arg(0)).map(Value::Bool)),
