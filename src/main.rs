@@ -55,6 +55,7 @@ mod escaping_vectors;
 mod fonts;
 mod fonts_vectors;
 mod front;
+mod ftp_vectors;
 mod functions_php_vectors;
 mod general_template;
 mod hook_vectors;

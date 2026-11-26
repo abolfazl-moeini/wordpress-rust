@@ -12,6 +12,36 @@ type Replay = fn(&str, Json) -> Result<Json>;
 
 /// Every replayable function, by the name the oracle script passes.
 const VECTORS: &[(&str, Replay)] = &[
+    // wp-admin/includes/class-ftp.php
+    ("ftp_base::SendMSG", ftp),
+    ("ftp_base::SetType", ftp),
+    ("ftp_base::_settype", ftp),
+    ("ftp_base::Passive", ftp),
+    ("ftp_base::SetTimeout", ftp),
+    ("ftp_base::quit", ftp),
+    ("ftp_base::login", ftp),
+    ("ftp_base::pwd", ftp),
+    ("ftp_base::cdup", ftp),
+    ("ftp_base::chdir", ftp),
+    ("ftp_base::rmdir", ftp),
+    ("ftp_base::mkdir", ftp),
+    ("ftp_base::rename", ftp),
+    ("ftp_base::filesize", ftp),
+    ("ftp_base::abort", ftp),
+    ("ftp_base::systype", ftp),
+    ("ftp_base::delete", ftp),
+    ("ftp_base::site", ftp),
+    ("ftp_base::chmod", ftp),
+    ("ftp_base::restore", ftp),
+    ("ftp_base::features", ftp),
+    ("ftp_base::rawlist", ftp),
+    ("ftp_base::nlist", ftp),
+    ("ftp_base::is_exists", ftp),
+    ("ftp_base::file_exists", ftp),
+    ("ftp_base::_checkCode", ftp),
+    ("ftp_base::_list", ftp),
+    ("ftp_base::PushError", ftp),
+    ("ftp_base::PopError", ftp),
     // wp-includes/sodium_compat
     ("ParagonIE_Sodium_Core_Util::abs", sodium),
     ("ParagonIE_Sodium_Core_Util::andStrings", sodium),
@@ -7765,6 +7795,10 @@ fn block_template_api(_: &str, input: Json) -> Result<Json> {
         other => return Err(format!("unknown block-template-api op: {other}").into()),
     };
     Ok(crate::php_json(&wprs_php::Value::from_json(out)))
+}
+
+fn ftp(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::ftp_vectors::replay(function, input))
 }
 
 #[cfg(test)]
