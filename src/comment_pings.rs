@@ -178,6 +178,34 @@ pub(crate) fn trackback(
     .map(Some)
 }
 
+/// `trackback_url_list( $tb_list, $post_id )`: trackbacks to a comma-separated
+/// list, with an excerpt of at most 255 bytes.
+pub(crate) fn trackback_url_list(ctx: &mut Ctx, tb_list: &[u8], post_id: i64) -> Result<()> {
+    if tb_list.is_empty() || tb_list == b"0" {
+        return Ok(());
+    }
+    let Some(post) = wprs_query::cache::get_post(ctx, post_id).map_err(errstr)? else {
+        return Ok(());
+    };
+    let field = |name: &str| wprs_feeds::content::field(&post, name);
+    let source = match field("post_excerpt") {
+        excerpt if !excerpt.is_empty() && excerpt != b"0" => excerpt,
+        _ => field("post_content"),
+    };
+    let mut excerpt = wprs_php::tags::strip_tags(&source).to_vec();
+    if excerpt.len() > 255 {
+        excerpt.truncate(252);
+        excerpt.extend_from_slice(b"&hellip;");
+    }
+    let title = wprs_formatting::comment::stripslashes(&field("post_title"));
+    for url in tb_list.split(|b| *b == b',') {
+        let url = wprs_php::functions::trim_default(url);
+        let url = std::str::from_utf8(url).map_err(|_| "non-UTF-8 trackback URL")?;
+        trackback(ctx, url, &title, &excerpt, post_id)?;
+    }
+    Ok(())
+}
+
 /// `do_trackbacks( $post )`: `Value::Bool(false)` for no post, null otherwise.
 pub(crate) fn do_trackbacks(ctx: &mut Ctx, post_id: i64) -> Result<Value> {
     let Some(row) = wprs_query::cache::get_post(ctx, post_id).map_err(errstr)? else {

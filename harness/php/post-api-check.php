@@ -110,14 +110,32 @@ function wprs_term_list($r) {
     return array_map(static fn($t) => $t instanceof WP_Term ? ['term_id' => (int) $t->term_id, 'name' => $t->name, 'slug' => $t->slug, 'taxonomy' => $t->taxonomy] : $t, $r);
 }
 function wprs_term_result($r) { return $r instanceof WP_Error ? ['__class' => 'WP_Error', 'errors' => $r->errors, 'error_data' => $r->error_data] : $r; }
+function wprs_constant($c) {
+    if (is_array($c) && isset($c['__wp_error'])) { return new WP_Error($c['__wp_error'][0], $c['__wp_error'][1]); }
+    if (is_array($c) && isset($c['__wp_user'])) { return new WP_User((int) $c['__wp_user']); }
+    return $c;
+}
 function wprs_hook_spec($spec) { $p = strrpos($spec, '@'); return false === $p ? [$spec, 10] : [substr($spec, 0, $p), (int) substr($spec, $p + 1)]; }
 function wprs_insert_result($r) { return $r instanceof WP_Error ? ['error' => $r->get_error_message()] : $r; }
 function wprs_post_result($r) { return $r instanceof WP_Post ? true : $r; }
+function wprs_capture_mail($fn) {
+    $sent = null;
+    $f = static function ($pre, $atts) use (&$sent) {
+        if (isset($atts['message']) && is_string($atts['message'])) {
+            $atts['message'] = preg_replace('/confirm_key=[A-Za-z0-9]+/', 'confirm_key=MASKED', $atts['message']);
+        }
+        $sent = ['to' => $atts['to'] ?? '', 'subject' => $atts['subject'] ?? '', 'message' => $atts['message'] ?? '', 'headers' => $atts['headers'] ?? ''];
+        return true;
+    };
+    add_filter('pre_wp_mail', $f, 99, 2);
+    try { $ret = $fn(); } finally { remove_filter('pre_wp_mail', $f, 99); }
+    return [wprs_term_result($ret), $sent];
+}
 if (isset($input['queries'])) {
     $out = [];
     foreach ($input['queries'] as $qc) {
         wp_cache_flush();
-        foreach (($qc['filters'] ?? []) as $fh => $fc) { [$fn, $fp] = wprs_hook_spec($fh); add_filter($fn, static fn() => $fc, $fp, 9); }
+        foreach (($qc['filters'] ?? []) as $fh => $fc) { [$fn, $fp] = wprs_hook_spec($fh); add_filter($fn, static fn() => wprs_constant($fc), $fp, 9); }
         $hookCounts = [];
         foreach (($qc['counts'] ?? []) as $ch) { $hookCounts[$ch] = 0; add_action($ch, static function ($v = null) use (&$hookCounts, $ch) { $hookCounts[$ch]++; return $v; }, 10, 9); }
         if (isset($qc['user_id'])) { wp_set_current_user((int) $qc['user_id']); }
@@ -240,7 +258,7 @@ foreach ($input['calls'] as $call) {
     $wpdb->last_error = '';
     $callFilters = [];
     foreach (($call['filters'] ?? []) as $hook => $constant) {
-        $f = static fn() => $constant;
+        $f = static fn() => wprs_constant($constant);
         [$hook, $hookPriority] = wprs_hook_spec($hook);
         add_filter($hook, $f, $hookPriority, 9);
         if (str_starts_with($hook, 'pre_option_')) { /* constant short-circuits get_option */ }
@@ -420,6 +438,12 @@ foreach ($input['calls'] as $call) {
             })(),
             'wp_post_isset' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__isset($a[1]) : null; })(),
             'wp_post_get' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__get($a[1]) : null; })(),
+            'trackback_url_list' => (function () use ($a) { trackback_url_list($a[0], $a[1]); return null; })(),
+            'wp_post_filter' => (function () use ($a) { $p = get_post($a[0]); if (!$p) { return null; } $f = $p->filter($a[1]); return $f instanceof WP_Post ? $f->to_array() : $f; })(),
+            'count_users' => count_users($a[0] ?? 'time', $a[1] ?? null),
+            'count_many_users_posts' => count_many_users_posts($a[0], $a[1] ?? 'post', $a[2] ?? false),
+            'count_user_posts' => count_user_posts($a[0], $a[1] ?? 'post', $a[2] ?? false),
+            'get_posts_by_author_sql' => get_posts_by_author_sql($a[0], $a[1] ?? true, $a[2] ?? null, $a[3] ?? false),
             'wp_post_to_array' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->to_array() : null; })(),
             'wp_mime_type_icon' => count($a) > 1 ? wp_mime_type_icon($a[0], $a[1]) : wp_mime_type_icon($a[0]),
             'wp_get_attachment_thumb_url' => wp_get_attachment_thumb_url($a[0]),
@@ -685,6 +709,38 @@ foreach ($input['calls'] as $call) {
                 return [(int) $r, $user, $meta];
             })(),
             'get_users' => array_map(static fn($u) => $u instanceof WP_User ? (int) $u->ID : $u, get_users($a[0] ?? [])),
+            'new_user_email_admin_notice' => (function () use ($a) {
+                $old_page = $GLOBALS['pagenow'] ?? null;
+                $old_get = $_GET;
+                $GLOBALS['pagenow'] = $a[0] ?? '';
+                if (!empty($a[1])) { $_GET['updated'] = '1'; } else { unset($_GET['updated']); }
+                wp_set_current_user((int) ($a[2] ?? 0));
+                ob_start();
+                try { new_user_email_admin_notice(); return ob_get_clean(); } finally {
+                    $GLOBALS['pagenow'] = $old_page;
+                    $_GET = $old_get;
+                    wp_set_current_user(0);
+                }
+            })(),
+            'wp_user_personal_data_exporter' => wp_user_personal_data_exporter($a[0] ?? ''),
+            'wp_user_request_action_description' => wp_user_request_action_description($a[0] ?? ''),
+            'reset_privacy_request' => (function () use ($a) {
+                global $wpdb;
+                $wpdb->update($wpdb->posts, ['post_status' => $a[1], 'post_name' => $a[2] ?? 'export_personal_data'], ['ID' => (int) $a[0]]);
+                delete_post_meta((int) $a[0], '_wp_admin_notified');
+                delete_post_meta((int) $a[0], '_wp_user_notified');
+                clean_post_cache((int) $a[0]);
+                return true;
+            })(),
+            'wp_send_user_request' => wprs_capture_mail(static fn() => wp_send_user_request((int) $a[0])),
+            '_wp_privacy_send_request_confirmation_notification' => wprs_capture_mail(static fn() => _wp_privacy_send_request_confirmation_notification((int) $a[0])),
+            '_wp_privacy_send_erasure_fulfillment_notification' => wprs_capture_mail(static fn() => _wp_privacy_send_erasure_fulfillment_notification((int) $a[0])),
+            'wp_dropdown_users' => wp_dropdown_users(array_merge($a[0] ?? [], ['echo' => false])),
+            'reset_password_call' => (function () use ($a) {
+                $u = get_user_by('id', (int) $a[0]);
+                if ($u) { reset_password($u, $a[1]); }
+                return true;
+            })(),
             default => throw new RuntimeException('unknown call'),
         };
         $row['value'] = wprs_url_transport(wprs_plain($value));

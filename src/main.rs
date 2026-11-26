@@ -113,6 +113,7 @@ mod tooling;
 mod transient_vectors;
 mod url_vectors;
 mod user_auth;
+mod user_privacy_api;
 mod user_rewrite_vectors;
 mod vars;
 mod vars_check;
