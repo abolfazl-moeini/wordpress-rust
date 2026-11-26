@@ -545,6 +545,23 @@ function wprs_compat_summarize(string $fn, $ret, array $args, array $spec) {
     return wprs_curve_out($ret);
 }
 
+function wprs_lib_load(): void {
+    static $loaded = false;
+    if ($loaded) { return; }
+    $loaded = true;
+    $base = ABSPATH . WPINC . '/sodium_compat/lib/';
+    foreach ([['php72compat.php', 'wprs_lib_'], ['sodium_compat.php', 'wprs_lib_ns_'], ['ristretto255.php', 'wprs_lib_'], ['stream-xchacha20.php', 'wprs_lib_'], ['php84compat.php', 'wprs_lib_']] as [$file, $prefix]) {
+        // The polyfills only define their functions when ext-sodium lacks them; load renamed copies.
+        $code = file_get_contents($base . $file);
+        $code = preg_replace('/^namespace Sodium;\s*$/m', '', $code);
+        $code = preg_replace('/^use ParagonIE_Sodium_Compat;\s*$/m', '', $code);
+        $code = preg_replace('/^require_once .*$/m', '', $code);
+        $code = preg_replace('/^if \(!is_callable\([^\n]*\)\) \{\s*$/m', '{', $code);
+        $code = preg_replace('/^(\s*)function (\w+)\(/m', '$1function ' . $prefix . '$2(', $code);
+        eval('?>' . $code);
+    }
+}
+
 function wprs_curve_limbs(ParagonIE_Sodium_Core_Curve25519_Fe $v): array {
     return [$v->e0, $v->e1, $v->e2, $v->e3, $v->e4, $v->e5, $v->e6, $v->e7, $v->e8, $v->e9];
 }
@@ -772,6 +789,20 @@ function wprs_sodium_curve(array $spec): array {
                 }
                 return $out;
             })(),
+            'lib_fn' => (static function () use ($spec) {
+                wprs_lib_load();
+                $sym = $spec['fn'];
+                $fn = str_starts_with($sym, 'Sodium\\') ? 'wprs_lib_ns_' . substr($sym, 7) : 'wprs_lib_' . $sym;
+                $args = array_map('wprs_curve_arg', $spec['args']);
+                $refs = wprs_refs($args);
+                $ret = call_user_func_array($fn, $refs);
+                $target = $spec['target'];
+                $out = ['ret' => wprs_compat_summarize($target, $ret, $args, $spec)];
+                if (in_array($target, ['add', 'sub', 'increment', 'memzero', 'crypto_generichash_final', 'crypto_generichash_update', 'crypto_secretstream_xchacha20poly1305_push', 'crypto_secretstream_xchacha20poly1305_pull', 'crypto_secretstream_xchacha20poly1305_rekey'], true)) {
+                    $out['after'] = wprs_curve_out($args[0]);
+                }
+                return $out;
+            })(),
             'stream_ops' => (static function () use ($spec) {
                 $K = 'ParagonIE_Sodium_Crypto';
                 $key = hex2bin($spec['key']);
@@ -883,9 +914,12 @@ foreach ($inputs['cases'] as $case) {
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
 }
 
-$source = $is_method
-    ? (new ReflectionMethod($class, $method))->getFileName()
-    : (new ReflectionFunction($method))->getFileName();
+$libfile = $inputs['cases'][0]['input']['curve']['file'] ?? null;
+$source = $libfile !== null
+    ? ABSPATH . WPINC . '/sodium_compat/lib/' . $libfile
+    : ($is_method
+        ? (new ReflectionMethod($class, $method))->getFileName()
+        : (new ReflectionFunction($method))->getFileName());
 wprs_write_golden($args[1], [
     'reference_version' => get_bloginfo('version'),
     'function' => $function,

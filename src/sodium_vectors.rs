@@ -14,7 +14,7 @@ use wprs_auth::sodium::{
     curve25519::{self as curve, Fe, GeArg, GeCached, GeP1p1, GeP2, GeP3, GePrecomp},
     curve25519_ge as ge, ed25519 as ed,
     poly1305::{self, Poly1305State},
-    require_string, ristretto255 as ri, salsa20,
+    polyfill, require_string, ristretto255 as ri, salsa20,
     secretstream::SecretStreamState,
     siphash, util, x25519 as x,
 };
@@ -2067,7 +2067,14 @@ fn compat_summarize(
 
 fn replay_compat(spec: &Json) -> Result<Json, String> {
     let res: Result<Json, SodiumError> = (|| {
+        let is_lib = spec["op"].as_str() == Some("lib_fn");
         let name = spec["fn"].as_str().unwrap_or("");
+        let target = if is_lib {
+            polyfill::target(name)
+                .ok_or_else(|| SodiumError::runtime("unknown polyfill function"))?
+        } else {
+            name
+        };
         let mut args = Vec::new();
         for a in spec["args"].as_array().cloned().unwrap_or_default() {
             args.push(curve_arg_to_value(curve_arg(&a)?)?);
@@ -2076,10 +2083,14 @@ fn replay_compat(spec: &Json) -> Result<Json, String> {
             Some(h) => Some(hex_decode(h).map_err(SodiumError::runtime)?),
             None => None,
         };
-        let ret = compat::call(name, &mut args)?;
-        let mut out = json!({"ret": compat_summarize(name, &ret, &args, open_seed.as_deref())?});
+        let ret = if is_lib {
+            polyfill::call(name, &mut args)?
+        } else {
+            compat::call(name, &mut args)?
+        };
+        let mut out = json!({"ret": compat_summarize(target, &ret, &args, open_seed.as_deref())?});
         if matches!(
-            name,
+            target,
             "add"
                 | "sub"
                 | "increment"
@@ -2105,7 +2116,10 @@ fn replay_compat(spec: &Json) -> Result<Json, String> {
 
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     if let Some(spec) = input.get("curve") {
-        if spec.get("op").and_then(Json::as_str) == Some("compat_fn") {
+        if matches!(
+            spec.get("op").and_then(Json::as_str),
+            Some("compat_fn" | "lib_fn")
+        ) {
             return replay_compat(spec);
         }
         return replay_curve(spec);

@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 364 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2304 |
+| function | 4383 | 2467 |
 | hook | 3110 | 524 |
 | method | 7528 | 2875 |
 | rest-route | 257 | 255 |
@@ -5537,175 +5537,175 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_sitemaps_get_max_urls | wp-includes/sitemaps.php | verified | wprs-feeds::sitemaps::max_urls; http:sitemap, http:sitemap-posts, http:sitemap-pages, http:sitemap-categories, http:sitemap-tags, http:sitemap-users, http:sitemap-users-unpaged |
 | function | wp_sitemaps_get_server | wp-includes/sitemaps.php | not started |  |
 | function | sodiumCompatAutoloader | wp-includes/sodium_compat/autoload.php | not started |  |
-| function | sodium_add | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_base642bin | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_bin2base64 | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_bin2hex | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_compare | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
+| function | sodium_add | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_add); suite:sodium_add |
+| function | sodium_base642bin | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_base642bin); suite:sodium_base642bin |
+| function | sodium_bin2base64 | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_bin2base64); suite:sodium_bin2base64 |
+| function | sodium_bin2hex | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_bin2hex); suite:sodium_bin2hex |
+| function | sodium_compare | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_compare); suite:sodium_compare |
 | function | sodium_crypto_aead_aes256gcm_decrypt | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
 | function | sodium_crypto_aead_aes256gcm_encrypt | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
 | function | sodium_crypto_aead_aes256gcm_is_available | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_aead_chacha20poly1305_decrypt | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_aead_chacha20poly1305_encrypt | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_aead_chacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_aead_chacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_aead_chacha20poly1305_ietf_keygen | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_aead_chacha20poly1305_keygen | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_aead_xchacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_aead_xchacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_aead_xchacha20poly1305_ietf_keygen | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_auth | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_auth_keygen | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_auth_verify | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_box | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_box_keypair | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_box_keypair_from_secretkey_and_publickey | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_box_open | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_box_publickey | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_box_publickey_from_secretkey | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_box_seal | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_box_seal_open | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_box_secretkey | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_box_seed_keypair | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_generichash | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_generichash_final | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_generichash_init | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_generichash_keygen | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_generichash_update | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_kdf_derive_from_key | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_kdf_keygen | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_kx | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_kx_client_session_keys | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_kx_keypair | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_kx_publickey | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_kx_secretkey | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_kx_seed_keypair | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_kx_server_session_keys | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_pwhash | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_pwhash_scryptsalsa208sha256 | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_pwhash_scryptsalsa208sha256_str | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_pwhash_scryptsalsa208sha256_str_verify | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_pwhash_str | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_pwhash_str_needs_rehash | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_pwhash_str_verify | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_scalarmult | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_scalarmult_base | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_secretbox | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_secretbox_keygen | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_secretbox_open | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_secretstream_xchacha20poly1305_init_pull | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_secretstream_xchacha20poly1305_init_push | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_secretstream_xchacha20poly1305_keygen | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_secretstream_xchacha20poly1305_pull | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_secretstream_xchacha20poly1305_push | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_secretstream_xchacha20poly1305_rekey | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_shorthash | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_shorthash_keygen | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_sign | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_sign_detached | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_sign_ed25519_pk_to_curve25519 | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_sign_ed25519_sk_to_curve25519 | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_sign_keypair | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_sign_keypair_from_secretkey_and_publickey | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_sign_open | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_sign_publickey | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_sign_publickey_from_secretkey | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_sign_secretkey | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_sign_seed_keypair | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_sign_verify_detached | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_stream | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_stream_keygen | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_stream_xor | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_hex2bin | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_increment | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_library_version_major | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_library_version_minor | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_memcmp | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_memzero | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_pad | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_randombytes_buf | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_randombytes_random16 | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_randombytes_uniform | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_unpad | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_version_string | wp-includes/sodium_compat/lib/php72compat.php | not started |  |
-| function | sodium_crypto_aead_aegis128l_decrypt | wp-includes/sodium_compat/lib/php84compat.php | not started |  |
-| function | sodium_crypto_aead_aegis128l_encrypt | wp-includes/sodium_compat/lib/php84compat.php | not started |  |
-| function | sodium_crypto_aead_aegis256_decrypt | wp-includes/sodium_compat/lib/php84compat.php | not started |  |
-| function | sodium_crypto_aead_aegis256_encrypt | wp-includes/sodium_compat/lib/php84compat.php | not started |  |
-| function | sodium_crypto_core_ristretto255_add | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_core_ristretto255_from_hash | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_core_ristretto255_is_valid_point | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_core_ristretto255_random | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_core_ristretto255_scalar_add | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_core_ristretto255_scalar_complement | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_core_ristretto255_scalar_invert | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_core_ristretto255_scalar_mul | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_core_ristretto255_scalar_negate | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_core_ristretto255_scalar_random | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_core_ristretto255_scalar_reduce | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_core_ristretto255_scalar_sub | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_core_ristretto255_sub | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_scalarmult_ristretto255 | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | sodium_crypto_scalarmult_ristretto255_base | wp-includes/sodium_compat/lib/ristretto255.php | not started |  |
-| function | Sodium\bin2hex | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\compare | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
+| function | sodium_crypto_aead_chacha20poly1305_decrypt | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_aead_chacha20poly1305_decrypt); suite:sodium_crypto_aead_chacha20poly1305_decrypt |
+| function | sodium_crypto_aead_chacha20poly1305_encrypt | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_aead_chacha20poly1305_encrypt); suite:sodium_crypto_aead_chacha20poly1305_encrypt |
+| function | sodium_crypto_aead_chacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_aead_chacha20poly1305_ietf_decrypt); suite:sodium_crypto_aead_chacha20poly1305_ietf_decrypt |
+| function | sodium_crypto_aead_chacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_aead_chacha20poly1305_ietf_encrypt); suite:sodium_crypto_aead_chacha20poly1305_ietf_encrypt |
+| function | sodium_crypto_aead_chacha20poly1305_ietf_keygen | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_aead_chacha20poly1305_ietf_keygen); suite:sodium_crypto_aead_chacha20poly1305_ietf_keygen |
+| function | sodium_crypto_aead_chacha20poly1305_keygen | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_aead_chacha20poly1305_keygen); suite:sodium_crypto_aead_chacha20poly1305_keygen |
+| function | sodium_crypto_aead_xchacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_aead_xchacha20poly1305_ietf_decrypt); suite:sodium_crypto_aead_xchacha20poly1305_ietf_decrypt |
+| function | sodium_crypto_aead_xchacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_aead_xchacha20poly1305_ietf_encrypt); suite:sodium_crypto_aead_xchacha20poly1305_ietf_encrypt |
+| function | sodium_crypto_aead_xchacha20poly1305_ietf_keygen | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_aead_xchacha20poly1305_ietf_keygen); suite:sodium_crypto_aead_xchacha20poly1305_ietf_keygen |
+| function | sodium_crypto_auth | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_auth); suite:sodium_crypto_auth |
+| function | sodium_crypto_auth_keygen | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_auth_keygen); suite:sodium_crypto_auth_keygen |
+| function | sodium_crypto_auth_verify | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_auth_verify); suite:sodium_crypto_auth_verify |
+| function | sodium_crypto_box | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_box); suite:sodium_crypto_box |
+| function | sodium_crypto_box_keypair | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_box_keypair); suite:sodium_crypto_box_keypair |
+| function | sodium_crypto_box_keypair_from_secretkey_and_publickey | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_box_keypair_from_secretkey_and_publickey); suite:sodium_crypto_box_keypair_from_secretkey_and_publickey |
+| function | sodium_crypto_box_open | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_box_open); suite:sodium_crypto_box_open |
+| function | sodium_crypto_box_publickey | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_box_publickey); suite:sodium_crypto_box_publickey |
+| function | sodium_crypto_box_publickey_from_secretkey | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_box_publickey_from_secretkey); suite:sodium_crypto_box_publickey_from_secretkey |
+| function | sodium_crypto_box_seal | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_box_seal); suite:sodium_crypto_box_seal |
+| function | sodium_crypto_box_seal_open | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_box_seal_open); suite:sodium_crypto_box_seal_open |
+| function | sodium_crypto_box_secretkey | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_box_secretkey); suite:sodium_crypto_box_secretkey |
+| function | sodium_crypto_box_seed_keypair | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_box_seed_keypair); suite:sodium_crypto_box_seed_keypair |
+| function | sodium_crypto_generichash | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_generichash); suite:sodium_crypto_generichash |
+| function | sodium_crypto_generichash_final | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_generichash_final); suite:sodium_crypto_generichash_final |
+| function | sodium_crypto_generichash_init | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_generichash_init); suite:sodium_crypto_generichash_init |
+| function | sodium_crypto_generichash_keygen | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_generichash_keygen); suite:sodium_crypto_generichash_keygen |
+| function | sodium_crypto_generichash_update | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_generichash_update); suite:sodium_crypto_generichash_update |
+| function | sodium_crypto_kdf_derive_from_key | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_kdf_derive_from_key); suite:sodium_crypto_kdf_derive_from_key |
+| function | sodium_crypto_kdf_keygen | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_kdf_keygen); suite:sodium_crypto_kdf_keygen |
+| function | sodium_crypto_kx | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_kx); suite:sodium_crypto_kx |
+| function | sodium_crypto_kx_client_session_keys | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_kx_client_session_keys); suite:sodium_crypto_kx_client_session_keys |
+| function | sodium_crypto_kx_keypair | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_kx_keypair); suite:sodium_crypto_kx_keypair |
+| function | sodium_crypto_kx_publickey | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_kx_publickey); suite:sodium_crypto_kx_publickey |
+| function | sodium_crypto_kx_secretkey | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_kx_secretkey); suite:sodium_crypto_kx_secretkey |
+| function | sodium_crypto_kx_seed_keypair | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_kx_seed_keypair); suite:sodium_crypto_kx_seed_keypair |
+| function | sodium_crypto_kx_server_session_keys | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_kx_server_session_keys); suite:sodium_crypto_kx_server_session_keys |
+| function | sodium_crypto_pwhash | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_pwhash); suite:sodium_crypto_pwhash |
+| function | sodium_crypto_pwhash_scryptsalsa208sha256 | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_pwhash_scryptsalsa208sha256); suite:sodium_crypto_pwhash_scryptsalsa208sha256 |
+| function | sodium_crypto_pwhash_scryptsalsa208sha256_str | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_pwhash_scryptsalsa208sha256_str); suite:sodium_crypto_pwhash_scryptsalsa208sha256_str |
+| function | sodium_crypto_pwhash_scryptsalsa208sha256_str_verify | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_pwhash_scryptsalsa208sha256_str_verify); suite:sodium_crypto_pwhash_scryptsalsa208sha256_str_verify |
+| function | sodium_crypto_pwhash_str | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_pwhash_str); suite:sodium_crypto_pwhash_str |
+| function | sodium_crypto_pwhash_str_needs_rehash | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_pwhash_str_needs_rehash); suite:sodium_crypto_pwhash_str_needs_rehash |
+| function | sodium_crypto_pwhash_str_verify | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_pwhash_str_verify); suite:sodium_crypto_pwhash_str_verify |
+| function | sodium_crypto_scalarmult | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_scalarmult); suite:sodium_crypto_scalarmult |
+| function | sodium_crypto_scalarmult_base | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_scalarmult_base); suite:sodium_crypto_scalarmult_base |
+| function | sodium_crypto_secretbox | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_secretbox); suite:sodium_crypto_secretbox |
+| function | sodium_crypto_secretbox_keygen | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_secretbox_keygen); suite:sodium_crypto_secretbox_keygen |
+| function | sodium_crypto_secretbox_open | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_secretbox_open); suite:sodium_crypto_secretbox_open |
+| function | sodium_crypto_secretstream_xchacha20poly1305_init_pull | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_secretstream_xchacha20poly1305_init_pull); suite:sodium_crypto_secretstream_xchacha20poly1305_init_pull |
+| function | sodium_crypto_secretstream_xchacha20poly1305_init_push | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_secretstream_xchacha20poly1305_init_push); suite:sodium_crypto_secretstream_xchacha20poly1305_init_push |
+| function | sodium_crypto_secretstream_xchacha20poly1305_keygen | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_secretstream_xchacha20poly1305_keygen); suite:sodium_crypto_secretstream_xchacha20poly1305_keygen |
+| function | sodium_crypto_secretstream_xchacha20poly1305_pull | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_secretstream_xchacha20poly1305_pull); suite:sodium_crypto_secretstream_xchacha20poly1305_pull |
+| function | sodium_crypto_secretstream_xchacha20poly1305_push | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_secretstream_xchacha20poly1305_push); suite:sodium_crypto_secretstream_xchacha20poly1305_push |
+| function | sodium_crypto_secretstream_xchacha20poly1305_rekey | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_secretstream_xchacha20poly1305_rekey); suite:sodium_crypto_secretstream_xchacha20poly1305_rekey |
+| function | sodium_crypto_shorthash | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_shorthash); suite:sodium_crypto_shorthash |
+| function | sodium_crypto_shorthash_keygen | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_shorthash_keygen); suite:sodium_crypto_shorthash_keygen |
+| function | sodium_crypto_sign | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_sign); suite:sodium_crypto_sign |
+| function | sodium_crypto_sign_detached | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_sign_detached); suite:sodium_crypto_sign_detached |
+| function | sodium_crypto_sign_ed25519_pk_to_curve25519 | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_sign_ed25519_pk_to_curve25519); suite:sodium_crypto_sign_ed25519_pk_to_curve25519 |
+| function | sodium_crypto_sign_ed25519_sk_to_curve25519 | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_sign_ed25519_sk_to_curve25519); suite:sodium_crypto_sign_ed25519_sk_to_curve25519 |
+| function | sodium_crypto_sign_keypair | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_sign_keypair); suite:sodium_crypto_sign_keypair |
+| function | sodium_crypto_sign_keypair_from_secretkey_and_publickey | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_sign_keypair_from_secretkey_and_publickey); suite:sodium_crypto_sign_keypair_from_secretkey_and_publickey |
+| function | sodium_crypto_sign_open | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_sign_open); suite:sodium_crypto_sign_open |
+| function | sodium_crypto_sign_publickey | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_sign_publickey); suite:sodium_crypto_sign_publickey |
+| function | sodium_crypto_sign_publickey_from_secretkey | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_sign_publickey_from_secretkey); suite:sodium_crypto_sign_publickey_from_secretkey |
+| function | sodium_crypto_sign_secretkey | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_sign_secretkey); suite:sodium_crypto_sign_secretkey |
+| function | sodium_crypto_sign_seed_keypair | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_sign_seed_keypair); suite:sodium_crypto_sign_seed_keypair |
+| function | sodium_crypto_sign_verify_detached | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_sign_verify_detached); suite:sodium_crypto_sign_verify_detached |
+| function | sodium_crypto_stream | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_stream); suite:sodium_crypto_stream |
+| function | sodium_crypto_stream_keygen | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_stream_keygen); suite:sodium_crypto_stream_keygen |
+| function | sodium_crypto_stream_xor | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_stream_xor); suite:sodium_crypto_stream_xor |
+| function | sodium_hex2bin | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_hex2bin); suite:sodium_hex2bin |
+| function | sodium_increment | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_increment); suite:sodium_increment |
+| function | sodium_library_version_major | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_library_version_major); suite:sodium_library_version_major |
+| function | sodium_library_version_minor | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_library_version_minor); suite:sodium_library_version_minor |
+| function | sodium_memcmp | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_memcmp); suite:sodium_memcmp |
+| function | sodium_memzero | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_memzero); suite:sodium_memzero |
+| function | sodium_pad | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_pad); suite:sodium_pad |
+| function | sodium_randombytes_buf | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_randombytes_buf); suite:sodium_randombytes_buf |
+| function | sodium_randombytes_random16 | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_randombytes_random16); suite:sodium_randombytes_random16 |
+| function | sodium_randombytes_uniform | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_randombytes_uniform); suite:sodium_randombytes_uniform |
+| function | sodium_unpad | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_unpad); suite:sodium_unpad |
+| function | sodium_version_string | wp-includes/sodium_compat/lib/php72compat.php | verified | wprs_auth::sodium::polyfill (sodium_version_string); suite:sodium_version_string |
+| function | sodium_crypto_aead_aegis128l_decrypt | wp-includes/sodium_compat/lib/php84compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_aead_aegis128l_decrypt); suite:sodium_crypto_aead_aegis128l_decrypt |
+| function | sodium_crypto_aead_aegis128l_encrypt | wp-includes/sodium_compat/lib/php84compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_aead_aegis128l_encrypt); suite:sodium_crypto_aead_aegis128l_encrypt |
+| function | sodium_crypto_aead_aegis256_decrypt | wp-includes/sodium_compat/lib/php84compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_aead_aegis256_decrypt); suite:sodium_crypto_aead_aegis256_decrypt |
+| function | sodium_crypto_aead_aegis256_encrypt | wp-includes/sodium_compat/lib/php84compat.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_aead_aegis256_encrypt); suite:sodium_crypto_aead_aegis256_encrypt |
+| function | sodium_crypto_core_ristretto255_add | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_add); suite:sodium_crypto_core_ristretto255_add |
+| function | sodium_crypto_core_ristretto255_from_hash | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_from_hash); suite:sodium_crypto_core_ristretto255_from_hash |
+| function | sodium_crypto_core_ristretto255_is_valid_point | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_is_valid_point); suite:sodium_crypto_core_ristretto255_is_valid_point |
+| function | sodium_crypto_core_ristretto255_random | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_random); suite:sodium_crypto_core_ristretto255_random |
+| function | sodium_crypto_core_ristretto255_scalar_add | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_add); suite:sodium_crypto_core_ristretto255_scalar_add |
+| function | sodium_crypto_core_ristretto255_scalar_complement | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_complement); suite:sodium_crypto_core_ristretto255_scalar_complement |
+| function | sodium_crypto_core_ristretto255_scalar_invert | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_invert); suite:sodium_crypto_core_ristretto255_scalar_invert |
+| function | sodium_crypto_core_ristretto255_scalar_mul | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_mul); suite:sodium_crypto_core_ristretto255_scalar_mul |
+| function | sodium_crypto_core_ristretto255_scalar_negate | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_negate); suite:sodium_crypto_core_ristretto255_scalar_negate |
+| function | sodium_crypto_core_ristretto255_scalar_random | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_random); suite:sodium_crypto_core_ristretto255_scalar_random |
+| function | sodium_crypto_core_ristretto255_scalar_reduce | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_reduce); suite:sodium_crypto_core_ristretto255_scalar_reduce |
+| function | sodium_crypto_core_ristretto255_scalar_sub | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_sub); suite:sodium_crypto_core_ristretto255_scalar_sub |
+| function | sodium_crypto_core_ristretto255_sub | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_sub); suite:sodium_crypto_core_ristretto255_sub |
+| function | sodium_crypto_scalarmult_ristretto255 | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_scalarmult_ristretto255); suite:sodium_crypto_scalarmult_ristretto255 |
+| function | sodium_crypto_scalarmult_ristretto255_base | wp-includes/sodium_compat/lib/ristretto255.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_scalarmult_ristretto255_base); suite:sodium_crypto_scalarmult_ristretto255_base |
+| function | Sodium\bin2hex | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\bin2hex); suite:Sodium\bin2hex |
+| function | Sodium\compare | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\compare); suite:Sodium\compare |
 | function | Sodium\crypto_aead_aes256gcm_decrypt | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
 | function | Sodium\crypto_aead_aes256gcm_encrypt | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
 | function | Sodium\crypto_aead_aes256gcm_is_available | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_aead_chacha20poly1305_decrypt | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_aead_chacha20poly1305_encrypt | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_aead_chacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_aead_chacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_auth | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_auth_verify | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_box | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_box_keypair | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_box_keypair_from_secretkey_and_publickey | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_box_open | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_box_publickey | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_box_publickey_from_secretkey | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_box_seal | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_box_seal_open | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_box_secretkey | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_generichash | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_generichash_final | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_generichash_init | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_generichash_update | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_kx | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_pwhash | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_pwhash_scryptsalsa208sha256 | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_pwhash_scryptsalsa208sha256_str | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_pwhash_scryptsalsa208sha256_str_verify | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_pwhash_str | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_pwhash_str_verify | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_scalarmult | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_scalarmult_base | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_secretbox | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_secretbox_open | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_shorthash | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_sign | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_sign_detached | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_sign_ed25519_pk_to_curve25519 | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_sign_ed25519_sk_to_curve25519 | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_sign_keypair | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_sign_open | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_sign_publickey | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_sign_publickey_from_secretkey | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_sign_secretkey | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_sign_seed_keypair | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_sign_verify_detached | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_stream | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\crypto_stream_xor | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\hex2bin | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\memcmp | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\memzero | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\randombytes_buf | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\randombytes_random16 | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | Sodium\randombytes_uniform | wp-includes/sodium_compat/lib/sodium_compat.php | not started |  |
-| function | sodium_crypto_stream_xchacha20 | wp-includes/sodium_compat/lib/stream-xchacha20.php | not started |  |
-| function | sodium_crypto_stream_xchacha20_keygen | wp-includes/sodium_compat/lib/stream-xchacha20.php | not started |  |
-| function | sodium_crypto_stream_xchacha20_xor | wp-includes/sodium_compat/lib/stream-xchacha20.php | not started |  |
-| function | sodium_crypto_stream_xchacha20_xor_ic | wp-includes/sodium_compat/lib/stream-xchacha20.php | not started |  |
+| function | Sodium\crypto_aead_chacha20poly1305_decrypt | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_aead_chacha20poly1305_decrypt); suite:Sodium\crypto_aead_chacha20poly1305_decrypt |
+| function | Sodium\crypto_aead_chacha20poly1305_encrypt | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_aead_chacha20poly1305_encrypt); suite:Sodium\crypto_aead_chacha20poly1305_encrypt |
+| function | Sodium\crypto_aead_chacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_aead_chacha20poly1305_ietf_decrypt); suite:Sodium\crypto_aead_chacha20poly1305_ietf_decrypt |
+| function | Sodium\crypto_aead_chacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_aead_chacha20poly1305_ietf_encrypt); suite:Sodium\crypto_aead_chacha20poly1305_ietf_encrypt |
+| function | Sodium\crypto_auth | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_auth); suite:Sodium\crypto_auth |
+| function | Sodium\crypto_auth_verify | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_auth_verify); suite:Sodium\crypto_auth_verify |
+| function | Sodium\crypto_box | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_box); suite:Sodium\crypto_box |
+| function | Sodium\crypto_box_keypair | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_box_keypair); suite:Sodium\crypto_box_keypair |
+| function | Sodium\crypto_box_keypair_from_secretkey_and_publickey | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_box_keypair_from_secretkey_and_publickey); suite:Sodium\crypto_box_keypair_from_secretkey_and_publickey |
+| function | Sodium\crypto_box_open | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_box_open); suite:Sodium\crypto_box_open |
+| function | Sodium\crypto_box_publickey | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_box_publickey); suite:Sodium\crypto_box_publickey |
+| function | Sodium\crypto_box_publickey_from_secretkey | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_box_publickey_from_secretkey); suite:Sodium\crypto_box_publickey_from_secretkey |
+| function | Sodium\crypto_box_seal | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_box_seal); suite:Sodium\crypto_box_seal |
+| function | Sodium\crypto_box_seal_open | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_box_seal_open); suite:Sodium\crypto_box_seal_open |
+| function | Sodium\crypto_box_secretkey | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_box_secretkey); suite:Sodium\crypto_box_secretkey |
+| function | Sodium\crypto_generichash | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_generichash); suite:Sodium\crypto_generichash |
+| function | Sodium\crypto_generichash_final | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_generichash_final); suite:Sodium\crypto_generichash_final |
+| function | Sodium\crypto_generichash_init | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_generichash_init); suite:Sodium\crypto_generichash_init |
+| function | Sodium\crypto_generichash_update | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_generichash_update); suite:Sodium\crypto_generichash_update |
+| function | Sodium\crypto_kx | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_kx); suite:Sodium\crypto_kx |
+| function | Sodium\crypto_pwhash | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_pwhash); suite:Sodium\crypto_pwhash |
+| function | Sodium\crypto_pwhash_scryptsalsa208sha256 | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_pwhash_scryptsalsa208sha256); suite:Sodium\crypto_pwhash_scryptsalsa208sha256 |
+| function | Sodium\crypto_pwhash_scryptsalsa208sha256_str | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_pwhash_scryptsalsa208sha256_str); suite:Sodium\crypto_pwhash_scryptsalsa208sha256_str |
+| function | Sodium\crypto_pwhash_scryptsalsa208sha256_str_verify | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_pwhash_scryptsalsa208sha256_str_verify); suite:Sodium\crypto_pwhash_scryptsalsa208sha256_str_verify |
+| function | Sodium\crypto_pwhash_str | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_pwhash_str); suite:Sodium\crypto_pwhash_str |
+| function | Sodium\crypto_pwhash_str_verify | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_pwhash_str_verify); suite:Sodium\crypto_pwhash_str_verify |
+| function | Sodium\crypto_scalarmult | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_scalarmult); suite:Sodium\crypto_scalarmult |
+| function | Sodium\crypto_scalarmult_base | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_scalarmult_base); suite:Sodium\crypto_scalarmult_base |
+| function | Sodium\crypto_secretbox | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_secretbox); suite:Sodium\crypto_secretbox |
+| function | Sodium\crypto_secretbox_open | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_secretbox_open); suite:Sodium\crypto_secretbox_open |
+| function | Sodium\crypto_shorthash | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_shorthash); suite:Sodium\crypto_shorthash |
+| function | Sodium\crypto_sign | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_sign); suite:Sodium\crypto_sign |
+| function | Sodium\crypto_sign_detached | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_sign_detached); suite:Sodium\crypto_sign_detached |
+| function | Sodium\crypto_sign_ed25519_pk_to_curve25519 | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_sign_ed25519_pk_to_curve25519); suite:Sodium\crypto_sign_ed25519_pk_to_curve25519 |
+| function | Sodium\crypto_sign_ed25519_sk_to_curve25519 | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_sign_ed25519_sk_to_curve25519); suite:Sodium\crypto_sign_ed25519_sk_to_curve25519 |
+| function | Sodium\crypto_sign_keypair | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_sign_keypair); suite:Sodium\crypto_sign_keypair |
+| function | Sodium\crypto_sign_open | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_sign_open); suite:Sodium\crypto_sign_open |
+| function | Sodium\crypto_sign_publickey | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_sign_publickey); suite:Sodium\crypto_sign_publickey |
+| function | Sodium\crypto_sign_publickey_from_secretkey | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_sign_publickey_from_secretkey); suite:Sodium\crypto_sign_publickey_from_secretkey |
+| function | Sodium\crypto_sign_secretkey | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_sign_secretkey); suite:Sodium\crypto_sign_secretkey |
+| function | Sodium\crypto_sign_seed_keypair | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_sign_seed_keypair); suite:Sodium\crypto_sign_seed_keypair |
+| function | Sodium\crypto_sign_verify_detached | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_sign_verify_detached); suite:Sodium\crypto_sign_verify_detached |
+| function | Sodium\crypto_stream | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_stream); suite:Sodium\crypto_stream |
+| function | Sodium\crypto_stream_xor | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\crypto_stream_xor); suite:Sodium\crypto_stream_xor |
+| function | Sodium\hex2bin | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\hex2bin); suite:Sodium\hex2bin |
+| function | Sodium\memcmp | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\memcmp); suite:Sodium\memcmp |
+| function | Sodium\memzero | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\memzero); suite:Sodium\memzero |
+| function | Sodium\randombytes_buf | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\randombytes_buf); suite:Sodium\randombytes_buf |
+| function | Sodium\randombytes_random16 | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\randombytes_random16); suite:Sodium\randombytes_random16 |
+| function | Sodium\randombytes_uniform | wp-includes/sodium_compat/lib/sodium_compat.php | verified | wprs_auth::sodium::polyfill (Sodium\randombytes_uniform); suite:Sodium\randombytes_uniform |
+| function | sodium_crypto_stream_xchacha20 | wp-includes/sodium_compat/lib/stream-xchacha20.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_stream_xchacha20); suite:sodium_crypto_stream_xchacha20 |
+| function | sodium_crypto_stream_xchacha20_keygen | wp-includes/sodium_compat/lib/stream-xchacha20.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_stream_xchacha20_keygen); suite:sodium_crypto_stream_xchacha20_keygen |
+| function | sodium_crypto_stream_xchacha20_xor | wp-includes/sodium_compat/lib/stream-xchacha20.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_stream_xchacha20_xor); suite:sodium_crypto_stream_xchacha20_xor |
+| function | sodium_crypto_stream_xchacha20_xor_ic | wp-includes/sodium_compat/lib/stream-xchacha20.php | verified | wprs_auth::sodium::polyfill (sodium_crypto_stream_xchacha20_xor_ic); suite:sodium_crypto_stream_xchacha20_xor_ic |
 | function | wp_get_speculation_rules | wp-includes/speculative-loading.php | not started |  |
 | function | wp_get_speculation_rules_configuration | wp-includes/speculative-loading.php | not started |  |
 | function | wp_get_speculation_rules_default_configuration | wp-includes/speculative-loading.php | not started |  |
