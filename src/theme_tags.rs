@@ -96,6 +96,34 @@ fn call(
             };
             Json::Bool(done)
         }
+        "wprs_ping_setup" => {
+            crate::comment_pings::allow_loopback_port(
+                ctx,
+                args.first().and_then(Json::as_i64).unwrap_or(0),
+            );
+            Json::Null
+        }
+        "wprs_discover_pingback" => {
+            let url = arg_str(args, 0, "");
+            match crate::comment_pings::discover_pingback_server_uri(ctx, &url)
+                .map_err(wprs_theme::ThemeError::Unsupported)?
+            {
+                Some(found) => json!(found),
+                None => json!(false),
+            }
+        }
+        "wprs_trackback" => crate::comment_pings::scenario_trackback(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_do_all_trackbacks" => crate::comment_pings::scenario_do_all_trackbacks(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_wp_comment_magic" => crate::comment_maintenance::wp_comment_magic(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_comment_type_batch" => {
+            crate::comment_maintenance::scenario(ctx, args.first().unwrap_or(&Json::Null))
+                .map_err(wprs_theme::ThemeError::Unsupported)?
+        }
         "wprs_the_widget" | "wprs_widget_form" | "wprs_widget_update" => {
             core_widget(ctx, name, args)?
         }

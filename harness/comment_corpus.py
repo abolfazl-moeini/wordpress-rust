@@ -158,8 +158,10 @@ SOURCES.update({name: 'wp-includes/class-wp-customize-manager.php' for name in C
 RSSW_FUNCS = ['WP_Widget_RSS::form', 'WP_Widget_RSS::update']
 COUNTS.update({name: 48 for name in RSSW_FUNCS})
 SOURCES.update({name: 'wp-includes/widgets/class-wp-widget-rss.php' for name in RSSW_FUNCS})
-COUNTS.update({'WP_REST_Request::from_url': 96})
-SOURCES.update({'WP_REST_Request::from_url': REQ})
+WIDGET_CLASS_FUNCS.append('WP_Widget::WP_Widget')
+WFACTORY_FUNCS.append('WP_Widget_Factory::WP_Widget_Factory')
+COUNTS.update({'WP_Widget_Factory::WP_Widget_Factory': 12, 'WP_Widget::WP_Widget': 24, 'wp_strip_inline_note_markers': 96, 'wp_check_widget_editor_deps': 16, 'WP_REST_Request::from_url': 96, 'check_comment_flood_db': 12, 'wp_create_initial_comment_meta': 2})
+SOURCES.update({'WP_Widget_Factory::WP_Widget_Factory': WFACTORY, 'WP_Widget::WP_Widget': WIDGET_CLASS, 'WP_REST_Request::from_url': REQ, 'wp_check_widget_editor_deps': WIDGETS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -1045,6 +1047,9 @@ def wclass_program(rng, function):
         'get_field_id': lambda i: ['get_field_id', i, hx(rng.choice(['title', 'a[b]', 'a[]', '[x]', '--a--', '', '-[-]-']))],
         '_set': lambda i: ['_set', i, rng.choice([3, hx('7'), hx('__i__'), 0, -1, hx('')])],
         '_get_display_callback': lambda i: ['_get_display_callback', i], '_get_update_callback': lambda i: ['_get_update_callback', i],
+        'WP_Widget': lambda i: ['php4', i, rng.choice([hx('wprs_p'), hx('WPRS_Q'), hx(''), None, hx('0')]), hx(rng.choice(['Name', '', 'Ünï'])),
+                                rng.choice([arr([]), arr([('classname', 'custom'), ('description', 'D')]), hx('classname=q')]),
+                                rng.choice([arr([]), arr([('width', 400)]), arr([('id_base', 'zzz'), ('height', 3)])])],
         '_get_form_callback': lambda i: ['_get_form_callback', i], 'is_preview': lambda i: ['is_preview', i],
         'save_settings': lambda i: ['save_settings', i, rng.choice(settings_pool[:4])],
         'get_settings': lambda i: ['get_settings', i], '_register': lambda i: ['_register', i],
@@ -1106,6 +1111,7 @@ def wfactory_program(rng, function):
     ids = [hx(b) for b in bases + ['wprs_fb', 'nope', '']]
     ops.append({'__construct': ['has_init'], 'register': ['register_obj', rng.randrange(n)],
                 'unregister': ['unregister_obj', rng.randrange(n)], '_register_widgets': rng.choice([['register_widgets'], ['do_init']]),
+                'WP_Widget_Factory': rng.choice([['factory_php4'], ['factory_php4']]),
                 'get_widget_object': ['get_widget_object', rng.choice(ids)], 'get_widget_key': ['get_widget_key', rng.choice(ids)]}[focus])
     if focus in ('get_widget_object', 'get_widget_key', 'register', 'unregister'):
         ops.append(['get_widget_key', rng.choice(ids)])
@@ -1352,6 +1358,13 @@ def rssw_program(rng, function):
     if new_url is not None and new_url != old_url:
         old = new
     return {'op': 'update', 'number': number, 'new': new, 'old': old}
+
+
+def note_html(rng):
+    parts = ['<p>', 'text ', 'more text', '<mark class="wp-note" data-id="1">', '<mark class="wp-note-foo">', '<mark>', '<mark class="a wp-note b" data-id="2">',
+             '</mark>', '</mark>', '</MARK >', '<MARK CLASS="WP-NOTE">', '<b>', '</b>', '<!-- </mark> -->', '<a title="</mark>">x</a>',
+             '<mark class=wp-note>', '<mark class="wp-note" />', '<br>', '&amp; ', '</p>', '<mark\tclass="wp-note">', '<mark data-x="wp-note">']
+    return ''.join(rng.choice(parts) for _ in range(rng.randint(1, 12)))
 
 
 def from_url_program(rng):
@@ -1601,6 +1614,16 @@ def programs(function):
             item = {'entries': entries}
         elif function == 'rest_ensure_request':
             item = {'value': rng.choice([hx('/wp/v2/posts'), hx(''), arr([('args', arr([]))]), {'array': []}, arr([('a', 1)])])}
+        elif function == 'wp_strip_inline_note_markers':
+            item = {'html': hx(note_html(rng))}
+        elif function == 'wp_check_widget_editor_deps':
+            n = len(out)
+            item = {'scripts': [h for i, h in enumerate(['wp-edit-widgets', 'wp-customize-widgets', 'wp-editor']) if n >> i & 1],
+                    'styles': ['wp-edit-post'] if n >> 3 & 1 else []}
+        elif function == 'check_comment_flood_db':
+            item = {'pre': rng.choice([[], [10], [5], [15], [5, 15], [5, 10, 15]]), 'times': rng.choice([0, 1, 2])}
+        elif function == 'wp_create_initial_comment_meta':
+            item = {'pre': len(out) == 1}
         elif function == 'WP_REST_Request::from_url':
             item = from_url_program(rng)
         elif function.startswith('WP_REST_Request::'):

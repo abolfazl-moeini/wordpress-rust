@@ -165,10 +165,11 @@ fn block<C: RestContext>(
     let Some(Value::String(content)) = new_instance.get(&key("content")) else {
         return unsupported("a block widget instance without a string content");
     };
-    if !crate::can(ctx, b"unfiltered_html", &[])? {
-        return unsupported("wp_kses_post() on block widget content");
-    }
-    let content = content.clone();
+    let content = if crate::can(ctx, b"unfiltered_html", &[])? {
+        content.clone()
+    } else {
+        kses_post(ctx, content)?
+    };
     let mut instance = PhpArray::new();
     instance.insert(key("content"), Value::String(Vec::new()));
     for (name, value) in old_instance.iter() {
@@ -194,11 +195,6 @@ fn custom_html<C: RestContext>(
             ));
         }
     }
-    if !crate::can(ctx, b"unfiltered_html", &[])? {
-        return Err(RestError::Unsupported(
-            "wp_kses_post() on custom HTML widget content".into(),
-        ));
-    }
     // array_merge( $this->default_instance, $old_instance ).
     let mut instance = PhpArray::new();
     instance.insert(key("title"), Value::String(Vec::new()));
@@ -213,7 +209,13 @@ fn custom_html<C: RestContext>(
     }
     let title = text_field(ctx, new_instance, "title")?;
     instance.insert(key("title"), title);
-    instance.insert(key("content"), field(new_instance, "content").clone());
+    let content = field(new_instance, "content").clone();
+    let content = if crate::can(ctx, b"unfiltered_html", &[])? {
+        content
+    } else {
+        Value::String(kses_post(ctx, &content.to_string_bytes())?)
+    };
+    instance.insert(key("content"), content);
     Ok(instance)
 }
 
@@ -308,9 +310,11 @@ fn text<C: RestContext>(
     if crate::can(ctx, b"unfiltered_html", &[])? {
         instance.insert(key("text"), new_text);
     } else {
-        return Err(RestError::Unsupported(
-            "wp_kses_post() on text widget content".into(),
-        ));
+        let text = match &new_text {
+            Value::Null => Vec::new(),
+            other => other.to_string_bytes(),
+        };
+        instance.insert(key("text"), Value::String(kses_post(ctx, &text)?));
     }
     let new_filter = if present("filter") {
         field(new_instance, "filter").clone()
@@ -364,4 +368,10 @@ pub fn factory_has(id_base: &[u8]) -> bool {
     crate::sidebars::CORE_WIDGETS
         .iter()
         .any(|(base, _, _)| base.as_bytes() == id_base)
+}
+
+/// wp_kses_post( $data ) for a string.
+fn kses_post<C: RestContext>(ctx: &mut C, data: &[u8]) -> Result<Vec<u8>, RestError> {
+    wprs_formatting::kses::kses_post(ctx, data)
+        .map_err(|error| RestError::Unsupported(format!("wp_kses_post: {error:?}")))
 }
