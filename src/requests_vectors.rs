@@ -12,6 +12,7 @@ use wprs_http_client::requests::{
     session::{self, Session},
     ssl,
 };
+use wprs_http_client::simplepie::iri::Iri as SpIri;
 use wprs_php::{Key, PhpArray, Value};
 
 fn object(kind: &str) -> Value {
@@ -903,7 +904,172 @@ fn misc(name: &str, args: &[Value]) -> Result<Json, String> {
     Ok(reply(result))
 }
 
+/// An argument of a SimplePie IRI program: `{"iri": "..."}` is an IRI object.
+fn sp_iri_arg(v: &Json) -> Result<Value, String> {
+    if let Some(text) = v.get("iri").and_then(Json::as_str) {
+        let iri = SpIri::new(&Value::String(text.as_bytes().to_vec())).map_err(|e| e.message)?;
+        let Value::Array(properties) = iri.properties() else {
+            return Err("properties".into());
+        };
+        return Ok(Value::Object {
+            class: "SimplePie\\IRI".to_owned(),
+            properties,
+        });
+    }
+    value_in(v)
+}
+
+/// One SimplePie IRI program: constructor, then each op, then the properties.
+fn sp_iri_program(input: &Json) -> Result<Json, String> {
+    let ctor = value_in(input.get("ctor").ok_or("ctor")?)?;
+    let mut iri = match SpIri::new(&ctor) {
+        Ok(iri) => iri,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let reply_props = |ret: Value, iri: &SpIri| {
+        let mut out = PhpArray::new();
+        out.insert(Key::from_bytes(b"ret".to_vec()), ret);
+        out.insert(Key::from_bytes(b"props".to_vec()), iri.properties());
+        Value::Array(out)
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(sp_iri_arg).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let result: Result<Value, Thrown> = match name {
+            "get" => Ok(iri.magic_get(&arg(0).to_string_bytes())),
+            "set" => iri
+                .magic_set(&arg(0).to_string_bytes(), &arg(1))
+                .map(|()| iri.properties()),
+            "isset" => Ok(Value::Bool(iri.magic_isset(&arg(0).to_string_bytes()))),
+            "unset" => iri
+                .magic_unset(&arg(0).to_string_bytes())
+                .map(|()| iri.properties()),
+            "tostring" => Ok(Value::String(iri.to_string_value())),
+            "valid" => Ok(Value::Bool(iri.is_valid())),
+            "pct" => {
+                let mut m = PhpArray::new();
+                m.insert(Key::Int(0), arg(0));
+                Ok(Value::String(
+                    wprs_http_client::requests::iri::remove_iunreserved_percent_encoded(
+                        &arg(0).to_string_bytes(),
+                    ),
+                ))
+            }
+            "absolutize" => SpIri::absolutize(&arg(0), &arg(1)).map(|r| match r {
+                None => Value::Bool(false),
+                Some(target) => {
+                    let mut out = PhpArray::new();
+                    out.insert(Key::from_bytes(b"props".to_vec()), target.properties());
+                    out.insert(
+                        Key::from_bytes(b"iri".to_vec()),
+                        target.get_iri().map_or(Value::Bool(false), Value::String),
+                    );
+                    Value::Array(out)
+                }
+            }),
+            "call" => {
+                let method = op.get(1).and_then(Json::as_str).unwrap_or("");
+                let a = &a[1..];
+                let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+                let text = |param: &str, v: Value| {
+                    wprs_http_client::simplepie::misc::string_param(method, 1, param, &v).map_err(
+                        |mut e| {
+                            e.message =
+                                e.message
+                                    .replacen("SimplePie\\Misc::", "SimplePie\\IRI::", 1);
+                            e
+                        },
+                    )
+                };
+                let nullable = |param: &str| match arg(0) {
+                    Value::Null => Ok(None),
+                    v => text(param, v).map(Some),
+                };
+                match method {
+                    "get_authority" => Ok(iri.get_authority().map_or(Value::Null, Value::String)),
+                    "get_iauthority" => Ok(iri.get_iauthority().map_or(Value::Null, Value::String)),
+                    "get_iri" => Ok(iri.get_iri().map_or(Value::Bool(false), Value::String)),
+                    "get_uri" => Ok(Value::String(iri.get_uri())),
+                    "scheme_normalization" => {
+                        iri.scheme_normalization();
+                        Ok(reply_props(Value::Null, &iri))
+                    }
+                    "parse_iri" => text("iri", arg(0)).map(|s| {
+                        SpIri::parse_iri_array(&s).map_or(Value::Bool(false), Value::Array)
+                    }),
+                    "remove_dot_segments" => text("input", arg(0)).map(|s| {
+                        Value::String(wprs_http_client::requests::iri::remove_dot_segments(&s))
+                    }),
+                    "replace_invalid_with_pct_encoding" => {
+                        match (text("string", arg(0)), text("extra_chars", arg(1))) {
+                            (Ok(s), Ok(e)) => Ok(Value::String(
+                                wprs_http_client::requests::iri::replace_invalid_with_pct_encoding(
+                                    &s,
+                                    &e,
+                                    arg(2).to_bool(),
+                                ),
+                            )),
+                            (Err(e), _) | (_, Err(e)) => Err(e),
+                        }
+                    }
+                    "to_uri" => text("string", arg(0)).map(|s| Value::String(SpIri::to_uri(&s))),
+                    "set_iri" => nullable("iri").map(|v| {
+                        let r = iri.set_iri(v.as_deref(), false);
+                        reply_props(Value::Bool(r), &iri)
+                    }),
+                    "set_scheme" => nullable("scheme").map(|v| {
+                        let r = iri.set_scheme(v.as_deref());
+                        reply_props(Value::Bool(r), &iri)
+                    }),
+                    "set_authority" => nullable("authority").and_then(|v| {
+                        iri.set_authority(v.as_deref(), false)
+                            .map(|r| reply_props(Value::Bool(r), &iri))
+                    }),
+                    "set_userinfo" => nullable("iuserinfo").map(|v| {
+                        let r = iri.set_userinfo(v.as_deref());
+                        reply_props(Value::Bool(r), &iri)
+                    }),
+                    "set_host" => nullable("ihost").and_then(|v| {
+                        iri.set_host(v.as_deref())
+                            .map(|r| reply_props(Value::Bool(r), &iri))
+                    }),
+                    "set_port" => {
+                        let v = match arg(0) {
+                            Value::Null => None,
+                            other => Some(wprs_http_client::requests::string_of(&other)),
+                        };
+                        let r = iri.set_port(v.as_deref());
+                        Ok(reply_props(Value::Bool(r), &iri))
+                    }
+                    "set_path" => nullable("ipath").map(|v| {
+                        let r = iri.set_path(v.as_deref());
+                        reply_props(Value::Bool(r), &iri)
+                    }),
+                    "set_query" => nullable("iquery").map(|v| {
+                        let r = iri.set_query(v.as_deref());
+                        reply_props(Value::Bool(r), &iri)
+                    }),
+                    "set_fragment" => nullable("ifragment").map(|v| {
+                        let r = iri.set_fragment(v.as_deref());
+                        reply_props(Value::Bool(r), &iri)
+                    }),
+                    other => return Err(format!("unknown call {other}")),
+                }
+            }
+            other => return Err(format!("unknown op {other}")),
+        };
+        results.push(reply(result));
+    }
+    Ok(json!({"results": results, "all": value_out(&iri.properties())}))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("sp").is_some() {
+        return sp_iri_program(input);
+    }
     if input.get("filtered").is_some() {
         return filtered_program(input);
     }

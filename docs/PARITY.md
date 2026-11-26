@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2170 |
 | hook | 3110 | 509 |
-| method | 7528 | 1711 |
+| method | 7528 | 1738 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -11185,34 +11185,34 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | SimplePie\HTTP\Response::get_status_code | wp-includes/SimplePie/src/HTTP/Response.php | not started |  |
 | method | SimplePie\HTTP\Response::has_header | wp-includes/SimplePie/src/HTTP/Response.php | not started |  |
 | method | SimplePie\HTTP\Response::with_header | wp-includes/SimplePie/src/HTTP/Response.php | not started |  |
-| method | SimplePie\IRI::__construct | wp-includes/SimplePie/src/IRI.php | not started |  |
+| method | SimplePie\IRI::__construct | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::__construct; suite:SimplePie\IRI::__construct |
 | method | SimplePie\IRI::__destruct | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::__get | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::__isset | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::__set | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::__toString | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::__unset | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::absolutize | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::get_authority | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::get_iauthority | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::get_iri | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::get_uri | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::is_valid | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::parse_iri | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::remove_dot_segments | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::remove_iunreserved_percent_encoded | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::replace_invalid_with_pct_encoding | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::scheme_normalization | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::set_authority | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::set_fragment | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::set_host | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::set_iri | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::set_path | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::set_port | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::set_query | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::set_scheme | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::set_userinfo | wp-includes/SimplePie/src/IRI.php | not started |  |
-| method | SimplePie\IRI::to_uri | wp-includes/SimplePie/src/IRI.php | not started |  |
+| method | SimplePie\IRI::__get | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::__get; suite:SimplePie\IRI::__get |
+| method | SimplePie\IRI::__isset | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::__isset; suite:SimplePie\IRI::__isset |
+| method | SimplePie\IRI::__set | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::__set; suite:SimplePie\IRI::__set |
+| method | SimplePie\IRI::__toString | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::__toString; suite:SimplePie\IRI::__toString |
+| method | SimplePie\IRI::__unset | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::__unset; suite:SimplePie\IRI::__unset |
+| method | SimplePie\IRI::absolutize | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::absolutize; suite:SimplePie\IRI::absolutize |
+| method | SimplePie\IRI::get_authority | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::get_authority; suite:SimplePie\IRI::get_authority |
+| method | SimplePie\IRI::get_iauthority | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::get_iauthority; suite:SimplePie\IRI::get_iauthority |
+| method | SimplePie\IRI::get_iri | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::get_iri; suite:SimplePie\IRI::get_iri |
+| method | SimplePie\IRI::get_uri | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::get_uri; suite:SimplePie\IRI::get_uri |
+| method | SimplePie\IRI::is_valid | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::is_valid; suite:SimplePie\IRI::is_valid |
+| method | SimplePie\IRI::parse_iri | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::parse_iri; suite:SimplePie\IRI::parse_iri |
+| method | SimplePie\IRI::remove_dot_segments | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::remove_dot_segments; suite:SimplePie\IRI::remove_dot_segments |
+| method | SimplePie\IRI::remove_iunreserved_percent_encoded | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::remove_iunreserved_percent_encoded; suite:SimplePie\IRI::remove_iunreserved_percent_encoded |
+| method | SimplePie\IRI::replace_invalid_with_pct_encoding | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::replace_invalid_with_pct_encoding; suite:SimplePie\IRI::replace_invalid_with_pct_encoding |
+| method | SimplePie\IRI::scheme_normalization | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::scheme_normalization; suite:SimplePie\IRI::scheme_normalization |
+| method | SimplePie\IRI::set_authority | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::set_authority; suite:SimplePie\IRI::set_authority |
+| method | SimplePie\IRI::set_fragment | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::set_fragment; suite:SimplePie\IRI::set_fragment |
+| method | SimplePie\IRI::set_host | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::set_host; suite:SimplePie\IRI::set_host |
+| method | SimplePie\IRI::set_iri | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::set_iri; suite:SimplePie\IRI::set_iri |
+| method | SimplePie\IRI::set_path | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::set_path; suite:SimplePie\IRI::set_path |
+| method | SimplePie\IRI::set_port | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::set_port; suite:SimplePie\IRI::set_port |
+| method | SimplePie\IRI::set_query | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::set_query; suite:SimplePie\IRI::set_query |
+| method | SimplePie\IRI::set_scheme | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::set_scheme; suite:SimplePie\IRI::set_scheme |
+| method | SimplePie\IRI::set_userinfo | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::set_userinfo; suite:SimplePie\IRI::set_userinfo |
+| method | SimplePie\IRI::to_uri | wp-includes/SimplePie/src/IRI.php | verified | wprs_http_client::simplepie::iri::Iri::to_uri; suite:SimplePie\IRI::to_uri |
 | method | SimplePie\Item::__construct | wp-includes/SimplePie/src/Item.php | not started |  |
 | method | SimplePie\Item::__destruct | wp-includes/SimplePie/src/Item.php | not started |  |
 | method | SimplePie\Item::__toString | wp-includes/SimplePie/src/Item.php | not started |  |

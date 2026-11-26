@@ -103,7 +103,7 @@ function wprs_rq_program(array $in) {
 }
 /** A value for an Iri program: {iri: "..."} is an Iri object. */
 function wprs_rq_iri_in($v) {
-    if (is_array($v) && isset($v['iri'])) { return new \WpOrg\Requests\Iri($v['iri']); }
+    if (is_array($v) && isset($v['iri'])) { $c = $GLOBALS['wprs_rq_iri_class'] ?? \WpOrg\Requests\Iri::class; return new $c($v['iri']); }
     return wprs_rq_in($v);
 }
 /** The Iri's seven properties (not its normalization table). */
@@ -114,19 +114,21 @@ function wprs_rq_iri_dump($o) {
 }
 /** One Iri program: constructor, then each op, then the final properties. */
 function wprs_rq_iri_program(array $in) {
+    $GLOBALS['wprs_rq_iri_class'] = !empty($in['sp']) ? \SimplePie\IRI::class : \WpOrg\Requests\Iri::class;
+    $cls = $GLOBALS['wprs_rq_iri_class'];
     set_error_handler(static fn() => true);
     try {
-        $o = new \WpOrg\Requests\Iri(wprs_rq_in($in['ctor']));
+        $o = new $cls(wprs_rq_in($in['ctor']));
     } catch (Throwable $e) {
         restore_error_handler();
-        return ['ctor' => [get_class($e), $e->getMessage()]];
+        return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
     }
     restore_error_handler();
     $call = static fn(string $method, array $args) => (function () use ($method, $args) { return $this->$method(...$args); })->call($o);
     $results = [];
     foreach ($in['ops'] as $op) {
         $a = array_map('wprs_rq_iri_in', array_slice($op, 1));
-        $results[] = wprs_rq_run(static function () use ($o, $op, $a, $call) {
+        $results[] = wprs_rq_run(static function () use ($o, $op, $a, $call, $cls) {
             switch ($op[0]) {
                 case 'get': $n = $a[0]; return $o->$n;
                 case 'set': $n = $a[0]; $o->$n = $a[1]; return wprs_rq_iri_dump($o);
@@ -137,7 +139,7 @@ function wprs_rq_iri_program(array $in) {
                 case 'wakeup': return unserialize(serialize($o));
                 case 'pct': return $call('remove_iunreserved_percent_encoded', [[0 => $a[0]]]);
                 case 'absolutize':
-                    $r = \WpOrg\Requests\Iri::absolutize($a[0], $a[1]);
+                    $r = $cls::absolutize($a[0], $a[1]);
                     return false === $r ? false : ['props' => wprs_rq_iri_dump($r), 'iri' => $r->iri];
                 case 'call':
                     $method = $op[1] === null ? '' : $a[0];

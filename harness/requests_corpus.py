@@ -101,6 +101,12 @@ MISC_FUNCS = ['codepoint_to_utf8', 'is_remote_uri', 'space_separated_tokens', 's
 for _m in MISC_FUNCS:
     COUNTS[f'SimplePie\\Misc::{_m}'] = 128
     SOURCES[f'SimplePie\\Misc::{_m}'] = 'wp-includes/SimplePie/src/Misc.php'
+SP_IRI_METHODS = ['__construct', '__toString', '__set', '__get', '__isset', '__unset', 'absolutize', 'get_authority', 'get_iauthority', 'get_iri', 'get_uri', 'is_valid',
+                  'parse_iri', 'remove_dot_segments', 'remove_iunreserved_percent_encoded', 'replace_invalid_with_pct_encoding', 'scheme_normalization', 'set_authority',
+                  'set_fragment', 'set_host', 'set_iri', 'set_path', 'set_port', 'set_query', 'set_scheme', 'set_userinfo', 'to_uri']
+for _m in SP_IRI_METHODS:
+    COUNTS[f'SimplePie\\IRI::{_m}'] = 128
+    SOURCES[f'SimplePie\\IRI::{_m}'] = 'wp-includes/SimplePie/src/IRI.php'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -842,6 +848,8 @@ def programs_for(function):
             return [{'args': [rng.choice([0, 1, 5, 100, 700, 1400, 5000, 100000, 123456789, 38, 455, 456, 2**31]), rng.choice([0, 1, 2, 3, 5, 10, 100]), rng.choice([True, False])]} for _ in range(n)]
     if cls == 'Iri':
         return [iri_program(rng, function) for _ in range(n)]
+    if cls == 'IRI':
+        return [dict(iri_program(rng, function), sp=True) for _ in range(n)]
     if cls == 'Utility\\CaseInsensitiveDictionary':
         return [dict_program(rng, function, False) for _ in range(n)]
     if cls == 'Response\\Headers':
