@@ -150,6 +150,7 @@ COUNTS = {
     'update_post_cache': 64, 'clean_attachment_cache': 48, 'update_postmeta_cache': 48, 'wp_create_initial_post_meta': 2,
     'wp_get_attachment_url': 128, 'wp_get_original_image_url': 96,
     'register_post_type': 96, 'unregister_post_type': 48, 'create_initial_post_types': 6,
+    'add_rewrite_endpoint': 64, '_wp_filter_taxonomy_base': 64,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -216,6 +217,7 @@ POST = {
     'wp_get_attachment_url', 'wp_get_original_image_url',
     'register_post_type', 'unregister_post_type', 'create_initial_post_types',
 }
+REWRITE = {'add_rewrite_endpoint', '_wp_filter_taxonomy_base'}
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
     'get_taxonomies', 'is_object_in_taxonomy', 'register_taxonomy',
@@ -238,6 +240,7 @@ FUNCTIONS = {
            'wp-includes/meta.php' if name in META else
            'wp-includes/load.php' if name in LOAD else
            'wp-includes/post.php' if name in POST else
+           'wp-includes/rewrite.php' if name in REWRITE else
            'wp-includes/taxonomy.php' if name in TAXONOMY else SOURCE, count)
     for name, count in COUNTS.items()
 }
@@ -729,6 +732,39 @@ def _pt_args(rng):
     for key, options in rng.sample(PT_ARGS, rng.choice([0, 1, 2, 3, 4, 6])):
         args[key] = rng.choice(options)
     return _pt_value(args)
+
+
+TAXBASE = ['/index.php/', 'index.php/', '/', '//', 'topics', 'a/b', '0', '', '/index.php', 'x/index.php/', ' ', 'caf\u00e9', '%tag%', '\n/']
+
+
+def rewrite_program(rng):
+    """A run of rewrite registrations (endpoints, feeds, rules, tags, permastructs)."""
+    steps = []
+    for _ in range(rng.randint(1, 7)):
+        kind = rng.choice(['endpoint', 'endpoint', 'feed', 'external', 'rule', 'rule', 'tag', 'tag', 'remove_tag', 'permastruct', 'permastruct', 'remove_permastruct'])
+        h = lambda text: text.encode().hex()
+        if kind == 'endpoint':
+            steps.append({'op': kind, 'name': h(rng.choice(['ep', 'json', 'amp', 'ep'])), 'places': rng.choice([1, 4, 64, 0, 4095]),
+                          'query_var': rng.choice([True, None, False, h('qv'), h('')])})
+        elif kind == 'feed':
+            steps.append({'op': kind, 'name': h(rng.choice(['podcast', 'rss2', 'json', 'feed'])), 'callback': h(rng.choice(['do_feed_cb', 'other_cb']))})
+        elif kind == 'external':
+            steps.append({'op': kind, 'regex': h(rng.choice(['^x/?$', '^y$'])), 'query': h(rng.choice(['wp-admin/x.php', 'foo.php?a=1']))})
+        elif kind == 'rule':
+            query = rng.choice([h('index.php?a=1'), h('index.php'), h('index.php?x=$matches[1]'), h('other.php?b=2'), h('wp-x.php'), _pt_value({'a': 1, 'b': 'x y'}), _pt_value({})])
+            steps.append({'op': kind, 'regex': h(rng.choice(['^a/?$', '^b/([0-9]+)/?$', '^a/?$'])), 'query': query, 'after': h(rng.choice(['bottom', 'top', 'nope', '']))})
+        elif kind == 'tag':
+            steps.append({'op': kind, 'tag': h(rng.choice(['%custom%', '%custom%', '%a%', '%ab%', 'nopct', '%', '%x%y%', '%year%', '%postname%'])),
+                          'regex': h(rng.choice(['([0-9]+)', '(.+?)'])), 'query': h(rng.choice(['', 'c=', 'name=']))})
+        elif kind == 'remove_tag':
+            steps.append({'op': kind, 'tag': h(rng.choice(['%custom%', '%year%', '%nope%', '%author%']))})
+        elif kind == 'permastruct':
+            args = rng.choice([_pt_value({}), _pt_value({'with_front': False}), _pt_value({'ep_mask': 5, 'paged': False, 'feed': False, 'walk_dirs': False, 'extra': 1}),
+                               False, True, None, 0, _pt_value({'forcomments': True, 'endpoints': False})])
+            steps.append({'op': kind, 'name': h(rng.choice(['book', 'movie', 'book'])), 'struct': h(rng.choice(['book/%book%', 'm/%movie%', '%x%'])), 'args': args})
+        else:
+            steps.append({'op': kind, 'name': h(rng.choice(['book', 'movie', 'nope']))})
+    return {'structure': rng.choice(PT_STRUCTURES).encode().hex(), 'steps': steps}
 
 
 def post_type_program(rng, function):
@@ -2968,6 +3004,10 @@ def programs(function):
             posts, ids = url_set(rng)
             item = {'posts': posts, 'id': rng.choice(ids + ids + [9200001, 0]), 'upload': url_upload(rng),
                     'global': post_object(rng, ids) if rng.random() < .25 else None}
+        elif function == 'add_rewrite_endpoint':
+            item = rewrite_program(rng)
+        elif function == '_wp_filter_taxonomy_base':
+            item = {'hex': pieces(rng, TAXBASE, 4).hex()}
         elif function in ('register_post_type', 'unregister_post_type', 'create_initial_post_types'):
             item = post_type_program(rng, function)
         elif function in ('taxonomy_exists', 'is_taxonomy_hierarchical'):

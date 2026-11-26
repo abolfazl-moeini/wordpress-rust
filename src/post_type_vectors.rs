@@ -16,7 +16,8 @@ use wprs_hooks::{Callback, HookContext, Hooks};
 use wprs_model::{
     post_api::PostStatusRegistry,
     post_type_api::{
-        PostTypeState, create_initial_post_types, register_post_type, unregister_post_type,
+        PostTypeState, add_endpoint, add_feed, add_permastruct, add_rewrite_tag,
+        create_initial_post_types, register_post_type, unregister_post_type,
     },
 };
 use wprs_php::{Key, PhpArray, Value};
@@ -165,6 +166,47 @@ fn snapshot(ctx: &mut Ctx, state: &PostTypeState, names: &[String]) -> Json {
     })
 }
 
+/// The registration state after a rewrite case, as `wprs_rw_snapshot()` reports it.
+fn rewrite_snapshot(ctx: &mut Ctx, state: &PostTypeState, feeds: &[String]) -> Json {
+    let mut hooks = PhpArray::new();
+    for feed in feeds {
+        let present = ctx
+            .hooks
+            .has(&format!("do_feed_{feed}"), None, None)
+            .to_bool();
+        hooks.insert(
+            Key::from_bytes(feed.as_bytes().to_vec()),
+            Value::Bool(present),
+        );
+    }
+    let (code, replace, query) = state.rewrite.tags.to_arrays();
+    let mut feed_list = PhpArray::new();
+    for (i, feed) in state.rewrite.feeds.iter().enumerate() {
+        feed_list.insert(Key::Int(i as i64), Value::String(feed.clone()));
+    }
+    let mut endpoints = PhpArray::new();
+    for (i, row) in state.rewrite.endpoints.iter().enumerate() {
+        let mut list = PhpArray::new();
+        for (j, v) in row.iter().enumerate() {
+            list.insert(Key::Int(j as i64), v.clone());
+        }
+        endpoints.insert(Key::Int(i as i64), Value::Array(list));
+    }
+    json!({
+        "query_vars": plain_json(&Value::Array(state.query_vars.to_array())),
+        "feeds": plain_json(&Value::Array(feed_list)),
+        "endpoints": plain_json(&Value::Array(endpoints)),
+        "non_wp_rules": plain_json(&Value::Array(state.rewrite.non_wp_rules.clone())),
+        "rules": plain_json(&Value::Array(state.rewrite.extra_rules.clone())),
+        "top": plain_json(&Value::Array(state.rewrite.extra_rules_top.clone())),
+        "code": plain_json(&Value::Array(code)),
+        "replace": plain_json(&Value::Array(replace)),
+        "query": plain_json(&Value::Array(query)),
+        "permastructs": plain_json(&Value::Array(state.rewrite.extra_permastructs.clone())),
+        "hooks": plain_json(&Value::Array(hooks)),
+    })
+}
+
 fn counter(ctx: &mut Ctx, hook: &str, accepted: i64) -> Arc<AtomicUsize> {
     let count = Arc::new(AtomicUsize::new(0));
     let seen = Arc::clone(&count);
@@ -210,6 +252,17 @@ fn error_json(code: &str, message: &str) -> Json {
 }
 
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if function == "_wp_filter_taxonomy_base" {
+        let base = hex_bytes(input.get("hex").ok_or("missing hex")?)?;
+        let base = String::from_utf8(base).map_err(|e| e.to_string())?;
+        let filtered = wprs_query::rewrite::filter_taxonomy_base(&base);
+        return Ok(json!(
+            filtered
+                .bytes()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        ));
+    }
     let structure = hex_bytes(input.get("structure").ok_or("missing structure")?)?;
     let mut state = PostTypeState::new(false, &structure);
     let mut ctx = Ctx::default();
@@ -237,6 +290,76 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 "types": Json::Object(types),
                 "statuses": plain_json(&Value::Array(statuses.statuses)),
                 "state": snapshot(&mut ctx, &state, &names),
+            }))
+        }
+        "add_rewrite_endpoint" => {
+            let steps = input
+                .get("steps")
+                .and_then(Json::as_array)
+                .ok_or("missing steps")?;
+            let mut results = Vec::new();
+            let mut feeds: Vec<String> = Vec::new();
+            for step in steps {
+                let bytes = |name: &str| -> Result<Vec<u8>, String> {
+                    hex_bytes(step.get(name).ok_or("missing field")?)
+                };
+                let value = |name: &str| -> Result<Value, String> {
+                    value_in(step.get(name).unwrap_or(&Json::Null))
+                };
+                let mut result = Json::Null;
+                match step.get("op").and_then(Json::as_str).unwrap_or_default() {
+                    "endpoint" => {
+                        let places =
+                            Value::Int(step.get("places").and_then(Json::as_i64).unwrap_or(0));
+                        add_endpoint(
+                            &mut state,
+                            &Value::String(bytes("name")?),
+                            &places,
+                            &value("query_var")?,
+                        );
+                    }
+                    "feed" => {
+                        let name = bytes("name")?;
+                        feeds.push(String::from_utf8_lossy(&name).into_owned());
+                        let hook = add_feed(
+                            &mut ctx,
+                            &mut state,
+                            &Value::String(name),
+                            &Value::String(bytes("callback")?),
+                        );
+                        result = json!(String::from_utf8_lossy(&hook));
+                    }
+                    "external" => state
+                        .rewrite
+                        .add_external_rule(&bytes("regex")?, &bytes("query")?),
+                    "rule" => state.rewrite.add_rule(
+                        &mut ctx,
+                        &bytes("regex")?,
+                        &value("query")?,
+                        &Value::String(bytes("after")?),
+                    ),
+                    "tag" => add_rewrite_tag(
+                        &mut state,
+                        &bytes("tag")?,
+                        &bytes("regex")?,
+                        &bytes("query")?,
+                    ),
+                    "remove_tag" => state.rewrite.tags.remove(&bytes("tag")?),
+                    "permastruct" => add_permastruct(
+                        &mut state,
+                        &bytes("name")?,
+                        &bytes("struct")?,
+                        &value("args")?,
+                    ),
+                    "remove_permastruct" => state.rewrite.remove_permastruct(&bytes("name")?),
+                    other => return Err(format!("unknown op {other}")),
+                }
+                results.push(result);
+            }
+            feeds.dedup();
+            Ok(json!({
+                "results": results,
+                "state": rewrite_snapshot(&mut ctx, &state, &feeds),
             }))
         }
         "register_post_type" | "unregister_post_type" => {

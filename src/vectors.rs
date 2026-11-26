@@ -752,6 +752,8 @@ const VECTORS: &[(&str, Replay)] = &[
     ("register_post_type", post_type_api),
     ("unregister_post_type", post_type_api),
     ("create_initial_post_types", post_type_api),
+    ("add_rewrite_endpoint", post_type_api),
+    ("_wp_filter_taxonomy_base", post_type_api),
     ("_post_type_meta_capabilities", post_api),
     // Core Taxonomy API (wp-includes/taxonomy.php) + _get_custom_object_labels (post.php).
     ("taxonomy_exists", taxonomy_api),

@@ -74,6 +74,18 @@ function wprs_pt_snapshot(array $names) {
     ]);
 }
 
+function wprs_rw_snapshot(array $feeds) {
+    global $wp, $wp_rewrite;
+    $hooks = [];
+    foreach ($feeds as $feed) { $hooks[$feed] = (bool) has_action('do_feed_' . $feed); }
+    return wprs_pt_json([
+        'query_vars' => $wp->public_query_vars, 'feeds' => $wp_rewrite->feeds, 'endpoints' => $wp_rewrite->endpoints,
+        'non_wp_rules' => $wp_rewrite->non_wp_rules, 'rules' => $wp_rewrite->extra_rules, 'top' => $wp_rewrite->extra_rules_top,
+        'code' => $wp_rewrite->rewritecode, 'replace' => $wp_rewrite->rewritereplace, 'query' => $wp_rewrite->queryreplace,
+        'permastructs' => $wp_rewrite->extra_permastructs, 'hooks' => $hooks,
+    ]);
+}
+
 function wprs_pt_error($res) {
     return ['error' => ['code' => $res->get_error_code(), 'message' => $res->get_error_message()]];
 }
@@ -3901,6 +3913,26 @@ foreach ($inputs['cases'] as $case) {
             return (object) $out;
         })(),
         'is_object_in_taxonomy' => is_object_in_taxonomy(wprs_value_in($in['object_type']), wprs_value_in($in['taxonomy'])),
+        'add_rewrite_endpoint' => wprs_pt_run($in, static function () use ($in) {
+            $results = [];
+            $feeds = [];
+            foreach ($in['steps'] as $step) {
+                $result = null;
+                switch ($step['op']) {
+                    case 'endpoint': add_rewrite_endpoint(hex2bin($step['name']), $step['places'], wprs_value_in($step['query_var'])); break;
+                    case 'feed': $feeds[] = hex2bin($step['name']); $result = add_feed(hex2bin($step['name']), hex2bin($step['callback'])); break;
+                    case 'external': $GLOBALS['wp_rewrite']->add_external_rule(hex2bin($step['regex']), hex2bin($step['query'])); break;
+                    case 'rule': add_rewrite_rule(hex2bin($step['regex']), wprs_value_in($step['query']), hex2bin($step['after'])); break;
+                    case 'tag': add_rewrite_tag(hex2bin($step['tag']), hex2bin($step['regex']), hex2bin($step['query'])); break;
+                    case 'remove_tag': remove_rewrite_tag(hex2bin($step['tag'])); break;
+                    case 'permastruct': add_permastruct(hex2bin($step['name']), hex2bin($step['struct']), wprs_value_in($step['args'])); break;
+                    case 'remove_permastruct': remove_permastruct(hex2bin($step['name'])); break;
+                }
+                $results[] = $result;
+            }
+            return ['results' => $results, 'state' => wprs_rw_snapshot(array_values(array_unique($feeds)))];
+        }),
+        '_wp_filter_taxonomy_base' => bin2hex(_wp_filter_taxonomy_base(hex2bin($in['hex']))),
         'register_post_type', 'unregister_post_type' => wprs_pt_run($in, static function () use ($in) {
             $counts = ['registered' => 0, 'dynamic' => 0, 'unregistered' => 0];
             add_action('registered_post_type', function () use (&$counts) { $counts['registered']++; }, 10, 2);
@@ -4468,6 +4500,7 @@ $post_fns = [
     'wp_get_attachment_url', 'wp_get_original_image_url',
     'register_post_type', 'unregister_post_type', 'create_initial_post_types',
 ];
+$rewrite_fns = ['add_rewrite_endpoint', '_wp_filter_taxonomy_base'];
 $taxonomy_fns = [
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
     'get_taxonomies', 'is_object_in_taxonomy', 'register_taxonomy',
@@ -4488,8 +4521,9 @@ $ref_file = in_array($function, $plugin_fns, true) ? 'wp-includes/plugin.php::'
     : (in_array($function, $meta_fns, true) ? 'wp-includes/meta.php::'
     : (in_array($function, $load_fns, true) ? 'wp-includes/load.php::'
     : (in_array($function, $post_fns, true) ? 'wp-includes/post.php::'
+    : (in_array($function, $rewrite_fns, true) ? 'wp-includes/rewrite.php::'
     : (in_array($function, $taxonomy_fns, true) ? 'wp-includes/taxonomy.php::'
-    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::'))))))));
+    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::')))))))));
 
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
     'reference' => $ref_file . $function, 'cases' => $output]);

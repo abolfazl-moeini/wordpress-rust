@@ -135,6 +135,10 @@ pub struct RewriteState {
     pub extra_permastructs: PhpArray,
     pub extra_rules: PhpArray,
     pub extra_rules_top: PhpArray,
+    /// `$non_wp_rules`: external rules, regex => query.
+    pub non_wp_rules: PhpArray,
+    /// `$endpoints`: `[ places, name, query_var ]` rows.
+    pub endpoints: Vec<[Value; 3]>,
 }
 
 impl RewriteState {
@@ -154,6 +158,8 @@ impl RewriteState {
             extra_permastructs: PhpArray::new(),
             extra_rules: PhpArray::new(),
             extra_rules_top: PhpArray::new(),
+            non_wp_rules: PhpArray::new(),
+            endpoints: Vec::new(),
         };
         state.init(permalink_structure);
         state
@@ -162,6 +168,8 @@ impl RewriteState {
     /// `WP_Rewrite::init()`: the `front` and `root` it derives.
     pub fn init(&mut self, permalink_structure: &[u8]) {
         self.extra_rules = PhpArray::new();
+        self.non_wp_rules = PhpArray::new();
+        self.endpoints = Vec::new();
         self.permalink_structure = permalink_structure.to_vec();
         // substr( $structure, 0, strpos( $structure, '%' ) ): strpos false is 0.
         self.front = match permalink_structure.iter().position(|b| *b == b'%') {
@@ -223,15 +231,48 @@ impl RewriteState {
             .remove(&Key::from_bytes(name.to_vec()));
     }
 
-    /// `WP_Rewrite::add_rule( $regex, $query, $after )` for a string `$query`
-    /// that starts with `index.php` (an external rule is not modelled).
-    pub fn add_rule(&mut self, regex: &[u8], query: &[u8], top: bool) {
-        let target = if top {
-            &mut self.extra_rules_top
+    /// `WP_Rewrite::add_rule( $regex, $query, $after )`.
+    pub fn add_rule<C: wprs_hooks::HookContext>(
+        &mut self,
+        ctx: &mut C,
+        regex: &[u8],
+        query: &Value,
+        after: &Value,
+    ) {
+        let (query, external) = if let Value::Array(args) = query {
+            let pairs: Vec<(Vec<u8>, Value)> = args
+                .iter()
+                .map(|(k, v)| {
+                    let name = match k {
+                        Key::Int(i) => i.to_string().into_bytes(),
+                        Key::String(b) => b.clone(),
+                    };
+                    (name, v.clone())
+                })
+                .collect();
+            let built = wprs_formatting::query_arg::add_query_arg(ctx, &pairs, b"index.php")
+                .unwrap_or_default();
+            (built, false)
         } else {
-            &mut self.extra_rules
+            let text = query.to_string_bytes();
+            let index = text.iter().position(|b| *b == b'?').unwrap_or(text.len());
+            let external = text[..index] != self.index[..];
+            (text, external)
         };
-        target.insert(
+        if external {
+            self.add_external_rule(regex, &query);
+        } else if matches!(after, Value::String(a) if a == b"bottom") {
+            self.extra_rules
+                .insert(Key::from_bytes(regex.to_vec()), Value::String(query));
+        } else {
+            self.extra_rules_top
+                .insert(Key::from_bytes(regex.to_vec()), Value::String(query));
+        }
+    }
+
+    /// `WP_Rewrite::add_external_rule( $regex, $query )`.
+    pub fn add_external_rule(&mut self, regex: &[u8], query: &[u8]) {
+        self.non_wp_rules.insert(
             Key::from_bytes(regex.to_vec()),
             Value::String(query.to_vec()),
         );

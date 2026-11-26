@@ -655,9 +655,10 @@ pub fn add_rewrite_rules<C: HookContext>(
         let archive = String::from_utf8_lossy(&archive_slug).into_owned();
         let post_type_query = format!("index.php?post_type={name}");
         state.rewrite.add_rule(
+            ctx,
             format!("{archive}/?$").as_bytes(),
-            post_type_query.as_bytes(),
-            true,
+            &Value::String(post_type_query.clone().into_bytes()),
+            &s("top"),
         );
         if rewrite_flag("feeds") && !state.rewrite.feeds.is_empty() {
             let joined: Vec<String> = state
@@ -669,22 +670,25 @@ pub fn add_rewrite_rules<C: HookContext>(
             let feeds = format!("({})", joined.join("|").trim());
             let feed_query = format!("{post_type_query}&feed=$matches[1]");
             state.rewrite.add_rule(
+                ctx,
                 format!("{archive}/feed/{feeds}/?$").as_bytes(),
-                feed_query.as_bytes(),
-                true,
+                &Value::String(feed_query.clone().into_bytes()),
+                &s("top"),
             );
             state.rewrite.add_rule(
+                ctx,
                 format!("{archive}/{feeds}/?$").as_bytes(),
-                feed_query.as_bytes(),
-                true,
+                &Value::String(feed_query.into_bytes()),
+                &s("top"),
             );
         }
         if rewrite_flag("pages") {
             let base = String::from_utf8_lossy(&state.rewrite.pagination_base).into_owned();
             state.rewrite.add_rule(
+                ctx,
                 format!("{archive}/{base}/([0-9]{{1,}})/?$").as_bytes(),
-                format!("{post_type_query}&paged=$matches[1]").as_bytes(),
-                true,
+                &Value::String(format!("{post_type_query}&paged=$matches[1]").into_bytes()),
+                &s("top"),
             );
         }
     }
@@ -1690,4 +1694,85 @@ pub fn create_initial_post_types<C: HookContext>(
             ("supports", lit_strings(&["title"])),
         ],
     );
+}
+
+/// `WP_Rewrite::add_endpoint( $name, $places, $query_var )`.
+pub fn add_endpoint(state: &mut PostTypeState, name: &Value, places: &Value, query_var: &Value) {
+    let query_var = if is_true(query_var) || is_null(query_var) {
+        name.clone()
+    } else {
+        query_var.clone()
+    };
+    state
+        .rewrite
+        .endpoints
+        .push([places.clone(), name.clone(), query_var.clone()]);
+    if query_var.to_bool() {
+        let qv = query_var.to_string_bytes();
+        if !state.query_vars.contains(&qv) {
+            state.query_vars.push(qv);
+        }
+    }
+}
+
+/// `add_feed( $feedname, $callback )`: returns the `do_feed_{name}` hook.
+pub fn add_feed<C: HookContext>(
+    ctx: &mut C,
+    state: &mut PostTypeState,
+    feedname: &Value,
+    callback: &Value,
+) -> Vec<u8> {
+    let name = feedname.to_string_bytes();
+    let known = state
+        .rewrite
+        .feeds
+        .iter()
+        .any(|f| matches!(feedname, Value::String(b) if b == f));
+    if !known {
+        state.rewrite.feeds.push(name.clone());
+    }
+    let hook = format!("do_feed_{}", String::from_utf8_lossy(&name));
+    ctx.hooks().remove(&hook, &hook, 10);
+    ctx.hooks()
+        .add(&hook, &callable_id(callback), 10, noop_callback(2));
+    hook.into_bytes()
+}
+
+/// `add_rewrite_tag( $tag, $regex, $query )`.
+pub fn add_rewrite_tag(state: &mut PostTypeState, tag: &[u8], regex: &[u8], query: &[u8]) {
+    if tag.len() < 3 || tag[0] != b'%' || tag[tag.len() - 1] != b'%' {
+        return;
+    }
+    let mut query = query.to_vec();
+    if !Value::String(query.clone()).to_bool() {
+        let qv: Vec<u8> = {
+            let mut t = tag;
+            while let [b'%', rest @ ..] = t {
+                t = rest;
+            }
+            while let [rest @ .., b'%'] = t {
+                t = rest;
+            }
+            t.to_vec()
+        };
+        if !state.query_vars.contains(&qv) {
+            state.query_vars.push(qv.clone());
+        }
+        query = qv;
+        query.push(b'=');
+    }
+    state.rewrite.tags.add(tag, regex, &query);
+}
+
+/// `add_permastruct( $name, $struct, $args )` (without the 4th argument).
+pub fn add_permastruct(state: &mut PostTypeState, name: &[u8], structure: &[u8], args: &Value) {
+    let args = match args {
+        Value::Array(a) => a.clone(),
+        other => {
+            let mut a = PhpArray::new();
+            put(&mut a, "with_front", other.clone());
+            a
+        }
+    };
+    state.rewrite.add_permastruct(name, structure, &args);
 }
