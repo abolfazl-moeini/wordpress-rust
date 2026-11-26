@@ -1029,6 +1029,33 @@ def user_calls(rng):
     call('add_user_meta', 0, 'k', 'v', uids=[])
     call('update_user_meta', -3, 'k', 'v', uids=[3])
     call('delete_user_option', 0, 'k', uids=[])
+    # wp_insert_user: each case a distinct user, with the free-text name filters and error paths.
+    inserted = 0
+
+    def fresh(**extra):
+        nonlocal inserted
+        inserted += 1
+        base = {'user_login': 'ins%d' % inserted, 'user_pass': 'pw%d' % inserted, 'user_email': 'ins%d@example.test' % inserted}
+        base.update(extra)
+        return base
+
+    for extra in ({}, {'nickname': 'Nick'}, {'first_name': 'Ada'}, {'last_name': 'Lovelace'}, {'first_name': 'Ada', 'last_name': 'Lovelace'},
+                  {'display_name': 'Shown'}, {'first_name': 'A<b>d</b>a', 'last_name': 'L"v'}, {'user_nicename': 'Custom Slug'},
+                  {'user_url': 'http://example.test/x'}, {'user_url': 'javascript:alert(1)'}, {'user_url': 'example.test/y'},
+                  {'description': 'About <b>me</b> <script>x</script>'}, {'role': 'editor'}, {'role': ''}, {'role': 'nope'},
+                  {'user_registered': '2020-01-02 03:04:05'}, {'locale': 'en_US'}, {'locale': 'site-default'},
+                  {'user_login': 'New User'}, {'user_login': "o'neil"}, {'user_login': '<b>tag</b>'}, {'user_login': ''}, {'user_login': 'x' * 61},
+                  {'user_login': 'wprs_admin'}, {'user_email': 'alice1@example.test'}, {'user_email': ''}, {'user_email': 'not-an-email'},
+                  {'user_nicename': 'x' * 51}, {'user_nicename': ''}, {'user_url': 'http://example.test/' + 'a' * 100},
+                  {'nickname': '0', 'first_name': '0'}, {'display_name': '0'}, {'nickname': 'Dup', 'user_nicename': 'ins1'}):
+        call('wp_insert_user', fresh(**extra), uids=[])
+    for hook in ('pre_user_nickname', 'pre_user_first_name', 'pre_user_last_name', 'pre_user_display_name', 'pre_user_login', 'pre_user_nicename',
+                 'pre_user_email', 'pre_user_url', 'pre_user_description'):
+        call('wp_insert_user', fresh(first_name='F', last_name='L'), filters={hook: 'Filtered'}, uids=[])
+        call('wp_insert_user', fresh(), filters={hook: ''}, uids=[])
+    call('wp_insert_user', fresh(), filters={'illegal_user_logins': ['ins%d' % (inserted + 1)]}, uids=[])
+    call('wp_insert_user', fresh(), filters={'pre_option_default_role': 'author'}, uids=[])
+    call('wp_insert_user', fresh(), filters={'pre_option_default_role': ''}, uids=[])
     return out
 
 

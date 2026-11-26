@@ -935,13 +935,15 @@
   "function:wp-includes/user.php:wp_create_user": {
     "rust": "wprs-model::user::create_user",
     "cases": [
-      "installer:fresh-site"
+      "installer:fresh-site",
+      "post-api:users"
     ]
   },
   "function:wp-includes/user.php:wp_insert_user": {
     "rust": "wprs-model::user::insert_user (new-user path with login/password/email; updates, meta_input, contact methods and free-text name filters pending)",
     "cases": [
-      "installer:fresh-site"
+      "installer:fresh-site",
+      "post-api:users"
     ]
   },
   "function:wp-includes/user.php:username_exists": {
@@ -38539,6 +38541,30 @@
     "rust": "wprs_query::rewrite::Rewrite::rewrite_rules_with",
     "cases": [
       "post-api:writes"
+    ]
+  },
+  "hook:wp-includes/user.php:pre_user_display_name": {
+    "rust": "wprs_model::user::insert_new_user (pre_user_name)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:pre_user_first_name": {
+    "rust": "wprs_model::user::insert_new_user (pre_user_name)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:pre_user_last_name": {
+    "rust": "wprs_model::user::insert_new_user (pre_user_name)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:pre_user_nickname": {
+    "rust": "wprs_model::user::insert_new_user (pre_user_name)",
+    "cases": [
+      "post-api:users"
     ]
   }
 }

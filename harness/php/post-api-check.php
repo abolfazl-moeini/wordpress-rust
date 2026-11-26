@@ -636,6 +636,20 @@ foreach ($input['calls'] as $call) {
                 }
                 return $out;
             })(),
+            'wp_insert_user' => (function () use ($a) {
+                global $wpdb;
+                // wp-admin's user_register pointer callback is not part of wp-includes/user.php.
+                $pointers = has_action('user_register', ['WP_Internal_Pointers', 'dismiss_pointers_for_new_users']);
+                if (false !== $pointers) { remove_action('user_register', ['WP_Internal_Pointers', 'dismiss_pointers_for_new_users'], $pointers); }
+                try { $r = wp_insert_user($a[0]); } finally {
+                    if (false !== $pointers) { add_action('user_register', ['WP_Internal_Pointers', 'dismiss_pointers_for_new_users'], $pointers); }
+                }
+                if (is_wp_error($r)) { return ['error:' . $r->get_error_code(), [], []]; }
+                $user = $wpdb->get_row($wpdb->prepare("SELECT user_login, user_nicename, user_email, user_url, user_registered, user_activation_key, user_status, display_name, user_pass FROM {$wpdb->users} WHERE ID = %d", $r), ARRAY_N);
+                $meta = $wpdb->get_results($wpdb->prepare("SELECT meta_key, meta_value FROM {$wpdb->usermeta} WHERE user_id = %d ORDER BY umeta_id", $r), ARRAY_N);
+                foreach ($meta as &$m) { if (is_serialized($m[1])) { $m[1] = json_encode(unserialize($m[1]), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); } }
+                return [(int) $r, $user, $meta];
+            })(),
             'get_users' => array_map(static fn($u) => $u instanceof WP_User ? (int) $u->ID : $u, get_users($a[0] ?? [])),
             default => throw new RuntimeException('unknown call'),
         };
