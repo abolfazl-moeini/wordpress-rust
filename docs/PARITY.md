@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 115 |
-| class | 824 | 228 |
+| class | 824 | 229 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2170 |
 | hook | 3110 | 509 |
-| method | 7528 | 1687 |
+| method | 7528 | 1692 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -700,7 +700,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | SimplePie\Item | wp-includes/SimplePie/src/Item.php | not started |  |
 | class | SimplePie\Locator | wp-includes/SimplePie/src/Locator.php | not started |  |
 | class | SimplePie\Misc | wp-includes/SimplePie/src/Misc.php | not started |  |
-| class | SimplePie\Net\IPv6 | wp-includes/SimplePie/src/Net/IPv6.php | not started |  |
+| class | SimplePie\Net\IPv6 | wp-includes/SimplePie/src/Net/IPv6.php | verified | wprs_http_client::requests::ipv6::simplepie; suite:SimplePie\Net\IPv6::uncompress, suite:SimplePie\Net\IPv6::compress, suite:SimplePie\Net\IPv6::check_ipv6, suite:SimplePie\Net\IPv6::checkIPv6 |
 | class | SimplePie\Parse\Date | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
 | class | SimplePie\Parser | wp-includes/SimplePie/src/Parser.php | not started |  |
 | class | SimplePie\Rating | wp-includes/SimplePie/src/Rating.php | not started |  |
@@ -11300,11 +11300,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | SimplePie\Misc::url_remove_credentials | wp-includes/SimplePie/src/Misc.php | not started |  |
 | method | SimplePie\Misc::windows_1252_to_utf8 | wp-includes/SimplePie/src/Misc.php | not started |  |
 | method | SimplePie\Misc::xml_encoding | wp-includes/SimplePie/src/Misc.php | not started |  |
-| method | SimplePie\Net\IPv6::checkIPv6 | wp-includes/SimplePie/src/Net/IPv6.php | not started |  |
-| method | SimplePie\Net\IPv6::check_ipv6 | wp-includes/SimplePie/src/Net/IPv6.php | not started |  |
-| method | SimplePie\Net\IPv6::compress | wp-includes/SimplePie/src/Net/IPv6.php | not started |  |
-| method | SimplePie\Net\IPv6::split_v6_v4 | wp-includes/SimplePie/src/Net/IPv6.php | not started |  |
-| method | SimplePie\Net\IPv6::uncompress | wp-includes/SimplePie/src/Net/IPv6.php | not started |  |
+| method | SimplePie\Net\IPv6::checkIPv6 | wp-includes/SimplePie/src/Net/IPv6.php | verified | wprs_http_client::requests::ipv6::simplepie::checkIPv6; suite:SimplePie\Net\IPv6::checkIPv6 |
+| method | SimplePie\Net\IPv6::check_ipv6 | wp-includes/SimplePie/src/Net/IPv6.php | verified | wprs_http_client::requests::ipv6::simplepie::check_ipv6; suite:SimplePie\Net\IPv6::check_ipv6 |
+| method | SimplePie\Net\IPv6::compress | wp-includes/SimplePie/src/Net/IPv6.php | verified | wprs_http_client::requests::ipv6::simplepie::compress; suite:SimplePie\Net\IPv6::compress |
+| method | SimplePie\Net\IPv6::split_v6_v4 | wp-includes/SimplePie/src/Net/IPv6.php | verified | wprs_http_client::requests::ipv6::simplepie (split_v6_v4); suite:SimplePie\Net\IPv6::compress, suite:SimplePie\Net\IPv6::check_ipv6 |
+| method | SimplePie\Net\IPv6::uncompress | wp-includes/SimplePie/src/Net/IPv6.php | verified | wprs_http_client::requests::ipv6::simplepie::uncompress; suite:SimplePie\Net\IPv6::uncompress |
 | method | SimplePie\Parse\Date::__construct | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
 | method | SimplePie\Parse\Date::add_callback | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
 | method | SimplePie\Parse\Date::date_asctime | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
