@@ -1028,6 +1028,70 @@ fn dispatch(
                 &align,
             ))
         }
+        "fs_direct" => {
+            use crate::admin::filesystem_direct as fsd;
+            let fs_direct = fsd::FsDirect {
+                chmod_file: 0o644,
+                chmod_dir: 0o755,
+            };
+            fsd::run_script(&arg(0), &mut |method, step_args| {
+                fsd::call(&fs_direct, method, step_args, 0)
+            })
+            .map_err(|_| QueryError::Unsupported("fs_direct temp dir"))?
+        }
+        "fs_base" => {
+            use crate::admin::filesystem_direct as fsd;
+            let fs_direct = fsd::FsDirect {
+                chmod_file: 0o644,
+                chmod_dir: 0o755,
+            };
+            let method = String::from_utf8_lossy(&bytes_arg(args, 0, "direct")).into_owned();
+            let mut base = fsd::FsBase::new(
+                fs_direct,
+                &method,
+                b"<ABSPATH>/",
+                b"<CONTENT>",
+                b"<CONTENT>/plugins",
+                b"<CONTENT>/languages",
+            );
+            fsd::run_script(&arg(1), &mut |step, step_args| {
+                let bytes = |i: usize| {
+                    step_args
+                        .get(i)
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default()
+                };
+                match step {
+                    "stub" => fsd::base_stub(&String::from_utf8_lossy(&bytes(0))),
+                    "is_binary" => Value::Bool(fsd::is_binary(&bytes(0))),
+                    "abspath" => base.abspath(),
+                    "wp_content_dir" => base.wp_content_dir(),
+                    "wp_plugins_dir" => base.wp_plugins_dir(),
+                    "wp_lang_dir" => base.wp_lang_dir(),
+                    "find_folder" => base.find_folder(&bytes(0)),
+                    "search_for_folder" => base.search_for_folder(
+                        &bytes(0),
+                        &step_args
+                            .get(1)
+                            .map_or(b".".to_vec(), Value::to_string_bytes),
+                        step_args.get(2).is_some_and(Value::to_bool),
+                    ),
+                    "mkdir" => base.fs.mkdir(
+                        &bytes(0),
+                        &Value::Bool(false),
+                        &Value::Bool(false),
+                        &Value::Bool(false),
+                    ),
+                    "put_contents" => {
+                        base.fs
+                            .put_contents(&bytes(0), &bytes(1), &Value::Bool(false))
+                    }
+                    "chdir" => base.fs.chdir(&bytes(0)),
+                    _ => Value::String(format!("unknown step {step}").into_bytes()),
+                }
+            })
+            .map_err(|_| QueryError::Unsupported("fs_base temp dir"))?
+        }
         "sanitize_category_field" => {
             let field = bytes_arg(args, 0, "");
             let val = arg(1);
