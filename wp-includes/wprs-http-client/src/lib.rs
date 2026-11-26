@@ -10,6 +10,7 @@ pub mod ixr;
 pub mod ixr_classes;
 pub mod oembed;
 pub mod proxy;
+pub mod psr7_message;
 pub mod psr7_uri;
 pub mod requests;
 pub mod simplepie;

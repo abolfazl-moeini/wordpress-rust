@@ -172,6 +172,18 @@ URI_METHODS = ['__construct', '__toString', 'getScheme', 'getAuthority', 'getUse
 for _m in URI_METHODS:
     COUNTS[f'{URI_CLASS}::{_m}'] = 128
     SOURCES[f'{URI_CLASS}::{_m}'] = 'wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php'
+PSR7_NS = 'WordPress\\AiClientDependencies\\Nyholm\\Psr7\\'
+PSR7_CLASSES = {
+    'MessageTrait': ('MessageTrait.php', ['getProtocolVersion', 'withProtocolVersion', 'getHeaders', 'hasHeader', 'getHeader', 'getHeaderLine', 'withHeader', 'withAddedHeader', 'withoutHeader',
+                                          'getBody', 'withBody', 'setHeaders', 'validateAndTrimHeader']),
+    'RequestTrait': ('RequestTrait.php', ['getRequestTarget', 'withRequestTarget', 'getMethod', 'withMethod', 'getUri', 'withUri', 'updateHostFromUri']),
+    'Request': ('Request.php', ['__construct']),
+    'Response': ('Response.php', ['__construct', 'getStatusCode', 'getReasonPhrase', 'withStatus']),
+}
+for _cls, (_path, _methods) in PSR7_CLASSES.items():
+    for _m in _methods:
+        COUNTS[f'{PSR7_NS}{_cls}::{_m}'] = 128
+        SOURCES[f'{PSR7_NS}{_cls}::{_m}'] = f'wp-includes/php-ai-client/third-party/Nyholm/Psr7/{_path}'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -1749,11 +1761,119 @@ def uri_program(rng, function):
     return {'uri': 1, 'ctor': ctor, 'ops': ops}
 
 
+PSR_HEADER_NAMES = ['Content-Type', 'X-Custom', 'Host', 'host', 'ACCEPT', 'accept', '123', 'X Bad', '', 'a:b', 'Set-Cookie', 'X-Multi', 'caf\u00e9', "x'y", 'a_b', '~!#$%&*+.^`|-', 'X-Trail\n']
+PSR_HEADER_VALUES = ['text/html', ' padded \t', 'a\nb', 'tab\tx', 'caf\u00e9', 'x\n', '', '0', '1.5', 'ctl\x01', 'del\x7f', 'it\'s', 'x' * 30, '\x80\xff', ' ', '\t', 'a, b']
+
+
+def psr_header_value(rng):
+    r = rng.random()
+    if r < .6:
+        return hx(rng.choice(PSR_HEADER_VALUES))
+    if r < .75:
+        return seq([hx(rng.choice(PSR_HEADER_VALUES)) for _ in range(rng.randint(1, 3))])
+    if r < .8:
+        return seq([])
+    return rng.choice([5, 1.5, 0, None, True, False, seq([5, hx('a')]), seq([None]), seq([seq([])]), arr([('a', hx('b'))])])
+
+
+def psr_headers(rng):
+    items = []
+    for _ in range(rng.randint(0, 3)):
+        name = rng.choice(PSR_HEADER_NAMES) if rng.random() < .93 else rng.choice([5, 0])
+        items.append((hx(name) if isinstance(name, str) else name, psr_header_value(rng)))
+    return arr(items)
+
+
+PSR_URIS = ['http://example.com/path?x=1', 'https://h:8443/a b', 'http://u:p@Host:80/', '/relative', '', 'http://h', 'http://[::1]/x', '//h/p', 'mailto:a@b.c', 'http://h:99999/', 'x://y:0/z', 'http://h/%zz']
+
+
+def psr_uri_arg(rng, allow_bad=True):
+    r = rng.random()
+    if r < .55:
+        return hx(rng.choice(PSR_URIS))
+    if r < .92:
+        return {'psr_uri': hx(rng.choice([u for u in PSR_URIS if u != 'http://h:99999/']))}
+    return rng.choice([None, 5, seq([]), True]) if allow_bad else hx('http://h')
+
+
+def psr_body_arg(rng):
+    r = rng.random()
+    if r < .25:
+        return None
+    if r < .4:
+        return hx('')
+    if r < .7:
+        return hx(rng.choice(['body text', 'caf\u00e9', '0', 'x' * 50]))
+    if r < .85:
+        return {'psr_stream': hx(rng.choice(['stream body', '']))}
+    return rng.choice([5, 0, False, 1.5, seq([]), True])
+
+
+def psr7_program(rng, function):
+    cls, method = function[len(PSR7_NS):].split('::')
+    is_request = cls in ('Request', 'RequestTrait') or (cls == 'MessageTrait' and rng.random() < .5)
+    if is_request:
+        class_name = 'Request'
+        ctor = [hx(rng.choice(['GET', 'post', 'PUT', '', 'ge t']))] if rng.random() < .97 else [rng.choice([None, 5, seq([])])]
+        ctor += [psr_uri_arg(rng)]
+        if rng.random() < .8:
+            ctor += [psr_headers(rng) if rng.random() < .95 else rng.choice([hx('x'), None, 5])]
+            if rng.random() < .6:
+                ctor += [psr_body_arg(rng)]
+                if rng.random() < .4:
+                    ctor += [hx(rng.choice(['1.0', '1.1', '2', ''])) if rng.random() < .9 else rng.choice([None, seq([])])]
+    else:
+        class_name = 'Response'
+        ctor = []
+        if rng.random() < .9:
+            ctor = [rng.choice([200, 404, 100, 599, 0, 600, 418, 511, hx('201'), hx('x'), 2.0, True, None, seq([])])]
+            if rng.random() < .8:
+                ctor += [psr_headers(rng) if rng.random() < .95 else rng.choice([hx('x'), None, 5])]
+                if rng.random() < .6:
+                    ctor += [psr_body_arg(rng)]
+                    if rng.random() < .5:
+                        ctor += [hx(rng.choice(['1.0', '1.1', '2', ''])) if rng.random() < .9 else rng.choice([None, seq([])])]
+                        if rng.random() < .6:
+                            ctor += [rng.choice([hx('Custom'), hx(''), None, 5, seq([])])]
+    if method == '__construct':
+        return {'psr7': 1, 'class': class_name, 'ctor': ctor, 'ops': [['getHeaders']] if rng.random() < .3 else []}
+    name_arg = lambda: hx(rng.choice(PSR_HEADER_NAMES)) if rng.random() < .93 else rng.choice([None, 5, seq([])])
+    def call(m):
+        if m == 'withProtocolVersion':
+            return [m, rng.choice([hx('1.0'), hx('1.1'), hx('2'), 2, 1.1, True, None, seq([]), hx('')])]
+        if m in ('hasHeader', 'getHeader', 'getHeaderLine', 'withoutHeader'):
+            return [m, name_arg()]
+        if m in ('withHeader', 'withAddedHeader', 'validateAndTrimHeader'):
+            return [m, name_arg(), psr_header_value(rng)]
+        if m == 'setHeaders':
+            return [m, psr_headers(rng) if rng.random() < .95 else None]
+        if m == 'withBody':
+            return [m, rng.choice([{'psr_stream': hx('new body')}, {'psr_current': 'stream'}, {'psr_current': 'stream'}, hx('text'), None])]
+        if m == 'withRequestTarget':
+            return [m, hx(rng.choice(['/path', '*', 'http://h/x', '', 'a b', 'tab\t', 'nl\n', '/p?q=1'])) if rng.random() < .93 else rng.choice([None, 5])]
+        if m == 'withMethod':
+            return [m, hx(rng.choice(['GET', 'post', '', 'a b'])) if rng.random() < .93 else rng.choice([None, 5])]
+        if m == 'withUri':
+            uri = rng.choice([{'psr_uri': hx(rng.choice(PSR_URIS[:6]))}, {'psr_current': 'uri'}, hx('http://x'), None])
+            return [m, uri] + ([rng.choice([True, False, 1, 0, None, hx('')])] if rng.random() < .7 else [])
+        if m == 'withStatus':
+            return [m, rng.choice([200, 404, 99, 600, 301, hx('500'), hx('abc'), hx('200x'), 2.5, True, None, seq([])])] + ([rng.choice([hx(''), hx('Custom'), None, 5, seq([])])] if rng.random() < .7 else [])
+        return [m]
+    ops = [call(method)]
+    if rng.random() < .5:
+        ops = [call(rng.choice(['withHeader', 'withAddedHeader', 'withProtocolVersion'] + (['withUri', 'withMethod'] if class_name == 'Request' else ['withStatus'])))] + ops
+    if rng.random() < .3:
+        ops.append(['getHeaders'])
+    return {'psr7': 1, 'class': class_name, 'ctor': ctor, 'ops': ops}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
+    if function.startswith(PSR7_NS) and function[len(PSR7_NS):].split('::')[0] in PSR7_CLASSES:
+        return [psr7_program(rng, function) for _ in range(n)]
     if function.startswith(URI_CLASS + '::'):
         return [uri_program(rng, function) for _ in range(n)]
     if function.startswith('IXR_Message::'):

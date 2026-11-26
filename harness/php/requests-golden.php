@@ -34,6 +34,8 @@ function wprs_rq_in($v) {
     }
     if (isset($v['dict'])) { return new \WpOrg\Requests\Utility\CaseInsensitiveDictionary(wprs_rq_in($v['dict'])); }
     if (isset($v['cb'])) { return new Wprs_Rq_Cb(wprs_rq_in($v['cb'])); }
+    if (array_key_exists('psr_uri', $v)) { return new \WordPress\AiClientDependencies\Nyholm\Psr7\Uri(wprs_rq_in($v['psr_uri'])); }
+    if (array_key_exists('psr_stream', $v)) { return \WordPress\AiClientDependencies\Nyholm\Psr7\Stream::create(wprs_rq_in($v['psr_stream'])); }
     if (array_key_exists('ixr_date', $v)) { return new IXR_Date(wprs_rq_in($v['ixr_date'])); }
     if (array_key_exists('ixr_base64', $v)) { return new IXR_Base64(wprs_rq_in($v['ixr_base64'])); }
     if (array_key_exists('stdclass', $v)) {
@@ -425,6 +427,66 @@ function wprs_ixr_dump($v) {
     }
     return wprs_rq_out($v);
 }
+/** One program over a Nyholm PSR-7 Request or Response: constructor, then each op; a returned message replaces the current one. */
+function wprs_rq_psr7_program(array $in) {
+    $ns = 'WordPress\\AiClientDependencies\\Nyholm\\Psr7\\';
+    $cls = $ns . $in['class'];
+    $streamIface = 'WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface';
+    $uriIface = 'WordPress\\AiClientDependencies\\Psr\\Http\\Message\\UriInterface';
+    set_error_handler(static fn() => true);
+    try {
+        $o = new $cls(...array_map('wprs_rq_in', $in['ctor'] ?? []));
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    }
+    restore_error_handler();
+    $dump = static fn($m) => wprs_rq_out((function () {
+        $out = ['headers' => $this->headers, 'headerNames' => $this->headerNames, 'protocol' => $this->protocol,
+                'stream' => $this->stream === null ? null : (string) $this->stream];
+        if ($this instanceof \WordPress\AiClientDependencies\Psr\Http\Message\RequestInterface) {
+            $out['method'] = $this->method;
+            $out['requestTarget'] = $this->requestTarget;
+            $out['uri'] = (string) $this->uri;
+        } else {
+            $out['reasonPhrase'] = $this->reasonPhrase;
+            $out['statusCode'] = $this->statusCode;
+        }
+        return $out;
+    })->call($m));
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $method = $op[0];
+        $a = [];
+        foreach (array_slice($op, 1) as $arg) {
+            if (is_array($arg) && isset($arg['psr_current'])) {
+                $a[] = $arg['psr_current'] === 'uri' ? $o->getUri() : $o->getBody();
+            } else {
+                $a[] = wprs_rq_in($arg);
+            }
+        }
+        set_error_handler(static fn() => true);
+        try {
+            $r = (function () use ($method, $a) { return $this->$method(...$a); })->call($o);
+            if ($r instanceof $cls) {
+                $same = $r === $o;
+                $o = $r;
+                $results[] = ['msg' => ['same' => $same, 'dump' => $dump($r)]];
+            } elseif ($r instanceof $streamIface) {
+                $results[] = ['stream' => wprs_rq_out((string) $r)];
+            } elseif ($r instanceof $uriIface) {
+                $results[] = ['uri' => wprs_rq_out((string) $r)];
+            } else {
+                $results[] = ['ok' => wprs_rq_out($r)];
+            }
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        } finally {
+            restore_error_handler();
+        }
+    }
+    return ['results' => $results, 'props' => $dump($o)];
+}
 /** One program over a Nyholm PSR-7 Uri: the constructor, then each op, where a returned Uri replaces the current one. */
 function wprs_rq_uri_program(array $in) {
     $cls = 'WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Uri';
@@ -506,6 +568,11 @@ $function = $inputs['function'];
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
+    if (array_key_exists('psr7', $in)) {
+        $value = wprs_rq_psr7_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (array_key_exists('uri', $in)) {
         $value = wprs_rq_uri_program($in);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

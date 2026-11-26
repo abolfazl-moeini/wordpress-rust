@@ -41,6 +41,15 @@ pub(crate) fn value_in(v: &Json) -> Result<Value, String> {
     if let Some(kind) = v.get("obj").and_then(Json::as_str) {
         return Ok(object(kind));
     }
+    if let Some(text) = v.get("psr_uri") {
+        let uri =
+            wprs_http_client::psr7_uri::Uri::new(Some(&value_in(text)?)).map_err(|e| e.message)?;
+        return Ok(wprs_http_client::psr7_message::UriObject::create(uri).to_value());
+    }
+    if let Some(text) = v.get("psr_stream") {
+        let content = value_in(text)?.to_string_bytes();
+        return Ok(wprs_http_client::psr7_message::Stream::create(&content).to_value());
+    }
     if let Some(time) = v.get("ixr_date") {
         return wprs_http_client::ixr_classes::new_date(&value_in(time)?).map_err(|e| e.message);
     }
@@ -1786,6 +1795,133 @@ fn spobj_program(input: &Json) -> Result<Json, String> {
     }
 }
 
+/// One program over a Nyholm PSR-7 Request or Response.
+fn psr7_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::psr7_message::{Kind, Message, Stream, UriObject};
+    let class = input.get("class").and_then(Json::as_str).ok_or("class")?;
+    let ctor: Vec<Value> = match input.get("ctor").and_then(Json::as_array) {
+        Some(items) => items.iter().map(value_in).collect::<Result<_, _>>()?,
+        None => Vec::new(),
+    };
+    let built = match class {
+        "Request" => Message::new_request(&ctor),
+        _ => Message::new_response(&ctor),
+    };
+    let mut message = match built {
+        Ok(m) => m,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("method")?.to_owned();
+        let mut args: Vec<Value> = Vec::new();
+        for raw in &op[1..] {
+            args.push(match raw.get("psr_current").and_then(Json::as_str) {
+                Some("uri") => message
+                    .uri
+                    .as_ref()
+                    .map(UriObject::to_value)
+                    .unwrap_or(Value::Null),
+                Some(_) => message.get_body().to_value(),
+                None => value_in(raw)?,
+            });
+        }
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        enum Outcome {
+            Plain(Result<Value, Thrown>),
+            Changed(Result<Option<Message>, Thrown>),
+            Replaced(Result<Message, Thrown>),
+            Stream(Stream),
+            Uri(Vec<u8>),
+        }
+        let outcome = match method.as_str() {
+            "getProtocolVersion" => {
+                Outcome::Plain(Ok(Value::String(message.get_protocol_version())))
+            }
+            "withProtocolVersion" => Outcome::Changed(message.with_protocol_version(&arg(0))),
+            "getHeaders" => Outcome::Plain(Ok(message.get_headers())),
+            "hasHeader" => Outcome::Plain(message.has_header(&arg(0)).map(Value::Bool)),
+            "getHeader" => Outcome::Plain(message.get_header(&arg(0))),
+            "getHeaderLine" => Outcome::Plain(message.get_header_line(&arg(0)).map(Value::String)),
+            "withHeader" => Outcome::Replaced(message.with_header(&arg(0), &arg(1))),
+            "withAddedHeader" => Outcome::Replaced(message.with_added_header(&arg(0), &arg(1))),
+            "withoutHeader" => Outcome::Changed(message.without_header(&arg(0))),
+            "getBody" => Outcome::Stream(message.get_body()),
+            "withBody" => Outcome::Changed(message.with_body(&arg(0))),
+            "setHeaders" => Outcome::Plain(message.set_headers(&arg(0)).map(|()| Value::Null)),
+            "validateAndTrimHeader" => Outcome::Plain(
+                Message::validate_and_trim_header(&arg(0), &arg(1)).map(|values| {
+                    let mut out = PhpArray::new();
+                    for (i, v) in values.into_iter().enumerate() {
+                        out.insert(Key::Int(i as i64), Value::String(v));
+                    }
+                    Value::Array(out)
+                }),
+            ),
+            "getRequestTarget" if message.kind == Kind::Request => {
+                Outcome::Plain(Ok(Value::String(message.get_request_target())))
+            }
+            "withRequestTarget" if message.kind == Kind::Request => {
+                Outcome::Replaced(message.with_request_target(&arg(0)))
+            }
+            "getMethod" if message.kind == Kind::Request => {
+                Outcome::Plain(Ok(Value::String(message.method.clone())))
+            }
+            "withMethod" if message.kind == Kind::Request => {
+                Outcome::Replaced(message.with_method(&arg(0)))
+            }
+            "getUri" if message.kind == Kind::Request => Outcome::Uri(
+                message
+                    .uri
+                    .as_ref()
+                    .map(|u| u.uri.to_string_value())
+                    .unwrap_or_default(),
+            ),
+            "withUri" if message.kind == Kind::Request => Outcome::Changed(
+                message.with_uri(&arg(0), &args.get(1).cloned().unwrap_or(Value::Bool(false))),
+            ),
+            "updateHostFromUri" if message.kind == Kind::Request => {
+                message.update_host_from_uri();
+                Outcome::Plain(Ok(Value::Null))
+            }
+            "getStatusCode" if message.kind == Kind::Response => {
+                Outcome::Plain(Ok(message.get_status_code()))
+            }
+            "getReasonPhrase" if message.kind == Kind::Response => {
+                Outcome::Plain(message.get_reason_phrase())
+            }
+            "withStatus" if message.kind == Kind::Response => {
+                Outcome::Replaced(message.with_status(
+                    &arg(0),
+                    &args.get(1).cloned().unwrap_or(Value::String(Vec::new())),
+                ))
+            }
+            other => return Err(format!("unknown psr7 op {other}")),
+        };
+        let record = |same: bool, message: &Message| json!({"msg": {"same": same, "dump": value_out(&message.dump())}});
+        results.push(match outcome {
+            Outcome::Plain(result) => reply(result),
+            Outcome::Changed(Ok(changed)) => {
+                let same = changed.is_none();
+                if let Some(new) = changed {
+                    message = new;
+                }
+                record(same, &message)
+            }
+            Outcome::Changed(Err(e)) => thrown(&e),
+            Outcome::Replaced(Ok(new)) => {
+                message = new;
+                record(false, &message)
+            }
+            Outcome::Replaced(Err(e)) => thrown(&e),
+            Outcome::Stream(stream) => json!({"stream": value_out(&Value::String(stream.content))}),
+            Outcome::Uri(text) => json!({"uri": value_out(&Value::String(text))}),
+        });
+    }
+    Ok(json!({"results": results, "props": value_out(&message.dump())}))
+}
+
 /// One program over a Nyholm PSR-7 Uri.
 fn uri_program(input: &Json) -> Result<Json, String> {
     use wprs_http_client::psr7_uri::{self, Uri};
@@ -1865,6 +2001,9 @@ fn uri_program(input: &Json) -> Result<Json, String> {
 }
 
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("psr7").is_some() {
+        return psr7_program(input);
+    }
     if input.get("uri").is_some() {
         return uri_program(input);
     }

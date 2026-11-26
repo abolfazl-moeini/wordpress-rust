@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 108 |
-| class | 824 | 230 |
+| class | 824 | 235 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2166 |
 | hook | 3110 | 509 |
-| method | 7528 | 1952 |
+| method | 7528 | 1977 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -1057,15 +1057,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WordPress\AiClientDependencies\Http\Discovery\Strategy\PuliBetaStrategy | wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/PuliBetaStrategy.php | not started |  |
 | class | WordPress\AiClientDependencies\Nyholm\Psr7\Factory\HttplugFactory | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php | not started |  |
 | class | WordPress\AiClientDependencies\Nyholm\Psr7\Factory\Psr17Factory | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/Psr17Factory.php | not started |  |
-| class | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| class | WordPress\AiClientDependencies\Nyholm\Psr7\Request | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Request.php | not started |  |
-| class | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | not started |  |
-| class | WordPress\AiClientDependencies\Nyholm\Psr7\Response | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php | not started |  |
+| class | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getHeaders, suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withHeader |
+| class | WordPress\AiClientDependencies\Nyholm\Psr7\Request | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Request.php | verified | wprs_http_client::psr7_message::Message; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Request::__construct |
+| class | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | verified | wprs_http_client::psr7_message::Message; suite:WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::getRequestTarget, suite:WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::withUri |
+| class | WordPress\AiClientDependencies\Nyholm\Psr7\Response | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php | verified | wprs_http_client::psr7_message::Message; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Response::__construct, suite:WordPress\AiClientDependencies\Nyholm\Psr7\Response::withStatus |
 | class | WordPress\AiClientDependencies\Nyholm\Psr7\ServerRequest | wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php | not started |  |
 | class | WordPress\AiClientDependencies\Nyholm\Psr7\Stream | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php | not started |  |
 | class | WordPress\AiClientDependencies\Nyholm\Psr7\StreamTrait | wp-includes/php-ai-client/third-party/Nyholm/Psr7/StreamTrait.php | not started |  |
 | class | WordPress\AiClientDependencies\Nyholm\Psr7\UploadedFile | wp-includes/php-ai-client/third-party/Nyholm/Psr7/UploadedFile.php | not started |  |
-| class | WordPress\AiClientDependencies\Nyholm\Psr7\Uri | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | not started |  |
+| class | WordPress\AiClientDependencies\Nyholm\Psr7\Uri | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php | verified | wprs_http_client::psr7_uri::Uri; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::__construct, suite:WordPress\AiClientDependencies\Nyholm\Psr7\Uri::__toString |
 | class | WordPress\AiClientDependencies\Psr\EventDispatcher\EventDispatcherInterface | wp-includes/php-ai-client/third-party/Psr/EventDispatcher/EventDispatcherInterface.php | not started |  |
 | class | WordPress\AiClientDependencies\Psr\Http\Client\ClientExceptionInterface | wp-includes/php-ai-client/third-party/Psr/Http/Client/ClientExceptionInterface.php | not started |  |
 | class | WordPress\AiClientDependencies\Psr\Http\Client\ClientInterface | wp-includes/php-ai-client/third-party/Psr/Http/Client/ClientInterface.php | not started |  |
@@ -14637,31 +14637,31 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WordPress\AiClientDependencies\Nyholm\Psr7\Factory\Psr17Factory::createStreamFromResource | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/Psr17Factory.php | not started |  |
 | method | WordPress\AiClientDependencies\Nyholm\Psr7\Factory\Psr17Factory::createUploadedFile | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/Psr17Factory.php | not started |  |
 | method | WordPress\AiClientDependencies\Nyholm\Psr7\Factory\Psr17Factory::createUri | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/Psr17Factory.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getBody | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getHeader | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getHeaderLine | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getHeaders | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getProtocolVersion | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::hasHeader | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::setHeaders | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::validateAndTrimHeader | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withAddedHeader | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withBody | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withHeader | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withProtocolVersion | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withoutHeader | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Request::__construct | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Request.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::getMethod | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::getRequestTarget | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::getUri | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::updateHostFromUri | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::withMethod | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::withRequestTarget | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::withUri | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Response::__construct | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Response::getReasonPhrase | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Response::getStatusCode | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php | not started |  |
-| method | WordPress\AiClientDependencies\Nyholm\Psr7\Response::withStatus | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php | not started |  |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getBody | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message::getBody; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getBody |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getHeader | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message::getHeader; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getHeader |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getHeaderLine | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message::getHeaderLine; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getHeaderLine |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getHeaders | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message::getHeaders; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getHeaders |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getProtocolVersion | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message::getProtocolVersion; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::getProtocolVersion |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::hasHeader | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message::hasHeader; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::hasHeader |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::setHeaders | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message::setHeaders; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::setHeaders |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::validateAndTrimHeader | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message::validateAndTrimHeader; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::validateAndTrimHeader |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withAddedHeader | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message::withAddedHeader; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withAddedHeader |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withBody | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message::withBody; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withBody |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withHeader | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message::withHeader; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withHeader |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withProtocolVersion | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message::withProtocolVersion; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withProtocolVersion |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withoutHeader | wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php | verified | wprs_http_client::psr7_message::Message::withoutHeader; suite:WordPress\AiClientDependencies\Nyholm\Psr7\MessageTrait::withoutHeader |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Request::__construct | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Request.php | verified | wprs_http_client::psr7_message::Message::__construct; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Request::__construct |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::getMethod | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | verified | wprs_http_client::psr7_message::Message::getMethod; suite:WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::getMethod |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::getRequestTarget | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | verified | wprs_http_client::psr7_message::Message::getRequestTarget; suite:WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::getRequestTarget |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::getUri | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | verified | wprs_http_client::psr7_message::Message::getUri; suite:WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::getUri |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::updateHostFromUri | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | verified | wprs_http_client::psr7_message::Message::updateHostFromUri; suite:WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::updateHostFromUri |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::withMethod | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | verified | wprs_http_client::psr7_message::Message::withMethod; suite:WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::withMethod |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::withRequestTarget | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | verified | wprs_http_client::psr7_message::Message::withRequestTarget; suite:WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::withRequestTarget |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::withUri | wp-includes/php-ai-client/third-party/Nyholm/Psr7/RequestTrait.php | verified | wprs_http_client::psr7_message::Message::withUri; suite:WordPress\AiClientDependencies\Nyholm\Psr7\RequestTrait::withUri |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Response::__construct | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php | verified | wprs_http_client::psr7_message::Message::__construct; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Response::__construct |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Response::getReasonPhrase | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php | verified | wprs_http_client::psr7_message::Message::getReasonPhrase; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Response::getReasonPhrase |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Response::getStatusCode | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php | verified | wprs_http_client::psr7_message::Message::getStatusCode; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Response::getStatusCode |
+| method | WordPress\AiClientDependencies\Nyholm\Psr7\Response::withStatus | wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php | verified | wprs_http_client::psr7_message::Message::withStatus; suite:WordPress\AiClientDependencies\Nyholm\Psr7\Response::withStatus |
 | method | WordPress\AiClientDependencies\Nyholm\Psr7\ServerRequest::__construct | wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php | not started |  |
 | method | WordPress\AiClientDependencies\Nyholm\Psr7\ServerRequest::getAttribute | wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php | not started |  |
 | method | WordPress\AiClientDependencies\Nyholm\Psr7\ServerRequest::getAttributes | wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php | not started |  |

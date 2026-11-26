@@ -510,3 +510,19 @@ pub fn rawurlencode_match_zero(match_value: &Value) -> Result<Vec<u8>, Thrown> {
         }),
     }
 }
+
+impl Uri {
+    /// `new Uri( $uri )` called from a strict_types file: only a string is accepted.
+    pub fn new_strict(uri: &Value) -> Result<Uri, Thrown> {
+        match uri {
+            Value::String(_) => Uri::new(Some(uri)),
+            other => Err(Thrown {
+                class: "TypeError",
+                message: format!(
+                    "{CLASS}::__construct(): Argument #1 ($uri) must be of type string, {} given",
+                    zend_type(other)
+                ),
+            }),
+        }
+    }
+}
