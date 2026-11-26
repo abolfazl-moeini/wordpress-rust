@@ -3355,6 +3355,8 @@ def programs_for(function):
         if full_cls in ai_http_corpus.SHORT:
             return [ai_http_corpus.program(rng, full_cls, method) for _ in range(n)]
         return [ai_dto_program(rng, full_cls, method) for _ in range(n)]
+    if function.rsplit('::', 1)[0] in ai_http_corpus.SHORT:
+        return [ai_http_corpus.program(rng, function.rsplit('::', 1)[0], method) for _ in range(n)]
     if function.startswith(SP_ENCLOSURE_CLASS + '::'):
         return [sp_enclosure_program(rng, method) for _ in range(n)]
     if function.startswith(PSR7_NS):

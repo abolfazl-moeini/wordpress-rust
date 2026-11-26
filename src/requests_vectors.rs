@@ -3659,6 +3659,24 @@ fn ai_http_decode(
             properties: props,
         });
     }
+    if let Some(parts) = raw.get("psr_response").and_then(Json::as_array) {
+        use wprs_http_client::simplepie::http_response::{PSR_DOUBLE_CLASS, response_shape};
+        let args: Vec<Value> = parts.iter().map(value_in).collect::<Result<_, _>>()?;
+        let m = Message::new_response(&args).map_err(|e| e.message)?;
+        let Value::Array(shape) = response_shape(&m) else {
+            return Err("response shape".into());
+        };
+        return Ok(Value::Object {
+            class: PSR_DOUBLE_CLASS.to_owned(),
+            properties: shape,
+        });
+    }
+    if raw.get("psr_response_plain").is_some() {
+        return Ok(Value::Object {
+            class: "WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response".to_owned(),
+            properties: PhpArray::new(),
+        });
+    }
     if let Some(pair) = raw.get("throwable").and_then(Json::as_array) {
         let cls = pair
             .first()

@@ -57,6 +57,24 @@ pub(crate) fn clone_php_value(v: &Value) -> Result<Value, Thrown> {
                 None => Ok(v.clone()),
             }
         }
+        super::requirements::MessageBuilder::CLASS => {
+            match super::requirements::MessageBuilder::from_value(v) {
+                Some(o) => o.clone_php().map(|c| c.to_value()),
+                None => Ok(v.clone()),
+            }
+        }
+        super::requirements::BeforeGenerateResultEvent::CLASS => {
+            match super::requirements::BeforeGenerateResultEvent::from_value(v) {
+                Some(o) => o.clone_php().map(|c| c.to_value()),
+                None => Ok(v.clone()),
+            }
+        }
+        super::requirements::AfterGenerateResultEvent::CLASS => {
+            match super::requirements::AfterGenerateResultEvent::from_value(v) {
+                Some(o) => o.clone_php().map(|c| c.to_value()),
+                None => Ok(v.clone()),
+            }
+        }
         _ => Ok(v.clone()),
     }
 }
@@ -98,7 +116,7 @@ fn enum_from_strict(class: &str, value: &Value) -> Result<EnumInstance, Thrown> 
 }
 
 /// `SomeEnum::from( $value )` called by `array_map()` closures (weak string coercion).
-fn enum_from_closure(
+pub(crate) fn enum_from_closure(
     class: &str,
     closure_class: &str,
     arg: &str,
