@@ -111,6 +111,12 @@ EXTRA = {
         '__construct', 'get_permanent_uri', 'get_final_requested_uri', 'get_status_code', 'get_headers', 'has_header',
         'get_header', 'with_header', 'get_header_line', 'get_body_content', 'maybe_update_headers', 'set_headers',
         'flatten_headers', 'fromResponse']),
+    'SimplePie\\Registry': ('wp-includes/SimplePie/src/Registry.php', ['__construct', 'register', 'get_class', 'create']),
+    'SimplePie\\Sanitize': ('wp-includes/SimplePie/src/Sanitize.php', [
+        '__construct', 'remove_div', 'set_image_handler', 'set_registry', 'pass_cache_data', 'pass_file_data',
+        'strip_htmltags', 'encode_instead_of_strip', 'rename_attributes', 'strip_attributes', 'add_attributes',
+        'strip_comments', 'set_output_encoding', 'set_url_replacements', 'set_https_domains', 'is_https_domain',
+        'https_url']),
     AI_NS + 'Events\\BeforeGenerateResultEvent': ('Events/BeforeGenerateResultEvent.php', [
         '__construct', 'getMessages', 'getModel', 'getCapability', '__clone']),
     AI_NS + 'Events\\AfterGenerateResultEvent': ('Events/AfterGenerateResultEvent.php', [
@@ -119,6 +125,8 @@ EXTRA = {
 
 SHORT = {full: full.rsplit('\\', 1)[1] for full in list(CLASSES) + list(EXTRA)}
 SHORT['SimplePie\\File'] = 'SpFile'
+SHORT['SimplePie\\Registry'] = 'SpRegistry'
+SHORT['SimplePie\\Sanitize'] = 'SpSanitize'
 
 
 def program(rng, full_cls, method):
@@ -1643,6 +1651,124 @@ def sp_file_program(rng, method):
     return {'ai_http': 1, 'ops': ops, 'files': SP_FILES}
 
 
+
+# ---- SimplePie\Registry / Sanitize -----------------------------------------------
+
+SP_TYPES = ['SimplePie\\Cache', 'SimplePie\\Locator', 'SimplePie\\Parser', 'SimplePie\\File', 'SimplePie\\Sanitize', 'SimplePie\\Item',
+            'SimplePie\\Author', 'SimplePie\\Category', 'SimplePie\\Enclosure', 'SimplePie\\Caption', 'SimplePie\\Copyright',
+            'SimplePie\\Credit', 'SimplePie\\Rating', 'SimplePie\\Restriction', 'SimplePie\\Content\\Type\\Sniffer', 'SimplePie\\Source',
+            'SimplePie\\Misc', 'SimplePie\\XML\\Declaration\\Parser', 'SimplePie\\Parse\\Date']
+SP_LEGACY = ['Cache', 'Locator', 'Parser', 'File', 'Sanitize', 'Item', 'Author', 'Category', 'Enclosure', 'Caption', 'Copyright', 'Credit',
+             'Rating', 'Restriction', 'Content_Type_Sniffer', 'Source', 'Misc', 'XML_Declaration_Parser', 'Parse_Date']
+SP_SUBS = ['Wprs_Sp_Sub_' + n for n in ['Cache', 'Locator', 'Parser', 'File', 'Sanitize', 'Item', 'Author', 'Category', 'Enclosure', 'Caption',
+                                         'Copyright', 'Credit', 'Rating', 'Restriction', 'Sniffer', 'Source', 'Misc', 'DeclarationParser', 'Date']]
+
+
+def sp_type(rng):
+    return rng.choice([hx(t) for t in SP_TYPES] * 2 + [hx(t) for t in SP_LEGACY] + [hx('bogus'), hx(''), 5, None, hx('simplepie\\author')])
+
+
+def sp_class(rng):
+    return rng.choice([hx(c) for c in SP_SUBS] * 3 + [hx(t) for t in SP_TYPES[:6]] + [hx('stdClass'), hx('ArrayObject'), hx('NoSuchClass'),
+                                                                                          hx(''), hx('\\' + SP_SUBS[6]), hx(SP_SUBS[6].lower()), 5, None])
+
+
+def sp_registry_program(rng, method):
+    ops = [['new', 'g', 'SpRegistry']]
+    if method == 'register':
+        for _ in range(rng.randint(1, 5)):
+            i = rng.randrange(len(SP_TYPES))
+            if rng.random() < .6:
+                ops.append(['call', 'g', 'register', hx(SP_TYPES[i]) if rng.random() < .6 else hx(SP_LEGACY[i]), hx(SP_SUBS[i]) if rng.random() < .8 else sp_class(rng),
+                            *([rng.choice([True, False, 1, hx('x'), None])] if rng.random() < .4 else [])])
+            else:
+                ops.append(['call', 'g', 'register', sp_type(rng), sp_class(rng), *([True] if rng.random() < .3 else [])])
+    elif method == 'get_class':
+        for _ in range(rng.randint(0, 3)):
+            i = rng.randrange(len(SP_TYPES))
+            ops.append(['call', 'g', 'register', hx(SP_TYPES[i]), hx(SP_SUBS[i])])
+        for _ in range(rng.randint(1, 4)):
+            ops.append(['call', 'g', 'get_class', sp_type(rng)])
+    elif method == 'create':
+        for _ in range(rng.randint(1, 3)):
+            t = rng.choice([hx('SimplePie\\Author'), hx('Author'), hx('SimplePie\\Category'), hx('Category'), hx('SimplePie\\Caption'),
+                            hx('SimplePie\\Credit'), hx('SimplePie\\Rating'), hx('SimplePie\\Restriction'), hx('SimplePie\\Copyright'),
+                            hx('SimplePie\\Sanitize'), hx('Sanitize'), hx('bogus'), hx(''), 5])
+            params = rng.choice([[], [seq([hx('N'), hx('http://l'), hx('e@x')])], [seq([hx('a')])], [seq([None, None, hx('z')])], [hx('x')], [seq([seq([])])], []])
+            ops.append(['call', 'g', 'create', t, *params])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def sp_domains(rng):
+    pool = ['example.com', 'www.example.com', 'a.b.example.org', ' padded.com ', '.dot.com.', 'EXAMPLE.COM', 'com', '', '1.2.3', '123', 'a..b', '*.x.com', 'x.com\n']
+    items = [hx(rng.choice(pool)) for _ in range(rng.randint(0, 4))]
+    if rng.random() < .08:
+        items.append(rng.choice([5, None, seq([])]))
+    return seq(items)
+
+
+def sp_sanitize_program(rng, method):
+    ops = [['new', 's', 'SpSanitize']]
+    call = lambda m, *a: ops.append(['call', 's', m, *a])
+    if rng.random() < .3 and method != '__construct':
+        call('set_https_domains', sp_domains(rng))
+    if method == '__construct':
+        pass
+    elif method == 'remove_div':
+        for _ in range(rng.randint(1, 2)):
+            call('remove_div', *rng.choice([[], [True], [False], [0], [hx('0')], [hx('x')], [None], [seq([])], [1.5]]))
+    elif method == 'set_image_handler':
+        call('set_image_handler', *rng.choice([[], [hx('http://img/?u=')], [hx('')], [hx('0')], [False], [True], [5], [0], [None], [1.5]]))
+    elif method == 'set_registry':
+        ops.append(['new', 'g', 'SpRegistry'])
+        if rng.random() < .5:
+            ops.append(['call', 'g', 'register', hx('SimplePie\\Author'), hx('Wprs_Sp_Sub_Author')])
+        call('set_registry', rng.choice([{'ref': 'g'}] * 4 + [None, hx('x')]))
+    elif method == 'pass_cache_data':
+        args = [rng.choice([True, False, 0, hx('x'), None, seq([])]) if rng.random() < .85 else True,
+                rng.choice([hx('./cache'), hx('/tmp/c'), hx(''), hx('0'), 5, None]),
+                rng.choice([hx('md5'), hx('sha1'), hx(''), 5, None, seq([]), hx('strtolower')]),
+                rng.choice([hx('SimplePie\\Cache'), hx('x'), 5, None]),
+                rng.choice([None, None, hx('x')])]
+        call('pass_cache_data', *args[:rng.randint(0, 5)])
+    elif method == 'pass_file_data':
+        args = [rng.choice([hx('SimplePie\\File'), hx('x'), 5, None]), rng.choice([10, 0, 30, hx('5'), None, hx('x'), 2.5, True]),
+                rng.choice([hx('UA/1'), hx(''), hx('0'), 5, None]), rng.choice([True, False, 1, None, hx('x')]),
+                rng.choice([seq([]), arr([('a', 1)]), None, hx('x')])]
+        if rng.random() < .3:
+            call('pass_file_data', *args[:rng.randint(0, 5)])
+        call('pass_file_data', *args[:rng.randint(0, 5)])
+    elif method in ('strip_htmltags', 'strip_attributes', 'rename_attributes'):
+        for _ in range(rng.randint(1, 2)):
+            call(method, *rng.choice([[], [hx('a,b,c')], [hx('')], [hx('0')], [seq([hx('x'), hx('y')])], [seq([])], [None], [False], [5], [True], [hx('single')],
+                                      [arr([('k', hx('v'))])], [hx(',')]]))
+    elif method == 'add_attributes':
+        call('add_attributes', *rng.choice([[], [arr([('a', arr([('x', hx('y'))]))])], [arr([])], [hx('x')], [None], [seq([])]]))
+    elif method in ('encode_instead_of_strip', 'strip_comments'):
+        call(method, *rng.choice([[], [True], [False], [1], [hx('x')], [None], [seq([])]]))
+    elif method == 'set_output_encoding':
+        call(method, *rng.choice([[], [hx('ISO-8859-1')], [hx('')], [5], [None], [seq([])]]))
+    elif method == 'set_url_replacements':
+        call(method, *rng.choice([[], [None], [arr([('a', hx('href'))])], [arr([])], [hx('x')], [5], [seq([hx('q')])]]))
+    elif method == 'set_https_domains':
+        for _ in range(rng.randint(1, 2)):
+            call(method, rng.choice([sp_domains(rng), sp_domains(rng), seq([]), hx('x'), None]))
+    elif method == 'is_https_domain':
+        call('set_https_domains', sp_domains(rng))
+        for _ in range(rng.randint(1, 4)):
+            call(method, rng.choice([hx('example.com'), hx('www.example.com'), hx('sub.www.example.com'), hx('other.org'), hx(''), hx('.example.com.'),
+                                     hx('a.b.example.org'), hx('padded.com'), hx('com'), 5, None, hx('1.2.3'), hx('EXAMPLE.com')]))
+    elif method == 'https_url':
+        call('set_https_domains', sp_domains(rng))
+        for _ in range(rng.randint(1, 4)):
+            call(method, rng.choice([hx('http://example.com/x'), hx('HTTP://www.example.com/'), hx('http://other.org/'), hx('https://example.com/'),
+                                     hx('http://'), hx('http:///path'), hx('http://u:p@example.com:80/p?q#f'), hx('ftp://example.com'), hx(''),
+                                     hx('http://padded.com'), hx('http://a.b.example.org/z'), hx('http://exa mple.com/'), hx('http://1.2.3/'),
+                                     hx('http://example.com:abc/'), hx('//example.com/'), 5, None]))
+    call('strip_htmltags') if False else None
+    return {'ai_http': 1, 'ops': ops}
+
+
 GENERATORS = {
     'HeadersCollection': hc_program,
     'RequestOptions': ro_program,
@@ -1673,6 +1799,8 @@ GENERATORS = {
     'MessageBuilder': msg_builder_program,
     'PromptBuilder': pb_program,
     'RawTextResponse': raw_text_program,
+    'SpRegistry': sp_registry_program,
+    'SpSanitize': sp_sanitize_program,
     'SpFile': sp_file_program,
     'Psr7Response': psr7_response_program,
     'BeforeGenerateResultEvent': before_event_program,
