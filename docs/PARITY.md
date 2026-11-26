@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2467 |
 | hook | 3110 | 524 |
-| method | 7528 | 3259 |
+| method | 7528 | 3296 |
 | rest-route | 257 | 254 |
 | xmlrpc-method | 77 | 0 |
 
@@ -10349,10 +10349,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | AVCSequenceParameterSetReader::readData | wp-includes/ID3/module.audio-video.flv.php | not started |  |
 | method | AVCSequenceParameterSetReader::skipBits | wp-includes/ID3/module.audio-video.flv.php | not started |  |
 | method | getid3_flv::Analyze | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | getid3_flv::audioBitDepthLookup | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | getid3_flv::audioFormatLookup | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | getid3_flv::audioRateLookup | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | getid3_flv::videoCodecLookup | wp-includes/ID3/module.audio-video.flv.php | not started |  |
+| method | getid3_flv::audioBitDepthLookup | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_modules::flv_audio_bit_depth_lookup; suite:getid3_flv::audioBitDepthLookup |
+| method | getid3_flv::audioFormatLookup | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_modules::flv_audio_format_lookup; suite:getid3_flv::audioFormatLookup |
+| method | getid3_flv::audioRateLookup | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_modules::flv_audio_rate_lookup; suite:getid3_flv::audioRateLookup |
+| method | getid3_flv::videoCodecLookup | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_modules::flv_video_codec_lookup; suite:getid3_flv::videoCodecLookup |
 | method | getid3_matroska::Analyze | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
 | method | getid3_matroska::BlockLacingType | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
 | method | getid3_matroska::CodecIDtoCommonName | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
@@ -10414,31 +10414,31 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_riff::wFormatTagLookup | wp-includes/ID3/module.audio-video.riff.php | not started |  |
 | method | getid3_riff::waveSNDMtagLookup | wp-includes/ID3/module.audio-video.riff.php | not started |  |
 | method | getid3_ac3::Analyze | wp-includes/ID3/module.audio.ac3.php | not started |  |
-| method | getid3_ac3::audioCodingModeLookup | wp-includes/ID3/module.audio.ac3.php | not started |  |
-| method | getid3_ac3::bitrateLookup | wp-includes/ID3/module.audio.ac3.php | not started |  |
-| method | getid3_ac3::blocksPerSyncFrame | wp-includes/ID3/module.audio.ac3.php | not started |  |
-| method | getid3_ac3::centerMixLevelLookup | wp-includes/ID3/module.audio.ac3.php | not started |  |
-| method | getid3_ac3::channelsEnabledLookup | wp-includes/ID3/module.audio.ac3.php | not started |  |
-| method | getid3_ac3::dolbySurroundModeLookup | wp-includes/ID3/module.audio.ac3.php | not started |  |
-| method | getid3_ac3::frameSizeLookup | wp-includes/ID3/module.audio.ac3.php | not started |  |
-| method | getid3_ac3::heavyCompression | wp-includes/ID3/module.audio.ac3.php | not started |  |
+| method | getid3_ac3::audioCodingModeLookup | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_audio_coding_mode_lookup; suite:getid3_ac3::audioCodingModeLookup |
+| method | getid3_ac3::bitrateLookup | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_bitrate_lookup; suite:getid3_ac3::bitrateLookup |
+| method | getid3_ac3::blocksPerSyncFrame | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_blocks_per_sync_frame; suite:getid3_ac3::blocksPerSyncFrame |
+| method | getid3_ac3::centerMixLevelLookup | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_center_mix_level_lookup; suite:getid3_ac3::centerMixLevelLookup |
+| method | getid3_ac3::channelsEnabledLookup | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_channels_enabled_lookup; suite:getid3_ac3::channelsEnabledLookup |
+| method | getid3_ac3::dolbySurroundModeLookup | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_dolby_surround_mode_lookup; suite:getid3_ac3::dolbySurroundModeLookup |
+| method | getid3_ac3::frameSizeLookup | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_frame_size_lookup; suite:getid3_ac3::frameSizeLookup |
+| method | getid3_ac3::heavyCompression | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_heavy_compression; suite:getid3_ac3::heavyCompression |
 | method | getid3_ac3::readHeaderBSI | wp-includes/ID3/module.audio.ac3.php | not started |  |
-| method | getid3_ac3::roomTypeLookup | wp-includes/ID3/module.audio.ac3.php | not started |  |
-| method | getid3_ac3::sampleRateCodeLookup | wp-includes/ID3/module.audio.ac3.php | not started |  |
-| method | getid3_ac3::sampleRateCodeLookup2 | wp-includes/ID3/module.audio.ac3.php | not started |  |
-| method | getid3_ac3::serviceTypeLookup | wp-includes/ID3/module.audio.ac3.php | not started |  |
-| method | getid3_ac3::surroundMixLevelLookup | wp-includes/ID3/module.audio.ac3.php | not started |  |
+| method | getid3_ac3::roomTypeLookup | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_room_type_lookup; suite:getid3_ac3::roomTypeLookup |
+| method | getid3_ac3::sampleRateCodeLookup | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_sample_rate_code_lookup; suite:getid3_ac3::sampleRateCodeLookup |
+| method | getid3_ac3::sampleRateCodeLookup2 | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_sample_rate_code_lookup2; suite:getid3_ac3::sampleRateCodeLookup2 |
+| method | getid3_ac3::serviceTypeLookup | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_service_type_lookup; suite:getid3_ac3::serviceTypeLookup |
+| method | getid3_ac3::surroundMixLevelLookup | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_surround_mix_level_lookup; suite:getid3_ac3::surroundMixLevelLookup |
 | method | getid3_dts::Analyze | wp-includes/ID3/module.audio.dts.php | not started |  |
-| method | getid3_dts::bitPerSampleLookup | wp-includes/ID3/module.audio.dts.php | not started |  |
-| method | getid3_dts::bitrateLookup | wp-includes/ID3/module.audio.dts.php | not started |  |
-| method | getid3_dts::channelArrangementLookup | wp-includes/ID3/module.audio.dts.php | not started |  |
-| method | getid3_dts::dialogNormalization | wp-includes/ID3/module.audio.dts.php | not started |  |
-| method | getid3_dts::numChannelsLookup | wp-includes/ID3/module.audio.dts.php | not started |  |
+| method | getid3_dts::bitPerSampleLookup | wp-includes/ID3/module.audio.dts.php | verified | wprs_media::getid3_modules::dts_bit_per_sample_lookup; suite:getid3_dts::bitPerSampleLookup |
+| method | getid3_dts::bitrateLookup | wp-includes/ID3/module.audio.dts.php | verified | wprs_media::getid3_modules::dts_bitrate_lookup; suite:getid3_dts::bitrateLookup |
+| method | getid3_dts::channelArrangementLookup | wp-includes/ID3/module.audio.dts.php | verified | wprs_media::getid3_modules::dts_channel_arrangement_lookup; suite:getid3_dts::channelArrangementLookup |
+| method | getid3_dts::dialogNormalization | wp-includes/ID3/module.audio.dts.php | verified | wprs_media::getid3_modules::dts_dialog_normalization; suite:getid3_dts::dialogNormalization |
+| method | getid3_dts::numChannelsLookup | wp-includes/ID3/module.audio.dts.php | verified | wprs_media::getid3_modules::dts_num_channels_lookup; suite:getid3_dts::numChannelsLookup |
 | method | getid3_dts::readBinData | wp-includes/ID3/module.audio.dts.php | not started |  |
-| method | getid3_dts::sampleRateLookup | wp-includes/ID3/module.audio.dts.php | not started |  |
+| method | getid3_dts::sampleRateLookup | wp-includes/ID3/module.audio.dts.php | verified | wprs_media::getid3_modules::dts_sample_rate_lookup; suite:getid3_dts::sampleRateLookup |
 | method | getid3_flac::Analyze | wp-includes/ID3/module.audio.flac.php | not started |  |
-| method | getid3_flac::applicationIDLookup | wp-includes/ID3/module.audio.flac.php | not started |  |
-| method | getid3_flac::metaBlockTypeLookup | wp-includes/ID3/module.audio.flac.php | not started |  |
+| method | getid3_flac::applicationIDLookup | wp-includes/ID3/module.audio.flac.php | verified | wprs_media::getid3_modules::flac_application_id_lookup; suite:getid3_flac::applicationIDLookup |
+| method | getid3_flac::metaBlockTypeLookup | wp-includes/ID3/module.audio.flac.php | verified | wprs_media::getid3_modules::flac_meta_block_type_lookup; suite:getid3_flac::metaBlockTypeLookup |
 | method | getid3_flac::parseAPPLICATION | wp-includes/ID3/module.audio.flac.php | not started |  |
 | method | getid3_flac::parseCUESHEET | wp-includes/ID3/module.audio.flac.php | not started |  |
 | method | getid3_flac::parseMETAdata | wp-includes/ID3/module.audio.flac.php | not started |  |
@@ -10447,7 +10447,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_flac::parseSTREAMINFO | wp-includes/ID3/module.audio.flac.php | not started |  |
 | method | getid3_flac::parseSTREAMINFOdata | wp-includes/ID3/module.audio.flac.php | not started |  |
 | method | getid3_flac::parseVORBIS_COMMENT | wp-includes/ID3/module.audio.flac.php | not started |  |
-| method | getid3_flac::pictureTypeLookup | wp-includes/ID3/module.audio.flac.php | not started |  |
+| method | getid3_flac::pictureTypeLookup | wp-includes/ID3/module.audio.flac.php | verified | wprs_media::getid3_modules::flac_picture_type_lookup; suite:getid3_flac::pictureTypeLookup |
 | method | getid3_mp3::Analyze | wp-includes/ID3/module.audio.mp3.php | not started |  |
 | method | getid3_mp3::ClosestStandardMP3Bitrate | wp-includes/ID3/module.audio.mp3.php | not started |  |
 | method | getid3_mp3::FreeFormatFrameLength | wp-includes/ID3/module.audio.mp3.php | not started |  |
@@ -10474,27 +10474,27 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_mp3::getOnlyMPEGaudioInfo | wp-includes/ID3/module.audio.mp3.php | not started |  |
 | method | getid3_mp3::getOnlyMPEGaudioInfoBruteForce | wp-includes/ID3/module.audio.mp3.php | not started |  |
 | method | getid3_ogg::Analyze | wp-includes/ID3/module.audio.ogg.php | not started |  |
-| method | getid3_ogg::OggPageSegmentLength | wp-includes/ID3/module.audio.ogg.php | not started |  |
+| method | getid3_ogg::OggPageSegmentLength | wp-includes/ID3/module.audio.ogg.php | verified | wprs_media::getid3_modules::ogg_page_segment_length; suite:getid3_ogg::OggPageSegmentLength |
 | method | getid3_ogg::ParseOggPageHeader | wp-includes/ID3/module.audio.ogg.php | not started |  |
 | method | getid3_ogg::ParseOpusPageHeader | wp-includes/ID3/module.audio.ogg.php | not started |  |
 | method | getid3_ogg::ParseVorbisComments | wp-includes/ID3/module.audio.ogg.php | not started |  |
 | method | getid3_ogg::ParseVorbisPageHeader | wp-includes/ID3/module.audio.ogg.php | not started |  |
-| method | getid3_ogg::SpeexBandModeLookup | wp-includes/ID3/module.audio.ogg.php | not started |  |
-| method | getid3_ogg::TheoraColorSpace | wp-includes/ID3/module.audio.ogg.php | not started |  |
-| method | getid3_ogg::TheoraPixelFormat | wp-includes/ID3/module.audio.ogg.php | not started |  |
-| method | getid3_ogg::get_quality_from_nominal_bitrate | wp-includes/ID3/module.audio.ogg.php | not started |  |
+| method | getid3_ogg::SpeexBandModeLookup | wp-includes/ID3/module.audio.ogg.php | verified | wprs_media::getid3_modules::ogg_speex_band_mode_lookup; suite:getid3_ogg::SpeexBandModeLookup |
+| method | getid3_ogg::TheoraColorSpace | wp-includes/ID3/module.audio.ogg.php | verified | wprs_media::getid3_modules::ogg_theora_color_space; suite:getid3_ogg::TheoraColorSpace |
+| method | getid3_ogg::TheoraPixelFormat | wp-includes/ID3/module.audio.ogg.php | verified | wprs_media::getid3_modules::ogg_theora_pixel_format; suite:getid3_ogg::TheoraPixelFormat |
+| method | getid3_ogg::get_quality_from_nominal_bitrate | wp-includes/ID3/module.audio.ogg.php | verified | wprs_media::getid3_modules::ogg_get_quality_from_nominal_bitrate; suite:getid3_ogg::get_quality_from_nominal_bitrate |
 | method | getid3_apetag::APEcontentTypeFlagLookup | wp-includes/ID3/module.tag.apetag.php | not started |  |
 | method | getid3_apetag::APEtagItemIsUTF8Lookup | wp-includes/ID3/module.tag.apetag.php | not started |  |
 | method | getid3_apetag::Analyze | wp-includes/ID3/module.tag.apetag.php | not started |  |
 | method | getid3_apetag::parseAPEheaderFooter | wp-includes/ID3/module.tag.apetag.php | not started |  |
 | method | getid3_apetag::parseAPEtagFlags | wp-includes/ID3/module.tag.apetag.php | not started |  |
 | method | getid3_id3v1::Analyze | wp-includes/ID3/module.tag.id3v1.php | not started |  |
-| method | getid3_id3v1::ArrayOfGenres | wp-includes/ID3/module.tag.id3v1.php | not started |  |
-| method | getid3_id3v1::GenerateID3v1Tag | wp-includes/ID3/module.tag.id3v1.php | not started |  |
-| method | getid3_id3v1::LookupGenreID | wp-includes/ID3/module.tag.id3v1.php | not started |  |
-| method | getid3_id3v1::LookupGenreName | wp-includes/ID3/module.tag.id3v1.php | not started |  |
-| method | getid3_id3v1::StandardiseID3v1GenreName | wp-includes/ID3/module.tag.id3v1.php | not started |  |
-| method | getid3_id3v1::cutfield | wp-includes/ID3/module.tag.id3v1.php | not started |  |
+| method | getid3_id3v1::ArrayOfGenres | wp-includes/ID3/module.tag.id3v1.php | verified | wprs_media::getid3_modules::id3v1_array_of_genres; suite:getid3_id3v1::ArrayOfGenres |
+| method | getid3_id3v1::GenerateID3v1Tag | wp-includes/ID3/module.tag.id3v1.php | verified | wprs_media::getid3_modules::id3v1_generate_tag; suite:getid3_id3v1::GenerateID3v1Tag |
+| method | getid3_id3v1::LookupGenreID | wp-includes/ID3/module.tag.id3v1.php | verified | wprs_media::getid3_modules::id3v1_lookup_genre_id; suite:getid3_id3v1::LookupGenreID |
+| method | getid3_id3v1::LookupGenreName | wp-includes/ID3/module.tag.id3v1.php | verified | wprs_media::getid3_modules::id3v1_lookup_genre_name; suite:getid3_id3v1::LookupGenreName |
+| method | getid3_id3v1::StandardiseID3v1GenreName | wp-includes/ID3/module.tag.id3v1.php | verified | wprs_media::getid3_modules::id3v1_standardise_genre_name; suite:getid3_id3v1::StandardiseID3v1GenreName |
+| method | getid3_id3v1::cutfield | wp-includes/ID3/module.tag.id3v1.php | verified | wprs_media::getid3_modules::id3v1_cutfield; suite:getid3_id3v1::cutfield |
 | method | getid3_id3v2::APICPictureTypeLookup | wp-includes/ID3/module.tag.id3v2.php | not started |  |
 | method | getid3_id3v2::Analyze | wp-includes/ID3/module.tag.id3v2.php | not started |  |
 | method | getid3_id3v2::COMRReceivedAsLookup | wp-includes/ID3/module.tag.id3v2.php | not started |  |

@@ -143,6 +143,20 @@ MAILER_METHODS = ['isHTML', 'isSMTP', 'isMail', 'isSendmail', 'isQmail', 'parseS
 for _m in MAILER_METHODS:
     COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
     SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
+GETID3_MODULES = {
+    'getid3_ac3': ('module.audio.ac3.php', ['sampleRateCodeLookup', 'sampleRateCodeLookup2', 'serviceTypeLookup', 'audioCodingModeLookup', 'centerMixLevelLookup',
+                                            'surroundMixLevelLookup', 'dolbySurroundModeLookup', 'channelsEnabledLookup', 'heavyCompression', 'roomTypeLookup',
+                                            'frameSizeLookup', 'bitrateLookup', 'blocksPerSyncFrame']),
+    'getid3_dts': ('module.audio.dts.php', ['bitrateLookup', 'sampleRateLookup', 'bitPerSampleLookup', 'numChannelsLookup', 'channelArrangementLookup', 'dialogNormalization']),
+    'getid3_flac': ('module.audio.flac.php', ['metaBlockTypeLookup', 'applicationIDLookup', 'pictureTypeLookup']),
+    'getid3_ogg': ('module.audio.ogg.php', ['SpeexBandModeLookup', 'OggPageSegmentLength', 'get_quality_from_nominal_bitrate', 'TheoraColorSpace', 'TheoraPixelFormat']),
+    'getid3_flv': ('module.audio-video.flv.php', ['audioFormatLookup', 'audioRateLookup', 'audioBitDepthLookup', 'videoCodecLookup']),
+    'getid3_id3v1': ('module.tag.id3v1.php', ['cutfield', 'ArrayOfGenres', 'LookupGenreName', 'LookupGenreID', 'StandardiseID3v1GenreName', 'GenerateID3v1Tag']),
+}
+for _c, (_f, _ms) in GETID3_MODULES.items():
+    for _m in _ms:
+        COUNTS[f'{_c}::{_m}'] = 192
+        SOURCES[f'{_c}::{_m}'] = 'wp-includes/ID3/' + _f
 MAIL_EXTRA = ['PHPMailer\\PHPMailer\\POP3::setError', 'PHPMailer\\PHPMailer\\POP3::getErrors', 'PHPMailer\\PHPMailer\\POP3::checkResponse', 'PHPMailer\\PHPMailer\\POP3::catchWarning',
               'PHPMailer\\PHPMailer\\POP3::stripControls', 'PHPMailer\\PHPMailer\\DSNConfigurator::mailer', 'PHPMailer\\PHPMailer\\DSNConfigurator::configure', 'PHPMailer\\PHPMailer\\DSNConfigurator::parseDSN',
               'PHPMailer\\PHPMailer\\DSNConfigurator::applyConfig', 'PHPMailer\\PHPMailer\\DSNConfigurator::configureSMTP', 'PHPMailer\\PHPMailer\\DSNConfigurator::configureOptions',
@@ -1885,6 +1899,78 @@ def pop3_program(rng, name):
     return {'pop3': ops}
 
 
+def id3_key(rng, extra=()):
+    r = rng.random()
+    if r < .6:
+        return rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 29, 30, 31, 32, 63, 147, 148, 255, 256, -1, 1000] + list(extra))
+    if r < .8:
+        return hx(rng.choice(['0', '1', '2', '3', '03', '7', '12', 'abc', '', ' 1', '1 ', '1.5', '1e1', '0x1', '-1', 'RX', 'CR', 'rx'] + [str(e) for e in extra[:2]]))
+    if r < .93:
+        return rng.choice([1.5, 2.0, 0.0, -0.5, 1e3, True, False, None])
+    return rng.choice([seq([]), seq([1])])
+
+
+def getid3_module_program(rng, function):
+    name = function.split('::')[1]
+    flac_ids = [0x41544348, 0x42534F4C, 0x7065656D, 0x786D6364, 0x72696666, 0, 0x41544349]
+    if name == 'serviceTypeLookup':
+        return {'args': [id3_key(rng), id3_key(rng)]}
+    if name == 'channelsEnabledLookup':
+        return {'args': [rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, -1, 1.5, hx('3'), hx('0'), hx('7'), None, True, False, hx('x')]), rng.choice([0, 1, True, False, None, hx('x'), 5])]}
+    if name == 'heavyCompression':
+        return {'args': [rng.choice([0, 1, 15, 16, 0x80, 0xF0, 0xFF, 0x7F, 0x100, -1, -128, rng.getrandbits(8), rng.getrandbits(8), rng.getrandbits(12), 3.7, hx('200'), hx('0x10'), None, True, False])]}
+    if name == 'frameSizeLookup':
+        return {'args': [rng.choice([rng.randrange(0, 80), rng.randrange(0, 40), -1, 255, hx('5'), 3.5, None, True]), rng.choice([0, 1, 2, 3, 4, hx('1'), hx('2'), True, False, None, 1.0, -1])]}
+    if name == 'bitrateLookup' and function.startswith('getid3_ac3'):
+        return {'args': [rng.choice([rng.randrange(0, 80), rng.randrange(0, 40), -1, 255, hx('5'), 3.5, None, True])]}
+    if name == 'dialogNormalization':
+        return {'args': [rng.choice([0, 1, 15, 31, -5, 100, 2**62, -2**62, 1.5, hx('7'), hx(' 3'), hx('3 '), hx('1e1'), None, True, False]),
+                         rng.choice([6, 7, 5, 8, 0, hx('7'), hx('6'), 7.0, 6.0, True, False, None, hx('x'), -7])]}
+    if name == 'numChannelsLookup':
+        return {'args': [id3_key(rng)]}
+    if name == 'OggPageSegmentLength':
+        table = [rng.choice([0, 1, 100, 254, 255, 255, 255, 7, 255]) for _ in range(rng.choice([0, 1, 2, 3, 5, 8]))]
+        info = arr([('segment_table', seq(table))]) if rng.random() < .93 else rng.choice([arr([]), seq([]), None, arr([('segment_table', None)]), arr([('segment_table', hx('x'))])])
+        args = [info]
+        if rng.random() < .8:
+            args.append(rng.choice([0, 1, 2, 3, 4, -1, 10, hx('2'), 2.0, None, True]))
+        return {'args': args}
+    if name == 'get_quality_from_nominal_bitrate':
+        return {'args': [rng.choice([0, 1000, 32000, 64000, 96000, 112000, 127999, 128000, 160000, 192000, 255999, 256000, 288000, 319999, 320000, 500000, 700000, -64000, 1500, 12345678,
+                                      128000.5, hx('160000'), hx('1e5'), None, True, rng.randrange(0, 600000)])]}
+    if name == 'cutfield':
+        pool = ['plain', '  padded  ', 'nul\x00after', '\x00', '', 'a\x00b\x00c', ' \t\n\x0b x \x00', 'café', '0', '  0  ', '\x00 lead']
+        return {'args': [hx(rng.choice(pool)) if rng.random() < .93 else rng.choice([None, 5, 1.5, True, seq([hx('a')])])]}
+    if name == 'ArrayOfGenres':
+        return {'args': [] if rng.random() < .3 else [rng.choice([True, False, 1, 0, None, hx(''), hx('0'), hx('a')])]}
+    if name == 'LookupGenreName':
+        args = [id3_key(rng, [17, 79, 80, 191, 192, 240, 255]) if rng.random() < .85 else hx(rng.choice(['RX', 'CR']))]
+        if rng.random() < .6:
+            args.append(rng.choice([True, False, 1, 0, None]))
+        return {'args': args}
+    if name in ('LookupGenreID', 'StandardiseID3v1GenreName'):
+        names = ['Blues', 'blues', 'Classic Rock', 'classicrock', 'CLASSIC  ROCK', 'Hip-Hop', 'hiphop', 'Cover', 'Remix', 'Unknown', 'Psybient', 'Japanese Sky', 'Irish & Scottish',
+                 'nonexistent genre', '', ' ', '0', '5', 'Rock', 'Pop', 'POP', 'Drum & Bass', "Children's Song", 'Neue Deutsche Welle']
+        arg = hx(rng.choice(names)) if rng.random() < .92 else rng.choice([None, 5, 1.5, True, False, seq([hx('x')])])
+        args = [arg]
+        if name == 'LookupGenreID' and rng.random() < .5:
+            args.append(rng.choice([True, False, 1, 0, None]))
+        return {'args': args}
+    if name == 'GenerateID3v1Tag':
+        def txt(n):
+            return hx(rng.choice(['', 'Title', 'A long title that is certainly longer than thirty bytes', '  spaced  ', 'café café café café café café', 'nul\x00x', '0', 'x' * n]))
+        track = rng.choice(['', '', 0, 1, 5, 255, 256, -1, hx('7'), hx('0'), hx('300'), hx(''), 5.5, None, True, False, hx('3x')])
+        genre = rng.choice([0, 1, 12, 147, 148, 255, -1, 300, hx('17'), hx('abc'), hx(''), 5.5, None, True, False, hx('200')])
+        year = rng.choice([hx('2024'), hx('99'), hx('12345'), hx(''), 2024, 99, None, hx(' 24 ')])
+        args = [txt(30), txt(30), txt(30), year, genre, txt(30)]
+        if rng.random() < .7:
+            args.append(track)
+        return {'args': args}
+    # plain key lookups
+    extra = flac_ids if name == 'applicationIDLookup' else []
+    return {'args': [id3_key(rng, extra)]}
+
+
 def phpmailer_program2(rng, function):
     name = function.split('::')[1]
     if name == 'utf8CharBoundary':
@@ -3336,6 +3422,8 @@ def ai_model_config_program(rng, method):
 
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
+    if function.split('::')[0] in GETID3_MODULES:
+        return [getid3_module_program(rng, function) for _ in range(COUNTS[function])]
     if function in MAIL_EXTRA:
         return [mail_extra_program(rng, function) for _ in range(COUNTS[function])]
     cls, method = function.rsplit('::', 1)
