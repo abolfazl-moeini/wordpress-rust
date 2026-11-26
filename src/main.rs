@@ -11,6 +11,7 @@ mod cap_check;
 mod cli;
 mod code_editor;
 mod comment_api_vectors;
+mod comment_maintenance;
 mod comment_notify;
 mod comment_object_vectors;
 mod comment_post;

@@ -10,12 +10,13 @@ use wprs_hooks::{Callback, HookContext, Hooks};
 use wprs_model::{
     comment_api::{
         CloseCheckPost, CommentCounting, CommentPagesInput, DisallowedListSubject, FloodCheck,
-        close_comments_for_old_post, close_comments_for_old_posts, get_comment_pages_count,
-        get_comment_statuses, get_default_comment_status, modified_cache_keys_to_clear,
-        privacy_ping_filter, separate_comments, wp_cache_set_comments_last_changed,
-        wp_check_comment_data_max_lengths, wp_check_comment_disallowed_list,
-        wp_check_comment_flood, wp_defer_comment_counting, wp_get_comment_fields_max_lengths,
-        wp_lazyload_comment_meta, wp_maybe_disable_outgoing_pings_for_environment,
+        check_comment_flood_db, close_comments_for_old_post, close_comments_for_old_posts,
+        get_comment_pages_count, get_comment_statuses, get_default_comment_status,
+        modified_cache_keys_to_clear, privacy_ping_filter, separate_comments,
+        wp_cache_set_comments_last_changed, wp_check_comment_data_max_lengths,
+        wp_check_comment_disallowed_list, wp_check_comment_flood, wp_create_initial_comment_meta,
+        wp_defer_comment_counting, wp_get_comment_fields_max_lengths, wp_lazyload_comment_meta,
+        wp_maybe_disable_outgoing_pings_for_environment,
         wp_maybe_disable_xmlrpc_pingback_for_environment, wp_should_disable_pings_for_environment,
         wp_throttle_comment_flood, wp_transition_comment_status, wp_update_comment_count,
     },
@@ -784,6 +785,62 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
             wp_defer_comment_counting(&mut state, Some(false), &mut update_now);
             let calls = log.lock().expect("log").clone();
             Ok(json!({"results": results, "calls": calls}))
+        }
+        "check_comment_flood_db" => {
+            for priority in field(input, "pre")?.as_array().ok_or("pre")? {
+                ctx.hooks.add(
+                    "wp_is_comment_flood",
+                    "wp_check_comment_flood",
+                    priority.as_i64().ok_or("priority")?,
+                    Callback {
+                        function: Arc::new(|_, args| args.first().cloned().unwrap_or(Value::Null)),
+                        accepted_args: 5,
+                    },
+                );
+            }
+            for _ in 0..field(input, "times")?.as_i64().ok_or("times")? {
+                check_comment_flood_db(&mut ctx);
+            }
+            let mut seen = Vec::new();
+            for priority in [5, 10, 15] {
+                seen.push(ctx.hooks.has(
+                    "wp_is_comment_flood",
+                    Some("wp_check_comment_flood"),
+                    Some(priority),
+                ));
+            }
+            seen.push(
+                ctx.hooks
+                    .has("wp_is_comment_flood", Some("wp_check_comment_flood"), None),
+            );
+            seen.push(ctx.hooks.has("wp_is_comment_flood", None, None));
+            seen.push(Value::Int(
+                ctx.hooks.callback_count("wp_is_comment_flood") as i64
+            ));
+            let mut list = PhpArray::new();
+            for (i, v) in seen.into_iter().enumerate() {
+                list.insert(Key::Int(i as i64), v);
+            }
+            Ok(observed(&Value::Array(list), &calls))
+        }
+        "wp_create_initial_comment_meta" => {
+            if field(input, "pre")?.as_bool() == Some(true) {
+                let mut old = PhpArray::new();
+                put(&mut old, "type", Value::String(b"integer".to_vec()));
+                put(&mut old, "description", Value::String(b"old".to_vec()));
+                wprs_model::meta_api::register_meta(
+                    &mut ctx,
+                    "comment",
+                    "_wp_note_status",
+                    Value::Array(old),
+                    false,
+                    Value::Null,
+                    false,
+                );
+            }
+            wp_create_initial_comment_meta(&mut ctx);
+            let keys = wprs_model::meta_api::get_registered_meta_keys(&mut ctx, "comment", "");
+            Ok(observed(&Value::Array(keys), &calls))
         }
         "wp_check_comment_flood" => {
             ctx.hooks.add(

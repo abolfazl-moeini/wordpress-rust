@@ -12,8 +12,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 175 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2135 |
-| hook | 3110 | 421 |
+| function | 4383 | 2139 |
+| hook | 3110 | 422 |
 | method | 7528 | 1427 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
@@ -3345,11 +3345,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _close_comments_for_old_post | wp-includes/comment.php | verified | wprs_model::comment_api::_close_comments_for_old_post; suite:_close_comments_for_old_post |
 | function | _close_comments_for_old_posts | wp-includes/comment.php | verified | wprs_model::comment_api::_close_comments_for_old_posts; suite:_close_comments_for_old_posts |
 | function | _prime_comment_caches | wp-includes/comment.php | verified | wprs_query::cache::prime_comment_caches; http:rest-comments, cli:comment:list |
-| function | _wp_batch_update_comment_type | wp-includes/comment.php | not started |  |
-| function | _wp_check_for_scheduled_update_comment_type | wp-includes/comment.php | not started |  |
+| function | _wp_batch_update_comment_type | wp-includes/comment.php | verified | src/comment_maintenance.rs::batch_update_comment_type; theme:tags-comment-type |
+| function | _wp_check_for_scheduled_update_comment_type | wp-includes/comment.php | verified | src/comment_maintenance.rs::check_for_scheduled_update_comment_type; theme:tags-comment-type |
 | function | add_comment_meta | wp-includes/comment.php | verified | wprs_rest::comment_deletes::add_comment_meta; src/cli/comment_meta.rs (Comment_Meta_Command); cli:comment:meta, http:rest-comment-note-update-meta |
 | function | check_comment | wp-includes/comment.php | verified | src/comment_post.rs::check_comment; comment:submission |
-| function | check_comment_flood_db | wp-includes/comment.php | not started |  |
+| function | check_comment_flood_db | wp-includes/comment.php | verified | wprs_model::comment_api::check_comment_flood_db; suite:check_comment_flood_db |
 | function | clean_comment_cache | wp-includes/comment.php | verified | wprs_query::cache::clean_comment_cache; http:rest-comment-update-spam, cli:comment:status |
 | function | delete_comment_meta | wp-includes/comment.php | verified | wprs_rest::comment_deletes::delete_comment_meta; src/cli/comment_meta.rs (Comment_Meta_Command); cli:comment:meta, http:rest-comment-note-clear-unset-meta |
 | function | discover_pingback_server_uri | wp-includes/comment.php | not started |  |
@@ -3387,7 +3387,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_comments_personal_data_eraser | wp-includes/comment.php | verified | src/admin/privacy_requests.rs (ajax_erase); admin:privacy-requests |
 | function | wp_comments_personal_data_exporter | wp-includes/comment.php | verified | src/admin/privacy_export.rs (comments_exporter); admin:privacy-requests |
 | function | wp_count_comments | wp-includes/comment.php | verified | src/admin/dashboard.rs::comment_counts; admin:core, admin:core-writes |
-| function | wp_create_initial_comment_meta | wp-includes/comment.php | not started |  |
+| function | wp_create_initial_comment_meta | wp-includes/comment.php | verified | wprs_model::comment_api::wp_create_initial_comment_meta; suite:wp_create_initial_comment_meta |
 | function | wp_defer_comment_counting | wp-includes/comment.php | verified | wprs_model::comment_api::wp_defer_comment_counting; suite:wp_defer_comment_counting |
 | function | wp_delete_comment | wp-includes/comment.php | verified | wprs-rest::comment_deletes::delete_comment (force deletion, including reply reparenting during attachment deletion); media:upload, admin:comment-moderation |
 | function | wp_filter_comment | wp-includes/comment.php | verified | src/comment_post.rs::filter_comment; comment:submission |
@@ -7595,7 +7595,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_should_disable_pings_for_environment | wp-includes/comment.php | verified | wprs_model::comment_api::wp_should_disable_pings_for_environment; suite:wp_should_disable_pings_for_environment |
 | hook | wp_update_comment_count | wp-includes/comment.php | verified | wprs_model::comment_api::wp_update_comment_count; suite:wp_update_comment_count |
 | hook | wp_update_comment_data | wp-includes/comment.php | not started |  |
-| hook | wp_update_comment_type_batch_size | wp-includes/comment.php | not started |  |
+| hook | wp_update_comment_type_batch_size | wp-includes/comment.php | verified | src/comment_maintenance.rs::batch_update_comment_type; theme:tags-comment-type |
 | hook | wp_connectors_init | wp-includes/connectors.php | not started |  |
 | hook | cron_request | wp-includes/cron.php | not started |  |
 | hook | cron_schedules | wp-includes/cron.php | not started |  |

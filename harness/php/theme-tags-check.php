@@ -29,6 +29,47 @@ function wprs_widget_form($id_base, $number, $instance) {
 function wprs_widget_update($id_base, $new, $old) {
     return wprs_pairs($GLOBALS['wp_widget_factory']->get_widget_object($id_base)->update($new, $old));
 }
+/** One _wp_batch_update_comment_type() / _wp_check_for_scheduled_update_comment_type() scenario (see comment_maintenance.rs). */
+function wprs_comment_type_batch($sc) {
+    global $wpdb;
+    $lock = 'update_comment_type.lock';
+    $hook = 'wp_update_comment_type_batch';
+    $ids = [9101, 9102, 9103];
+    $list = implode(',', $ids);
+    $now = time();
+    $saved_cron = get_option('cron');
+    update_option('cron', ['version' => 2], true);
+    $wpdb->query("UPDATE {$wpdb->comments} SET comment_type = 'comment' WHERE comment_ID IN ($list)");
+    $empty = (int) ($sc['empty'] ?? 0);
+    if ($empty > 0) {
+        $some = implode(',', array_slice($ids, 0, min(3, $empty)));
+        $wpdb->query("UPDATE {$wpdb->comments} SET comment_type = '' WHERE comment_ID IN ($some)");
+    }
+    clean_comment_cache($ids);
+    delete_option($lock);
+    delete_option('finished_updating_comment_type');
+    if (isset($sc['lock'])) { update_option($lock, $sc['lock_value'] ?? $now - $sc['lock']); }
+    if (!empty($sc['finished'])) { update_option('finished_updating_comment_type', true); }
+    if (isset($sc['scheduled'])) { wp_schedule_single_event($now + $sc['scheduled'], $hook); }
+    $size = $sc['size'] ?? null;
+    if (null !== $size) { add_filter('wp_update_comment_type_batch_size', static fn() => $size, 10, 1); }
+    if (($sc['fn'] ?? '') === 'check') { _wp_check_for_scheduled_update_comment_type(); } else { _wp_batch_update_comment_type(); }
+    $out = [
+        'lock' => false !== get_option($lock),
+        'finished' => (bool) get_option('finished_updating_comment_type'),
+        'types' => array_map(static fn($r) => $r->comment_type, $wpdb->get_results("SELECT comment_type FROM {$wpdb->comments} WHERE comment_ID IN ($list) ORDER BY comment_ID")),
+    ];
+    $next = wp_next_scheduled($hook);
+    $out['next'] = $next ? intdiv(($next - time() + 3), 10) * 10 : null;
+    $events = 0;
+    foreach (_get_cron_array() as $cron) { if (isset($cron[$hook])) { $events++; } }
+    $out['events'] = $events;
+    if (null !== $size) { remove_all_filters('wp_update_comment_type_batch_size'); }
+    delete_option($lock);
+    delete_option('finished_updating_comment_type');
+    update_option('cron', $saved_cron, true);
+    return $out;
+}
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

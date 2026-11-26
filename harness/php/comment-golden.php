@@ -1215,6 +1215,43 @@ foreach ($inputs['cases'] as $case) {
                     ['do_all_pingbacks', 'do_all_enclosures', 'do_all_trackbacks', 'generic_ping']);
             }
         ),
+        'check_comment_flood_db' => (static function () use ($in) {
+            $saved = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            try {
+                unset($GLOBALS['wp_filter']['wp_is_comment_flood']);
+                foreach ($in['pre'] as $priority) { add_filter('wp_is_comment_flood', 'wp_check_comment_flood', $priority, 5); }
+                for ($i = 0; $i < $in['times']; $i++) { check_comment_flood_db(); }
+                $seen = [];
+                foreach ([5, 10, 15] as $priority) { $seen[] = isset($GLOBALS['wp_filter']['wp_is_comment_flood']->callbacks[$priority]['wp_check_comment_flood']); }
+                $seen[] = has_filter('wp_is_comment_flood', 'wp_check_comment_flood');
+                $seen[] = has_filter('wp_is_comment_flood');
+                $count = 0;
+                foreach ($GLOBALS['wp_filter']['wp_is_comment_flood']->callbacks ?? [] as $callbacks) { $count += count($callbacks); }
+                $seen[] = $count;
+                return ['result' => wprs_url_transport($seen), 'calls' => []];
+            } finally {
+                $GLOBALS['wp_filter'] = $saved;
+            }
+        })(),
+        'wp_create_initial_comment_meta' => (static function () use ($in) {
+            $saved_keys = $GLOBALS['wp_meta_keys'] ?? null;
+            $saved = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $GLOBALS['wp_meta_keys'] = [];
+            try {
+                if (!empty($in['pre'])) {
+                    register_meta('comment', '_wp_note_status', ['type' => 'integer', 'description' => 'old']);
+                }
+                wp_create_initial_comment_meta();
+                $mark = static function ($v) use (&$mark) {
+                    if ($v instanceof Closure) { return (object) ['__php_class' => 'Closure', '__php_properties' => []]; }
+                    return is_array($v) ? array_map($mark, $v) : $v;
+                };
+                return ['result' => wprs_url_transport($mark(get_registered_meta_keys('comment'))), 'calls' => []];
+            } finally {
+                $GLOBALS['wp_meta_keys'] = $saved_keys;
+                $GLOBALS['wp_filter'] = $saved;
+            }
+        })(),
         'wp_defer_comment_counting', 'wp_update_comment_count' => (static function () use ($in) {
             $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
             $ids = [990001, 990002];

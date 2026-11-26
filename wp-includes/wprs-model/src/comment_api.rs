@@ -10,12 +10,16 @@
 //! them through the request context); messages are the English source strings
 //! because translations are deferred.
 
+use std::sync::Arc;
+
 use wprs_hooks::{
-    HookContext, apply_filters, do_action, do_action_deprecated, wp_cache_set_last_changed,
+    Callback, HookContext, apply_filters, do_action, do_action_deprecated,
+    wp_cache_set_last_changed,
 };
 use wprs_php::{Key, PhpArray, Value, functions::trim_default, pcre};
 
 use crate::{
+    meta_api::{MetaApiContext, register_meta},
     meta_lazyloader::{LazyloaderContext, MetadataLazyloader},
     post_api::{PostTypeSupports, post_type_supports},
 };
@@ -684,4 +688,58 @@ pub fn wp_check_comment_flood<C: HookContext>(
         }
     }
     Ok(Value::Bool(false))
+}
+
+/// wp-includes/comment.php::check_comment_flood_db(): hooks `wp_check_comment_flood`
+/// on `wp_is_comment_flood` (priority 10, 5 arguments). The callback itself is
+/// evaluated by `wp_check_comment_flood` where the database is at hand, so the
+/// registered entry passes the filtered value through.
+pub fn check_comment_flood_db<C: HookContext + 'static>(ctx: &mut C) {
+    ctx.hooks().add(
+        "wp_is_comment_flood",
+        "wp_check_comment_flood",
+        10,
+        Callback {
+            function: Arc::new(|_: &mut C, args| args.first().cloned().unwrap_or(Value::Null)),
+            accepted_args: 5,
+        },
+    );
+}
+
+/// wp-includes/comment.php::wp_create_initial_comment_meta(): registers
+/// `_wp_note_status` for comments. The `auth_callback` is a Closure
+/// (`current_user_can( 'edit_comment', $object_id )`); its auth filter is part of
+/// the capability registry's default hooks, so `register_meta` attaches nothing
+/// for the closure marker here.
+pub fn wp_create_initial_comment_meta<C: MetaApiContext + 'static>(ctx: &mut C) {
+    let mut values = PhpArray::new();
+    values.insert(Key::Int(0), bytes("resolved"));
+    values.insert(Key::Int(1), bytes("reopen"));
+    let mut schema = PhpArray::new();
+    put(&mut schema, "type", bytes("string"));
+    put(&mut schema, "enum", Value::Array(values));
+    let mut show_in_rest = PhpArray::new();
+    put(&mut show_in_rest, "schema", Value::Array(schema));
+    let mut args = PhpArray::new();
+    put(&mut args, "type", bytes("string"));
+    put(&mut args, "description", bytes("Note resolution status"));
+    put(&mut args, "single", Value::Bool(true));
+    put(&mut args, "show_in_rest", Value::Array(show_in_rest));
+    put(
+        &mut args,
+        "auth_callback",
+        Value::Object {
+            class: "Closure".to_owned(),
+            properties: PhpArray::new(),
+        },
+    );
+    register_meta(
+        ctx,
+        "comment",
+        "_wp_note_status",
+        Value::Array(args),
+        false,
+        Value::Null,
+        false,
+    );
 }
