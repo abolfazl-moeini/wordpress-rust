@@ -363,7 +363,7 @@ pub fn wp_count_terms<C: QueryContext + EscapeContext>(
 /// `get_post_ancestors( $post )` for a post id: the `post_parent` chain.
 fn post_ancestors<C: QueryContext>(ctx: &mut C, id: i64) -> Result<Vec<i64>, QueryError> {
     let prefix = ctx.table_prefix();
-    let mut parent_of = |ctx: &mut C, id: i64| -> Result<Option<i64>, QueryError> {
+    let parent_of = |ctx: &mut C, id: i64| -> Result<Option<i64>, QueryError> {
         let rows = ctx.query_column(&format!(
             "SELECT post_parent FROM {prefix}posts WHERE ID = {id}"
         ))?;
