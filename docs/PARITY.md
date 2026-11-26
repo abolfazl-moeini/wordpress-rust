@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 413 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2731 |
+| function | 4383 | 2735 |
 | hook | 3110 | 770 |
-| method | 7528 | 3741 |
+| method | 7528 | 3751 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -1812,11 +1812,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_set_link_cats | wp-admin/includes/bookmark.php | not started |  |
 | function | wp_update_link | wp-admin/includes/bookmark.php | verified | src/admin/links.rs::save; admin:core-writes |
 | function | PclZipUtilCopyBlock | wp-admin/includes/class-pclzip.php | not started |  |
-| function | PclZipUtilOptionText | wp-admin/includes/class-pclzip.php | not started |  |
-| function | PclZipUtilPathInclusion | wp-admin/includes/class-pclzip.php | not started |  |
-| function | PclZipUtilPathReduction | wp-admin/includes/class-pclzip.php | not started |  |
+| function | PclZipUtilOptionText | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::option_text; suite:pclzip_fn::PclZipUtilOptionText |
+| function | PclZipUtilPathInclusion | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::path_inclusion; suite:pclzip_fn::PclZipUtilPathInclusion |
+| function | PclZipUtilPathReduction | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::path_reduction; suite:pclzip_fn::PclZipUtilPathReduction |
 | function | PclZipUtilRename | wp-admin/includes/class-pclzip.php | not started |  |
-| function | PclZipUtilTranslateWinPath | wp-admin/includes/class-pclzip.php | not started |  |
+| function | PclZipUtilTranslateWinPath | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::translate_win_path; suite:pclzip_fn::PclZipUtilTranslateWinPath |
 | function | get_cli_args | wp-admin/includes/class-wp-importer.php | not started |  |
 | function | comment_exists | wp-admin/includes/comment.php | not started |  |
 | function | comment_footer_die | wp-admin/includes/comment.php | verified | admin::comment::confirm::footer_die and admin::comment::form::edit (missing, denied and trashed comments); admin:comment-moderation, admin:core-writes |
@@ -9350,16 +9350,16 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | Language_Pack_Upgrader::get_name_for_update | wp-admin/includes/class-language-pack-upgrader.php | not started |  |
 | method | Language_Pack_Upgrader::upgrade | wp-admin/includes/class-language-pack-upgrader.php | not started |  |
 | method | Language_Pack_Upgrader::upgrade_strings | wp-admin/includes/class-language-pack-upgrader.php | not started |  |
-| method | PclZip::PclZip | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::__construct | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::PclZip | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::construct; suite:PclZip::PclZip |
+| method | PclZip::__construct | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::new; suite:PclZip::__construct |
 | method | PclZip::add | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::create | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::delete | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::deleteByIndex | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::duplicate | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::errorCode | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::errorInfo | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::errorName | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::errorCode | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::error_code; suite:PclZip::errorCode |
+| method | PclZip::errorInfo | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::error_info; suite:PclZip::errorInfo |
+| method | PclZip::errorName | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::error_name; suite:PclZip::errorName |
 | method | PclZip::extract | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::extractByIndex | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::listContent | wp-admin/includes/class-pclzip.php | not started |  |
@@ -9369,18 +9369,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | PclZip::privAddFileList | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privAddFileUsingTempFile | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privAddList | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privCalculateStoredFilename | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::privCalculateStoredFilename | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::calculate_stored_filename; suite:PclZip::privCalculateStoredFilename |
 | method | PclZip::privCheckFileHeaders | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privCheckFormat | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privCloseFd | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privConvertHeader2FileInfo | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::privConvertHeader2FileInfo | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::convert_header2file_info; suite:PclZip::privConvertHeader2FileInfo |
 | method | PclZip::privCreate | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privDeleteByRule | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privDirCheck | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privDisableMagicQuotes | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privDuplicate | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privErrorLog | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privErrorReset | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::privErrorLog | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::error_log; suite:PclZip::privErrorLog |
+| method | PclZip::privErrorReset | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::error_reset; suite:PclZip::privErrorReset |
 | method | PclZip::privExtractByRule | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privExtractFile | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privExtractFileAsString | wp-admin/includes/class-pclzip.php | not started |  |
@@ -9391,7 +9391,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | PclZip::privList | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privMerge | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privOpenFd | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privOptionDefaultThreshold | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::privOptionDefaultThreshold | wp-admin/includes/class-pclzip.php | verified | wprs_media::pclzip::PclZip::option_default_threshold; suite:PclZip::privOptionDefaultThreshold |
 | method | PclZip::privParseOptions | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privReadCentralFileHeader | wp-admin/includes/class-pclzip.php | not started |  |
 | method | PclZip::privReadEndCentralDir | wp-admin/includes/class-pclzip.php | not started |  |

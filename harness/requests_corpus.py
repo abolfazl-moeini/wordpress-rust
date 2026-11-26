@@ -144,6 +144,12 @@ MAILER_METHODS = ['isHTML', 'isSMTP', 'isMail', 'isSendmail', 'isQmail', 'parseS
 for _m in MAILER_METHODS:
     COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
     SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
+PCLZIP_FUNCS = ['PclZipUtilPathReduction', 'PclZipUtilPathInclusion', 'PclZipUtilTranslateWinPath', 'PclZipUtilOptionText',
+                'PclZip::errorCode', 'PclZip::errorName', 'PclZip::errorInfo', 'PclZip::privErrorLog', 'PclZip::privErrorReset', 'PclZip::__construct', 'PclZip::PclZip',
+                'PclZip::privConvertHeader2FileInfo', 'PclZip::privOptionDefaultThreshold', 'PclZip::privCalculateStoredFilename']
+for _f in PCLZIP_FUNCS:
+    COUNTS[_f] = 192
+    SOURCES[_f] = 'wp-admin/includes/class-pclzip.php'
 GETID3_MODULES = {
     'getid3_ac3': ('module.audio.ac3.php', ['sampleRateCodeLookup', 'sampleRateCodeLookup2', 'serviceTypeLookup', 'audioCodingModeLookup', 'centerMixLevelLookup',
                                             'surroundMixLevelLookup', 'dolbySurroundModeLookup', 'channelsEnabledLookup', 'heavyCompression', 'roomTypeLookup',
@@ -653,6 +659,8 @@ def response_value(rng):
 
 
 def misc_program(rng, function):
+    if function in PCLZIP_FUNCS and '::' not in function:
+        return [pclzip_program(rng, function) for _ in range(COUNTS[function])]
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2]
     if cls == 'Exception':
@@ -2229,6 +2237,80 @@ def getid3_format_program(rng, function):
     return {'inst': {}, 'args': args}
 
 
+PCLZIP_PATHS = ['a/b/c', '/a/b', 'a/./b', 'a/../b', '../a', 'a/b/..', '/', '', '.', '..', 'a//b', 'a/b/', '/../a', '/a/../../b', 'a/../..', 'a/b/../../..', '/a/b/c/..', 'x', '//a', 'a/.',
+                '0', 'dir/sub/file.txt', 'dir/', '../../x/y', 'a/b/../c/./d', '/a/b/../../../c', 'one/two/../../..', 'a/0/b', 'caf\u00e9/x']
+PCLZIP_CODES = [0, 1, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14, -15, -16, -17, -18, -19, -20, -21, 2, 99, -99, hx('-3'), hx('x'), None, True, 1.5]
+
+
+def pclzip_program(rng, function):
+    cls, name = function.split('::') if '::' in function else ('pclzip_fn', function)
+    path = lambda: hx(rng.choice(PCLZIP_PATHS)) if rng.random() < .94 else rng.choice([None, 0, 5, True])
+    if cls == 'pclzip_fn':
+        if name == 'PclZipUtilPathReduction':
+            return {'fn': True, 'args': [path()]}
+        if name == 'PclZipUtilPathInclusion':
+            plain = [p for p in PCLZIP_PATHS if p != '.' and not p.startswith('./')]
+            pair = rng.choice([('a/b', 'a/b/c'), ('a/b/', 'a/b'), ('/x', '/x/y'), ('a', 'b'), ('', 'x'), ('x', ''), ('a/b', 'a'), ('//a', '/a/b'), ('a//b', 'a/b/c'), ('1', '01'), ('a/b/c', 'a/b/c/'), ('/', '/a')])
+            if rng.random() < .5:
+                pair = (rng.choice(plain), rng.choice(plain))
+            return {'fn': True, 'args': [hx(pair[0]), hx(pair[1])]}
+        if name == 'PclZipUtilTranslateWinPath':
+            args = [hx(rng.choice(['C:\\dir\\file', 'a/b', '\\\\srv\\share', 'x:y', '', 'a\\b'])) if rng.random() < .94 else rng.choice([None, 5])]
+            if rng.random() < .5:
+                args.append(rng.choice([True, False]))
+            return {'fn': True, 'args': args}
+        return {'fn': True, 'args': [rng.choice([77001, 77002, 77003, 77004, 77008, 77012, 77019, 77020, 77021, 77022, 78001, 78004, 78008, 79001, 79003, 79006, 77000, 78000, 79007, 0, 1, -1, hx('77001'), hx('78002'),
+                                              77001.0, 77020.5, True, False, None, hx(''), hx('abc'), hx('PCLZIP_OPT_PATH'), 77023, 99999])]}
+    ops = []
+    for _ in range(rng.choice([0, 0, 1, 2])):
+        if rng.random() < .8:
+            ops.append({'m': 'privErrorLog', 'a': [rng.choice(PCLZIP_CODES), hx(rng.choice(['boom', '', 'Unable to open', 'x [y]']))]})
+        else:
+            ops.append({'m': 'privErrorReset', 'a': []})
+    spec = {'ctor': [hx(rng.choice(['test.zip', '', '/tmp/a.zip', 'x']))], 'ops': ops, 'memory_limit': hx('-1')}
+    if name == '__construct':
+        spec['ops'] = []
+        spec['ctor'] = [rng.choice([hx('a.zip'), hx(''), 5, None, True, seq([hx('x')])])]
+    elif name == 'PclZip':
+        spec['ops'] = ops + [{'m': 'PclZip', 'a': [rng.choice([hx('b.zip'), hx(''), 5, None])]}]
+    elif name in ('errorName', 'errorInfo'):
+        spec['ops'] = ops + [{'m': name, 'a': ([rng.choice([True, False, 1, 0, None, hx('x')])] if rng.random() < .75 else [])}]
+    elif name in ('errorCode', 'privErrorReset'):
+        spec['ops'] = ops + [{'m': name, 'a': []}]
+    elif name == 'privErrorLog':
+        args = []
+        if rng.random() < .85:
+            args.append(rng.choice(PCLZIP_CODES))
+            if rng.random() < .8:
+                args.append(hx(rng.choice(['boom', '', 'Unable to open', 'x [y]'])))
+        spec['ops'] = ops + [{'m': 'privErrorLog', 'a': args}, {'m': 'errorInfo', 'a': [rng.choice([True, False])]}]
+    elif name == 'privConvertHeader2FileInfo':
+        header = arr([('filename', path()), ('stored_filename', path()), ('size', rng.choice([0, 100, 2**33])), ('compressed_size', rng.choice([0, 50])), ('mtime', rng.choice([0, 1700000000])),
+                      ('comment', hx(rng.choice(['', 'c']))), ('external', rng.choice([0, 0x10, 0x20, 0x30, 0x41ED0010, 0x81A40000, 16, hx('16')])), ('index', rng.choice([0, 3])),
+                      ('status', hx(rng.choice(['ok', 'skipped']))), ('crc', rng.choice([0, 123456789]))])
+        if rng.random() < .15:
+            header = arr([('filename', path())])
+        info = arr([]) if rng.random() < .7 else arr([('old', 1), ('filename', hx('x'))])
+        spec['ops'] = ops + [{'m': name, 'a': [header, info]}]
+    elif name == 'privOptionDefaultThreshold':
+        spec['memory_limit'] = hx(rng.choice(['512M', '1G', '1024M', '2G', '2048m', '3g', '4194304k', '2000000K', '1073741824', '2147483648', '-1', '1g', ' 1G ', '1500M', '999999K', '8G']))
+        options = arr([]) if rng.random() < .6 else rng.choice([arr([(77020, 5)]), arr([(77022, 1)]), arr([(77001, hx('x'))]), arr([(77020, None)]), arr([(77021, 1)])])
+        spec['ops'] = ops + [{'m': name, 'a': [options]}]
+    else:
+        descr = [('filename', path())]
+        if rng.random() < .25:
+            descr.append(('new_short_name', hx(rng.choice(['short.txt', 'x', ''])))) if rng.random() < .6 else descr.append(('new_full_name', hx(rng.choice(['full/name.txt', '../x', 'a\\b']))))
+        options = []
+        if rng.random() < .45:
+            options.append((77002, hx(rng.choice(['add', 'add/', '/abs', '', 'a/b']))))
+        if rng.random() < .45:
+            options.append((77003, hx(rng.choice(['dir', 'dir/', './dir', 'a/b', '/a', '', 'a/b/c.txt', '0']))))
+        if rng.random() < .2:
+            options.append((77004, rng.choice([1, 0, True, hx('1'), hx('0')])))
+        spec['ops'] = ops + [{'m': name, 'a': [arr(descr), arr(options)]}]
+    return {'pclzip': spec}
+
+
 def phpmailer_program2(rng, function):
     name = function.split('::')[1]
     if name == 'utf8CharBoundary':
@@ -3680,6 +3762,8 @@ def ai_model_config_program(rng, method):
 
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
+    if function in PCLZIP_FUNCS:
+        return [pclzip_program(rng, function) for _ in range(COUNTS[function])]
     if function.startswith('getID3::'):
         return [getid3_format_program(rng, function) for _ in range(COUNTS[function])]
     if function.split('::')[0] in ('getid3_id3v2', 'getid3_mp3', 'getid3_matroska', 'getid3_riff', 'getid3_asf'):

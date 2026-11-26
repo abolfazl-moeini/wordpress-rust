@@ -56828,5 +56828,89 @@
     "cases": [
       "suite:PHPMailer\\PHPMailer\\PHPMailer::rfcDate"
     ]
+  },
+  "function:wp-admin/includes/class-pclzip.php:PclZipUtilPathReduction": {
+    "rust": "wprs_media::pclzip::path_reduction",
+    "cases": [
+      "suite:PclZipUtilPathReduction"
+    ]
+  },
+  "function:wp-admin/includes/class-pclzip.php:PclZipUtilPathInclusion": {
+    "rust": "wprs_media::pclzip::path_inclusion",
+    "cases": [
+      "suite:PclZipUtilPathInclusion"
+    ]
+  },
+  "function:wp-admin/includes/class-pclzip.php:PclZipUtilTranslateWinPath": {
+    "rust": "wprs_media::pclzip::translate_win_path",
+    "cases": [
+      "suite:PclZipUtilTranslateWinPath"
+    ]
+  },
+  "function:wp-admin/includes/class-pclzip.php:PclZipUtilOptionText": {
+    "rust": "wprs_media::pclzip::option_text",
+    "cases": [
+      "suite:PclZipUtilOptionText"
+    ]
+  },
+  "method:wp-admin/includes/class-pclzip.php:PclZip::errorCode": {
+    "rust": "wprs_media::pclzip::PclZip::error_code",
+    "cases": [
+      "suite:PclZip::errorCode"
+    ]
+  },
+  "method:wp-admin/includes/class-pclzip.php:PclZip::errorName": {
+    "rust": "wprs_media::pclzip::PclZip::error_name",
+    "cases": [
+      "suite:PclZip::errorName"
+    ]
+  },
+  "method:wp-admin/includes/class-pclzip.php:PclZip::errorInfo": {
+    "rust": "wprs_media::pclzip::PclZip::error_info",
+    "cases": [
+      "suite:PclZip::errorInfo"
+    ]
+  },
+  "method:wp-admin/includes/class-pclzip.php:PclZip::privErrorLog": {
+    "rust": "wprs_media::pclzip::PclZip::error_log",
+    "cases": [
+      "suite:PclZip::privErrorLog"
+    ]
+  },
+  "method:wp-admin/includes/class-pclzip.php:PclZip::privErrorReset": {
+    "rust": "wprs_media::pclzip::PclZip::error_reset",
+    "cases": [
+      "suite:PclZip::privErrorReset"
+    ]
+  },
+  "method:wp-admin/includes/class-pclzip.php:PclZip::__construct": {
+    "rust": "wprs_media::pclzip::PclZip::new",
+    "cases": [
+      "suite:PclZip::__construct"
+    ]
+  },
+  "method:wp-admin/includes/class-pclzip.php:PclZip::PclZip": {
+    "rust": "wprs_media::pclzip::PclZip::construct",
+    "cases": [
+      "suite:PclZip::PclZip"
+    ]
+  },
+  "method:wp-admin/includes/class-pclzip.php:PclZip::privConvertHeader2FileInfo": {
+    "rust": "wprs_media::pclzip::PclZip::convert_header2file_info",
+    "cases": [
+      "suite:PclZip::privConvertHeader2FileInfo"
+    ]
+  },
+  "method:wp-admin/includes/class-pclzip.php:PclZip::privOptionDefaultThreshold": {
+    "rust": "wprs_media::pclzip::PclZip::option_default_threshold",
+    "cases": [
+      "suite:PclZip::privOptionDefaultThreshold"
+    ]
+  },
+  "method:wp-admin/includes/class-pclzip.php:PclZip::privCalculateStoredFilename": {
+    "rust": "wprs_media::pclzip::PclZip::calculate_stored_filename",
+    "cases": [
+      "suite:PclZip::privCalculateStoredFilename"
+    ]
   }
 }

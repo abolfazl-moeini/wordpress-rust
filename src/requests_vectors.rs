@@ -1113,6 +1113,113 @@ fn byref_program(function: &str, spec: &Json) -> Result<Json, String> {
     Ok(json!({"result": reply(result), "args": value_out(&Value::Array(after))}))
 }
 
+/// A global PclZip helper function.
+fn pclzip_fn(function: &str, input: &Json) -> Result<Json, String> {
+    use wprs_media::pclzip as p;
+    let args: Vec<Value> = input
+        .get("args")
+        .and_then(Json::as_array)
+        .ok_or("args")?
+        .iter()
+        .map(value_in)
+        .collect::<Result<_, _>>()?;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let conv = |e: wprs_media::getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let result: Result<Value, Thrown> = match function {
+        "PclZipUtilPathReduction" => p::path_reduction(&arg(0)).map_err(conv),
+        "PclZipUtilPathInclusion" => p::path_inclusion(&arg(0), &arg(1)).map_err(conv),
+        "PclZipUtilTranslateWinPath" => Ok(p::translate_win_path(&arg(0))),
+        "PclZipUtilOptionText" => p::option_text(&arg(0)).map_err(conv),
+        other => return Err(format!("unknown PclZip function {other}")),
+    };
+    Ok(reply(result))
+}
+
+/// A PclZip object: every op is a method call; each reports its result and its
+/// arguments afterwards (the by-reference ones change).
+fn pclzip_program(spec: &Json) -> Result<Json, String> {
+    use wprs_media::pclzip::PclZip;
+    let ctor: Vec<Value> = match spec.get("ctor").and_then(Json::as_array) {
+        Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+        None => vec![Value::String(Vec::new())],
+    };
+    let mut zip = PclZip::new(&ctor.first().cloned().unwrap_or(Value::Null));
+    if let Some(limit) = spec.get("memory_limit") {
+        zip.memory_limit = value_in(limit)?.to_string_bytes();
+    }
+    let conv = |e: wprs_media::getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let mut results = Vec::new();
+    for op in spec.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let name = op.get("m").and_then(Json::as_str).ok_or("m")?;
+        let mut args: Vec<Value> = match op.get("a").and_then(Json::as_array) {
+            Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        let arg = |args: &[Value], i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        let result: Result<Value, Thrown> = match name {
+            "errorCode" => Ok(zip.error_code()),
+            "errorName" => Ok(zip.error_name(&arg(&args, 0))),
+            "errorInfo" => Ok(zip.error_info(&arg(&args, 0))),
+            "privErrorLog" => {
+                let code = args.first().cloned().unwrap_or(Value::Int(0));
+                let string = args.get(1).cloned().unwrap_or(Value::String(Vec::new()));
+                zip.error_log(&code, &string);
+                Ok(Value::Null)
+            }
+            "privErrorReset" => {
+                zip.error_reset();
+                Ok(Value::Null)
+            }
+            "PclZip" | "__construct" => {
+                zip.construct(&arg(&args, 0));
+                Ok(Value::Null)
+            }
+            "privConvertHeader2FileInfo" => zip
+                .convert_header2file_info(&arg(&args, 0), &arg(&args, 1))
+                .map(|info| {
+                    if args.len() < 2 {
+                        args.resize(2, Value::Null);
+                    }
+                    args[1] = info;
+                    Value::Int(1)
+                })
+                .map_err(conv),
+            "privOptionDefaultThreshold" => {
+                if args.is_empty() {
+                    args.push(Value::Null);
+                }
+                args[0] = zip.option_default_threshold(&args[0]);
+                Ok(Value::Int(1))
+            }
+            "privCalculateStoredFilename" => zip
+                .calculate_stored_filename(&arg(&args, 0), &arg(&args, 1))
+                .map(|descr| {
+                    args[0] = descr;
+                    Value::Int(1)
+                })
+                .map_err(conv),
+            other => return Err(format!("unknown PclZip method {other}")),
+        };
+        let mut after = wprs_php::PhpArray::new();
+        for (i, v) in args.iter().enumerate() {
+            after.insert(wprs_php::Key::Int(i as i64), v.clone());
+        }
+        results.push(json!({"result": reply(result), "args": value_out(&Value::Array(after))}));
+    }
+    let mut state = zip.properties();
+    state.insert(
+        wprs_php::Key::String(b"::memory_limit".to_vec()),
+        Value::String(zip.memory_limit.clone()),
+    );
+    Ok(json!({"results": results, "state": value_out(&Value::Array(state))}))
+}
+
 /// The pure static helpers of the getID3 modules.
 fn getid3_module(name: &str, args: &[Value]) -> Result<Json, String> {
     use wprs_media::getid3_modules as m;
@@ -4369,6 +4476,12 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     }
     if let Some(spec) = input.get("byref") {
         return byref_program(function, spec);
+    }
+    if let Some(spec) = input.get("pclzip") {
+        return pclzip_program(spec);
+    }
+    if input.get("fn").is_some() {
+        return pclzip_fn(function, input);
     }
     if input.get("mailexc").is_some() {
         return mailexc_program(input);

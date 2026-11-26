@@ -10,6 +10,7 @@ require_once ABSPATH . WPINC . '/PHPMailer/Exception.php';
 require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
 require_once ABSPATH . WPINC . '/PHPMailer/DSNConfigurator.php';
 require_once ABSPATH . WPINC . '/PHPMailer/POP3.php';
+require_once ABSPATH . 'wp-admin/includes/class-pclzip.php';
 require_once ABSPATH . WPINC . '/class-IXR.php';
 require_once ABSPATH . WPINC . '/php-ai-client/autoload.php';
 // Test oracle only. Runs the real pinned classes of wp-includes/Requests/src.
@@ -159,6 +160,23 @@ function wprs_rq_mailer_state($m, $norm = false) {
     $state['::language_count'] = count($statics[1]);
     $state['::invalid_address'] = $statics[1]['invalid_address'] ?? null;
     return wprs_rq_out($state);
+}
+/** A PclZip object: each op is a method call whose arguments are passed by reference; every op reports its result and its arguments afterwards. */
+function wprs_rq_pclzip_program(array $spec) {
+    $cls = 'PclZip';
+    $oldLimit = ini_get('memory_limit');
+    if (isset($spec['memory_limit'])) { ini_set('memory_limit', wprs_rq_in($spec['memory_limit'])); }
+    $o = new $cls(...array_map('wprs_rq_in', $spec['ctor'] ?? ['']));
+    $results = [];
+    foreach ($spec['ops'] as $op) {
+        $vals = array_map('wprs_rq_in', $op['a'] ?? []);
+        $call = Closure::bind(function () use (&$vals, $op) { return $this->{$op['m']}(...$vals); }, $o, $cls);
+        $results[] = ['result' => wprs_rq_run($call), 'args' => wprs_rq_out($vals)];
+    }
+    $state = (function () { return get_object_vars($this); })->call($o);
+    $state['::memory_limit'] = ini_get('memory_limit');
+    ini_set('memory_limit', $oldLimit);
+    return ['results' => $results, 'state' => wprs_rq_out($state)];
 }
 /** A POP3 object: each op (a method call or a property write), then its properties. */
 function wprs_rq_pop3_program(array $spec) {
@@ -1457,7 +1475,8 @@ function wprs_rq_spobj_program(array $in) {
 }
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
-[$class, $method] = explode('::', $function);
+$wprsParts = explode('::', $function);
+[$class, $method] = count($wprsParts) === 2 ? $wprsParts : ['pclzip_fn', $wprsParts[0]];
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
@@ -1576,6 +1595,17 @@ foreach ($inputs['cases'] as $case) {
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
         continue;
     }
+    if (isset($in['pclzip'])) {
+        $value = wprs_rq_pclzip_program($in['pclzip']);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['fn'])) {
+        $call = array_map('wprs_rq_in', $in['args'] ?? []);
+        $value = wprs_rq_run(static fn() => $method(...$call));
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (isset($in['byref'])) {
         $vals = array_map('wprs_rq_in', $in['byref']['args']);
         $call = Closure::bind(static function () use (&$vals, $class, $method) { return $class::$method(...$vals); }, null, $class);
@@ -1620,4 +1650,4 @@ foreach ($inputs['cases'] as $case) {
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
 }
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
-    'reference' => str_replace(ABSPATH, '', (new ReflectionMethod($class, $method))->getFileName()) . '::' . $function, 'cases' => $output]);
+    'reference' => str_replace(ABSPATH, '', ($class === 'pclzip_fn' ? new ReflectionFunction($method) : new ReflectionMethod($class, $method))->getFileName()) . '::' . $function, 'cases' => $output]);
