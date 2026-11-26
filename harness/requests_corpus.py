@@ -95,6 +95,7 @@ register('Requests', 'Requests.php', ['flatten', 'decode_chunked', 'decompress',
 for _m in ['uncompress', 'compress', 'check_ipv6', 'checkIPv6']:
     COUNTS[f'SimplePie\\Net\\IPv6::{_m}'] = 160
     SOURCES[f'SimplePie\\Net\\IPv6::{_m}'] = 'wp-includes/SimplePie/src/Net/IPv6.php'
+register('Utility\\FilteredIterator', 'Utility/FilteredIterator.php', ['__construct', '__unserialize', '__wakeup', 'current', 'unserialize'], 64)
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -739,6 +740,19 @@ def static_program(rng, function):
     return {'args': [hx(response_samples(rng)), rng.choice([hx('http://example.com/x'), hx(''), 5, None]), arr([]), arr([]), options]}
 
 
+def filtered_program(rng, function):
+    method = function.split('::')[1]
+    data = rng.choice([arr([]), seq([hx('abc'), hx(' pad '), hx('Zed')]), arr([('a', 'x y'), ('b', 'Z')]), arr([(5, 'five'), ('k', 7)]), seq([1, 2])])
+    callback = rng.choice([hx('strtoupper'), hx('strrev'), hx('trim'), {'cb': hx('a')}, None, hx('no_such_function'), 5, hx('')])
+    if method == '__construct' and rng.random() < .3:
+        data = rng.choice([None, 5, hx('str'), obj('plain'), obj('traversable'), True])
+    ops = []
+    for _ in range(rng.randint(0, 3)):
+        ops.append([rng.choice(['collect', 'collect', 'wakeup', 'unserialize', 'native'])])
+    ops.insert(rng.randint(0, len(ops)), {'__construct': ['collect'], 'current': ['collect'], '__wakeup': ['wakeup'], 'unserialize': ['unserialize'], '__unserialize': ['native']}[method])
+    return {'filtered': [data, callback], 'ops': ops}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
@@ -751,6 +765,8 @@ def programs_for(function):
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls == 'Utility\\FilteredIterator':
+        return [filtered_program(rng, function) for _ in range(n)]
     if cls == 'Session':
         return [session_program(rng, function) for _ in range(n)]
     if cls == 'Requests':

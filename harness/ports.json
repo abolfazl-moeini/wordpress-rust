@@ -37617,5 +37617,45 @@
       "suite:SimplePie\\Net\\IPv6::check_ipv6",
       "suite:SimplePie\\Net\\IPv6::checkIPv6"
     ]
+  },
+  "method:wp-includes/Requests/src/Utility/FilteredIterator.php:WpOrg\\Requests\\Utility\\FilteredIterator::__construct": {
+    "rust": "wprs_http_client::requests::dictionary::FilteredIterator::__construct",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\FilteredIterator::__construct"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/FilteredIterator.php:WpOrg\\Requests\\Utility\\FilteredIterator::__unserialize": {
+    "rust": "wprs_http_client::requests::dictionary::FilteredIterator::__unserialize",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\FilteredIterator::__unserialize"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/FilteredIterator.php:WpOrg\\Requests\\Utility\\FilteredIterator::__wakeup": {
+    "rust": "wprs_http_client::requests::dictionary::FilteredIterator::__wakeup",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\FilteredIterator::__wakeup"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/FilteredIterator.php:WpOrg\\Requests\\Utility\\FilteredIterator::current": {
+    "rust": "wprs_http_client::requests::dictionary::FilteredIterator::current",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\FilteredIterator::current"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/FilteredIterator.php:WpOrg\\Requests\\Utility\\FilteredIterator::unserialize": {
+    "rust": "wprs_http_client::requests::dictionary::FilteredIterator::unserialize",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\FilteredIterator::unserialize"
+    ]
+  },
+  "class:wp-includes/Requests/src/Utility/FilteredIterator.php:WpOrg\\Requests\\Utility\\FilteredIterator": {
+    "rust": "wprs_http_client::requests::dictionary::FilteredIterator",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\FilteredIterator::__construct",
+      "suite:WpOrg\\Requests\\Utility\\FilteredIterator::__unserialize",
+      "suite:WpOrg\\Requests\\Utility\\FilteredIterator::__wakeup",
+      "suite:WpOrg\\Requests\\Utility\\FilteredIterator::current",
+      "suite:WpOrg\\Requests\\Utility\\FilteredIterator::unserialize"
+    ]
   }
 }

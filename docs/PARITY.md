@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 115 |
-| class | 824 | 229 |
+| class | 824 | 230 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2170 |
 | hook | 3110 | 509 |
-| method | 7528 | 1692 |
+| method | 7528 | 1697 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -627,7 +627,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WpOrg\Requests\Transport\Curl | wp-includes/Requests/src/Transport/Curl.php | not started |  |
 | class | WpOrg\Requests\Transport\Fsockopen | wp-includes/Requests/src/Transport/Fsockopen.php | not started |  |
 | class | WpOrg\Requests\Utility\CaseInsensitiveDictionary | wp-includes/Requests/src/Utility/CaseInsensitiveDictionary.php | verified | wprs_http_client::requests::dictionary; suite:WpOrg\Requests\Utility\CaseInsensitiveDictionary::__construct, suite:WpOrg\Requests\Utility\CaseInsensitiveDictionary::offsetExists, suite:WpOrg\Requests\Utility\CaseInsensitiveDictionary::offsetGet, suite:WpOrg\Requests\Utility\CaseInsensitiveDictionary::offsetSet, suite:WpOrg\Requests\Utility\CaseInsensitiveDictionary::offsetUnset, suite:WpOrg\Requests\Utility\CaseInsensitiveDictionary::getIterator, suite:WpOrg\Requests\Utility\CaseInsensitiveDictionary::getAll |
-| class | WpOrg\Requests\Utility\FilteredIterator | wp-includes/Requests/src/Utility/FilteredIterator.php | not started |  |
+| class | WpOrg\Requests\Utility\FilteredIterator | wp-includes/Requests/src/Utility/FilteredIterator.php | verified | wprs_http_client::requests::dictionary::FilteredIterator; suite:WpOrg\Requests\Utility\FilteredIterator::__construct, suite:WpOrg\Requests\Utility\FilteredIterator::__unserialize, suite:WpOrg\Requests\Utility\FilteredIterator::__wakeup, suite:WpOrg\Requests\Utility\FilteredIterator::current, suite:WpOrg\Requests\Utility\FilteredIterator::unserialize |
 | class | WpOrg\Requests\Utility\InputValidator | wp-includes/Requests/src/Utility/InputValidator.php | verified | wprs_http_client::requests::input_validator; suite:WpOrg\Requests\Utility\InputValidator::is_string_or_stringable, suite:WpOrg\Requests\Utility\InputValidator::is_numeric_array_key, suite:WpOrg\Requests\Utility\InputValidator::is_stringable_object, suite:WpOrg\Requests\Utility\InputValidator::has_array_access, suite:WpOrg\Requests\Utility\InputValidator::is_iterable, suite:WpOrg\Requests\Utility\InputValidator::is_curl_handle |
 | class | SimplePie_Autoloader | wp-includes/SimplePie/autoloader.php | not started |  |
 | class | SimplePie | wp-includes/SimplePie/library/SimplePie.php | not started |  |
@@ -10958,11 +10958,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WpOrg\Requests\Utility\CaseInsensitiveDictionary::offsetGet | wp-includes/Requests/src/Utility/CaseInsensitiveDictionary.php | verified | wprs_http_client::requests::dictionary::Dictionary::offsetGet; suite:WpOrg\Requests\Utility\CaseInsensitiveDictionary::offsetGet |
 | method | WpOrg\Requests\Utility\CaseInsensitiveDictionary::offsetSet | wp-includes/Requests/src/Utility/CaseInsensitiveDictionary.php | verified | wprs_http_client::requests::dictionary::Dictionary::offsetSet; suite:WpOrg\Requests\Utility\CaseInsensitiveDictionary::offsetSet |
 | method | WpOrg\Requests\Utility\CaseInsensitiveDictionary::offsetUnset | wp-includes/Requests/src/Utility/CaseInsensitiveDictionary.php | verified | wprs_http_client::requests::dictionary::Dictionary::offsetUnset; suite:WpOrg\Requests\Utility\CaseInsensitiveDictionary::offsetUnset |
-| method | WpOrg\Requests\Utility\FilteredIterator::__construct | wp-includes/Requests/src/Utility/FilteredIterator.php | not started |  |
-| method | WpOrg\Requests\Utility\FilteredIterator::__unserialize | wp-includes/Requests/src/Utility/FilteredIterator.php | not started |  |
-| method | WpOrg\Requests\Utility\FilteredIterator::__wakeup | wp-includes/Requests/src/Utility/FilteredIterator.php | not started |  |
-| method | WpOrg\Requests\Utility\FilteredIterator::current | wp-includes/Requests/src/Utility/FilteredIterator.php | not started |  |
-| method | WpOrg\Requests\Utility\FilteredIterator::unserialize | wp-includes/Requests/src/Utility/FilteredIterator.php | not started |  |
+| method | WpOrg\Requests\Utility\FilteredIterator::__construct | wp-includes/Requests/src/Utility/FilteredIterator.php | verified | wprs_http_client::requests::dictionary::FilteredIterator::__construct; suite:WpOrg\Requests\Utility\FilteredIterator::__construct |
+| method | WpOrg\Requests\Utility\FilteredIterator::__unserialize | wp-includes/Requests/src/Utility/FilteredIterator.php | verified | wprs_http_client::requests::dictionary::FilteredIterator::__unserialize; suite:WpOrg\Requests\Utility\FilteredIterator::__unserialize |
+| method | WpOrg\Requests\Utility\FilteredIterator::__wakeup | wp-includes/Requests/src/Utility/FilteredIterator.php | verified | wprs_http_client::requests::dictionary::FilteredIterator::__wakeup; suite:WpOrg\Requests\Utility\FilteredIterator::__wakeup |
+| method | WpOrg\Requests\Utility\FilteredIterator::current | wp-includes/Requests/src/Utility/FilteredIterator.php | verified | wprs_http_client::requests::dictionary::FilteredIterator::current; suite:WpOrg\Requests\Utility\FilteredIterator::current |
+| method | WpOrg\Requests\Utility\FilteredIterator::unserialize | wp-includes/Requests/src/Utility/FilteredIterator.php | verified | wprs_http_client::requests::dictionary::FilteredIterator::unserialize; suite:WpOrg\Requests\Utility\FilteredIterator::unserialize |
 | method | WpOrg\Requests\Utility\InputValidator::has_array_access | wp-includes/Requests/src/Utility/InputValidator.php | verified | wprs_http_client::requests::input_validator::has_array_access; suite:WpOrg\Requests\Utility\InputValidator::has_array_access |
 | method | WpOrg\Requests\Utility\InputValidator::is_curl_handle | wp-includes/Requests/src/Utility/InputValidator.php | verified | wprs_http_client::requests::input_validator::is_curl_handle; suite:WpOrg\Requests\Utility\InputValidator::is_curl_handle |
 | method | WpOrg\Requests\Utility\InputValidator::is_iterable | wp-includes/Requests/src/Utility/InputValidator.php | verified | wprs_http_client::requests::input_validator::is_iterable; suite:WpOrg\Requests\Utility\InputValidator::is_iterable |

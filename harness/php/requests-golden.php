@@ -355,12 +355,41 @@ function wprs_rq_session_program(array $in) {
     }
     return ['results' => $results, 'session' => wprs_rq_out(['url' => $s->url, 'headers' => $s->headers, 'data' => $s->data, 'options' => $s->options])];
 }
+/** A FilteredIterator program: constructor, then each op. */
+function wprs_rq_filtered_program(array $in) {
+    set_error_handler(static fn() => true);
+    try {
+        $it = new \WpOrg\Requests\Utility\FilteredIterator(...array_map('wprs_rq_in', $in['filtered']));
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    }
+    restore_error_handler();
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $results[] = wprs_rq_run(static function () use ($it, $op) {
+            $GLOBALS['wprs_rq_log'] = [];
+            switch ($op[0]) {
+                case 'collect': return iterator_to_array($it);
+                case 'wakeup': $it->__wakeup(); return null;
+                case 'unserialize': $it->unserialize('x'); return null;
+                case 'native': $it->__unserialize([]); return null;
+            }
+        });
+    }
+    return ['results' => $results, 'after' => wprs_rq_out(iterator_to_array($it))];
+}
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
 [$class, $method] = explode('::', $function);
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
+    if (array_key_exists('filtered', $in)) {
+        $value = wprs_rq_filtered_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (array_key_exists('session', $in)) {
         $value = wprs_rq_session_program($in);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

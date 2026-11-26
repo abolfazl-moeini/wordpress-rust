@@ -4,7 +4,7 @@ use serde_json::{Value as Json, json};
 use wprs_http_client::requests::{
     Thrown,
     cookie::{self, Attrs, Cookie, Jar},
-    dictionary::Dictionary,
+    dictionary::{Dictionary, FilteredIterator},
     hooks::{Basic, Hooks, Proxy},
     idna, input_validator as iv, ipv6,
     iri::Iri,
@@ -803,7 +803,39 @@ fn session_program(input: &Json) -> Result<Json, String> {
     Ok(json!({"results": results, "session": value_out(&Value::Array(props))}))
 }
 
+/// One FilteredIterator program.
+fn filtered_program(input: &Json) -> Result<Json, String> {
+    let a: Vec<Value> = input
+        .get("filtered")
+        .and_then(Json::as_array)
+        .ok_or("filtered")?
+        .iter()
+        .map(value_in)
+        .collect::<Result<_, _>>()?;
+    let mut it = match FilteredIterator::new(&a[0], &a[1]) {
+        Ok(i) => i,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let name = op[0].as_str().ok_or("op name")?;
+        let result: Result<Value, Thrown> = match name {
+            "collect" => Ok(Value::Array(it.collect())),
+            "wakeup" => {
+                it.wakeup();
+                Ok(Value::Null)
+            }
+            _ => Ok(Value::Null),
+        };
+        results.push(reply(result));
+    }
+    Ok(json!({"results": results, "after": value_out(&Value::Array(it.collect()))}))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("filtered").is_some() {
+        return filtered_program(input);
+    }
     if input.get("session").is_some() {
         return session_program(input);
     }

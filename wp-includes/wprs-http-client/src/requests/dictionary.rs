@@ -173,3 +173,70 @@ impl Dictionary {
             .collect()
     }
 }
+
+/// `WpOrg\Requests\Utility\FilteredIterator`: an array iterator that maps
+/// every value through a callback. Callables are the builtin string functions
+/// `strtoupper`, `strrev` and `trim`, or a `Wprs_Rq_Cb` object (which returns null).
+#[derive(Clone, Debug)]
+pub struct FilteredIterator {
+    data: PhpArray,
+    callback: Option<Value>,
+}
+
+fn builtin_callable(value: &Value) -> bool {
+    match value {
+        Value::String(s) => matches!(s.as_slice(), b"strtoupper" | b"strrev" | b"trim"),
+        Value::Object { class, .. } => class == "Wprs_Rq_Cb",
+        _ => false,
+    }
+}
+
+impl FilteredIterator {
+    /// `new FilteredIterator( $data, $callback )`.
+    pub fn new(data: &Value, callback: &Value) -> Result<Self, Thrown> {
+        let iterable = matches!(data, Value::Array(_));
+        if matches!(data, Value::Object { .. }) || !iterable {
+            return Err(invalid_argument(
+                "WpOrg\\Requests\\Utility\\FilteredIterator",
+                "__construct",
+                1,
+                "$data",
+                "iterable",
+                data,
+            ));
+        }
+        let Value::Array(data) = data else {
+            unreachable!()
+        };
+        Ok(Self {
+            data: data.clone(),
+            callback: builtin_callable(callback).then(|| callback.clone()),
+        })
+    }
+
+    /// `__wakeup()`.
+    pub fn wakeup(&mut self) {
+        self.callback = None;
+    }
+
+    /// Reading the iterator to its end: `current()` for every element.
+    pub fn collect(&self) -> PhpArray {
+        let mut out = PhpArray::new();
+        for (k, v) in self.data.iter() {
+            let value = match &self.callback {
+                None => v.clone(),
+                Some(Value::String(f)) => {
+                    let bytes = v.to_string_bytes();
+                    match f.as_slice() {
+                        b"strtoupper" => Value::String(bytes.to_ascii_uppercase()),
+                        b"strrev" => Value::String(bytes.into_iter().rev().collect()),
+                        _ => Value::String(wprs_php::functions::trim_default(&bytes).to_vec()),
+                    }
+                }
+                Some(_) => Value::Null,
+            };
+            out.insert(k.clone(), value);
+        }
+        out
+    }
+}
