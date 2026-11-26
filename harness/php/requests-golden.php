@@ -1025,6 +1025,110 @@ function wprs_rq_ai_file_program(array $in) {
     if ($tmpDir !== null) { wprs_psr7_tmp_cleanup($tmpDir); }
     return ['results' => $results];
 }
+/** Plain-data view of an object for the ai_http programs: class plus every non-static property, keys sorted. */
+function wprs_ai_http_summary($v) {
+    if ($v instanceof Throwable) {
+        $req = null;
+        $rp = new ReflectionObject($v);
+        if ($rp->hasProperty('request')) {
+            $p = $rp->getProperty('request');
+            $p->setAccessible(true);
+            $req = wprs_ai_http_summary($p->getValue($v));
+        }
+        $prev = $v->getPrevious();
+        return ['class' => get_class($v), 'props' => [
+            'code' => $v->getCode(),
+            'message' => $v->getMessage(),
+            'previous' => $prev === null ? null : ['class' => get_class($prev), 'props' => ['message' => $prev->getMessage()]],
+            'request' => $req,
+        ]];
+    }
+    if ($v instanceof \WordPress\AiClient\Common\AbstractEnum) {
+        return ['class' => get_class($v), 'props' => ['name' => $v->name, 'value' => $v->value]];
+    }
+    if (is_object($v)) {
+        $props = [];
+        foreach ((new ReflectionObject($v))->getProperties() as $p) {
+            if ($p->isStatic()) { continue; }
+            $p->setAccessible(true);
+            $props[$p->getName()] = wprs_ai_http_summary($p->getValue($v));
+        }
+        ksort($props);
+        return ['class' => get_class($v), 'props' => $props];
+    }
+    if (is_array($v)) {
+        $out = [];
+        foreach ($v as $k => $item) { $out[$k] = wprs_ai_http_summary($item); }
+        return $out;
+    }
+    return $v;
+}
+/** Programs over the php-ai-client Providers\Http classes: named objects, instance and static calls. */
+function wprs_rq_ai_http_program(array $in) {
+    $ns = 'WordPress\\AiClient\\Providers\\Http\\';
+    $map = [
+        'HeadersCollection' => $ns . 'Collections\\HeadersCollection', 'RequestOptions' => $ns . 'DTO\\RequestOptions',
+        'Request' => $ns . 'DTO\\Request', 'Response' => $ns . 'DTO\\Response',
+        'ApiKeyRequestAuthentication' => $ns . 'DTO\\ApiKeyRequestAuthentication',
+        'ClientException' => $ns . 'Exception\\ClientException', 'NetworkException' => $ns . 'Exception\\NetworkException',
+        'RedirectException' => $ns . 'Exception\\RedirectException', 'ResponseException' => $ns . 'Exception\\ResponseException',
+        'ServerException' => $ns . 'Exception\\ServerException', 'ErrorMessageExtractor' => $ns . 'Util\\ErrorMessageExtractor',
+        'ResponseUtil' => $ns . 'Util\\ResponseUtil',
+    ];
+    $objs = [];
+    $dec = static function ($v) use (&$objs) {
+        if (is_array($v) && array_key_exists('ref', $v)) { return $objs[$v['ref']] ?? null; }
+        if (is_array($v) && array_key_exists('psr_request', $v)) {
+            [$m, $u, $h, $b] = $v['psr_request'];
+            return new \WordPress\AiClientDependencies\Nyholm\Psr7\Request(wprs_rq_in($m), wprs_rq_in($u), wprs_rq_in($h), wprs_rq_in($b));
+        }
+        if (is_array($v) && array_key_exists('throwable', $v)) { [$c, $m] = $v['throwable']; return new $c(wprs_rq_in($m)); }
+        return wprs_rq_in($v);
+    };
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $kind = $op[0];
+        set_error_handler(static fn() => true);
+        try {
+            $r = null;
+            $dest = null;
+            if ($kind === 'new') {
+                $cls = $map[$op[2]];
+                $objs[$op[1]] = new $cls(...array_map($dec, array_slice($op, 3)));
+                $results[] = ['ok' => wprs_rq_out(wprs_ai_http_summary($objs[$op[1]]))];
+                continue;
+            }
+            if ($kind === 'clone') {
+                $objs[$op[1]] = clone $objs[$op[2]];
+                $results[] = ['ok' => wprs_rq_out(wprs_ai_http_summary($objs[$op[1]]))];
+                continue;
+            }
+            if ($kind === 'call' || $kind === 'callto') {
+                $o = $kind === 'callto' ? 2 : 1;
+                $dest = $kind === 'callto' ? $op[1] : null;
+                $obj = $objs[$op[$o]] ?? null;
+                $method = $op[$o + 1];
+                $args = array_map($dec, array_slice($op, $o + 2));
+                if ($obj === null) { throw new Error('Call to a member function ' . $method . '() on null'); }
+                $r = (function () use ($method, $args) { return $this->$method(...$args); })->bindTo($obj, get_class($obj))();
+            } else {
+                $o = $kind === 'staticto' ? 2 : 1;
+                $dest = $kind === 'staticto' ? $op[1] : null;
+                $cls = $map[$op[$o]];
+                $method = $op[$o + 1];
+                $args = array_map($dec, array_slice($op, $o + 2));
+                $r = $cls::$method(...$args);
+            }
+            if ($dest !== null && is_object($r)) { $objs[$dest] = $r; }
+            $results[] = ['ok' => wprs_rq_out(wprs_ai_http_summary($r))];
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        } finally {
+            restore_error_handler();
+        }
+    }
+    return ['results' => $results];
+}
 /** One program over WordPress\AiClient\Providers\Models\DTO\ModelConfig. */
 function wprs_rq_ai_model_config_program(array $in) {
     $cls = 'WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig';
@@ -1205,6 +1309,11 @@ foreach ($inputs['cases'] as $case) {
     }
     if (array_key_exists('ai_file', $in)) {
         $value = wprs_rq_ai_file_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (array_key_exists('ai_http', $in)) {
+        $value = wprs_rq_ai_http_program($in);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
         continue;
     }

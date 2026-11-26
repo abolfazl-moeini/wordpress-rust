@@ -3406,6 +3406,429 @@ fn ai_model_config_program(input: &Json) -> Result<Json, String> {
     Ok(json!({"results": results}))
 }
 
+/// Summary of an object value for the ai_http programs: class plus properties (keys sorted).
+fn ai_http_summary(v: &Value) -> Value {
+    match v {
+        Value::Object { class, properties } => {
+            let mut items: Vec<(Key, Value)> = properties
+                .iter()
+                .map(|(k, v)| (k.clone(), ai_http_summary(v)))
+                .collect();
+            items.sort_by_key(|a| key_bytes(&a.0));
+            let mut props = PhpArray::new();
+            for (k, v) in items {
+                props.insert(k, v);
+            }
+            let mut out = PhpArray::new();
+            out.insert(
+                Key::from_bytes(b"class".to_vec()),
+                Value::String(class.as_bytes().to_vec()),
+            );
+            out.insert(Key::from_bytes(b"props".to_vec()), Value::Array(props));
+            Value::Array(out)
+        }
+        Value::Array(a) => {
+            let mut out = PhpArray::new();
+            for (k, v) in a.iter() {
+                out.insert(k.clone(), ai_http_summary(v));
+            }
+            Value::Array(out)
+        }
+        other => other.clone(),
+    }
+}
+
+fn key_bytes(k: &Key) -> Vec<u8> {
+    match k {
+        Key::Int(i) => i.to_string().into_bytes(),
+        Key::String(s) => s.clone(),
+    }
+}
+
+/// One program over the php-ai-client `Providers\Http` classes.
+fn ai_http_program(input: &Json) -> Result<Json, String> {
+    use std::collections::HashMap;
+    use wprs_http_client::ai_client::http as h;
+    use wprs_http_client::psr7_message::Message;
+
+    let mut objs: HashMap<String, Value> = HashMap::new();
+    let mut psr: Vec<Message> = Vec::new();
+    let mut results = Vec::new();
+
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let kind = op[0].as_str().ok_or("op kind")?;
+        let text = |i: usize| -> Result<&str, String> { op[i].as_str().ok_or("op name".into()) };
+
+        // Decode arguments (ops[from..]) into PHP values.
+        let decode = |from: usize,
+                      objs: &HashMap<String, Value>,
+                      psr: &mut Vec<Message>|
+         -> Result<Vec<Value>, String> {
+            let mut out = Vec::new();
+            for raw in &op[from..] {
+                if let Some(name) = raw.get("ref").and_then(Json::as_str) {
+                    out.push(objs.get(name).cloned().unwrap_or(Value::Null));
+                } else if let Some(parts) = raw.get("psr_request").and_then(Json::as_array) {
+                    let args: Vec<Value> = parts.iter().map(value_in).collect::<Result<_, _>>()?;
+                    let m = Message::new_request(&args).map_err(|e| e.message)?;
+                    psr.push(m);
+                    let mut props = PhpArray::new();
+                    props.insert(
+                        Key::from_bytes(b"idx".to_vec()),
+                        Value::Int(psr.len() as i64 - 1),
+                    );
+                    out.push(Value::Object {
+                        class: "psr_request".to_owned(),
+                        properties: props,
+                    });
+                } else if let Some(pair) = raw.get("throwable").and_then(Json::as_array) {
+                    let cls = pair
+                        .first()
+                        .and_then(Json::as_str)
+                        .ok_or("throwable class")?;
+                    let msg = value_in(pair.get(1).ok_or("throwable message")?)?;
+                    let mut props = PhpArray::new();
+                    props.insert(Key::from_bytes(b"message".to_vec()), msg);
+                    out.push(Value::Object {
+                        class: cls.to_owned(),
+                        properties: props,
+                    });
+                } else {
+                    out.push(value_in(raw)?);
+                }
+            }
+            Ok(out)
+        };
+
+        let outcome: Result<Option<(Option<String>, Value)>, Thrown> = match kind {
+            "new" => {
+                let name = text(1)?.to_owned();
+                let args = decode(3, &objs, &mut psr)?;
+                let built = ai_http_new(text(2)?, &args);
+                built.map(|v| {
+                    objs.insert(name, v.clone());
+                    Some((None, v))
+                })
+            }
+            "clone" => match objs.get(text(2)?).cloned() {
+                None => Err(Thrown {
+                    class: "Error",
+                    message: "__clone method called on non-object".to_owned(),
+                }),
+                Some(v) => {
+                    objs.insert(text(1)?.to_owned(), v.clone());
+                    Ok(Some((None, v)))
+                }
+            },
+            "call" | "callto" => {
+                let (dest, o) = if kind == "callto" {
+                    (Some(text(1)?.to_owned()), 2)
+                } else {
+                    (None, 1)
+                };
+                let name = text(o)?.to_owned();
+                let method = text(o + 1)?.to_owned();
+                let args = decode(o + 2, &objs, &mut psr)?;
+                match objs.get_mut(&name) {
+                    None => Err(Thrown {
+                        class: "Error",
+                        message: format!("Call to a member function {method}() on null"),
+                    }),
+                    Some(obj) => ai_http_call(obj, &method, &args).map(|v| Some((dest, v))),
+                }
+            }
+            "static" | "staticto" => {
+                let (dest, o) = if kind == "staticto" {
+                    (Some(text(1)?.to_owned()), 2)
+                } else {
+                    (None, 1)
+                };
+                let class = text(o)?.to_owned();
+                let method = text(o + 1)?.to_owned();
+                let args = decode(o + 2, &objs, &mut psr)?;
+                ai_http_static(&class, &method, &args, &psr).map(|v| Some((dest, v)))
+            }
+            other => return Err(format!("unknown ai_http op {other}")),
+        };
+        match outcome {
+            Ok(Some((dest, v))) => {
+                if let (Some(d), Value::Object { .. }) = (dest, &v) {
+                    objs.insert(d, v.clone());
+                }
+                results.push(json!({"ok": value_out(&ai_http_summary(&v))}));
+            }
+            Ok(None) => results.push(json!({"ok": null})),
+            Err(e) => results.push(thrown(&e)),
+        }
+        let _ = &h::CLIENT_EXCEPTION;
+    }
+    Ok(json!({"results": results}))
+}
+
+fn ai_http_new(class: &str, args: &[Value]) -> Result<Value, Thrown> {
+    use wprs_http_client::ai_client::http as h;
+    match class {
+        "HeadersCollection" => h::HeadersCollection::new(args).map(|v| v.to_value()),
+        "RequestOptions" => Ok(h::RequestOptions::default().to_value()),
+        "Request" => h::Request::new(args, false).map(|v| v.to_value()),
+        "Response" => h::Response::new(args, false).map(|v| v.to_value()),
+        "ApiKeyRequestAuthentication" => {
+            h::ApiKeyRequestAuthentication::new(args, false).map(|v| v.to_value())
+        }
+        other => Err(Thrown {
+            class: "Error",
+            message: format!("unknown class {other}"),
+        }),
+    }
+}
+
+fn bytes_or_null(v: Option<Vec<u8>>) -> Value {
+    v.map_or(Value::Null, Value::String)
+}
+
+/// A call on a stored object: the value form is updated in place by mutators.
+fn ai_http_call(obj: &mut Value, method: &str, args: &[Value]) -> Result<Value, Thrown> {
+    use wprs_http_client::ai_client::http as h;
+    let class = match obj {
+        Value::Object { class, .. } => class.clone(),
+        _ => String::new(),
+    };
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let no_method = || Thrown {
+        class: "Error",
+        message: format!("Call to undefined method {class}::{method}()"),
+    };
+    match class.as_str() {
+        h::HeadersCollection::CLASS => {
+            let mut c = h::HeadersCollection::from_value(obj).ok_or_else(no_method)?;
+            let r = match method {
+                "get" => c.get(args),
+                "getAll" => Ok(c.get_all()),
+                "getAsString" => c.get_as_string(args),
+                "has" => c.has(args).map(Value::Bool),
+                "set" => c.set_value(&arg(0), &arg(1), false).map(|()| Value::Null),
+                "withHeader" => c.with_header(&arg(0), &arg(1), false).map(|n| n.to_value()),
+                _ => Err(no_method()),
+            };
+            *obj = c.to_value();
+            r
+        }
+        h::RequestOptions::CLASS => {
+            let mut o = h::RequestOptions::from_value(obj).ok_or_else(no_method)?;
+            let r = match method {
+                "setTimeout" => o.set_timeout(&arg(0), false).map(|()| Value::Null),
+                "setConnectTimeout" => o.set_connect_timeout(&arg(0), false).map(|()| Value::Null),
+                "setMaxRedirects" => o.set_max_redirects(&arg(0), false).map(|()| Value::Null),
+                "getTimeout" => Ok(o.get_timeout()),
+                "getConnectTimeout" => Ok(o.get_connect_timeout()),
+                "allowsRedirects" => Ok(o.allows_redirects()),
+                "getMaxRedirects" => Ok(o.get_max_redirects()),
+                "toArray" => Ok(Value::Array(o.to_array())),
+                "validateTimeout" => o.validate_timeout_method(args).map(|()| Value::Null),
+                _ => Err(no_method()),
+            };
+            *obj = o.to_value();
+            r
+        }
+        h::Request::CLASS => {
+            let r = h::Request::from_value(obj).ok_or_else(no_method)?;
+            match method {
+                "getMethod" => Ok(r.get_method()),
+                "getUri" => Ok(Value::String(r.get_uri())),
+                "getHeaders" => Ok(r.get_headers()),
+                "getHeader" => r.get_header(args),
+                "getHeaderAsString" => r.get_header_as_string(args),
+                "hasHeader" => r.has_header(args).map(Value::Bool),
+                "getBody" => r.get_body().map(bytes_or_null),
+                "getContentType" => r.get_content_type().map(bytes_or_null),
+                "withHeader" => r.with_header(&arg(0), &arg(1), false).map(|n| n.to_value()),
+                "withData" => Ok(r.with_data(&arg(0)).to_value()),
+                "getData" => Ok(r.get_data()),
+                "getOptions" => Ok(r.get_options()),
+                "withOptions" => r.with_options(&arg(0)).map(|n| n.to_value()),
+                "toArray" => r.to_array().map(Value::Array),
+                _ => Err(no_method()),
+            }
+        }
+        h::Response::CLASS => {
+            let r = h::Response::from_value(obj).ok_or_else(no_method)?;
+            match method {
+                "getStatusCode" => Ok(Value::Int(r.get_status_code())),
+                "getHeaders" => Ok(r.get_headers()),
+                "getHeader" => r.get_header(args),
+                "getHeaderAsString" => r.get_header_as_string(args),
+                "getBody" => Ok(r.get_body()),
+                "hasHeader" => r.has_header(args).map(Value::Bool),
+                "isSuccessful" => Ok(Value::Bool(r.is_successful())),
+                "getData" => Ok(r.get_data()),
+                "toArray" => Ok(Value::Array(r.to_array())),
+                _ => Err(no_method()),
+            }
+        }
+        h::ApiKeyRequestAuthentication::CLASS => {
+            let a = h::ApiKeyRequestAuthentication {
+                api_key: match obj {
+                    Value::Object { properties, .. } => properties
+                        .get(&Key::from_bytes(b"apiKey".to_vec()))
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default(),
+                    _ => Vec::new(),
+                },
+            };
+            match method {
+                "authenticateRequest" => a.authenticate_request(&arg(0)).map(|r| r.to_value()),
+                "getApiKey" => Ok(Value::String(a.get_api_key())),
+                "toArray" => Ok(Value::Array(a.to_array())),
+                _ => Err(no_method()),
+            }
+        }
+        h::CLIENT_EXCEPTION | h::NETWORK_EXCEPTION => {
+            let e = ai_http_exception_from_value(obj);
+            match method {
+                "getRequest" => e.get_request().map(|r| r.to_value()),
+                _ => Err(no_method()),
+            }
+        }
+        _ => Err(no_method()),
+    }
+}
+
+fn ai_http_exception_from_value(v: &Value) -> wprs_http_client::ai_client::http::HttpException {
+    use wprs_http_client::ai_client::http as h;
+    let (class, request) = match v {
+        Value::Object { class, properties } => (
+            class.clone(),
+            properties
+                .get(&Key::from_bytes(b"request".to_vec()))
+                .and_then(h::Request::from_value),
+        ),
+        _ => (String::new(), None),
+    };
+    let class: &'static str = if class == h::NETWORK_EXCEPTION {
+        h::NETWORK_EXCEPTION
+    } else {
+        h::CLIENT_EXCEPTION
+    };
+    h::HttpException {
+        class,
+        message: Vec::new(),
+        code: 0,
+        request,
+        previous: None,
+    }
+}
+
+fn ai_http_static(
+    class: &str,
+    method: &str,
+    args: &[Value],
+    psr: &[wprs_http_client::psr7_message::Message],
+) -> Result<Value, Thrown> {
+    use wprs_http_client::ai_client::http as h;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let no_method = || Thrown {
+        class: "Error",
+        message: format!("Call to undefined method {class}::{method}()"),
+    };
+    let schema = |a: wprs_php::PhpArray| Ok(Value::Array(a));
+    let psr_of = |v: &Value, f: &str, pos: usize, name: &str| -> Result<usize, Thrown> {
+        match v {
+            Value::Object { class, properties } if class == "psr_request" => properties
+                .get(&Key::from_bytes(b"idx".to_vec()))
+                .map(Value::to_int)
+                .map(|i| i as usize)
+                .ok_or_else(no_method),
+            other => Err(Thrown {
+                class: "TypeError",
+                message: format!(
+                    "{f}(): Argument #{pos} (${name}) must be of type WordPress\\AiClientDependencies\\Psr\\Http\\Message\\RequestInterface, {} given",
+                    wprs_http_client::requests::zend_type(other)
+                ),
+            }),
+        }
+    };
+    let exc = |r: Result<h::HttpException, Thrown>| r.map(|e| e.to_value());
+    match (class, method) {
+        ("RequestOptions", "fromArray") => {
+            h::RequestOptions::from_array_value(&arg(0), false).map(|v| v.to_value())
+        }
+        ("RequestOptions", "getJsonSchema") => schema(h::RequestOptions::get_json_schema()),
+        ("RequestOptions", "isArrayShape") => {
+            h::RequestOptions::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("Request", "fromArray") => h::Request::from_array_value(&arg(0)).map(|v| v.to_value()),
+        ("Request", "getJsonSchema") => schema(h::Request::get_json_schema()),
+        ("Request", "isArrayShape") => h::Request::is_array_shape(&arg(0)).map(Value::Bool),
+        ("Request", "fromPsrRequest") => {
+            let i = psr_of(
+                &arg(0),
+                "WordPress\\AiClient\\Providers\\Http\\DTO\\Request::fromPsrRequest",
+                1,
+                "psrRequest",
+            )?;
+            h::Request::from_psr_request(&psr[i]).map(|v| v.to_value())
+        }
+        ("Response", "fromArray") => h::Response::from_array_value(&arg(0)).map(|v| v.to_value()),
+        ("Response", "getJsonSchema") => schema(h::Response::get_json_schema()),
+        ("Response", "isArrayShape") => h::Response::is_array_shape(&arg(0)).map(Value::Bool),
+        ("ApiKeyRequestAuthentication", "fromArray") => {
+            h::ApiKeyRequestAuthentication::from_array_value(&arg(0)).map(|v| v.to_value())
+        }
+        ("ApiKeyRequestAuthentication", "getJsonSchema") => {
+            schema(h::ApiKeyRequestAuthentication::get_json_schema())
+        }
+        ("ApiKeyRequestAuthentication", "isArrayShape") => {
+            h::ApiKeyRequestAuthentication::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("ClientException", "fromClientErrorResponse") => {
+            exc(h::client_exception_from_response(args))
+        }
+        ("ServerException", "fromServerErrorResponse") => {
+            exc(h::server_exception_from_response(args))
+        }
+        ("RedirectException", "fromRedirectResponse") => {
+            exc(h::redirect_exception_from_response(args))
+        }
+        ("ResponseException", "fromMissingData") => {
+            exc(h::response_exception_from_missing_data(args))
+        }
+        ("ResponseException", "fromInvalidData") => {
+            exc(h::response_exception_from_invalid_data(args))
+        }
+        ("NetworkException", "fromPsr18NetworkException") => {
+            let f = format!("{}::fromPsr18NetworkException", h::NETWORK_EXCEPTION);
+            let i = psr_of(&arg(0), &f, 1, "psrRequest")?;
+            let (pc, pm) = match arg(1) {
+                Value::Object { class, properties } if class != "psr_request" => (
+                    class,
+                    properties
+                        .get(&Key::from_bytes(b"message".to_vec()))
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default(),
+                ),
+                other => {
+                    return Err(Thrown {
+                        class: "TypeError",
+                        message: format!(
+                            "{f}(): Argument #2 ($networkException) must be of type Throwable, {} given",
+                            wprs_http_client::requests::zend_type(&other)
+                        ),
+                    });
+                }
+            };
+            exc(h::network_exception_from_psr18(&psr[i], &pc, &pm))
+        }
+        ("ErrorMessageExtractor", "extractFromResponseData") => {
+            Ok(h::extract_error_message_method(args))
+        }
+        ("ResponseUtil", "throwIfNotSuccessful") => h::throw_if_not_successful(args)
+            .map(|()| Value::Null)
+            .map_err(|e| e.to_thrown()),
+        _ => Err(no_method()),
+    }
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     if input.get("ai_enum").is_some() {
         return ai_enum_program(input);
@@ -3421,6 +3844,9 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     }
     if input.get("ai_file").is_some() {
         return ai_file_program(input);
+    }
+    if input.get("ai_http").is_some() {
+        return ai_http_program(input);
     }
     if input.get("ai_model_config").is_some() {
         return ai_model_config_program(input);

@@ -2,6 +2,8 @@
 pub mod dto;
 pub mod enums;
 pub mod files;
+pub mod http;
+pub mod http_util;
 pub mod model_config;
 pub mod tools;
 

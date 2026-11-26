@@ -28,7 +28,7 @@ fn array_is_list(arr: &PhpArray) -> bool {
         .all(|(i, (k, _))| matches!(k, Key::Int(n) if *n == i as i64))
 }
 
-fn weak_int(func: &str, pos: usize, name: &str, value: &Value) -> Result<i64, Thrown> {
+pub(crate) fn weak_int(func: &str, pos: usize, name: &str, value: &Value) -> Result<i64, Thrown> {
     let fail = || type_error(func, pos, name, "int", value);
     match value {
         Value::Int(i) => Ok(*i),
@@ -43,14 +43,14 @@ fn weak_int(func: &str, pos: usize, name: &str, value: &Value) -> Result<i64, Th
     }
 }
 
-fn strict_int(func: &str, pos: usize, name: &str, value: &Value) -> Result<i64, Thrown> {
+pub(crate) fn strict_int(func: &str, pos: usize, name: &str, value: &Value) -> Result<i64, Thrown> {
     match value {
         Value::Int(i) => Ok(*i),
         other => Err(type_error(func, pos, name, "int", other)),
     }
 }
 
-fn weak_float(func: &str, pos: usize, name: &str, value: &Value) -> Result<f64, Thrown> {
+pub(crate) fn weak_float(func: &str, pos: usize, name: &str, value: &Value) -> Result<f64, Thrown> {
     let fail = || type_error(func, pos, name, "float", value);
     match value {
         Value::Int(i) => Ok(*i as f64),
@@ -65,7 +65,12 @@ fn weak_float(func: &str, pos: usize, name: &str, value: &Value) -> Result<f64, 
     }
 }
 
-fn strict_float(func: &str, pos: usize, name: &str, value: &Value) -> Result<f64, Thrown> {
+pub(crate) fn strict_float(
+    func: &str,
+    pos: usize,
+    name: &str,
+    value: &Value,
+) -> Result<f64, Thrown> {
     match value {
         Value::Int(i) => Ok(*i as f64),
         Value::Float(f) => Ok(*f),
@@ -73,7 +78,7 @@ fn strict_float(func: &str, pos: usize, name: &str, value: &Value) -> Result<f64
     }
 }
 
-fn weak_bool(func: &str, pos: usize, name: &str, value: &Value) -> Result<bool, Thrown> {
+pub(crate) fn weak_bool(func: &str, pos: usize, name: &str, value: &Value) -> Result<bool, Thrown> {
     match value {
         Value::Null | Value::Array(_) | Value::Object { .. } => {
             Err(type_error(func, pos, name, "bool", value))
@@ -82,7 +87,12 @@ fn weak_bool(func: &str, pos: usize, name: &str, value: &Value) -> Result<bool, 
     }
 }
 
-fn strict_bool(func: &str, pos: usize, name: &str, value: &Value) -> Result<bool, Thrown> {
+pub(crate) fn strict_bool(
+    func: &str,
+    pos: usize,
+    name: &str,
+    value: &Value,
+) -> Result<bool, Thrown> {
     match value {
         Value::Bool(b) => Ok(*b),
         other => Err(type_error(func, pos, name, "bool", other)),
