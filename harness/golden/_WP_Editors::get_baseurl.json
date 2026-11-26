@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","function":"_WP_Editors::get_baseurl","reference":"wp-includes/class-wp-editor.php::_WP_Editors::get_baseurl",
+"cases":[
+{"id":"golden:_WP_Editors::get_baseurl:0000","input":[],"expected":{"hex":"68747470733a2f2f6578616d706c652e746573742f77702d696e636c756465732f6a732f74696e796d6365"}},
+{"id":"golden:_WP_Editors::get_baseurl:0001","input":{"locale":{"hex":"64655f4445"}},"expected":{"hex":"68747470733a2f2f6578616d706c652e746573742f77702d696e636c756465732f6a732f74696e796d6365"}}
+]}

@@ -55,6 +55,57 @@ pub enum TextClassification {
     Whitespace,
 }
 
+/// `wp-includes/html-api/class-wp-html-attribute-token.php`
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HtmlAttributeToken {
+    pub name: Vec<u8>,
+    pub value_starts_at: i64,
+    pub value_length: i64,
+    pub start: i64,
+    pub length: i64,
+    pub is_true: bool,
+}
+
+impl HtmlAttributeToken {
+    /// `WP_HTML_Attribute_Token::__construct`
+    pub fn new(
+        name: Vec<u8>,
+        value_start: i64,
+        value_length: i64,
+        start: i64,
+        length: i64,
+        is_true: bool,
+    ) -> Self {
+        Self {
+            name,
+            value_starts_at: value_start,
+            value_length,
+            start,
+            length,
+            is_true,
+        }
+    }
+}
+
+/// `wp-includes/html-api/class-wp-html-text-replacement.php`
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HtmlTextReplacement {
+    pub start: i64,
+    pub length: i64,
+    pub text: Vec<u8>,
+}
+
+impl HtmlTextReplacement {
+    /// `WP_HTML_Text_Replacement::__construct`
+    pub fn new(start: i64, length: i64, text: Vec<u8>) -> Self {
+        Self {
+            start,
+            length,
+            text,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct AttributeToken {
     value_starts_at: usize,
@@ -73,7 +124,7 @@ struct Span {
 #[derive(Debug, Clone)]
 struct Replacement {
     start: usize,
-    length: usize,
+    length: isize,
     text: Vec<u8>,
 }
 
@@ -533,7 +584,7 @@ impl TagProcessor {
         if let Some((_, span)) = self.bookmarks.iter().find(|(n, _)| n == b"here") {
             let update = Replacement {
                 start: span.start,
-                length: span.length,
+                length: span.length as isize,
                 text: Vec::new(),
             };
             self.lexical_updates.push((UpdateKey::Index, update));
@@ -569,6 +620,10 @@ impl TagProcessor {
     /// matching `WP_HTML_Text_Replacement` pushed onto `$this->lexical_updates`
     /// by subclasses such as `WP_Interactivity_API_Directives_Processor`.
     pub fn replace_span(&mut self, start: usize, length: usize, text: &[u8]) {
+        self.replace_span_signed(start, length as isize, text);
+    }
+    /// Enqueue an indexed lexical replacement with PHP's signed `$length`.
+    pub fn replace_span_signed(&mut self, start: usize, length: isize, text: &[u8]) {
         self.lexical_updates.push((
             UpdateKey::Index,
             Replacement {
@@ -1302,7 +1357,7 @@ impl TagProcessor {
         let mut copied = 0;
         let mut output = Vec::with_capacity(self.html.len());
         for (_, diff) in &self.lexical_updates {
-            let shift = diff.text.len() as isize - diff.length as isize;
+            let shift = diff.text.len() as isize - diff.length;
             if diff.start < self.bytes_already_parsed {
                 self.bytes_already_parsed = (self.bytes_already_parsed as isize + shift) as usize;
             }
@@ -1313,7 +1368,7 @@ impl TagProcessor {
                 output.extend_from_slice(&self.html[copied..diff.start]);
             }
             output.extend_from_slice(&diff.text);
-            copied = diff.start + diff.length;
+            copied = (diff.start as isize + diff.length).max(0) as usize;
         }
         output.extend_from_slice(self.html.get(copied..).unwrap_or_default());
         self.html = output;
@@ -1329,7 +1384,7 @@ impl TagProcessor {
             let mut tail: isize = 0;
             let mut release = false;
             for diff in &updates {
-                let diff_end = diff.start + diff.length;
+                let diff_end = (diff.start as isize + diff.length).max(0) as usize;
                 if bookmark.start < diff.start && bookmark_end < diff.start {
                     break;
                 }
@@ -1337,7 +1392,7 @@ impl TagProcessor {
                     release = true;
                     break;
                 }
-                let delta = diff.text.len() as isize - diff.length as isize;
+                let delta = diff.text.len() as isize - diff.length;
                 if bookmark.start >= diff.start {
                     head += delta;
                 }
@@ -1706,7 +1761,7 @@ impl TagProcessor {
         if self.parser_state == State::TextNode {
             let update = Replacement {
                 start: self.text_starts_at,
-                length: self.text_length,
+                length: self.text_length as isize,
                 text: escape_text(content),
             };
             self.set_named_update(b"modifiable text", update);
@@ -1726,7 +1781,7 @@ impl TagProcessor {
             }
             let update = Replacement {
                 start: self.text_starts_at,
-                length: self.text_length,
+                length: self.text_length as isize,
                 text: content.to_vec(),
             };
             self.set_named_update(b"modifiable text", update);
@@ -1748,7 +1803,7 @@ impl TagProcessor {
             let token_end = self.token_starts_at.unwrap_or(0) + self.token_length.unwrap_or(0);
             let update = Replacement {
                 start: data_at,
-                length: token_end.saturating_sub(data_at),
+                length: token_end.saturating_sub(data_at) as isize,
                 text: [b" ".as_slice(), content, b"?>"].concat(),
             };
             self.set_named_update(b"modifiable text", update);
@@ -1762,7 +1817,7 @@ impl TagProcessor {
         let raw_update = |this: &mut Self, text: Vec<u8>| {
             let update = Replacement {
                 start: this.text_starts_at,
-                length: this.text_length,
+                length: this.text_length as isize,
                 text,
             };
             this.set_named_update(b"modifiable text", update);
@@ -1943,7 +1998,7 @@ impl TagProcessor {
         let update = match self.attribute(&comparable) {
             Some(existing) => Replacement {
                 start: existing.start,
-                length: existing.length,
+                length: existing.length as isize,
                 text: updated,
             },
             None => Replacement {
@@ -1975,7 +2030,7 @@ impl TagProcessor {
             &name,
             Replacement {
                 start: attribute.start,
-                length: attribute.length,
+                length: attribute.length as isize,
                 text: Vec::new(),
             },
         );
@@ -1990,7 +2045,7 @@ impl TagProcessor {
                 UpdateKey::Index,
                 Replacement {
                     start: span.start,
-                    length: span.length,
+                    length: span.length as isize,
                     text: Vec::new(),
                 },
             ));
@@ -2021,6 +2076,19 @@ impl TagProcessor {
     }
     pub fn remove_class(&mut self, class_name: &[u8]) -> bool {
         self.class_update(class_name, false)
+    }
+
+    /// `WP_HTML_Tag_Processor::__toString()`
+    pub fn to_string_bytes(&mut self) -> Vec<u8> {
+        self.get_updated_html()
+    }
+
+    /// `WP_HTML_Tag_Processor::__wakeup()`
+    pub fn wakeup() -> Result<(), (&'static str, &'static str)> {
+        Err((
+            "LogicException",
+            "WP_HTML_Tag_Processor should never be unserialized",
+        ))
     }
 
     pub fn get_updated_html(&mut self) -> Vec<u8> {

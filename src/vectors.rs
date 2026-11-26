@@ -1062,6 +1062,81 @@ const VECTORS: &[(&str, Replay)] = &[
             input,
         )?)
     }),
+    ("wpdb::prepare", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::prepare", input)?)
+    }),
+    ("wpdb::esc_like", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::esc_like", input)?)
+    }),
+    ("wpdb::_real_escape", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::_real_escape", input)?)
+    }),
+    ("wpdb::_escape", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::_escape", input)?)
+    }),
+    ("wpdb::escape", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::escape", input)?)
+    }),
+    ("wpdb::_weak_escape", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::_weak_escape", input)?)
+    }),
+    ("wpdb::escape_by_ref", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::escape_by_ref", input)?)
+    }),
+    ("wpdb::quote_identifier", |_, input| {
+        Ok(crate::wpdb_vectors::replay(
+            "wpdb::quote_identifier",
+            input,
+        )?)
+    }),
+    ("wpdb::get_table_from_query", |_, input| {
+        Ok(crate::wpdb_vectors::replay(
+            "wpdb::get_table_from_query",
+            input,
+        )?)
+    }),
+    ("wpdb::check_ascii", |_, input| {
+        Ok(crate::wpdb_vectors::replay("wpdb::check_ascii", input)?)
+    }),
+    ("wp_fix_server_vars", |_, input| {
+        Ok(crate::load_env_vectors::replay(
+            "wp_fix_server_vars",
+            input,
+        )?)
+    }),
+    (
+        "wp_populate_basic_auth_from_authorization_header",
+        |_, input| {
+            Ok(crate::load_env_vectors::replay(
+                "wp_populate_basic_auth_from_authorization_header",
+                input,
+            )?)
+        },
+    ),
+    ("is_ssl", |_, input| {
+        Ok(crate::load_env_vectors::replay("is_ssl", input)?)
+    }),
+    ("wp_is_json_request", |_, input| {
+        Ok(crate::load_env_vectors::replay(
+            "wp_is_json_request",
+            input,
+        )?)
+    }),
+    ("wp_is_jsonp_request", |_, input| {
+        Ok(crate::load_env_vectors::replay(
+            "wp_is_jsonp_request",
+            input,
+        )?)
+    }),
+    ("wp_is_json_media_type", |_, input| {
+        Ok(crate::load_env_vectors::replay(
+            "wp_is_json_media_type",
+            input,
+        )?)
+    }),
+    ("wp_is_xml_request", |_, input| {
+        Ok(crate::load_env_vectors::replay("wp_is_xml_request", input)?)
+    }),
     ("wp_js_dataset_name", |_, input| {
         Ok(crate::scripts_pure_vectors::replay(
             "wp_js_dataset_name",
@@ -3166,6 +3241,68 @@ const VECTORS: &[(&str, Replay)] = &[
     // WXR parsing and PHP serialization reader (SPEC §5.3, §6.19).
     ("php-unserialize", php_unserialize_vector),
     ("wxr-parse", wxr_parse_vector),
+    // Block registries, bindings, editor context, parser parts and block type classes.
+    ("WP_Block_Styles_Registry::register", block_registries),
+    (
+        "WP_Block_Pattern_Categories_Registry::register",
+        block_registries,
+    ),
+    ("WP_Block_Patterns_Registry::register", block_registries),
+    ("WP_Block_Bindings_Registry::register", block_registries),
+    ("WP_Block_Editor_Context::__construct", block_registries),
+    ("WP_Block_Parser::freeform", block_registries),
+    ("WP_Block_Type_Registry::register", block_registries),
+    // _WP_Editors helpers.
+    ("_WP_Editors::get_translation", editor),
+    ("_WP_Editors::wp_mce_translation", editor),
+    ("_WP_Editors::parse_settings", editor),
+    ("_WP_Editors::_parse_init", editor),
+    ("_WP_Editors::default_settings", editor),
+    ("_WP_Editors::get_mce_locale", editor),
+    ("_WP_Editors::get_baseurl", editor),
+    // WP_Scripts wrappers.
+    ("WP_Scripts::print_inline_script", scripts_wrappers),
+    ("WP_Scripts::print_scripts_l10n", scripts_wrappers),
+    (
+        "WP_Dependencies::get_dependency_warning_message",
+        scripts_wrappers,
+    ),
+    // Checklist walkers.
+    ("Walker_Category_Checklist::start_el", checklist_walkers),
+    ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
+    ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),
+    ("WP_Theme::_name_sort_i18n", checklist_walkers),
+    // Font Library.
+    ("WP_Font_Utils::maybe_add_quotes", fonts),
+    ("WP_Font_Utils::sanitize_font_family", fonts),
+    ("WP_Font_Utils::get_font_face_slug", fonts),
+    ("WP_Font_Utils::sanitize_from_schema", fonts),
+    ("WP_Font_Utils::get_allowed_font_mime_types", fonts),
+    ("WP_Font_Face::generate_and_print", fonts),
+    ("WP_Font_Collection::__construct", fonts),
+    ("WP_Font_Library::register_font_collection", fonts),
+    ("WP_Font_Face_Resolver::parse_settings", fonts),
+    // Walkers, emoji helpers and link-template helpers.
+    ("Walker::start_el", page_walkers),
+    ("Walker_Page::start_el", page_walkers),
+    ("Walker_PageDropdown::start_el", page_walkers),
+    ("wp_enqueue_emoji_styles", page_walkers),
+    ("print_emoji_detection_script", page_walkers),
+    ("get_theme_file_path", page_walkers),
+    ("get_parent_theme_file_path", page_walkers),
+    ("edit_bookmark_link", page_walkers),
+    ("get_the_comments_navigation", page_walkers),
+    ("get_the_comments_pagination", page_walkers),
+    // Block metadata, supports, block list, WP_Block, remaining HTML API, and Walker_Nav_Menu.
+    (
+        "WP_Block_Metadata_Registry::register_collection",
+        block_objects,
+    ),
+    ("WP_Block_Supports::apply_block_supports", block_objects),
+    ("WP_Block_List::__construct", block_objects),
+    ("WP_Block::__construct", block_objects),
+    ("WP_HTML_Attribute_Token::__construct", block_objects),
+    ("Walker_Nav_Menu::start_el", block_objects),
 ];
 
 /// Run the vectors command: one JSON value per stdin line in, one per line out.
@@ -3262,6 +3399,34 @@ fn rest_schema(function: &str, input: Json) -> Result<Json> {
 
 fn requests(function: &str, input: Json) -> Result<Json> {
     Ok(crate::requests_vectors::replay(function, &input)?)
+}
+
+fn block_registries(function: &str, input: Json) -> Result<Json> {
+    crate::block_registries_vectors::evaluate(function, &input)
+}
+
+fn editor(function: &str, input: Json) -> Result<Json> {
+    crate::editor_vectors::evaluate(function, &input)
+}
+
+fn scripts_wrappers(function: &str, input: Json) -> Result<Json> {
+    crate::scripts_wrappers_vectors::evaluate(function, &input)
+}
+
+fn checklist_walkers(function: &str, input: Json) -> Result<Json> {
+    crate::checklist_walkers_vectors::evaluate(function, &input)
+}
+
+fn fonts(function: &str, input: Json) -> Result<Json> {
+    crate::fonts_vectors::evaluate(function, &input)
+}
+
+fn page_walkers(function: &str, input: Json) -> Result<Json> {
+    crate::page_walkers_vectors::evaluate(function, &input)
+}
+
+fn block_objects(function: &str, input: Json) -> Result<Json> {
+    crate::block_objects_vectors::evaluate(function, &input)
 }
 
 fn sodium(function: &str, input: Json) -> Result<Json> {

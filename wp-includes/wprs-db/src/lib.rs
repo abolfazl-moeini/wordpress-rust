@@ -1425,3 +1425,160 @@ impl Database {
             .collect()
     }
 }
+
+/// One statement's outcome, as mysqli reports it to wpdb::query().
+#[derive(Debug, Clone, Default)]
+pub struct RawOutcome {
+    /// Column names of the result set (empty for statements without one).
+    pub columns: Vec<String>,
+    /// Rows of text values; NULL is None.
+    pub rows: Vec<Vec<Option<Vec<u8>>>>,
+    /// Whether the statement produced a result set.
+    pub has_result_set: bool,
+    /// mysqli_affected_rows()
+    pub affected: u64,
+    /// mysqli_insert_id()
+    pub insert_id: u64,
+}
+
+/// A server error: mysqli_errno() and mysqli_error().
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerError {
+    pub code: u16,
+    pub message: String,
+}
+
+impl Database {
+    /// Runs one statement as mysqli_query() would for wpdb::_do_query().
+    ///
+    /// The driver only sends query text as `&str`. A statement whose string
+    /// literals hold bytes that are not UTF-8 is sent as a prepared
+    /// statement with those literals bound as string parameters, which the
+    /// server reads in character_set_client exactly as it reads the literal.
+    pub fn raw_query(
+        &self,
+        connection: &mut Connection,
+        sql: &[u8],
+    ) -> Result<RawOutcome, ServerError> {
+        let server = |e: mysql::Error| match e {
+            mysql::Error::MySqlError(e) => ServerError {
+                code: e.code,
+                message: e.message,
+            },
+            other => ServerError {
+                code: 2006,
+                message: other.to_string(),
+            },
+        };
+        match std::str::from_utf8(sql) {
+            Ok(text) => {
+                connection.record(text);
+                let result = connection.inner.query_iter(text).map_err(server)?;
+                collect_outcome(result).map_err(server)
+            }
+            Err(_) => {
+                let (text, _) = split_invalid_literals(sql);
+                connection.record(&text);
+                let result = connection.inner.query_iter(text).map_err(server)?;
+                collect_outcome(result).map_err(server)
+            }
+        }
+    }
+}
+
+/// Reads one statement's result as mysqli does: affected rows and insert id
+/// of the statement, then the text of every row.
+fn collect_outcome<P: mysql::prelude::Protocol>(
+    mut result: mysql::QueryResult<'_, '_, '_, P>,
+) -> Result<RawOutcome, mysql::Error> {
+    let mut outcome = RawOutcome {
+        affected: result.affected_rows(),
+        insert_id: result.last_insert_id().unwrap_or(0),
+        ..RawOutcome::default()
+    };
+    if let Some(set) = result.iter() {
+        let columns: Vec<String> = set
+            .columns()
+            .as_ref()
+            .iter()
+            .map(|c| c.name_str().into_owned())
+            .collect();
+        outcome.has_result_set = !columns.is_empty();
+        outcome.columns = columns;
+        for row in set {
+            let values = row?
+                .unwrap()
+                .into_iter()
+                .map(|value| match value {
+                    mysql::Value::NULL => None,
+                    mysql::Value::Bytes(b) => Some(b),
+                    mysql::Value::Int(n) => Some(n.to_string().into_bytes()),
+                    mysql::Value::UInt(n) => Some(n.to_string().into_bytes()),
+                    other => Some(other.as_sql(true).trim_matches('\'').as_bytes().to_vec()),
+                })
+                .collect();
+            outcome.rows.push(values);
+        }
+    }
+    drop(result);
+    Ok(outcome)
+}
+
+/// Splits `sql` into UTF-8 text with a `?` for each quoted literal that is
+/// not UTF-8, and the unescaped bytes of those literals. Bytes outside a
+/// literal that are not UTF-8 are replaced, as no statement can carry them.
+fn split_invalid_literals(sql: &[u8]) -> (String, Vec<Vec<u8>>) {
+    let mut text: Vec<u8> = Vec::with_capacity(sql.len());
+    let mut params = Vec::new();
+    let mut at = 0;
+    while at < sql.len() {
+        let quote = sql[at];
+        if quote != b'\'' && quote != b'"' {
+            text.push(quote);
+            at += 1;
+            continue;
+        }
+        let start = at;
+        let mut value = Vec::new();
+        at += 1;
+        let mut closed = false;
+        while at < sql.len() {
+            let b = sql[at];
+            if b == b'\\' && at + 1 < sql.len() {
+                let next = sql[at + 1];
+                match next {
+                    b'0' => value.push(0),
+                    b'b' => value.push(8),
+                    b'n' => value.push(b'\n'),
+                    b'r' => value.push(b'\r'),
+                    b't' => value.push(b'\t'),
+                    b'Z' => value.push(26),
+                    b'%' | b'_' => value.extend_from_slice(&[b'\\', next]),
+                    other => value.push(other),
+                }
+                at += 2;
+            } else if b == quote && sql.get(at + 1) == Some(&quote) {
+                value.push(quote);
+                at += 2;
+            } else if b == quote {
+                at += 1;
+                closed = true;
+                break;
+            } else {
+                value.push(b);
+                at += 1;
+            }
+        }
+        if closed && std::str::from_utf8(&value).is_err() {
+            text.extend_from_slice(b"_binary X'");
+            for b in &value {
+                text.extend_from_slice(format!("{b:02X}").as_bytes());
+            }
+            text.push(b'\'');
+            params.push(value);
+        } else {
+            text.extend_from_slice(&sql[start..at]);
+        }
+    }
+    (String::from_utf8_lossy(&text).into_owned(), params)
+}

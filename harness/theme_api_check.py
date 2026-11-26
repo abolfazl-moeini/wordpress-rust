@@ -499,6 +499,30 @@ def custom_css_suite(native, root, local, binary, config, selected):
         seed_custom_css(native, False)
 
 
+def wpdb_suite(native, root, local, binary, config, selected):
+    if selected is not None and selected != 'theme-api:wpdb':
+        return []
+    import wpdb_programs
+    wpdb_programs.setup(native, True)
+    try:
+        return run_suite(native, root, local, binary, config, selected, 'theme-api:wpdb',
+                         [{'ops': [p]} for p in wpdb_programs.programs()], key='ops')
+    finally:
+        wpdb_programs.setup(native, False)
+
+
+def category_template_suite(native, root, local, binary, config, selected):
+    if selected is not None and selected != 'theme-api:category-template':
+        return []
+    import category_template_programs
+    category_template_programs.setup(native, True)
+    try:
+        return run_suite(native, root, local, binary, config, selected, 'theme-api:category-template',
+                         [{'ops': [p]} for p in category_template_programs.programs()], key='ops')
+    finally:
+        category_template_programs.setup(native, False)
+
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'theme-api:paths', programs())
             + run_suite(native, root, local, binary, config, selected, 'theme-api:supports', support_programs(),
@@ -511,14 +535,30 @@ def cases(native, root, local, binary, config, selected):
             + run_suite(native, root, local, binary, config, selected, 'theme-api:theme', theme_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:active', active_programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'general-template:funcs', general_programs(), key='ops')
+            + run_suite(native, root, local, binary, config, selected, 'theme-api:cron',
+                        [{'ops': [p]} for p in __import__('cron_programs').programs()], key='ops', options=('cron',))
+            + run_suite(native, root, local, binary, config, selected, 'general-template:modules',
+                        [{'ops': [p]} for p in __import__('modules_programs').programs()], key='ops')
+            + run_suite(native, root, local, binary, config, selected, 'general-template:deps',
+                        [{'ops': [p]} for p in __import__('deps_programs').programs()], key='ops')
             + custom_css_suite(native, root, local, binary, config, selected)
+            + wpdb_suite(native, root, local, binary, config, selected)
+            + category_template_suite(native, root, local, binary, config, selected)
+            + run_suite(native, root, local, binary, config, selected, 'theme-api:theme-files',
+                        [{'ops': [{'op': 'theme_files', 'stylesheet': st, 'post_type': pt}]}
+                         for st in ('', 'twentytwentyfive', 'twentytwentyfour', 'twentytwentythree', 'missing-theme')
+                         for pt in ('page', 'post', 'attachment', 'nope', 'wp_block')], key='ops', install_root=True)
+            + run_suite(native, root, local, binary, config, selected, 'general-template:loader',
+                        __import__('loader_programs').programs(), key='ops')
+            + run_suite(native, root, local, binary, config, selected, 'theme-api:vars',
+                        __import__('vars_programs').programs(), key='ops')
             + run_suite(native, root, local, binary, config, selected, 'theme-api:header', header_programs(), key='ops',
                         options=['theme_mods_twentytwentyfive', 'mods_Twenty Twenty-Five'])
             + run_suite(native, root, local, binary, config, selected, 'theme-api:features', feature_programs(),
                         key='ops'))
 
 
-def run_suite(native, root, local, binary, config, selected, suite, corpus, key='calls', options=()):
+def run_suite(native, root, local, binary, config, selected, suite, corpus, key='calls', options=(), install_root=False):
     if selected is not None and selected != suite:
         return []
     names = ['template', 'stylesheet']
@@ -528,7 +568,8 @@ def run_suite(native, root, local, binary, config, selected, suite, corpus, key=
     inputs.write_text(json.dumps({'suite': suite, 'programs': corpus}))
     try:
         expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-api-check.php'), str(inputs)))
-        result = subprocess.run([str(binary), 'theme-api-check', '--config', str(config), str(inputs)],
+        extra = ['--root', str(root)] if install_root else []
+        result = subprocess.run([str(binary), 'theme-api-check', '--config', str(config), *extra, str(inputs)],
                                 text=True, capture_output=True, timeout=300)
     finally:
         inputs.unlink(missing_ok=True)
