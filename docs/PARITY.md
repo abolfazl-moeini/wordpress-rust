@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 115 |
-| class | 824 | 226 |
+| class | 824 | 228 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2170 |
 | hook | 3110 | 509 |
-| method | 7528 | 1655 |
+| method | 7528 | 1677 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -569,8 +569,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WpOrg\Requests\Auth\Basic | wp-includes/Requests/src/Auth/Basic.php | not started |  |
 | class | WpOrg\Requests\Autoload | wp-includes/Requests/src/Autoload.php | not started |  |
 | class | WpOrg\Requests\Capability | wp-includes/Requests/src/Capability.php | not started |  |
-| class | WpOrg\Requests\Cookie | wp-includes/Requests/src/Cookie.php | not started |  |
-| class | WpOrg\Requests\Cookie\Jar | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
+| class | WpOrg\Requests\Cookie | wp-includes/Requests/src/Cookie.php | verified | wprs_http_client::requests::cookie::Cookie; suite:WpOrg\Requests\Cookie::__construct, suite:WpOrg\Requests\Cookie::__toString, suite:WpOrg\Requests\Cookie::is_expired, suite:WpOrg\Requests\Cookie::uri_matches, suite:WpOrg\Requests\Cookie::domain_matches, suite:WpOrg\Requests\Cookie::path_matches, suite:WpOrg\Requests\Cookie::normalize, suite:WpOrg\Requests\Cookie::normalize_attribute, suite:WpOrg\Requests\Cookie::format_for_header, suite:WpOrg\Requests\Cookie::format_for_set_cookie, suite:WpOrg\Requests\Cookie::parse, suite:WpOrg\Requests\Cookie::parse_from_headers |
+| class | WpOrg\Requests\Cookie\Jar | wp-includes/Requests/src/Cookie/Jar.php | verified | wprs_http_client::requests::cookie::Jar; suite:WpOrg\Requests\Cookie\Jar::__construct, suite:WpOrg\Requests\Cookie\Jar::normalize_cookie, suite:WpOrg\Requests\Cookie\Jar::offsetExists, suite:WpOrg\Requests\Cookie\Jar::offsetGet, suite:WpOrg\Requests\Cookie\Jar::offsetSet, suite:WpOrg\Requests\Cookie\Jar::offsetUnset, suite:WpOrg\Requests\Cookie\Jar::getIterator, suite:WpOrg\Requests\Cookie\Jar::register, suite:WpOrg\Requests\Cookie\Jar::before_request, suite:WpOrg\Requests\Cookie\Jar::before_redirect_check |
 | class | WpOrg\Requests\Exception | wp-includes/Requests/src/Exception.php | verified | wprs_http_client::requests::response; suite:WpOrg\Requests\Exception::__construct, suite:WpOrg\Requests\Exception::getData, suite:WpOrg\Requests\Exception::getType |
 | class | WpOrg\Requests\Exception\ArgumentCount | wp-includes/Requests/src/Exception/ArgumentCount.php | verified | wprs_http_client::requests::invalid_argument; suite:WpOrg\Requests\Exception\ArgumentCount::create |
 | class | WpOrg\Requests\Exception\Http | wp-includes/Requests/src/Exception/Http.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
@@ -10790,28 +10790,28 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WpOrg\Requests\Auth\Basic::register | wp-includes/Requests/src/Auth/Basic.php | verified | wprs_http_client::requests::hooks::Basic::register; suite:WpOrg\Requests\Auth\Basic::register |
 | method | WpOrg\Requests\Autoload::load | wp-includes/Requests/src/Autoload.php | not started |  |
 | method | WpOrg\Requests\Autoload::register | wp-includes/Requests/src/Autoload.php | not started |  |
-| method | WpOrg\Requests\Cookie::__construct | wp-includes/Requests/src/Cookie.php | not started |  |
-| method | WpOrg\Requests\Cookie::__toString | wp-includes/Requests/src/Cookie.php | not started |  |
-| method | WpOrg\Requests\Cookie::domain_matches | wp-includes/Requests/src/Cookie.php | not started |  |
-| method | WpOrg\Requests\Cookie::format_for_header | wp-includes/Requests/src/Cookie.php | not started |  |
-| method | WpOrg\Requests\Cookie::format_for_set_cookie | wp-includes/Requests/src/Cookie.php | not started |  |
-| method | WpOrg\Requests\Cookie::is_expired | wp-includes/Requests/src/Cookie.php | not started |  |
-| method | WpOrg\Requests\Cookie::normalize | wp-includes/Requests/src/Cookie.php | not started |  |
-| method | WpOrg\Requests\Cookie::normalize_attribute | wp-includes/Requests/src/Cookie.php | not started |  |
-| method | WpOrg\Requests\Cookie::parse | wp-includes/Requests/src/Cookie.php | not started |  |
-| method | WpOrg\Requests\Cookie::parse_from_headers | wp-includes/Requests/src/Cookie.php | not started |  |
-| method | WpOrg\Requests\Cookie::path_matches | wp-includes/Requests/src/Cookie.php | not started |  |
-| method | WpOrg\Requests\Cookie::uri_matches | wp-includes/Requests/src/Cookie.php | not started |  |
-| method | WpOrg\Requests\Cookie\Jar::__construct | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
-| method | WpOrg\Requests\Cookie\Jar::before_redirect_check | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
-| method | WpOrg\Requests\Cookie\Jar::before_request | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
-| method | WpOrg\Requests\Cookie\Jar::getIterator | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
-| method | WpOrg\Requests\Cookie\Jar::normalize_cookie | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
-| method | WpOrg\Requests\Cookie\Jar::offsetExists | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
-| method | WpOrg\Requests\Cookie\Jar::offsetGet | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
-| method | WpOrg\Requests\Cookie\Jar::offsetSet | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
-| method | WpOrg\Requests\Cookie\Jar::offsetUnset | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
-| method | WpOrg\Requests\Cookie\Jar::register | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
+| method | WpOrg\Requests\Cookie::__construct | wp-includes/Requests/src/Cookie.php | verified | wprs_http_client::requests::cookie::Cookie::__construct; suite:WpOrg\Requests\Cookie::__construct |
+| method | WpOrg\Requests\Cookie::__toString | wp-includes/Requests/src/Cookie.php | verified | wprs_http_client::requests::cookie::Cookie::__toString; suite:WpOrg\Requests\Cookie::__toString |
+| method | WpOrg\Requests\Cookie::domain_matches | wp-includes/Requests/src/Cookie.php | verified | wprs_http_client::requests::cookie::Cookie::domain_matches; suite:WpOrg\Requests\Cookie::domain_matches |
+| method | WpOrg\Requests\Cookie::format_for_header | wp-includes/Requests/src/Cookie.php | verified | wprs_http_client::requests::cookie::Cookie::format_for_header; suite:WpOrg\Requests\Cookie::format_for_header |
+| method | WpOrg\Requests\Cookie::format_for_set_cookie | wp-includes/Requests/src/Cookie.php | verified | wprs_http_client::requests::cookie::Cookie::format_for_set_cookie; suite:WpOrg\Requests\Cookie::format_for_set_cookie |
+| method | WpOrg\Requests\Cookie::is_expired | wp-includes/Requests/src/Cookie.php | verified | wprs_http_client::requests::cookie::Cookie::is_expired; suite:WpOrg\Requests\Cookie::is_expired |
+| method | WpOrg\Requests\Cookie::normalize | wp-includes/Requests/src/Cookie.php | verified | wprs_http_client::requests::cookie::Cookie::normalize; suite:WpOrg\Requests\Cookie::normalize |
+| method | WpOrg\Requests\Cookie::normalize_attribute | wp-includes/Requests/src/Cookie.php | verified | wprs_http_client::requests::cookie::Cookie::normalize_attribute; suite:WpOrg\Requests\Cookie::normalize_attribute |
+| method | WpOrg\Requests\Cookie::parse | wp-includes/Requests/src/Cookie.php | verified | wprs_http_client::requests::cookie::Cookie::parse; suite:WpOrg\Requests\Cookie::parse |
+| method | WpOrg\Requests\Cookie::parse_from_headers | wp-includes/Requests/src/Cookie.php | verified | wprs_http_client::requests::cookie::Cookie::parse_from_headers; suite:WpOrg\Requests\Cookie::parse_from_headers |
+| method | WpOrg\Requests\Cookie::path_matches | wp-includes/Requests/src/Cookie.php | verified | wprs_http_client::requests::cookie::Cookie::path_matches; suite:WpOrg\Requests\Cookie::path_matches |
+| method | WpOrg\Requests\Cookie::uri_matches | wp-includes/Requests/src/Cookie.php | verified | wprs_http_client::requests::cookie::Cookie::uri_matches; suite:WpOrg\Requests\Cookie::uri_matches |
+| method | WpOrg\Requests\Cookie\Jar::__construct | wp-includes/Requests/src/Cookie/Jar.php | verified | wprs_http_client::requests::cookie::Jar::__construct; suite:WpOrg\Requests\Cookie\Jar::__construct |
+| method | WpOrg\Requests\Cookie\Jar::before_redirect_check | wp-includes/Requests/src/Cookie/Jar.php | verified | wprs_http_client::requests::cookie::Jar::before_redirect_check; suite:WpOrg\Requests\Cookie\Jar::before_redirect_check |
+| method | WpOrg\Requests\Cookie\Jar::before_request | wp-includes/Requests/src/Cookie/Jar.php | verified | wprs_http_client::requests::cookie::Jar::before_request; suite:WpOrg\Requests\Cookie\Jar::before_request |
+| method | WpOrg\Requests\Cookie\Jar::getIterator | wp-includes/Requests/src/Cookie/Jar.php | verified | wprs_http_client::requests::cookie::Jar::getIterator; suite:WpOrg\Requests\Cookie\Jar::getIterator |
+| method | WpOrg\Requests\Cookie\Jar::normalize_cookie | wp-includes/Requests/src/Cookie/Jar.php | verified | wprs_http_client::requests::cookie::Jar::normalize_cookie; suite:WpOrg\Requests\Cookie\Jar::normalize_cookie |
+| method | WpOrg\Requests\Cookie\Jar::offsetExists | wp-includes/Requests/src/Cookie/Jar.php | verified | wprs_http_client::requests::cookie::Jar::offsetExists; suite:WpOrg\Requests\Cookie\Jar::offsetExists |
+| method | WpOrg\Requests\Cookie\Jar::offsetGet | wp-includes/Requests/src/Cookie/Jar.php | verified | wprs_http_client::requests::cookie::Jar::offsetGet; suite:WpOrg\Requests\Cookie\Jar::offsetGet |
+| method | WpOrg\Requests\Cookie\Jar::offsetSet | wp-includes/Requests/src/Cookie/Jar.php | verified | wprs_http_client::requests::cookie::Jar::offsetSet; suite:WpOrg\Requests\Cookie\Jar::offsetSet |
+| method | WpOrg\Requests\Cookie\Jar::offsetUnset | wp-includes/Requests/src/Cookie/Jar.php | verified | wprs_http_client::requests::cookie::Jar::offsetUnset; suite:WpOrg\Requests\Cookie\Jar::offsetUnset |
+| method | WpOrg\Requests\Cookie\Jar::register | wp-includes/Requests/src/Cookie/Jar.php | verified | wprs_http_client::requests::cookie::Jar::register; suite:WpOrg\Requests\Cookie\Jar::register |
 | method | WpOrg\Requests\Exception::__construct | wp-includes/Requests/src/Exception.php | verified | wprs_http_client::requests::response::__construct; suite:WpOrg\Requests\Exception::__construct |
 | method | WpOrg\Requests\Exception::getData | wp-includes/Requests/src/Exception.php | verified | wprs_http_client::requests::response::getData; suite:WpOrg\Requests\Exception::getData |
 | method | WpOrg\Requests\Exception::getType | wp-includes/Requests/src/Exception.php | verified | wprs_http_client::requests::response::getType; suite:WpOrg\Requests\Exception::getType |

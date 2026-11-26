@@ -3,6 +3,10 @@
 //! `ArrayAccess`, `Traversable`, `CurlHandle`).
 use wprs_php::Value;
 
+const DICTIONARY: &str = "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary";
+const HEADERS: &str = "WpOrg\\Requests\\Response\\Headers";
+const JAR: &str = "WpOrg\\Requests\\Cookie\\Jar";
+
 fn is_object_of(value: &Value, kinds: &[&str]) -> bool {
     matches!(value, Value::Object { class, .. } if kinds.contains(&class.as_str()))
 }
@@ -28,12 +32,14 @@ pub fn is_stringable_object(input: &Value) -> bool {
 
 /// `has_array_access( $input )`.
 pub fn has_array_access(input: &Value) -> bool {
-    matches!(input, Value::Array(_)) || is_object_of(input, &["ArrayAccess"])
+    matches!(input, Value::Array(_))
+        || is_object_of(input, &["ArrayAccess", DICTIONARY, HEADERS, JAR])
 }
 
 /// `is_iterable( $input )`.
 pub fn is_iterable(input: &Value) -> bool {
-    matches!(input, Value::Array(_)) || is_object_of(input, &["Traversable"])
+    matches!(input, Value::Array(_))
+        || is_object_of(input, &["Traversable", DICTIONARY, HEADERS, JAR])
 }
 
 /// `is_curl_handle( $input )` (resources are not modelled).

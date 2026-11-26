@@ -85,6 +85,11 @@ register('Exception\\Transport\\Curl', 'Exception/Transport/Curl.php', ['__const
 register('Exception\\ArgumentCount', 'Exception/ArgumentCount.php', ['create'], 32)
 register('Exception\\InvalidArgument', 'Exception/InvalidArgument.php', ['create'], 48)
 register('Response', 'Response.php', ['__construct', 'is_redirect', 'throw_for_status', 'decode_body'], 96)
+COOKIE_METHODS = ['__construct', '__toString', 'is_expired', 'uri_matches', 'domain_matches', 'path_matches', 'normalize', 'normalize_attribute', 'format_for_header',
+                  'format_for_set_cookie', 'parse', 'parse_from_headers']
+register('Cookie', 'Cookie.php', COOKIE_METHODS, 128)
+register('Cookie\\Jar', 'Cookie/Jar.php', ['__construct', 'normalize_cookie', 'offsetExists', 'offsetGet', 'offsetSet', 'offsetUnset', 'getIterator', 'register', 'before_request',
+                                            'before_redirect_check'], 96)
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -438,6 +443,167 @@ def misc_program(rng, function):
     return {'response': props, 'ops': ops}
 
 
+import datetime as _dt
+REF = 1_700_000_000
+_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+
+def date_string(rng):
+    when = _dt.datetime(1999, 1, 1) + _dt.timedelta(seconds=rng.randrange(0, 60 * 60 * 24 * 365 * 30))
+    fmt = rng.choice(['rfc1123', 'rfc850', 'asctime', 'garbage', 'garbage2', 'empty'])
+    d = when.weekday()
+    if fmt == 'rfc1123':
+        return f'{_DAYS[d]}, {when.day:02d} {_MON[when.month - 1]} {when.year} {when:%H:%M:%S} GMT'
+    if fmt == 'rfc850':
+        return f'{_FULL[d]}, {when.day:02d}-{_MON[when.month - 1]}-{when.year % 100:02d} {when:%H:%M:%S} GMT'
+    if fmt == 'asctime':
+        return f'{_DAYS[d]} {_MON[when.month - 1]} {when.day:2d} {when:%H:%M:%S} {when.year}'.replace('  ', ' ')
+    return {'garbage': 'garbage', 'garbage2': 'not-a-date', 'empty': ''}[fmt]
+
+
+ATTR_NAMES = ['Expires', 'expires', 'Max-Age', 'max-age', 'Domain', 'domain', 'Path', 'path', 'Secure', 'HttpOnly', 'SameSite', 'x-custom', 5]
+DOMAINS = ['example.com', '.example.com', 'Example.COM', 'sub.example.com', '', '0', '.', 'com', '1.2.3.4', '.1.2.3.4']
+PATHS_C = ['/', '/a', '/a/', '/a/b', '', '/ab', 'a', '/a b']
+
+
+def cookie_attributes(rng):
+    pairs = []
+    for _ in range(rng.randint(0, 5)):
+        name = rng.choice(ATTR_NAMES)
+        lname = name.lower() if isinstance(name, str) else ''
+        if lname == 'expires':
+            value = hx(date_string(rng)) if rng.random() < .85 else rng.choice([REF + 100, REF - 100, 0])
+        elif lname == 'max-age':
+            value = rng.choice([hx('3600'), hx('0'), hx('-5'), hx('abc'), hx(''), 60, -1, 0, hx('99999999999'), hx('1.5'), hx(' 5'), hx('12\n')])
+        elif lname == 'domain':
+            value = hx(rng.choice(DOMAINS))
+        elif lname == 'path':
+            value = hx(rng.choice(PATHS_C))
+        elif lname in ('secure', 'httponly'):
+            value = rng.choice([True, hx(''), hx('1'), None])
+        else:
+            value = rng.choice([hx('v'), True, 5, None, hx('')])
+        pairs.append((name, value))
+    return pairs
+
+
+def cookie_args(rng):
+    pairs = cookie_attributes(rng)
+    attrs = rng.choice([arr(pairs), {'dict': arr(pairs)}, {'dict': arr(pairs)}])
+    flags = rng.choice([arr([]), arr([('host-only', False)]), arr([('persistent', True), ('host-only', False)]), arr([('x', 1)]), arr([(0, 'a')])])
+    return [hx(rng.choice(['sid', '', 'a b', 'ü'])), hx(rng.choice(['abc', '', 'v=1', ' x '])), attrs, flags, REF]
+
+
+def normalize_attribute_op(rng):
+    name = rng.choice(['expires', 'Expires', 'MAX-AGE', 'max-age', 'domain', 'Path', 'x'])
+    if name.lower() == 'expires':
+        # strtotime() reads bare numbers as clock times or years: only dates and plain garbage.
+        value = rng.choice([hx(date_string(rng)), hx(date_string(rng)), hx('garbage'), hx(''), 5, None, hx('abc')])
+    else:
+        value = rng.choice([hx(date_string(rng)), hx('3600'), hx('-1'), hx('abc'), 5, True, None, hx('.example.com'), hx(''), hx('0'), hx('12\n'), hx('1.5')])
+    return ['normalize_attribute', hx(name), value]
+
+
+def cookie_program(rng, function):
+    method = function.split('::')[1]
+    if method == 'parse':
+        header = rng.choice(['sid=abc', 'sid=abc; Path=/; Domain=.example.com', 'a=b=c; Expires=' + date_string(rng) + '; Secure', 'justvalue; HttpOnly', '', ';', '=', 'k=; Max-Age=60',
+                             'k=v; max-age=-1; MAX-AGE=5', 'k=v; Domain=; Path', 'k=v;;;Path=/x', ' k = v ; Path = /a ; domain = Ex.COM ', 'k=v; Expires=garbage', 'k=v; Max-Age', 'k=v; Domain=.',
+                             'k=v; 5=x', 'k=v; a=b; A=c', 'k=v; Path=/a=b'])
+        name = rng.choice(['', '', '', 'forced', '0', ' '])
+        args = [hx(header), hx(name), rng.choice([REF, REF, None if 'ax-age' not in header.lower() and 'Max-Age' not in header else REF])]
+        if rng.random() < .1:
+            args = [rng.choice(NON_STRINGS), hx(name), REF]
+        elif rng.random() < .1:
+            args = [hx(header), rng.choice(NON_STRINGS), REF]
+        elif rng.random() < .08:
+            args[2] = rng.choice(NON_STRINGS[1:] + [hx('5')])
+        return {'parse': args, 'ops': [['header'], ['set_cookie']]}
+    if method == 'parse_from_headers':
+        sets = ['sid=1; Path=/; Domain=example.com', 'a=b', 'a=b; Domain=.example.com; Path=/x', 'k=v; Domain=other.test', 'k=v; Path=relative', 'k=v; Domain=sub.example.com; Path=/p/q', 'x=y; Expires=' + date_string(rng),
+                'sid=2', 'n=v; Domain=1.2.3.4', 'k=v; Domain=com']
+        headers = [[hx('Set-Cookie'), hx(rng.choice(sets))] for _ in range(rng.randint(0, 4))]
+        if rng.random() < .3:
+            headers.append([hx(rng.choice(['set-cookie', 'SET-COOKIE'])), hx(rng.choice(sets))])
+        if rng.random() < .1:
+            headers.append([hx('Set-Cookie'), rng.choice([5, None, True])])
+        if rng.random() < .2:
+            headers.append([hx('X-Other'), hx('1')])
+        origin = rng.choice([None, {'iri': 'http://example.com/'}, {'iri': 'https://sub.example.com/a/b/c'}, {'iri': 'http://other.test/p'}, {'iri': 'http://example.com'},
+                             {'iri': 'file:///etc/x'}, {'iri': 'http://1.2.3.4/x'}, {'iri': 'http://www.example.com/a'}, hx('http://example.com/'), 5])
+        return {'pfh': {'headers': headers, 'origin': origin, 'time': REF}, 'ops': []}
+    args = cookie_args(rng)
+    if method == '__construct' and rng.random() < .35:
+        i = rng.randrange(5)
+        args[i] = rng.choice(NON_STRINGS + [hx('s'), {'dict': arr([])}, obj('arrayaccess'), obj('traversable')])
+    if method == '__construct' and rng.random() < .1:
+        args[4] = None
+        args[2] = arr([(n, v) for n, v in cookie_attributes(rng) if not (isinstance(n, str) and n.lower() == 'max-age')])
+    ops = []
+    for _ in range(rng.randint(1, 3)):
+        ops.append(rng.choice([['str'], ['expired'], ['header'], ['set_cookie'], ['normalize'],
+                               ['domain', hx(rng.choice(DOMAINS + ['www.example.com', 'a.b.example.com', 'other.test', 'x.1.2.3.4', 'example.com.']))],
+                               ['path', hx(rng.choice(PATHS_C + ['/a/b/c', '/abc']))],
+                               ['uri', {'iri': rng.choice(['http://example.com/a/b', 'https://sub.example.com/', 'http://other.test/a', 'http://example.com', 'file:///a', 'http://www.example.com/a/'])}]]))
+    ops.insert(rng.randint(0, len(ops)), {
+        '__construct': ['header'], '__toString': ['str'], 'is_expired': ['expired'], 'normalize': ['normalize'], 'format_for_header': ['header'], 'format_for_set_cookie': ['set_cookie'],
+        'domain_matches': ['domain', rng.choice([hx(rng.choice(DOMAINS + ['www.example.com', 'a.b.example.com', 'other.test', 'x.1.2.3.4'])), 5, None, True])],
+        'path_matches': ['path', rng.choice([hx(rng.choice(PATHS_C + ['/a/b/c'])), 5, None, 0, hx('0'), seq([hx('a')]), 1.5, True])],
+        'uri_matches': ['uri', {'iri': rng.choice(['http://example.com/a/b', 'https://sub.example.com/', 'http://other.test/a', 'http://example.com', 'file:///a', 'http://www.example.com/a/'])}],
+        'normalize_attribute': normalize_attribute_op(rng),
+    }[method])
+    return {'args': args, 'ops': ops}
+
+
+def jar_cookie(rng):
+    return {'cookie': {'name': hx(rng.choice(['sid', 'a', 'tok'])), 'value': hx(rng.choice(['1', 'x y', ''])), 'attrs': arr(cookie_attributes(rng)[:3]), 'ref': REF}}
+
+
+def jar_entry(rng):
+    r = rng.random()
+    if r < .55:
+        return jar_cookie(rng)
+    if r < .85:
+        return hx(rng.choice(['sid=abc', 'k=v; Domain=example.com; Path=/', 'plain', 'a=b; HttpOnly', 'x=y; Expires=' + date_string(rng)]))
+    return rng.choice([5, None, True])
+
+
+def jar_keys(rng):
+    return rng.choice([hx('sid'), hx('a'), hx('tok'), hx('k'), 0, 1, hx(''), hx('5'), None, True, hx('x y')])
+
+
+def jar_program(rng, function):
+    method = function.split('::')[1]
+    named = {}
+    for _ in range(rng.randint(0, 3)):
+        named[rng.choice(['sid', 'a', 'tok', 'k', 5])] = jar_entry(rng)
+    entries = list(named.items())
+    if rng.random() < .12:
+        entries.append((0, jar_entry(rng)))
+    jar = arr(entries)
+    if method == '__construct' and rng.random() < .3:
+        jar = rng.choice([None, True, 5, hx('str'), obj('plain'), seq([])])
+    urls = ['http://example.com/', 'http://sub.example.com/a', 'https://other.test/', 'http://1.2.3.4/', hx('http://example.com/x'), 'file:///a', '']
+    url = lambda: rng.choice([{'iri': u} if isinstance(u, str) else u for u in urls])
+    hdrs = lambda: rng.choice([arr([]), arr([('X', 'y')]), arr([('Cookie', 'old')]), None])
+    sets = ['sid=1; Path=/; Domain=example.com', 'a=b', 'k=v; Domain=.example.com; Path=/x', 'k=v; Domain=other.test', 'tok=9; Secure', 'sid=2; Domain=sub.example.com']
+    redirect = lambda: ['redirect', rng.choice([{'iri': 'http://example.com/a/b'}, {'iri': 'https://sub.example.com/'}, hx('http://example.com/z'), {'iri': 'http://other.test/p'}]),
+                        seq([seq([hx('Set-Cookie'), hx(rng.choice(sets))]) for _ in range(rng.randint(0, 3))])]
+    ops = []
+    for _ in range(rng.randint(1, 4)):
+        k = rng.choice(['set', 'get', 'exists', 'unset', 'iter', 'normalize', 'register', 'before_request', 'redirect'])
+        ops.append({'set': lambda: ['set', jar_keys(rng) if rng.random() < .93 else None, jar_entry(rng)], 'get': lambda: ['get', jar_keys(rng)], 'exists': lambda: ['exists', jar_keys(rng)],
+                    'unset': lambda: ['unset', jar_keys(rng)], 'iter': lambda: ['iter'], 'normalize': lambda: ['normalize', jar_entry(rng), rng.choice([hx(''), hx('sid'), hx('k')])],
+                    'register': lambda: ['register'], 'before_request': lambda: ['before_request', url(), hdrs()], 'redirect': redirect}[k]())
+    ops.insert(rng.randint(0, len(ops)), {'__construct': lambda: ['iter'], 'normalize_cookie': lambda: ['normalize', jar_entry(rng), rng.choice([hx(''), hx('sid'), hx('k'), 5, None])],
+                                          'offsetExists': lambda: ['exists', jar_keys(rng)], 'offsetGet': lambda: ['get', jar_keys(rng)], 'offsetSet': lambda: ['set', jar_keys(rng), jar_entry(rng)],
+                                          'offsetUnset': lambda: ['unset', jar_keys(rng)], 'getIterator': lambda: ['iter'], 'register': lambda: ['register'],
+                                          'before_request': lambda: ['before_request', url(), hdrs()], 'before_redirect_check': redirect}[method]())
+    return {'jar': jar, 'ops': ops}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
@@ -450,6 +616,10 @@ def programs_for(function):
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls == 'Cookie\\Jar':
+        return [jar_program(rng, function) for _ in range(n)]
+    if cls == 'Cookie':
+        return [cookie_program(rng, function) for _ in range(n)]
     if cls in ('Exception', 'Exception\\Http', 'Exception\\Http\\StatusUnknown', 'Exception\\Transport\\Curl', 'Exception\\InvalidArgument', 'Exception\\ArgumentCount', 'Response'):
         return [misc_program(rng, function) for _ in range(n)]
     if cls in ('Hooks', 'Auth\\Basic', 'Proxy\\Http'):

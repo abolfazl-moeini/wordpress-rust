@@ -1,6 +1,7 @@
 //! Port of the pinned `wp-includes/Requests/src` (namespace `WpOrg\Requests`).
 //! Every class is proven by goldens recorded from the PHP classes
 //! (`harness/requests_corpus.py`).
+pub mod cookie;
 pub mod dictionary;
 pub mod hooks;
 pub mod idna;

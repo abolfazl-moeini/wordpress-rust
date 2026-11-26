@@ -811,6 +811,119 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_update_comment_count", comment_api),
     ("wp_check_comment_flood", comment_api),
     ("check_comment_flood_db", comment_api),
+    (
+        "WpOrg\\Requests\\Cookie\\Jar::before_redirect_check",
+        requests,
+    ),
+    ("WpOrg\\Requests\\Cookie\\Jar::before_request", requests),
+    ("WpOrg\\Requests\\Cookie\\Jar::register", requests),
+    ("WpOrg\\Requests\\Cookie\\Jar::getIterator", requests),
+    ("WpOrg\\Requests\\Cookie\\Jar::offsetUnset", requests),
+    ("WpOrg\\Requests\\Cookie\\Jar::offsetSet", requests),
+    ("WpOrg\\Requests\\Cookie\\Jar::offsetGet", requests),
+    ("WpOrg\\Requests\\Cookie\\Jar::offsetExists", requests),
+    ("WpOrg\\Requests\\Cookie\\Jar::normalize_cookie", requests),
+    ("WpOrg\\Requests\\Cookie\\Jar::__construct", requests),
+    ("WpOrg\\Requests\\Cookie::parse_from_headers", requests),
+    ("WpOrg\\Requests\\Cookie::parse", requests),
+    ("WpOrg\\Requests\\Cookie::format_for_set_cookie", requests),
+    ("WpOrg\\Requests\\Cookie::format_for_header", requests),
+    ("WpOrg\\Requests\\Cookie::normalize_attribute", requests),
+    ("WpOrg\\Requests\\Cookie::normalize", requests),
+    ("WpOrg\\Requests\\Cookie::path_matches", requests),
+    ("WpOrg\\Requests\\Cookie::domain_matches", requests),
+    ("WpOrg\\Requests\\Cookie::uri_matches", requests),
+    ("WpOrg\\Requests\\Cookie::is_expired", requests),
+    ("WpOrg\\Requests\\Cookie::__toString", requests),
+    ("WpOrg\\Requests\\Cookie::__construct", requests),
+    (
+        "WpOrg\\Requests\\Exception\\InvalidArgument::create",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Exception\\ArgumentCount::create",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Exception\\Transport\\Curl::getReason",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Exception\\Transport\\Curl::__construct",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Exception\\Http\\StatusUnknown::__construct",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Proxy\\Http::fsockopen_remote_host_path",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Proxy\\Http::fsockopen_remote_socket",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Iri::replace_invalid_with_pct_encoding",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Iri::remove_iunreserved_percent_encoded",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getAll",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getIterator",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetUnset",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetSet",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetGet",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetExists",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::__construct",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_curl_handle",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_iterable",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::has_array_access",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_stringable_object",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_numeric_array_key",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_string_or_stringable",
+        requests,
+    ),
     ("WpOrg\\Requests\\Response::decode_body", requests),
     ("WpOrg\\Requests\\Response::throw_for_status", requests),
     ("WpOrg\\Requests\\Response::is_redirect", requests),

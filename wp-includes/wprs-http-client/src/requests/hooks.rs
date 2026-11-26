@@ -47,6 +47,9 @@ pub fn is_callable(value: &Value) -> bool {
                     "get_auth_string",
                     "register",
                 ],
+                "WpOrg\\Requests\\Cookie\\Jar" => {
+                    &["before_request", "before_redirect_check", "register"]
+                }
                 _ => &[],
             };
             let lower = String::from_utf8_lossy(&method.to_ascii_lowercase()).into_owned();

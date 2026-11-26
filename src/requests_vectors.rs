@@ -3,6 +3,7 @@
 use serde_json::{Value as Json, json};
 use wprs_http_client::requests::{
     Thrown,
+    cookie::{self, Attrs, Cookie, Jar},
     dictionary::Dictionary,
     hooks::{Basic, Hooks, Proxy},
     idna, input_validator as iv, ipv6,
@@ -37,6 +38,33 @@ pub(crate) fn value_in(v: &Json) -> Result<Value, String> {
     if let Some(kind) = v.get("obj").and_then(Json::as_str) {
         return Ok(object(kind));
     }
+    if let Some(c) = v.get("cookie") {
+        let field = |n: &str| value_in(c.get(n).ok_or("cookie field")?);
+        let attributes = field("attrs")?;
+        let attrs = match &attributes {
+            Value::Array(a) => Attrs::Array(a.clone()),
+            _ => Attrs::Array(PhpArray::new()),
+        };
+        let reference = field("ref")?;
+        let cookie = Cookie::new(
+            &field("name")?,
+            &field("value")?,
+            attrs,
+            &attributes,
+            &Value::Array(PhpArray::new()),
+            &reference,
+        )
+        .map_err(|e| e.message)?;
+        return Ok(cookie::cookie_value(&cookie));
+    }
+    if let Some(data) = v.get("dict") {
+        let mut properties = PhpArray::new();
+        properties.insert(Key::from_bytes(b"data".to_vec()), value_in(data)?);
+        return Ok(Value::Object {
+            class: "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary".to_owned(),
+            properties,
+        });
+    }
     if let Some(code) = v.get("response") {
         let mut properties = PhpArray::new();
         properties.insert(Key::from_bytes(b"status_code".to_vec()), value_in(code)?);
@@ -52,6 +80,19 @@ pub(crate) fn value_in(v: &Json) -> Result<Value, String> {
             class: "Wprs_Rq_Cb".to_owned(),
             properties,
         });
+    }
+    if let Some(entries) = v.get("array").and_then(Json::as_array) {
+        let mut array = PhpArray::new();
+        for pair in entries {
+            let pair = pair.as_array().ok_or("array entry must be pair")?;
+            let k = match value_in(&pair[0])? {
+                Value::Int(i) => Key::Int(i),
+                Value::String(b) => Key::from_bytes(b),
+                _ => return Err("invalid array key".into()),
+            };
+            array.insert(k, value_in(&pair[1])?);
+        }
+        return Ok(Value::Array(array));
     }
     crate::comment_api_vectors::value_in(v)
 }
@@ -87,6 +128,12 @@ pub(crate) fn value_out(v: &Value) -> Json {
             .into_iter()
             .collect(),
         ),
+        Value::Object { class, .. } if class == "WpOrg\\Requests\\Cookie" => {
+            match cookie::cookie_from_value(v) {
+                Some(c) => json!({"cookie": value_out(&c.dump())}),
+                None => json!({"object": class}),
+            }
+        }
         Value::Object { class, properties } if class == "Wprs_Rq_Cb" => {
             json!({"cb": value_out(&properties.get(&Key::from_bytes(b"tag".to_vec())).cloned().unwrap_or(Value::Null))})
         }
@@ -543,7 +590,173 @@ fn misc_program(input: &Json) -> Result<Json, String> {
     Ok(json!({"results": results}))
 }
 
+/// A cookie's attributes argument: an array, or a dictionary object.
+fn attributes_of(value: &Value) -> Result<Attrs, Thrown> {
+    match value {
+        Value::Object { class, properties }
+            if class == "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary" =>
+        {
+            let data = properties
+                .get(&Key::from_bytes(b"data".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Array(PhpArray::new()));
+            Ok(Attrs::Dict(Dictionary::new(false, &data)?))
+        }
+        Value::Array(a) => Ok(Attrs::Array(a.clone())),
+        _ => Ok(Attrs::Array(PhpArray::new())),
+    }
+}
+
+/// One Cookie program: construct, parse or parse_from_headers, then each op.
+fn cookie_program(input: &Json) -> Result<Json, String> {
+    let ctor_error = |e: Thrown| json!({"ctor": [e.class, e.message]});
+    if let Some(pfh) = input.get("pfh") {
+        let mut headers =
+            Dictionary::new(true, &Value::Array(PhpArray::new())).map_err(|e| e.message)?;
+        for pair in pfh
+            .get("headers")
+            .and_then(Json::as_array)
+            .ok_or("headers")?
+        {
+            let pair = pair.as_array().ok_or("pair")?;
+            if let Err(e) = headers.offset_set(&value_in(&pair[0])?, &value_in(&pair[1])?) {
+                return Ok(ctor_error(e));
+            }
+        }
+        let origin = iri_arg(pfh.get("origin").ok_or("origin")?)?;
+        let time = value_in(pfh.get("time").ok_or("time")?)?;
+        return Ok(match cookie::parse_from_headers(&headers, &origin, &time) {
+            Ok(cookies) => {
+                let mut out = PhpArray::new();
+                for (name, cookie) in cookies {
+                    out.insert(Key::from_bytes(name), cookie.dump());
+                }
+                json!({"ok": value_out(&Value::Array(out))})
+            }
+            Err(e) => ctor_error(e),
+        });
+    }
+    let cookie = if let Some(parse) = input.get("parse") {
+        let a: Vec<Value> = parse
+            .as_array()
+            .ok_or("parse")?
+            .iter()
+            .map(value_in)
+            .collect::<Result<_, _>>()?;
+        Cookie::parse(&a[0], &a[1], &a[2])
+    } else {
+        let a: Vec<Value> = input
+            .get("args")
+            .and_then(Json::as_array)
+            .ok_or("args")?
+            .iter()
+            .map(value_in)
+            .collect::<Result<_, _>>()?;
+        attributes_of(&a[2]).and_then(|attrs| Cookie::new(&a[0], &a[1], attrs, &a[2], &a[3], &a[4]))
+    };
+    let mut cookie = match cookie {
+        Ok(c) => c,
+        Err(e) => return Ok(ctor_error(e)),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(iri_arg).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let result: Result<Value, Thrown> = match name {
+            "str" => Ok(Value::String(cookie.to_string_value())),
+            "expired" => Ok(Value::Bool(cookie.is_expired())),
+            "domain" => Ok(Value::Bool(cookie.domain_matches(&arg(0)))),
+            "path" => Ok(Value::Bool(cookie.path_matches(&arg(0)))),
+            "uri" => match arg(0) {
+                Value::Object { properties, .. } => Ok(Value::Bool(
+                    cookie.uri_matches(&Iri::from_properties(&properties)),
+                )),
+                _ => Ok(Value::Bool(false)),
+            },
+            "normalize" => Ok(Value::Bool(cookie.normalize())),
+            "normalize_attribute" => {
+                Ok(cookie.normalize_attribute(&arg(0).to_string_bytes(), &arg(1)))
+            }
+            "header" => Ok(Value::String(cookie.format_for_header())),
+            "set_cookie" => Ok(Value::String(cookie.format_for_set_cookie())),
+            other => return Err(format!("unknown op {other}")),
+        };
+        results.push(reply(result));
+    }
+    Ok(json!({"cookie": value_out(&cookie.dump()), "results": results}))
+}
+
+/// One Jar program: constructor, then each op, then the cookies and hooks.
+fn jar_program(input: &Json) -> Result<Json, String> {
+    let held = value_in(input.get("jar").ok_or("jar")?)?;
+    let mut jar = match Jar::new(&held) {
+        Ok(j) => j,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut hooks = Hooks::default();
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(iri_arg).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let result: Result<Value, Thrown> = match name {
+            "set" => jar.offset_set(&arg(0), &arg(1)).map(|()| Value::Null),
+            "get" => Ok(jar.offset_get(&arg(0))),
+            "exists" => Ok(Value::Bool(jar.offset_exists(&arg(0)))),
+            "unset" => {
+                jar.offset_unset(&arg(0));
+                Ok(Value::Null)
+            }
+            "iter" => Ok(jar.dump()),
+            "normalize" => {
+                Jar::normalize_cookie(&arg(0), &arg(1)).map(|c| cookie::cookie_value(&c))
+            }
+            "register" => Jar::register(&mut hooks).map(|()| Value::Null),
+            "before_request" => jar.before_request(&arg(0), &arg(1)),
+            "redirect" => {
+                let mut headers =
+                    Dictionary::new(true, &Value::Array(PhpArray::new())).map_err(|e| e.message)?;
+                let mut failed = None;
+                if let Value::Array(pairs) = arg(1) {
+                    for (_, pair) in pairs.iter() {
+                        if let Value::Array(pair) = pair {
+                            let n = pair.get(&Key::Int(0)).cloned().unwrap_or(Value::Null);
+                            let v = pair.get(&Key::Int(1)).cloned().unwrap_or(Value::Null);
+                            if let Err(e) = headers.offset_set(&n, &v) {
+                                failed = Some(e);
+                            }
+                        }
+                    }
+                }
+                match failed {
+                    Some(e) => Err(e),
+                    None => jar
+                        .before_redirect_check(&arg(0), &headers)
+                        .map(|()| Value::Null),
+                }
+            }
+            other => return Err(format!("unknown op {other}")),
+        };
+        results.push(reply(result));
+    }
+    Ok(
+        json!({"results": results, "jar": value_out(&jar.dump()), "hooks": value_out(&hooks.dump())}),
+    )
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("jar").is_some() {
+        return jar_program(input);
+    }
+    if (input.get("args").is_some() && input.get("ops").is_some() && input.get("ctor").is_none())
+        || input.get("parse").is_some()
+        || input.get("pfh").is_some()
+    {
+        return cookie_program(input);
+    }
     if input.get("exc").is_some()
         || input.get("get_class").is_some()
         || input.get("create").is_some()
