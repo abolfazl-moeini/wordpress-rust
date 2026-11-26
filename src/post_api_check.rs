@@ -876,6 +876,56 @@ fn write_call(
             done.map_err(|_| wprs_query::QueryError::Database)?;
             Value::Null
         }
+        "rewrite_method" => {
+            // A fresh WP_Rewrite: rewrite_rules() has not set `$matches` yet.
+            let mut rw = (*wprs_query::rewrite::Rewrite::load(ctx)?).clone();
+            rw.matches = false;
+            let name = args.first().and_then(Json::as_str).unwrap_or_default();
+            let string = |found: Option<String>| match found {
+                Some(text) => Value::String(text.into_bytes()),
+                None => Value::Bool(false),
+            };
+            match name {
+                "using_permalinks" => Value::Bool(rw.using_permalinks()),
+                "using_index_permalinks" => Value::Bool(rw.using_index_permalinks()),
+                "using_mod_rewrite_permalinks" => {
+                    Value::Bool(rw.using_permalinks() && !rw.using_index_permalinks())
+                }
+                "get_date_permastruct" | "get_day_permastruct" => string(rw.date_permastruct()),
+                "get_year_permastruct" => string(rw.year_permastruct()),
+                "get_month_permastruct" => string(rw.month_permastruct()),
+                "get_category_permastruct" => {
+                    string(rw.extra_permastruct("category").map(str::to_owned))
+                }
+                "get_tag_permastruct" => {
+                    string(rw.extra_permastruct("post_tag").map(str::to_owned))
+                }
+                "get_extra_permastruct" => {
+                    let wanted = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                    string(rw.extra_permastruct(wanted).map(str::to_owned))
+                }
+                "get_author_permastruct" => string(rw.author_permastruct()),
+                "get_search_permastruct" => string(rw.search_permastruct()),
+                "get_page_permastruct" => string(rw.page_permastruct()),
+                "get_feed_permastruct" => string(rw.feed_permastruct()),
+                "get_comment_feed_permastruct" => string(rw.comment_feed_permastruct()),
+                "generate_rewrite_rule" => {
+                    let structure = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                    let walk = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+                    wprs_query::rewrite::rules_to_value(
+                        &rw.generate_rewrite_rules(structure, 0, false, false, false, walk),
+                    )
+                }
+                "page_rewrite_rules" => {
+                    wprs_query::rewrite::rules_to_value(&rw.page_rewrite_rules())
+                }
+                _ => {
+                    return Err(wprs_query::QueryError::Unsupported(
+                        "unknown rewrite method",
+                    ));
+                }
+            }
+        }
         "rewrite_rules_op" => {
             let rw = wprs_query::rewrite::Rewrite::load(ctx)?;
             let rules = wprs_query::rewrite::rewrite_rules_filtered(ctx, &rw)?;

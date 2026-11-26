@@ -65,6 +65,10 @@ pub struct Rewrite {
     pub pagination_base: &'static str,
     pub comments_pagination_base: &'static str,
     pub feed_base: &'static str,
+    /// `$matches`: `true` once rewrite_rules() has set it to 'matches' (the
+    /// default for every request); `false` is a fresh WP_Rewrite, whose
+    /// generated queries use `$1` instead of `$matches[1]`.
+    pub matches: bool,
     code: Vec<String>,
     replace: Vec<String>,
     query: Vec<String>,
@@ -157,10 +161,6 @@ fn replace_tags(code: &[String], with: &[String], subject: &str) -> String {
         }
     }
     s
-}
-
-fn preg_index(n: usize) -> String {
-    format!("$matches[{n}]")
 }
 
 /// rewrite.php::_wp_filter_taxonomy_base: no `/index.php/` prefix and no
@@ -261,6 +261,7 @@ impl Rewrite {
             pagination_base: "page",
             comments_pagination_base: "comment-page",
             feed_base: "feed",
+            matches: true,
             code: Vec::new(),
             replace: Vec::new(),
             query: Vec::new(),
@@ -347,6 +348,30 @@ impl Rewrite {
             structure: format!("{prefix}{structure}"),
             ep_mask,
         });
+    }
+
+    /// `WP_Rewrite::page_rewrite_rules()`: `%pagename%` is `(.?.+?)` while
+    /// the page structure generates (the tag stays that way afterwards).
+    pub fn page_rewrite_rules(&self) -> Rules {
+        let mut page_gen = self.clone();
+        page_gen.add_tag("%pagename%", "(.?.+?)", "pagename=");
+        page_gen.generate_rewrite_rules(
+            &self.page_permastruct().unwrap_or_default(),
+            EP_PAGES,
+            true,
+            true,
+            false,
+            false,
+        )
+    }
+
+    /// `WP_Rewrite::preg_index( $number )`.
+    pub fn preg_index(&self, number: usize) -> String {
+        if self.matches {
+            format!("$matches[{number}]")
+        } else {
+            format!("${number}")
+        }
     }
 
     pub fn using_permalinks(&self) -> bool {
@@ -468,7 +493,7 @@ impl Rewrite {
                 String::new()
             };
             q.push_str(&replace_tags(&self.code, &self.query, tok));
-            q.push_str(&preg_index(i + 1));
+            q.push_str(&self.preg_index(i + 1));
             queries.push(q);
         }
         let mut structure = permalink_structure.to_string();
@@ -496,16 +521,16 @@ impl Rewrite {
                 String::new()
             };
             let pagematch = format!("{mat}{pageregex}");
-            let pagequery = format!("{index}?{query}&paged={}", preg_index(num_toks + 1));
+            let pagequery = format!("{index}?{query}&paged={}", self.preg_index(num_toks + 1));
             let commentmatch = format!("{mat}{commentregex}");
-            let commentquery = format!("{index}?{query}&cpage={}", preg_index(num_toks + 1));
+            let commentquery = format!("{index}?{query}&cpage={}", self.preg_index(num_toks + 1));
             let rootcommentquery = format!(
                 "{index}?{query}&page_id={}&cpage={}",
                 self.page_on_front,
-                preg_index(num_toks + 1)
+                self.preg_index(num_toks + 1)
             );
             let feedmatch = format!("{mat}{feedregex}");
-            let mut feedquery = format!("{index}?{query}&feed={}", preg_index(num_toks + 1));
+            let mut feedquery = format!("{index}?{query}&feed={}", self.preg_index(num_toks + 1));
             let feedmatch2 = format!("{mat}{feedregex2}");
             let mut feedquery2 = feedquery.clone();
             let embedmatch = format!("{mat}{embedregex}");
@@ -557,10 +582,10 @@ impl Rewrite {
                     let submatchbase = mat.replace(['(', ')'], "");
                     let sub1 = format!("{submatchbase}/([^/]+)/");
                     let sub2 = format!("{submatchbase}/attachment/([^/]+)/");
-                    let subquery = format!("{index}?attachment={}", preg_index(1));
+                    let subquery = format!("{index}?attachment={}", self.preg_index(1));
                     let subtbquery = format!("{subquery}&tb=1");
-                    let subfeedquery = format!("{subquery}&feed={}", preg_index(2));
-                    let subcommentquery = format!("{subquery}&cpage={}", preg_index(2));
+                    let subfeedquery = format!("{subquery}&feed={}", self.preg_index(2));
+                    let subcommentquery = format!("{subquery}&cpage={}", self.preg_index(2));
                     let subembedquery = format!("{subquery}&embed=true");
                     let mk = |base: &str| {
                         vec![
@@ -588,7 +613,7 @@ impl Rewrite {
                     mat.push_str("?$");
                 }
                 let final_query = if post {
-                    format!("{index}?{query}&page={}", preg_index(num_toks + 1))
+                    format!("{index}?{query}&page={}", self.preg_index(num_toks + 1))
                 } else {
                     format!("{index}?{query}")
                 };

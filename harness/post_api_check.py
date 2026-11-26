@@ -569,6 +569,26 @@ def write_calls(rng, info):
                      'post_format_rewrite_rules', 'rewrite_rules_array'):
             call('rewrite_rules_op', filters=dict(pre, **{hook: one}))
         call('rewrite_rules_op', filters=dict(pre, generate_rewrite_rules=1, post_rewrite_rules={}))
+    # WP_Rewrite getters and rule generators under each permalink structure.
+    methods = ['using_permalinks', 'using_index_permalinks', 'using_mod_rewrite_permalinks', 'get_date_permastruct', 'get_year_permastruct',
+               'get_month_permastruct', 'get_day_permastruct', 'get_category_permastruct', 'get_tag_permastruct', 'get_author_permastruct',
+               'get_search_permastruct', 'get_page_permastruct', 'get_feed_permastruct', 'get_comment_feed_permastruct']
+    for structure in ('', '/%postname%/', '/%year%/%monthnum%/%day%/%postname%/', '/%day%/%monthnum%/%year%/%postname%/', '/%monthnum%/%day%/%year%/%postname%',
+                      '/archives/%post_id%', '/index.php/%postname%/', 'index.php/%year%/%post_id%', '/blog/%category%/%postname%/', '/%author%/%postname%', '0',
+                      '/%post_id%/%year%/%monthnum%', '/date/%year%/%monthnum%/%postname%'):
+        pre = {'pre_option_permalink_structure': structure}
+        for method in methods:
+            call('rewrite_method', method, filters=pre)
+        for name in ('category', 'post_tag', 'post_format', 'nope', 'post'):
+            call('rewrite_method', 'get_extra_permastruct', name, filters=pre)
+        if structure and structure != '0':
+            for generated in ('/%postname%/', '%year%/%monthnum%/%postname%', '/blog/%category%/%postname%/', 'plain/%pagename%', '%author%'):
+                for walk in (False, True):
+                    call('rewrite_method', 'generate_rewrite_rule', generated, walk, filters=pre)
+            call('rewrite_method', 'page_rewrite_rules', filters=pre)
+        for base in ({'pre_option_category_base': 'topics', 'pre_option_tag_base': 'labels'}, {'pre_option_category_base': '0'}):
+            call('rewrite_method', 'get_category_permastruct', filters=dict(pre, **base))
+            call('rewrite_method', 'get_tag_permastruct', filters=dict(pre, **base))
     return out
 
 

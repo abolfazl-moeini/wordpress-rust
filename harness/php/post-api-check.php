@@ -337,6 +337,37 @@ foreach ($input['calls'] as $call) {
                 }
                 return null;
             })(),
+            'rewrite_method' => (function () use ($a) {
+                // A fresh WP_Rewrite per call (rewrite tags and permastructs are global state), then the registrations a request makes.
+                $saved_rewrite = $GLOBALS['wp_rewrite'];
+                $GLOBALS['wp_rewrite'] = $wp_rewrite = new WP_Rewrite();
+                create_initial_post_types();
+                create_initial_taxonomies();
+                $x = $a[1] ?? null;
+                try {
+                    return match ($a[0]) {
+                        'using_permalinks' => $wp_rewrite->using_permalinks(),
+                        'using_index_permalinks' => (bool) $wp_rewrite->using_index_permalinks(),
+                        'using_mod_rewrite_permalinks' => (bool) $wp_rewrite->using_mod_rewrite_permalinks(),
+                        'get_date_permastruct' => $wp_rewrite->get_date_permastruct(),
+                        'get_year_permastruct' => $wp_rewrite->get_year_permastruct(),
+                        'get_month_permastruct' => $wp_rewrite->get_month_permastruct(),
+                        'get_day_permastruct' => $wp_rewrite->get_day_permastruct(),
+                        'get_category_permastruct' => $wp_rewrite->get_category_permastruct(),
+                        'get_tag_permastruct' => $wp_rewrite->get_tag_permastruct(),
+                        'get_extra_permastruct' => $wp_rewrite->get_extra_permastruct($x),
+                        'get_author_permastruct' => $wp_rewrite->get_author_permastruct(),
+                        'get_search_permastruct' => $wp_rewrite->get_search_permastruct(),
+                        'get_page_permastruct' => $wp_rewrite->get_page_permastruct(),
+                        'get_feed_permastruct' => $wp_rewrite->get_feed_permastruct(),
+                        'get_comment_feed_permastruct' => $wp_rewrite->get_comment_feed_permastruct(),
+                        'generate_rewrite_rule' => $wp_rewrite->generate_rewrite_rule($x, (bool) ($a[2] ?? false)),
+                        'page_rewrite_rules' => $wp_rewrite->page_rewrite_rules(),
+                    };
+                } finally {
+                    $GLOBALS['wp_rewrite'] = $saved_rewrite;
+                }
+            })(),
             'rewrite_rules_op' => (function () {
                 global $wp_rewrite;
                 // Permastructs register only while a permalink structure is set: redo that under the injected one.
