@@ -135,6 +135,22 @@ fn value_from_json(v: &Json) -> Value {
 /// taxonomy Ajax hooks so `sanitize_term_field`, `WP_Term::filter`, and
 /// `WP_Taxonomy::add_hooks`/`remove_hooks` match a booted WordPress instance.
 fn register_default_term_filters(registry: &mut Registry<Ctx>) {
+    // default-filters.php: add_filter( 'pre_term_slug', 'sanitize_title' ).
+    registry.add(
+        "pre_term_slug",
+        "sanitize_title",
+        10,
+        Callback {
+            accepted_args: 1,
+            function: Arc::new(|ctx, args| {
+                let title = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                match wprs_formatting::slug::sanitize_title::<_, ()>(ctx, &title, b"") {
+                    Ok(slug) => Value::String(slug),
+                    Err(_) => Value::String(title),
+                }
+            }),
+        },
+    );
     // default-filters.php: add_filter( 'wp_update_term_parent', 'wp_check_term_hierarchy_for_loops', 10, 3 ).
     registry.add(
         "wp_update_term_parent",

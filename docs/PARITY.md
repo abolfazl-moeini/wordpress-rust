@@ -13,7 +13,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | 824 | 230 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2215 |
-| hook | 3110 | 574 |
+| hook | 3110 | 575 |
 | method | 7528 | 1734 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
@@ -8864,7 +8864,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | get_term | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_term; taxonomy-api:category |
 | hook | get_terms | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_terms; taxonomy-api:category |
 | hook | post_format_rewrite_base | wp-includes/taxonomy.php | not started |  |
-| hook | pre_category_nicename | wp-includes/taxonomy.php | not started |  |
+| hook | pre_category_nicename | wp-includes/taxonomy.php | verified | wprs-model::taxonomy_api::sanitize_term_field; taxonomy-api:category
 | hook | pre_delete_term | wp-includes/taxonomy.php | verified | wprs-query::term_writes::wp_delete_term; taxonomy-api:term-writes
 | hook | pre_insert_term | wp-includes/taxonomy.php | verified | wprs-query::term_writes::wp_insert_term; taxonomy-api:term-writes
 | hook | pre_term_link | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_term_link; taxonomy-api:slug-link

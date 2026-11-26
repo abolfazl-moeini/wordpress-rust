@@ -38593,5 +38593,11 @@
     "cases": [
       "taxonomy-api:file-helpers"
     ]
+  },
+  "hook:wp-includes/taxonomy.php:pre_category_nicename": {
+    "rust": "wprs-model::taxonomy_api::sanitize_term_field",
+    "cases": [
+      "taxonomy-api:category"
+    ]
   }
 }

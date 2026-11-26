@@ -280,6 +280,10 @@ def category_calls():
         {'fn': 'sanitize_category_field', 'args': ['name', 'Tech & "Science"', 13, 'js']},
         {'fn': 'sanitize_category_field', 'args': ['term_id', '13', 13, 'raw']},
         {'fn': 'sanitize_category_field', 'args': ['parent', '10', 13, 'db']},
+        {'fn': 'sanitize_category_field', 'args': ['slug', 'Hello World', 13, 'db'], 'record_hooks': ['pre_category_nicename']},
+        {'fn': 'sanitize_category_field', 'args': ['slug', 'Hello World', 13, 'db'],
+         'filters': {'pre_category_nicename': 'filtered-slug'}},
+        {'fn': 'sanitize_category_field', 'args': ['slug', 'Hello World', 13, 'display']},
         # get_category
         {'fn': 'get_category', 'args': [10, 'OBJECT', 'raw']},
         {'fn': 'get_category', 'args': [13, 'OBJECT', 'display']},
