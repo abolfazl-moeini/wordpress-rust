@@ -1113,6 +1113,99 @@ fn byref_program(function: &str, spec: &Json) -> Result<Json, String> {
     Ok(json!({"result": reply(result), "args": value_out(&Value::Array(after))}))
 }
 
+/// An FLV helper object: each op is a method call, then the object state.
+fn flv_program(spec: &Json) -> Result<Json, String> {
+    use wprs_media::getid3_flv::{AmfReader, AmfStream, AvcReader};
+    enum Obj {
+        Stream(AmfStream),
+        Reader(AmfReader),
+        Avc(AvcReader),
+    }
+    let bytes = value_in(spec.get("bytes").ok_or("bytes")?)?.to_string_bytes();
+    let mut obj = match spec.get("kind").and_then(Json::as_str).ok_or("kind")? {
+        "stream" => Obj::Stream(AmfStream::new(bytes)),
+        "reader" => Obj::Reader(AmfReader::new(AmfStream::new(bytes))),
+        _ => Obj::Avc(AvcReader::new(bytes)),
+    };
+    let conv = |e: wprs_media::getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let mut results = Vec::new();
+    for op in spec.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let name = op.get("m").and_then(Json::as_str).ok_or("m")?;
+        let args: Vec<Value> = match op.get("a").and_then(Json::as_array) {
+            Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        let int = |i: usize| args.get(i).map_or(0, Value::to_int);
+        let text = |b: Vec<u8>| Ok(Value::String(b));
+        let result: Result<Value, Thrown> = match &mut obj {
+            Obj::Stream(st) => match name {
+                "readByte" => Ok(Value::Int(st.read_byte())),
+                "readInt" => Ok(Value::Int(st.read_int())),
+                "readLong" => Ok(Value::Int(st.read_long())),
+                "readDouble" => st.read_double().map_err(conv),
+                "readUTF" => text(st.read_utf()),
+                "readLongUTF" => text(st.read_long_utf()),
+                "read" => text(st.read(int(0))),
+                "peekByte" => Ok(Value::Int(st.peek_byte())),
+                "peekInt" => Ok(Value::Int(st.peek_int())),
+                "peekLong" => Ok(Value::Int(st.peek_long())),
+                "peekDouble" => st.peek_double().map_err(conv),
+                "peekUTF" => text(st.peek_utf()),
+                "peekLongUTF" => text(st.peek_long_utf()),
+                other => return Err(format!("unknown AMFStream method {other}")),
+            },
+            Obj::Reader(r) => match name {
+                "readData" => r.read_data().map_err(conv),
+                "readDouble" => r.read_double().map_err(conv),
+                "readBoolean" => Ok(r.read_boolean()),
+                "readString" => Ok(r.read_string()),
+                "readObject" => r.read_object().map_err(conv),
+                "readMixedArray" => r.read_mixed_array().map_err(conv),
+                "readArray" => r.read_array().map_err(conv),
+                "readDate" => r.read_date().map_err(conv),
+                "readLongString" => Ok(r.read_long_string()),
+                "readXML" => Ok(r.read_xml()),
+                "readTypedObject" => r.read_typed_object().map_err(conv),
+                other => return Err(format!("unknown AMFReader method {other}")),
+            },
+            Obj::Avc(a) => match name {
+                "readData" => {
+                    a.read_data();
+                    Ok(Value::Null)
+                }
+                "skipBits" => {
+                    a.skip_bits(int(0));
+                    Ok(Value::Null)
+                }
+                "getBit" => Ok(Value::Int(a.get_bit())),
+                "getBits" => Ok(Value::Int(a.get_bits(int(0)))),
+                "expGolombUe" => Ok(Value::Int(a.exp_golomb_ue())),
+                "expGolombSe" => Ok(Value::Int(a.exp_golomb_se())),
+                "getWidth" => Ok(a.width.clone()),
+                "getHeight" => Ok(a.height.clone()),
+                other => return Err(format!("unknown AVC method {other}")),
+            },
+        };
+        results.push(reply(result));
+    }
+    let state = match &obj {
+        Obj::Stream(st) => st.properties(),
+        Obj::Reader(r) => {
+            let mut out = wprs_php::PhpArray::new();
+            out.insert(
+                wprs_php::Key::String(b"stream".to_vec()),
+                Value::Array(r.stream.properties()),
+            );
+            out
+        }
+        Obj::Avc(a) => a.properties(),
+    };
+    Ok(json!({"results": results, "state": value_out(&Value::Array(state))}))
+}
+
 /// A global PclZip helper function.
 fn pclzip_fn(function: &str, input: &Json) -> Result<Json, String> {
     use wprs_media::pclzip as p;
@@ -4497,6 +4590,9 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     }
     if let Some(spec) = input.get("pclzip") {
         return pclzip_program(spec);
+    }
+    if let Some(spec) = input.get("flv") {
+        return flv_program(spec);
     }
     if input.get("fn").is_some() {
         return pclzip_fn(function, input);

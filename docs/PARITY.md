@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 115 |
-| class | 824 | 413 |
+| class | 824 | 416 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2735 |
 | hook | 3110 | 770 |
-| method | 7528 | 3759 |
+| method | 7528 | 3794 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -532,9 +532,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | getid3_exception | wp-includes/ID3/getid3.php | not started |  |
 | class | getid3_handler | wp-includes/ID3/getid3.php | not started |  |
 | class | getid3_asf | wp-includes/ID3/module.audio-video.asf.php | not started |  |
-| class | AMFReader | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| class | AMFStream | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| class | AVCSequenceParameterSetReader | wp-includes/ID3/module.audio-video.flv.php | not started |  |
+| class | AMFReader | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv; suite:AMFReader::__construct, suite:AMFReader::readData, suite:AMFReader::readDouble, suite:AMFReader::readBoolean, suite:AMFReader::readString, suite:AMFReader::readObject, suite:AMFReader::readMixedArray, suite:AMFReader::readArray, suite:AMFReader::readDate, suite:AMFReader::readLongString, suite:AMFReader::readXML, suite:AMFReader::readTypedObject |
+| class | AMFStream | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv; suite:AMFStream::__construct, suite:AMFStream::readByte, suite:AMFStream::readInt, suite:AMFStream::readLong, suite:AMFStream::readDouble, suite:AMFStream::readUTF, suite:AMFStream::readLongUTF, suite:AMFStream::read, suite:AMFStream::peekByte, suite:AMFStream::peekInt, suite:AMFStream::peekLong, suite:AMFStream::peekDouble, suite:AMFStream::peekUTF, suite:AMFStream::peekLongUTF |
+| class | AVCSequenceParameterSetReader | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv; suite:AVCSequenceParameterSetReader::__construct, suite:AVCSequenceParameterSetReader::readData, suite:AVCSequenceParameterSetReader::skipBits, suite:AVCSequenceParameterSetReader::getBit, suite:AVCSequenceParameterSetReader::getBits, suite:AVCSequenceParameterSetReader::expGolombUe, suite:AVCSequenceParameterSetReader::expGolombSe, suite:AVCSequenceParameterSetReader::getWidth, suite:AVCSequenceParameterSetReader::getHeight |
 | class | getid3_flv | wp-includes/ID3/module.audio-video.flv.php | not started |  |
 | class | getid3_matroska | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
 | class | getid3_quicktime | wp-includes/ID3/module.audio-video.quicktime.php | not started |  |
@@ -10313,41 +10313,41 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_asf::__construct | wp-includes/ID3/module.audio-video.asf.php | not started |  |
 | method | getid3_asf::codecListObjectTypeLookup | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_codec_list_object_type_lookup; suite:getid3_asf::codecListObjectTypeLookup |
 | method | getid3_asf::metadataLibraryObjectDataTypeLookup | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_metadata_library_object_data_type_lookup; suite:getid3_asf::metadataLibraryObjectDataTypeLookup |
-| method | AMFReader::__construct | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readArray | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readBoolean | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readData | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readDate | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readDouble | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readLongString | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readMixedArray | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readObject | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readString | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readTypedObject | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFReader::readXML | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::__construct | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::peekByte | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::peekDouble | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::peekInt | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::peekLong | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::peekLongUTF | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::peekUTF | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::read | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::readByte | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::readDouble | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::readInt | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::readLong | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::readLongUTF | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AMFStream::readUTF | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::__construct | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::expGolombSe | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::expGolombUe | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::getBit | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::getBits | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::getHeight | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::getWidth | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::readData | wp-includes/ID3/module.audio-video.flv.php | not started |  |
-| method | AVCSequenceParameterSetReader::skipBits | wp-includes/ID3/module.audio-video.flv.php | not started |  |
+| method | AMFReader::__construct | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::new; suite:AMFReader::__construct |
+| method | AMFReader::readArray | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_array; suite:AMFReader::readArray |
+| method | AMFReader::readBoolean | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_boolean; suite:AMFReader::readBoolean |
+| method | AMFReader::readData | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_data; suite:AMFReader::readData |
+| method | AMFReader::readDate | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_date; suite:AMFReader::readDate |
+| method | AMFReader::readDouble | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_double; suite:AMFReader::readDouble |
+| method | AMFReader::readLongString | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_long_string; suite:AMFReader::readLongString |
+| method | AMFReader::readMixedArray | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_mixed_array; suite:AMFReader::readMixedArray |
+| method | AMFReader::readObject | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_object; suite:AMFReader::readObject |
+| method | AMFReader::readString | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_string; suite:AMFReader::readString |
+| method | AMFReader::readTypedObject | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_typed_object; suite:AMFReader::readTypedObject |
+| method | AMFReader::readXML | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfReader::read_xml; suite:AMFReader::readXML |
+| method | AMFStream::__construct | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::new; suite:AMFStream::__construct |
+| method | AMFStream::peekByte | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::peek_byte; suite:AMFStream::peekByte |
+| method | AMFStream::peekDouble | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::peek_double; suite:AMFStream::peekDouble |
+| method | AMFStream::peekInt | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::peek_int; suite:AMFStream::peekInt |
+| method | AMFStream::peekLong | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::peek_long; suite:AMFStream::peekLong |
+| method | AMFStream::peekLongUTF | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::peek_long_utf; suite:AMFStream::peekLongUTF |
+| method | AMFStream::peekUTF | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::peek_utf; suite:AMFStream::peekUTF |
+| method | AMFStream::read | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read; suite:AMFStream::read |
+| method | AMFStream::readByte | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read_byte; suite:AMFStream::readByte |
+| method | AMFStream::readDouble | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read_double; suite:AMFStream::readDouble |
+| method | AMFStream::readInt | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read_int; suite:AMFStream::readInt |
+| method | AMFStream::readLong | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read_long; suite:AMFStream::readLong |
+| method | AMFStream::readLongUTF | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read_long_utf; suite:AMFStream::readLongUTF |
+| method | AMFStream::readUTF | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AmfStream::read_utf; suite:AMFStream::readUTF |
+| method | AVCSequenceParameterSetReader::__construct | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::new; suite:AVCSequenceParameterSetReader::__construct |
+| method | AVCSequenceParameterSetReader::expGolombSe | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::exp_golomb_se; suite:AVCSequenceParameterSetReader::expGolombSe |
+| method | AVCSequenceParameterSetReader::expGolombUe | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::exp_golomb_ue; suite:AVCSequenceParameterSetReader::expGolombUe |
+| method | AVCSequenceParameterSetReader::getBit | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::get_bit; suite:AVCSequenceParameterSetReader::getBit |
+| method | AVCSequenceParameterSetReader::getBits | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::get_bits; suite:AVCSequenceParameterSetReader::getBits |
+| method | AVCSequenceParameterSetReader::getHeight | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::height; suite:AVCSequenceParameterSetReader::getHeight |
+| method | AVCSequenceParameterSetReader::getWidth | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::width; suite:AVCSequenceParameterSetReader::getWidth |
+| method | AVCSequenceParameterSetReader::readData | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::read_data; suite:AVCSequenceParameterSetReader::readData |
+| method | AVCSequenceParameterSetReader::skipBits | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv::AvcReader::skip_bits; suite:AVCSequenceParameterSetReader::skipBits |
 | method | getid3_flv::Analyze | wp-includes/ID3/module.audio-video.flv.php | not started |  |
 | method | getid3_flv::audioBitDepthLookup | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_modules::flv_audio_bit_depth_lookup; suite:getid3_flv::audioBitDepthLookup |
 | method | getid3_flv::audioFormatLookup | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_modules::flv_audio_format_lookup; suite:getid3_flv::audioFormatLookup |

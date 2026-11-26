@@ -178,6 +178,23 @@ function wprs_rq_pclzip_program(array $spec) {
     ini_set('memory_limit', $oldLimit);
     return ['results' => $results, 'state' => wprs_rq_out($state)];
 }
+/** An FLV helper object (AMFStream / AMFReader / AVC SPS reader): each op is a method call, then the object state. */
+function wprs_rq_flv_program(array $spec) {
+    $bytes = wprs_rq_in($spec['bytes']);
+    switch ($spec['kind']) {
+        case 'stream': $o = new AMFStream($bytes); break;
+        case 'reader': $o = new AMFReader(new AMFStream($bytes)); break;
+        default: $o = new AVCSequenceParameterSetReader($bytes); break;
+    }
+    $results = [];
+    foreach ($spec['ops'] as $op) {
+        $a = array_map('wprs_rq_in', $op['a'] ?? []);
+        $results[] = wprs_rq_run(fn() => $o->{$op['m']}(...$a));
+    }
+    $state = get_object_vars($o);
+    if (isset($state['stream'])) { $state = ['stream' => get_object_vars($state['stream'])]; }
+    return ['results' => $results, 'state' => wprs_rq_out($state)];
+}
 /** A POP3 object: each op (a method call or a property write), then its properties. */
 function wprs_rq_pop3_program(array $spec) {
     $cls = \PHPMailer\PHPMailer\POP3::class;
@@ -1592,6 +1609,11 @@ foreach ($inputs['cases'] as $case) {
     }
     if (isset($in['ops'])) {
         $value = wprs_rq_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['flv'])) {
+        $value = wprs_rq_flv_program($in['flv']);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
         continue;
     }
