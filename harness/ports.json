@@ -37754,21 +37754,7 @@
       "suite:unregister_post_type"
     ]
   },
-  "hook:wp-includes/class-wp-post-type.php:dynamic: \"register_{$post_type}_post_type_args\", $args, $this->name ); $has_edit_link = ! empty( $args['_edit_link'] ); // Args prefixed with an underscore are reserved for internal use. $defaults = array( 'labels' => array(": {
-    "rust": "wprs_model::post_type_api::register_post_type",
-    "cases": [
-      "suite:register_post_type",
-      "suite:unregister_post_type"
-    ]
-  },
   "hook:wp-includes/class-wp-post-type.php:register_post_type_args": {
-    "rust": "wprs_model::post_type_api::register_post_type",
-    "cases": [
-      "suite:register_post_type",
-      "suite:unregister_post_type"
-    ]
-  },
-  "hook:wp-includes/post.php:dynamic: \"registered_post_type_{$post_type}\", $post_type, $post_type_object ); return $post_type_object; } /** * Unregisters a post type. * * Cannot be used to unregister built-in post types. * * @since 4.5.0 * * @global array $wp_post_types List of post types. * * @param string $post_type Post type to unregister. * @return true|WP_Error True on success, WP_Error on failure or if the post type doesn't exist. */ function unregister_post_type( $post_type ) { global $wp_post_types; if ( ! post_type_exists( $post_type": {
     "rust": "wprs_model::post_type_api::register_post_type",
     "cases": [
       "suite:register_post_type",
@@ -39169,12 +39155,6 @@
     ]
   },
   "hook:wp-includes/class-wp-rewrite.php:flush_rewrite_rules_hard": {
-    "rust": "wprs_model::rewrite_state::RewriteState::refresh_rewrite_rules",
-    "cases": [
-      "suite:WP_Rewrite::refresh_rewrite_rules"
-    ]
-  },
-  "hook:wp-includes/class-wp-rewrite.php:dynamic: \"{$permastructname}_rewrite_rules\", $rules ); if ( 'post_tag' === $permastructname ) { /** * Filters rewrite rules used specifically for Tags. * * @since 2.3.0 * @deprecated 3.1.0 Use {@see 'post_tag_rewrite_rules'} instead. * * @param string[] $rules Array of rewrite rules generated for tags, keyed by their regex pattern. */ $rules = apply_filters_deprecated( 'tag_rewrite_rules'": {
     "rust": "wprs_model::rewrite_state::RewriteState::refresh_rewrite_rules",
     "cases": [
       "suite:WP_Rewrite::refresh_rewrite_rules"
