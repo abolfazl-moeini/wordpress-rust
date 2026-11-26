@@ -738,6 +738,12 @@ foreach ($input['calls'] as $case) {
             $fn(...$cargs);
             $val = ob_get_clean();
             break;
+        case 'url_to_postid':
+            $val = url_to_postid($cargs[0]);
+            break;
+        case 'image_add_caption':
+            $val = image_add_caption(...$cargs);
+            break;
         case 'get_upload_iframe_src':
             $val = get_upload_iframe_src(...$cargs);
             break;

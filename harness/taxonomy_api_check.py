@@ -1211,6 +1211,40 @@ def category_template_calls():
     return calls
 
 
+def url_to_postid_calls():
+    base = 'http://127.0.0.1:8081'
+    calls = []
+    for url in (base + '/?p=1002', base + '/?page_id=1006', base + '/?attachment_id=2001', base + '/?p=0', base + '/?p=abc',
+                base + '/?cat=10', 'http://other.example/?p=1002', base + '/', base, '/?p=1003', base + '/?foo=1&p=1004#frag', base + '/2025/post-1/'):
+        calls.append({'fn': 'url_to_postid', 'args': [url]})
+    calls.append({'fn': 'url_to_postid', 'args': [base + '/?p=1002'], 'record_hooks': ['url_to_postid']})
+    calls.append({'fn': 'url_to_postid', 'args': [base + '/?p=1002'], 'filters': {'url_to_postid': base + '/?p=1003'}})
+    calls.append({'fn': 'url_to_postid', 'args': [base + '/?p=1002'], 'filters': {'url_to_postid': 'http://other.example/?p=1003'}})
+    calls.append({'fn': 'url_to_postid', 'args': [base + '/'], 'filters': {'url_to_postid': base + '/?page_id=1007'}})
+    return calls
+
+
+def image_caption_calls():
+    img = '<img src="http://x/a.jpg" alt="" width="300" height="200" class="alignleft size-medium wp-image-5" />'
+    calls = []
+    htmls = (img, '<a href="x">' + img + '</a>', '<img src="a.jpg" class="aligncenter" width=\'640\' />', '<img src="a.jpg" />', '', img.replace('alignleft', 'size-large alignnone'))
+    captions = ('Plain caption', 'Line one\r\nLine two\rthree\n\n four', '<a  href="x"\n class="y">link</a> & <em  id="e"> text</em>', '0', '', ' ', 'caf\u00e9 <b>bold</b>')
+    for html in htmls:
+        for caption in captions:
+            for id_, align in ((5, 'left'), (0, ''), (-3, 'center'), (123456, '0')):
+                calls.append({'fn': 'image_add_caption', 'args': [html, id_, caption, 'Title', align, 'http://x/', 'medium', 'alt']})
+    for hook in ('image_add_caption_text', 'disable_captions', 'image_add_caption_shortcode'):
+        calls.append({'fn': 'image_add_caption', 'args': [img, 5, 'Caption', 'T', 'left', '', 'medium', ''], 'record_hooks': [hook]})
+        calls.append({'fn': 'image_add_caption', 'args': [img, 5, '', 'T', 'left', '', 'medium', ''], 'record_hooks': [hook]})
+    calls.append({'fn': 'image_add_caption', 'args': [img, 5, 'Caption', 'T', 'left', '', 'medium', ''], 'filters': {'image_add_caption_text': 'Replaced'}})
+    calls.append({'fn': 'image_add_caption', 'args': [img, 5, 'Caption', 'T', 'left', '', 'medium', ''], 'filters': {'image_add_caption_text': ''}})
+    calls.append({'fn': 'image_add_caption', 'args': [img, 5, '', 'T', 'left', '', 'medium', ''], 'filters': {'image_add_caption_text': 'From filter'}})
+    calls.append({'fn': 'image_add_caption', 'args': [img, 5, 'Caption', 'T', 'left', '', 'medium', ''], 'filters': {'disable_captions': True}})
+    calls.append({'fn': 'image_add_caption', 'args': [img, 5, 'Caption', 'T', 'left', '', 'medium', ''], 'filters': {'disable_captions': False}})
+    calls.append({'fn': 'image_add_caption', 'args': [img, 5, 'Caption', 'T', 'left', '', 'medium', ''], 'filters': {'image_add_caption_shortcode': '[custom]'}})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -1638,6 +1672,8 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:file-helpers', native, root, local, binary, config, selected, file_calls)
         + run_suite('taxonomy-api:media-filters', native, root, local, binary, config, selected, media_filter_calls())
         + run_suite('taxonomy-api:category-template', native, root, local, binary, config, selected, category_template_calls())
+        + run_suite('taxonomy-api:url-to-postid', native, root, local, binary, config, selected, url_to_postid_calls())
+        + run_suite('taxonomy-api:image-caption', native, root, local, binary, config, selected, image_caption_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

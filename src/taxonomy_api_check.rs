@@ -1684,6 +1684,32 @@ fn dispatch(
                 Err(error) => error_entry(&error),
             }
         }
+        "url_to_postid" => match wprs_rest::oembed::url_to_postid(ctx, &bytes_arg(args, 0, "")) {
+            Ok(id) => Value::Int(id),
+            Err(error) => error_entry(&format!("{error:?}")),
+        },
+        "image_add_caption" => {
+            let html = String::from_utf8_lossy(&bytes_arg(args, 0, "")).into_owned();
+            let caption = String::from_utf8_lossy(&bytes_arg(args, 2, "")).into_owned();
+            let title = String::from_utf8_lossy(&bytes_arg(args, 3, "")).into_owned();
+            let align = String::from_utf8_lossy(&bytes_arg(args, 4, "")).into_owned();
+            let url = String::from_utf8_lossy(&bytes_arg(args, 5, "")).into_owned();
+            let alt = String::from_utf8_lossy(&bytes_arg(args, 7, "")).into_owned();
+            match crate::admin::media::image_add_caption(
+                ctx,
+                &html,
+                arg(1).to_int(),
+                &caption,
+                &title,
+                &align,
+                &url,
+                &arg(6),
+                &alt,
+            ) {
+                Ok(out) => Value::String(out.into_bytes()),
+                Err(error) => error_entry(&error),
+            }
+        }
         "get_upload_iframe_src" => {
             match crate::admin::media_helpers::get_upload_iframe_src(
                 ctx,
