@@ -48049,5 +48049,89 @@
     "cases": [
       "suite:PHPMailer\\PHPMailer\\SMTP::edebug"
     ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::array_max": {
+    "rust": "wprs_media::getid3_lib::array_max",
+    "cases": [
+      "suite:getid3_lib::array_max"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::array_min": {
+    "rust": "wprs_media::getid3_lib::array_min",
+    "cases": [
+      "suite:getid3_lib::array_min"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::array_merge_clobber": {
+    "rust": "wprs_media::getid3_lib::array_merge_clobber",
+    "cases": [
+      "suite:getid3_lib::array_merge_clobber"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::array_merge_noclobber": {
+    "rust": "wprs_media::getid3_lib::array_merge_noclobber",
+    "cases": [
+      "suite:getid3_lib::array_merge_noclobber"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::flipped_array_merge_noclobber": {
+    "rust": "wprs_media::getid3_lib::flipped_array_merge_noclobber",
+    "cases": [
+      "suite:getid3_lib::flipped_array_merge_noclobber"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::CreateDeepArray": {
+    "rust": "wprs_media::getid3_lib::create_deep_array",
+    "cases": [
+      "suite:getid3_lib::CreateDeepArray"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::fileextension": {
+    "rust": "wprs_media::getid3_lib::fileextension",
+    "cases": [
+      "suite:getid3_lib::fileextension"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::mb_basename": {
+    "rust": "wprs_media::getid3_lib::mb_basename",
+    "cases": [
+      "suite:getid3_lib::mb_basename"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::PrintHexBytes": {
+    "rust": "wprs_media::getid3_lib::print_hex_bytes",
+    "cases": [
+      "suite:getid3_lib::PrintHexBytes"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::MultiByteCharString2HTML": {
+    "rust": "wprs_media::getid3_lib::multi_byte_char_string2html",
+    "cases": [
+      "suite:getid3_lib::MultiByteCharString2HTML"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::recursiveMultiByteCharString2HTML": {
+    "rust": "wprs_media::getid3_lib::recursive_multi_byte_char_string2html",
+    "cases": [
+      "suite:getid3_lib::recursiveMultiByteCharString2HTML"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::Float2BinaryDecimal": {
+    "rust": "wprs_media::getid3_lib::float2binary_decimal",
+    "cases": [
+      "suite:getid3_lib::Float2BinaryDecimal"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::NormalizeBinaryPoint": {
+    "rust": "wprs_media::getid3_lib::normalize_binary_point",
+    "cases": [
+      "suite:getid3_lib::NormalizeBinaryPoint"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::Float2String": {
+    "rust": "wprs_media::getid3_lib::float2string",
+    "cases": [
+      "suite:getid3_lib::Float2String"
+    ]
   }
 }

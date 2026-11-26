@@ -1215,3 +1215,522 @@ pub fn little_endian2float(byteword: &Value) -> R<Value> {
         .collect();
     big_endian2float(&Value::String(reversed))
 }
+
+fn key_value(key: &wprs_php::Key) -> Value {
+    match key {
+        wprs_php::Key::Int(i) => Value::Int(*i),
+        wprs_php::Key::String(s) => Value::String(s.clone()),
+    }
+}
+
+fn value_key(value: &Value) -> Option<wprs_php::Key> {
+    match value {
+        Value::Int(i) => Some(wprs_php::Key::Int(*i)),
+        Value::String(s) => Some(wprs_php::Key::from_bytes(s.clone())),
+        _ => None,
+    }
+}
+
+/// `isset( $array[$key] )`.
+fn isset(array: &wprs_php::PhpArray, key: &wprs_php::Key) -> bool {
+    array.get(key).is_some_and(|v| !matches!(v, Value::Null))
+}
+
+/// `$a > $b` / `$a < $b` for numbers (the values getID3 compares here).
+fn number_cmp(a: &Value, b: &Value) -> std::cmp::Ordering {
+    match (a, b) {
+        (Value::Int(x), Value::Int(y)) => x.cmp(y),
+        _ => a
+            .to_float()
+            .partial_cmp(&b.to_float())
+            .unwrap_or(std::cmp::Ordering::Equal),
+    }
+}
+
+fn extremum(data: &Value, returnkey: &Value, want: std::cmp::Ordering) -> Value {
+    let mut value = Value::Bool(false);
+    let mut key = Value::Bool(false);
+    if let Value::Array(items) = data {
+        for (k, v) in items.iter() {
+            if matches!(v, Value::Array(_)) {
+                continue;
+            }
+            if matches!(value, Value::Bool(false)) || number_cmp(v, &value) == want {
+                value = v.clone();
+                key = key_value(k);
+            }
+        }
+    }
+    if returnkey.to_bool() { key } else { value }
+}
+
+/// `getid3_lib::array_max( $arraydata, $returnkey )`.
+pub fn array_max(data: &Value, returnkey: &Value) -> Value {
+    extremum(data, returnkey, std::cmp::Ordering::Greater)
+}
+
+/// `getid3_lib::array_min( $arraydata, $returnkey )`.
+pub fn array_min(data: &Value, returnkey: &Value) -> Value {
+    extremum(data, returnkey, std::cmp::Ordering::Less)
+}
+
+/// `getid3_lib::array_merge_clobber( $array1, $array2 )`.
+pub fn array_merge_clobber(array1: &Value, array2: &Value) -> Value {
+    let (Value::Array(first), Value::Array(second)) = (array1, array2) else {
+        return Value::Bool(false);
+    };
+    let mut new = first.clone();
+    for (key, val) in second.iter() {
+        let merged = match (val, new.get(key)) {
+            (Value::Array(_), Some(existing @ Value::Array(_))) => {
+                array_merge_clobber(existing, val)
+            }
+            _ => val.clone(),
+        };
+        new.insert(key.clone(), merged);
+    }
+    Value::Array(new)
+}
+
+/// `getid3_lib::array_merge_noclobber( $array1, $array2 )`.
+pub fn array_merge_noclobber(array1: &Value, array2: &Value) -> Value {
+    let (Value::Array(first), Value::Array(second)) = (array1, array2) else {
+        return Value::Bool(false);
+    };
+    let mut new = first.clone();
+    for (key, val) in second.iter() {
+        match (val, new.get(key)) {
+            (Value::Array(_), Some(existing @ Value::Array(_))) => {
+                let merged = array_merge_noclobber(existing, val);
+                new.insert(key.clone(), merged);
+            }
+            _ if !isset(&new, key) => new.insert(key.clone(), val.clone()),
+            _ => {}
+        }
+    }
+    Value::Array(new)
+}
+
+/// `array_flip()`: only int and string values flip; the rest are skipped.
+fn flip(array: &wprs_php::PhpArray) -> wprs_php::PhpArray {
+    let mut out = wprs_php::PhpArray::new();
+    for (key, value) in array.iter() {
+        if let Some(new_key) = value_key(value) {
+            out.insert(new_key, key_value(key));
+        }
+    }
+    out
+}
+
+/// `getid3_lib::flipped_array_merge_noclobber( $array1, $array2 )`.
+pub fn flipped_array_merge_noclobber(array1: &Value, array2: &Value) -> Value {
+    let (Value::Array(first), Value::Array(second)) = (array1, array2) else {
+        return Value::Bool(false);
+    };
+    let mut new = flip(first);
+    for (key, _) in flip(second).iter() {
+        if !isset(&new, key) {
+            let count = new.iter().count() as i64;
+            new.insert(key.clone(), Value::Int(count));
+        }
+    }
+    Value::Array(flip(&new))
+}
+
+fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+    if needle.is_empty() || from > haystack.len() {
+        return None;
+    }
+    haystack[from..]
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .map(|p| p + from)
+}
+
+/// `getid3_lib::CreateDeepArray( $ArrayPath, $Separator, $Value )`.
+pub fn create_deep_array(path: &Value, separator: &Value, value: &Value) -> R<Value> {
+    let path = string_arg("ltrim", "string", path)?;
+    let separator = string_arg("ltrim", "characters", separator)?;
+    let start = path
+        .iter()
+        .position(|b| !separator.contains(b))
+        .unwrap_or(path.len());
+    let path = &path[start..];
+    let mut out = wprs_php::PhpArray::new();
+    if let Some(pos) = find(path, &separator, 0) {
+        let inner = create_deep_array(
+            &Value::String(path[pos + 1..].to_vec()),
+            &Value::String(separator),
+            value,
+        )?;
+        out.insert(wprs_php::Key::String(path[..pos].to_vec()), inner);
+    } else {
+        out.insert(wprs_php::Key::String(path.to_vec()), value.clone());
+    }
+    Ok(Value::Array(out))
+}
+
+/// `getid3_lib::fileextension( $filename, $numextensions )`.
+pub fn fileextension(filename: &Value, numextensions: &Value) -> R<Vec<u8>> {
+    let name = string_arg("strstr", "haystack", filename)?;
+    if !name.contains(&b'.') {
+        return Ok(Vec::new());
+    }
+    let reversed: Vec<u8> = name.iter().rev().copied().collect();
+    let mut offset = 0usize;
+    for _ in 0..numextensions.to_int().max(0) {
+        match find(&reversed, b".", offset + 1) {
+            Some(found) => offset = found,
+            None => return Ok(Vec::new()),
+        }
+    }
+    Ok(reversed[..offset].iter().rev().copied().collect())
+}
+
+/// `getid3_lib::mb_basename( $path, $suffix )`.
+pub fn mb_basename(path: &Value, suffix: &Value) -> R<Vec<u8>> {
+    let path = string_arg("rtrim", "string", path)?;
+    let suffix = string_arg("basename", "suffix", suffix)?;
+    let end = path
+        .iter()
+        .rposition(|b| *b != b'/' && *b != b' ')
+        .map_or(0, |p| p + 1);
+    let trimmed = &path[..end];
+    let last = trimmed.rsplit(|b| *b == b'/').next().unwrap_or(&[]);
+    let mut name = Vec::with_capacity(last.len() + 1);
+    name.push(b'X');
+    name.extend_from_slice(last);
+    if !suffix.is_empty() && suffix.len() < name.len() && name.ends_with(&suffix) {
+        name.truncate(name.len() - suffix.len());
+    }
+    Ok(name[1..].to_vec())
+}
+
+/// `htmlentities( $text, $flags, $charset )` for the text getID3 feeds it here:
+/// ASCII, plus the two bytes of the UTF-8 `¤`. `quotes` is `ENT_QUOTES`.
+fn htmlentities_ascii(text: &[u8], quotes: bool, latin1: bool) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        match text[i] {
+            b'&' => out.extend_from_slice(b"&amp;"),
+            b'"' => out.extend_from_slice(b"&quot;"),
+            b'\'' if quotes => out.extend_from_slice(b"&#039;"),
+            b'<' => out.extend_from_slice(b"&lt;"),
+            b'>' => out.extend_from_slice(b"&gt;"),
+            0xC2 if !latin1 && text.get(i + 1) == Some(&0xA4) => {
+                out.extend_from_slice(b"&curren;");
+                i += 1;
+            }
+            0xC2 if latin1 => out.extend_from_slice(b"&Acirc;"),
+            0xA4 if latin1 => out.extend_from_slice(b"&curren;"),
+            other => out.push(other),
+        }
+        i += 1;
+    }
+    out
+}
+
+/// `getid3_lib::PrintHexBytes( $string, $hex, $spaces, $htmlencoding )`.
+pub fn print_hex_bytes(
+    string: &Value,
+    hex: &Value,
+    spaces: &Value,
+    htmlencoding: &Value,
+) -> R<Vec<u8>> {
+    let bytes = string_arg("strlen", "string", string)?;
+    let (hex, spaces) = (hex.to_bool(), spaces.to_bool());
+    let mut out = Vec::new();
+    for b in &bytes {
+        if hex {
+            out.extend_from_slice(format!("{b:02x}").as_bytes());
+        } else {
+            out.push(b' ');
+            if (0x20..=0x7E).contains(b) {
+                out.push(*b);
+            } else {
+                out.extend_from_slice("\u{a4}".as_bytes());
+            }
+        }
+        if spaces {
+            out.push(b' ');
+        }
+    }
+    if !htmlencoding.to_bool() {
+        return Ok(out);
+    }
+    let charset = match htmlencoding {
+        Value::Bool(true) => b"UTF-8".to_vec(),
+        other => other.to_string_bytes(),
+    };
+    let latin1 = charset.eq_ignore_ascii_case(b"ISO-8859-1");
+    Ok(htmlentities_ascii(&out, true, latin1))
+}
+
+/// `getid3_lib::MultiByteCharString2HTML( $string, $charset )`.
+pub fn multi_byte_char_string2html(string: &Value, charset: &Value) -> R<Vec<u8>> {
+    let string = string_arg("strlen", "string", string)?;
+    let charset_text = string_arg("strtolower", "string", charset)?;
+    let lower = charset_text.to_ascii_lowercase();
+    let mut out = Vec::new();
+    match lower.as_slice() {
+        b"1251" | b"1252" | b"866" | b"932" | b"936" | b"950" | b"big5" | b"big5-hkscs"
+        | b"cp1251" | b"cp1252" | b"cp866" | b"euc-jp" | b"eucjp" | b"gb2312" | b"ibm866"
+        | b"iso-8859-1" | b"iso-8859-15" | b"iso8859-1" | b"iso8859-15" | b"koi8-r"
+        | b"koi8-ru" | b"koi8r" | b"shift_jis" | b"sjis" | b"win-1251" | b"windows-1251"
+        | b"windows-1252" => {
+            if matches!(lower.as_slice(), b"iso-8859-1" | b"iso8859-1") {
+                for b in &string {
+                    match *b {
+                        b'&' => out.extend_from_slice(b"&amp;"),
+                        b'"' => out.extend_from_slice(b"&quot;"),
+                        b'<' => out.extend_from_slice(b"&lt;"),
+                        b'>' => out.extend_from_slice(b"&gt;"),
+                        160..=255 => {
+                            out.push(b'&');
+                            out.extend_from_slice(LATIN1_ENTITIES[(*b - 160) as usize].as_bytes());
+                            out.push(b';');
+                        }
+                        other => out.push(other),
+                    }
+                }
+            } else {
+                out = htmlentities_ascii(&string, false, false);
+            }
+        }
+        b"utf-8" => {
+            let len = string.len();
+            let mut i = 0;
+            while i < len {
+                let b = string[i] as i64;
+                let cont = |j: usize| (string[j] as i64) & 0x3F;
+                let mut charval = 0i64;
+                if b < 0x80 {
+                    charval = b;
+                } else if (b & 0xF0) >> 4 == 0x0F && i + 3 < len {
+                    charval = (b & 0x07) << 18;
+                    charval += cont(i + 1) << 12;
+                    charval += cont(i + 2) << 6;
+                    charval += cont(i + 3);
+                    i += 3;
+                } else if (b & 0xE0) >> 5 == 0x07 && i + 2 < len {
+                    charval = (b & 0x0F) << 12;
+                    charval += cont(i + 1) << 6;
+                    charval += cont(i + 2);
+                    i += 2;
+                } else if (b & 0xC0) >> 6 == 0x03 && i + 1 < len {
+                    charval = (b & 0x1F) << 6;
+                    charval += cont(i + 1);
+                    i += 1;
+                }
+                if (32..=127).contains(&charval) {
+                    out.extend(htmlentities_ascii(&[charval as u8], true, false));
+                } else {
+                    out.extend_from_slice(format!("&#{charval};").as_bytes());
+                }
+                i += 1;
+            }
+        }
+        b"utf-16le" | b"utf-16be" => {
+            let little = lower.as_slice() == b"utf-16le";
+            let mut i = 0;
+            while i < string.len() {
+                let pair = &string[i..(i + 2).min(string.len())];
+                let charval = match (pair, little) {
+                    ([a, b], true) => *a as i64 + ((*b as i64) << 8),
+                    ([a, b], false) => ((*a as i64) << 8) + *b as i64,
+                    ([a], _) => *a as i64,
+                    _ => 0,
+                };
+                if (32..=127).contains(&charval) {
+                    out.push(charval as u8);
+                } else {
+                    out.extend_from_slice(format!("&#{charval};").as_bytes());
+                }
+                i += 2;
+            }
+        }
+        _ => {
+            out.extend_from_slice(b"ERROR: Character set \"");
+            out.extend_from_slice(&charset_text);
+            out.extend_from_slice(b"\" not supported in MultiByteCharString2HTML()");
+        }
+    }
+    Ok(out)
+}
+
+/// `getid3_lib::recursiveMultiByteCharString2HTML( $data, $charset )`.
+pub fn recursive_multi_byte_char_string2html(data: &Value, charset: &Value) -> R<Value> {
+    match data {
+        Value::String(_) => Ok(Value::String(multi_byte_char_string2html(data, charset)?)),
+        Value::Array(items) => {
+            let mut out = wprs_php::PhpArray::new();
+            for (key, value) in items.iter() {
+                out.insert(
+                    key.clone(),
+                    recursive_multi_byte_char_string2html(value, charset)?,
+                );
+            }
+            Ok(Value::Array(out))
+        }
+        other => Ok(other.clone()),
+    }
+}
+
+/// `getid3_lib::Float2BinaryDecimal( $floatvalue )` for finite numbers that fit
+/// an integer part.
+pub fn float2binary_decimal(floatvalue: &Value) -> Vec<u8> {
+    let maxbits = 128;
+    let intpart = trunc(floatvalue);
+    let mut floatpart = match (floatvalue, &intpart) {
+        (Value::Float(f), Value::Int(i)) => (f - *i as f64).abs(),
+        (Value::Float(f), Value::Float(g)) => (f - g).abs(),
+        _ => 0.0,
+    };
+    let mut bits = Vec::new();
+    while floatpart != 0.0 && bits.len() < maxbits {
+        floatpart *= 2.0;
+        let t = if floatpart >= 1.0 {
+            floatpart.floor()
+        } else {
+            0.0
+        };
+        bits.extend_from_slice(format!("{}", t as i64).as_bytes());
+        floatpart -= t;
+    }
+    let int_bits = match intpart {
+        Value::Int(i) => format!("{:b}", i as u64),
+        Value::Float(f) => format!("{:b}", f as u64),
+        _ => "0".into(),
+    };
+    let mut out = int_bits.into_bytes();
+    out.push(b'.');
+    out.extend(bits);
+    out
+}
+
+/// `getid3_lib::NormalizeBinaryPoint( $binarypointnumber, $maxbits )`. A string
+/// without a `1` bit never terminates in PHP; here it is an explicit error.
+pub fn normalize_binary_point(number: &[u8], maxbits: i64) -> R<Value> {
+    let mut s = number.to_vec();
+    if !s.contains(&b'.') {
+        let mut t = b"0.".to_vec();
+        t.extend_from_slice(&s);
+        s = t;
+    } else if s[0] == b'.' {
+        s.insert(0, b'0');
+    }
+    let mut exponent = 0i64;
+    let mut guard = 0;
+    while s.first() != Some(&b'1') || s.get(1) != Some(&b'.') {
+        guard += 1;
+        if guard > 100_000 || s.is_empty() {
+            return Err(Thrown {
+                class: "Error",
+                message: "NormalizeBinaryPoint: no 1 bit (PHP loops forever)".into(),
+            });
+        }
+        if s.get(1) == Some(&b'.') {
+            exponent -= 1;
+            let mut t = s.get(2).map(|b| vec![*b]).unwrap_or_default();
+            t.push(b'.');
+            t.extend_from_slice(s.get(3..).unwrap_or(&[]));
+            s = t;
+        } else {
+            let pointpos = s.iter().position(|b| *b == b'.').unwrap_or(0) as i64;
+            exponent += pointpos - 1;
+            s.retain(|b| *b != b'.');
+            let mut t = vec![s[0], b'.'];
+            t.extend_from_slice(&s[1..]);
+            s = t;
+        }
+    }
+    let want = maxbits + 2;
+    if want >= 0 {
+        s.truncate(want as usize);
+        while (s.len() as i64) < want {
+            s.push(b'0');
+        }
+    } else {
+        let keep = (s.len() as i64 + want).max(0) as usize;
+        s.truncate(keep);
+    }
+    let mut out = wprs_php::PhpArray::new();
+    out.insert(
+        wprs_php::Key::String(b"normalized".to_vec()),
+        Value::String(s),
+    );
+    out.insert(
+        wprs_php::Key::String(b"exponent".to_vec()),
+        Value::Int(exponent),
+    );
+    Ok(Value::Array(out))
+}
+
+/// `getid3_lib::Float2String( $floatvalue, $bits )`.
+pub fn float2string(floatvalue: &Value, bits: &Value) -> R<Value> {
+    let width = match bits {
+        Value::Bool(true) => Some(32),
+        other => match other.numeric_value() {
+            Some(Value::Int(n)) => Some(n),
+            Some(Value::Float(f)) if f.fract() == 0.0 => Some(f as i64),
+            _ => None,
+        },
+    };
+    let (exponentbits, fractionbits) = match width {
+        Some(32) => (8i64, 23i64),
+        Some(64) => (11, 52),
+        _ => return Ok(Value::Bool(false)),
+    };
+    let non_negative = match floatvalue {
+        Value::Int(i) => *i >= 0,
+        other => other.to_float() >= 0.0,
+    };
+    let signbit = if non_negative { b'0' } else { b'1' };
+    let normalized = normalize_binary_point(&float2binary_decimal(floatvalue), fractionbits)?;
+    let Value::Array(parts) = normalized else {
+        return Ok(Value::Bool(false));
+    };
+    let norm = match parts.get_bytes(b"normalized") {
+        Some(Value::String(s)) => s.clone(),
+        _ => Vec::new(),
+    };
+    let exponent = match parts.get_bytes(b"exponent") {
+        Some(Value::Int(n)) => *n,
+        _ => 0,
+    };
+    let biased = (1i64 << (exponentbits - 1)) - 1 + exponent;
+    let mut exp_bits = format!("{:b}", biased as u64).into_bytes();
+    while (exp_bits.len() as i64) < exponentbits {
+        exp_bits.insert(0, b'0');
+    }
+    let mut fraction = norm.get(2..).unwrap_or(&[]).to_vec();
+    while (fraction.len() as i64) < fractionbits {
+        fraction.push(b'0');
+    }
+    let mut all = vec![signbit];
+    all.extend(exp_bits);
+    all.extend(fraction);
+    let number = bin2dec(&Value::String(all), &Value::Bool(false))?;
+    let bytes = big_endian2string(
+        &number,
+        &Value::Int(width.unwrap_or(0) % 8),
+        &Value::Bool(false),
+        &Value::Bool(false),
+    )?;
+    Ok(Value::String(bytes))
+}
+
+/// HTML 4.01 entity names for ISO-8859-1 bytes 0xA0..=0xFF.
+const LATIN1_ENTITIES: [&str; 96] = [
+    "nbsp", "iexcl", "cent", "pound", "curren", "yen", "brvbar", "sect", "uml", "copy", "ordf",
+    "laquo", "not", "shy", "reg", "macr", "deg", "plusmn", "sup2", "sup3", "acute", "micro",
+    "para", "middot", "cedil", "sup1", "ordm", "raquo", "frac14", "frac12", "frac34", "iquest",
+    "Agrave", "Aacute", "Acirc", "Atilde", "Auml", "Aring", "AElig", "Ccedil", "Egrave", "Eacute",
+    "Ecirc", "Euml", "Igrave", "Iacute", "Icirc", "Iuml", "ETH", "Ntilde", "Ograve", "Oacute",
+    "Ocirc", "Otilde", "Ouml", "times", "Oslash", "Ugrave", "Uacute", "Ucirc", "Uuml", "Yacute",
+    "THORN", "szlig", "agrave", "aacute", "acirc", "atilde", "auml", "aring", "aelig", "ccedil",
+    "egrave", "eacute", "ecirc", "euml", "igrave", "iacute", "icirc", "iuml", "eth", "ntilde",
+    "ograve", "oacute", "ocirc", "otilde", "ouml", "divide", "oslash", "ugrave", "uacute", "ucirc",
+    "uuml", "yacute", "thorn", "yuml",
+];

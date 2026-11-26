@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2461 |
 | hook | 3110 | 524 |
-| method | 7528 | 2897 |
+| method | 7528 | 2911 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -10199,7 +10199,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_lib::CastAsInt | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::cast_as_int; suite:getid3_lib::CastAsInt |
 | method | getid3_lib::CopyFileParts | wp-includes/ID3/getid3.lib.php | not started |  |
 | method | getid3_lib::CopyTagsToComments | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::CreateDeepArray | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::CreateDeepArray | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::create_deep_array; suite:getid3_lib::CreateDeepArray |
 | method | getid3_lib::DateMac2Unix | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::date_mac2unix; suite:getid3_lib::DateMac2Unix |
 | method | getid3_lib::Dec2Bin | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::dec2bin; suite:getid3_lib::Dec2Bin |
 | method | getid3_lib::DecimalBinary2Float | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::decimal_binary2float; suite:getid3_lib::DecimalBinary2Float |
@@ -10208,8 +10208,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_lib::FixedPoint16_16 | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::fixed_point16_16; suite:getid3_lib::FixedPoint16_16 |
 | method | getid3_lib::FixedPoint2_30 | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::fixed_point2_30; suite:getid3_lib::FixedPoint2_30 |
 | method | getid3_lib::FixedPoint8_8 | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::fixed_point8_8; suite:getid3_lib::FixedPoint8_8 |
-| method | getid3_lib::Float2BinaryDecimal | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::Float2String | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::Float2BinaryDecimal | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::float2binary_decimal; suite:getid3_lib::Float2BinaryDecimal |
+| method | getid3_lib::Float2String | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::float2string; suite:getid3_lib::Float2String |
 | method | getid3_lib::GetDataImageSize | wp-includes/ID3/getid3.lib.php | not started |  |
 | method | getid3_lib::ImageExtFromMime | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::image_ext_from_mime; suite:getid3_lib::ImageExtFromMime |
 | method | getid3_lib::IncludeDependency | wp-includes/ID3/getid3.lib.php | not started |  |
@@ -10217,10 +10217,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_lib::LittleEndian2Float | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::little_endian2float; suite:getid3_lib::LittleEndian2Float |
 | method | getid3_lib::LittleEndian2Int | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::little_endian2int; suite:getid3_lib::LittleEndian2Int |
 | method | getid3_lib::LittleEndian2String | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::little_endian2string; suite:getid3_lib::LittleEndian2String |
-| method | getid3_lib::MultiByteCharString2HTML | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::NormalizeBinaryPoint | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::MultiByteCharString2HTML | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::multi_byte_char_string2html; suite:getid3_lib::MultiByteCharString2HTML |
+| method | getid3_lib::NormalizeBinaryPoint | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::normalize_binary_point; suite:getid3_lib::NormalizeBinaryPoint |
 | method | getid3_lib::PlaytimeString | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::playtime_string; suite:getid3_lib::PlaytimeString |
-| method | getid3_lib::PrintHexBytes | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::PrintHexBytes | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::print_hex_bytes; suite:getid3_lib::PrintHexBytes |
 | method | getid3_lib::RGADadjustmentLookup | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::rgad_adjustment_lookup; suite:getid3_lib::RGADadjustmentLookup |
 | method | getid3_lib::RGADamplitude2dB | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::rgad_amplitude2db; suite:getid3_lib::RGADamplitude2dB |
 | method | getid3_lib::RGADgainString | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::rgad_gain_string; suite:getid3_lib::RGADgainString |
@@ -10229,12 +10229,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_lib::SafeDiv | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::safe_div; suite:getid3_lib::SafeDiv |
 | method | getid3_lib::SimpleXMLelement2array | wp-includes/ID3/getid3.lib.php | not started |  |
 | method | getid3_lib::XML2array | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::array_max | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::array_merge_clobber | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::array_merge_noclobber | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::array_min | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::fileextension | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::flipped_array_merge_noclobber | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::array_max | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::array_max; suite:getid3_lib::array_max |
+| method | getid3_lib::array_merge_clobber | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::array_merge_clobber; suite:getid3_lib::array_merge_clobber |
+| method | getid3_lib::array_merge_noclobber | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::array_merge_noclobber; suite:getid3_lib::array_merge_noclobber |
+| method | getid3_lib::array_min | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::array_min; suite:getid3_lib::array_min |
+| method | getid3_lib::fileextension | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::fileextension; suite:getid3_lib::fileextension |
+| method | getid3_lib::flipped_array_merge_noclobber | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::flipped_array_merge_noclobber; suite:getid3_lib::flipped_array_merge_noclobber |
 | method | getid3_lib::getFileSizeSyscall | wp-includes/ID3/getid3.lib.php | not started |  |
 | method | getid3_lib::hash_data | wp-includes/ID3/getid3.lib.php | not started |  |
 | method | getid3_lib::iconv_fallback | wp-includes/ID3/getid3.lib.php | not started |  |
@@ -10255,8 +10255,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_lib::iconv_fallback_utf8_utf16le | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::iconv_fallback_utf8_utf16le; suite:getid3_lib::iconv_fallback_utf8_utf16le |
 | method | getid3_lib::intValueSupported | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::int_value_supported; suite:getid3_lib::intValueSupported |
 | method | getid3_lib::ksort_recursive | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::mb_basename | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::recursiveMultiByteCharString2HTML | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::mb_basename | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::mb_basename; suite:getid3_lib::mb_basename |
+| method | getid3_lib::recursiveMultiByteCharString2HTML | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::recursive_multi_byte_char_string2html; suite:getid3_lib::recursiveMultiByteCharString2HTML |
 | method | getid3_lib::safe_inc | wp-includes/ID3/getid3.lib.php | not started |  |
 | method | getid3_lib::trimNullByte | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::trim_null_byte; suite:getid3_lib::trimNullByte |
 | method | getid3_lib::truepath | wp-includes/ID3/getid3.lib.php | not started |  |

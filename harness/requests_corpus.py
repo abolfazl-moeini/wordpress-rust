@@ -115,7 +115,10 @@ GETID3_FUNCS = ['BigEndian2Int', 'LittleEndian2Int', 'BigEndian2String', 'Little
                 'iconv_fallback_utf16le_iso88591', 'iconv_fallback_utf16_iso88591', 'iconv_fallback_utf16_utf8',
                 'Bin2Dec', 'Dec2Bin', 'Bin2String', 'BigEndian2Bin', 'LittleEndian2Bin', 'SafeDiv', 'DecimalizeFraction', 'DecimalBinary2Float', 'FixedPoint8_8',
                 'FixedPoint16_16', 'FixedPoint2_30', 'DateMac2Unix', 'PlaytimeString', 'RGADnameLookup', 'RGADoriginatorLookup', 'RGADadjustmentLookup',
-                'RGADgainString', 'RGADamplitude2dB', 'trimNullByte', 'ImageExtFromMime', 'BigEndian2Float', 'LittleEndian2Float']
+                'RGADgainString', 'RGADamplitude2dB', 'trimNullByte', 'ImageExtFromMime', 'BigEndian2Float', 'LittleEndian2Float',
+                'array_max', 'array_min', 'array_merge_clobber', 'array_merge_noclobber', 'flipped_array_merge_noclobber', 'CreateDeepArray', 'fileextension',
+                'mb_basename', 'PrintHexBytes', 'MultiByteCharString2HTML', 'recursiveMultiByteCharString2HTML', 'Float2BinaryDecimal', 'NormalizeBinaryPoint',
+                'Float2String']
 for _m in GETID3_FUNCS:
     COUNTS[f'getid3_lib::{_m}'] = 192
     SOURCES[f'getid3_lib::{_m}'] = 'wp-includes/ID3/getid3.lib.php'
@@ -1169,6 +1172,125 @@ def getid3_program(rng, function):
         if r < .9:
             return {'args': [hx(bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 1, 2, 3, 4, 4, 5, 8, 8, 8, 10, 10, 12]))))]}
         return {'args': [rng.choice(GETID3_ODD)]}
+    if name in ('array_max', 'array_min'):
+        keys = ['a', 'b', 'c', 0, 1, 2, 5, 'x', '7', 'k']
+        items = []
+        for _ in range(rng.choice([0, 1, 2, 3, 4, 6])):
+            v = rng.choice([0, 1, -1, 5, 5, 7, 100, -100, 2**40, -2**40, 1.5, -0.5, 7.0, 5.0, 3.25, 1e10, seq([1, 2]), seq([]), arr([('z', 9)])])
+            items.append((rng.choice(keys), v))
+        data = arr(items) if rng.random() < .5 else seq([v for _, v in items])
+        if rng.random() < .04:
+            data = rng.choice([None, 5, hx('abc'), False])
+        return {'args': [data] + ([rng.choice([True, False, 1, 0])] if rng.random() < .6 else [])}
+    if name in ('array_merge_clobber', 'array_merge_noclobber'):
+        def mk(depth):
+            pairs = []
+            for _ in range(rng.choice([0, 1, 2, 3, 4])):
+                k = rng.choice(['a', 'b', 'c', 'd', 0, 1, 2, '3', 'x'])
+                r = rng.random()
+                if depth < 2 and r < .3:
+                    v = mk(depth + 1)
+                elif r < .4:
+                    v = None
+                else:
+                    v = rng.choice([1, 2, 'one', 'two', 1.5, True, False, 0, '', 's'])
+                    if isinstance(v, str):
+                        v = hx(v)
+                pairs.append((k, v))
+            return arr(pairs)
+        args = [mk(0), mk(0)]
+        if rng.random() < .05:
+            args[rng.randrange(2)] = rng.choice([None, 5, hx('a'), False, True])
+        return {'args': args}
+    if name == 'flipped_array_merge_noclobber':
+        def mk():
+            vals = [rng.choice(['a', 'b', 'c', 'd', 'e', '1', '2', '10', 'x y', 0, 1, 2, 3, 5, 7, 10]) for _ in range(rng.choice([0, 1, 2, 3, 5]))]
+            vals = [hx(v) if isinstance(v, str) else v for v in vals]
+            if rng.random() < .5:
+                return seq(vals)
+            return arr([(rng.choice(['p', 'q', 'r', 4, 5, 6, 'z']), v) for v in vals])
+        args = [mk(), mk()]
+        if rng.random() < .05:
+            args[rng.randrange(2)] = rng.choice([None, 5, hx('a'), False])
+        return {'args': args}
+    if name == 'CreateDeepArray':
+        path = rng.choice(['/path/to/my', 'path/to/my', '///a//b', 'solo', '', '/', '//', 'a/b/', '1/2/3', 'a/0/b', '/10/x', 'p::q::r', '::a::b', 'a.b.c', '.a.b', 'ab|cd|ef', '/a/.b'])
+        sep = rng.choice(['/', '/', '/', '.', '::', '|', '/.', ':'])
+        if sep == '/.' and '..' in path:
+            sep = '/'
+        value = rng.choice([hx('file.txt'), 5, 1.5, None, True, seq([1, 2]), hx('')])
+        return {'args': [hx(path), hx(sep), value]}
+    if name == 'fileextension':
+        fn = rng.choice(['file.txt', 'archive.tar.gz', 'noext', '', '.hidden', 'a.', 'a.b.c.d', '...', 'dir.d/file', 'x.TXT', '.', 'one.two.three.four.five', 'a..b'])
+        args = [hx(fn)]
+        if rng.random() < .6:
+            args.append(rng.choice([0, 1, 2, 3, 4, 5, 6]))
+        return {'args': args}
+    if name == 'mb_basename':
+        path = rng.choice(['/a/b/c.txt', 'c.txt', '/a/b/', '/a/b/ ', 'a/b/c.mp3 ', '', '/', '//', ' ', 'dir/', 'x', 'a.b.c', '/a b/c d.e', 'C:\\x\\y', 'a//b//', 'caf\u00e9/\u00fcber.ogg', '/.hidden', 'a/ b'])
+        args = [hx(path)]
+        if rng.random() < .6:
+            args.append(hx(rng.choice(['', '.txt', '.mp3', 'c.txt', 'txt', 'x', '.b.c', 'ber.ogg'])))
+        return {'args': args}
+    if name == 'PrintHexBytes':
+        raw = bytes(rng.choice([0, 1, 9, 10, 31, 32, 38, 39, 34, 60, 62, 65, 97, 126, 127, 128, 200, 255, rng.randrange(256)]) for _ in range(rng.choice([0, 1, 2, 3, 6, 10])))
+        args = [hx(raw)]
+        if rng.random() < .8:
+            args.append(rng.choice([True, False, 1, 0]))
+            if rng.random() < .8:
+                args.append(rng.choice([True, False, 1, 0]))
+                if rng.random() < .8:
+                    args.append(rng.choice([hx('UTF-8'), hx('utf-8'), hx('ISO-8859-1'), True, False, hx(''), None, 0, hx('0')]))
+        return {'args': args}
+    if name in ('MultiByteCharString2HTML', 'recursiveMultiByteCharString2HTML'):
+        charset = rng.choice(['ISO-8859-1', 'iso-8859-1', 'utf-8', 'UTF-8', 'utf-16le', 'utf-16be', 'UTF-16BE', 'cp1252', 'windows-1251', 'koi8-r', 'big5', 'euc-jp', 'sjis', '866', 'nope', '', 'ascii'])
+        ascii_pool = ['plain', 'a&b', '<tag attr="v">', "it's", 'x > y', '', ' ', '"q"', 'tab\there', 'del\x7f', 'ctl\x01\x1f', 'a b c', '&amp;']
+        if charset.lower() == 'utf-8':
+            texts = ascii_pool + ['caf\u00e9', '\u20ac100', 'emoji \U0001f600!', '\u00a4', '\u0000x', 'mixed \u00e9\u00e8 <b>', '\u4e2d\u6587']
+            texts = [t.encode('utf-8') for t in texts] + [b'\xc3', b'\xe2\x82', b'\xf0\x9f\x98', b'\x80', b'a\xffb', b'\xc3(']
+        elif charset.lower() in ('utf-16le', 'utf-16be'):
+            texts = [bytes(rng.choice([0, 0x20, 0x41, 0x7e, 0x7f, 0x80, 0xff, rng.randrange(256)]) for _ in range(rng.choice([0, 1, 2, 3, 4, 5, 8]))) for _ in range(4)]
+        else:
+            texts = [t.encode('latin-1') for t in ascii_pool]
+            if charset.lower() in ('iso-8859-1', 'iso8859-1'):
+                texts += [bytes([0xa0, 0xa9, 0xe9, 0xff, 0x41, 0x80, 0x9f, 0xc0, 0xd7, 0xf7]), b'caf\xe9 <\xa4> &\xa0']
+        text = rng.choice(texts)
+        if name == 'MultiByteCharString2HTML':
+            first = hx(text)
+            if rng.random() < .08 and charset.lower() not in ('utf-16le', 'utf-16be'):
+                first = rng.choice([5, 1.5, -3, 100])
+            args = [first]
+        else:
+            leaf = lambda: rng.choice([hx(text), hx(rng.choice(texts)), 5, 1.5, None, True])
+            data = rng.choice([hx(text), seq([leaf(), leaf()]), arr([('a', leaf()), ('b', seq([leaf(), arr([('c', leaf())])]))]), 5, None, seq([])])
+            args = [data]
+        if rng.random() < .85:
+            args.append(hx(charset))
+        return {'args': args}
+    if name == 'Float2BinaryDecimal':
+        return {'args': [rng.choice([1.5, -1.5, 0.5, -0.5, 0.1, 0.75, 3.0, 10.0, 255.5, 1234.5678, 1e-5, 0.3, 1e10, 123456789.125, -7.25, 0.001, 2.5, 1e15, 5, -5, 0, 100, 4503599627370496.0, 0.2, -0.1, 1e-10])]}
+    if name == 'NormalizeBinaryPoint':
+        bits = ''.join(rng.choice('01') for _ in range(rng.choice([1, 2, 3, 5, 8, 12, 30, 60, 80])))
+        if '1' not in bits:
+            bits += '1'
+        dot = rng.random()
+        if dot < .1:
+            text = bits
+        elif dot < .2:
+            text = '.' + bits
+        elif dot < .3:
+            text = bits + '.'
+        else:
+            cut = rng.randrange(len(bits) + 1)
+            text = bits[:cut] + '.' + bits[cut:]
+        args = [hx(text)]
+        if rng.random() < .8:
+            args.append(rng.choice([0, 1, 2, 7, 10, 23, 52, 64, 100]))
+        return {'args': args}
+    if name == 'Float2String':
+        value = rng.choice([1.5, -1.5, 0.5, 0.1, 3.0, 10.0, 255.5, 1234.5678, 1e-5, 0.3, 123456.789, 2.0, 1.0, 100.25, 1e10, 0.007, 8.0, 3.14159, 5, 7, 100, -2, -0.25, -100.5, 1e-3, 65536.0])
+        bits = rng.choice([32, 32, 64, 64, 16, 8, 0, hx('32'), hx('64'), True, hx('abc'), None, 128])
+        return {'args': [value, bits]}
     value = getid3_string(rng) if rng.random() < .92 else rng.choice(GETID3_ODD)
     args = [value]
     if name in ('iconv_fallback_iso88591_utf8', 'iconv_fallback_iso88591_utf16be', 'iconv_fallback_iso88591_utf16le', 'iconv_fallback_utf8_utf16be',

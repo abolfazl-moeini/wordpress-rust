@@ -1134,6 +1134,34 @@ fn getid3(name: &str, args: &[Value]) -> Result<Json, String> {
         "ImageExtFromMime" => Ok(g::image_ext_from_mime(&arg(0))),
         "BigEndian2Float" => value(g::big_endian2float(&arg(0))),
         "LittleEndian2Float" => value(g::little_endian2float(&arg(0))),
+        "array_max" => Ok(g::array_max(&arg(0), &or(1, no.clone()))),
+        "array_min" => Ok(g::array_min(&arg(0), &or(1, no.clone()))),
+        "array_merge_clobber" => Ok(g::array_merge_clobber(&arg(0), &arg(1))),
+        "array_merge_noclobber" => Ok(g::array_merge_noclobber(&arg(0), &arg(1))),
+        "flipped_array_merge_noclobber" => Ok(g::flipped_array_merge_noclobber(&arg(0), &arg(1))),
+        "CreateDeepArray" => value(g::create_deep_array(&arg(0), &arg(1), &arg(2))),
+        "fileextension" => bytes(g::fileextension(&arg(0), &or(1, Value::Int(1)))),
+        "mb_basename" => bytes(g::mb_basename(&arg(0), &or(1, Value::String(Vec::new())))),
+        "PrintHexBytes" => bytes(g::print_hex_bytes(
+            &arg(0),
+            &or(1, Value::Bool(true)),
+            &or(2, Value::Bool(true)),
+            &or(3, Value::String(b"UTF-8".to_vec())),
+        )),
+        "MultiByteCharString2HTML" => bytes(g::multi_byte_char_string2html(
+            &arg(0),
+            &or(1, Value::String(b"ISO-8859-1".to_vec())),
+        )),
+        "recursiveMultiByteCharString2HTML" => value(g::recursive_multi_byte_char_string2html(
+            &arg(0),
+            &or(1, Value::String(b"ISO-8859-1".to_vec())),
+        )),
+        "Float2BinaryDecimal" => Ok(Value::String(g::float2binary_decimal(&arg(0)))),
+        "NormalizeBinaryPoint" => value(g::normalize_binary_point(
+            &arg(0).to_string_bytes(),
+            or(1, Value::Int(52)).to_int(),
+        )),
+        "Float2String" => value(g::float2string(&arg(0), &arg(1))),
         other => return Err(format!("unknown getid3_lib vector {other}")),
     };
     Ok(reply(result))
