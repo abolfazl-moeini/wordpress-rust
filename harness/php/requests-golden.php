@@ -46,6 +46,15 @@ function wprs_rq_in($v) {
         [$cls, $val] = $v['ai_enum'];
         return $cls::from(wprs_rq_in($val));
     }
+    if (array_key_exists('ai_mime', $v)) {
+        return new \WordPress\AiClient\Files\ValueObjects\MimeType(wprs_rq_in($v['ai_mime']));
+    }
+    if (array_key_exists('ai_fn_decl', $v)) {
+        return new \WordPress\AiClient\Tools\DTO\FunctionDeclaration(...array_map('wprs_rq_in', $v['ai_fn_decl']));
+    }
+    if (array_key_exists('ai_web_search', $v)) {
+        return new \WordPress\AiClient\Tools\DTO\WebSearch(...array_map('wprs_rq_in', $v['ai_web_search']));
+    }
     if (array_key_exists('stdclass', $v)) {
         $o = new stdClass();
         foreach ($v['stdclass'] as [$name, $item]) { $o->{wprs_rq_in($name)} = wprs_rq_in($item); }
@@ -913,6 +922,271 @@ function wprs_rq_ai_tok_exc_program(array $in) {
     restore_error_handler();
     return ['msg' => wprs_rq_out($o->getMessage()), 'maxTokens' => wprs_rq_out($o->getMaxTokens())];
 }
+/** One program over WordPress\AiClient\Files\ValueObjects\MimeType. */
+function wprs_rq_ai_mime_program(array $in) {
+    $cls = 'WordPress\\AiClient\\Files\\ValueObjects\\MimeType';
+    $o = null;
+    if (isset($in['init'])) {
+        $init = $in['init'];
+        set_error_handler(static fn() => true);
+        try {
+            if ($init[0] === 'construct') {
+                $o = new $cls(wprs_rq_in($init[1]));
+            } elseif ($init[0] === 'fromExtension') {
+                $o = $cls::fromExtension(wprs_rq_in($init[1]));
+            }
+        } catch (Throwable $e) {
+            restore_error_handler();
+            return ['init' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        }
+        restore_error_handler();
+    }
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $m = $op[0];
+        $a = array_map('wprs_rq_in', array_slice($op, 1));
+        set_error_handler(static fn() => true);
+        try {
+            if ($m === 'isValid') { $r = $cls::isValid(...$a); }
+            elseif ($m === 'fromExtension') { $r = $cls::fromExtension(...$a); }
+            elseif ($m === '__toString') { $r = (string) $o; }
+            else { $r = $o->$m(...$a); }
+            if ($r instanceof $cls) {
+                $results[] = ['mime' => wprs_rq_out((string) $r)];
+            } else {
+                $results[] = ['ok' => wprs_rq_out($r)];
+            }
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        } finally {
+            restore_error_handler();
+        }
+    }
+    return ['results' => $results];
+}
+/** One program over WordPress\AiClient\Files\DTO\File. */
+function wprs_rq_ai_file_program(array $in) {
+    $cls = 'WordPress\\AiClient\\Files\\DTO\\File';
+    $mimeCls = 'WordPress\\AiClient\\Files\\ValueObjects\\MimeType';
+    $enumCls = 'WordPress\\AiClient\\Common\\AbstractEnum';
+    $tmpDir = isset($in['files']) ? wprs_psr7_tmp_init($in['files']) : null;
+    $decode = static function ($v) use ($tmpDir) {
+        if (is_array($v) && array_key_exists('tmp_path', $v)) {
+            return $tmpDir . '/' . $v['tmp_path'];
+        }
+        return wprs_rq_in($v);
+    };
+    $o = null;
+    if (array_key_exists('ctor', $in)) {
+        set_error_handler(static fn() => true);
+        try {
+            $o = new $cls(...array_map($decode, $in['ctor']));
+        } catch (Throwable $e) {
+            restore_error_handler();
+            if ($tmpDir !== null) { wprs_psr7_tmp_cleanup($tmpDir); }
+            return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        }
+        restore_error_handler();
+    }
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $m = $op[0];
+        $a = array_map($decode, array_slice($op, 1));
+        set_error_handler(static fn() => true);
+        try {
+            if ($m === 'getJsonSchema') { $r = $cls::getJsonSchema(); }
+            elseif ($m === 'fromArray') { $r = $cls::fromArray(...$a)->toArray(); }
+            elseif ($m === 'isArrayShape') { $r = $cls::isArrayShape(...$a); }
+            elseif ($m === '__clone') {
+                $c = clone $o;
+                $results[] = ['clone' => [
+                    'same_mime' => $c->getMimeTypeObject() === $o->getMimeTypeObject(),
+                    'arr' => wprs_rq_out($c->toArray()),
+                ]];
+                continue;
+            } elseif (in_array($m, ['isUrl', 'convertFileToBase64', 'determineMimeType', 'detectAndProcessFile'], true)) {
+                $r = (function (...$args) use ($m) { return $this->$m(...$args); })->bindTo($o, $cls)(...$a);
+            } else {
+                $r = $o->$m(...$a);
+            }
+            if ($r instanceof $mimeCls) {
+                $results[] = ['mime' => wprs_rq_out((string) $r)];
+            } elseif ($r instanceof $enumCls) {
+                $results[] = ['enum' => wprs_rq_out(['class' => get_class($r), 'name' => $r->name, 'value' => $r->value])];
+            } else {
+                $results[] = ['ok' => wprs_rq_out($r)];
+            }
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        } finally {
+            restore_error_handler();
+        }
+    }
+    if ($tmpDir !== null) { wprs_psr7_tmp_cleanup($tmpDir); }
+    return ['results' => $results];
+}
+/** Plain-data view of an object for the ai_http programs: class plus every non-static property, keys sorted. */
+function wprs_ai_http_summary($v) {
+    if ($v instanceof Throwable) {
+        $req = null;
+        $rp = new ReflectionObject($v);
+        if ($rp->hasProperty('request')) {
+            $p = $rp->getProperty('request');
+            $p->setAccessible(true);
+            $req = wprs_ai_http_summary($p->getValue($v));
+        }
+        $prev = $v->getPrevious();
+        return ['class' => get_class($v), 'props' => [
+            'code' => $v->getCode(),
+            'message' => $v->getMessage(),
+            'previous' => $prev === null ? null : ['class' => get_class($prev), 'props' => ['message' => $prev->getMessage()]],
+            'request' => $req,
+        ]];
+    }
+    if ($v instanceof \WordPress\AiClient\Common\AbstractEnum) {
+        return ['class' => get_class($v), 'props' => ['name' => $v->name, 'value' => $v->value]];
+    }
+    if (is_object($v)) {
+        $props = [];
+        foreach ((new ReflectionObject($v))->getProperties() as $p) {
+            if ($p->isStatic()) { continue; }
+            $p->setAccessible(true);
+            $props[$p->getName()] = wprs_ai_http_summary($p->getValue($v));
+        }
+        ksort($props);
+        return ['class' => get_class($v), 'props' => $props];
+    }
+    if (is_array($v)) {
+        $out = [];
+        foreach ($v as $k => $item) { $out[$k] = wprs_ai_http_summary($item); }
+        return $out;
+    }
+    return $v;
+}
+/** Programs over the php-ai-client Providers\Http classes: named objects, instance and static calls. */
+function wprs_rq_ai_http_program(array $in) {
+    $ns = 'WordPress\\AiClient\\Providers\\Http\\';
+    $map = [
+        'HeadersCollection' => $ns . 'Collections\\HeadersCollection', 'RequestOptions' => $ns . 'DTO\\RequestOptions',
+        'Request' => $ns . 'DTO\\Request', 'Response' => $ns . 'DTO\\Response',
+        'ApiKeyRequestAuthentication' => $ns . 'DTO\\ApiKeyRequestAuthentication',
+        'ClientException' => $ns . 'Exception\\ClientException', 'NetworkException' => $ns . 'Exception\\NetworkException',
+        'RedirectException' => $ns . 'Exception\\RedirectException', 'ResponseException' => $ns . 'Exception\\ResponseException',
+        'ServerException' => $ns . 'Exception\\ServerException', 'ErrorMessageExtractor' => $ns . 'Util\\ErrorMessageExtractor',
+        'ResponseUtil' => $ns . 'Util\\ResponseUtil',
+    ];
+    $objs = [];
+    $dec = static function ($v) use (&$objs) {
+        if (is_array($v) && array_key_exists('ref', $v)) { return $objs[$v['ref']] ?? null; }
+        if (is_array($v) && array_key_exists('psr_request', $v)) {
+            [$m, $u, $h, $b] = $v['psr_request'];
+            return new \WordPress\AiClientDependencies\Nyholm\Psr7\Request(wprs_rq_in($m), wprs_rq_in($u), wprs_rq_in($h), wprs_rq_in($b));
+        }
+        if (is_array($v) && array_key_exists('throwable', $v)) { [$c, $m] = $v['throwable']; return new $c(wprs_rq_in($m)); }
+        return wprs_rq_in($v);
+    };
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $kind = $op[0];
+        set_error_handler(static fn() => true);
+        try {
+            $r = null;
+            $dest = null;
+            if ($kind === 'new') {
+                $cls = $map[$op[2]];
+                $objs[$op[1]] = new $cls(...array_map($dec, array_slice($op, 3)));
+                $results[] = ['ok' => wprs_rq_out(wprs_ai_http_summary($objs[$op[1]]))];
+                continue;
+            }
+            if ($kind === 'clone') {
+                $objs[$op[1]] = clone $objs[$op[2]];
+                $results[] = ['ok' => wprs_rq_out(wprs_ai_http_summary($objs[$op[1]]))];
+                continue;
+            }
+            if ($kind === 'call' || $kind === 'callto') {
+                $o = $kind === 'callto' ? 2 : 1;
+                $dest = $kind === 'callto' ? $op[1] : null;
+                $obj = $objs[$op[$o]] ?? null;
+                $method = $op[$o + 1];
+                $args = array_map($dec, array_slice($op, $o + 2));
+                if ($obj === null) { throw new Error('Call to a member function ' . $method . '() on null'); }
+                $r = (function () use ($method, $args) { return $this->$method(...$args); })->bindTo($obj, get_class($obj))();
+            } else {
+                $o = $kind === 'staticto' ? 2 : 1;
+                $dest = $kind === 'staticto' ? $op[1] : null;
+                $cls = $map[$op[$o]];
+                $method = $op[$o + 1];
+                $args = array_map($dec, array_slice($op, $o + 2));
+                $r = $cls::$method(...$args);
+            }
+            if ($dest !== null && is_object($r)) { $objs[$dest] = $r; }
+            $results[] = ['ok' => wprs_rq_out(wprs_ai_http_summary($r))];
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        } finally {
+            restore_error_handler();
+        }
+    }
+    return ['results' => $results];
+}
+/** One program over WordPress\AiClient\Providers\Models\DTO\ModelConfig. */
+function wprs_rq_ai_model_config_program(array $in) {
+    $cls = 'WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig';
+    $enumCls = 'WordPress\\AiClient\\Common\\AbstractEnum';
+    $fdCls = 'WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration';
+    $wsCls = 'WordPress\\AiClient\\Tools\\DTO\\WebSearch';
+    $o = new $cls();
+    $dumpEnum = static fn($e) => ['enum' => wprs_rq_out(['class' => get_class($e), 'name' => $e->name, 'value' => $e->value])];
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $m = $op[0];
+        $a = array_map('wprs_rq_in', array_slice($op, 1));
+        set_error_handler(static fn() => true);
+        try {
+            if ($m === 'getJsonSchema') { $r = $cls::getJsonSchema(); }
+            elseif ($m === 'fromArray') { $r = $cls::fromArray(...$a)->toArray(); }
+            elseif ($m === 'isArrayShape') { $r = $cls::isArrayShape(...$a); }
+            elseif ($m === 'validateMediaOrientationAspectRatioCompatibility') {
+                (function () {
+                    if ($this->outputMediaOrientation !== null && $this->outputMediaAspectRatio !== null) {
+                        $this->validateMediaOrientationAspectRatioCompatibility($this->outputMediaOrientation, $this->outputMediaAspectRatio);
+                    }
+                })->bindTo($o, $cls)();
+                $r = null;
+            } elseif ($m === '__clone') {
+                $c = clone $o;
+                $sameWs = ($o->getWebSearch() !== null) ? ($c->getWebSearch() === $o->getWebSearch()) : null;
+                $fds = $o->getFunctionDeclarations();
+                $cfds = $c->getFunctionDeclarations();
+                $sameFd = (!empty($fds) && !empty($cfds)) ? ($cfds[0] === $fds[0]) : null;
+                $results[] = ['clone' => [
+                    'same_ws' => $sameWs,
+                    'same_fd0' => $sameFd,
+                    'arr' => wprs_rq_out($c->toArray()),
+                ]];
+                continue;
+            } else {
+                $r = $o->$m(...$a);
+            }
+            if ($r instanceof $enumCls) {
+                $results[] = $dumpEnum($r);
+            } elseif ($r instanceof $wsCls) {
+                $results[] = ['ws' => wprs_rq_out($r->toArray())];
+            } elseif (is_array($r) && $m === 'getOutputModalities') {
+                $results[] = ['enums' => array_map($dumpEnum, $r)];
+            } elseif (is_array($r) && $m === 'getFunctionDeclarations') {
+                $results[] = ['fns' => array_map(static fn($f) => $f instanceof $fdCls ? wprs_rq_out($f->toArray()) : wprs_rq_out($f), $r)];
+            } else {
+                $results[] = ['ok' => wprs_rq_out($r)];
+            }
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        } finally {
+            restore_error_handler();
+        }
+    }
+    return ['results' => $results];
+}
 /** One program over a SimplePie\Enclosure. */
 function wprs_rq_sp_enclosure_program(array $in) {
     $cls = 'SimplePie\\Enclosure';
@@ -1025,6 +1299,26 @@ foreach ($inputs['cases'] as $case) {
     }
     if (array_key_exists('ai_tok_exc', $in)) {
         $value = wprs_rq_ai_tok_exc_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (array_key_exists('ai_mime', $in)) {
+        $value = wprs_rq_ai_mime_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (array_key_exists('ai_file', $in)) {
+        $value = wprs_rq_ai_file_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (array_key_exists('ai_http', $in)) {
+        $value = wprs_rq_ai_http_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (array_key_exists('ai_model_config', $in)) {
+        $value = wprs_rq_ai_model_config_program($in);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
         continue;
     }
