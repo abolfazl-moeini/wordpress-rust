@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 0 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
-| class | 824 | 17 |
+| class | 824 | 19 |
 | cli-command | 415 | 0 |
 | function | 4383 | 53 |
 | hook | 3110 | 6 |
-| method | 7528 | 145 |
+| method | 7528 | 156 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -483,8 +483,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | Theme_Installer_Skin | wp-admin/includes/class-theme-installer-skin.php | not started |  |
 | class | Theme_Upgrader_Skin | wp-admin/includes/class-theme-upgrader-skin.php | not started |  |
 | class | Theme_Upgrader | wp-admin/includes/class-theme-upgrader.php | not started |  |
-| class | Walker_Category_Checklist | wp-admin/includes/class-walker-category-checklist.php | not started |  |
-| class | Walker_Nav_Menu_Checklist | wp-admin/includes/class-walker-nav-menu-checklist.php | not started |  |
+| class | Walker_Category_Checklist | wp-admin/includes/class-walker-category-checklist.php | verified | src/checklist_walkers.rs (WalkerCategoryChecklist); suite:Walker_Category_Checklist::start_el |
+| class | Walker_Nav_Menu_Checklist | wp-admin/includes/class-walker-nav-menu-checklist.php | verified | src/checklist_walkers.rs (WalkerNavMenuChecklist); suite:Walker_Nav_Menu_Checklist::start_el |
 | class | Walker_Nav_Menu_Edit | wp-admin/includes/class-walker-nav-menu-edit.php | implemented | src/admin/nav_menus.rs (Walker_Nav_Menu_Edit); admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu |
 | class | WP_Ajax_Upgrader_Skin | wp-admin/includes/class-wp-ajax-upgrader-skin.php | not started |  |
 | class | WP_Application_Passwords_List_Table | wp-admin/includes/class-wp-application-passwords-list-table.php | not started |  |
@@ -9438,17 +9438,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | Theme_Upgrader::theme_info | wp-admin/includes/class-theme-upgrader.php | not started |  |
 | method | Theme_Upgrader::upgrade | wp-admin/includes/class-theme-upgrader.php | not started |  |
 | method | Theme_Upgrader::upgrade_strings | wp-admin/includes/class-theme-upgrader.php | not started |  |
-| method | Walker_Category_Checklist::end_el | wp-admin/includes/class-walker-category-checklist.php | not started |  |
-| method | Walker_Category_Checklist::end_lvl | wp-admin/includes/class-walker-category-checklist.php | not started |  |
-| method | Walker_Category_Checklist::start_el | wp-admin/includes/class-walker-category-checklist.php | not started |  |
-| method | Walker_Category_Checklist::start_lvl | wp-admin/includes/class-walker-category-checklist.php | not started |  |
-| method | Walker_Nav_Menu_Checklist::__construct | wp-admin/includes/class-walker-nav-menu-checklist.php | not started |  |
-| method | Walker_Nav_Menu_Checklist::end_lvl | wp-admin/includes/class-walker-nav-menu-checklist.php | not started |  |
-| method | Walker_Nav_Menu_Checklist::start_el | wp-admin/includes/class-walker-nav-menu-checklist.php | not started |  |
-| method | Walker_Nav_Menu_Checklist::start_lvl | wp-admin/includes/class-walker-nav-menu-checklist.php | not started |  |
-| method | Walker_Nav_Menu_Edit::end_lvl | wp-admin/includes/class-walker-nav-menu-edit.php | not started |  |
+| method | Walker_Category_Checklist::end_el | wp-admin/includes/class-walker-category-checklist.php | verified | src/checklist_walkers.rs::WalkerCategoryChecklist::end_el; suite:Walker_Category_Checklist::start_el |
+| method | Walker_Category_Checklist::end_lvl | wp-admin/includes/class-walker-category-checklist.php | verified | src/checklist_walkers.rs::WalkerCategoryChecklist::end_lvl; suite:Walker_Category_Checklist::start_el |
+| method | Walker_Category_Checklist::start_el | wp-admin/includes/class-walker-category-checklist.php | verified | src/checklist_walkers.rs::WalkerCategoryChecklist::start_el; suite:Walker_Category_Checklist::start_el |
+| method | Walker_Category_Checklist::start_lvl | wp-admin/includes/class-walker-category-checklist.php | verified | src/checklist_walkers.rs::WalkerCategoryChecklist::start_lvl; suite:Walker_Category_Checklist::start_el |
+| method | Walker_Nav_Menu_Checklist::__construct | wp-admin/includes/class-walker-nav-menu-checklist.php | verified | src/checklist_walkers.rs::WalkerNavMenuChecklist::new; suite:Walker_Nav_Menu_Checklist::start_el |
+| method | Walker_Nav_Menu_Checklist::end_lvl | wp-admin/includes/class-walker-nav-menu-checklist.php | verified | src/checklist_walkers.rs::WalkerNavMenuChecklist::end_lvl; suite:Walker_Nav_Menu_Checklist::start_el |
+| method | Walker_Nav_Menu_Checklist::start_el | wp-admin/includes/class-walker-nav-menu-checklist.php | verified | src/checklist_walkers.rs::WalkerNavMenuChecklist::start_el; suite:Walker_Nav_Menu_Checklist::start_el |
+| method | Walker_Nav_Menu_Checklist::start_lvl | wp-admin/includes/class-walker-nav-menu-checklist.php | verified | src/checklist_walkers.rs::WalkerNavMenuChecklist::start_lvl; suite:Walker_Nav_Menu_Checklist::start_el |
+| method | Walker_Nav_Menu_Edit::end_lvl | wp-admin/includes/class-walker-nav-menu-edit.php | verified | src/checklist_walkers.rs::walker_nav_menu_edit_end_lvl; suite:Walker_Nav_Menu_Edit::start_lvl |
 | method | Walker_Nav_Menu_Edit::start_el | wp-admin/includes/class-walker-nav-menu-edit.php | implemented | src/admin/nav_menus.rs::edit_item; admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu |
-| method | Walker_Nav_Menu_Edit::start_lvl | wp-admin/includes/class-walker-nav-menu-edit.php | not started |  |
+| method | Walker_Nav_Menu_Edit::start_lvl | wp-admin/includes/class-walker-nav-menu-edit.php | verified | src/checklist_walkers.rs::walker_nav_menu_edit_start_lvl; suite:Walker_Nav_Menu_Edit::start_lvl |
 | method | WP_Ajax_Upgrader_Skin::__construct | wp-admin/includes/class-wp-ajax-upgrader-skin.php | not started |  |
 | method | WP_Ajax_Upgrader_Skin::error | wp-admin/includes/class-wp-ajax-upgrader-skin.php | not started |  |
 | method | WP_Ajax_Upgrader_Skin::feedback | wp-admin/includes/class-wp-ajax-upgrader-skin.php | not started |  |
@@ -13220,7 +13220,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme::__toString | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::__toString; theme-api:theme |
 | method | WP_Theme::__wakeup | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::_name_sort | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::_name_sort; theme-api:active |
-| method | WP_Theme::_name_sort_i18n | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::_name_sort_i18n | wp-includes/class-wp-theme.php | verified | src/checklist_walkers.rs::wp_theme_name_sort_i18n; suite:WP_Theme::_name_sort_i18n |
 | method | WP_Theme::cache_add | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::cache_delete | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::WpTheme::cache_delete (no themes cache group: the object is rebuilt); theme-api:theme |
 | method | WP_Theme::cache_get | wp-includes/class-wp-theme.php | not started |  |

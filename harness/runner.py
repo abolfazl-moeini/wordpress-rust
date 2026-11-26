@@ -50,7 +50,8 @@ import block_registries_corpus
 import block_objects_corpus
 import page_walkers_corpus
 import fonts_corpus
-GOLDEN_MODULES = [(html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php'), (theme_pure_corpus, 'harness/php/theme-pure-golden.php'), (block_processor_corpus, 'harness/php/block-processor-golden.php'), (wpdb_corpus, 'harness/php/wpdb-golden.php'), (load_env_corpus, 'harness/php/load-env-golden.php'), (requests_corpus, 'harness/php/requests-golden.php'), (block_registries_corpus, 'harness/php/block-registries-golden.php'), (block_objects_corpus, 'harness/php/block-objects-golden.php'), (page_walkers_corpus, 'harness/php/page-walkers-golden.php'), (fonts_corpus, 'harness/php/fonts-golden.php')]
+import checklist_walkers_corpus
+GOLDEN_MODULES = [(html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php'), (theme_pure_corpus, 'harness/php/theme-pure-golden.php'), (block_processor_corpus, 'harness/php/block-processor-golden.php'), (wpdb_corpus, 'harness/php/wpdb-golden.php'), (load_env_corpus, 'harness/php/load-env-golden.php'), (requests_corpus, 'harness/php/requests-golden.php'), (block_registries_corpus, 'harness/php/block-registries-golden.php'), (block_objects_corpus, 'harness/php/block-objects-golden.php'), (page_walkers_corpus, 'harness/php/page-walkers-golden.php'), (fonts_corpus, 'harness/php/fonts-golden.php'), (checklist_walkers_corpus, 'harness/php/checklist-walkers-golden.php')]
 from shortcodes_corpus import programs as shortcodes_programs, FUNCTIONS as SHORTCODES_FUNCTIONS
 from autop_corpus import programs as autop_programs, FUNCTIONS as AUTOP_FUNCTIONS
 from render_corpus import programs as render_programs, FUNCTION as RENDER_FUNCTION, SOURCE as RENDER_SOURCE, COUNT as RENDER_COUNT
@@ -107,6 +108,7 @@ GOLDENS = {
     **block_objects_corpus.GOLDENS,
     **page_walkers_corpus.GOLDENS,
     **fonts_corpus.GOLDENS,
+    **checklist_walkers_corpus.GOLDENS,
     **SHORTCODES_FUNCTIONS,
     **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
     'wp_allowed_protocols': ('wp-includes/functions.php', 18),

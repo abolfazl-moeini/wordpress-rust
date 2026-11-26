@@ -12,6 +12,8 @@ mod cache_vectors;
 mod cap_check;
 mod category_template;
 mod category_template_check;
+mod checklist_walkers;
+mod checklist_walkers_vectors;
 mod cli;
 mod code_editor;
 mod comment_api_vectors;

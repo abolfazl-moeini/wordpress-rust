@@ -1521,6 +1521,11 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Block_Editor_Context::__construct", block_registries),
     ("WP_Block_Parser::freeform", block_registries),
     ("WP_Block_Type_Registry::register", block_registries),
+    // Checklist walkers.
+    ("Walker_Category_Checklist::start_el", checklist_walkers),
+    ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
+    ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),
+    ("WP_Theme::_name_sort_i18n", checklist_walkers),
     // Font Library.
     ("WP_Font_Utils::maybe_add_quotes", fonts),
     ("WP_Font_Utils::sanitize_font_family", fonts),
@@ -1652,6 +1657,10 @@ fn requests(function: &str, input: Json) -> Result<Json> {
 
 fn block_registries(function: &str, input: Json) -> Result<Json> {
     crate::block_registries_vectors::evaluate(function, &input)
+}
+
+fn checklist_walkers(function: &str, input: Json) -> Result<Json> {
+    crate::checklist_walkers_vectors::evaluate(function, &input)
 }
 
 fn fonts(function: &str, input: Json) -> Result<Json> {
