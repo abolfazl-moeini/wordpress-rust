@@ -436,6 +436,21 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     if function.starts_with("WP_Widget::") {
         return crate::widget_class_vectors::replay(input);
     }
+    if function.ends_with("::__construct")
+        && wprs_model::core_widgets::core_widget_classes()
+            .any(|c| function.split("::").next() == Some(c))
+    {
+        return crate::core_widgets_vectors::replay(function, input);
+    }
+    if matches!(function, "WP_Widget_RSS::form" | "WP_Widget_RSS::update") {
+        return crate::core_widgets_vectors::replay_rss(input);
+    }
+    if function.starts_with("WP_Customize_Manager::") {
+        return crate::customize_manager_vectors::replay(input);
+    }
+    if function.starts_with("WP_Customize_Widgets::") {
+        return crate::customize_widgets_vectors::replay(input);
+    }
     if function.starts_with("WP_Comment_Query::") {
         return crate::comment_query_vectors::replay(input);
     }
@@ -447,6 +462,9 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     }
     if function.starts_with("WP_REST_Response::") || function.starts_with("WP_HTTP_Response::") {
         return response_program(input);
+    }
+    if function == "WP_REST_Request::from_url" {
+        return from_url_program(input);
     }
     if function.starts_with("WP_REST_Request::") {
         return request_program(input);
@@ -806,4 +824,51 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         }
         _ => Err(format!("unknown rest_schema vector {function}")),
     }
+}
+
+/// `WP_REST_Request::from_url()` (`wprs_from_url_program`).
+fn from_url_program(input: &Json) -> Result<Json, String> {
+    let calls: Calls = Arc::default();
+    let mut ctx = CommentVecCtx::default();
+    let spec = field(input, "filter")?;
+    if !spec.is_null() {
+        let ret = match spec.get("ret") {
+            Some(v) => Some(value_in(v)?),
+            None => None,
+        };
+        let sink = Arc::clone(&calls);
+        ctx.hooks.add(
+            "rest_request_from_url",
+            "oracle_filter",
+            10,
+            wprs_hooks::Callback {
+                function: Arc::new(move |_, args| {
+                    let first = args.first().cloned().unwrap_or(Value::Null);
+                    let url = args.get(1).cloned().unwrap_or(Value::Null);
+                    sink.lock().expect("calls").push(json!([
+                        transport(&crate::rest_server_vectors::sconv(&first)),
+                        transport(&url)
+                    ]));
+                    ret.clone().unwrap_or(first)
+                }),
+                accepted_args: 2,
+            },
+        );
+    }
+    let pretty = field(input, "pretty")?.as_bool().unwrap_or(false);
+    let root: &[u8] = if pretty {
+        b"http://x.test/wp-json/"
+    } else {
+        b"http://x.test/index.php?rest_route=/"
+    };
+    let url = value_in(field(input, "url")?)?.to_string_bytes();
+    let result = match wprs_rest::request::from_url(&mut ctx, &url, root, pretty)? {
+        wprs_rest::request::FromUrl::Request(r) => list_value(vec![
+            Value::String(r.get_method().to_vec()),
+            r.get_route().clone(),
+            r.get_query_params().clone(),
+        ]),
+        wprs_rest::request::FromUrl::Other(v) => crate::rest_server_vectors::sconv(&v),
+    };
+    Ok(observed(&result, &calls))
 }
