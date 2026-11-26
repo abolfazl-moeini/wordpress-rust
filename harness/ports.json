@@ -44372,5 +44372,11 @@
     "cases": [
       "theme:tags-post"
     ]
+  },
+  "method:wp-includes/class-wp-theme.php:WP_Theme::get_files": {
+    "rust": "src/wp_theme_files.rs::get_files",
+    "cases": [
+      "theme-api:theme-files"
+    ]
   }
 }

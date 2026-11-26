@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 19 |
 | cli-command | 415 | 0 |
-| function | 4383 | 69 |
+| function | 4383 | 87 |
 | hook | 3110 | 8 |
-| method | 7528 | 168 |
+| method | 7528 | 169 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -4180,14 +4180,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_style_add_data | wp-includes/functions.wp-styles.php | not started |  |
 | function | wp_style_is | wp-includes/functions.wp-styles.php | not started |  |
 | function | wp_styles | wp-includes/functions.wp-styles.php | not started |  |
-| function | __checked_selected_helper | wp-includes/general-template.php | implemented | src/general_template.rs::__checked_selected_helper; general-template:funcs |
+| function | __checked_selected_helper | wp-includes/general-template.php | verified | src/general_template.rs::__checked_selected_helper; general-template:funcs |
 | function | _wp_render_title_tag | wp-includes/general-template.php | implemented | wprs-theme::classic::head::render_title_tag; theme:tags-title-tag-bare |
 | function | add_thickbox | wp-includes/general-template.php | verified | src/script_loader.rs::add_thickbox (over wprs_scripts::deps::WpDeps); general-template:loader |
-| function | allowed_tags | wp-includes/general-template.php | implemented | src/general_template.rs::allowed_tags; general-template:funcs |
+| function | allowed_tags | wp-includes/general-template.php | verified | src/general_template.rs::allowed_tags; general-template:funcs |
 | function | bloginfo | wp-includes/general-template.php | implemented | wprs-theme::classic::general::bloginfo; theme:tags-bloginfo |
-| function | calendar_week_mod | wp-includes/general-template.php | implemented | src/general_template.rs::calendar_week_mod; general-template:funcs |
+| function | calendar_week_mod | wp-includes/general-template.php | verified | src/general_template.rs::calendar_week_mod; general-template:funcs |
 | function | checked | wp-includes/general-template.php | implemented | src/admin/profile.rs::checked; admin:users, admin:user-writes, general-template:funcs |
-| function | delete_get_calendar_cache | wp-includes/general-template.php | implemented | src/general_template.rs::delete_get_calendar_cache; general-template:funcs |
+| function | delete_get_calendar_cache | wp-includes/general-template.php | verified | src/general_template.rs::delete_get_calendar_cache; general-template:funcs |
 | function | disabled | wp-includes/general-template.php | implemented | src/admin/nav_menus.rs::disabled; admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu, general-template:funcs |
 | function | feed_links | wp-includes/general-template.php | implemented | wprs-theme::page::feeds; http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | feed_links_extra | wp-includes/general-template.php | implemented | wprs-theme::page::feeds (no post type/custom taxonomy archives); http:home, http:category, http:tag, http:author, http:date, http:page-two |
@@ -4206,7 +4206,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_search_query | wp-includes/general-template.php | implemented | wprs-theme::classic::general::get_search_query; theme:tags-search |
 | function | get_sidebar | wp-includes/general-template.php | not started |  |
 | function | get_site_icon_url | wp-includes/general-template.php | implemented | wp-includes/wprs-theme/src/page.rs::site_icon_url; http:home |
-| function | get_template_part | wp-includes/general-template.php | implemented | wprs-theme::classic::tags::get_template_part; general-template:funcs |
+| function | get_template_part | wp-includes/general-template.php | verified | wprs-theme::classic::tags::get_template_part; general-template:funcs |
 | function | get_the_archive_description | wp-includes/general-template.php | implemented | wprs-theme::classic::general::get_the_archive_description (post type archives unsupported); theme:tags-titles |
 | function | get_the_archive_title | wp-includes/general-template.php | implemented | wprs-theme::query_loop::archive_title (category, tag, author, date); theme:dynamic-blocks, theme:tags-titles |
 | function | get_the_date | wp-includes/general-template.php | implemented | wp-includes/wprs-theme/src/latest_posts.rs::get_the_date; theme:dynamic-blocks, theme:tags-datetime |
@@ -4220,7 +4220,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | language_attributes | wp-includes/general-template.php | implemented | wprs-theme::classic::general::language_attributes_doctype (en_US only); theme:tags-language |
 | function | paginate_links | wp-includes/general-template.php | implemented | wprs-theme::query_loop::paginate_links (prev_next false, plain type, plain permalinks); theme:dynamic-blocks |
 | function | post_type_archive_title | wp-includes/general-template.php | implemented | wprs-theme::classic::general (no post type or taxonomy archives)::post_type_archive_title; theme:tags-titles2 |
-| function | register_admin_color_schemes | wp-includes/general-template.php | implemented | src/general_template.rs::register_admin_color_schemes (src/admin/profile.rs SCHEMES); general-template:funcs |
+| function | register_admin_color_schemes | wp-includes/general-template.php | verified | src/general_template.rs::register_admin_color_schemes (src/admin/profile.rs SCHEMES); general-template:funcs |
 | function | rsd_link | wp-includes/general-template.php | implemented | wprs-theme::page::render; http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | selected | wp-includes/general-template.php | implemented | src/admin/profile.rs::selected; admin:users, admin:user-writes, general-template:funcs |
 | function | single_cat_title | wp-includes/general-template.php | implemented | wprs-theme::classic::general::single_term_title_with; theme:tags-titles |
@@ -4243,21 +4243,21 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | the_weekday_date | wp-includes/general-template.php | implemented | wprs-theme::classic::datetime::the_weekday_date; theme:tags-datetime2 |
 | function | user_can_richedit | wp-includes/general-template.php | verified | src/vars.rs::user_can_richedit; theme-api:vars |
 | function | wp_admin_css | wp-includes/general-template.php | verified | src/script_loader.rs::wp_admin_css (over wprs_scripts::deps::WpDeps); general-template:loader |
-| function | wp_admin_css_color | wp-includes/general-template.php | implemented | src/general_template.rs::wp_admin_css_color; general-template:funcs |
+| function | wp_admin_css_color | wp-includes/general-template.php | verified | src/general_template.rs::wp_admin_css_color; general-template:funcs |
 | function | wp_admin_css_uri | wp-includes/general-template.php | implemented | src/general_template.rs::wp_admin_css_uri; theme:tags-logo, theme:tags-logo-post, theme:tags-logo-page, theme:tags-logo-paged |
 | function | wp_body_open | wp-includes/general-template.php | implemented | wprs-theme::classic::head::wp_body_open; http:home |
 | function | wp_default_editor | wp-includes/general-template.php | verified | src/vars.rs::wp_default_editor; theme-api:vars |
-| function | wp_dependencies_unique_hosts | wp-includes/general-template.php | implemented | src/general_template.rs::wp_dependencies_unique_hosts; general-template:funcs |
+| function | wp_dependencies_unique_hosts | wp-includes/general-template.php | verified | src/general_template.rs::wp_dependencies_unique_hosts; general-template:funcs |
 | function | wp_editor | wp-includes/general-template.php | not started |  |
 | function | wp_enqueue_code_editor | wp-includes/general-template.php | verified | src/script_loader.rs::wp_enqueue_code_editor (over wprs_scripts::deps::WpDeps); general-template:loader |
 | function | wp_enqueue_editor | wp-includes/general-template.php | not started |  |
 | function | wp_footer | wp-includes/general-template.php | implemented | wprs-theme::classic::head::wp_footer; http:home |
 | function | wp_generator | wp-includes/general-template.php | implemented | wp-includes/wprs-theme/src/page.rs::generator; http:home |
 | function | wp_get_archives | wp-includes/general-template.php | implemented | wprs-theme::archives::wp_get_archives (type/format/show_post_count); theme:tags-archives |
-| function | wp_get_code_editor_settings | wp-includes/general-template.php | implemented | src/code_editor.rs::wp_get_code_editor_settings; general-template:funcs |
+| function | wp_get_code_editor_settings | wp-includes/general-template.php | verified | src/code_editor.rs::wp_get_code_editor_settings; general-template:funcs |
 | function | wp_get_document_title | wp-includes/general-template.php | implemented | wprs-feeds::rss2 (posts feed branch only); http:feed |
 | function | wp_get_toggletip | wp-includes/general-template.php | implemented | src/general_template.rs::wp_get_tooltip (toggletip type); src/login.rs toggletip; general-template:funcs, http:login, http:login-loggedout, http:login-interim, http:login-registration-disabled, http:login-redirect-to, http:login-unknown-action |
-| function | wp_get_tooltip | wp-includes/general-template.php | implemented | src/general_template.rs::wp_get_tooltip; general-template:funcs |
+| function | wp_get_tooltip | wp-includes/general-template.php | verified | src/general_template.rs::wp_get_tooltip; general-template:funcs |
 | function | wp_get_tooltip_helper | wp-includes/general-template.php | implemented | src/general_template.rs::wp_get_tooltip_helper; general-template:funcs, http:login, http:login-loggedout, http:login-interim, http:login-registration-disabled, http:login-redirect-to, http:login-unknown-action |
 | function | wp_head | wp-includes/general-template.php | implemented | wprs-theme::classic::head::wp_head; http:home |
 | function | wp_heartbeat_settings | wp-includes/general-template.php | implemented | src/general_template.rs::wp_heartbeat_settings (logged-out requests; the nonce for a logged-in user is Unsupported); theme:tags-logo, theme:tags-logo-post, theme:tags-logo-page, theme:tags-logo-paged |
@@ -4267,15 +4267,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_logout_url | wp-includes/general-template.php | implemented | src/login.rs wp_logout_url; http:login-logout-no-nonce, http:login-logout-bad-nonce |
 | function | wp_lostpassword_url | wp-includes/general-template.php | implemented | src/login.rs wp_lostpassword_url (no redirect); http:login, http:login-loggedout, http:login-interim, http:login-registration-disabled, http:login-redirect-to, http:login-unknown-action |
 | function | wp_meta | wp-includes/general-template.php | verified | src/vars.rs::wp_meta; theme-api:vars |
-| function | wp_preload_resources | wp-includes/general-template.php | implemented | src/general_template.rs::wp_preload_resources; general-template:funcs |
-| function | wp_readonly | wp-includes/general-template.php | implemented | src/general_template.rs::wp_readonly; general-template:funcs |
+| function | wp_preload_resources | wp-includes/general-template.php | verified | src/general_template.rs::wp_preload_resources; general-template:funcs |
+| function | wp_readonly | wp-includes/general-template.php | verified | src/general_template.rs::wp_readonly; general-template:funcs |
 | function | wp_register | wp-includes/general-template.php | implemented | wprs-theme::classic::site::wp_register (anonymous visitors); theme:tags-site |
 | function | wp_registration_url | wp-includes/general-template.php | implemented | wprs-theme::classic::site::wp_registration_url; theme:tags-site |
 | function | wp_required_field_indicator | wp-includes/general-template.php | implemented | wprs-theme::comments::comment_form; theme:comment-blocks |
 | function | wp_required_field_message | wp-includes/general-template.php | implemented | wprs-theme::comments::comment_form; theme:comment-blocks |
-| function | wp_resource_hints | wp-includes/general-template.php | implemented | src/general_template.rs::wp_resource_hints; general-template:funcs |
+| function | wp_resource_hints | wp-includes/general-template.php | verified | src/general_template.rs::wp_resource_hints; general-template:funcs |
 | function | wp_site_icon | wp-includes/general-template.php | implemented | wp-includes/wprs-theme/src/page.rs::site_icon_tags; http:home |
-| function | wp_strict_cross_origin_referrer | wp-includes/general-template.php | implemented | src/general_template.rs::wp_strict_cross_origin_referrer; general-template:funcs |
+| function | wp_strict_cross_origin_referrer | wp-includes/general-template.php | verified | src/general_template.rs::wp_strict_cross_origin_referrer; general-template:funcs |
 | function | wp_title | wp-includes/general-template.php | implemented | wprs-theme::classic::general (no post type or taxonomy archives)::wp_title; theme:tags-titles2 |
 | function | wp_add_global_styles_for_blocks | wp-includes/global-styles-and-settings.php | implemented | wprs-theme::page::render; http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | wp_clean_theme_json_cache | wp-includes/global-styles-and-settings.php | implemented | wprs-theme::global_styles::clean_theme_json_cache; theme:global-helpers |
@@ -5481,7 +5481,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_enqueue_stored_styles | wp-includes/script-loader.php | implemented | wprs-theme::classic::head::enqueue_stored_styles; http:home |
 | function | wp_filter_out_block_nodes | wp-includes/script-loader.php | implemented | wprs-theme::stylesheet::global_base; theme:css-front |
 | function | wp_get_inline_script_tag | wp-includes/script-loader.php | implemented | wprs-scripts::wp_get_inline_script_tag; general-template:funcs, http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
-| function | wp_get_script_polyfill | wp-includes/script-loader.php | implemented | wprs-scripts::wp_get_script_polyfill (handles in the wprs default registry); general-template:funcs |
+| function | wp_get_script_polyfill | wp-includes/script-loader.php | verified | wprs-scripts::wp_get_script_polyfill (handles in the wprs default registry); general-template:funcs |
 | function | wp_get_script_tag | wp-includes/script-loader.php | implemented | wprs-scripts::wp_get_script_tag; general-template:funcs, http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
 | function | wp_hoist_late_printed_styles | wp-includes/script-loader.php | implemented | wprs-theme::classic::head (late-style placeholder replacement); http:home |
 | function | wp_html_custom_data_attribute_name | wp-includes/script-loader.php | implemented | wprs-scripts::loader_functions::wp_html_custom_data_attribute_name; suite:wp_html_custom_data_attribute_name |
@@ -5493,8 +5493,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_maybe_inline_styles | wp-includes/script-loader.php | implemented | wprs-theme::page::Styles::maybe_inline; http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | wp_print_footer_scripts | wp-includes/script-loader.php | implemented | wprs-scripts::wp_print_footer_scripts; http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
 | function | wp_print_head_scripts | wp-includes/script-loader.php | implemented | wprs-scripts::wp_print_head_scripts; http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
-| function | wp_print_inline_script_tag | wp-includes/script-loader.php | implemented | wprs-scripts::wp_get_inline_script_tag (echoed); general-template:funcs |
-| function | wp_print_script_tag | wp-includes/script-loader.php | implemented | wprs-scripts::wp_get_script_tag (echoed); general-template:funcs |
+| function | wp_print_inline_script_tag | wp-includes/script-loader.php | verified | wprs-scripts::wp_get_inline_script_tag (echoed); general-template:funcs |
+| function | wp_print_script_tag | wp-includes/script-loader.php | verified | wprs-scripts::wp_get_script_tag (echoed); general-template:funcs |
 | function | wp_prototype_before_jquery | wp-includes/script-loader.php | implemented | wprs-scripts::loader_functions::wp_prototype_before_jquery; suite:wp_prototype_before_jquery |
 | function | wp_register_development_scripts | wp-includes/script-loader.php | not started |  |
 | function | wp_register_tinymce_scripts | wp-includes/script-loader.php | not started |  |
@@ -5503,7 +5503,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_should_load_block_assets_on_demand | wp-includes/script-loader.php | implemented | wprs-scripts::loader_functions::wp_should_load_block_assets_on_demand; suite:wp_should_load_block_assets_on_demand |
 | function | wp_should_load_block_editor_scripts_and_styles | wp-includes/script-loader.php | verified | src/script_loader.rs::wp_should_load_block_editor_scripts_and_styles (over wprs_scripts::deps::WpDeps); general-template:loader |
 | function | wp_should_load_separate_core_block_assets | wp-includes/script-loader.php | implemented | wprs-scripts::loader_functions::wp_should_load_separate_core_block_assets; suite:wp_should_load_separate_core_block_assets |
-| function | wp_style_loader_src | wp-includes/script-loader.php | implemented | src/general_template.rs::wp_style_loader_src (WP_INSTALLING undefined; the user option read needs a logged-in session); general-template:funcs |
+| function | wp_style_loader_src | wp-includes/script-loader.php | verified | src/general_template.rs::wp_style_loader_src (WP_INSTALLING undefined; the user option read needs a logged-in session); general-template:funcs |
 | function | wp_tinymce_inline_scripts | wp-includes/script-loader.php | not started |  |
 | function | wp_default_script_modules | wp-includes/script-modules.php | not started |  |
 | function | wp_dequeue_script_module | wp-includes/script-modules.php | not started |  |
@@ -13236,7 +13236,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme::get_block_template_folders | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::get_block_template_folders; theme-api:theme |
 | method | WP_Theme::get_core_default_theme | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::get_core_default_theme; theme-api:theme |
 | method | WP_Theme::get_file_path | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::get_file_path; theme-api:theme |
-| method | WP_Theme::get_files | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::get_files | wp-includes/class-wp-theme.php | verified | src/wp_theme_files.rs::get_files; theme-api:theme-files |
 | method | WP_Theme::get_page_templates | wp-includes/class-wp-theme.php | verified | src/wp_theme_files.rs::get_page_templates; theme-api:theme-files |
 | method | WP_Theme::get_pattern_cache | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::get_post_templates | wp-includes/class-wp-theme.php | implemented | src/admin/edit.rs::classic_has_page_templates; src/wp_theme_files.rs::get_post_templates; admin:screen:administrator:/wp-admin/edit.php, theme-api:theme-files |
