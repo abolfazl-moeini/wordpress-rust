@@ -307,6 +307,31 @@ fn write_call(
             .map_err(rest)?;
             Value::Bool(done)
         }
+        "add_post_meta" => wprs_rest::post_meta::add_post_meta_value(
+            ctx,
+            id,
+            &bytes_arg(args, 1, ""),
+            arg(2),
+            args.get(3).and_then(Json::as_bool).unwrap_or(false),
+        )
+        .map_err(rest)?,
+        "update_post_meta" => {
+            wprs_rest::post_meta::update_post_meta_value(ctx, id, &bytes_arg(args, 1, ""), arg(2))
+                .map_err(rest)?
+        }
+        "delete_post_meta" => {
+            let value = args.get(2).map(|v| Value::from_json(v.clone()));
+            let value = value.filter(|v| !matches!(v, Value::String(s) if s.is_empty()));
+            Value::Bool(
+                wprs_rest::post_meta::delete_post_meta_value(
+                    ctx,
+                    id,
+                    &bytes_arg(args, 1, ""),
+                    value.as_ref(),
+                )
+                .map_err(rest)?,
+            )
+        }
         "wp_insert_post" | "wp_update_post" => {
             let Value::Array(postarr) = arg(0) else {
                 return Err(wprs_query::QueryError::Unsupported("non-array postarr"));

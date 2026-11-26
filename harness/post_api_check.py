@@ -646,6 +646,25 @@ def write_calls(rng, info):
                     {'ID': 999999, 'post_title': 'nope'},
                     {'ID': B + 203, 'post_author': 2, 'menu_order': 9, 'comment_status': 'closed', 'ping_status': 'closed', 'post_password': 'pw'}):
         call('wp_update_post', postarr, dump_result=True)
+    # The post meta API (add/update/delete_post_meta) with its short-circuit filters and revision redirect.
+    pm = B + 208
+    for key, value, unique in (('m1', 'a', False), ('m1', 'b', False), ('m1', 'c', True), ('m2', ['x', 'y'], False), ('m3', 5, False),
+                               ('m3', '5', True), ('_m4', {'k': 'v'}, False), ('', 'x', False), ('m5', '', False), ('m1', 'a', False)):
+        call('add_post_meta', pm, key, value, unique, ids=[208])
+    for key, value in (('m1', 'z'), ('m6', 'new'), ('m6', 'new'), ('m3', 6), ('m2', ['q']), ('m2', ['q']), ('', 'x'), ('m7', '')):
+        call('update_post_meta', pm, key, value, ids=[208])
+    for key, value in (('m1', 'a'), ('m1', 'nope'), ('m6', ''), ('m6', ''), ('missing', ''), ('m3', 6)):
+        call('delete_post_meta', pm, key, value, ids=[208])
+    call('add_post_meta', 0, 'm1', 'x')
+    call('update_post_meta', 999999, 'm1', 'x', ids=[])
+    call('delete_post_meta', 999999, 'm1', '')
+    for hook, value in (('add_post_metadata', False), ('add_post_metadata', 77), ('add_post_metadata', None)):
+        call('add_post_meta', pm, 'f1', 'v', ids=[208], filters={hook: value})
+    for value in (False, True, None):
+        call('update_post_meta', pm, 'f1', 'w', ids=[208], filters={'update_post_metadata': value})
+        call('delete_post_meta', pm, 'f1', '', ids=[208], filters={'delete_post_metadata': value})
+    call('update_post_meta', pm, 'f2', 'filtered', ids=[208], filters={'sanitize_post_meta_f2': 'sanitized'})
+    call('add_post_meta', pm, 'f3', 'filtered', ids=[208], filters={'sanitize_post_meta_f3_for_post': 'specific'})
     # Non-column entries: categories, tags, taxonomies, meta, import ID, GUID, trackbacks.
     for postarr in ({'post_title': 'Cat one', 'post_status': 'publish', 'post_category': [1], 'post_content': 'x'},
                     {'post_title': 'Cat none', 'post_status': 'publish', 'post_category': [0], 'post_content': 'x'},
