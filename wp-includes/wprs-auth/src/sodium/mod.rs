@@ -11,11 +11,13 @@ pub mod chacha20;
 pub mod curve25519;
 pub mod curve25519_ge;
 pub mod curve25519_h;
+pub mod ed25519;
 pub mod poly1305;
 pub mod salsa20;
 pub mod secretstream;
 pub mod siphash;
 pub mod util;
+pub mod x25519;
 
 use wprs_php::Value;
 

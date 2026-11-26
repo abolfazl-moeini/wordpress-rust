@@ -151,6 +151,17 @@ register('ParagonIE_Sodium_Core_Curve25519', 'src/Core/Curve25519.php', [
     'sc_reduce', 'ge_mul_l', 'sc25519_mul', 'sc25519_sq', 'sc25519_sqmul', 'sc25519_invert', 'clamp',
 ], 64)
 
+# Slice 8: Core\X25519 (5 methods) + Core\Ed25519 (19 methods)
+register('ParagonIE_Sodium_Core_X25519', 'src/Core/X25519.php', [
+    'fe_cswap', 'fe_mul121666', 'crypto_scalarmult_curve25519_ref10', 'edwards_to_montgomery',
+    'crypto_scalarmult_curve25519_ref10_base',
+], 64)
+register('ParagonIE_Sodium_Core_Ed25519', 'src/Core/Ed25519.php', [
+    'keypair', 'seed_keypair', 'secretkey', 'publickey', 'publickey_from_secretkey', 'is_on_main_subgroup',
+    'pk_to_curve25519', 'sk_to_pk', 'sign', 'sign_open', 'sign_detached', 'verify_detached', 'check_S_lt_L',
+    'small_order', 'scalar_complement', 'scalar_random', 'scalar_negate', 'scalar_add', 'scalar_sub',
+], 64)
+
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
 
@@ -1847,6 +1858,146 @@ def curve_group_programs(rng, method, n):
     return out[:n]
 
 
+SMALL_ORDER_HEX = ['0000000000000000000000000000000000000000000000000000000000000000', '0100000000000000000000000000000000000000000000000000000000000000', '26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05', 'c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a', '13e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85', 'b4176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa', 'ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f', 'edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f', 'eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f', 'd9ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 'daffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff', 'dbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff']
+L_HEX = 'edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010'
+
+
+def ed25519_programs(rng, cls, method, n):
+    x_cls = cls.endswith('X25519')
+
+    def limb():
+        r = rng.random()
+        if r < 0.1:
+            return rng.choice([0, 1, -1, 2 ** 25, 2 ** 26 - 1, -(2 ** 25)])
+        return rng.randint(-(2 ** 26), 2 ** 26)
+
+    def fe():
+        return {'fe': [limb() for _ in range(10)]}
+
+    def key(nbytes=32):
+        return rand_bytes(rng, nbytes, nbytes).hex()
+
+    def fn(name, *args):
+        return {'curve': {'op': 'fe_fn', 'cls': cls, 'fn': name, 'args': list(args)}}
+
+    def maybe_len(good, p_bad=0.15):
+        if rng.random() < p_bad:
+            return hx(rand_bytes(rng, 0, good + 8))
+        return hx(rand_bytes(rng, good, good))
+
+    def p3():
+        if rng.random() < 0.7:
+            return {'scalarbase': key()}
+        return {'p3': [[limb() for _ in range(10)] for _ in range(4)]}
+
+    out = []
+    if x_cls:
+        if method == 'fe_cswap':
+            out = [fn(method, fe(), fe(), rng.choice([0, 1, 0, 1, 2, -1, rng.randint(-3, 3)])) for _ in range(n)]
+        elif method == 'fe_mul121666':
+            out = [fn(method, fe()) for _ in range(n)]
+        elif method == 'edwards_to_montgomery':
+            out = [fn(method, fe(), fe()) for _ in range(n)]
+        elif method == 'crypto_scalarmult_curve25519_ref10':
+            fixed = [(b'\x00' * 32, b'\x00' * 32), (bytes(range(32)), bytes([9]) + b'\x00' * 31), (b'\xff' * 32, b'\xff' * 32)]
+            out = [fn(method, hx(a), hx(b)) for a, b in fixed]
+            out += [fn(method, hx(b''), hx(b'\x00' * 32)), fn(method, hx(b'\x01' * 31), hx(b'\x00' * 32)),
+                    fn(method, hx(b'\x01' * 32), hx(b'\x00' * 31))]
+            while len(out) < n:
+                r = rng.random()
+                a = rand_bytes(rng, 32, 32) if r > 0.1 else rand_bytes(rng, 0, 40)
+                b = rand_bytes(rng, 32, 32) if r > 0.05 else rand_bytes(rng, 0, 40)
+                out.append(fn(method, hx(a), hx(b)))
+        else:
+            out = [fn(method, hx(b'\x00' * 32)), fn(method, hx(b'')), fn(method, hx(b'\x01' * 31))]
+            while len(out) < n:
+                out.append(fn(method, hx(rand_bytes(rng, 32, 32) if rng.random() > 0.1 else rand_bytes(rng, 0, 40))))
+        return out[:n]
+
+    def msg():
+        return hx(rand_bytes(rng, 0, 100))
+
+    if method == 'keypair' or method == 'scalar_random':
+        out = [fn(method) for _ in range(n)]
+    elif method == 'seed_keypair':
+        out = [fn(method, maybe_len(32, 0.2)) for _ in range(n)]
+    elif method in ('secretkey', 'publickey'):
+        out = [fn(method, maybe_len(96, 0.2)) for _ in range(n)]
+    elif method in ('publickey_from_secretkey', 'sk_to_pk'):
+        out = [fn(method, hx(rand_bytes(rng, ln, ln))) for ln in [rng.choice([32, 32, 64, 5, 0, 40]) for _ in range(n)]]
+    elif method == 'is_on_main_subgroup':
+        out = [fn(method, p3()) for _ in range(n)]
+    elif method == 'pk_to_curve25519':
+        for i in range(n):
+            r = rng.random()
+            if i < 12:
+                out.append(fn(method, hx(bytes.fromhex(SMALL_ORDER_HEX[i]))))
+            elif r < 0.6:
+                out.append(fn(method, {'pk_of': key()}))
+            elif r < 0.9:
+                out.append(fn(method, maybe_len(32, 0.3)))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 32, 32))))
+    elif method in ('sign', 'sign_detached'):
+        for i in range(n):
+            if rng.random() < 0.85:
+                out.append(fn(method, msg(), {'sk_of': key()}))
+            else:
+                out.append(fn(method, msg(), maybe_len(64, 1.0)))
+    elif method == 'sign_open':
+        for i in range(n):
+            seed = key()
+            t = rng.choice([None, None, None, rng.randrange(200)])
+            r = rng.random()
+            m = {'sig_msg': [seed, rand_bytes(rng, 0, 80).hex(), t]}
+            if r < 0.8:
+                out.append(fn(method, m, {'pk_of': seed}))
+            elif r < 0.9:
+                out.append(fn(method, m, {'pk_of': key()}))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 0, 90)), maybe_len(32)))
+    elif method == 'verify_detached':
+        for i in range(n):
+            seed = key()
+            t = rng.choice([None, None, rng.randrange(64), rng.randrange(64)])
+            mh = rand_bytes(rng, 0, 80).hex()
+            sig = {'sig_of': [seed, mh, t]}
+            r = rng.random()
+            if r < 0.75:
+                out.append(fn(method, sig, hx(bytes.fromhex(mh)), {'pk_of': seed}))
+            elif r < 0.85:
+                out.append(fn(method, sig, hx(bytes.fromhex(mh)), {'pk_of': key()}))
+            elif r < 0.9:
+                out.append(fn(method, sig, hx(bytes.fromhex(mh)), hx(b'\x00' * 32)))
+            elif r < 0.95:
+                out.append(fn(method, hx(rand_bytes(rng, 64, 64)), hx(b'abc'), hx(bytes.fromhex(SMALL_ORDER_HEX[rng.randrange(12)]))))
+            else:
+                out.append(fn(method, maybe_len(64, 1.0), hx(b'x'), maybe_len(32)))
+    elif method == 'check_S_lt_L':
+        L = bytes.fromhex(L_HEX)
+        li = int.from_bytes(L, 'little')
+        fixed = [L, (li - 1).to_bytes(32, 'little'), (li + 1).to_bytes(32, 'little'), b'\x00' * 32, b'\xff' * 32,
+                 b'\x01' + b'\x00' * 31, b'\x00' * 31, b'', L + b'\x00' * 8]
+        out = [fn(method, hx(b)) for b in fixed]
+        while len(out) < n:
+            out.append(fn(method, hx(rand_bytes(rng, 32, 32) if rng.random() < 0.9 else rand_bytes(rng, 0, 40))))
+    elif method == 'small_order':
+        for i in range(n):
+            if i < 12:
+                out.append(fn(method, hx(bytes.fromhex(SMALL_ORDER_HEX[i]))))
+            elif i < 15:
+                out.append(fn(method, hx(bytes.fromhex(SMALL_ORDER_HEX[i % 12]) + b'\x01' * 32)))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 32, 32) if rng.random() < 0.9 else rand_bytes(rng, 0, 40))))
+    elif method in ('scalar_complement', 'scalar_negate'):
+        out = [fn(method, maybe_len(32, 0.15)) for _ in range(n)]
+    elif method in ('scalar_add', 'scalar_sub'):
+        out = [fn(method, maybe_len(32, 0.1), maybe_len(32, 0.1)) for _ in range(n)]
+    else:
+        raise KeyError(method)
+    return out[:n]
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
@@ -1875,6 +2026,8 @@ def programs_for(function):
         return secretstream_programs(rng, method, n)
     if cls in ('ParagonIE_Sodium_Core_AES', 'ParagonIE_Sodium_Core_AES_Block', 'ParagonIE_Sodium_Core_AES_KeySchedule'):
         return aes_programs(rng, cls, method, n)
+    if cls in ('ParagonIE_Sodium_Core_X25519', 'ParagonIE_Sodium_Core_Ed25519'):
+        return ed25519_programs(rng, cls, method, n)
     if cls == 'ParagonIE_Sodium_Core_Curve25519' and method not in (
             'fe_0', 'fe_1', 'fe_add', 'fe_cmov', 'fe_copy', 'fe_frombytes', 'fe_tobytes', 'fe_isnegative',
             'fe_isnonzero', 'fe_mul', 'fe_neg', 'fe_sq', 'fe_sq2', 'fe_invert', 'fe_pow22523', 'fe_sub',

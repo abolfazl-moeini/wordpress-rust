@@ -42938,5 +42938,217 @@
     "cases": [
       "suite:ParagonIE_Sodium_Core_Curve25519::clamp"
     ]
+  },
+  "class:wp-includes/sodium_compat/src/Core/X25519.php:ParagonIE_Sodium_Core_X25519": {
+    "rust": "wprs_auth::sodium::x25519",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_X25519::fe_cswap",
+      "suite:ParagonIE_Sodium_Core_X25519::fe_mul121666",
+      "suite:ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10",
+      "suite:ParagonIE_Sodium_Core_X25519::edwards_to_montgomery",
+      "suite:ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10_base"
+    ]
+  },
+  "class:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519": {
+    "rust": "wprs_auth::sodium::ed25519",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::keypair",
+      "suite:ParagonIE_Sodium_Core_Ed25519::seed_keypair",
+      "suite:ParagonIE_Sodium_Core_Ed25519::secretkey",
+      "suite:ParagonIE_Sodium_Core_Ed25519::publickey",
+      "suite:ParagonIE_Sodium_Core_Ed25519::publickey_from_secretkey",
+      "suite:ParagonIE_Sodium_Core_Ed25519::is_on_main_subgroup",
+      "suite:ParagonIE_Sodium_Core_Ed25519::pk_to_curve25519",
+      "suite:ParagonIE_Sodium_Core_Ed25519::sk_to_pk",
+      "suite:ParagonIE_Sodium_Core_Ed25519::sign",
+      "suite:ParagonIE_Sodium_Core_Ed25519::sign_open",
+      "suite:ParagonIE_Sodium_Core_Ed25519::sign_detached",
+      "suite:ParagonIE_Sodium_Core_Ed25519::verify_detached",
+      "suite:ParagonIE_Sodium_Core_Ed25519::check_S_lt_L",
+      "suite:ParagonIE_Sodium_Core_Ed25519::small_order",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_complement",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_random",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_negate",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_add",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_sub"
+    ]
+  },
+  "class:wp-includes/sodium_compat/namespaced/Core/X25519.php:ParagonIE\\Sodium\\Core\\X25519": {
+    "rust": "wprs_auth::sodium::x25519 (namespaced alias)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_X25519::fe_cswap",
+      "suite:ParagonIE_Sodium_Core_X25519::fe_mul121666",
+      "suite:ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10",
+      "suite:ParagonIE_Sodium_Core_X25519::edwards_to_montgomery",
+      "suite:ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10_base"
+    ]
+  },
+  "class:wp-includes/sodium_compat/namespaced/Core/Ed25519.php:ParagonIE\\Sodium\\Core\\Ed25519": {
+    "rust": "wprs_auth::sodium::ed25519 (namespaced alias)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::keypair",
+      "suite:ParagonIE_Sodium_Core_Ed25519::seed_keypair",
+      "suite:ParagonIE_Sodium_Core_Ed25519::secretkey",
+      "suite:ParagonIE_Sodium_Core_Ed25519::publickey",
+      "suite:ParagonIE_Sodium_Core_Ed25519::publickey_from_secretkey",
+      "suite:ParagonIE_Sodium_Core_Ed25519::is_on_main_subgroup",
+      "suite:ParagonIE_Sodium_Core_Ed25519::pk_to_curve25519",
+      "suite:ParagonIE_Sodium_Core_Ed25519::sk_to_pk",
+      "suite:ParagonIE_Sodium_Core_Ed25519::sign",
+      "suite:ParagonIE_Sodium_Core_Ed25519::sign_open",
+      "suite:ParagonIE_Sodium_Core_Ed25519::sign_detached",
+      "suite:ParagonIE_Sodium_Core_Ed25519::verify_detached",
+      "suite:ParagonIE_Sodium_Core_Ed25519::check_S_lt_L",
+      "suite:ParagonIE_Sodium_Core_Ed25519::small_order",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_complement",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_random",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_negate",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_add",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_sub"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/X25519.php:ParagonIE_Sodium_Core_X25519::fe_cswap": {
+    "rust": "wprs_auth::sodium::x25519 (ParagonIE_Sodium_Core_X25519::fe_cswap)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_X25519::fe_cswap"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/X25519.php:ParagonIE_Sodium_Core_X25519::fe_mul121666": {
+    "rust": "wprs_auth::sodium::x25519 (ParagonIE_Sodium_Core_X25519::fe_mul121666)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_X25519::fe_mul121666"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/X25519.php:ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10": {
+    "rust": "wprs_auth::sodium::x25519 (ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/X25519.php:ParagonIE_Sodium_Core_X25519::edwards_to_montgomery": {
+    "rust": "wprs_auth::sodium::x25519 (ParagonIE_Sodium_Core_X25519::edwards_to_montgomery)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_X25519::edwards_to_montgomery"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/X25519.php:ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10_base": {
+    "rust": "wprs_auth::sodium::x25519 (ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10_base)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10_base"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::keypair": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::keypair)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::keypair"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::seed_keypair": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::seed_keypair)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::seed_keypair"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::secretkey": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::secretkey)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::secretkey"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::publickey": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::publickey)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::publickey"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::publickey_from_secretkey": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::publickey_from_secretkey)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::publickey_from_secretkey"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::is_on_main_subgroup": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::is_on_main_subgroup)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::is_on_main_subgroup"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::pk_to_curve25519": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::pk_to_curve25519)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::pk_to_curve25519"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::sk_to_pk": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::sk_to_pk)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::sk_to_pk"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::sign": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::sign)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::sign"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::sign_open": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::sign_open)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::sign_open"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::sign_detached": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::sign_detached)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::sign_detached"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::verify_detached": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::verify_detached)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::verify_detached"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::check_S_lt_L": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::check_S_lt_L)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::check_S_lt_L"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::small_order": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::small_order)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::small_order"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::scalar_complement": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::scalar_complement)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_complement"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::scalar_random": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::scalar_random)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_random"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::scalar_negate": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::scalar_negate)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_negate"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::scalar_add": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::scalar_add)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_add"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::scalar_sub": {
+    "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::scalar_sub)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_sub"
+    ]
   }
 }

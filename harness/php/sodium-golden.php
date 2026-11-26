@@ -514,6 +514,25 @@ function wprs_curve_arg($v) {
     if (isset($v['cached'])) { return new ParagonIE_Sodium_Core_Curve25519_Ge_Cached(...array_map($fe, $v['cached'])); }
     if (isset($v['precomp'])) { return new ParagonIE_Sodium_Core_Curve25519_Ge_Precomp(...array_map($fe, $v['precomp'])); }
     if (isset($v['scalarbase'])) { return $C::ge_scalarmult_base(hex2bin($v['scalarbase'])); }
+    $E = 'ParagonIE_Sodium_Core_Ed25519';
+    $tamper = static function (string $s, $idx): string {
+        if ($idx === null || $s === '') { return $s; }
+        $idx %= strlen($s);
+        $s[$idx] = chr(ord($s[$idx]) ^ 1);
+        return $s;
+    };
+    if (isset($v['pk_of'])) { return $E::publickey_from_secretkey(hex2bin($v['pk_of'])); }
+    if (isset($v['sk_of'])) { $seed = hex2bin($v['sk_of']); return $seed . $E::publickey_from_secretkey($seed); }
+    if (isset($v['sig_msg'])) {
+        [$seed, $msg, $t] = $v['sig_msg'];
+        $seed = hex2bin($seed);
+        return $tamper($E::sign(hex2bin($msg), $seed . $E::publickey_from_secretkey($seed)), $t);
+    }
+    if (isset($v['sig_of'])) {
+        [$seed, $msg, $t] = $v['sig_of'];
+        $seed = hex2bin($seed);
+        return $tamper($E::sign_detached(hex2bin($msg), $seed . $E::publickey_from_secretkey($seed)), $t);
+    }
     if (isset($v['p3bytes_of'])) { return $C::ge_p3_tobytes(wprs_curve_arg($v['p3bytes_of'])); }
     if (isset($v['cached_of'])) { return $C::ge_p3_to_cached(wprs_curve_arg($v['cached_of'])); }
     if (isset($v['p2_of'])) { return $C::ge_p3_to_p2(wprs_curve_arg($v['p2_of'])); }
@@ -580,8 +599,30 @@ function wprs_sodium_curve(array $spec): array {
                 return ['results' => $results, 'state' => wprs_curve_fe_limbs($fe)];
             })(),
             'fe_fn' => (static function () use ($spec) {
+                $cls = $spec['cls'] ?? 'ParagonIE_Sodium_Core_Curve25519';
+                $fn = $spec['fn'];
                 $args = array_map('wprs_curve_arg', $spec['args']);
-                return wprs_curve_out(ParagonIE_Sodium_Core_Curve25519::{$spec['fn']}(...$args));
+                if ($fn === 'fe_cswap') {
+                    [$f, $g, $b] = $args;
+                    $cls::fe_cswap($f, $g, $b);
+                    return ['f' => wprs_curve_out($f), 'g' => wprs_curve_out($g)];
+                }
+                if ($fn === 'seed_keypair') {
+                    $pk = '';
+                    $sk = '';
+                    $ret = $cls::seed_keypair($pk, $sk, $args[0]);
+                    return ['pk' => bin2hex($pk), 'sk' => bin2hex($sk), 'ret' => bin2hex($ret)];
+                }
+                if ($fn === 'keypair') {
+                    $kp = $cls::keypair();
+                    $pk = $cls::publickey_from_secretkey(substr($kp, 0, 32));
+                    return ['len' => strlen($kp), 'consistent' => substr($kp, 32, 32) === $pk && substr($kp, 64, 32) === $pk];
+                }
+                if ($fn === 'scalar_random') {
+                    $r = $cls::scalar_random();
+                    return ['len' => strlen($r), 'lt_l' => $cls::check_S_lt_L($r), 'top_clear' => (ord($r[31]) & 0xe0) === 0, 'nonzero' => $r !== str_repeat("\0", 32)];
+                }
+                return wprs_curve_out($cls::{$fn}(...$args));
             })(),
             'ge_ctor' => (static function () use ($spec) {
                 $cls = 'ParagonIE_Sodium_Core_Curve25519_Ge_' . $spec['class'];

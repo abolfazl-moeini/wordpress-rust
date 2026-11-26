@@ -10,11 +10,11 @@ use wprs_auth::sodium::{
     blake2b::{self, Blake2bContext, Word64},
     chacha20::{self, ChaCha20Ctx},
     curve25519::{self as curve, Fe, GeArg, GeCached, GeP1p1, GeP2, GeP3, GePrecomp},
-    curve25519_ge as ge,
+    curve25519_ge as ge, ed25519 as ed,
     poly1305::{self, Poly1305State},
     require_string, salsa20,
     secretstream::SecretStreamState,
-    siphash, util,
+    siphash, util, x25519 as x,
 };
 use wprs_php::{Key, PhpArray, Value};
 
@@ -1008,6 +1008,12 @@ fn curve_p3(v: &Json) -> Result<GeP3, SodiumError> {
     }
 }
 
+fn curve_sk_of(seed: &[u8]) -> Result<Vec<u8>, SodiumError> {
+    let mut sk = seed.to_vec();
+    sk.extend_from_slice(&ed::publickey_from_secretkey(seed)?);
+    Ok(sk)
+}
+
 fn curve_arg(v: &Json) -> Result<CurveArg, SodiumError> {
     let Some(map) = v.as_object() else {
         return Ok(CurveArg::Val(value_in(v).map_err(SodiumError::runtime)?));
@@ -1061,6 +1067,34 @@ fn curve_arg(v: &Json) -> Result<CurveArg, SodiumError> {
     }
     if let Some(k) = map.get("scalarbase") {
         return Ok(CurveArg::P3(ge::ge_scalarmult_base(&curve_hex(k)?)?));
+    }
+    let tamper = |bytes: Vec<u8>, t: &Json| -> Vec<u8> {
+        let mut bytes = bytes;
+        if let Some(idx) = t.as_u64()
+            && !bytes.is_empty()
+        {
+            let i = idx as usize % bytes.len();
+            bytes[i] ^= 1;
+        }
+        bytes
+    };
+    if let Some(seed) = map.get("pk_of") {
+        return Ok(CurveArg::Bytes(ed::publickey_from_secretkey(&curve_hex(
+            seed,
+        )?)?));
+    }
+    if let Some(seed) = map.get("sk_of") {
+        return Ok(CurveArg::Bytes(curve_sk_of(&curve_hex(seed)?)?));
+    }
+    if let Some(spec) = map.get("sig_msg").and_then(Json::as_array) {
+        let sk = curve_sk_of(&curve_hex(&spec[0])?)?;
+        let signed = ed::sign(&curve_hex(&spec[1])?, &sk)?;
+        return Ok(CurveArg::Bytes(tamper(signed, &spec[2])));
+    }
+    if let Some(spec) = map.get("sig_of").and_then(Json::as_array) {
+        let sk = curve_sk_of(&curve_hex(&spec[0])?)?;
+        let sig = ed::sign_detached(&curve_hex(&spec[1])?, &sk)?;
+        return Ok(CurveArg::Bytes(tamper(sig, &spec[2])));
     }
     if let Some(p) = map.get("p3bytes_of") {
         return Ok(CurveArg::Bytes(ge::ge_p3_tobytes(&curve_p3(p)?).to_vec()));
@@ -1257,6 +1291,94 @@ fn curve_fn(name: &str, args: &[Json]) -> Result<Json, SodiumError> {
             0,
         )?)?)),
         "clamp" => out(CurveArg::Bytes(ge::clamp(&bytes(&mut decoded, 0)?))),
+        "fe_cswap" => {
+            let mut f = arg!(0, Fe);
+            let mut g = arg!(1, Fe);
+            x::fe_cswap(&mut f, &mut g, int(2));
+            Ok(json!({"f": curve_out(CurveArg::Fe(f)), "g": curve_out(CurveArg::Fe(g))}))
+        }
+        "fe_mul121666" => out(CurveArg::Fe(x::fe_mul121666(&arg!(0, Fe)))),
+        "crypto_scalarmult_curve25519_ref10" => {
+            let (n, p) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(x::crypto_scalarmult_curve25519_ref10(
+                &n, &p,
+            )?))
+        }
+        "edwards_to_montgomery" => out(CurveArg::Fe(x::edwards_to_montgomery(
+            &arg!(0, Fe),
+            &arg!(1, Fe),
+        ))),
+        "crypto_scalarmult_curve25519_ref10_base" => out(CurveArg::Bytes(
+            x::crypto_scalarmult_curve25519_ref10_base(&bytes(&mut decoded, 0)?)?,
+        )),
+        "keypair" => {
+            let kp = ed::keypair()?;
+            let pk = ed::publickey_from_secretkey(&kp[..32])?;
+            Ok(json!({"len": kp.len(), "consistent": kp[32..64] == pk[..] && kp[64..96] == pk[..]}))
+        }
+        "seed_keypair" => {
+            let (pk, sk) = ed::seed_keypair(&bytes(&mut decoded, 0)?)?;
+            Ok(json!({"pk": hex_encode(&pk), "sk": hex_encode(&sk), "ret": hex_encode(&sk)}))
+        }
+        "secretkey" => out(CurveArg::Bytes(ed::secretkey(&bytes(&mut decoded, 0)?)?)),
+        "publickey" => out(CurveArg::Bytes(ed::publickey(&bytes(&mut decoded, 0)?)?)),
+        "publickey_from_secretkey" => out(CurveArg::Bytes(ed::publickey_from_secretkey(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "is_on_main_subgroup" => Ok(json!(ed::is_on_main_subgroup(&arg!(0, P3)))),
+        "pk_to_curve25519" => out(CurveArg::Bytes(ed::pk_to_curve25519(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "sk_to_pk" => out(CurveArg::Bytes(ed::sk_to_pk(&bytes(&mut decoded, 0)?)?)),
+        "sign" => {
+            let (m, sk) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(ed::sign(&m, &sk)?))
+        }
+        "sign_detached" => {
+            let (m, sk) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(ed::sign_detached(&m, &sk)?))
+        }
+        "sign_open" => {
+            let (m, pk) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(ed::sign_open(&m, &pk)?))
+        }
+        "verify_detached" => {
+            let (sig, m, pk) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 1)?,
+                bytes(&mut decoded, 2)?,
+            );
+            Ok(json!(ed::verify_detached(&sig, &m, &pk)?))
+        }
+        "check_S_lt_L" => Ok(json!(ed::check_s_lt_l(&bytes(&mut decoded, 0)?)?)),
+        "small_order" => Ok(json!(ed::small_order(&bytes(&mut decoded, 0)?)?)),
+        "scalar_complement" => out(CurveArg::Bytes(ed::scalar_complement(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "scalar_negate" => out(CurveArg::Bytes(ed::scalar_negate(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "scalar_add" => {
+            let (a, b) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(ed::scalar_add(&a, &b)?))
+        }
+        "scalar_sub" => {
+            let (a, b) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(ed::scalar_sub(&a, &b)?))
+        }
+        "scalar_random" => {
+            let r = ed::scalar_random()?;
+            Ok(json!({
+                "len": r.len(),
+                "lt_l": ed::check_s_lt_l(&r)?,
+                "top_clear": (r[31] & 0xe0) == 0,
+                "nonzero": r != vec![0u8; 32],
+            }))
+        }
         other => Err(SodiumError::runtime(format!("unknown curve fn: {other}"))),
     }
 }

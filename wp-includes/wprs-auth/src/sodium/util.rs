@@ -455,10 +455,28 @@ pub fn mul(a: &Value, b: &Value, size: Option<&Value>) -> i64 {
     mul_ints(a.to_int(), b.to_int(), size.map_or(0, Value::to_int))
 }
 
-/// `ParagonIE_Sodium_Core_Util::mul($a, $b, $size)` on plain integers (`$fastMult` off).
+thread_local! {
+    static FAST_MULT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `ParagonIE_Sodium_Compat::$fastMult`
+pub fn fast_mult() -> bool {
+    FAST_MULT.with(std::cell::Cell::get)
+}
+
+/// Set `ParagonIE_Sodium_Compat::$fastMult`; returns the previous value.
+pub fn set_fast_mult(value: bool) -> bool {
+    FAST_MULT.with(|c| c.replace(value))
+}
+
+/// `ParagonIE_Sodium_Core_Util::mul($a, $b, $size)` on plain integers.
 ///
 /// Only `size + 1` low bits of `|b|` are processed, exactly as in PHP.
 pub fn mul_ints(mut a: i64, b: i64, size: i64) -> i64 {
+    if fast_mult() {
+        // `if (ParagonIE_Sodium_Compat::$fastMult) return (int) ($a * $b);`
+        return a.wrapping_mul(b);
+    }
     let default_size: i64 = 63;
     let iterations = if size < 1 { default_size } else { size };
 
