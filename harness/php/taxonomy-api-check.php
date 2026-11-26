@@ -4,6 +4,7 @@
 require_once __DIR__ . '/golden-output.php';
 global $wpdb, $wp_taxonomies, $wp_rewrite, $wp;
 require_once ABSPATH . 'wp-admin/includes/taxonomy.php';
+require_once ABSPATH . 'wp-admin/includes/file.php';
 
 $input = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $wpdb->suppress_errors(true);
@@ -556,6 +557,28 @@ foreach ($input['calls'] as $case) {
         case 'get_terms_to_edit_twice':
             $val = [get_terms_to_edit($cargs[0], $cargs[1] ?? 'post_tag'), get_terms_to_edit($cargs[0], $cargs[1] ?? 'post_tag')];
             break;
+        case 'wp_get_plugin_file_editable_extensions':
+            $val = wp_get_plugin_file_editable_extensions($cargs[0]);
+            break;
+        case 'wp_get_theme_file_editable_extensions':
+            $val = wp_get_theme_file_editable_extensions($cargs[0]);
+            break;
+        case 'wp_trusted_keys':
+            $val = wp_trusted_keys();
+            break;
+        case 'verify_file_md5': {
+            $path = $cargs[0];
+            $val = verify_file_md5($path, $cargs[1]);
+            break;
+        }
+        case 'list_files': {
+            $listing = list_files($cargs[0], $cargs[1] ?? 100, $cargs[2] ?? [], $cargs[3] ?? false);
+            if (is_array($listing)) {
+                sort($listing);
+            }
+            $val = $listing;
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

@@ -12,8 +12,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 108 |
 | class | 824 | 230 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2210 |
-| hook | 3110 | 571 |
+| function | 4383 | 2215 |
+| hook | 3110 | 574 |
 | method | 7528 | 1734 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
@@ -1954,16 +1954,16 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_file_description | wp-admin/includes/file.php | not started |  |
 | function | get_filesystem_method | wp-admin/includes/file.php | not started |  |
 | function | get_home_path | wp-admin/includes/file.php | not started |  |
-| function | list_files | wp-admin/includes/file.php | not started |  |
+| function | list_files | wp-admin/includes/file.php | verified | src/admin/file_helpers.rs::list_files; taxonomy-api:file-helpers
 | function | move_dir | wp-admin/includes/file.php | not started |  |
 | function | request_filesystem_credentials | wp-admin/includes/file.php | not started |  |
 | function | unzip_file | wp-admin/includes/file.php | not started |  |
 | function | validate_file_to_edit | wp-admin/includes/file.php | not started |  |
-| function | verify_file_md5 | wp-admin/includes/file.php | not started |  |
+| function | verify_file_md5 | wp-admin/includes/file.php | verified | src/admin/file_helpers.rs::verify_file_md5; taxonomy-api:file-helpers
 | function | verify_file_signature | wp-admin/includes/file.php | not started |  |
 | function | wp_edit_theme_plugin_file | wp-admin/includes/file.php | not started |  |
-| function | wp_get_plugin_file_editable_extensions | wp-admin/includes/file.php | not started |  |
-| function | wp_get_theme_file_editable_extensions | wp-admin/includes/file.php | not started |  |
+| function | wp_get_plugin_file_editable_extensions | wp-admin/includes/file.php | verified | src/admin/file_helpers.rs::wp_get_plugin_file_editable_extensions; taxonomy-api:file-helpers
+| function | wp_get_theme_file_editable_extensions | wp-admin/includes/file.php | verified | src/admin/file_helpers.rs::wp_get_theme_file_editable_extensions; taxonomy-api:file-helpers
 | function | wp_handle_sideload | wp-admin/includes/file.php | not started |  |
 | function | wp_handle_upload | wp-admin/includes/file.php | not started |  |
 | function | wp_handle_upload_error | wp-admin/includes/file.php | not started |  |
@@ -1972,7 +1972,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_print_file_editor_templates | wp-admin/includes/file.php | not started |  |
 | function | wp_print_request_filesystem_credentials_modal | wp-admin/includes/file.php | not started |  |
 | function | wp_tempnam | wp-admin/includes/file.php | not started |  |
-| function | wp_trusted_keys | wp-admin/includes/file.php | not started |  |
+| function | wp_trusted_keys | wp-admin/includes/file.php | verified | src/admin/file_helpers.rs::wp_trusted_keys; taxonomy-api:file-helpers
 | function | wp_zip_file_is_valid | wp-admin/includes/file.php | not started |  |
 | function | _crop_image_resource | wp-admin/includes/image-edit.php | not started |  |
 | function | _flip_image_resource | wp-admin/includes/image-edit.php | not started |  |
@@ -6504,7 +6504,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | download_url_error_max_body_size | wp-admin/includes/file.php | not started |  |
 | hook | dynamic: "{$action}_overrides", $overrides, $file ); // You may define your own function and pass the name in $overrides['upload_error_handler']. $upload_error_handler = 'wp_handle_upload_error'; if ( isset( $overrides['upload_error_handler'] | wp-admin/includes/file.php | not started |  |
 | hook | dynamic: "{$action}_prefilter", $file ); /** * Filters the override parameters for a file before it is uploaded to WordPress. * * The dynamic portion of the hook name, `$action`, refers to the post action. * * Possible hook names include: * * - `wp_handle_sideload_overrides` * - `wp_handle_upload_overrides` * * @since 5.7.0 * * @param array\|false $overrides An array of override parameters for this file. Boolean false if none are * provided. See {@see _wp_handle_upload()}. * @param array $file { * Reference to a single element from `$_FILES`. * * @type string $name The original name of the file on the client machine. * @type string $type The mime type of the file, if the browser provided this information. * @type string $tmp_name The temporary filename of the file in which the uploaded file was stored on the server. * @type int $size The size, in bytes, of the uploaded file. * @type int $error The error code associated with this file upload. * } */ $overrides = apply_filters( "{$action}_overrides", $overrides, $file ); // You may define your own function and pass the name in $overrides['upload_error_handler']. $upload_error_handler = 'wp_handle_upload_error'; if ( isset( $overrides['upload_error_handler'] ) ) { $upload_error_handler = $overrides['upload_error_handler']; } // You may have had one or more 'wp_handle_upload_prefilter' functions error out the file. Handle that gracefully. if ( isset( $file['error'] ) && ! is_numeric( $file['error'] ) && $file['error'] ) { return call_user_func_array( $upload_error_handler, array( &$file | wp-admin/includes/file.php | not started |  |
-| hook | editable_extensions | wp-admin/includes/file.php | not started |  |
+| hook | editable_extensions | wp-admin/includes/file.php | verified | src/admin/file_helpers.rs::wp_get_plugin_file_editable_extensions; taxonomy-api:file-helpers
 | hook | filesystem_method | wp-admin/includes/file.php | not started |  |
 | hook | filesystem_method_file | wp-admin/includes/file.php | not started |  |
 | hook | fs_ftp_connection_types | wp-admin/includes/file.php | not started |  |
@@ -6519,8 +6519,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_signature_hosts | wp-admin/includes/file.php | not started |  |
 | hook | wp_signature_softfail | wp-admin/includes/file.php | not started |  |
 | hook | wp_signature_url | wp-admin/includes/file.php | not started |  |
-| hook | wp_theme_editor_filetypes | wp-admin/includes/file.php | not started |  |
-| hook | wp_trusted_keys | wp-admin/includes/file.php | not started |  |
+| hook | wp_theme_editor_filetypes | wp-admin/includes/file.php | verified | src/admin/file_helpers.rs::wp_get_theme_file_editable_extensions; taxonomy-api:file-helpers
+| hook | wp_trusted_keys | wp-admin/includes/file.php | verified | src/admin/file_helpers.rs::wp_trusted_keys; taxonomy-api:file-helpers
 | hook | image_edit_before_change | wp-admin/includes/image-edit.php | not started |  |
 | hook | image_edit_thumbnails_separately | wp-admin/includes/image-edit.php | not started |  |
 | hook | image_editor_save_pre | wp-admin/includes/image-edit.php | not started |  |

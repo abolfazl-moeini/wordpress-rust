@@ -1263,6 +1263,50 @@ fn dispatch(
             out.insert(Key::Int(1), second);
             Value::Array(out)
         }
+        "wp_get_plugin_file_editable_extensions" => {
+            crate::admin::file_helpers::wp_get_plugin_file_editable_extensions(ctx, &arg(0))
+        }
+        "wp_get_theme_file_editable_extensions" => {
+            crate::admin::file_helpers::wp_get_theme_file_editable_extensions(ctx, &arg(0))
+        }
+        "wp_trusted_keys" => {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs() as i64);
+            crate::admin::file_helpers::wp_trusted_keys(ctx, now)
+        }
+        "verify_file_md5" => crate::admin::file_helpers::verify_file_md5(
+            &bytes_arg(args, 0, ""),
+            &bytes_arg(args, 1, ""),
+        ),
+        "list_files" => {
+            let levels = if args.len() > 1 { arg(1).to_int() } else { 100 };
+            let exclusions: Vec<Vec<u8>> = match arg(2) {
+                Value::Array(a) => a.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+                _ => Vec::new(),
+            };
+            let hidden = args.get(3).and_then(Json::as_bool).unwrap_or(false);
+            let listing = crate::admin::file_helpers::list_files(
+                &bytes_arg(args, 0, ""),
+                levels,
+                &exclusions,
+                hidden,
+            );
+            // The PHP oracle sorts the listing: readdir order is not part of the contract.
+            match listing {
+                Value::Array(a) => {
+                    let mut names: Vec<Vec<u8>> =
+                        a.iter().map(|(_, v)| v.to_string_bytes()).collect();
+                    names.sort();
+                    let mut out = PhpArray::new();
+                    for (i, n) in names.into_iter().enumerate() {
+                        out.insert(Key::Int(i as i64), Value::String(n));
+                    }
+                    Value::Array(out)
+                }
+                other => other,
+            }
+        }
         "wp_term_is_shared" => Value::Bool(tf::wp_term_is_shared(ctx, arg(0).to_int())?),
         "has_term_meta" => tf::has_term_meta(ctx, arg(0).to_int())?,
         "update_termmeta_cache" => {

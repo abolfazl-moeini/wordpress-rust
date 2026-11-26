@@ -1032,6 +1032,56 @@ def admin_taxonomy_calls():
     return calls
 
 
+def file_helper_calls(root_dir):
+    d = str(root_dir)
+    calls = []
+    for plugin in ('hello.php', 'akismet/akismet.php'):
+        calls.append({'fn': 'wp_get_plugin_file_editable_extensions', 'args': [plugin]})
+        calls.append({'fn': 'wp_get_plugin_file_editable_extensions', 'args': [plugin],
+                      'filters': {'editable_extensions': ['txt', 'php']}, 'record_hooks': ['editable_extensions']})
+    calls.append({'fn': 'wp_get_plugin_file_editable_extensions', 'args': ['x'], 'filters': {'editable_extensions': 'single'}})
+    calls.append({'fn': 'wp_get_plugin_file_editable_extensions', 'args': ['x'], 'filters': {'editable_extensions': None}})
+    for theme in ('twentytwentyone', 'x'):
+        calls.append({'fn': 'wp_get_theme_file_editable_extensions', 'args': [theme]})
+        calls.append({'fn': 'wp_get_theme_file_editable_extensions', 'args': [theme],
+                      'filters': {'wp_theme_editor_filetypes': ['pdf', 'txt', 'pdf', 'twig']},
+                      'record_hooks': ['wp_theme_editor_filetypes']})
+    calls.append({'fn': 'wp_get_theme_file_editable_extensions', 'args': ['x'], 'filters': {'wp_theme_editor_filetypes': []}})
+    calls.append({'fn': 'wp_trusted_keys', 'args': []})
+    calls.append({'fn': 'wp_trusted_keys', 'args': [], 'filters': {'wp_trusted_keys': ['k1', 'k2']}, 'record_hooks': ['wp_trusted_keys']})
+    # md5 of "hello\n" is b1946ac92492d2347c6235b4d2611184
+    hello = d + '/hello.txt'
+    empty = d + '/empty.txt'
+    for path, expected in [
+        (hello, 'b1946ac92492d2347c6235b4d2611184'),
+        (hello, 'B1946AC92492D2347C6235B4D2611184'),
+        (hello, 'sZRqySSS0jR8YjW00mERhA=='),
+        (hello, '0' * 32),
+        (hello, 'AAAAAAAAAAAAAAAAAAAAAA=='),
+        (hello, 'short'),
+        (hello, ''),
+        (empty, 'd41d8cd98f00b204e9800998ecf8427e'),
+        (empty, 'b1946ac92492d2347c6235b4d2611184'),
+    ]:
+        calls.append({'fn': 'verify_file_md5', 'args': [path, expected]})
+    for folder, levels, exclusions, hidden in [
+        (d + '/tree', 100, [], False),
+        (d + '/tree/', 100, [], False),
+        (d + '/tree', 1, [], False),
+        (d + '/tree', 2, [], False),
+        (d + '/tree', 100, ['skip'], False),
+        (d + '/tree', 100, [], True),
+        (d + '/tree', 100, ['.hidden', 'skip'], True),
+        (d + '/tree/empty-dir', 100, [], False),
+        (d + '/missing', 100, [], False),
+        ('', 100, [], False),
+        (d + '/tree', 0, [], False),
+        (d + '/tree//', 100, [], False),
+    ]:
+        calls.append({'fn': 'list_files', 'args': [folder, levels, exclusions, hidden]})
+    return calls
+
+
 def run_suite(suite, native, root, local, binary, config, selected, calls):
     if selected is not None and selected != suite:
         return []
@@ -1062,7 +1112,36 @@ def run_suite(suite, native, root, local, binary, config, selected, calls):
     }]
 
 
+def make_file_fixture(local):
+    import shutil
+    base = local / f'file-api-{os.getpid()}'
+    shutil.rmtree(base, ignore_errors=True)
+    (base / 'tree' / 'a' / 'b').mkdir(parents=True)
+    (base / 'tree' / 'empty-dir').mkdir()
+    (base / 'tree' / 'skip').mkdir()
+    (base / 'tree' / '.hidden').mkdir()
+    (base / 'hello.txt').write_text('hello\n')
+    (base / 'empty.txt').write_text('')
+    for rel in ('tree/top.txt', 'tree/a/one.php', 'tree/a/b/two.js', 'tree/skip/ignored.txt', 'tree/.hidden/h.txt', 'tree/.dotfile'):
+        (base / rel).write_text('x')
+    return base
+
+
 def cases(native, root, local, binary, config, selected, fetch=None):
+    if selected is None or selected == 'taxonomy-api:file-helpers':
+        fixture = make_file_fixture(local)
+        file_calls = file_helper_calls(fixture)
+    else:
+        fixture, file_calls = None, []
+    try:
+        return _cases(native, root, local, binary, config, selected, file_calls)
+    finally:
+        if fixture is not None:
+            import shutil
+            shutil.rmtree(fixture, ignore_errors=True)
+
+
+def _cases(native, root, local, binary, config, selected, file_calls):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
         + run_suite('taxonomy-api:taxonomy-class', native, root, local, binary, config, selected, taxonomy_class_calls())
@@ -1074,5 +1153,6 @@ def cases(native, root, local, binary, config, selected, fetch=None):
         + run_suite('taxonomy-api:term-query', native, root, local, binary, config, selected, term_query_calls())
         + run_suite('taxonomy-api:term-writes', native, root, local, binary, config, selected, term_write_calls())
         + run_suite('taxonomy-api:admin-taxonomy', native, root, local, binary, config, selected, admin_taxonomy_calls())
+        + run_suite('taxonomy-api:file-helpers', native, root, local, binary, config, selected, file_calls)
         + run_suite('taxonomy-api:writes', native, root, local, binary, config, selected, write_calls())
     )
