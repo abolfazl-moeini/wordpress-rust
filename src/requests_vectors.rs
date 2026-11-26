@@ -1108,6 +1108,72 @@ fn getid3_module(name: &str, args: &[Value]) -> Result<Json, String> {
         "getid3_flv::audioRateLookup" => m::flv_audio_rate_lookup(&arg(0)),
         "getid3_flv::audioBitDepthLookup" => m::flv_audio_bit_depth_lookup(&arg(0)),
         "getid3_flv::videoCodecLookup" => m::flv_video_codec_lookup(&arg(0)),
+        "getid3_id3v2::LanguageLookup" => {
+            m::id3v2_language_lookup(&arg(0), &or(1, Value::Bool(false)))
+        }
+        "getid3_id3v2::ETCOEventLookup" => m::id3v2_etco_event_lookup(&arg(0)),
+        "getid3_id3v2::SYTLContentTypeLookup" => m::id3v2_sytl_content_type_lookup(&arg(0)),
+        "getid3_id3v2::APICPictureTypeLookup" => {
+            m::id3v2_apic_picture_type_lookup(&arg(0), &or(1, Value::Bool(false)))
+        }
+        "getid3_id3v2::COMRReceivedAsLookup" => m::id3v2_comr_received_as_lookup(&arg(0)),
+        "getid3_id3v2::RVA2ChannelTypeLookup" => m::id3v2_rva2_channel_type_lookup(&arg(0)),
+        "getid3_id3v2::FrameNameLongLookup" => m::id3v2_frame_name_long_lookup(&arg(0)),
+        "getid3_id3v2::FrameNameShortLookup" => m::id3v2_frame_name_short_lookup(&arg(0)),
+        "getid3_id3v2::TextEncodingTerminatorLookup" => {
+            m::id3v2_text_encoding_terminator_lookup(&arg(0))
+        }
+        "getid3_id3v2::TextEncodingNameLookup" => m::id3v2_text_encoding_name_lookup(&arg(0)),
+        "getid3_id3v2::RemoveStringTerminator" => {
+            m::id3v2_remove_string_terminator(&arg(0), &arg(1))
+        }
+        "getid3_id3v2::MakeUTF16emptyStringEmpty" => {
+            Ok(m::id3v2_make_utf16_empty_string_empty(&arg(0)))
+        }
+        "getid3_id3v2::IsValidID3v2FrameName" => m::id3v2_is_valid_frame_name(&arg(0), &arg(1)),
+        "getid3_id3v2::IsANumber" => m::id3v2_is_a_number(
+            &arg(0),
+            &or(1, Value::Bool(false)),
+            &or(2, Value::Bool(false)),
+        ),
+        "getid3_id3v2::IsValidDateStampString" => m::id3v2_is_valid_date_stamp_string(&arg(0)),
+        "getid3_id3v2::ID3v2HeaderLength" => Ok(m::id3v2_header_length(&arg(0))),
+        "getid3_id3v2::ID3v22iTunesBrokenFrameName" => m::id3v2_itunes_broken_frame_name(&arg(0)),
+        "getid3_mp3::MPEGaudioVersionArray" => Ok(m::mp3_version_array()),
+        "getid3_mp3::MPEGaudioLayerArray" => Ok(m::mp3_layer_array()),
+        "getid3_mp3::MPEGaudioBitrateArray" => Ok(m::mp3_bitrate_array()),
+        "getid3_mp3::MPEGaudioFrequencyArray" => Ok(m::mp3_frequency_array()),
+        "getid3_mp3::MPEGaudioChannelModeArray" => Ok(m::mp3_channel_mode_array()),
+        "getid3_mp3::MPEGaudioModeExtensionArray" => Ok(m::mp3_mode_extension_array()),
+        "getid3_mp3::MPEGaudioEmphasisArray" => Ok(m::mp3_emphasis_array()),
+        "getid3_mp3::MPEGaudioHeaderBytesValid" => {
+            m::mp3_header_bytes_valid(&arg(0), &or(1, Value::Bool(false)))
+        }
+        "getid3_mp3::MPEGaudioHeaderValid" => m::mp3_header_valid(
+            &arg(0),
+            &or(1, Value::Bool(false)),
+            &or(2, Value::Bool(false)),
+        ),
+        "getid3_mp3::MPEGaudioHeaderDecode" => m::mp3_header_decode(&arg(0)),
+        "getid3_mp3::MPEGaudioFrameLength" => {
+            m::mp3_frame_length(&arg(0), &arg(1), &arg(2), &arg(3), &arg(4))
+        }
+        "getid3_mp3::ClosestStandardMP3Bitrate" => m::mp3_closest_standard_bitrate(&arg(0)),
+        "getid3_mp3::XingVBRidOffset" => m::mp3_xing_vbr_id_offset(&arg(0), &arg(1)),
+        "getid3_mp3::LAMEvbrMethodLookup" => m::mp3_lame_vbr_method_lookup(&arg(0)),
+        "getid3_mp3::LAMEmiscStereoModeLookup" => m::mp3_lame_misc_stereo_mode_lookup(&arg(0)),
+        "getid3_mp3::LAMEmiscSourceSampleFrequencyLookup" => {
+            m::mp3_lame_misc_source_sample_frequency_lookup(&arg(0))
+        }
+        "getid3_mp3::LAMEsurroundInfoLookup" => m::mp3_lame_surround_info_lookup(&arg(0)),
+        "getid3_mp3::LAMEpresetUsedLookup" => m::mp3_lame_preset_used_lookup(&arg(0)),
+        "getid3_matroska::TargetTypeValue" => m::mkv_target_type_value(&arg(0)),
+        "getid3_matroska::BlockLacingType" => m::mkv_block_lacing_type(&arg(0)),
+        "getid3_matroska::CodecIDtoCommonName" => m::mkv_codec_id_to_common_name(&arg(0)),
+        "getid3_matroska::displayUnit" => m::mkv_display_unit(&arg(0)),
+        "getid3_riff::waveSNDMtagLookup" => m::riff_wave_sndm_tag_lookup(&arg(0)),
+        "getid3_riff::wFormatTagLookup" => m::riff_wformat_tag_lookup(&arg(0)),
+        "getid3_riff::fourccLookup" => m::riff_fourcc_lookup(&arg(0)),
         "getid3_id3v1::cutfield" => m::id3v1_cutfield(&arg(0)).map(Value::String),
         "getid3_id3v1::ArrayOfGenres" => Ok(m::id3v1_array_of_genres(&or(0, Value::Bool(false)))),
         "getid3_id3v1::LookupGenreName" => {
