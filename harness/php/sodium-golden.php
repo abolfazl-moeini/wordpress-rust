@@ -505,6 +505,46 @@ class Wprs_Crypto_Expose extends ParagonIE_Sodium_Crypto {
     public static function scalarmult_throw_if_zero($q) { return parent::scalarmult_throw_if_zero($q); }
 }
 
+class Wprs_Compat_Expose extends ParagonIE_Sodium_Compat {
+    public static function use_fallback($sodium_func_name = '') { return parent::use_fallback($sodium_func_name); }
+    public static function useNewSodiumAPI() { return parent::useNewSodiumAPI(); }
+}
+
+function wprs_refs(array &$a): array {
+    $r = [];
+    foreach ($a as $k => &$v) { $r[$k] = &$v; }
+    return $r;
+}
+
+function wprs_compat_summarize(string $fn, $ret, array $args, array $spec) {
+    $K = 'ParagonIE_Sodium_Crypto';
+    $C = 'ParagonIE_Sodium_Compat';
+    if (str_ends_with($fn, '_keygen')) { return ['len' => strlen($ret)]; }
+    switch ($fn) {
+        case 'randombytes_buf': return ['len' => strlen($ret)];
+        case 'randombytes_uniform': return ['in_range' => $ret >= 0 && $ret < (int) $args[0]];
+        case 'randombytes_random16': return ['in_range' => $ret >= 0 && $ret <= 65535];
+        case 'crypto_sign_keypair':
+            $pk = ParagonIE_Sodium_Core_Ed25519::publickey_from_secretkey(substr($ret, 0, 32));
+            return ['len' => strlen($ret), 'consistent' => substr($ret, 32, 32) === $pk && substr($ret, 64, 32) === $pk];
+        case 'crypto_box_keypair':
+        case 'crypto_kx_keypair':
+            return ['len' => strlen($ret), 'consistent' => $K::scalarmult_base(substr($ret, 0, 32)) === substr($ret, 32, 32)];
+        case 'ristretto255_random': return ['len' => strlen($ret), 'valid' => $C::ristretto255_is_valid_point($ret)];
+        case 'ristretto255_scalar_random':
+            return ['len' => strlen($ret), 'lt_l' => ParagonIE_Sodium_Core_Ed25519::check_S_lt_L($ret), 'top_clear' => (ord($ret[31]) & 0xe0) === 0, 'nonzero' => $ret !== str_repeat("\0", 32)];
+        case 'crypto_secretstream_xchacha20poly1305_init_push':
+            return ['hlen' => strlen($ret[1]), 'same' => $C::crypto_secretstream_xchacha20poly1305_init_pull($ret[1], $args[0]) === $ret[0]];
+        case 'crypto_box_seal':
+            $o = ['len' => strlen($ret)];
+            if (isset($spec['open_seed'])) {
+                $o['opens'] = $C::crypto_box_seal_open($ret, $C::crypto_box_seed_keypair(hex2bin($spec['open_seed']))) === $args[0];
+            }
+            return $o;
+    }
+    return wprs_curve_out($ret);
+}
+
 function wprs_curve_limbs(ParagonIE_Sodium_Core_Curve25519_Fe $v): array {
     return [$v->e0, $v->e1, $v->e2, $v->e3, $v->e4, $v->e5, $v->e6, $v->e7, $v->e8, $v->e9];
 }
@@ -538,6 +578,13 @@ function wprs_curve_arg($v) {
         $s[$idx] = chr(ord($s[$idx]) ^ 1);
         return $s;
     };
+    if (isset($v['call'])) {
+        $c = $v['call'];
+        $cargs = array_map('wprs_curve_arg', $c['args']);
+        $r = call_user_func_array(['ParagonIE_Sodium_Compat', $c['fn']], wprs_refs($cargs));
+        if (isset($c['pick'])) { $r = $r[$c['pick']]; }
+        return $flip($r, $c['tamper'] ?? null);
+    }
     if (isset($v['seed_keypair'])) { return $K::box_seed_keypair(hex2bin($v['seed_keypair'])); }
     if (isset($v['bsk_of'])) { return substr($K::box_seed_keypair(hex2bin($v['bsk_of'])), 0, 32); }
     if (isset($v['bpk_of'])) { return substr($K::box_seed_keypair(hex2bin($v['bpk_of'])), 32, 32); }
@@ -713,6 +760,17 @@ function wprs_sodium_curve(array $spec): array {
                     return ['len' => strlen($r), 'valid' => $cls::is_valid_point($r)];
                 }
                 return wprs_curve_out($cls::{$fn}(...$args));
+            })(),
+            'compat_fn' => (static function () use ($spec) {
+                $fn = $spec['fn'];
+                $args = array_map('wprs_curve_arg', $spec['args']);
+                $refs = wprs_refs($args);
+                $ret = call_user_func_array(['Wprs_Compat_Expose', $fn], $refs);
+                $out = ['ret' => wprs_compat_summarize($fn, $ret, $args, $spec)];
+                if (in_array($fn, ['add', 'sub', 'increment', 'memzero', 'crypto_generichash_final', 'crypto_generichash_update', 'crypto_secretstream_xchacha20poly1305_push', 'crypto_secretstream_xchacha20poly1305_pull', 'crypto_secretstream_xchacha20poly1305_rekey'], true)) {
+                    $out['after'] = wprs_curve_out($args[0]);
+                }
+                return $out;
             })(),
             'stream_ops' => (static function () use ($spec) {
                 $K = 'ParagonIE_Sodium_Crypto';

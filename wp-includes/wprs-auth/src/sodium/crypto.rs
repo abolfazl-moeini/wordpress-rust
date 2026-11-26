@@ -369,12 +369,7 @@ pub fn generichash_init(key: &[u8], output_length: i64) -> Result<Vec<u8>, Sodiu
     if output_length > 64 {
         return Err(SodiumError::sodium("Invalid output size"));
     }
-    if output_length < 0 {
-        return Err(SodiumError::runtime(
-            "negative BLAKE2b output lengths are not supported",
-        ));
-    }
-    Ok(Blake2bContext::init(k, output_length as usize, None, None)?.to_bytes())
+    Ok(Blake2bContext::init_signed(k, output_length, None, None)?.to_bytes())
 }
 
 /// `generichash_init_salt_personal($key, $outputLength, $salt, $personal)`
@@ -394,16 +389,11 @@ pub fn generichash_init_salt_personal(
     if output_length > 64 {
         return Err(SodiumError::sodium("Invalid output size"));
     }
-    if output_length < 0 {
-        return Err(SodiumError::runtime(
-            "negative BLAKE2b output lengths are not supported",
-        ));
-    }
     // BLAKE2b::init reads exactly 16 salt/personal bytes through an SplFixedArray.
     if s.is_some_and(|v| v.len() < 16) || p.is_some_and(|v| v.len() < 16) {
         return Err(index_error());
     }
-    Ok(Blake2bContext::init(k, output_length as usize, s, p)?.to_bytes())
+    Ok(Blake2bContext::init_signed(k, output_length, s, p)?.to_bytes())
 }
 
 /// `generichash_update($ctx, $message)`

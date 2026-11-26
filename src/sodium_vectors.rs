@@ -9,6 +9,7 @@ use wprs_auth::sodium::{
     base64::Base64Variant,
     blake2b::{self, Blake2bContext, Word64},
     chacha20::{self, ChaCha20Ctx},
+    compat::{self as compat, Ret},
     crypto as cr,
     curve25519::{self as curve, Fe, GeArg, GeCached, GeP1p1, GeP2, GeP3, GePrecomp},
     curve25519_ge as ge, ed25519 as ed,
@@ -1079,6 +1080,28 @@ fn curve_arg(v: &Json) -> Result<CurveArg, SodiumError> {
         }
         bytes
     };
+    if let Some(call) = map.get("call") {
+        let name = call["fn"].as_str().unwrap_or("");
+        let mut cargs = Vec::new();
+        for a in call["args"].as_array().cloned().unwrap_or_default() {
+            cargs.push(curve_arg_to_value(curve_arg(&a)?)?);
+        }
+        let mut ret = compat::call(name, &mut cargs)?;
+        if let Some(i) = call.get("pick").and_then(Json::as_u64)
+            && let Ret::List(items) = ret
+        {
+            ret = items.into_iter().nth(i as usize).unwrap_or(Ret::Null);
+        }
+        return match ret {
+            Ret::Bytes(b) => Ok(CurveArg::Bytes(tamper(
+                b,
+                call.get("tamper").unwrap_or(&Json::Null),
+            ))),
+            _ => Err(SodiumError::runtime(
+                "call argument did not return a string",
+            )),
+        };
+    }
     if let Some(seed) = map.get("seed_keypair") {
         return Ok(CurveArg::Bytes(cr::box_seed_keypair(&curve_hex(seed)?)?));
     }
@@ -1943,8 +1966,148 @@ fn replay_curve(spec: &Json) -> Result<Json, String> {
     })
 }
 
+fn curve_arg_to_value(arg: CurveArg) -> Result<Value, SodiumError> {
+    match arg {
+        CurveArg::Bytes(b) => Ok(Value::String(b)),
+        CurveArg::Val(v) => Ok(v),
+        _ => Err(SodiumError::runtime(
+            "argument cannot be used as a PHP value",
+        )),
+    }
+}
+
+fn compat_ret_json(r: &Ret) -> Json {
+    match r {
+        Ret::Null => Json::Null,
+        Ret::Bool(b) => json!(b),
+        Ret::Int(i) => json!(i),
+        Ret::Bytes(b) => json!({"hex": hex_encode(b)}),
+        Ret::List(items) => Json::Array(items.iter().map(compat_ret_json).collect()),
+    }
+}
+
+fn compat_summarize(
+    name: &str,
+    ret: &Ret,
+    args: &[Value],
+    open_seed: Option<&[u8]>,
+) -> Result<Json, SodiumError> {
+    let bytes = |r: &Ret| match r {
+        Ret::Bytes(b) => b.clone(),
+        _ => Vec::new(),
+    };
+    if name.ends_with("_keygen") {
+        return Ok(json!({"len": bytes(ret).len()}));
+    }
+    Ok(match name {
+        "randombytes_buf" => json!({"len": bytes(ret).len()}),
+        "randombytes_uniform" => {
+            let r = match ret {
+                Ret::Int(i) => *i,
+                _ => -1,
+            };
+            json!({"in_range": r >= 0 && r < args.first().map_or(0, Value::to_int)})
+        }
+        "randombytes_random16" => {
+            let r = match ret {
+                Ret::Int(i) => *i,
+                _ => -1,
+            };
+            json!({"in_range": (0..=65535).contains(&r)})
+        }
+        "crypto_sign_keypair" => {
+            let kp = bytes(ret);
+            let pk = ed::publickey_from_secretkey(&kp[..32])?;
+            json!({"len": kp.len(), "consistent": kp[32..64] == pk[..] && kp[64..96] == pk[..]})
+        }
+        "crypto_box_keypair" | "crypto_kx_keypair" => {
+            let kp = bytes(ret);
+            json!({"len": kp.len(), "consistent": cr::scalarmult_base(&kp[..32])? == kp[32..]})
+        }
+        "ristretto255_random" => {
+            let r = bytes(ret);
+            json!({"len": r.len(), "valid": matches!(compat::call("ristretto255_is_valid_point", &mut vec![Value::String(r.clone())])?, Ret::Bool(true))})
+        }
+        "ristretto255_scalar_random" => {
+            let r = bytes(ret);
+            json!({
+                "len": r.len(),
+                "lt_l": ed::check_s_lt_l(&r)?,
+                "top_clear": (r[31] & 0xe0) == 0,
+                "nonzero": r != vec![0u8; 32],
+            })
+        }
+        "crypto_secretstream_xchacha20poly1305_init_push" => {
+            let Ret::List(items) = ret else {
+                return Ok(Json::Null);
+            };
+            let (state, header) = (bytes(&items[0]), bytes(&items[1]));
+            let key = match args.first() {
+                Some(Value::String(k)) => k.clone(),
+                _ => Vec::new(),
+            };
+            json!({"hlen": header.len(), "same": cr::secretstream_xchacha20poly1305_init_pull(&key, &header)? == state})
+        }
+        "crypto_box_seal" => {
+            let sealed = bytes(ret);
+            let mut o = json!({"len": sealed.len()});
+            if let Some(seed) = open_seed {
+                let kp = cr::box_seed_keypair(seed)?;
+                let msg = match args.first() {
+                    Some(Value::String(m)) => m.clone(),
+                    _ => Vec::new(),
+                };
+                o["opens"] = json!(cr::box_seal_open(&sealed, &kp)? == msg);
+            }
+            o
+        }
+        _ => compat_ret_json(ret),
+    })
+}
+
+fn replay_compat(spec: &Json) -> Result<Json, String> {
+    let res: Result<Json, SodiumError> = (|| {
+        let name = spec["fn"].as_str().unwrap_or("");
+        let mut args = Vec::new();
+        for a in spec["args"].as_array().cloned().unwrap_or_default() {
+            args.push(curve_arg_to_value(curve_arg(&a)?)?);
+        }
+        let open_seed = match spec.get("open_seed").and_then(Json::as_str) {
+            Some(h) => Some(hex_decode(h).map_err(SodiumError::runtime)?),
+            None => None,
+        };
+        let ret = compat::call(name, &mut args)?;
+        let mut out = json!({"ret": compat_summarize(name, &ret, &args, open_seed.as_deref())?});
+        if matches!(
+            name,
+            "add"
+                | "sub"
+                | "increment"
+                | "memzero"
+                | "crypto_generichash_final"
+                | "crypto_generichash_update"
+                | "crypto_secretstream_xchacha20poly1305_push"
+                | "crypto_secretstream_xchacha20poly1305_pull"
+                | "crypto_secretstream_xchacha20poly1305_rekey"
+        ) {
+            out["after"] = match &args[0] {
+                Value::String(b) => json!({"hex": hex_encode(b)}),
+                other => json!(other.to_int()),
+            };
+        }
+        Ok(out)
+    })();
+    Ok(match res {
+        Ok(val) => json!({"ok": val}),
+        Err(err) => json!({"thrown": [err.class, err.message]}),
+    })
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     if let Some(spec) = input.get("curve") {
+        if spec.get("op").and_then(Json::as_str) == Some("compat_fn") {
+            return replay_compat(spec);
+        }
         return replay_curve(spec);
     }
     if let Some(spec) = input.get("aegis") {

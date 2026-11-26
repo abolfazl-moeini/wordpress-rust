@@ -1,4 +1,5 @@
 """Differential golden inputs for wp-includes/sodium_compat."""
+import json
 import random
 
 SCRIPT = 'harness/php/sodium-golden.php'
@@ -188,6 +189,9 @@ register('ParagonIE_Sodium_Crypto', 'src/Crypto.php', [
     'secretstream_xchacha20poly1305_pull', 'secretstream_xchacha20poly1305_rekey', 'sign_detached', 'sign',
     'sign_open', 'sign_verify_detached',
 ], 64)
+
+# Slice 11: ParagonIE_Sodium_Compat (125 methods)
+register('ParagonIE_Sodium_Compat', 'src/Compat.php', ['add', 'base642bin', 'bin2base64', 'bin2hex', 'compare', 'crypto_aead_aegis128l_decrypt', 'crypto_aead_aegis128l_encrypt', 'crypto_aead_aegis128l_keygen', 'crypto_aead_aegis256_decrypt', 'crypto_aead_aegis256_encrypt', 'crypto_aead_aegis256_keygen', 'crypto_aead_aes256gcm_keygen', 'crypto_aead_chacha20poly1305_decrypt', 'crypto_aead_chacha20poly1305_encrypt', 'crypto_aead_chacha20poly1305_ietf_decrypt', 'crypto_aead_chacha20poly1305_keygen', 'crypto_aead_chacha20poly1305_ietf_encrypt', 'crypto_aead_chacha20poly1305_ietf_keygen', 'crypto_aead_xchacha20poly1305_ietf_decrypt', 'crypto_aead_xchacha20poly1305_ietf_encrypt', 'crypto_aead_xchacha20poly1305_ietf_keygen', 'crypto_auth', 'crypto_auth_keygen', 'crypto_auth_verify', 'crypto_box', 'crypto_box_seal', 'crypto_box_seal_open', 'crypto_box_keypair', 'crypto_box_keypair_from_secretkey_and_publickey', 'crypto_box_open', 'crypto_box_publickey', 'crypto_box_publickey_from_secretkey', 'crypto_box_secretkey', 'crypto_box_seed_keypair', 'crypto_generichash', 'crypto_generichash_final', 'crypto_generichash_init', 'crypto_generichash_init_salt_personal', 'crypto_generichash_update', 'crypto_generichash_keygen', 'crypto_kdf_derive_from_key', 'crypto_kdf_keygen', 'crypto_kx', 'crypto_kx_seed_keypair', 'crypto_kx_keypair', 'crypto_kx_client_session_keys', 'crypto_kx_server_session_keys', 'crypto_kx_secretkey', 'crypto_kx_publickey', 'crypto_pwhash', 'crypto_pwhash_is_available', 'crypto_pwhash_str', 'crypto_pwhash_str_needs_rehash', 'crypto_pwhash_str_verify', 'crypto_pwhash_scryptsalsa208sha256', 'crypto_pwhash_scryptsalsa208sha256_is_available', 'crypto_pwhash_scryptsalsa208sha256_str', 'crypto_pwhash_scryptsalsa208sha256_str_verify', 'crypto_scalarmult', 'crypto_scalarmult_base', 'crypto_secretbox', 'crypto_secretbox_open', 'crypto_secretbox_keygen', 'crypto_secretbox_xchacha20poly1305', 'crypto_secretbox_xchacha20poly1305_open', 'crypto_secretstream_xchacha20poly1305_init_push', 'crypto_secretstream_xchacha20poly1305_init_pull', 'crypto_secretstream_xchacha20poly1305_push', 'crypto_secretstream_xchacha20poly1305_pull', 'crypto_secretstream_xchacha20poly1305_keygen', 'crypto_secretstream_xchacha20poly1305_rekey', 'crypto_shorthash', 'crypto_shorthash_keygen', 'crypto_sign', 'crypto_sign_open', 'crypto_sign_keypair', 'crypto_sign_keypair_from_secretkey_and_publickey', 'crypto_sign_seed_keypair', 'crypto_sign_publickey', 'crypto_sign_publickey_from_secretkey', 'crypto_sign_secretkey', 'crypto_sign_detached', 'crypto_sign_verify_detached', 'crypto_sign_ed25519_pk_to_curve25519', 'crypto_sign_ed25519_sk_to_curve25519', 'crypto_stream', 'crypto_stream_xor', 'crypto_stream_keygen', 'crypto_stream_xchacha20', 'crypto_stream_xchacha20_xor', 'crypto_stream_xchacha20_xor_ic', 'crypto_stream_xchacha20_keygen', 'hex2bin', 'increment', 'is_zero', 'library_version_major', 'library_version_minor', 'memcmp', 'memzero', 'pad', 'unpad', 'polyfill_is_fast', 'randombytes_buf', 'randombytes_uniform', 'randombytes_random16', 'ristretto255_is_valid_point', 'ristretto255_add', 'ristretto255_sub', 'ristretto255_from_hash', 'ristretto255_random', 'ristretto255_scalar_random', 'ristretto255_scalar_invert', 'ristretto255_scalar_negate', 'ristretto255_scalar_complement', 'ristretto255_scalar_add', 'ristretto255_scalar_sub', 'ristretto255_scalar_mul', 'scalarmult_ristretto255', 'scalarmult_ristretto255_base', 'ristretto255_scalar_reduce', 'runtime_speed_test', 'sub', 'version_string', 'use_fallback', 'useNewSodiumAPI'], 64)
 
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
@@ -2360,6 +2364,287 @@ def crypto_programs(rng, method, n):
     return out[:n]
 
 
+COMPAT_SIG = json.loads(r'''{"add":[["val","v",null,true],["addv","v",null,false]],"base642bin":[["encoded","string",null,false],["variant","v",null,false],["ignore","v",null,false]],"bin2base64":[["decoded","string",null,false],["variant","v",null,false]],"bin2hex":[["string","string",null,false]],"compare":[["left","string",null,false],["right","string",null,false]],"crypto_aead_aegis128l_decrypt":[["ciphertext","string",null,false],["assocData","string",null,false],["nonce","string",[["!==",16]],false],["key","string",[["!==",16]],false]],"crypto_aead_aegis128l_encrypt":[["plaintext","string",null,false],["assocData","string",null,false],["nonce","string",[["!==",16]],false],["key","string",[["!==",16]],false]],"crypto_aead_aegis128l_keygen":[],"crypto_aead_aegis256_decrypt":[["ciphertext","string",null,false],["assocData","string",null,false],["nonce","string",[["!==",32]],false],["key","string",[["!==",32]],false]],"crypto_aead_aegis256_encrypt":[["plaintext","string",null,false],["assocData","string",null,false],["nonce","string",[["!==",32]],false],["key","string",[["!==",32]],false]],"crypto_aead_aegis256_keygen":[],"crypto_aead_aes256gcm_is_available":[],"crypto_aead_aes256gcm_decrypt":[["ciphertext","string",[["<",16]],false],["assocData","string",null,false],["nonce","string",[["!==",12]],false],["key","string",[["!==",32]],false]],"crypto_aead_aes256gcm_encrypt":[["plaintext","string",null,false],["assocData","string",null,false],["nonce","string",[["!==",12]],false],["key","string",[["!==",32]],false]],"crypto_aead_aes256gcm_keygen":[],"crypto_aead_chacha20poly1305_decrypt":[["ciphertext","string",[["<",16]],false],["assocData","string",null,false],["nonce","string",[["!==",8]],false],["key","string",[["!==",32]],false]],"crypto_aead_chacha20poly1305_encrypt":[["plaintext","string",null,false],["assocData","string",null,false],["nonce","string",[["!==",8]],false],["key","string",[["!==",32]],false]],"crypto_aead_chacha20poly1305_ietf_decrypt":[["ciphertext","string",[["<",16]],false],["assocData","string",null,false],["nonce","string",[["!==",12]],false],["key","string",[["!==",32]],false]],"crypto_aead_chacha20poly1305_keygen":[],"crypto_aead_chacha20poly1305_ietf_encrypt":[["plaintext","string",null,false],["assocData","string",null,false],["nonce","string",[["!==",12]],false],["key","string",[["!==",32]],false]],"crypto_aead_chacha20poly1305_ietf_keygen":[],"crypto_aead_xchacha20poly1305_ietf_decrypt":[["ciphertext","string",[["<",16]],false],["assocData","string",null,false],["nonce","string",[["!==",24]],false],["key","string",[["!==",32]],false],["dontFallback","v",null,false]],"crypto_aead_xchacha20poly1305_ietf_encrypt":[["plaintext","string",null,false],["assocData","string",null,false],["nonce","string",[["!==",24]],false],["key","string",[["!==",32]],false],["dontFallback","v",null,false]],"crypto_aead_xchacha20poly1305_ietf_keygen":[],"crypto_auth":[["message","string",null,false],["key","string",[["!==",32]],false]],"crypto_auth_keygen":[],"crypto_auth_verify":[["mac","string",[["!==",32]],false],["message","string",null,false],["key","string",[["!==",32]],false]],"crypto_box":[["plaintext","string",null,false],["nonce","string",[["!==",24]],false],["keypair","string",[["!==",64]],false]],"crypto_box_seal":[["plaintext","string",null,false],["publicKey","string",[["!==",32]],false]],"crypto_box_seal_open":[["ciphertext","string",null,false],["keypair","string",[["!==",64]],false]],"crypto_box_keypair":[],"crypto_box_keypair_from_secretkey_and_publickey":[["secretKey","string",[["!==",32]],false],["publicKey","string",[["!==",32]],false]],"crypto_box_open":[["ciphertext","string",[["<",16]],false],["nonce","string",[["!==",24]],false],["keypair","string",[["!==",64]],false]],"crypto_box_publickey":[["keypair","string",[["!==",64]],false]],"crypto_box_publickey_from_secretkey":[["secretKey","string",[["!==",32]],false]],"crypto_box_secretkey":[["keypair","string",[["!==",64]],false]],"crypto_box_seed_keypair":[["seed","string",null,false]],"crypto_generichash":[["message","string",null,false],["key","string",[["<",16],[">",64]],false],["length","int",null,false]],"crypto_generichash_final":[["ctx","string",null,true],["length","int",null,false]],"crypto_generichash_init":[["key","string",[["<",16],[">",64]],false],["length","int",null,false]],"crypto_generichash_init_salt_personal":[["key","string",[[">",64]],false],["length","int",null,false],["salt","string",null,false],["personal","string",null,false]],"crypto_generichash_update":[["ctx","string",null,true],["message","string",null,false]],"crypto_generichash_keygen":[],"crypto_kdf_derive_from_key":[["subkey_len","int",null,false],["subkey_id","int",null,false],["context","string",[["!==",8]],false],["key","string",[["!==",32]],false]],"crypto_kdf_keygen":[],"crypto_kx":[["my_secret","string",[["!==",32]],false],["their_public","string",[["!==",32]],false],["client_public","string",[["!==",32]],false],["server_public","string",[["!==",32]],false],["dontFallback","v",null,false]],"crypto_kx_seed_keypair":[["seed","string",[["!==",32]],false]],"crypto_kx_keypair":[],"crypto_kx_client_session_keys":[["keypair","string",[["!==",64]],false],["serverPublicKey","string",[["!==",32]],false]],"crypto_kx_server_session_keys":[["keypair","string",[["!==",64]],false],["clientPublicKey","string",[["!==",32]],false]],"crypto_kx_secretkey":[["kp","v",null,false]],"crypto_kx_publickey":[["kp","v",null,false]],"crypto_pwhash":[["outlen","int",null,false],["passwd","string",null,false],["salt","v",null,false],["opslimit","int",null,false],["memlimit","int",null,false],["alg","v",null,false]],"crypto_pwhash_is_available":[],"crypto_pwhash_str":[["passwd","string",null,false],["opslimit","int",null,false],["memlimit","int",null,false]],"crypto_pwhash_str_needs_rehash":[["hash","string",null,false],["opslimit","int",null,false],["memlimit","int",null,false]],"crypto_pwhash_str_verify":[["passwd","string",null,false],["hash","string",null,false]],"crypto_pwhash_scryptsalsa208sha256":[["outlen","int",null,false],["passwd","string",null,false],["salt","v",null,false],["opslimit","int",null,false],["memlimit","int",null,false]],"crypto_pwhash_scryptsalsa208sha256_is_available":[],"crypto_pwhash_scryptsalsa208sha256_str":[["passwd","string",null,false],["opslimit","int",null,false],["memlimit","int",null,false]],"crypto_pwhash_scryptsalsa208sha256_str_verify":[["passwd","string",null,false],["hash","string",null,false]],"crypto_scalarmult":[["secretKey","string",[["!==",32]],false],["publicKey","string",[["!==",32]],false]],"crypto_scalarmult_base":[["secretKey","string",[["!==",32]],false]],"crypto_secretbox":[["plaintext","string",null,false],["nonce","string",[["!==",24]],false],["key","string",[["!==",32]],false]],"crypto_secretbox_open":[["ciphertext","string",null,false],["nonce","string",[["!==",24]],false],["key","string",[["!==",32]],false]],"crypto_secretbox_keygen":[],"crypto_secretbox_xchacha20poly1305":[["plaintext","string",null,false],["nonce","string",[["!==",24]],false],["key","string",[["!==",32]],false]],"crypto_secretbox_xchacha20poly1305_open":[["ciphertext","string",[["<",16]],false],["nonce","string",[["!==",24]],false],["key","string",[["!==",32]],false]],"crypto_secretstream_xchacha20poly1305_init_push":[["key","v",null,false]],"crypto_secretstream_xchacha20poly1305_init_pull":[["header","v",[["<",24]],false],["key","v",null,false]],"crypto_secretstream_xchacha20poly1305_push":[["state","v",null,true],["msg","v",null,false],["aad","v",null,false],["tag","v",null,false]],"crypto_secretstream_xchacha20poly1305_pull":[["state","v",null,true],["msg","v",null,false],["aad","v",null,false]],"crypto_secretstream_xchacha20poly1305_keygen":[],"crypto_secretstream_xchacha20poly1305_rekey":[["state","v",null,true]],"crypto_shorthash":[["message","string",null,false],["key","string",[["!==",16]],false]],"crypto_shorthash_keygen":[],"crypto_sign":[["message","string",null,false],["secretKey","string",[["!==",64]],false]],"crypto_sign_open":[["signedMessage","string",[["<",64]],false],["publicKey","string",[["!==",32]],false]],"crypto_sign_keypair":[],"crypto_sign_keypair_from_secretkey_and_publickey":[["sk","string",[["!==",64]],false],["pk","string",[["!==",32]],false]],"crypto_sign_seed_keypair":[["seed","string",null,false]],"crypto_sign_publickey":[["keypair","string",[["!==",96]],false]],"crypto_sign_publickey_from_secretkey":[["secretKey","string",[["!==",64]],false]],"crypto_sign_secretkey":[["keypair","string",[["!==",96]],false]],"crypto_sign_detached":[["message","string",null,false],["secretKey","string",[["!==",64]],false]],"crypto_sign_verify_detached":[["signature","string",[["!==",64]],false],["message","string",null,false],["publicKey","string",[["!==",32]],false]],"crypto_sign_ed25519_pk_to_curve25519":[["pk","string",[["<",32]],false]],"crypto_sign_ed25519_sk_to_curve25519":[["sk","string",[["<",32]],false]],"crypto_stream":[["len","int",null,false],["nonce","string",[["!==",24]],false],["key","string",[["!==",32]],false]],"crypto_stream_xor":[["message","string",null,false],["nonce","string",[["!==",24]],false],["key","string",[["!==",32]],false]],"crypto_stream_keygen":[],"crypto_stream_xchacha20":[["len","int",null,false],["nonce","string",[["!==",24]],false],["key","string",[["!==",32]],false],["dontFallback","v",null,false]],"crypto_stream_xchacha20_xor":[["message","string",null,false],["nonce","string",[["!==",24]],false],["key","string",[["!==",32]],false],["dontFallback","v",null,false]],"crypto_stream_xchacha20_xor_ic":[["message","string",null,false],["nonce","string",[["!==",24]],false],["counter","int",null,false],["key","string",[["!==",32]],false],["dontFallback","v",null,false]],"crypto_stream_xchacha20_keygen":[],"hex2bin":[["string","string",null,false],["ignore","string",null,false]],"increment":[["var","string",null,true]],"is_zero":[["str","v",null,false]],"library_version_major":[],"library_version_minor":[],"memcmp":[["left","string",null,false],["right","string",null,false]],"memzero":[["var","string",null,true]],"pad":[["unpadded","string",null,false],["blockSize","int",null,false],["dontFallback","v",null,false]],"unpad":[["padded","string",null,false],["blockSize","int",null,false],["dontFallback","v",null,false]],"polyfill_is_fast":[],"randombytes_buf":[["numBytes","v",null,false]],"randombytes_uniform":[["range","v",null,false]],"randombytes_random16":[],"ristretto255_is_valid_point":[["p","v",null,false],["dontFallback","v",null,false]],"ristretto255_add":[["p","v",null,false],["q","v",null,false],["dontFallback","v",null,false]],"ristretto255_sub":[["p","v",null,false],["q","v",null,false],["dontFallback","v",null,false]],"ristretto255_from_hash":[["r","v",null,false],["dontFallback","v",null,false]],"ristretto255_random":[["dontFallback","v",null,false]],"ristretto255_scalar_random":[["dontFallback","v",null,false]],"ristretto255_scalar_invert":[["s","v",null,false],["dontFallback","v",null,false]],"ristretto255_scalar_negate":[["s","v",null,false],["dontFallback","v",null,false]],"ristretto255_scalar_complement":[["s","v",null,false],["dontFallback","v",null,false]],"ristretto255_scalar_add":[["x","v",null,false],["y","v",null,false],["dontFallback","v",null,false]],"ristretto255_scalar_sub":[["x","v",null,false],["y","v",null,false],["dontFallback","v",null,false]],"ristretto255_scalar_mul":[["x","v",null,false],["y","v",null,false],["dontFallback","v",null,false]],"scalarmult_ristretto255":[["n","v",null,false],["p","v",null,false],["dontFallback","v",null,false]],"scalarmult_ristretto255_base":[["n","v",null,false],["dontFallback","v",null,false]],"ristretto255_scalar_reduce":[["s","v",null,false],["dontFallback","v",null,false]],"runtime_speed_test":[["iterations","v",null,false],["maxTimeout","v",null,false]],"sub":[["val","v",null,true],["addv","v",null,false]],"version_string":[],"use_fallback":[["sodium_func_name","v",null,false]],"useNewSodiumAPI":[]}''')
+COMPAT_SKIP = ('crypto_aead_aes256gcm_is_available', 'crypto_aead_aes256gcm_decrypt', 'crypto_aead_aes256gcm_encrypt')
+
+
+def compat_programs(rng, method, n):
+    import base64 as b64
+    sig = COMPAT_SIG[method]
+
+    def key(nbytes=32):
+        return rand_bytes(rng, nbytes, nbytes).hex()
+
+    def hexs(nbytes):
+        return hx(bytes.fromhex(key(nbytes)))
+
+    def tamper(p=0.3):
+        return rng.randrange(300) if rng.random() < p else None
+
+    def msg():
+        k = rng.choice([0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65, rng.randint(0, 120)])
+        return hx(rand_bytes(rng, k, k))
+
+    def fn(*args, **extra):
+        d = {'op': 'compat_fn', 'fn': method, 'args': list(args)}
+        d.update(extra)
+        return {'curve': d}
+
+    def call(fname, args, tm=None, pick=None):
+        c = {'fn': fname, 'args': list(args)}
+        if tm is not None:
+            c['tamper'] = tm
+        if pick is not None:
+            c['pick'] = pick
+        return {'call': c}
+
+    def wrong_type():
+        return rng.choice([5, None, True, 1.5, arr([])])
+
+    # ---- generic parameter generator
+    def gen_param(pname, kind, lens, byref):
+        lo, hi, exact = 0, 100, None
+        for op, c in (lens or []):
+            if op == '!==':
+                exact = c
+            elif op == '<':
+                lo = max(lo, c)
+            elif op == '>':
+                hi = min(hi, c)
+        if pname == 'variant':
+            return rng.choice([1, 3, 5, 7, 1, 3, 5, 7, 0, 2, 8, True, hx('1'), None])
+        if pname == 'ignore':
+            return hx(rng.choice([b'', b'', b'a', b'\n-', b'0', b' ']))
+        if pname == 'dontFallback':
+            return rng.choice([False, True])
+        if pname == 'blockSize':
+            return rng.choice([1, 2, 3, 4, 8, 16, 32, 64, 7, 0, -1])
+        if pname in ('length', 'outlen'):
+            return rng.choice([32, 32, 16, 64, 1, 0, -1, 65, 100])
+        if pname == 'counter':
+            # (a negative counter wraps differently in libsodium, which the reference PHP would use
+            # whenever dontFallback is false; keep to counters both agree on)
+            return rng.choice([0, 1, 2, 7, 2 ** 20, 3, 255])
+        if pname == 'subkey_len':
+            return rng.choice([16, 32, 64, 15, 65, 20])
+        if pname == 'subkey_id':
+            return rng.choice([0, 1, 2, 2 ** 40, 255, -1])
+        if pname in ('opslimit', 'memlimit', 'iterations', 'maxTimeout'):
+            return rng.choice([0, 1, 2, 4, 33554432, 134217728, -1, 1 << 20])
+        if pname == 'tag':
+            return rng.choice([0, 0, 1, 2, 3, 5, 255, 256])
+        if pname in ('numBytes', 'range'):
+            return rng.choice([1, 2, 16, 100, 5, 255, 0, -1, hx('7'), hx('x'), None])
+        if pname == 'alg':
+            return rng.choice([None, 1, 2])
+        if pname == 'sodium_func_name':
+            return hx(rng.choice([b'', b'crypto_box', b'memzero']))
+        if kind == 'int':
+            return rng.randint(-5, 100)
+        if exact is not None:
+            if rng.random() < 0.88:
+                return hx(rand_bytes(rng, exact, exact))
+            return hx(rand_bytes(rng, 0, exact + 8))
+        if rng.random() < 0.04 and kind == 'string':
+            return wrong_type()
+        ln = rng.randint(lo, max(lo, hi if hi < 100 else lo + 100))
+        if pname == 'context':
+            ln = 8 if rng.random() < 0.8 else rng.randint(0, 12)
+        return hx(rand_bytes(rng, ln, ln))
+
+    def generic():
+        args = []
+        for pname, kind, lens, byref in sig:
+            args.append(gen_param(pname, kind, lens, byref))
+        # optional trailing parameters are sometimes left out
+        return args
+
+    def stream_state():
+        return {'stream_state': [key(), key(24)]}
+
+    out = []
+    for i in range(n):
+        r = rng.random()
+        name = method
+        if name.endswith('_keygen') or name in ('crypto_box_keypair', 'crypto_kx_keypair', 'crypto_sign_keypair',
+                                              'randombytes_random16', 'crypto_pwhash_is_available',
+                                              'crypto_pwhash_scryptsalsa208sha256_is_available',
+                                              'library_version_major', 'library_version_minor', 'version_string',
+                                              'polyfill_is_fast', 'useNewSodiumAPI'):
+            out.append(fn())
+        elif name in ('ristretto255_random', 'ristretto255_scalar_random'):
+            out.append(fn(rng.choice([False, True])))
+        elif name == 'crypto_secretstream_xchacha20poly1305_init_push':
+            out.append(fn(hx(rand_bytes(rng, 32, 32) if rng.random() < 0.9 else rand_bytes(rng, 0, 40))))
+        elif name == 'crypto_box_seal':
+            seed = key()
+            if r < 0.85:
+                out.append(fn(msg(), {'bpk_of': seed}, open_seed=seed))
+            else:
+                out.append(fn(msg(), hx(rand_bytes(rng, 0, 40))))
+        elif name in ('crypto_aead_aegis128l_decrypt', 'crypto_aead_aegis256_decrypt',
+                      'crypto_aead_chacha20poly1305_decrypt', 'crypto_aead_chacha20poly1305_ietf_decrypt',
+                      'crypto_aead_xchacha20poly1305_ietf_decrypt'):
+            enc = name.replace('_decrypt', '_encrypt')
+            nlen = {'crypto_aead_aegis128l_decrypt': 16, 'crypto_aead_aegis256_decrypt': 32,
+                    'crypto_aead_chacha20poly1305_decrypt': 8, 'crypto_aead_chacha20poly1305_ietf_decrypt': 12,
+                    'crypto_aead_xchacha20poly1305_ietf_decrypt': 24}[name]
+            klen = {'crypto_aead_aegis128l_decrypt': 16}.get(name, 32)
+            ad = hx(rand_bytes(rng, 0, 30))
+            nonce, k = hexs(nlen), hexs(klen)
+            if r < 0.85:
+                ct = call(enc, [msg(), ad, nonce, k], tamper())
+                out.append(fn(ct, ad if rng.random() < 0.9 else hx(b'x'), nonce, k))
+            elif r < 0.92:
+                out.append(fn(hx(rand_bytes(rng, 0, 50)), ad, nonce, k))
+            else:
+                out.append(fn(hx(rand_bytes(rng, 16, 60)), None if rng.random() < 0.5 else ad, hx(rand_bytes(rng, 0, 30)), k))
+        elif name in ('crypto_aead_chacha20poly1305_encrypt', 'crypto_aead_chacha20poly1305_ietf_encrypt',
+                      'crypto_aead_xchacha20poly1305_ietf_encrypt', 'crypto_aead_aegis128l_encrypt',
+                      'crypto_aead_aegis256_encrypt'):
+            a = generic()
+            if r < 0.85:
+                nlen = {'crypto_aead_chacha20poly1305_encrypt': 8, 'crypto_aead_chacha20poly1305_ietf_encrypt': 12,
+                        'crypto_aead_xchacha20poly1305_ietf_encrypt': 24, 'crypto_aead_aegis128l_encrypt': 16,
+                        'crypto_aead_aegis256_encrypt': 32}[name]
+                klen = 16 if 'aegis128l' in name else 32
+                a = [msg(), hx(rand_bytes(rng, 0, 30)) if rng.random() < 0.9 else None, hexs(nlen), hexs(klen)]
+                if name.startswith('crypto_aead_xchacha'):
+                    a = a + [False]
+            out.append(fn(*a))
+        elif name == 'crypto_auth_verify':
+            mh, kk = msg(), hexs(32)
+            if r < 0.85:
+                out.append(fn(call('crypto_auth', [mh, kk], tamper()), mh, kk))
+            else:
+                out.append(fn(*generic()))
+        elif name == 'crypto_box_open':
+            sa, sb, nonce = key(), key(), key(24)
+            if r < 0.85:
+                ct = call('crypto_box', [msg(), hx(bytes.fromhex(nonce)), {'keypair_of': [sa, sb]}], tamper())
+                out.append(fn(ct, hx(bytes.fromhex(nonce)), {'keypair_of': [sb, sa]}))
+            else:
+                out.append(fn(*generic()))
+        elif name == 'crypto_box_seal_open':
+            seed = key()
+            if r < 0.85:
+                out.append(fn({'sealed_of': [bytes.fromhex(msg()['hex']).hex(), seed, tamper(0.3)]}, {'seed_keypair': seed}))
+            else:
+                out.append(fn(*generic()))
+        elif name in ('crypto_secretbox_open', 'crypto_secretbox_xchacha20poly1305_open'):
+            sealer = name.replace('_open', '')
+            nonce, k = hexs(24), hexs(32)
+            if r < 0.85:
+                out.append(fn(call(sealer, [msg(), nonce, k], tamper()), nonce, k))
+            else:
+                out.append(fn(*generic()))
+        elif name == 'crypto_sign_open':
+            seed = key()
+            if r < 0.85:
+                out.append(fn({'sig_msg': [seed, bytes.fromhex(msg()['hex']).hex(), tamper(0.3)]}, {'pk_of': seed}))
+            else:
+                out.append(fn(*generic()))
+        elif name == 'crypto_sign_verify_detached':
+            seed, mh = key(), bytes.fromhex(msg()['hex']).hex()
+            if r < 0.85:
+                out.append(fn({'sig_of': [seed, mh, tamper(0.3)]}, hx(bytes.fromhex(mh)), {'pk_of': seed}))
+            else:
+                out.append(fn(*generic()))
+        elif name in ('crypto_sign', 'crypto_sign_detached'):
+            if r < 0.85:
+                out.append(fn(msg(), {'sk_of': key()}))
+            else:
+                out.append(fn(*generic()))
+        elif name == 'crypto_secretstream_xchacha20poly1305_push':
+            out.append(fn(stream_state(), msg(), hx(rand_bytes(rng, 0, 20)), rng.choice([0, 1, 2, 3, 5])))
+        elif name == 'crypto_secretstream_xchacha20poly1305_pull':
+            st = stream_state()
+            aad = hx(rand_bytes(rng, 0, 20))
+            if r < 0.8:
+                ct = call('crypto_secretstream_xchacha20poly1305_push', [st, msg(), aad, rng.choice([0, 1, 2, 3, 5])], tamper(0.3))
+                out.append(fn(st, ct, aad if rng.random() < 0.9 else hx(b'x')))
+            else:
+                out.append(fn(st, hx(rand_bytes(rng, 0, 40)), aad))
+        elif name == 'crypto_secretstream_xchacha20poly1305_rekey':
+            out.append(fn(stream_state() if r < 0.85 else hx(rand_bytes(rng, 0, 70))))
+        elif name == 'unpad':
+            bs = rng.choice([1, 2, 4, 8, 16, 32, 5, 0, -1])
+            if r < 0.7 and bs > 0:
+                out.append(fn(call('pad', [msg(), bs]), bs))
+            else:
+                out.append(fn(hx(rand_bytes(rng, 0, 40)), bs))
+        elif name == 'pad':
+            out.append(fn(hx(rand_bytes(rng, 0, 70)), rng.choice([1, 2, 3, 4, 8, 16, 32, 64, 7, 0, -1])))
+        elif name in ('add', 'sub'):
+            ln = rng.choice([0, 1, 8, 16, 32, 33])
+            a = hx(rand_bytes(rng, ln, ln))
+            ln2 = ln if rng.random() < 0.85 else rng.randint(0, 40)
+            out.append(fn(a, hx(rand_bytes(rng, ln2, ln2))))
+        elif name == 'increment':
+            out.append(fn(hx(rand_bytes(rng, 0, 40)) if rng.random() < 0.9 else wrong_type()))
+        elif name == 'base642bin':
+            variant = rng.choice([1, 3, 5, 7])
+            raw = rand_bytes(rng, 0, 40)
+            enc = (b64.urlsafe_b64encode(raw) if variant in (5, 7) else b64.b64encode(raw))
+            if variant in (3, 7):
+                enc = enc.rstrip(b'=')
+            if r > 0.7:
+                enc = bytes(rng.choice(b'ABCabc012+/= -_\n') for _ in range(rng.randint(0, 30)))
+            ign = rng.choice([b'', b'', b'\n', b' ', b'0'])
+            if ign and r < 0.5:
+                enc = enc[: len(enc) // 2] + ign + enc[len(enc) // 2:]
+            out.append(fn(hx(enc), variant if rng.random() < 0.9 else rng.choice([0, 2, 9]), hx(ign)))
+        elif name == 'hex2bin':
+            raw = rand_bytes(rng, 0, 30).hex()
+            if r > 0.75:
+                raw = raw[:-1] if rng.random() < 0.5 else raw + 'g'
+            out.append(fn(hx(raw), hx(rng.choice([b'', b'', b':', b' ']))))
+        elif name in ('crypto_generichash_final', 'crypto_generichash_update'):
+            ctx = {'gh_ctx': [rng.choice([b'', rand_bytes(rng, 1, 64)]).hex(), rng.choice([32, 16, 64]),
+                              [bytes.fromhex(msg()['hex']).hex() for _ in range(rng.randint(0, 2))]]}
+            if name.endswith('final'):
+                out.append(fn(ctx if r < 0.9 else hx(rand_bytes(rng, 0, 60)), rng.choice([32, 16, 64, 1, 0, -1, 65])))
+            else:
+                out.append(fn(ctx if r < 0.9 else hx(rand_bytes(rng, 0, 60)), msg()))
+        elif name == 'crypto_generichash' or name == 'crypto_generichash_init' or name == 'crypto_generichash_init_salt_personal':
+            a = generic()
+            # key parameter: sometimes null / empty / '0' / valid / invalid
+            ki = [p[0] for p in sig].index('key')
+            a[ki] = rng.choice([None, hx(b''), hx(b'0'), hexs(32), hexs(16), hexs(64), hx(rand_bytes(rng, 1, 15)), hx(rand_bytes(rng, 65, 70))])
+            out.append(fn(*a))
+        elif name in ('crypto_kx_seed_keypair',):
+            out.append(fn(hx(rand_bytes(rng, 0, 40))))
+        elif name in ('crypto_kx_client_session_keys', 'crypto_kx_server_session_keys'):
+            if r < 0.8:
+                out.append(fn({'seed_keypair': key()}, {'bpk_of': key()}))
+            else:
+                out.append(fn(*generic()))
+        elif name in ('crypto_scalarmult', 'crypto_scalarmult_base', 'crypto_box', 'crypto_box_seal', 'crypto_kx') and r < 0.7:
+            if name == 'crypto_scalarmult':
+                out.append(fn({'bsk_of': key()}, {'bpk_of': key()}))
+            elif name == 'crypto_scalarmult_base':
+                out.append(fn({'bsk_of': key()}))
+            elif name == 'crypto_kx':
+                out.append(fn({'bsk_of': key()}, {'bpk_of': key()}, {'bpk_of': key()}, {'bpk_of': key()}))
+            else:
+                out.append(fn(msg(), hexs(24), {'keypair_of': [key(), key()]}))
+        elif name in ('crypto_box_publickey', 'crypto_box_secretkey') and r < 0.7:
+            out.append(fn({'seed_keypair': key()}))
+        elif name == 'crypto_box_keypair_from_secretkey_and_publickey' or name == 'crypto_sign_keypair_from_secretkey_and_publickey':
+            out.append(fn(*generic()))
+        elif name == 'crypto_sign_ed25519_pk_to_curve25519' and r < 0.6:
+            out.append(fn({'pk_of': key()}))
+        elif name in ('ristretto255_add', 'ristretto255_sub') and r < 0.7:
+            out.append(fn({'rpoint_of': key()}, {'rpoint_of': key()}, False))
+        elif name == 'scalarmult_ristretto255' and r < 0.7:
+            out.append(fn(hexs(32), {'rpoint_of': key()}, False))
+        elif name == 'ristretto255_is_valid_point' and r < 0.6:
+            out.append(fn({'rpoint_of': key()}, False))
+        else:
+            out.append(fn(*generic()))
+    return out[:n]
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
@@ -2388,6 +2673,8 @@ def programs_for(function):
         return secretstream_programs(rng, method, n)
     if cls in ('ParagonIE_Sodium_Core_AES', 'ParagonIE_Sodium_Core_AES_Block', 'ParagonIE_Sodium_Core_AES_KeySchedule'):
         return aes_programs(rng, cls, method, n)
+    if cls == 'ParagonIE_Sodium_Compat':
+        return compat_programs(rng, method, n)
     if cls == 'ParagonIE_Sodium_Crypto':
         return crypto_programs(rng, method, n)
     if cls == 'ParagonIE_Sodium_Core_Ristretto255':

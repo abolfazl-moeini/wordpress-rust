@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2190 |
 | hook | 3110 | 516 |
-| method | 7528 | 2480 |
+| method | 7528 | 2605 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -15821,134 +15821,134 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Sitemaps_Users::get_max_num_pages | wp-includes/sitemaps/providers/class-wp-sitemaps-users.php | verified | wprs-feeds::sitemaps::Provider::max_num_pages; http:sitemap |
 | method | WP_Sitemaps_Users::get_url_list | wp-includes/sitemaps/providers/class-wp-sitemaps-users.php | verified | wprs-feeds::sitemaps::users_url_list; http:sitemap-users, http:sitemap-users-unpaged |
 | method | WP_Sitemaps_Users::get_users_query_args | wp-includes/sitemaps/providers/class-wp-sitemaps-users.php | verified | wprs-feeds::sitemaps::users_query; http:sitemap, http:sitemap-users, http:sitemap-users-unpaged |
-| method | ParagonIE_Sodium_Compat::add | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::base642bin | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::bin2base64 | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::bin2hex | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::compare | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_aegis128l_decrypt | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_aegis128l_encrypt | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_aegis128l_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_aegis256_decrypt | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_aegis256_encrypt | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_aegis256_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
+| method | ParagonIE_Sodium_Compat::add | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::add); suite:ParagonIE_Sodium_Compat::add |
+| method | ParagonIE_Sodium_Compat::base642bin | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::base642bin); suite:ParagonIE_Sodium_Compat::base642bin |
+| method | ParagonIE_Sodium_Compat::bin2base64 | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::bin2base64); suite:ParagonIE_Sodium_Compat::bin2base64 |
+| method | ParagonIE_Sodium_Compat::bin2hex | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::bin2hex); suite:ParagonIE_Sodium_Compat::bin2hex |
+| method | ParagonIE_Sodium_Compat::compare | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::compare); suite:ParagonIE_Sodium_Compat::compare |
+| method | ParagonIE_Sodium_Compat::crypto_aead_aegis128l_decrypt | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_aegis128l_decrypt); suite:ParagonIE_Sodium_Compat::crypto_aead_aegis128l_decrypt |
+| method | ParagonIE_Sodium_Compat::crypto_aead_aegis128l_encrypt | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_aegis128l_encrypt); suite:ParagonIE_Sodium_Compat::crypto_aead_aegis128l_encrypt |
+| method | ParagonIE_Sodium_Compat::crypto_aead_aegis128l_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_aegis128l_keygen); suite:ParagonIE_Sodium_Compat::crypto_aead_aegis128l_keygen |
+| method | ParagonIE_Sodium_Compat::crypto_aead_aegis256_decrypt | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_aegis256_decrypt); suite:ParagonIE_Sodium_Compat::crypto_aead_aegis256_decrypt |
+| method | ParagonIE_Sodium_Compat::crypto_aead_aegis256_encrypt | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_aegis256_encrypt); suite:ParagonIE_Sodium_Compat::crypto_aead_aegis256_encrypt |
+| method | ParagonIE_Sodium_Compat::crypto_aead_aegis256_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_aegis256_keygen); suite:ParagonIE_Sodium_Compat::crypto_aead_aegis256_keygen |
 | method | ParagonIE_Sodium_Compat::crypto_aead_aes256gcm_decrypt | wp-includes/sodium_compat/src/Compat.php | not started |  |
 | method | ParagonIE_Sodium_Compat::crypto_aead_aes256gcm_encrypt | wp-includes/sodium_compat/src/Compat.php | not started |  |
 | method | ParagonIE_Sodium_Compat::crypto_aead_aes256gcm_is_available | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_aes256gcm_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_decrypt | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_encrypt | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_ietf_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_auth | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_auth_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_auth_verify | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_box | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_box_keypair | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_box_keypair_from_secretkey_and_publickey | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_box_open | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_box_publickey | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_box_publickey_from_secretkey | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_box_seal | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_box_seal_open | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_box_secretkey | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_box_seed_keypair | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_generichash | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_generichash_final | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_generichash_init | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_generichash_init_salt_personal | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_generichash_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_generichash_update | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_kdf_derive_from_key | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_kdf_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_kx | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_kx_client_session_keys | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_kx_keypair | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_kx_publickey | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_kx_secretkey | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_kx_seed_keypair | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_kx_server_session_keys | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_pwhash | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_pwhash_is_available | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256 | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256_is_available | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256_str | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256_str_verify | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_pwhash_str | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_pwhash_str_needs_rehash | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_pwhash_str_verify | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_scalarmult | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_scalarmult_base | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_secretbox | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_secretbox_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_secretbox_open | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_secretbox_xchacha20poly1305 | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_secretbox_xchacha20poly1305_open | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_init_pull | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_init_push | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_pull | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_push | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_rekey | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_shorthash | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_shorthash_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_sign | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_sign_detached | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_sign_ed25519_pk_to_curve25519 | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_sign_ed25519_sk_to_curve25519 | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_sign_keypair | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_sign_keypair_from_secretkey_and_publickey | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_sign_open | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_sign_publickey | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_sign_publickey_from_secretkey | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_sign_secretkey | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_sign_seed_keypair | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_sign_verify_detached | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_stream | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_stream_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_stream_xchacha20 | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_stream_xchacha20_keygen | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_stream_xchacha20_xor | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_stream_xchacha20_xor_ic | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::crypto_stream_xor | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::hex2bin | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::increment | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::is_zero | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::library_version_major | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::library_version_minor | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::memcmp | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::memzero | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::pad | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::polyfill_is_fast | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::randombytes_buf | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::randombytes_random16 | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::randombytes_uniform | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::ristretto255_add | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::ristretto255_from_hash | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::ristretto255_is_valid_point | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::ristretto255_random | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::ristretto255_scalar_add | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::ristretto255_scalar_complement | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::ristretto255_scalar_invert | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::ristretto255_scalar_mul | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::ristretto255_scalar_negate | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::ristretto255_scalar_random | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::ristretto255_scalar_reduce | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::ristretto255_scalar_sub | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::ristretto255_sub | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::runtime_speed_test | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::scalarmult_ristretto255 | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::scalarmult_ristretto255_base | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::sub | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::unpad | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::useNewSodiumAPI | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::use_fallback | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Compat::version_string | wp-includes/sodium_compat/src/Compat.php | not started |  |
+| method | ParagonIE_Sodium_Compat::crypto_aead_aes256gcm_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_aes256gcm_keygen); suite:ParagonIE_Sodium_Compat::crypto_aead_aes256gcm_keygen |
+| method | ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_decrypt | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_decrypt); suite:ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_decrypt |
+| method | ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_encrypt | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_encrypt); suite:ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_encrypt |
+| method | ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_ietf_decrypt); suite:ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_ietf_decrypt |
+| method | ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_ietf_encrypt); suite:ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_ietf_encrypt |
+| method | ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_ietf_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_ietf_keygen); suite:ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_ietf_keygen |
+| method | ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_keygen); suite:ParagonIE_Sodium_Compat::crypto_aead_chacha20poly1305_keygen |
+| method | ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_decrypt); suite:ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_decrypt |
+| method | ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_encrypt); suite:ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_encrypt |
+| method | ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_keygen); suite:ParagonIE_Sodium_Compat::crypto_aead_xchacha20poly1305_ietf_keygen |
+| method | ParagonIE_Sodium_Compat::crypto_auth | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_auth); suite:ParagonIE_Sodium_Compat::crypto_auth |
+| method | ParagonIE_Sodium_Compat::crypto_auth_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_auth_keygen); suite:ParagonIE_Sodium_Compat::crypto_auth_keygen |
+| method | ParagonIE_Sodium_Compat::crypto_auth_verify | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_auth_verify); suite:ParagonIE_Sodium_Compat::crypto_auth_verify |
+| method | ParagonIE_Sodium_Compat::crypto_box | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_box); suite:ParagonIE_Sodium_Compat::crypto_box |
+| method | ParagonIE_Sodium_Compat::crypto_box_keypair | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_box_keypair); suite:ParagonIE_Sodium_Compat::crypto_box_keypair |
+| method | ParagonIE_Sodium_Compat::crypto_box_keypair_from_secretkey_and_publickey | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_box_keypair_from_secretkey_and_publickey); suite:ParagonIE_Sodium_Compat::crypto_box_keypair_from_secretkey_and_publickey |
+| method | ParagonIE_Sodium_Compat::crypto_box_open | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_box_open); suite:ParagonIE_Sodium_Compat::crypto_box_open |
+| method | ParagonIE_Sodium_Compat::crypto_box_publickey | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_box_publickey); suite:ParagonIE_Sodium_Compat::crypto_box_publickey |
+| method | ParagonIE_Sodium_Compat::crypto_box_publickey_from_secretkey | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_box_publickey_from_secretkey); suite:ParagonIE_Sodium_Compat::crypto_box_publickey_from_secretkey |
+| method | ParagonIE_Sodium_Compat::crypto_box_seal | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_box_seal); suite:ParagonIE_Sodium_Compat::crypto_box_seal |
+| method | ParagonIE_Sodium_Compat::crypto_box_seal_open | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_box_seal_open); suite:ParagonIE_Sodium_Compat::crypto_box_seal_open |
+| method | ParagonIE_Sodium_Compat::crypto_box_secretkey | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_box_secretkey); suite:ParagonIE_Sodium_Compat::crypto_box_secretkey |
+| method | ParagonIE_Sodium_Compat::crypto_box_seed_keypair | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_box_seed_keypair); suite:ParagonIE_Sodium_Compat::crypto_box_seed_keypair |
+| method | ParagonIE_Sodium_Compat::crypto_generichash | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_generichash); suite:ParagonIE_Sodium_Compat::crypto_generichash |
+| method | ParagonIE_Sodium_Compat::crypto_generichash_final | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_generichash_final); suite:ParagonIE_Sodium_Compat::crypto_generichash_final |
+| method | ParagonIE_Sodium_Compat::crypto_generichash_init | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_generichash_init); suite:ParagonIE_Sodium_Compat::crypto_generichash_init |
+| method | ParagonIE_Sodium_Compat::crypto_generichash_init_salt_personal | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_generichash_init_salt_personal); suite:ParagonIE_Sodium_Compat::crypto_generichash_init_salt_personal |
+| method | ParagonIE_Sodium_Compat::crypto_generichash_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_generichash_keygen); suite:ParagonIE_Sodium_Compat::crypto_generichash_keygen |
+| method | ParagonIE_Sodium_Compat::crypto_generichash_update | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_generichash_update); suite:ParagonIE_Sodium_Compat::crypto_generichash_update |
+| method | ParagonIE_Sodium_Compat::crypto_kdf_derive_from_key | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_kdf_derive_from_key); suite:ParagonIE_Sodium_Compat::crypto_kdf_derive_from_key |
+| method | ParagonIE_Sodium_Compat::crypto_kdf_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_kdf_keygen); suite:ParagonIE_Sodium_Compat::crypto_kdf_keygen |
+| method | ParagonIE_Sodium_Compat::crypto_kx | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_kx); suite:ParagonIE_Sodium_Compat::crypto_kx |
+| method | ParagonIE_Sodium_Compat::crypto_kx_client_session_keys | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_kx_client_session_keys); suite:ParagonIE_Sodium_Compat::crypto_kx_client_session_keys |
+| method | ParagonIE_Sodium_Compat::crypto_kx_keypair | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_kx_keypair); suite:ParagonIE_Sodium_Compat::crypto_kx_keypair |
+| method | ParagonIE_Sodium_Compat::crypto_kx_publickey | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_kx_publickey); suite:ParagonIE_Sodium_Compat::crypto_kx_publickey |
+| method | ParagonIE_Sodium_Compat::crypto_kx_secretkey | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_kx_secretkey); suite:ParagonIE_Sodium_Compat::crypto_kx_secretkey |
+| method | ParagonIE_Sodium_Compat::crypto_kx_seed_keypair | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_kx_seed_keypair); suite:ParagonIE_Sodium_Compat::crypto_kx_seed_keypair |
+| method | ParagonIE_Sodium_Compat::crypto_kx_server_session_keys | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_kx_server_session_keys); suite:ParagonIE_Sodium_Compat::crypto_kx_server_session_keys |
+| method | ParagonIE_Sodium_Compat::crypto_pwhash | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_pwhash); suite:ParagonIE_Sodium_Compat::crypto_pwhash |
+| method | ParagonIE_Sodium_Compat::crypto_pwhash_is_available | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_pwhash_is_available); suite:ParagonIE_Sodium_Compat::crypto_pwhash_is_available |
+| method | ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256 | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256); suite:ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256 |
+| method | ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256_is_available | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256_is_available); suite:ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256_is_available |
+| method | ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256_str | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256_str); suite:ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256_str |
+| method | ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256_str_verify | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256_str_verify); suite:ParagonIE_Sodium_Compat::crypto_pwhash_scryptsalsa208sha256_str_verify |
+| method | ParagonIE_Sodium_Compat::crypto_pwhash_str | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_pwhash_str); suite:ParagonIE_Sodium_Compat::crypto_pwhash_str |
+| method | ParagonIE_Sodium_Compat::crypto_pwhash_str_needs_rehash | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_pwhash_str_needs_rehash); suite:ParagonIE_Sodium_Compat::crypto_pwhash_str_needs_rehash |
+| method | ParagonIE_Sodium_Compat::crypto_pwhash_str_verify | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_pwhash_str_verify); suite:ParagonIE_Sodium_Compat::crypto_pwhash_str_verify |
+| method | ParagonIE_Sodium_Compat::crypto_scalarmult | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_scalarmult); suite:ParagonIE_Sodium_Compat::crypto_scalarmult |
+| method | ParagonIE_Sodium_Compat::crypto_scalarmult_base | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_scalarmult_base); suite:ParagonIE_Sodium_Compat::crypto_scalarmult_base |
+| method | ParagonIE_Sodium_Compat::crypto_secretbox | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_secretbox); suite:ParagonIE_Sodium_Compat::crypto_secretbox |
+| method | ParagonIE_Sodium_Compat::crypto_secretbox_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_secretbox_keygen); suite:ParagonIE_Sodium_Compat::crypto_secretbox_keygen |
+| method | ParagonIE_Sodium_Compat::crypto_secretbox_open | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_secretbox_open); suite:ParagonIE_Sodium_Compat::crypto_secretbox_open |
+| method | ParagonIE_Sodium_Compat::crypto_secretbox_xchacha20poly1305 | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_secretbox_xchacha20poly1305); suite:ParagonIE_Sodium_Compat::crypto_secretbox_xchacha20poly1305 |
+| method | ParagonIE_Sodium_Compat::crypto_secretbox_xchacha20poly1305_open | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_secretbox_xchacha20poly1305_open); suite:ParagonIE_Sodium_Compat::crypto_secretbox_xchacha20poly1305_open |
+| method | ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_init_pull | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_init_pull); suite:ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_init_pull |
+| method | ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_init_push | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_init_push); suite:ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_init_push |
+| method | ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_keygen); suite:ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_keygen |
+| method | ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_pull | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_pull); suite:ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_pull |
+| method | ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_push | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_push); suite:ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_push |
+| method | ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_rekey | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_rekey); suite:ParagonIE_Sodium_Compat::crypto_secretstream_xchacha20poly1305_rekey |
+| method | ParagonIE_Sodium_Compat::crypto_shorthash | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_shorthash); suite:ParagonIE_Sodium_Compat::crypto_shorthash |
+| method | ParagonIE_Sodium_Compat::crypto_shorthash_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_shorthash_keygen); suite:ParagonIE_Sodium_Compat::crypto_shorthash_keygen |
+| method | ParagonIE_Sodium_Compat::crypto_sign | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_sign); suite:ParagonIE_Sodium_Compat::crypto_sign |
+| method | ParagonIE_Sodium_Compat::crypto_sign_detached | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_sign_detached); suite:ParagonIE_Sodium_Compat::crypto_sign_detached |
+| method | ParagonIE_Sodium_Compat::crypto_sign_ed25519_pk_to_curve25519 | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_sign_ed25519_pk_to_curve25519); suite:ParagonIE_Sodium_Compat::crypto_sign_ed25519_pk_to_curve25519 |
+| method | ParagonIE_Sodium_Compat::crypto_sign_ed25519_sk_to_curve25519 | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_sign_ed25519_sk_to_curve25519); suite:ParagonIE_Sodium_Compat::crypto_sign_ed25519_sk_to_curve25519 |
+| method | ParagonIE_Sodium_Compat::crypto_sign_keypair | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_sign_keypair); suite:ParagonIE_Sodium_Compat::crypto_sign_keypair |
+| method | ParagonIE_Sodium_Compat::crypto_sign_keypair_from_secretkey_and_publickey | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_sign_keypair_from_secretkey_and_publickey); suite:ParagonIE_Sodium_Compat::crypto_sign_keypair_from_secretkey_and_publickey |
+| method | ParagonIE_Sodium_Compat::crypto_sign_open | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_sign_open); suite:ParagonIE_Sodium_Compat::crypto_sign_open |
+| method | ParagonIE_Sodium_Compat::crypto_sign_publickey | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_sign_publickey); suite:ParagonIE_Sodium_Compat::crypto_sign_publickey |
+| method | ParagonIE_Sodium_Compat::crypto_sign_publickey_from_secretkey | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_sign_publickey_from_secretkey); suite:ParagonIE_Sodium_Compat::crypto_sign_publickey_from_secretkey |
+| method | ParagonIE_Sodium_Compat::crypto_sign_secretkey | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_sign_secretkey); suite:ParagonIE_Sodium_Compat::crypto_sign_secretkey |
+| method | ParagonIE_Sodium_Compat::crypto_sign_seed_keypair | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_sign_seed_keypair); suite:ParagonIE_Sodium_Compat::crypto_sign_seed_keypair |
+| method | ParagonIE_Sodium_Compat::crypto_sign_verify_detached | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_sign_verify_detached); suite:ParagonIE_Sodium_Compat::crypto_sign_verify_detached |
+| method | ParagonIE_Sodium_Compat::crypto_stream | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_stream); suite:ParagonIE_Sodium_Compat::crypto_stream |
+| method | ParagonIE_Sodium_Compat::crypto_stream_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_stream_keygen); suite:ParagonIE_Sodium_Compat::crypto_stream_keygen |
+| method | ParagonIE_Sodium_Compat::crypto_stream_xchacha20 | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_stream_xchacha20); suite:ParagonIE_Sodium_Compat::crypto_stream_xchacha20 |
+| method | ParagonIE_Sodium_Compat::crypto_stream_xchacha20_keygen | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_stream_xchacha20_keygen); suite:ParagonIE_Sodium_Compat::crypto_stream_xchacha20_keygen |
+| method | ParagonIE_Sodium_Compat::crypto_stream_xchacha20_xor | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_stream_xchacha20_xor); suite:ParagonIE_Sodium_Compat::crypto_stream_xchacha20_xor |
+| method | ParagonIE_Sodium_Compat::crypto_stream_xchacha20_xor_ic | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_stream_xchacha20_xor_ic); suite:ParagonIE_Sodium_Compat::crypto_stream_xchacha20_xor_ic |
+| method | ParagonIE_Sodium_Compat::crypto_stream_xor | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::crypto_stream_xor); suite:ParagonIE_Sodium_Compat::crypto_stream_xor |
+| method | ParagonIE_Sodium_Compat::hex2bin | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::hex2bin); suite:ParagonIE_Sodium_Compat::hex2bin |
+| method | ParagonIE_Sodium_Compat::increment | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::increment); suite:ParagonIE_Sodium_Compat::increment |
+| method | ParagonIE_Sodium_Compat::is_zero | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::is_zero); suite:ParagonIE_Sodium_Compat::is_zero |
+| method | ParagonIE_Sodium_Compat::library_version_major | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::library_version_major); suite:ParagonIE_Sodium_Compat::library_version_major |
+| method | ParagonIE_Sodium_Compat::library_version_minor | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::library_version_minor); suite:ParagonIE_Sodium_Compat::library_version_minor |
+| method | ParagonIE_Sodium_Compat::memcmp | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::memcmp); suite:ParagonIE_Sodium_Compat::memcmp |
+| method | ParagonIE_Sodium_Compat::memzero | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::memzero); suite:ParagonIE_Sodium_Compat::memzero |
+| method | ParagonIE_Sodium_Compat::pad | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::pad); suite:ParagonIE_Sodium_Compat::pad |
+| method | ParagonIE_Sodium_Compat::polyfill_is_fast | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::polyfill_is_fast); suite:ParagonIE_Sodium_Compat::polyfill_is_fast |
+| method | ParagonIE_Sodium_Compat::randombytes_buf | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::randombytes_buf); suite:ParagonIE_Sodium_Compat::randombytes_buf |
+| method | ParagonIE_Sodium_Compat::randombytes_random16 | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::randombytes_random16); suite:ParagonIE_Sodium_Compat::randombytes_random16 |
+| method | ParagonIE_Sodium_Compat::randombytes_uniform | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::randombytes_uniform); suite:ParagonIE_Sodium_Compat::randombytes_uniform |
+| method | ParagonIE_Sodium_Compat::ristretto255_add | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::ristretto255_add); suite:ParagonIE_Sodium_Compat::ristretto255_add |
+| method | ParagonIE_Sodium_Compat::ristretto255_from_hash | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::ristretto255_from_hash); suite:ParagonIE_Sodium_Compat::ristretto255_from_hash |
+| method | ParagonIE_Sodium_Compat::ristretto255_is_valid_point | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::ristretto255_is_valid_point); suite:ParagonIE_Sodium_Compat::ristretto255_is_valid_point |
+| method | ParagonIE_Sodium_Compat::ristretto255_random | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::ristretto255_random); suite:ParagonIE_Sodium_Compat::ristretto255_random |
+| method | ParagonIE_Sodium_Compat::ristretto255_scalar_add | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::ristretto255_scalar_add); suite:ParagonIE_Sodium_Compat::ristretto255_scalar_add |
+| method | ParagonIE_Sodium_Compat::ristretto255_scalar_complement | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::ristretto255_scalar_complement); suite:ParagonIE_Sodium_Compat::ristretto255_scalar_complement |
+| method | ParagonIE_Sodium_Compat::ristretto255_scalar_invert | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::ristretto255_scalar_invert); suite:ParagonIE_Sodium_Compat::ristretto255_scalar_invert |
+| method | ParagonIE_Sodium_Compat::ristretto255_scalar_mul | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::ristretto255_scalar_mul); suite:ParagonIE_Sodium_Compat::ristretto255_scalar_mul |
+| method | ParagonIE_Sodium_Compat::ristretto255_scalar_negate | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::ristretto255_scalar_negate); suite:ParagonIE_Sodium_Compat::ristretto255_scalar_negate |
+| method | ParagonIE_Sodium_Compat::ristretto255_scalar_random | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::ristretto255_scalar_random); suite:ParagonIE_Sodium_Compat::ristretto255_scalar_random |
+| method | ParagonIE_Sodium_Compat::ristretto255_scalar_reduce | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::ristretto255_scalar_reduce); suite:ParagonIE_Sodium_Compat::ristretto255_scalar_reduce |
+| method | ParagonIE_Sodium_Compat::ristretto255_scalar_sub | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::ristretto255_scalar_sub); suite:ParagonIE_Sodium_Compat::ristretto255_scalar_sub |
+| method | ParagonIE_Sodium_Compat::ristretto255_sub | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::ristretto255_sub); suite:ParagonIE_Sodium_Compat::ristretto255_sub |
+| method | ParagonIE_Sodium_Compat::runtime_speed_test | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::runtime_speed_test); suite:ParagonIE_Sodium_Compat::runtime_speed_test |
+| method | ParagonIE_Sodium_Compat::scalarmult_ristretto255 | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::scalarmult_ristretto255); suite:ParagonIE_Sodium_Compat::scalarmult_ristretto255 |
+| method | ParagonIE_Sodium_Compat::scalarmult_ristretto255_base | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::scalarmult_ristretto255_base); suite:ParagonIE_Sodium_Compat::scalarmult_ristretto255_base |
+| method | ParagonIE_Sodium_Compat::sub | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::sub); suite:ParagonIE_Sodium_Compat::sub |
+| method | ParagonIE_Sodium_Compat::unpad | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::unpad); suite:ParagonIE_Sodium_Compat::unpad |
+| method | ParagonIE_Sodium_Compat::useNewSodiumAPI | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::useNewSodiumAPI); suite:ParagonIE_Sodium_Compat::useNewSodiumAPI |
+| method | ParagonIE_Sodium_Compat::use_fallback | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::use_fallback); suite:ParagonIE_Sodium_Compat::use_fallback |
+| method | ParagonIE_Sodium_Compat::version_string | wp-includes/sodium_compat/src/Compat.php | verified | wprs_auth::sodium::compat (ParagonIE_Sodium_Compat::version_string); suite:ParagonIE_Sodium_Compat::version_string |
 | method | ParagonIE_Sodium_Core_AEGIS_State128L::__construct | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::__construct); suite:ParagonIE_Sodium_Core_AEGIS_State128L::__construct |
 | method | ParagonIE_Sodium_Core_AEGIS_State128L::absorb | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::absorb); suite:ParagonIE_Sodium_Core_AEGIS_State128L::absorb |
 | method | ParagonIE_Sodium_Core_AEGIS_State128L::dec | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::dec); suite:ParagonIE_Sodium_Core_AEGIS_State128L::dec |
