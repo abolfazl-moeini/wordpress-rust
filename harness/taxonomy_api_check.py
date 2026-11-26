@@ -1086,6 +1086,62 @@ def file_helper_calls(root_dir):
     return calls
 
 
+def media_filter_calls():
+    calls = []
+    for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
+        calls.append({'fn': fn, 'args': []})
+        calls.append({'fn': fn, 'args': [], 'record_hooks': [hook]})
+        calls.append({'fn': fn, 'args': [], 'filters': {hook: ['x', 'y']}})
+    calls.append({'fn': 'wp_max_upload_size', 'args': []})
+    calls.append({'fn': 'wp_max_upload_size', 'args': [], 'record_hooks': ['upload_size_limit']})
+    calls.append({'fn': 'wp_max_upload_size', 'args': [], 'filters': {'upload_size_limit': 12345}})
+    att = {'__class': 'stdClass', 'ID': 5, 'post_mime_type': 'audio/mpeg'}
+    for ctx_name in ('display', 'js', 'other'):
+        calls.append({'fn': 'wp_get_attachment_id3_keys', 'args': [att, ctx_name]})
+        calls.append({'fn': 'wp_get_attachment_id3_keys', 'args': [att, ctx_name], 'record_hooks': ['wp_get_attachment_id3_keys']})
+    calls.append({'fn': 'wp_get_attachment_id3_keys', 'args': [att], 'filters': {'wp_get_attachment_id3_keys': {'artist': 'A'}}})
+    content = ('<p>x</p><audio src="a.mp3"></audio><video controls><source src="v.mp4"/></video>'
+               '<iframe src="https://example.com/x"></iframe><embed src="e.swf" /><object data="o.swf"></object><div></div>'
+               '<audio src="b.mp3" /> <iframe src="y" >text</iframe> <video>unclosed')
+    for types in (None, 'audio', ['video', 'iframe'], [], 'bogus', ['audio', 'bogus']):
+        calls.append({'fn': 'get_media_embedded_in_content', 'args': [content, types]})
+    calls.append({'fn': 'get_media_embedded_in_content', 'args': [content], 'record_hooks': ['media_embedded_in_content_allowed_types']})
+    calls.append({'fn': 'get_media_embedded_in_content', 'args': [content], 'filters': {'media_embedded_in_content_allowed_types': ['audio']}})
+    calls.append({'fn': 'get_media_embedded_in_content', 'args': [content], 'filters': {'media_embedded_in_content_allowed_types': []}})
+    calls.append({'fn': 'get_media_embedded_in_content', 'args': [content, 'audio'], 'filters': {'media_embedded_in_content_allowed_types': ['video', 'audio']}})
+    calls.append({'fn': 'get_media_embedded_in_content', 'args': ['', None]})
+    meta = {'width': 1000, 'height': 800, 'file': '2025/01/a.jpg',
+            'sizes': {'medium': {'file': 'a-300x240.jpg', 'width': 300, 'height': 240}, 'broken': {}}}
+    for size, src, m in [([300, 200], None, None), ([-300, 200], 'a.jpg', None), ([0, 0], None, None), ('medium', 'a.jpg', meta),
+                         ('full', 'a.jpg', meta), ('large', 'a.jpg', meta), ('broken', 'a.jpg', meta), ('medium', None, None),
+                         ('full', None, {'width': 0, 'height': 0}), ([640, 480], 'a.jpg', meta), (['x'], None, None)]:
+        calls.append({'fn': 'wp_calculate_image_sizes', 'args': [size, src, m]})
+    calls.append({'fn': 'wp_calculate_image_sizes', 'args': [[300, 200], 'a.jpg', meta, 7], 'record_hooks': ['wp_calculate_image_sizes']})
+    calls.append({'fn': 'wp_calculate_image_sizes', 'args': [[300, 200]], 'filters': {'wp_calculate_image_sizes': '100vw'}})
+    calls.append({'fn': 'wp_calculate_image_sizes', 'args': [[0, 0]], 'filters': {'wp_calculate_image_sizes': '100vw'}})
+    dims = [(800, 600, 400, 300), (800, 600, 0, 300), (800, 600, 400, 0), (800, 600, 0, 0), (100, 100, 400, 300), (465, 700, 177, 177),
+            (1, 1000, 10, 10), (1000, 1, 10, 10), (0, 0, 10, 10), (300, 200, 299, 0), (300, 200, 0, 199), (5000, 3000, 1024, 1024)]
+    for w, h, mw, mh in dims:
+        calls.append({'fn': 'wp_constrain_dimensions', 'args': [w, h, mw, mh]})
+    calls.append({'fn': 'wp_constrain_dimensions', 'args': [800, 600, 400, 300], 'record_hooks': ['wp_constrain_dimensions']})
+    calls.append({'fn': 'wp_constrain_dimensions', 'args': [800, 600, 0, 0], 'record_hooks': ['wp_constrain_dimensions']})
+    calls.append({'fn': 'wp_constrain_dimensions', 'args': [800, 600, 400, 300], 'filters': {'wp_constrain_dimensions': [1, 2]}})
+    for ow, oh, dw, dh, crop in [
+        (800, 600, 400, 300, False), (800, 600, 400, 300, True), (800, 600, 150, 150, True), (800, 600, 150, 150, False),
+        (800, 600, 0, 300, False), (800, 600, 400, 0, True), (100, 100, 200, 200, False), (100, 100, 200, 200, True),
+        (100, 100, 100, 100, False), (100, 100, 99, 99, False), (100, 100, 100, 99, True), (0, 100, 10, 10, False),
+        (100, 100, 0, 0, False), (800, 600, 150, 150, ['left', 'top']), (800, 600, 150, 150, ['right', 'bottom']),
+        (800, 600, 150, 150, ['left']), (800, 600, 150, 150, ['center', 'bottom']), (1000, 1, 10, 10, True), (3, 1000, 10, 10, True),
+        (800, 600, 800, 600, False), (801, 600, 800, 600, False),
+    ]:
+        calls.append({'fn': 'image_resize_dimensions', 'args': [ow, oh, dw, dh, crop]})
+    calls.append({'fn': 'image_resize_dimensions', 'args': [800, 600, 400, 300, False], 'record_hooks': ['image_resize_dimensions']})
+    calls.append({'fn': 'image_resize_dimensions', 'args': [800, 600, 400, 300, False], 'filters': {'image_resize_dimensions': [0, 0, 1, 2, 3, 4, 5, 6]}})
+    calls.append({'fn': 'image_resize_dimensions', 'args': [100, 100, 100, 100, False], 'record_hooks': ['wp_image_resize_identical_dimensions']})
+    calls.append({'fn': 'image_resize_dimensions', 'args': [100, 100, 100, 100, False], 'filters': {'wp_image_resize_identical_dimensions': True}})
+    return calls
+
+
 def run_suite(suite, native, root, local, binary, config, selected, calls):
     if selected is not None and selected != suite:
         return []
@@ -1158,5 +1214,6 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:term-writes', native, root, local, binary, config, selected, term_write_calls())
         + run_suite('taxonomy-api:admin-taxonomy', native, root, local, binary, config, selected, admin_taxonomy_calls())
         + run_suite('taxonomy-api:file-helpers', native, root, local, binary, config, selected, file_calls)
+        + run_suite('taxonomy-api:media-filters', native, root, local, binary, config, selected, media_filter_calls())
         + run_suite('taxonomy-api:writes', native, root, local, binary, config, selected, write_calls())
     )

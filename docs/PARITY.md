@@ -13,7 +13,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | 824 | 310 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2223 |
-| hook | 3110 | 575 |
+| hook | 3110 | 584 |
 | method | 7528 | 2270 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
@@ -4640,7 +4640,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_attachment_taxonomies | wp-includes/media.php | verified | wprs-theme::attachment::get_attachment_taxonomies; media:content-tags |
 | function | get_image_tag | wp-includes/media.php | verified | wprs-theme::attachment::get_image_tag; media:content-tags |
 | function | get_intermediate_image_sizes | wp-includes/media.php | verified | wprs-rest::media_writes::registered_subsizes and cli::media_regenerate::intermediate_image_sizes; media:upload |
-| function | get_media_embedded_in_content | wp-includes/media.php | verified | wprs-theme::attachment::get_media_embedded_in_content; media:content-tags |
+| function | get_media_embedded_in_content | wp-includes/media.php | verified | wprs-theme::attachment::get_media_embedded_in_content; wprs-theme::media_filters::get_media_embedded_in_content; media:content-tags, taxonomy-api:media-filters
 | function | get_next_image_link | wp-includes/media.php | verified | wprs-theme::attachment::get_next_image_link; media:content-tags |
 | function | get_post_galleries | wp-includes/media.php | verified | wp-includes/wprs-theme/src/gallery_shortcode.rs::get_post_galleries; media:content-tags |
 | function | get_post_galleries_images | wp-includes/media.php | verified | wp-includes/wprs-theme/src/gallery_shortcode.rs::get_post_galleries_images; media:content-tags |
@@ -4654,7 +4654,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | image_get_intermediate_size | wp-includes/media.php | verified | wprs-theme::attachment::intermediate_size_dims and image_downsize; media:upload |
 | function | image_hwstring | wp-includes/media.php | verified | wprs-media::srcset::image_hwstring; media:content-tags, media:upload |
 | function | image_make_intermediate_size | wp-includes/media.php | verified | wprs-media::editor::image_make_intermediate_size; media:content-tags, media:upload |
-| function | image_resize_dimensions | wp-includes/media.php | verified | wprs-media::editor::resize_dimensions and resize_dimensions_crop (soft resize, center and positional crops); media:upload |
+| function | image_resize_dimensions | wp-includes/media.php | verified | wprs-media::editor::resize_dimensions and resize_dimensions_crop (soft resize, center and positional crops); wprs-theme::media_filters::image_resize_dimensions; media:upload, taxonomy-api:media-filters
 | function | img_caption_shortcode | wp-includes/media.php | verified | wp-includes/wprs-feeds/src/shortcodes.rs::img_caption_shortcode; media:content-tags |
 | function | is_gd_image | wp-includes/media.php | not started |  |
 | function | next_image_link | wp-includes/media.php | verified | wprs-theme::attachment::next_image_link; media:content-tags |
@@ -4663,21 +4663,21 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | set_post_thumbnail_size | wp-includes/media.php | verified | wprs-theme::classic::set_post_thumbnail_size; media:content-tags |
 | function | wp_add_crossorigin_attributes | wp-includes/media.php | verified | src/admin/cross_origin.rs::add_crossorigin_attributes; media:content-tags |
 | function | wp_audio_shortcode | wp-includes/media.php | verified | wp-includes/wprs-feeds/src/shortcodes.rs::wp_audio_shortcode; media:content-tags |
-| function | wp_calculate_image_sizes | wp-includes/media.php | verified | wprs-media::srcset::calculate_sizes and wprs-theme::attachment::wp_calculate_image_sizes; media:content-tags, media:upload |
+| function | wp_calculate_image_sizes | wp-includes/media.php | verified | wprs-media::srcset::calculate_sizes and wprs-theme::attachment::wp_calculate_image_sizes; wprs-theme::media_filters::wp_calculate_image_sizes; media:content-tags, media:upload, taxonomy-api:media-filters
 | function | wp_calculate_image_srcset | wp-includes/media.php | verified | wprs-media::srcset::calculate_srcset and wprs-theme::attachment::wp_calculate_image_srcset; media:content-tags, media:upload |
-| function | wp_constrain_dimensions | wp-includes/media.php | verified | wprs-media::editor::constrain_dimensions and wprs-theme::attachment::constrain_dimensions; media:upload |
+| function | wp_constrain_dimensions | wp-includes/media.php | verified | wprs-media::editor::constrain_dimensions and wprs-theme::attachment::constrain_dimensions; wprs-theme::media_filters::wp_constrain_dimensions; media:upload, taxonomy-api:media-filters
 | function | wp_enqueue_img_auto_sizes_contain_css_fix | wp-includes/media.php | verified | wprs-theme::page and wprs-theme::classic::head (wp-img-auto-sizes-contain); media:upload |
 | function | wp_enqueue_media | wp-includes/media.php | verified | src/admin/media_enqueue.rs::wp_enqueue_media; admin:screen:administrator:/wp-admin/upload.php, media:upload |
 | function | wp_expand_dimensions | wp-includes/media.php | verified | wprs-media::editor::wp_expand_dimensions; media:content-tags |
 | function | wp_filter_content_tags | wp-includes/media.php | verified | wprs-feeds::media::wp_filter_content_tags; media:content-tags, media:upload |
 | function | wp_get_additional_image_sizes | wp-includes/media.php | verified | wprs-theme::attachment::additional_size and wprs-rest::media_writes::registered_subsizes; media:content-tags, media:upload |
-| function | wp_get_attachment_id3_keys | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_id3_keys; media:content-tags |
+| function | wp_get_attachment_id3_keys | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_id3_keys; wprs-theme::media_filters::wp_get_attachment_id3_keys; media:content-tags, taxonomy-api:media-filters
 | function | wp_get_attachment_image | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_image, wp_get_attachment_image_with, wp_get_attachment_image_value, wp_get_attachment_image_dims and wp_get_attachment_image_full; media:content-tags, media:upload, media_blocks_check |
 | function | wp_get_attachment_image_sizes | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_image_sizes; media:content-tags, media:upload |
 | function | wp_get_attachment_image_src | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_image_src, wp_get_attachment_image_src_dims and wp_get_attachment_image_src_value; media:content-tags, media:upload, media_blocks_check |
 | function | wp_get_attachment_image_srcset | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_image_srcset; media:content-tags, media:upload |
 | function | wp_get_attachment_image_url | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_image_url_value and image_url_for_box; media:content-tags, media:upload |
-| function | wp_get_audio_extensions | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_audio_extensions; media:content-tags |
+| function | wp_get_audio_extensions | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_audio_extensions; wprs-theme::media_filters::wp_get_audio_extensions; media:content-tags, taxonomy-api:media-filters
 | function | wp_get_avif_info | wp-includes/media.php | verified | wprs-media::avif::wp_get_avif_info; media:content-tags |
 | function | wp_get_chromium_major_version | wp-includes/media.php | verified | src/admin/cross_origin.rs::chromium_major_version; media:content-tags |
 | function | wp_get_image_editor | wp-includes/media.php | verified | wprs-media::editor::open; media:image-edit, media:upload |
@@ -4685,7 +4685,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_image_encode_quality | wp-includes/media.php | verified | wprs-media::editor::wp_get_image_encode_quality; media:content-tags |
 | function | wp_get_loading_optimization_attributes | wp-includes/media.php | verified | wprs-feeds::media::wp_get_loading_optimization_attributes (front end; classic get_header branch unsupported); media:content-tags, media:upload |
 | function | wp_get_registered_image_subsizes | wp-includes/media.php | verified | wprs-rest::media_writes::registered_subsizes and cli::media::registered_subsizes; media:upload |
-| function | wp_get_video_extensions | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_video_extensions; media:content-tags |
+| function | wp_get_video_extensions | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_video_extensions; wprs-theme::media_filters::wp_get_video_extensions; media:content-tags, taxonomy-api:media-filters
 | function | wp_get_webp_info | wp-includes/media.php | verified | wprs-media::image::wp_get_webp_info; media:content-tags |
 | function | wp_getimagesize | wp-includes/media.php | verified | wprs-media::image::wp_getimagesize; media:content-tags |
 | function | wp_high_priority_element_flag | wp-includes/media.php | verified | wprs-feeds::media::MediaState::high_priority_element; media:content-tags |
@@ -4703,7 +4703,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_increase_content_media_count | wp-includes/media.php | verified | wprs-feeds::media::MediaState::content_media_count; media:content-tags |
 | function | wp_is_client_side_media_processing_enabled | wp-includes/media.php | verified | wprs-rest::index::client_side_media_processing (HTTP); http:rest-admin-index |
 | function | wp_lazy_loading_enabled | wp-includes/media.php | verified | wprs-feeds::media::wp_lazy_loading_enabled; media:content-tags |
-| function | wp_max_upload_size | wp-includes/media.php | verified | wprs-theme::attachment::wp_max_upload_size; media:content-tags |
+| function | wp_max_upload_size | wp-includes/media.php | verified | wprs-theme::attachment::wp_max_upload_size; wprs-theme::media_filters::wp_max_upload_size; media:content-tags, taxonomy-api:media-filters
 | function | wp_maybe_add_fetchpriority_high_attr | wp-includes/media.php | verified | wprs-feeds::media::maybe_add_fetchpriority_high_attr; media:content-tags |
 | function | wp_maybe_generate_attachment_metadata | wp-includes/media.php | verified | wprs-rest::media_writes::wp_maybe_generate_attachment_metadata; media:content-tags |
 | function | wp_media_personal_data_exporter | wp-includes/media.php | verified | src/admin/privacy_export.rs (media_exporter); admin:privacy-requests |
@@ -8099,14 +8099,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | image_downsize | wp-includes/media.php | not started |  |
 | hook | image_editor_output_format | wp-includes/media.php | not started |  |
 | hook | image_get_intermediate_size | wp-includes/media.php | not started |  |
-| hook | image_resize_dimensions | wp-includes/media.php | not started |  |
+| hook | image_resize_dimensions | wp-includes/media.php | verified | wprs-theme::media_filters::image_resize_dimensions; taxonomy-api:media-filters
 | hook | image_size_names_choose | wp-includes/media.php | not started |  |
 | hook | img_caption_shortcode | wp-includes/media.php | not started |  |
 | hook | img_caption_shortcode_width | wp-includes/media.php | not started |  |
 | hook | intermediate_image_sizes | wp-includes/media.php | not started |  |
 | hook | jpeg_quality | wp-includes/media.php | not started |  |
 | hook | max_srcset_image_width | wp-includes/media.php | not started |  |
-| hook | media_embedded_in_content_allowed_types | wp-includes/media.php | not started |  |
+| hook | media_embedded_in_content_allowed_types | wp-includes/media.php | verified | wprs-theme::media_filters::get_media_embedded_in_content; taxonomy-api:media-filters
 | hook | media_library_infinite_scrolling | wp-includes/media.php | not started |  |
 | hook | media_library_months_with_files | wp-includes/media.php | not started |  |
 | hook | media_library_show_audio_playlist | wp-includes/media.php | not started |  |
@@ -8120,22 +8120,22 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | post_playlist | wp-includes/media.php | not started |  |
 | hook | pre_attachment_url_to_postid | wp-includes/media.php | not started |  |
 | hook | pre_wp_get_loading_optimization_attributes | wp-includes/media.php | verified | wprs-feeds::media::wp_get_loading_optimization_attributes; media:content-tags |
-| hook | upload_size_limit | wp-includes/media.php | not started |  |
+| hook | upload_size_limit | wp-includes/media.php | verified | wprs-theme::media_filters::wp_max_upload_size; taxonomy-api:media-filters
 | hook | use_default_gallery_style | wp-includes/media.php | not started |  |
-| hook | wp_audio_extensions | wp-includes/media.php | not started |  |
+| hook | wp_audio_extensions | wp-includes/media.php | verified | wprs-theme::media_filters::wp_get_audio_extensions; taxonomy-api:media-filters
 | hook | wp_audio_shortcode | wp-includes/media.php | not started |  |
 | hook | wp_audio_shortcode_class | wp-includes/media.php | not started |  |
 | hook | wp_audio_shortcode_library | wp-includes/media.php | not started |  |
 | hook | wp_audio_shortcode_override | wp-includes/media.php | not started |  |
-| hook | wp_calculate_image_sizes | wp-includes/media.php | not started |  |
+| hook | wp_calculate_image_sizes | wp-includes/media.php | verified | wprs-theme::media_filters::wp_calculate_image_sizes; taxonomy-api:media-filters
 | hook | wp_calculate_image_srcset | wp-includes/media.php | not started |  |
 | hook | wp_calculate_image_srcset_meta | wp-includes/media.php | not started |  |
 | hook | wp_client_side_media_processing_enabled | wp-includes/media.php | not started |  |
-| hook | wp_constrain_dimensions | wp-includes/media.php | not started |  |
+| hook | wp_constrain_dimensions | wp-includes/media.php | verified | wprs-theme::media_filters::wp_constrain_dimensions; taxonomy-api:media-filters
 | hook | wp_content_img_tag | wp-includes/media.php | verified | wprs-feeds::media::wp_filter_content_tags; media:content-tags, media:upload |
 | hook | wp_editor_set_quality | wp-includes/media.php | not started |  |
 | hook | wp_enqueue_media | wp-includes/media.php | not started |  |
-| hook | wp_get_attachment_id3_keys | wp-includes/media.php | not started |  |
+| hook | wp_get_attachment_id3_keys | wp-includes/media.php | verified | wprs-theme::media_filters::wp_get_attachment_id3_keys; taxonomy-api:media-filters
 | hook | wp_get_attachment_image | wp-includes/media.php | not started |  |
 | hook | wp_get_attachment_image_attributes | wp-includes/media.php | verified | wprs-theme::attachment::image_tag; media:content-tags, media:upload, media_blocks_check |
 | hook | wp_get_attachment_image_context | wp-includes/media.php | verified | wprs-theme::attachment::image_tag; media:content-tags, media:upload, media_blocks_check |
@@ -8144,7 +8144,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_iframe_tag_add_loading_attr | wp-includes/media.php | verified | wprs-feeds::media::wp_iframe_tag_add_loading_attr; media:content-tags |
 | hook | wp_image_editors | wp-includes/media.php | not started |  |
 | hook | wp_image_file_matches_image_meta | wp-includes/media.php | verified | wprs-feeds::media::wp_image_file_matches_image_meta; media:content-tags |
-| hook | wp_image_resize_identical_dimensions | wp-includes/media.php | not started |  |
+| hook | wp_image_resize_identical_dimensions | wp-includes/media.php | verified | wprs-theme::media_filters::image_resize_dimensions; taxonomy-api:media-filters
 | hook | wp_image_src_get_dimensions | wp-includes/media.php | verified | wprs-feeds::media::wp_image_src_get_dimensions; media:content-tags |
 | hook | wp_img_tag_add_auto_sizes | wp-includes/media.php | verified | wprs-feeds::media::wp_img_tag_add_auto_sizes and wprs-theme::attachment::image_tag; media:content-tags, media:upload |
 | hook | wp_img_tag_add_decoding_attr | wp-includes/media.php | verified | wprs-feeds::media::wp_img_tag_add_loading_optimization_attrs; media:content-tags |
@@ -8158,7 +8158,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_omit_loading_attr_threshold | wp-includes/media.php | verified | wprs-feeds::media::omit_loading_attr_threshold; media:content-tags |
 | hook | wp_playlist_scripts | wp-includes/media.php | not started |  |
 | hook | wp_prepare_attachment_for_js | wp-includes/media.php | not started |  |
-| hook | wp_video_extensions | wp-includes/media.php | not started |  |
+| hook | wp_video_extensions | wp-includes/media.php | verified | wprs-theme::media_filters::wp_get_video_extensions; taxonomy-api:media-filters
 | hook | wp_video_shortcode | wp-includes/media.php | not started |  |
 | hook | wp_video_shortcode_class | wp-includes/media.php | not started |  |
 | hook | wp_video_shortcode_library | wp-includes/media.php | not started |  |

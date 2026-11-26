@@ -579,6 +579,30 @@ foreach ($input['calls'] as $case) {
             $val = $listing;
             break;
         }
+        case 'wp_get_audio_extensions':
+            $val = wp_get_audio_extensions();
+            break;
+        case 'wp_get_video_extensions':
+            $val = wp_get_video_extensions();
+            break;
+        case 'wp_max_upload_size':
+            $val = wp_max_upload_size();
+            break;
+        case 'wp_get_attachment_id3_keys':
+            $val = wp_get_attachment_id3_keys($cargs[0], $cargs[1] ?? 'display');
+            break;
+        case 'get_media_embedded_in_content':
+            $val = get_media_embedded_in_content($cargs[0], $cargs[1] ?? null);
+            break;
+        case 'wp_calculate_image_sizes':
+            $val = wp_calculate_image_sizes($cargs[0], $cargs[1] ?? null, $cargs[2] ?? null, $cargs[3] ?? 0);
+            break;
+        case 'wp_constrain_dimensions':
+            $val = wp_constrain_dimensions($cargs[0], $cargs[1], $cargs[2] ?? 0, $cargs[3] ?? 0);
+            break;
+        case 'image_resize_dimensions':
+            $val = image_resize_dimensions($cargs[0], $cargs[1], $cargs[2], $cargs[3], $cargs[4] ?? false);
+            break;
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

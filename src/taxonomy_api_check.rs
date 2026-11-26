@@ -1323,6 +1323,47 @@ fn dispatch(
                 other => other,
             }
         }
+        "wp_get_audio_extensions" => wprs_theme::media_filters::wp_get_audio_extensions(ctx),
+        "wp_get_video_extensions" => wprs_theme::media_filters::wp_get_video_extensions(ctx),
+        "wp_max_upload_size" => wprs_theme::media_filters::wp_max_upload_size(ctx),
+        "wp_get_attachment_id3_keys" => {
+            let context = if args.len() > 1 {
+                bytes_arg(args, 1, "")
+            } else {
+                b"display".to_vec()
+            };
+            wprs_theme::media_filters::wp_get_attachment_id3_keys(ctx, &arg(0), &context)
+        }
+        "get_media_embedded_in_content" => {
+            wprs_theme::media_filters::get_media_embedded_in_content(
+                ctx,
+                &bytes_arg(args, 0, ""),
+                &arg(1),
+            )
+        }
+        "wp_calculate_image_sizes" => wprs_theme::media_filters::wp_calculate_image_sizes(
+            ctx,
+            &arg(0),
+            &arg(1),
+            &arg(2),
+            arg(3).to_int(),
+        )
+        .unwrap_or(Value::Null),
+        "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
+            ctx,
+            arg(0).to_int(),
+            arg(1).to_int(),
+            arg(2).to_int(),
+            arg(3).to_int(),
+        ),
+        "image_resize_dimensions" => wprs_theme::media_filters::image_resize_dimensions(
+            ctx,
+            arg(0).to_int(),
+            arg(1).to_int(),
+            arg(2).to_int(),
+            arg(3).to_int(),
+            &arg(4),
+        ),
         "wp_term_is_shared" => Value::Bool(tf::wp_term_is_shared(ctx, arg(0).to_int())?),
         "has_term_meta" => tf::has_term_meta(ctx, arg(0).to_int())?,
         "update_termmeta_cache" => {
