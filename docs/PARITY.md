@@ -5230,9 +5230,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_delete_auto_drafts | wp-includes/post.php | verified | wprs_rest::post_api_writes::wp_delete_auto_drafts; post-api:writes |
 | function | wp_delete_post | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_deletes.rs::wp_delete_post (nav_menu_item through the generic path); http:rest-term-create-category, http:rest-term-update-category, post-api:writes |
 | function | wp_get_attachment_caption | wp-includes/post.php | verified | wprs_model::post_attachments::wp_get_attachment_caption; suite:wp_get_attachment_caption |
-| function | wp_get_attachment_metadata | wp-includes/post.php | verified | wprs_model::post_attachments::wp_get_attachment_metadata; suite:wp_get_attachment_metadata |
+| function | wp_get_attachment_metadata | wp-includes/post.php | verified | wprs_model::post_attachments::wp_get_attachment_metadata; wprs-theme::attachment::wp_get_attachment_metadata; suite:wp_get_attachment_metadata, taxonomy-api:media-filters
 | function | wp_get_attachment_thumb_url | wp-includes/post.php | verified | wprs_rest::query_api::wp_get_attachment_thumb_url; post-api:writes |
-| function | wp_get_attachment_url | wp-includes/post.php | verified | wprs_model::post_attachments::wp_get_attachment_url; suite:wp_get_attachment_url |
+| function | wp_get_attachment_url | wp-includes/post.php | verified | wprs_model::post_attachments::wp_get_attachment_url; wprs-theme::attachment::wp_get_attachment_url; suite:wp_get_attachment_url, taxonomy-api:media-filters
 | function | wp_get_original_image_path | wp-includes/post.php | verified | wprs-rest::media_writes::update_image_subsizes (original_image resolution); media:upload |
 | function | wp_get_original_image_url | wp-includes/post.php | verified | wprs_model::post_attachments::wp_get_original_image_url; suite:wp_get_original_image_url |
 | function | wp_get_post_categories | wp-includes/post.php | verified | wp-includes/wprs-rest/src/post_save.rs::post_categories; http:rest-create-draft, http:rest-publish-create |
@@ -8555,9 +8555,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_count_attachments | wp-includes/post.php | verified | wp-includes/wprs-query/src/post_functions.rs::wp_count_attachments (dispatches wp_count_attachments); post-api:reads |
 | hook | wp_count_posts | wp-includes/post.php | not started |  |
 | hook | wp_get_attachment_caption | wp-includes/post.php | verified | wp-includes/wprs-model/src/post_attachments.rs::wp_get_attachment_caption (dispatches wp_get_attachment_caption); suite:wp_get_attachment_caption |
-| hook | wp_get_attachment_metadata | wp-includes/post.php | verified | wp-includes/wprs-model/src/post_attachments.rs::wp_get_attachment_metadata (dispatches wp_get_attachment_metadata); suite:wp_get_attachment_metadata |
+| hook | wp_get_attachment_metadata | wp-includes/post.php | verified | wp-includes/wprs-model/src/post_attachments.rs::wp_get_attachment_metadata (dispatches wp_get_attachment_metadata); wprs-theme::attachment::wp_get_attachment_metadata; suite:wp_get_attachment_metadata, taxonomy-api:media-filters
 | hook | wp_get_attachment_thumb_url | wp-includes/post.php | verified | wp-includes/wprs-rest/src/query_api.rs::wp_get_attachment_thumb_url (dispatches wp_get_attachment_thumb_url); post-api:writes |
-| hook | wp_get_attachment_url | wp-includes/post.php | verified | wp-includes/wprs-model/src/post_attachments.rs::wp_get_attachment_url (dispatches wp_get_attachment_url); suite:wp_get_attachment_url |
+| hook | wp_get_attachment_url | wp-includes/post.php | verified | wp-includes/wprs-model/src/post_attachments.rs::wp_get_attachment_url (dispatches wp_get_attachment_url); wprs-theme::attachment::wp_get_attachment_url; suite:wp_get_attachment_url, taxonomy-api:media-filters
 | hook | wp_get_original_image_path | wp-includes/post.php | not started |  |
 | hook | wp_get_original_image_url | wp-includes/post.php | verified | wp-includes/wprs-model/src/post_attachments.rs::wp_get_original_image_url (dispatches wp_get_original_image_url); suite:wp_get_original_image_url |
 | hook | wp_insert_attachment_data | wp-includes/post.php | not started |  |

@@ -111,32 +111,39 @@ fn attachment<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<Option<Attachment
     if content::field(&post, "post_type") != b"attachment" {
         return Ok(None);
     }
-    require_unhooked(
-        ctx,
-        &[
-            "get_attached_file",
-            "wp_get_attachment_url",
-            "wp_get_attachment_metadata",
-        ],
-    )?;
+    require_unhooked(ctx, &["get_attached_file"])?;
     let file = post_meta(ctx, id, "_wp_attached_file")?.unwrap_or_default();
     if file.starts_with(b"/") || file.get(1) == Some(&b':') {
         return unsupported("absolute attached file paths");
     }
-    let meta = match post_meta(ctx, id, "_wp_attachment_metadata")? {
-        Some(stored) => match wprs_php::storage::decode_stored(&stored) {
-            Value::Array(meta) if !meta.is_empty() => Some(meta),
-            _ => None,
-        },
-        None => None,
+    let stored = match post_meta(ctx, id, "_wp_attachment_metadata")? {
+        Some(stored) => wprs_php::storage::decode_stored(&stored),
+        None => Value::String(Vec::new()),
     };
-    if let Some(meta) = &meta
-        && meta
-            .get(&key("sizes"))
-            .is_some_and(|s| !matches!(s, Value::Array(_)))
-    {
-        return unsupported("non-array attachment sizes metadata");
-    }
+    // wp_get_attachment_metadata(): false unless the stored value is a non-empty array,
+    // then its filter, then a non-array `sizes` becomes an empty array.
+    let meta = match stored {
+        Value::Array(stored) if !stored.is_empty() => {
+            match wprs_hooks::apply_filters(
+                ctx,
+                "wp_get_attachment_metadata",
+                Value::Array(stored),
+                &[Value::Int(id)],
+            ) {
+                Value::Array(mut meta) => {
+                    if meta
+                        .get(&key("sizes"))
+                        .is_some_and(|s| !matches!(s, Value::Array(_)))
+                    {
+                        meta.insert(key("sizes"), Value::Array(PhpArray::new()));
+                    }
+                    (!meta.is_empty()).then_some(meta)
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    };
     Ok(Some(Attachment { post, file, meta }))
 }
 
@@ -162,9 +169,40 @@ fn attachment_url<C: ThemeContext>(
     ctx: &mut C,
     attachment: &Attachment,
 ) -> Result<Vec<u8>, ThemeError> {
+    let url = attachment_url_unfiltered(ctx, attachment)?;
+    filter_attachment_url(
+        ctx,
+        Value::String(content::field(&attachment.post, "ID")).to_int(),
+        url,
+    )
+}
+
+/// `apply_filters( 'wp_get_attachment_url', $url, $post->ID )`; a falsy result is an empty URL.
+fn filter_attachment_url<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    url: Vec<u8>,
+) -> Result<Vec<u8>, ThemeError> {
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_get_attachment_url",
+        Value::String(url),
+        &[Value::Int(id)],
+    );
+    Ok(if filtered.to_bool() {
+        filtered.to_string_bytes()
+    } else {
+        Vec::new()
+    })
+}
+
+fn attachment_url_unfiltered<C: ThemeContext>(
+    ctx: &mut C,
+    attachment: &Attachment,
+) -> Result<Vec<u8>, ThemeError> {
     if attachment.file.is_empty() || attachment.file == b"0" {
         // The pre-2.7 fallback on the GUID (get_the_guid).
-        require_unhooked(ctx, &["get_the_guid", "wp_get_attachment_url"])?;
+        require_unhooked(ctx, &["get_the_guid"])?;
         return Ok(content::field(&attachment.post, "guid"));
     }
     let mut url = upload_baseurl(ctx)?;
@@ -197,7 +235,8 @@ pub fn wp_get_attachment_url<C: ThemeContext>(
         return Ok(None);
     };
     let url = if attachment.file.is_empty() || attachment.file == b"0" {
-        crate::classic::post_template::get_the_guid(ctx, &Value::Int(id))?
+        let guid = crate::classic::post_template::get_the_guid(ctx, &Value::Int(id))?;
+        filter_attachment_url(ctx, id, guid)?
     } else {
         attachment_url(ctx, &attachment)?
     };

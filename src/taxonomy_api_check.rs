@@ -1638,6 +1638,28 @@ fn dispatch(
                 }
             }
         }
+        "wp_get_attachment_url" => {
+            match wprs_theme::attachment::wp_get_attachment_url(ctx, arg(0).to_int()) {
+                Ok(Some(url)) => Value::String(url),
+                Ok(None) => Value::Bool(false),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_get_attachment_metadata" => {
+            match wprs_theme::attachment::wp_get_attachment_metadata(ctx, arg(0).to_int()) {
+                Ok(Some(meta)) => Value::Array(meta),
+                Ok(None) => Value::Bool(false),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
         "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
             ctx,
             arg(0).to_int(),

@@ -1197,6 +1197,18 @@ def media_filter_calls():
         calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'editor_max_image_size': [100, 100]}})
         calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'editor_max_image_size': [0, 0]}})
         calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'wp_constrain_dimensions': [7, 8]}})
+    for aid in (2001, 2002, 2003, 2004, 99999, 1001, 0):
+        calls.append({'fn': 'wp_get_attachment_url', 'args': [aid]})
+        calls.append({'fn': 'wp_get_attachment_metadata', 'args': [aid]})
+        calls.append({'fn': 'wp_get_attachment_url', 'args': [aid], 'record_hooks': ['wp_get_attachment_url']})
+        calls.append({'fn': 'wp_get_attachment_metadata', 'args': [aid], 'record_hooks': ['wp_get_attachment_metadata']})
+        calls.append({'fn': 'wp_get_attachment_url', 'args': [aid], 'filters': {'wp_get_attachment_url': 'http://f/x.jpg'}})
+        calls.append({'fn': 'wp_get_attachment_url', 'args': [aid], 'filters': {'wp_get_attachment_url': ''}})
+        calls.append({'fn': 'wp_get_attachment_metadata', 'args': [aid], 'filters': {'wp_get_attachment_metadata': {'width': 5, 'height': 6}}})
+        calls.append({'fn': 'wp_get_attachment_metadata', 'args': [aid], 'filters': {'wp_get_attachment_metadata': 'junk'}})
+    for size in ('full', 'thumbnail'):
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [2001, size], 'filters': {'wp_get_attachment_url': 'http://f/a.jpg'}})
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [2001, size], 'filters': {'wp_get_attachment_metadata': {'width': 9, 'height': 8, 'file': 'q.jpg', 'sizes': {'thumbnail': {'file': 't.jpg', 'width': 3, 'height': 2}}}}})
     for url in ('https://example.com/a.mp3', 'a b.mp3?x=1&y=2', '', "http://x/'q\"'"):
         calls.append({'fn': 'wp_mediaelement_fallback', 'args': [url]})
     calls.append({'fn': 'wp_mediaelement_fallback', 'args': ['https://example.com/a.mp3'], 'record_hooks': ['wp_mediaelement_fallback']})

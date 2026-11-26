@@ -29589,9 +29589,10 @@
     ]
   },
   "function:wp-includes/post.php:wp_get_attachment_metadata": {
-    "rust": "wprs_model::post_attachments::wp_get_attachment_metadata",
+    "rust": "wprs_model::post_attachments::wp_get_attachment_metadata; wprs-theme::attachment::wp_get_attachment_metadata",
     "cases": [
-      "suite:wp_get_attachment_metadata"
+      "suite:wp_get_attachment_metadata",
+      "taxonomy-api:media-filters"
     ]
   },
   "function:wp-includes/post.php:wp_attachment_is": {
@@ -29673,9 +29674,10 @@
     ]
   },
   "function:wp-includes/post.php:wp_get_attachment_url": {
-    "rust": "wprs_model::post_attachments::wp_get_attachment_url",
+    "rust": "wprs_model::post_attachments::wp_get_attachment_url; wprs-theme::attachment::wp_get_attachment_url",
     "cases": [
-      "suite:wp_get_attachment_url"
+      "suite:wp_get_attachment_url",
+      "taxonomy-api:media-filters"
     ]
   },
   "function:wp-includes/post.php:wp_get_original_image_url": {
@@ -35804,9 +35806,10 @@
     ]
   },
   "hook:wp-includes/post.php:wp_get_attachment_metadata": {
-    "rust": "wp-includes/wprs-model/src/post_attachments.rs::wp_get_attachment_metadata (dispatches wp_get_attachment_metadata)",
+    "rust": "wp-includes/wprs-model/src/post_attachments.rs::wp_get_attachment_metadata (dispatches wp_get_attachment_metadata); wprs-theme::attachment::wp_get_attachment_metadata",
     "cases": [
-      "suite:wp_get_attachment_metadata"
+      "suite:wp_get_attachment_metadata",
+      "taxonomy-api:media-filters"
     ]
   },
   "hook:wp-includes/post.php:wp_get_attachment_thumb_url": {
@@ -35816,9 +35819,10 @@
     ]
   },
   "hook:wp-includes/post.php:wp_get_attachment_url": {
-    "rust": "wp-includes/wprs-model/src/post_attachments.rs::wp_get_attachment_url (dispatches wp_get_attachment_url)",
+    "rust": "wp-includes/wprs-model/src/post_attachments.rs::wp_get_attachment_url (dispatches wp_get_attachment_url); wprs-theme::attachment::wp_get_attachment_url",
     "cases": [
-      "suite:wp_get_attachment_url"
+      "suite:wp_get_attachment_url",
+      "taxonomy-api:media-filters"
     ]
   },
   "hook:wp-includes/post.php:wp_get_original_image_url": {

@@ -700,6 +700,14 @@ foreach ($input['calls'] as $case) {
             $val = $r ? array_slice($r, 0, 3) : false;
             break;
         }
+        case 'wp_get_attachment_url':
+            $val = wp_get_attachment_url($cargs[0]);
+            break;
+        case 'wp_get_attachment_metadata': {
+            $m = wp_get_attachment_metadata($cargs[0]);
+            $val = (is_array($m) && $m) ? $m : false;
+            break;
+        }
         case 'wp_constrain_dimensions':
             $val = wp_constrain_dimensions($cargs[0], $cargs[1], $cargs[2] ?? 0, $cargs[3] ?? 0);
             break;
