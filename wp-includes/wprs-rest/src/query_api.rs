@@ -139,3 +139,119 @@ pub fn wp_mime_type_icon<C: RestContext>(
         preferred_ext,
     )?)
 }
+
+/// `wp-includes/post.php::wp_get_original_image_path( $attachment_id, $unfiltered )`.
+pub fn wp_get_original_image_path<C: RestContext>(
+    ctx: &mut C,
+    attachment_id: i64,
+    unfiltered: bool,
+    basedir_override: Option<&[u8]>,
+) -> Result<Value, RestError> {
+    let Some(post) = crate::posts::get_post(ctx, attachment_id)? else {
+        return Ok(Value::Bool(false));
+    };
+    let field = |name: &str| {
+        post.iter()
+            .find(|(k, _)| k == name)
+            .and_then(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    if field("post_type") != b"attachment" {
+        return Ok(Value::Bool(false));
+    }
+    let post_id = Value::String(field("ID")).to_int();
+    let mime = field("post_mime_type");
+    let prefix = ctx.table_prefix();
+    let attached_file = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {post_id} AND meta_key = '_wp_attached_file' ORDER BY meta_id LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    let is_image_ext = attached_file
+        .rsplit(|b| *b == b'.')
+        .next()
+        .is_some_and(|ext| {
+            matches!(
+                ext.to_ascii_lowercase().as_slice(),
+                b"jpg" | b"jpeg" | b"jpe" | b"gif" | b"png" | b"webp" | b"avif" | b"heic"
+            )
+        });
+    if !mime.starts_with(b"image/") && !is_image_ext {
+        return Ok(Value::Bool(false));
+    }
+    let mut image_file = if attached_file.is_empty() {
+        Value::Bool(false)
+    } else if attached_file.starts_with(b"/") || attached_file.get(1) == Some(&b':') {
+        Value::String(attached_file)
+    } else if let Some(basedir) = basedir_override {
+        let mut full = basedir.to_vec();
+        if !full.ends_with(b"/") {
+            full.push(b'/');
+        }
+        full.extend_from_slice(&attached_file);
+        Value::String(full)
+    } else if let Some(basedir) = ctx.uploads_basedir() {
+        let mut full = basedir.to_string_lossy().into_owned().into_bytes();
+        if !full.ends_with(b"/") {
+            full.push(b'/');
+        }
+        full.extend_from_slice(&attached_file);
+        Value::String(full)
+    } else {
+        Value::String(attached_file)
+    };
+    if !unfiltered {
+        image_file =
+            wprs_hooks::apply_filters(ctx, "get_attached_file", image_file, &[Value::Int(post_id)]);
+    }
+    let meta_val = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {post_id} AND meta_key = '_wp_attachment_metadata' ORDER BY meta_id LIMIT 1"
+        ))?
+        .into_iter()
+        .next()
+        .map_or(Value::Bool(false), |raw| {
+            wprs_php::storage::decode_stored(&raw)
+        });
+    let meta_val = if !unfiltered {
+        wprs_hooks::apply_filters(
+            ctx,
+            "wp_get_attachment_metadata",
+            meta_val,
+            &[Value::Int(post_id)],
+        )
+    } else {
+        meta_val
+    };
+    let original_image_name = match &meta_val {
+        Value::Array(arr) => arr
+            .get(&wprs_php::Key::from_bytes(b"original_image".to_vec()))
+            .map(Value::to_string_bytes)
+            .filter(|s| !s.is_empty() && s != b"0"),
+        _ => None,
+    };
+    let original_image = match (original_image_name, &image_file) {
+        (Some(orig), Value::String(path)) => {
+            let dir = match path.iter().rposition(|b| *b == b'/') {
+                Some(0) => b"/".as_slice(),
+                Some(pos) => &path[..pos],
+                None => b".",
+            };
+            let mut joined = dir.to_vec();
+            if !joined.ends_with(b"/") {
+                joined.push(b'/');
+            }
+            joined.extend_from_slice(&orig);
+            Value::String(joined)
+        }
+        _ => image_file,
+    };
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "wp_get_original_image_path",
+        original_image,
+        &[Value::Int(post_id)],
+    ))
+}

@@ -1854,6 +1854,89 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_get_attachment_metadata", post_api),
     ("wp_attachment_is", post_api),
     ("get_post_type_capabilities", post_api),
+    ("register_post_type", post_type_api),
+    ("unregister_post_type", post_type_api),
+    ("create_initial_post_types", post_type_api),
+    ("wpdb::_escape_identifier_value", post_type_api),
+    ("wpdb::parse_db_host", post_type_api),
+    ("wpdb::get_charset_collate", wpdb_api),
+    ("wpdb::init_charset", wpdb_api),
+    ("wpdb::get_blog_prefix", wpdb_api),
+    ("wpdb::tables", wpdb_api),
+    ("wpdb::set_prefix", wpdb_api),
+    ("wpdb::set_blog_id", wpdb_api),
+    ("wpdb::show_errors", wpdb_api),
+    ("wpdb::hide_errors", wpdb_api),
+    ("wpdb::suppress_errors", wpdb_api),
+    ("wpdb::flush", wpdb_api),
+    ("wpdb::print_error", wpdb_api),
+    ("wpdb::bail", wpdb_api),
+    ("wpdb::placeholder_escape", wpdb_api),
+    ("wpdb::remove_placeholder_escape", wpdb_api),
+    ("wpdb::process_field_formats", wpdb_api),
+    ("wpdb::has_cap", wpdb_api),
+    ("wpdb::supports_collation", wpdb_api),
+    ("wpdb::db_version", wpdb_api),
+    ("wpdb::check_database_version", wpdb_api),
+    ("wpdb::timer_start", wpdb_api),
+    ("wpdb::timer_stop", wpdb_api),
+    ("wpdb::log_query", wpdb_api),
+    ("wpdb::__get", wpdb_api),
+    ("wpdb::__set", wpdb_api),
+    ("wpdb::__isset", wpdb_api),
+    ("wpdb::__unset", wpdb_api),
+    ("wpdb::strip_invalid_text", wpdb_api),
+    ("wpdb::get_caller", wpdb_api),
+    ("wpdb::get_table_charset", wpdb_query),
+    ("wpdb::get_col_charset", wpdb_query),
+    ("wpdb::get_col_length", wpdb_query),
+    ("wpdb::process_field_charsets", wpdb_query),
+    ("wpdb::process_field_lengths", wpdb_query),
+    ("wpdb::process_fields", wpdb_query),
+    ("wpdb::check_safe_collation", wpdb_query),
+    ("wpdb::strip_invalid_text_from_query", wpdb_query),
+    ("wpdb::strip_invalid_text_for_column", wpdb_query),
+    ("wpdb::get_var", wpdb_query),
+    ("wpdb::get_row", wpdb_query),
+    ("wpdb::get_col", wpdb_query),
+    ("wpdb::get_results", wpdb_query),
+    ("wpdb::insert", wpdb_query),
+    ("wpdb::replace", wpdb_query),
+    ("wpdb::_insert_replace_helper", wpdb_query),
+    ("wpdb::update", wpdb_query),
+    ("wpdb::delete", wpdb_query),
+    ("wpdb::query", wpdb_query),
+    ("wpdb::_do_query", wpdb_query),
+    ("wpdb::set_sql_mode", wpdb_query),
+    ("wpdb::set_charset", wpdb_query),
+    ("wpdb::select", wpdb_query),
+    ("wpdb::close", wpdb_query),
+    ("wpdb::db_connect", wpdb_query),
+    ("wpdb::check_connection", wpdb_query),
+    ("wpdb::__construct", wpdb_query),
+    ("wpdb::db_server_info", wpdb_query),
+    ("wpdb::load_col_info", wpdb_query),
+    ("wpdb::get_col_info", wpdb_query),
+    ("add_rewrite_endpoint", post_type_api),
+    ("WP_Rewrite::mod_rewrite_rules", post_type_api),
+    ("WP_Rewrite::__construct", user_rewrite_api),
+    ("WP_Rewrite::iis7_url_rewrite_rules", user_rewrite_api),
+    ("WP_Rewrite::set_permalink_structure", user_rewrite_api),
+    ("WP_Rewrite::set_category_base", user_rewrite_api),
+    ("WP_Rewrite::set_tag_base", user_rewrite_api),
+    ("WP_Rewrite::refresh_rewrite_rules", user_rewrite_api),
+    ("WP_Rewrite::page_uri_index", user_rewrite_api),
+    ("WP_User::__construct", user_rewrite_api),
+    ("WP_User::__set", user_rewrite_api),
+    ("WP_User::__unset", user_rewrite_api),
+    ("WP_User::__call", user_rewrite_api),
+    ("WP_User::_init_caps", user_rewrite_api),
+    ("WP_User::for_blog", user_rewrite_api),
+    ("WP_User::for_site", user_rewrite_api),
+    ("WP_User::get_caps_data", user_rewrite_api),
+    ("WP_User::get_site_id", user_rewrite_api),
+    ("WP_User::level_reduction", user_rewrite_api),
+    ("_wp_filter_taxonomy_base", post_type_api),
     ("_post_type_meta_capabilities", post_api),
     // Core Taxonomy API (wp-includes/taxonomy.php) + _get_custom_object_labels (post.php).
     ("taxonomy_exists", taxonomy_api),
@@ -1882,6 +1965,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_get_split_term", taxonomy_api),
     ("update_term_cache", taxonomy_api),
     ("wp_lazyload_term_meta", taxonomy_api),
+    ("wp_queue_posts_for_term_meta_lazyload", taxonomy_api),
     ("create_initial_taxonomies", taxonomy_api),
     ("get_term", taxonomy_api),
     ("wp_get_term_taxonomy_parent_id", taxonomy_api),
@@ -4863,6 +4947,22 @@ fn sodium(function: &str, input: Json) -> Result<Json> {
 
 fn comment_api(function: &str, input: Json) -> Result<Json> {
     Ok(crate::comment_api_vectors::replay(function, &input)?)
+}
+
+fn post_type_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::post_type_vectors::replay(function, &input)?)
+}
+
+fn wpdb_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::wpdb_api_vectors::replay(function, &input)?)
+}
+
+fn wpdb_query(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::wpdb_query_vectors::replay(function, &input)?)
+}
+
+fn user_rewrite_api(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::user_rewrite_vectors::replay(function, &input)?)
 }
 
 fn taxonomy_api(function: &str, input: Json) -> Result<Json> {
