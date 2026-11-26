@@ -146,6 +146,44 @@ impl FunctionDeclaration {
     pub fn json_serialize(&self) -> Value {
         convert_empty_arrays_to_objects(Value::Array(self.to_array()), &Self::get_json_schema())
     }
+
+    pub fn to_value(&self) -> Value {
+        Value::Object {
+            class: Self::CLASS.to_owned(),
+            properties: kv(&[
+                ("description", Value::String(self.description.clone())),
+                ("name", Value::String(self.name.clone())),
+                (
+                    "parameters",
+                    self.parameters.clone().map_or(Value::Null, Value::Array),
+                ),
+            ]),
+        }
+    }
+
+    pub fn from_value(v: &Value) -> Option<Self> {
+        let Value::Object { class, properties } = v else {
+            return None;
+        };
+        if class != Self::CLASS {
+            return None;
+        }
+        let Value::String(name) = properties.get(&key(b"name"))? else {
+            return None;
+        };
+        let Value::String(description) = properties.get(&key(b"description"))? else {
+            return None;
+        };
+        let parameters = match properties.get(&key(b"parameters")) {
+            Some(Value::Array(a)) => Some(a.clone()),
+            _ => None,
+        };
+        Some(Self {
+            name: name.clone(),
+            description: description.clone(),
+            parameters,
+        })
+    }
 }
 
 // ============================================================================
@@ -592,5 +630,37 @@ impl WebSearch {
 
     pub fn json_serialize(&self) -> Value {
         convert_empty_arrays_to_objects(Value::Array(self.to_array()), &Self::get_json_schema())
+    }
+
+    pub fn to_value(&self) -> Value {
+        Value::Object {
+            class: Self::CLASS.to_owned(),
+            properties: kv(&[
+                ("allowedDomains", Value::Array(self.allowed_domains.clone())),
+                (
+                    "disallowedDomains",
+                    Value::Array(self.disallowed_domains.clone()),
+                ),
+            ]),
+        }
+    }
+
+    pub fn from_value(v: &Value) -> Option<Self> {
+        let Value::Object { class, properties } = v else {
+            return None;
+        };
+        if class != Self::CLASS {
+            return None;
+        }
+        let Value::Array(allowed_domains) = properties.get(&key(b"allowedDomains"))? else {
+            return None;
+        };
+        let Value::Array(disallowed_domains) = properties.get(&key(b"disallowedDomains"))? else {
+            return None;
+        };
+        Some(Self {
+            allowed_domains: allowed_domains.clone(),
+            disallowed_domains: disallowed_domains.clone(),
+        })
     }
 }

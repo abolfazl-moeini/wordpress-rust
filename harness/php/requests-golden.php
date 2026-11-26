@@ -1065,6 +1065,16 @@ function wprs_ai_http_summary($v) {
 }
 /** Programs over the php-ai-client Providers\Http classes: named objects, instance and static calls. */
 function wprs_rq_ai_http_program(array $in) {
+    if (!class_exists('WprsDummyAiModel', false)) {
+        eval('class WprsDummyAiModel implements \\WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface {
+            public string $id;
+            public function __construct(string $id = "m1") { $this->id = $id; }
+            public function metadata(): \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata { throw new \\RuntimeException("unused"); }
+            public function providerMetadata(): \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata { throw new \\RuntimeException("unused"); }
+            public function setConfig(\\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig $config): void {}
+            public function getConfig(): \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig { return new \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig(); }
+        }');
+    }
     $ns = 'WordPress\\AiClient\\Providers\\Http\\';
     $map = [
         'HeadersCollection' => $ns . 'Collections\\HeadersCollection', 'RequestOptions' => $ns . 'DTO\\RequestOptions',
@@ -1090,6 +1100,12 @@ function wprs_rq_ai_http_program(array $in) {
         'Candidate' => 'WordPress\\AiClient\\Results\\DTO\\Candidate',
         'GenerativeAiResult' => 'WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult',
         'GenerativeAiOperation' => 'WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation',
+        'ModelConfig' => 'WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig',
+        'ModelRequirements' => 'WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements',
+        'MessageBuilder' => 'WordPress\\AiClient\\Builders\\MessageBuilder',
+        'BeforeGenerateResultEvent' => 'WordPress\\AiClient\\Events\\BeforeGenerateResultEvent',
+        'AfterGenerateResultEvent' => 'WordPress\\AiClient\\Events\\AfterGenerateResultEvent',
+        'DummyModel' => 'WprsDummyAiModel',
     ];
     $objs = [];
     $dec = null;

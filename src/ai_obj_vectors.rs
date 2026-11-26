@@ -2,9 +2,14 @@
 //! (called from `requests_vectors::ai_http_program`).
 use wprs_http_client::ai_client::files::File;
 use wprs_http_client::ai_client::messages::{Candidate, Message, MessagePart};
+use wprs_http_client::ai_client::model_config::ModelConfig;
 use wprs_http_client::ai_client::providers::{
     ModelMetadata, ProviderMetadata, ProviderModelsMetadata, RequiredOption, SupportedOption,
     TokenUsage,
+};
+use wprs_http_client::ai_client::requirements::{
+    AfterGenerateResultEvent, BeforeGenerateResultEvent, MessageBuilder, ModelRequirements,
+    new_dummy_model,
 };
 use wprs_http_client::ai_client::results::{GenerativeAiOperation, GenerativeAiResult};
 use wprs_http_client::ai_client::tools::{FunctionCall, FunctionResponse};
@@ -54,6 +59,18 @@ pub fn clone_object(obj: &Value) -> Option<Result<Value, Thrown>> {
             Some(o) => o.clone_php().map(|c| c.to_value()),
             None => Ok(obj.clone()),
         },
+        MessageBuilder::CLASS => match MessageBuilder::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        BeforeGenerateResultEvent::CLASS => match BeforeGenerateResultEvent::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        AfterGenerateResultEvent::CLASS => match AfterGenerateResultEvent::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
         _ => return None,
     })
 }
@@ -77,6 +94,12 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "Candidate" => Candidate::new(args).map(|o| o.to_value()),
         "GenerativeAiResult" => GenerativeAiResult::new(args, false).map(|o| o.to_value()),
         "GenerativeAiOperation" => GenerativeAiOperation::new(args, false).map(|o| o.to_value()),
+        "ModelConfig" => Ok(ModelConfig::default().to_value()),
+        "ModelRequirements" => ModelRequirements::new(args).map(|o| o.to_value()),
+        "MessageBuilder" => MessageBuilder::new(args).map(|o| o.to_value()),
+        "BeforeGenerateResultEvent" => BeforeGenerateResultEvent::new(args).map(|o| o.to_value()),
+        "AfterGenerateResultEvent" => AfterGenerateResultEvent::new(args).map(|o| o.to_value()),
+        "DummyModel" => new_dummy_model(args),
         _ => return None,
     })
 }
@@ -225,6 +248,60 @@ pub fn call_object(
                 _ => Err(bad()),
             }
         }
+        ModelRequirements::CLASS => {
+            let o = ModelRequirements::from_value(obj)?;
+            match method {
+                "getRequiredCapabilities" => Ok(o.get_required_capabilities()),
+                "getRequiredOptions" => Ok(o.get_required_options()),
+                "areMetBy" => o.are_met_by(args).map(Value::Bool),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        MessageBuilder::CLASS => {
+            let mut o = MessageBuilder::from_value(obj)?;
+            let res = match method {
+                "usingRole" => o.using_role(args).map(|()| o.to_value()),
+                "usingUserRole" => {
+                    o.using_user_role();
+                    Ok(o.to_value())
+                }
+                "usingModelRole" => {
+                    o.using_model_role();
+                    Ok(o.to_value())
+                }
+                "withText" => o.with_text(args, false).map(|()| o.to_value()),
+                "withFile" => o.with_file(args, false).map(|()| o.to_value()),
+                "withFunctionCall" => o.with_function_call(args).map(|()| o.to_value()),
+                "withFunctionResponse" => o.with_function_response(args).map(|()| o.to_value()),
+                "withMessageParts" => o.with_message_parts(args).map(|()| o.to_value()),
+                "get" => o.get().map(|m| m.to_value()),
+                _ => Err(bad()),
+            };
+            if res.is_ok() {
+                *obj = o.to_value();
+            }
+            res
+        }
+        BeforeGenerateResultEvent::CLASS => {
+            let o = BeforeGenerateResultEvent::from_value(obj)?;
+            match method {
+                "getMessages" => Ok(o.get_messages()),
+                "getModel" => Ok(o.get_model()),
+                "getCapability" => Ok(o.get_capability()),
+                _ => Err(bad()),
+            }
+        }
+        AfterGenerateResultEvent::CLASS => {
+            let o = AfterGenerateResultEvent::from_value(obj)?;
+            match method {
+                "getMessages" => Ok(o.get_messages()),
+                "getModel" => Ok(o.get_model()),
+                "getCapability" => Ok(o.get_capability()),
+                "getResult" => Ok(o.get_result()),
+                _ => Err(bad()),
+            }
+        }
         _ => return None,
     })
 }
@@ -323,6 +400,23 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
         ("GenerativeAiOperation", "isArrayShape") => {
             GenerativeAiOperation::is_array_shape(&arg(0)).map(Value::Bool)
         }
+        ("ModelConfig", "fromArray") => ModelConfig::from_array(&arg(0)).map(|o| o.to_value()),
+        ("ModelRequirements", "fromArray") => {
+            ModelRequirements::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("ModelRequirements", "getJsonSchema") => Ok(arr(ModelRequirements::get_json_schema())),
+        ("ModelRequirements", "isArrayShape") => {
+            ModelRequirements::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("ModelRequirements", "fromPromptData") => {
+            ModelRequirements::from_prompt_data(args).map(|o| o.to_value())
+        }
+        ("ModelRequirements", "toRequiredOptions") => {
+            ModelRequirements::to_required_options_method(args).map(arr)
+        }
+        ("ModelRequirements", "includeInRequiredOptions") => {
+            ModelRequirements::include_in_required_options_method(args).map(arr)
+        }
         (
             "RequiredOption"
             | "SupportedOption"
@@ -336,7 +430,13 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
             | "UserMessage"
             | "Candidate"
             | "GenerativeAiResult"
-            | "GenerativeAiOperation",
+            | "GenerativeAiOperation"
+            | "ModelConfig"
+            | "ModelRequirements"
+            | "MessageBuilder"
+            | "BeforeGenerateResultEvent"
+            | "AfterGenerateResultEvent"
+            | "DummyModel",
             _,
         ) => Err(bad()),
         _ => return None,

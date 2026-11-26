@@ -8,6 +8,7 @@ pub mod messages;
 pub mod model_config;
 pub mod obj;
 pub mod providers;
+pub mod requirements;
 pub mod results;
 pub mod tools;
 
