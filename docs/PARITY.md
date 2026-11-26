@@ -7,15 +7,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | Kind | Total | Verified |
 | --- | ---: | ---: |
 | admin-ajax | 96 | 70 |
-| admin-entry | 135 | 87 |
+| admin-entry | 135 | 86 |
 | ajax-callback | 96 | 73 |
-| block | 115 | 108 |
-| class | 824 | 361 |
+| block | 115 | 115 |
+| class | 824 | 376 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2298 |
+| function | 4383 | 2304 |
 | hook | 3110 | 524 |
-| method | 7528 | 2681 |
-| rest-route | 257 | 255 |
+| method | 7528 | 2830 |
+| rest-route | 257 | 254 |
 | xmlrpc-method | 77 | 0 |
 
 | Kind | Reference symbol | Source | Status | Rust port / evidence |
@@ -214,7 +214,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/plugin-editor.php | wp-admin/plugin-editor.php | verified | src/admin/misc.rs::plugin_editor; admin:core |
 | admin-entry | wp-admin/plugin-install.php | wp-admin/plugin-install.php | verified | src/admin/plugin_install.rs::serve; admin:core, admin:core-writes |
 | admin-entry | wp-admin/plugins.php | wp-admin/plugins.php | verified | src/admin/plugins.rs::serve; admin:core, admin:core-writes |
-| admin-entry | wp-admin/post-new.php | wp-admin/post-new.php | verified | src/admin/editor.rs / src/admin/screens.rs::editor_screen; editor:administrator:screen-post-new |
+| admin-entry | wp-admin/post-new.php | wp-admin/post-new.php | implemented | src/admin/editor.rs / src/admin/screens.rs::editor_screen; editor:administrator:screen-post-new |
 | admin-entry | wp-admin/post.php | wp-admin/post.php | verified | src/admin/editor.rs / src/admin/screens.rs::post_php_post; admin:anonymous-entry, admin:core-writes |
 | admin-entry | wp-admin/press-this.php | wp-admin/press-this.php | verified | src/admin/misc.rs::press_this; admin:core |
 | admin-entry | wp-admin/privacy-policy-guide.php | wp-admin/privacy-policy-guide.php | verified | src/admin/privacy.rs (render_guide); admin:settings |
@@ -351,15 +351,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | core/accordion-item | wp-includes/blocks/accordion-item/block.json | verified | wprs-theme::accordion::renderers; blocks:registry, theme:dynamic-blocks |
 | block | core/accordion-panel | wp-includes/blocks/accordion-panel/block.json | verified | wprs-theme::blocks::render (static save markup with block supports: layout, colors, typography, spacing, border, elements); blocks:registry, theme:dynamic-blocks |
 | block | core/accordion | wp-includes/blocks/accordion/block.json | verified | wprs-theme::accordion::renderers; blocks:registry, theme:dynamic-blocks |
-| block | core/archives | wp-includes/blocks/archives/block.json | implemented | wprs-theme::archives::renderers; theme:widget-blocks |
+| block | core/archives | wp-includes/blocks/archives/block.json | verified | wprs-theme::archives::renderers; theme:widget-blocks |
 | block | core/audio | wp-includes/blocks/audio/block.json | verified | wprs-theme::blocks::render (static save markup with block supports); theme:media-blocks |
 | block | core/avatar | wp-includes/blocks/avatar/block.json | verified | wprs-theme::comments::renderers (anonymous visitors; legacy comments and author avatars refuse); blocks:registry, theme:comment-blocks |
 | block | core/block | wp-includes/blocks/block/block.json | verified | wprs-theme::reusable_block; synced_blocks_check |
 | block | core/breadcrumbs | wp-includes/blocks/breadcrumbs/block.json | verified | wprs-theme::breadcrumbs::render; theme:site-blocks |
 | block | core/button | wp-includes/blocks/button/block.json | verified | wprs-theme::button::renderers; blocks:registry, theme:dynamic-blocks |
 | block | core/buttons | wp-includes/blocks/buttons/block.json | verified | wprs-theme::blocks::render (static save markup with block supports: layout, colors, typography, spacing, border, elements); blocks:registry, theme:dynamic-blocks |
-| block | core/calendar | wp-includes/blocks/calendar/block.json | implemented | wprs-theme::calendar::renderers; theme:widget-blocks |
-| block | core/categories | wp-includes/blocks/categories/block.json | implemented | wprs-theme::categories::renderers; theme:widget-blocks |
+| block | core/calendar | wp-includes/blocks/calendar/block.json | verified | wprs-theme::calendar::renderers; theme:widget-blocks |
+| block | core/categories | wp-includes/blocks/categories/block.json | verified | wprs-theme::categories::renderers; theme:widget-blocks |
 | block | core/code | wp-includes/blocks/code/block.json | verified | wprs-blocks::render::register_defaults (render_block filters); theme:static-blocks |
 | block | core/column | wp-includes/blocks/column/block.json | verified | wprs-theme::blocks::render (static save markup with block supports: layout, colors, typography, spacing, border, elements); blocks:registry, http:404, http:category, http:home, http:search, theme:dynamic-blocks |
 | block | core/columns | wp-includes/blocks/columns/block.json | verified | wprs-theme::blocks::render (static save markup with block supports: layout, colors, typography, spacing, border, elements); blocks:registry, http:404, http:category, http:home, http:search, theme:dynamic-blocks |
@@ -388,7 +388,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | core/html | wp-includes/blocks/html/block.json | verified | wprs-blocks::render::register_defaults (render_block filters); theme:static-blocks |
 | block | core/icon | wp-includes/blocks/icon/block.json | verified | wprs-theme::overlay_close::icon; theme:site-blocks |
 | block | core/image | wp-includes/blocks/image/block.json | verified | wprs-theme::blocks::render (core/image arm); blocks:registry, http:404, theme:dynamic-blocks, theme:media-blocks |
-| block | core/latest-comments | wp-includes/blocks/latest-comments/block.json | implemented | wprs-theme::latest_comments::renderers; theme:widget-blocks |
+| block | core/latest-comments | wp-includes/blocks/latest-comments/block.json | verified | wprs-theme::latest_comments::renderers; theme:widget-blocks |
 | block | core/latest-posts | wp-includes/blocks/latest-posts/block.json | verified | wprs-theme::latest_posts::renderers; blocks:registry, theme:dynamic-blocks |
 | block | core/legacy-widget | wp-includes/blocks/legacy-widget/block.json | verified | wprs-theme::legacy_widget::renderers; blocks:registry, theme:dynamic-blocks |
 | block | core/list-item | wp-includes/blocks/list-item/block.json | verified | wprs-theme::blocks::render (static save markup with block supports: layout, colors, typography, spacing, border, elements); blocks:registry, theme:dynamic-blocks |
@@ -443,15 +443,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | core/site-logo | wp-includes/blocks/site-logo/block.json | verified | wprs-theme::site_logo::renderers; blocks:registry, http:404, http:category, http:home, http:search, theme:dynamic-blocks |
 | block | core/site-tagline | wp-includes/blocks/site-tagline/block.json | verified | wprs-theme::blocks::render (core/site-tagline arm); blocks:registry, http:404, http:category, http:home, http:search, theme:dynamic-blocks |
 | block | core/site-title | wp-includes/blocks/site-title/block.json | verified | wprs-theme::blocks::render (core/site-title arm); blocks:registry, http:404, http:category, http:home, http:search, theme:dynamic-blocks |
-| block | core/social-link | wp-includes/blocks/social-link/block.json | implemented | wprs-theme::navigation_items::renderers; theme:widget-blocks |
-| block | core/social-links | wp-includes/blocks/social-links/block.json | implemented | wprs-theme::blocks::render (static save markup with block supports); theme:widget-blocks |
+| block | core/social-link | wp-includes/blocks/social-link/block.json | verified | wprs-theme::navigation_items::renderers; theme:widget-blocks |
+| block | core/social-links | wp-includes/blocks/social-links/block.json | verified | wprs-theme::blocks::render (static save markup with block supports); theme:widget-blocks |
 | block | core/spacer | wp-includes/blocks/spacer/block.json | verified | wprs-blocks::render::register_defaults (render_block filters); blocks:registry, http:404, http:category, http:home, http:search, theme:static-blocks |
 | block | core/tab-list | wp-includes/blocks/tab-list/block.json | verified | wprs-theme::tabs::renderers; blocks:registry, theme:dynamic-blocks |
 | block | core/tab-panel | wp-includes/blocks/tab-panel/block.json | verified | wprs-theme::tabs::renderers; blocks:registry, theme:dynamic-blocks |
 | block | core/tab-panels | wp-includes/blocks/tab-panels/block.json | verified | wprs-theme::blocks::render (static save markup with block supports: layout, colors, typography, spacing, border, elements); blocks:registry, theme:dynamic-blocks |
 | block | core/table | wp-includes/blocks/table/block.json | verified | wprs-blocks::render::register_defaults (render_block filters); theme:static-blocks |
 | block | core/tabs | wp-includes/blocks/tabs/block.json | verified | wprs-theme::tabs::renderers; blocks:registry, theme:dynamic-blocks |
-| block | core/tag-cloud | wp-includes/blocks/tag-cloud/block.json | implemented | wprs-theme::tag_cloud::renderers; theme:widget-blocks |
+| block | core/tag-cloud | wp-includes/blocks/tag-cloud/block.json | verified | wprs-theme::tag_cloud::renderers; theme:widget-blocks |
 | block | core/template-part | wp-includes/blocks/template-part/block.json | verified | wprs-theme::blocks::render (core/template-part arm); blocks:registry, http:404, http:category, http:home, http:search, theme:dynamic-blocks |
 | block | core/term-count | wp-includes/blocks/term-count/block.json | verified | wprs-theme::term_blocks::renderers; theme:post-meta-blocks |
 | block | core/term-description | wp-includes/blocks/term-description/block.json | verified | wprs-theme::query_loop::renderers; blocks:registry, http:category, theme:dynamic-blocks |
@@ -955,10 +955,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WordPress\AiClient\Common\Traits\WithDataCachingTrait | wp-includes/php-ai-client/src/Common/Traits/WithDataCachingTrait.php | not started |  |
 | class | WordPress\AiClient\Events\AfterGenerateResultEvent | wp-includes/php-ai-client/src/Events/AfterGenerateResultEvent.php | not started |  |
 | class | WordPress\AiClient\Events\BeforeGenerateResultEvent | wp-includes/php-ai-client/src/Events/BeforeGenerateResultEvent.php | not started |  |
-| class | WordPress\AiClient\Files\DTO\File | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
+| class | WordPress\AiClient\Files\DTO\File | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::__construct |
 | class | WordPress\AiClient\Files\Enums\FileTypeEnum | wp-includes/php-ai-client/src/Files/Enums/FileTypeEnum.php | verified | wprs_http_client::ai_client::enums::ENUMS; suite:WordPress\AiClient\Common\AbstractEnum::cases |
 | class | WordPress\AiClient\Files\Enums\MediaOrientationEnum | wp-includes/php-ai-client/src/Files/Enums/MediaOrientationEnum.php | verified | wprs_http_client::ai_client::enums::ENUMS; suite:WordPress\AiClient\Common\AbstractEnum::cases |
-| class | WordPress\AiClient\Files\ValueObjects\MimeType | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | not started |  |
+| class | WordPress\AiClient\Files\ValueObjects\MimeType | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::__construct |
 | class | WordPress\AiClient\Messages\DTO\Message | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
 | class | WordPress\AiClient\Messages\DTO\MessagePart | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
 | class | WordPress\AiClient\Messages\DTO\ModelMessage | wp-includes/php-ai-client/src/Messages/DTO/ModelMessage.php | not started |  |
@@ -987,31 +987,31 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WordPress\AiClient\Providers\Enums\ProviderTypeEnum | wp-includes/php-ai-client/src/Providers/Enums/ProviderTypeEnum.php | verified | wprs_http_client::ai_client::enums::ENUMS; suite:WordPress\AiClient\Common\AbstractEnum::cases |
 | class | WordPress\AiClient\Providers\Enums\ToolTypeEnum | wp-includes/php-ai-client/src/Providers/Enums/ToolTypeEnum.php | verified | wprs_http_client::ai_client::enums::ENUMS; suite:WordPress\AiClient\Common\AbstractEnum::cases |
 | class | WordPress\AiClient\Providers\Http\Abstracts\AbstractClientDiscoveryStrategy | wp-includes/php-ai-client/src/Providers/Http/Abstracts/AbstractClientDiscoveryStrategy.php | not started |  |
-| class | WordPress\AiClient\Providers\Http\Collections\HeadersCollection | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | not started |  |
+| class | WordPress\AiClient\Providers\Http\Collections\HeadersCollection | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | verified | wprs_http_client::ai_client::http::HeadersCollection; suite:WordPress\AiClient\Providers\Http\Collections\HeadersCollection::__construct |
 | class | WordPress\AiClient\Providers\Http\Contracts\ClientWithOptionsInterface | wp-includes/php-ai-client/src/Providers/Http/Contracts/ClientWithOptionsInterface.php | not started |  |
 | class | WordPress\AiClient\Providers\Http\Contracts\HttpTransporterInterface | wp-includes/php-ai-client/src/Providers/Http/Contracts/HttpTransporterInterface.php | not started |  |
 | class | WordPress\AiClient\Providers\Http\Contracts\RequestAuthenticationInterface | wp-includes/php-ai-client/src/Providers/Http/Contracts/RequestAuthenticationInterface.php | not started |  |
 | class | WordPress\AiClient\Providers\Http\Contracts\WithHttpTransporterInterface | wp-includes/php-ai-client/src/Providers/Http/Contracts/WithHttpTransporterInterface.php | not started |  |
 | class | WordPress\AiClient\Providers\Http\Contracts\WithRequestAuthenticationInterface | wp-includes/php-ai-client/src/Providers/Http/Contracts/WithRequestAuthenticationInterface.php | not started |  |
-| class | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | not started |  |
-| class | WordPress\AiClient\Providers\Http\DTO\Request | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| class | WordPress\AiClient\Providers\Http\DTO\RequestOptions | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | not started |  |
-| class | WordPress\AiClient\Providers\Http\DTO\Response | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
+| class | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | verified | wprs_http_client::ai_client::http::ApiKeyRequestAuthentication; suite:WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::__construct |
+| class | WordPress\AiClient\Providers\Http\DTO\Request | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::__construct |
+| class | WordPress\AiClient\Providers\Http\DTO\RequestOptions | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | verified | wprs_http_client::ai_client::http::RequestOptions; suite:WordPress\AiClient\Providers\Http\DTO\RequestOptions::setTimeout |
+| class | WordPress\AiClient\Providers\Http\DTO\Response | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::__construct |
 | class | WordPress\AiClient\Providers\Http\Enums\HttpMethodEnum | wp-includes/php-ai-client/src/Providers/Http/Enums/HttpMethodEnum.php | verified | wprs_http_client::ai_client::enums::EnumInstance; suite:WordPress\AiClient\Providers\Http\Enums\HttpMethodEnum::isIdempotent |
 | class | WordPress\AiClient\Providers\Http\Enums\RequestAuthenticationMethod | wp-includes/php-ai-client/src/Providers/Http/Enums/RequestAuthenticationMethod.php | verified | wprs_http_client::ai_client::enums::EnumInstance; suite:WordPress\AiClient\Providers\Http\Enums\RequestAuthenticationMethod::getImplementationClass |
-| class | WordPress\AiClient\Providers\Http\Exception\ClientException | wp-includes/php-ai-client/src/Providers/Http/Exception/ClientException.php | not started |  |
-| class | WordPress\AiClient\Providers\Http\Exception\NetworkException | wp-includes/php-ai-client/src/Providers/Http/Exception/NetworkException.php | not started |  |
-| class | WordPress\AiClient\Providers\Http\Exception\RedirectException | wp-includes/php-ai-client/src/Providers/Http/Exception/RedirectException.php | not started |  |
-| class | WordPress\AiClient\Providers\Http\Exception\ResponseException | wp-includes/php-ai-client/src/Providers/Http/Exception/ResponseException.php | not started |  |
-| class | WordPress\AiClient\Providers\Http\Exception\ServerException | wp-includes/php-ai-client/src/Providers/Http/Exception/ServerException.php | not started |  |
+| class | WordPress\AiClient\Providers\Http\Exception\ClientException | wp-includes/php-ai-client/src/Providers/Http/Exception/ClientException.php | verified | wprs_http_client::ai_client::http::client_exception_from_response; suite:WordPress\AiClient\Providers\Http\Exception\ClientException::getRequest |
+| class | WordPress\AiClient\Providers\Http\Exception\NetworkException | wp-includes/php-ai-client/src/Providers/Http/Exception/NetworkException.php | verified | wprs_http_client::ai_client::http::network_exception_from_psr18; suite:WordPress\AiClient\Providers\Http\Exception\NetworkException::getRequest |
+| class | WordPress\AiClient\Providers\Http\Exception\RedirectException | wp-includes/php-ai-client/src/Providers/Http/Exception/RedirectException.php | verified | wprs_http_client::ai_client::http::redirect_exception_from_response; suite:WordPress\AiClient\Providers\Http\Exception\RedirectException::fromRedirectResponse |
+| class | WordPress\AiClient\Providers\Http\Exception\ResponseException | wp-includes/php-ai-client/src/Providers/Http/Exception/ResponseException.php | verified | wprs_http_client::ai_client::http::response_exception_from_missing_data; suite:WordPress\AiClient\Providers\Http\Exception\ResponseException::fromMissingData |
+| class | WordPress\AiClient\Providers\Http\Exception\ServerException | wp-includes/php-ai-client/src/Providers/Http/Exception/ServerException.php | verified | wprs_http_client::ai_client::http::server_exception_from_response; suite:WordPress\AiClient\Providers\Http\Exception\ServerException::fromServerErrorResponse |
 | class | WordPress\AiClient\Providers\Http\HttpTransporter | wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php | not started |  |
 | class | WordPress\AiClient\Providers\Http\HttpTransporterFactory | wp-includes/php-ai-client/src/Providers/Http/HttpTransporterFactory.php | not started |  |
 | class | WordPress\AiClient\Providers\Http\Traits\WithHttpTransporterTrait | wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php | not started |  |
 | class | WordPress\AiClient\Providers\Http\Traits\WithRequestAuthenticationTrait | wp-includes/php-ai-client/src/Providers/Http/Traits/WithRequestAuthenticationTrait.php | not started |  |
-| class | WordPress\AiClient\Providers\Http\Util\ErrorMessageExtractor | wp-includes/php-ai-client/src/Providers/Http/Util/ErrorMessageExtractor.php | not started |  |
-| class | WordPress\AiClient\Providers\Http\Util\ResponseUtil | wp-includes/php-ai-client/src/Providers/Http/Util/ResponseUtil.php | not started |  |
+| class | WordPress\AiClient\Providers\Http\Util\ErrorMessageExtractor | wp-includes/php-ai-client/src/Providers/Http/Util/ErrorMessageExtractor.php | verified | wprs_http_client::ai_client::http::extract_from_response_data; suite:WordPress\AiClient\Providers\Http\Util\ErrorMessageExtractor::extractFromResponseData |
+| class | WordPress\AiClient\Providers\Http\Util\ResponseUtil | wp-includes/php-ai-client/src/Providers/Http/Util/ResponseUtil.php | verified | wprs_http_client::ai_client::http::throw_if_not_successful; suite:WordPress\AiClient\Providers\Http\Util\ResponseUtil::throwIfNotSuccessful |
 | class | WordPress\AiClient\Providers\Models\Contracts\ModelInterface | wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php | not started |  |
-| class | WordPress\AiClient\Providers\Models\DTO\ModelConfig | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
+| class | WordPress\AiClient\Providers\Models\DTO\ModelConfig | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::toArray |
 | class | WordPress\AiClient\Providers\Models\DTO\ModelMetadata | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelMetadata.php | not started |  |
 | class | WordPress\AiClient\Providers\Models\DTO\ModelRequirements | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelRequirements.php | not started |  |
 | class | WordPress\AiClient\Providers\Models\DTO\RequiredOption | wp-includes/php-ai-client/src/Providers/Models/DTO/RequiredOption.php | not started |  |
@@ -2857,7 +2857,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | render_block_core_accordion | wp-includes/blocks/accordion.php | verified | wprs-theme::accordion::render; theme:dynamic-blocks |
 | function | block_core_archives_build_dropdown_script | wp-includes/blocks/archives.php | not started |  |
 | function | register_block_core_archives | wp-includes/blocks/archives.php | not started |  |
-| function | render_block_core_archives | wp-includes/blocks/archives.php | implemented | wprs-theme::archives render callback; theme:widget-blocks |
+| function | render_block_core_archives | wp-includes/blocks/archives.php | verified | wprs-theme::archives render callback; theme:widget-blocks |
 | function | get_block_core_avatar_border_attributes | wp-includes/blocks/avatar.php | not started |  |
 | function | register_block_core_avatar | wp-includes/blocks/avatar.php | not started |  |
 | function | render_block_core_avatar | wp-includes/blocks/avatar.php | verified | wprs-theme::comments::avatar (comment avatars; author avatars and borders refuse); theme:comment-blocks |
@@ -2880,10 +2880,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | block_core_calendar_update_has_published_post_on_transition_post_status | wp-includes/blocks/calendar.php | not started |  |
 | function | block_core_calendar_update_has_published_posts | wp-includes/blocks/calendar.php | not started |  |
 | function | register_block_core_calendar | wp-includes/blocks/calendar.php | not started |  |
-| function | render_block_core_calendar | wp-includes/blocks/calendar.php | implemented | wprs-theme::calendar render callback; theme:widget-blocks |
+| function | render_block_core_calendar | wp-includes/blocks/calendar.php | verified | wprs-theme::calendar render callback; theme:widget-blocks |
 | function | build_dropdown_script_block_core_categories | wp-includes/blocks/categories.php | not started |  |
 | function | register_block_core_categories | wp-includes/blocks/categories.php | not started |  |
-| function | render_block_core_categories | wp-includes/blocks/categories.php | implemented | wprs-theme::categories render callback; theme:widget-blocks |
+| function | render_block_core_categories | wp-includes/blocks/categories.php | verified | wprs-theme::categories render callback; theme:widget-blocks |
 | function | register_block_core_comment_author_name | wp-includes/blocks/comment-author-name.php | not started |  |
 | function | render_block_core_comment_author_name | wp-includes/blocks/comment-author-name.php | verified | wprs-theme::comments::author_name; theme:comment-blocks |
 | function | register_block_core_comment_content | wp-includes/blocks/comment-content.php | not started |  |
@@ -2948,7 +2948,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_core_block_types_from_metadata | wp-includes/blocks/index.php | not started |  |
 | function | wp_register_core_block_metadata_collection | wp-includes/blocks/index.php | not started |  |
 | function | register_block_core_latest_comments | wp-includes/blocks/latest-comments.php | not started |  |
-| function | render_block_core_latest_comments | wp-includes/blocks/latest-comments.php | implemented | wprs-theme::latest_comments render callback; theme:widget-blocks |
+| function | render_block_core_latest_comments | wp-includes/blocks/latest-comments.php | verified | wprs-theme::latest_comments render callback; theme:widget-blocks |
 | function | wp_latest_comments_draft_or_post_title | wp-includes/blocks/latest-comments.php | not started |  |
 | function | block_core_latest_posts_get_excerpt_length | wp-includes/blocks/latest-posts.php | not started |  |
 | function | block_core_latest_posts_migrate_categories | wp-includes/blocks/latest-posts.php | not started |  |
@@ -3111,7 +3111,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | block_core_social_link_get_name | wp-includes/blocks/social-link.php | not started |  |
 | function | block_core_social_link_services | wp-includes/blocks/social-link.php | not started |  |
 | function | register_block_core_social_link | wp-includes/blocks/social-link.php | not started |  |
-| function | render_block_core_social_link | wp-includes/blocks/social-link.php | implemented | wprs-theme::navigation_items render callback; theme:widget-blocks |
+| function | render_block_core_social_link | wp-includes/blocks/social-link.php | verified | wprs-theme::navigation_items render callback; theme:widget-blocks |
 | function | block_core_tab_list_render_callback | wp-includes/blocks/tab-list.php | verified | wprs-theme::tabs::tab_list; theme:dynamic-blocks |
 | function | register_block_core_tab_list | wp-includes/blocks/tab-list.php | not started |  |
 | function | block_core_tab_panel_render | wp-includes/blocks/tab-panel.php | not started |  |
@@ -3121,7 +3121,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | block_core_tabs_render_block_callback | wp-includes/blocks/tabs.php | verified | wprs-theme::tabs::tabs; theme:dynamic-blocks |
 | function | register_block_core_tabs | wp-includes/blocks/tabs.php | not started |  |
 | function | register_block_core_tag_cloud | wp-includes/blocks/tag-cloud.php | not started |  |
-| function | render_block_core_tag_cloud | wp-includes/blocks/tag-cloud.php | implemented | wprs-theme::tag_cloud render callback; theme:widget-blocks |
+| function | render_block_core_tag_cloud | wp-includes/blocks/tag-cloud.php | verified | wprs-theme::tag_cloud render callback; theme:widget-blocks |
 | function | build_template_part_block_area_variations | wp-includes/blocks/template-part.php | not started |  |
 | function | build_template_part_block_instance_variations | wp-includes/blocks/template-part.php | not started |  |
 | function | build_template_part_block_variations | wp-includes/blocks/template-part.php | not started |  |
@@ -14149,41 +14149,41 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WordPress\AiClient\Events\BeforeGenerateResultEvent::getCapability | wp-includes/php-ai-client/src/Events/BeforeGenerateResultEvent.php | not started |  |
 | method | WordPress\AiClient\Events\BeforeGenerateResultEvent::getMessages | wp-includes/php-ai-client/src/Events/BeforeGenerateResultEvent.php | not started |  |
 | method | WordPress\AiClient\Events\BeforeGenerateResultEvent::getModel | wp-includes/php-ai-client/src/Events/BeforeGenerateResultEvent.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::__clone | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::__construct | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::convertFileToBase64 | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::detectAndProcessFile | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::determineMimeType | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::fromArray | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::getBase64Data | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::getDataUri | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::getFileType | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::getJsonSchema | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::getMimeType | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::getMimeTypeObject | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::getUrl | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::isAudio | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::isDocument | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::isImage | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::isInline | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::isMimeType | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::isRemote | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::isText | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::isUrl | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::isVideo | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\DTO\File::toArray | wp-includes/php-ai-client/src/Files/DTO/File.php | not started |  |
-| method | WordPress\AiClient\Files\ValueObjects\MimeType::__construct | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | not started |  |
-| method | WordPress\AiClient\Files\ValueObjects\MimeType::__toString | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | not started |  |
-| method | WordPress\AiClient\Files\ValueObjects\MimeType::equals | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | not started |  |
-| method | WordPress\AiClient\Files\ValueObjects\MimeType::fromExtension | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | not started |  |
-| method | WordPress\AiClient\Files\ValueObjects\MimeType::isAudio | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | not started |  |
-| method | WordPress\AiClient\Files\ValueObjects\MimeType::isDocument | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | not started |  |
-| method | WordPress\AiClient\Files\ValueObjects\MimeType::isImage | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | not started |  |
-| method | WordPress\AiClient\Files\ValueObjects\MimeType::isText | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | not started |  |
-| method | WordPress\AiClient\Files\ValueObjects\MimeType::isType | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | not started |  |
-| method | WordPress\AiClient\Files\ValueObjects\MimeType::isValid | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | not started |  |
-| method | WordPress\AiClient\Files\ValueObjects\MimeType::isVideo | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | not started |  |
-| method | WordPress\AiClient\Files\ValueObjects\MimeType::toExtension | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | not started |  |
+| method | WordPress\AiClient\Files\DTO\File::__clone | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::__clone |
+| method | WordPress\AiClient\Files\DTO\File::__construct | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::__construct |
+| method | WordPress\AiClient\Files\DTO\File::convertFileToBase64 | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::convertFileToBase64 |
+| method | WordPress\AiClient\Files\DTO\File::detectAndProcessFile | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::detectAndProcessFile |
+| method | WordPress\AiClient\Files\DTO\File::determineMimeType | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::determineMimeType |
+| method | WordPress\AiClient\Files\DTO\File::fromArray | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::fromArray |
+| method | WordPress\AiClient\Files\DTO\File::getBase64Data | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::getBase64Data |
+| method | WordPress\AiClient\Files\DTO\File::getDataUri | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::getDataUri |
+| method | WordPress\AiClient\Files\DTO\File::getFileType | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::getFileType |
+| method | WordPress\AiClient\Files\DTO\File::getJsonSchema | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::getJsonSchema |
+| method | WordPress\AiClient\Files\DTO\File::getMimeType | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::getMimeType |
+| method | WordPress\AiClient\Files\DTO\File::getMimeTypeObject | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::getMimeTypeObject |
+| method | WordPress\AiClient\Files\DTO\File::getUrl | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::getUrl |
+| method | WordPress\AiClient\Files\DTO\File::isAudio | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::isAudio |
+| method | WordPress\AiClient\Files\DTO\File::isDocument | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::isDocument |
+| method | WordPress\AiClient\Files\DTO\File::isImage | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::isImage |
+| method | WordPress\AiClient\Files\DTO\File::isInline | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::isInline |
+| method | WordPress\AiClient\Files\DTO\File::isMimeType | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::isMimeType |
+| method | WordPress\AiClient\Files\DTO\File::isRemote | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::isRemote |
+| method | WordPress\AiClient\Files\DTO\File::isText | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::isText |
+| method | WordPress\AiClient\Files\DTO\File::isUrl | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::isUrl |
+| method | WordPress\AiClient\Files\DTO\File::isVideo | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::isVideo |
+| method | WordPress\AiClient\Files\DTO\File::toArray | wp-includes/php-ai-client/src/Files/DTO/File.php | verified | wprs_http_client::ai_client::files::File; suite:WordPress\AiClient\Files\DTO\File::toArray |
+| method | WordPress\AiClient\Files\ValueObjects\MimeType::__construct | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::__construct |
+| method | WordPress\AiClient\Files\ValueObjects\MimeType::__toString | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::__toString |
+| method | WordPress\AiClient\Files\ValueObjects\MimeType::equals | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::equals |
+| method | WordPress\AiClient\Files\ValueObjects\MimeType::fromExtension | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::fromExtension |
+| method | WordPress\AiClient\Files\ValueObjects\MimeType::isAudio | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::isAudio |
+| method | WordPress\AiClient\Files\ValueObjects\MimeType::isDocument | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::isDocument |
+| method | WordPress\AiClient\Files\ValueObjects\MimeType::isImage | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::isImage |
+| method | WordPress\AiClient\Files\ValueObjects\MimeType::isText | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::isText |
+| method | WordPress\AiClient\Files\ValueObjects\MimeType::isType | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::isType |
+| method | WordPress\AiClient\Files\ValueObjects\MimeType::isValid | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::isValid |
+| method | WordPress\AiClient\Files\ValueObjects\MimeType::isVideo | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::isVideo |
+| method | WordPress\AiClient\Files\ValueObjects\MimeType::toExtension | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::toExtension |
 | method | WordPress\AiClient\Messages\DTO\Message::__clone | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
 | method | WordPress\AiClient\Messages\DTO\Message::__construct | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
 | method | WordPress\AiClient\Messages\DTO\Message::fromArray | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
@@ -14278,13 +14278,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WordPress\AiClient\Providers\Http\Abstracts\AbstractClientDiscoveryStrategy::createClient | wp-includes/php-ai-client/src/Providers/Http/Abstracts/AbstractClientDiscoveryStrategy.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Abstracts\AbstractClientDiscoveryStrategy::getCandidates | wp-includes/php-ai-client/src/Providers/Http/Abstracts/AbstractClientDiscoveryStrategy.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Abstracts\AbstractClientDiscoveryStrategy::init | wp-includes/php-ai-client/src/Providers/Http/Abstracts/AbstractClientDiscoveryStrategy.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::__construct | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::get | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::getAll | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::getAsString | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::has | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::set | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::withHeader | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | not started |  |
+| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::__construct | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | verified | wprs_http_client::ai_client::http::HeadersCollection; suite:WordPress\AiClient\Providers\Http\Collections\HeadersCollection::__construct |
+| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::get | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | verified | wprs_http_client::ai_client::http::HeadersCollection; suite:WordPress\AiClient\Providers\Http\Collections\HeadersCollection::get |
+| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::getAll | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | verified | wprs_http_client::ai_client::http::HeadersCollection; suite:WordPress\AiClient\Providers\Http\Collections\HeadersCollection::getAll |
+| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::getAsString | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | verified | wprs_http_client::ai_client::http::HeadersCollection; suite:WordPress\AiClient\Providers\Http\Collections\HeadersCollection::getAsString |
+| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::has | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | verified | wprs_http_client::ai_client::http::HeadersCollection; suite:WordPress\AiClient\Providers\Http\Collections\HeadersCollection::has |
+| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::set | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | verified | wprs_http_client::ai_client::http::HeadersCollection; suite:WordPress\AiClient\Providers\Http\Collections\HeadersCollection::set |
+| method | WordPress\AiClient\Providers\Http\Collections\HeadersCollection::withHeader | wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php | verified | wprs_http_client::ai_client::http::HeadersCollection; suite:WordPress\AiClient\Providers\Http\Collections\HeadersCollection::withHeader |
 | method | WordPress\AiClient\Providers\Http\Contracts\ClientWithOptionsInterface::sendRequestWithOptions | wp-includes/php-ai-client/src/Providers/Http/Contracts/ClientWithOptionsInterface.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Contracts\HttpTransporterInterface::send | wp-includes/php-ai-client/src/Providers/Http/Contracts/HttpTransporterInterface.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Contracts\RequestAuthenticationInterface::authenticateRequest | wp-includes/php-ai-client/src/Providers/Http/Contracts/RequestAuthenticationInterface.php | not started |  |
@@ -14292,66 +14292,66 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WordPress\AiClient\Providers\Http\Contracts\WithHttpTransporterInterface::setHttpTransporter | wp-includes/php-ai-client/src/Providers/Http/Contracts/WithHttpTransporterInterface.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Contracts\WithRequestAuthenticationInterface::getRequestAuthentication | wp-includes/php-ai-client/src/Providers/Http/Contracts/WithRequestAuthenticationInterface.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Contracts\WithRequestAuthenticationInterface::setRequestAuthentication | wp-includes/php-ai-client/src/Providers/Http/Contracts/WithRequestAuthenticationInterface.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::__construct | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::authenticateRequest | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::fromArray | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::getApiKey | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::getJsonSchema | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::toArray | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::__clone | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::__construct | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::fromArray | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::fromPsrRequest | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::getBody | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::getContentType | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::getData | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::getHeader | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::getHeaderAsString | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::getHeaders | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::getJsonSchema | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::getMethod | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::getOptions | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::getUri | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::hasHeader | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::toArray | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::withData | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::withHeader | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Request::withOptions | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::allowsRedirects | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::fromArray | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::getConnectTimeout | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::getJsonSchema | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::getMaxRedirects | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::getTimeout | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::setConnectTimeout | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::setMaxRedirects | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::setTimeout | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::toArray | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::validateTimeout | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Response::__clone | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Response::__construct | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Response::fromArray | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Response::getBody | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Response::getData | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Response::getHeader | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Response::getHeaderAsString | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Response::getHeaders | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Response::getJsonSchema | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Response::getStatusCode | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Response::hasHeader | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Response::isSuccessful | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\DTO\Response::toArray | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | not started |  |
+| method | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::__construct | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | verified | wprs_http_client::ai_client::http::ApiKeyRequestAuthentication; suite:WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::__construct |
+| method | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::authenticateRequest | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | verified | wprs_http_client::ai_client::http::ApiKeyRequestAuthentication; suite:WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::authenticateRequest |
+| method | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::fromArray | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | verified | wprs_http_client::ai_client::http::ApiKeyRequestAuthentication; suite:WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::fromArray |
+| method | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::getApiKey | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | verified | wprs_http_client::ai_client::http::ApiKeyRequestAuthentication; suite:WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::getApiKey |
+| method | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::getJsonSchema | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | verified | wprs_http_client::ai_client::http::ApiKeyRequestAuthentication; suite:WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::getJsonSchema |
+| method | WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::toArray | wp-includes/php-ai-client/src/Providers/Http/DTO/ApiKeyRequestAuthentication.php | verified | wprs_http_client::ai_client::http::ApiKeyRequestAuthentication; suite:WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication::toArray |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::__clone | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::__clone |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::__construct | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::__construct |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::fromArray | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::fromArray |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::fromPsrRequest | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::fromPsrRequest |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::getBody | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::getBody |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::getContentType | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::getContentType |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::getData | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::getData |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::getHeader | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::getHeader |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::getHeaderAsString | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::getHeaderAsString |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::getHeaders | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::getHeaders |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::getJsonSchema | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::getJsonSchema |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::getMethod | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::getMethod |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::getOptions | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::getOptions |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::getUri | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::getUri |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::hasHeader | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::hasHeader |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::toArray | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::toArray |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::withData | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::withData |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::withHeader | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::withHeader |
+| method | WordPress\AiClient\Providers\Http\DTO\Request::withOptions | wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php | verified | wprs_http_client::ai_client::http::Request; suite:WordPress\AiClient\Providers\Http\DTO\Request::withOptions |
+| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::allowsRedirects | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | verified | wprs_http_client::ai_client::http::RequestOptions; suite:WordPress\AiClient\Providers\Http\DTO\RequestOptions::allowsRedirects |
+| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::fromArray | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | verified | wprs_http_client::ai_client::http::RequestOptions; suite:WordPress\AiClient\Providers\Http\DTO\RequestOptions::fromArray |
+| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::getConnectTimeout | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | verified | wprs_http_client::ai_client::http::RequestOptions; suite:WordPress\AiClient\Providers\Http\DTO\RequestOptions::getConnectTimeout |
+| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::getJsonSchema | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | verified | wprs_http_client::ai_client::http::RequestOptions; suite:WordPress\AiClient\Providers\Http\DTO\RequestOptions::getJsonSchema |
+| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::getMaxRedirects | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | verified | wprs_http_client::ai_client::http::RequestOptions; suite:WordPress\AiClient\Providers\Http\DTO\RequestOptions::getMaxRedirects |
+| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::getTimeout | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | verified | wprs_http_client::ai_client::http::RequestOptions; suite:WordPress\AiClient\Providers\Http\DTO\RequestOptions::getTimeout |
+| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::setConnectTimeout | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | verified | wprs_http_client::ai_client::http::RequestOptions; suite:WordPress\AiClient\Providers\Http\DTO\RequestOptions::setConnectTimeout |
+| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::setMaxRedirects | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | verified | wprs_http_client::ai_client::http::RequestOptions; suite:WordPress\AiClient\Providers\Http\DTO\RequestOptions::setMaxRedirects |
+| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::setTimeout | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | verified | wprs_http_client::ai_client::http::RequestOptions; suite:WordPress\AiClient\Providers\Http\DTO\RequestOptions::setTimeout |
+| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::toArray | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | verified | wprs_http_client::ai_client::http::RequestOptions; suite:WordPress\AiClient\Providers\Http\DTO\RequestOptions::toArray |
+| method | WordPress\AiClient\Providers\Http\DTO\RequestOptions::validateTimeout | wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php | verified | wprs_http_client::ai_client::http::RequestOptions; suite:WordPress\AiClient\Providers\Http\DTO\RequestOptions::validateTimeout |
+| method | WordPress\AiClient\Providers\Http\DTO\Response::__clone | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::__clone |
+| method | WordPress\AiClient\Providers\Http\DTO\Response::__construct | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::__construct |
+| method | WordPress\AiClient\Providers\Http\DTO\Response::fromArray | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::fromArray |
+| method | WordPress\AiClient\Providers\Http\DTO\Response::getBody | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::getBody |
+| method | WordPress\AiClient\Providers\Http\DTO\Response::getData | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::getData |
+| method | WordPress\AiClient\Providers\Http\DTO\Response::getHeader | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::getHeader |
+| method | WordPress\AiClient\Providers\Http\DTO\Response::getHeaderAsString | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::getHeaderAsString |
+| method | WordPress\AiClient\Providers\Http\DTO\Response::getHeaders | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::getHeaders |
+| method | WordPress\AiClient\Providers\Http\DTO\Response::getJsonSchema | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::getJsonSchema |
+| method | WordPress\AiClient\Providers\Http\DTO\Response::getStatusCode | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::getStatusCode |
+| method | WordPress\AiClient\Providers\Http\DTO\Response::hasHeader | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::hasHeader |
+| method | WordPress\AiClient\Providers\Http\DTO\Response::isSuccessful | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::isSuccessful |
+| method | WordPress\AiClient\Providers\Http\DTO\Response::toArray | wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php | verified | wprs_http_client::ai_client::http::Response; suite:WordPress\AiClient\Providers\Http\DTO\Response::toArray |
 | method | WordPress\AiClient\Providers\Http\Enums\HttpMethodEnum::hasBody | wp-includes/php-ai-client/src/Providers/Http/Enums/HttpMethodEnum.php | verified | wprs_http_client::ai_client::enums::EnumInstance::hasBody; suite:WordPress\AiClient\Providers\Http\Enums\HttpMethodEnum::hasBody |
 | method | WordPress\AiClient\Providers\Http\Enums\HttpMethodEnum::isIdempotent | wp-includes/php-ai-client/src/Providers/Http/Enums/HttpMethodEnum.php | verified | wprs_http_client::ai_client::enums::EnumInstance::isIdempotent; suite:WordPress\AiClient\Providers\Http\Enums\HttpMethodEnum::isIdempotent |
 | method | WordPress\AiClient\Providers\Http\Enums\RequestAuthenticationMethod::getImplementationClass | wp-includes/php-ai-client/src/Providers/Http/Enums/RequestAuthenticationMethod.php | verified | wprs_http_client::ai_client::enums::EnumInstance::getImplementationClass; suite:WordPress\AiClient\Providers\Http\Enums\RequestAuthenticationMethod::getImplementationClass |
-| method | WordPress\AiClient\Providers\Http\Exception\ClientException::fromClientErrorResponse | wp-includes/php-ai-client/src/Providers/Http/Exception/ClientException.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Exception\ClientException::getRequest | wp-includes/php-ai-client/src/Providers/Http/Exception/ClientException.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Exception\NetworkException::fromPsr18NetworkException | wp-includes/php-ai-client/src/Providers/Http/Exception/NetworkException.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Exception\NetworkException::getRequest | wp-includes/php-ai-client/src/Providers/Http/Exception/NetworkException.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Exception\RedirectException::fromRedirectResponse | wp-includes/php-ai-client/src/Providers/Http/Exception/RedirectException.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Exception\ResponseException::fromInvalidData | wp-includes/php-ai-client/src/Providers/Http/Exception/ResponseException.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Exception\ResponseException::fromMissingData | wp-includes/php-ai-client/src/Providers/Http/Exception/ResponseException.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Exception\ServerException::fromServerErrorResponse | wp-includes/php-ai-client/src/Providers/Http/Exception/ServerException.php | not started |  |
+| method | WordPress\AiClient\Providers\Http\Exception\ClientException::fromClientErrorResponse | wp-includes/php-ai-client/src/Providers/Http/Exception/ClientException.php | verified | wprs_http_client::ai_client::http::client_exception_from_response; suite:WordPress\AiClient\Providers\Http\Exception\ClientException::fromClientErrorResponse |
+| method | WordPress\AiClient\Providers\Http\Exception\ClientException::getRequest | wp-includes/php-ai-client/src/Providers/Http/Exception/ClientException.php | verified | wprs_http_client::ai_client::http::client_exception_from_response; suite:WordPress\AiClient\Providers\Http\Exception\ClientException::getRequest |
+| method | WordPress\AiClient\Providers\Http\Exception\NetworkException::fromPsr18NetworkException | wp-includes/php-ai-client/src/Providers/Http/Exception/NetworkException.php | verified | wprs_http_client::ai_client::http::network_exception_from_psr18; suite:WordPress\AiClient\Providers\Http\Exception\NetworkException::fromPsr18NetworkException |
+| method | WordPress\AiClient\Providers\Http\Exception\NetworkException::getRequest | wp-includes/php-ai-client/src/Providers/Http/Exception/NetworkException.php | verified | wprs_http_client::ai_client::http::network_exception_from_psr18; suite:WordPress\AiClient\Providers\Http\Exception\NetworkException::getRequest |
+| method | WordPress\AiClient\Providers\Http\Exception\RedirectException::fromRedirectResponse | wp-includes/php-ai-client/src/Providers/Http/Exception/RedirectException.php | verified | wprs_http_client::ai_client::http::redirect_exception_from_response; suite:WordPress\AiClient\Providers\Http\Exception\RedirectException::fromRedirectResponse |
+| method | WordPress\AiClient\Providers\Http\Exception\ResponseException::fromInvalidData | wp-includes/php-ai-client/src/Providers/Http/Exception/ResponseException.php | verified | wprs_http_client::ai_client::http::response_exception_from_missing_data; suite:WordPress\AiClient\Providers\Http\Exception\ResponseException::fromInvalidData |
+| method | WordPress\AiClient\Providers\Http\Exception\ResponseException::fromMissingData | wp-includes/php-ai-client/src/Providers/Http/Exception/ResponseException.php | verified | wprs_http_client::ai_client::http::response_exception_from_missing_data; suite:WordPress\AiClient\Providers\Http\Exception\ResponseException::fromMissingData |
+| method | WordPress\AiClient\Providers\Http\Exception\ServerException::fromServerErrorResponse | wp-includes/php-ai-client/src/Providers/Http/Exception/ServerException.php | verified | wprs_http_client::ai_client::http::server_exception_from_response; suite:WordPress\AiClient\Providers\Http\Exception\ServerException::fromServerErrorResponse |
 | method | WordPress\AiClient\Providers\Http\HttpTransporter::__construct | wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\HttpTransporter::buildGuzzleOptions | wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\HttpTransporter::convertFromPsr7Response | wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php | not started |  |
@@ -14367,60 +14367,60 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WordPress\AiClient\Providers\ProviderRegistry::setHttpTransporterOriginal | wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Traits\WithRequestAuthenticationTrait::getRequestAuthentication | wp-includes/php-ai-client/src/Providers/Http/Traits/WithRequestAuthenticationTrait.php | not started |  |
 | method | WordPress\AiClient\Providers\Http\Traits\WithRequestAuthenticationTrait::setRequestAuthentication | wp-includes/php-ai-client/src/Providers/Http/Traits/WithRequestAuthenticationTrait.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Util\ErrorMessageExtractor::extractFromResponseData | wp-includes/php-ai-client/src/Providers/Http/Util/ErrorMessageExtractor.php | not started |  |
-| method | WordPress\AiClient\Providers\Http\Util\ResponseUtil::throwIfNotSuccessful | wp-includes/php-ai-client/src/Providers/Http/Util/ResponseUtil.php | not started |  |
+| method | WordPress\AiClient\Providers\Http\Util\ErrorMessageExtractor::extractFromResponseData | wp-includes/php-ai-client/src/Providers/Http/Util/ErrorMessageExtractor.php | verified | wprs_http_client::ai_client::http::extract_from_response_data; suite:WordPress\AiClient\Providers\Http\Util\ErrorMessageExtractor::extractFromResponseData |
+| method | WordPress\AiClient\Providers\Http\Util\ResponseUtil::throwIfNotSuccessful | wp-includes/php-ai-client/src/Providers/Http/Util/ResponseUtil.php | verified | wprs_http_client::ai_client::http::throw_if_not_successful; suite:WordPress\AiClient\Providers\Http\Util\ResponseUtil::throwIfNotSuccessful |
 | method | WordPress\AiClient\Providers\Models\Contracts\ModelInterface::getConfig | wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php | not started |  |
 | method | WordPress\AiClient\Providers\Models\Contracts\ModelInterface::metadata | wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php | not started |  |
 | method | WordPress\AiClient\Providers\Models\Contracts\ModelInterface::providerMetadata | wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php | not started |  |
 | method | WordPress\AiClient\Providers\Models\Contracts\ModelInterface::setConfig | wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::__clone | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::fromArray | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getCandidateCount | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getCustomOptions | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getFrequencyPenalty | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getFunctionDeclarations | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getJsonSchema | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getLogprobs | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getMaxTokens | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputFileType | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputMediaAspectRatio | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputMediaOrientation | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputMimeType | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputModalities | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputSchema | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputSpeechVoice | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getPresencePenalty | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getStopSequences | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getSystemInstruction | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getTemperature | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getTopK | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getTopLogprobs | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getTopP | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getWebSearch | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setCandidateCount | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setCustomOption | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setCustomOptions | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setFrequencyPenalty | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setFunctionDeclarations | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setLogprobs | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setMaxTokens | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputFileType | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputMediaAspectRatio | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputMediaOrientation | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputMimeType | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputModalities | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputSchema | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputSpeechVoice | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setPresencePenalty | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setStopSequences | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setSystemInstruction | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setTemperature | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setTopK | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setTopLogprobs | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setTopP | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setWebSearch | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::toArray | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
-| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::validateMediaOrientationAspectRatioCompatibility | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | not started |  |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::__clone | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::__clone |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::fromArray | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::fromArray |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getCandidateCount | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getCandidateCount |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getCustomOptions | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getCustomOptions |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getFrequencyPenalty | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getFrequencyPenalty |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getFunctionDeclarations | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getFunctionDeclarations |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getJsonSchema | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getJsonSchema |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getLogprobs | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getLogprobs |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getMaxTokens | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getMaxTokens |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputFileType | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputFileType |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputMediaAspectRatio | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputMediaAspectRatio |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputMediaOrientation | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputMediaOrientation |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputMimeType | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputMimeType |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputModalities | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputModalities |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputSchema | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputSchema |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputSpeechVoice | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getOutputSpeechVoice |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getPresencePenalty | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getPresencePenalty |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getStopSequences | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getStopSequences |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getSystemInstruction | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getSystemInstruction |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getTemperature | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getTemperature |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getTopK | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getTopK |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getTopLogprobs | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getTopLogprobs |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getTopP | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getTopP |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::getWebSearch | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::getWebSearch |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setCandidateCount | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setCandidateCount |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setCustomOption | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setCustomOption |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setCustomOptions | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setCustomOptions |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setFrequencyPenalty | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setFrequencyPenalty |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setFunctionDeclarations | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setFunctionDeclarations |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setLogprobs | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setLogprobs |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setMaxTokens | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setMaxTokens |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputFileType | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputFileType |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputMediaAspectRatio | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputMediaAspectRatio |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputMediaOrientation | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputMediaOrientation |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputMimeType | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputMimeType |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputModalities | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputModalities |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputSchema | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputSchema |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputSpeechVoice | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setOutputSpeechVoice |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setPresencePenalty | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setPresencePenalty |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setStopSequences | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setStopSequences |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setSystemInstruction | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setSystemInstruction |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setTemperature | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setTemperature |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setTopK | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setTopK |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setTopLogprobs | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setTopLogprobs |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setTopP | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setTopP |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::setWebSearch | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::setWebSearch |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::toArray | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::toArray |
+| method | WordPress\AiClient\Providers\Models\DTO\ModelConfig::validateMediaOrientationAspectRatioCompatibility | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php | verified | wprs_http_client::ai_client::model_config::ModelConfig; suite:WordPress\AiClient\Providers\Models\DTO\ModelConfig::validateMediaOrientationAspectRatioCompatibility |
 | method | WordPress\AiClient\Providers\Models\DTO\ModelMetadata::__clone | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelMetadata.php | not started |  |
 | method | WordPress\AiClient\Providers\Models\DTO\ModelMetadata::__construct | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelMetadata.php | not started |  |
 | method | WordPress\AiClient\Providers\Models\DTO\ModelMetadata::fromArray | wp-includes/php-ai-client/src/Providers/Models/DTO/ModelMetadata.php | not started |  |
@@ -16737,7 +16737,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | rest-route | DELETE /wp/v2/pages/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_deletes::delete_item (PAGE); http:rest-force-draft-page, http:rest-force-privacy-page, http:rest-trash-draft-page, editor:administrator:page-delete |
 | rest-route | DELETE /wp/v2/pages/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions::delete_item and delete_permission with PAGE (WP_REST_Revisions_Controller); editor:administrator:page-revision-delete, editor:administrator:page-revision-delete-missing, site-editor:administrator:method-pages |
 | rest-route | DELETE /wp/v2/plugins/(?P<plugin>[^.\/]+(?:\/[^.\/]+)?) | wp-includes/rest-api/ | verified | wprs-rest::plugins::delete_item; http:rest-plugins-context-delete-array, http:rest-plugins-delete-index, http:rest-plugins-delete-invalid-plugin, http:rest-plugins-delete-missing, editor:administrator:plugin-delete |
-| rest-route | DELETE /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::post_deletes::delete_item; http:rest-delete-missing, http:rest-delete-subscriber, http:rest-force-draft, http:rest-force-published, http:rest-force-sticky, http:rest-force-trashed, http:rest-trash-already, http:rest-trash-draft, http:rest-trash-published, editor:administrator:post-delete |
+| rest-route | DELETE /wp/v2/posts/(?P<id>[\d]+) | wp-includes/rest-api/ | implemented | wprs-rest::post_deletes::delete_item; http:rest-delete-missing, http:rest-delete-subscriber, http:rest-force-draft, http:rest-force-published, http:rest-force-sticky, http:rest-force-trashed, http:rest-trash-already, http:rest-trash-draft, http:rest-trash-published, editor:administrator:post-delete |
 | rest-route | DELETE /wp/v2/posts/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::revisions::delete_item and delete_permission with POST (WP_REST_Revisions_Controller); editor:administrator:post-revision-delete, editor:administrator:post-revision-delete-missing-parent, editor:administrator:post-revision-delete-missing-revision, editor:anonymous:post-revision-delete, editor:editor:post-revision-delete, editor:subscriber:post-revision-delete, site-editor:administrator:method-posts |
 | rest-route | DELETE /wp/v2/tags/(?P<id>[\d]+) | wp-includes/rest-api/ | verified | wprs-rest::terms::delete_item (POST_TAG); http:rest-term-author-delete-tag, http:rest-term-delete-tag, http:rest-term-editor-delete-tag, editor:administrator:tag-delete |
 | rest-route | DELETE /wp/v2/template-parts/(?P<id>([^\/:<>\*\?"\\|]+(?:\/[^\/:<>\*\?"\\|]+)?)[\/\w%-]+) | wp-includes/rest-api/ | verified | wprs-rest::templates (WP_REST_Templates_Controller::delete_item); site-editor:administrator:method-template-parts |
