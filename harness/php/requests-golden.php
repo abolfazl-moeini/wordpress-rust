@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__ . "/golden-output.php";
+// SimplePie classes load through the autoloader this file registers.
+require_once ABSPATH . WPINC . '/class-simplepie.php';
 // Test oracle only. Runs the real pinned classes of wp-includes/Requests/src.
 class Wprs_Rq_Stringable { public function __toString(): string { return 'stringable'; } }
 class Wprs_Rq_ArrayAccess implements ArrayAccess {
@@ -63,7 +65,8 @@ function wprs_rq_run(callable $fn) {
     try {
         return ['ok' => wprs_rq_out($fn())];
     } catch (Throwable $e) {
-        return ['thrown' => [get_class($e), $e->getMessage()]];
+        // A TypeError from a user function also names the call site: drop it.
+        return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
     } finally {
         restore_error_handler();
     }

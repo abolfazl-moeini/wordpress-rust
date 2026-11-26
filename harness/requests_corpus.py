@@ -92,6 +92,9 @@ register('Cookie\\Jar', 'Cookie/Jar.php', ['__construct', 'normalize_cookie', 'o
                                             'before_redirect_check'], 96)
 register('Session', 'Session.php', ['__construct', '__get', '__set', '__isset', '__unset', '__wakeup', 'merge_request'], 96)
 register('Requests', 'Requests.php', ['flatten', 'decode_chunked', 'decompress', 'compatible_gzinflate', 'parse_response'], 128)
+for _m in ['uncompress', 'compress', 'check_ipv6', 'checkIPv6']:
+    COUNTS[f'SimplePie\\Net\\IPv6::{_m}'] = 160
+    SOURCES[f'SimplePie\\Net\\IPv6::{_m}'] = 'wp-includes/SimplePie/src/Net/IPv6.php'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -739,9 +742,9 @@ def static_program(rng, function):
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
-    cls = cls.split('\\', 2)[2]
+    cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
-    if cls == 'Ipv6':
+    if cls in ('Ipv6', 'IPv6'):
         items = mixed(rng, IPV6, n)
         return [{'args': [item]} for item in items]
     if cls == 'Utility\\InputValidator':

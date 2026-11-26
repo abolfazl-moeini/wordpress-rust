@@ -845,6 +845,11 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         "Ipv6::uncompress" => reply(ipv6::uncompress(&arg(0)).map(text)),
         "Ipv6::compress" => reply(ipv6::compress(&arg(0)).map(text)),
         "Ipv6::check_ipv6" => reply(ipv6::check_ipv6(&arg(0)).map(Value::Bool)),
+        "IPv6::uncompress" => reply(ipv6::simplepie::uncompress(&arg(0)).map(text)),
+        "IPv6::compress" => reply(ipv6::simplepie::compress(&arg(0)).map(text)),
+        "IPv6::check_ipv6" => reply(ipv6::simplepie::check_ipv6(&arg(0)).map(Value::Bool)),
+        "IPv6::checkIPv6" => reply(ipv6::simplepie::check_ipv6_alias(&arg(0)).map(Value::Bool)),
+        "IPv6::split_v6_v4" => reply(ipv6::simplepie::compress(&arg(0)).map(text)),
         "InputValidator::is_string_or_stringable" => {
             reply(Ok(Value::Bool(iv::is_string_or_stringable(&arg(0)))))
         }

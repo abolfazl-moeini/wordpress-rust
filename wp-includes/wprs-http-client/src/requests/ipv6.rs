@@ -171,3 +171,64 @@ pub fn check_ipv6(ip: &Value) -> Result<bool, Thrown> {
     }
     Ok(true)
 }
+
+/// `SimplePie\Net\IPv6`: the same algorithms over `string` parameters (the
+/// calls are weakly typed: scalars and Stringable objects coerce) and an
+/// `assert()` in `split_v6_v4`.
+pub mod simplepie {
+    use super::super::{Thrown, input_validator, string_of, zend_type};
+    use wprs_php::Value;
+
+    fn string_arg(class_method: &str, ip: &Value) -> Result<Value, Thrown> {
+        match ip {
+            Value::String(_) => Ok(ip.clone()),
+            Value::Int(_) | Value::Float(_) | Value::Bool(_) => {
+                Ok(Value::String(ip.to_string_bytes()))
+            }
+            other if input_validator::is_stringable_object(other) => {
+                Ok(Value::String(string_of(other)))
+            }
+            other => Err(Thrown {
+                class: "TypeError",
+                message: format!(
+                    "SimplePie\\Net\\IPv6::{class_method}(): Argument #1 ($ip) must be of type string, {} given",
+                    zend_type(other)
+                ),
+            }),
+        }
+    }
+
+    /// `assert( $pos !== false )` of `split_v6_v4()`.
+    fn assert_colon(ip: &Value) -> Result<(), Thrown> {
+        let text = super::uncompress(ip)?;
+        if text.contains(&b'.') && !text.contains(&b':') {
+            return Err(Thrown {
+                class: "AssertionError",
+                message: "For PHPStan: IPv6 address must contain colon, since split_v6_v4 is only ever called after uncompress.".to_owned(),
+            });
+        }
+        Ok(())
+    }
+
+    pub fn uncompress(ip: &Value) -> Result<Vec<u8>, Thrown> {
+        super::uncompress(&string_arg("uncompress", ip)?)
+    }
+
+    pub fn compress(ip: &Value) -> Result<Vec<u8>, Thrown> {
+        let ip = string_arg("compress", ip)?;
+        assert_colon(&ip)?;
+        super::compress(&ip)
+    }
+
+    pub fn check_ipv6(ip: &Value) -> Result<bool, Thrown> {
+        let ip = string_arg("check_ipv6", ip)?;
+        assert_colon(&ip)?;
+        super::check_ipv6(&ip)
+    }
+
+    pub fn check_ipv6_alias(ip: &Value) -> Result<bool, Thrown> {
+        let ip = string_arg("checkIPv6", ip)?;
+        assert_colon(&ip)?;
+        super::check_ipv6(&ip)
+    }
+}
