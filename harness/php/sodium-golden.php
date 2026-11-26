@@ -1,0 +1,352 @@
+<?php
+require_once __DIR__ . '/golden-output.php';
+require_once ABSPATH . WPINC . '/sodium_compat/autoload.php';
+
+// Always test the pinned pure-PHP sodium_compat implementation, not ext-sodium.
+ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = true;
+
+class Wprs_Sodium_ArrayAccess implements ArrayAccess {
+    public function offsetExists($offset): bool { return false; }
+    public function offsetGet($offset): mixed { return null; }
+    public function offsetSet($offset, $value): void {}
+    public function offsetUnset($offset): void {}
+}
+
+class Wprs_Sodium_Util_Expose extends ParagonIE_Sodium_Core_Util {
+    public static function call_hash_update(string $algo, array $chunks): string {
+        $hs = hash_init($algo);
+        foreach ($chunks as $chunk) {
+            self::hash_update($hs, $chunk);
+        }
+        return hash_final($hs, true);
+    }
+}
+
+function wprs_sodium_in($v) {
+    if (!is_array($v)) {
+        return $v;
+    }
+    if (isset($v['hex'])) {
+        return hex2bin($v['hex']);
+    }
+    if (isset($v['obj'])) {
+        return match ($v['obj']) {
+            'arrayaccess' => new Wprs_Sodium_ArrayAccess(),
+            default => new stdClass(),
+        };
+    }
+    if (isset($v['array'])) {
+        $out = [];
+        foreach ($v['array'] as [$k, $item]) {
+            $out[wprs_sodium_in($k)] = wprs_sodium_in($item);
+        }
+        return $out;
+    }
+    return $v;
+}
+
+function wprs_sodium_out($v) {
+    if (is_string($v)) {
+        return ['hex' => bin2hex($v)];
+    }
+    if (is_array($v)) {
+        $out = [];
+        foreach ($v as $k => $item) {
+            $out[] = [is_string($k) ? ['hex' => bin2hex($k)] : $k, wprs_sodium_out($item)];
+        }
+        return ['array' => $out];
+    }
+    if (is_float($v) && !is_finite($v)) {
+        return ['float' => is_nan($v) ? 'NAN' : ($v < 0 ? '-INF' : 'INF')];
+    }
+    if (is_object($v)) {
+        return ['object' => get_class($v)];
+    }
+    return $v;
+}
+
+function wprs_sodium_run(callable $fn): array {
+    set_error_handler(static fn() => true);
+    try {
+        return ['ok' => wprs_sodium_out($fn())];
+    } catch (Throwable $e) {
+        return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    } finally {
+        restore_error_handler();
+    }
+}
+
+function wprs_sodium_chacha_ctx(array $spec): array {
+    $cls = !empty($spec['ietf'])
+        ? ParagonIE_Sodium_Core_ChaCha20_IetfCtx::class
+        : ParagonIE_Sodium_Core_ChaCha20_Ctx::class;
+    $ctor = array_map('wprs_sodium_in', $spec['ctor']);
+    set_error_handler(static fn() => true);
+    try {
+        $ctx = new $cls(...$ctor);
+    } catch (Throwable $e) {
+        return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    } finally {
+        restore_error_handler();
+    }
+    $results = [];
+    foreach ($spec['ops'] as $op) {
+        $name = $op[0];
+        $results[] = wprs_sodium_run(static function () use ($ctx, $name, $op) {
+            return match ($name) {
+                'set' => (static function () use ($ctx, $op) {
+                    $ctx->offsetSet(wprs_sodium_in($op[1]), wprs_sodium_in($op[2]));
+                    return null;
+                })(),
+                'get' => $ctx->offsetGet(wprs_sodium_in($op[1])),
+                'exists' => $ctx->offsetExists(wprs_sodium_in($op[1])),
+                'unset' => (static function () use ($ctx, $op) {
+                    $ctx->offsetUnset(wprs_sodium_in($op[1]));
+                    return null;
+                })(),
+                'initCounter' => $ctx->initCounter(wprs_sodium_in($op[1])),
+                'encrypt' => ParagonIE_Sodium_Core_ChaCha20::encryptBytes($ctx, wprs_sodium_in($op[1])),
+            };
+        });
+    }
+    $state = [];
+    for ($i = 0; $i < 16; ++$i) {
+        $state[] = $ctx->offsetGet($i);
+    }
+    return ['results' => $results, 'state' => $state];
+}
+
+function wprs_sodium_poly_state(array $spec): array {
+    $ctor = array_map('wprs_sodium_in', $spec['ctor']);
+    set_error_handler(static fn() => true);
+    try {
+        $st = new ParagonIE_Sodium_Core_Poly1305_State(...$ctor);
+    } catch (Throwable $e) {
+        return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    } finally {
+        restore_error_handler();
+    }
+    $results = [];
+    foreach ($spec['ops'] as $op) {
+        $name = $op[0];
+        $results[] = wprs_sodium_run(static function () use ($st, $name, $op) {
+            return match ($name) {
+                'update' => (static function () use ($st, $op) {
+                    $st->update(wprs_sodium_in($op[1]));
+                    return null;
+                })(),
+                'blocks' => (static function () use ($st, $op) {
+                    $st->blocks(wprs_sodium_in($op[1]), wprs_sodium_in($op[2]));
+                    return null;
+                })(),
+                'finish' => $st->finish(),
+                'destruct' => (static function () use ($st) {
+                    $st->__destruct();
+                    return null;
+                })(),
+            };
+        });
+    }
+    return [
+        'results' => $results,
+        'r' => array_values($st->r),
+        'h' => array_values($st->h),
+        'pad' => array_values($st->pad),
+    ];
+}
+
+class Wprs_Sodium_BLAKE2b_Expose extends ParagonIE_Sodium_Core_BLAKE2b {
+    public static function run_op(array $spec) {
+        self::pseudoConstructor();
+        $op = $spec['op'];
+        $to_spl2 = static fn(array $pair) => SplFixedArray::fromArray([wprs_sodium_in($pair[0]), wprs_sodium_in($pair[1])]);
+        $from_spl2 = static fn(SplFixedArray $s) => [(int) $s[0], (int) $s[1]];
+        return match ($op) {
+            'new64' => $from_spl2(self::new64(wprs_sodium_in($spec['hi']), wprs_sodium_in($spec['lo']))),
+            'to64' => $from_spl2(self::to64(wprs_sodium_in($spec['num']))),
+            'add64' => $from_spl2(self::add64($to_spl2($spec['x']), $to_spl2($spec['y']))),
+            'add364' => $from_spl2(self::add364($to_spl2($spec['x']), $to_spl2($spec['y']), $to_spl2($spec['z']))),
+            'xor64' => $from_spl2(self::xor64($to_spl2($spec['x']), $to_spl2($spec['y']))),
+            'rotr64' => $from_spl2(self::rotr64($to_spl2($spec['x']), wprs_sodium_in($spec['c']))),
+            'flatten64' => self::flatten64($to_spl2($spec['x'])),
+            'load64' => $from_spl2(self::load64(self::stringToSplFixedArray(hex2bin($spec['bytes'])), $spec['i'])),
+            'store64' => (static function () use ($spec, $to_spl2) {
+                $out = SplFixedArray::fromArray(array_fill(0, $spec['len'], 0));
+                self::store64($out, $spec['i'], $to_spl2($spec['u']));
+                return ['hex' => bin2hex(self::SplFixedArrayToString($out))];
+            })(),
+            'pseudoConstructor' => (static function () { self::pseudoConstructor(); return null; })(),
+            'context' => ['hex' => bin2hex(self::contextToString(self::context()))],
+            'G' => (static function () use ($spec, $to_spl2, $from_spl2) {
+                $v = SplFixedArray::fromArray(array_map($to_spl2, $spec['v']));
+                $m = SplFixedArray::fromArray(array_map($to_spl2, $spec['m']));
+                $res = self::G($spec['r'], $spec['i'], $spec['a'], $spec['b'], $spec['c'], $spec['d'], $v, $m);
+                $out = [];
+                for ($k = 0; $k < 16; ++$k) { $out[] = $from_spl2($res[$k]); }
+                return $out;
+            })(),
+            'compress' => (static function () use ($spec) {
+                $ctx = self::context();
+                self::compress($ctx, self::stringToSplFixedArray(hex2bin($spec['block'])));
+                return ['hex' => bin2hex(self::contextToString($ctx))];
+            })(),
+            'increment_counter' => (static function () use ($spec) {
+                $ctx = self::context();
+                foreach ($spec['incs'] as $inc) {
+                    self::increment_counter($ctx, wprs_sodium_in($inc));
+                }
+                return ['hex' => bin2hex(self::contextToString($ctx))];
+            })(),
+            'init' => (static function () use ($spec) {
+                $key = isset($spec['key']) ? self::stringToSplFixedArray(hex2bin($spec['key'])) : null;
+                $outlen = $spec['outlen'] ?? 64;
+                $salt = isset($spec['salt']) ? self::stringToSplFixedArray(hex2bin($spec['salt'])) : null;
+                $pers = isset($spec['personal']) ? self::stringToSplFixedArray(hex2bin($spec['personal'])) : null;
+                return ['hex' => bin2hex(self::contextToString(self::init($key, $outlen, $salt, $pers)))];
+            })(),
+            'update', 'finish', 'contextToString', 'stringToContext', 'hash' => (static function () use ($spec, $op) {
+                $key = isset($spec['key']) ? self::stringToSplFixedArray(hex2bin($spec['key'])) : null;
+                $outlen = $spec['outlen'] ?? 64;
+                $salt = isset($spec['salt']) ? self::stringToSplFixedArray(hex2bin($spec['salt'])) : null;
+                $pers = isset($spec['personal']) ? self::stringToSplFixedArray(hex2bin($spec['personal'])) : null;
+                $ctx = self::init($key, $outlen, $salt, $pers);
+                foreach ($spec['chunks'] ?? [] as $ch) {
+                    $b = hex2bin($ch);
+                    self::update($ctx, self::stringToSplFixedArray($b), strlen($b));
+                }
+                if ($op === 'contextToString' || $op === 'update') {
+                    return ['hex' => bin2hex(self::contextToString($ctx))];
+                }
+                if ($op === 'stringToContext') {
+                    $raw = isset($spec['raw']) ? hex2bin($spec['raw']) : self::contextToString($ctx);
+                    $restored = self::stringToContext($raw);
+                    if (isset($spec['tail'])) {
+                        $b = hex2bin($spec['tail']);
+                        self::update($restored, self::stringToSplFixedArray($b), strlen($b));
+                    }
+                    $out = new SplFixedArray($outlen);
+                    self::finish($restored, $out);
+                    return ['hex' => bin2hex(self::SplFixedArrayToString($out))];
+                }
+                $out = new SplFixedArray($outlen);
+                self::finish($ctx, $out);
+                return ['hex' => bin2hex(self::SplFixedArrayToString($out))];
+            })(),
+            'stringToSplFixedArray' => array_values(self::stringToSplFixedArray(hex2bin($spec['bytes']))->toArray()),
+            'SplFixedArrayToString' => ['hex' => bin2hex(self::SplFixedArrayToString(SplFixedArray::fromArray($spec['ints'])))],
+        };
+    }
+}
+
+function wprs_sodium_blake2b(array $spec): array {
+    set_error_handler(static fn() => true);
+    try {
+        return ['ok' => Wprs_Sodium_BLAKE2b_Expose::run_op($spec)];
+    } catch (Throwable $e) {
+        return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    } finally {
+        restore_error_handler();
+    }
+}
+
+function wprs_sodium_secretstream(array $spec): array {
+    set_error_handler(static fn() => true);
+    try {
+        if (isset($spec['fromString'])) {
+            $st = ParagonIE_Sodium_Core_SecretStream_State::fromString(hex2bin($spec['fromString']));
+        } else {
+            $key = hex2bin($spec['key']);
+            $nonce = isset($spec['nonce']) ? hex2bin($spec['nonce']) : null;
+            $st = new ParagonIE_Sodium_Core_SecretStream_State($key, $nonce);
+        }
+    } catch (Throwable $e) {
+        return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    } finally {
+        restore_error_handler();
+    }
+    $results = [];
+    foreach ($spec['ops'] as $op) {
+        $name = $op[0];
+        $results[] = wprs_sodium_run(static function () use ($st, $name, $op) {
+            return match ($name) {
+                'counterReset' => (static function () use ($st) { $st->counterReset(); return null; })(),
+                'getKey' => $st->getKey(),
+                'getCounter' => $st->getCounter(),
+                'getNonce' => $st->getNonce(),
+                'getCombinedNonce' => $st->getCombinedNonce(),
+                'incrementCounter' => (static function () use ($st, $op) {
+                    $times = $op[1] ?? 1;
+                    for ($i = 0; $i < $times; ++$i) { $st->incrementCounter(); }
+                    return null;
+                })(),
+                'needsRekey' => $st->needsRekey(),
+                'rekey' => (static function () use ($st, $op) { $st->rekey(hex2bin($op[1])); return null; })(),
+                'xorNonce' => (static function () use ($st, $op) { $st->xorNonce(hex2bin($op[1])); return null; })(),
+                'toString' => $st->toString(),
+            };
+        });
+    }
+    return [
+        'results' => $results,
+        'serialized' => ['hex' => bin2hex($st->toString())],
+    ];
+}
+
+$inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
+$function = $inputs['function'];
+$is_method = str_contains($function, '::');
+[$class, $method] = $is_method ? explode('::', $function, 2) : [null, $function];
+
+$output = [];
+foreach ($inputs['cases'] as $case) {
+    $in = $case['input'];
+    if (isset($in['blake2b'])) {
+        $value = wprs_sodium_blake2b($in['blake2b']);
+    } elseif (isset($in['secretstream'])) {
+        $value = wprs_sodium_secretstream($in['secretstream']);
+    } elseif (isset($in['chacha_ctx'])) {
+        $value = wprs_sodium_chacha_ctx($in['chacha_ctx']);
+    } elseif (isset($in['poly_state'])) {
+        $value = wprs_sodium_poly_state($in['poly_state']);
+    } elseif ($function === 'ParagonIE_Sodium_Core_Util::hash_update') {
+        $algo = $in['algo'];
+        $chunks = array_map('wprs_sodium_in', $in['chunks']);
+        $value = wprs_sodium_run(static fn() => Wprs_Sodium_Util_Expose::call_hash_update($algo, $chunks));
+    } elseif ($function === 'ParagonIE_Sodium_Core_Util::declareScalarType') {
+        $call = array_map('wprs_sodium_in', $in['args'] ?? []);
+        $value = wprs_sodium_run(static function () use ($call) {
+            $n = count($call);
+            if ($n === 0) {
+                ParagonIE_Sodium_Core_Util::declareScalarType();
+                return null;
+            }
+            $var = $call[0];
+            if ($n === 1) {
+                ParagonIE_Sodium_Core_Util::declareScalarType($var);
+            } elseif ($n === 2) {
+                ParagonIE_Sodium_Core_Util::declareScalarType($var, $call[1]);
+            } else {
+                ParagonIE_Sodium_Core_Util::declareScalarType($var, $call[1], $call[2]);
+            }
+            return $var;
+        });
+    } elseif ($is_method) {
+        $call = array_map('wprs_sodium_in', $in['args'] ?? []);
+        $invoke = Closure::bind(static fn() => $class::$method(...$call), null, $class);
+        $value = wprs_sodium_run($invoke);
+    } else {
+        $call = array_map('wprs_sodium_in', $in['args'] ?? []);
+        $value = wprs_sodium_run(static fn() => $method(...$call));
+    }
+    $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+}
+
+$source = $is_method
+    ? (new ReflectionMethod($class, $method))->getFileName()
+    : (new ReflectionFunction($method))->getFileName();
+wprs_write_golden($args[1], [
+    'reference_version' => get_bloginfo('version'),
+    'function' => $function,
+    'reference' => str_replace(ABSPATH, '', $source) . '::' . $function,
+    'cases' => $output,
+]);

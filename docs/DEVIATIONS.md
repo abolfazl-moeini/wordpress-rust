@@ -352,16 +352,18 @@ the harness has no normalisation for them. They are not ported as comparable
 functions; `get_theme_file_uri()` and `get_parent_theme_file_uri()` are, and are
 verified by `link-template:site-urls`.
 
-## wpdb queries with bytes that are not UTF-8
+## PHPMailer loops that PHP never leaves
 
-wpdb::query() hands mysqli the query bytes as they are. The Rust MySQL driver
-only sends query text as `&str`, and the workspace forbids unsafe code, so
-`wprs_db::Database::raw_query` sends each quoted literal that is not UTF-8 as
-`_binary X'..'`. A binary or blob column then stores the same bytes PHP
-stores, and comparisons match. A latin1 or utf8 column differs: the server
-truncates PHP's ill-formed utf8mb4 literal at its first bad byte, while the
-binary literal is stored whole. A server error message that quotes such a
-literal also shows the hex form. wpdb's own field checks strip these bytes
-before they reach a utf8 column, so only latin1 columns and hand-written
-queries are affected. `theme-api:wpdb` therefore sends ill-formed values to
-binary columns only (`harness/wpdb_programs.py`, `LATIN1_COLUMNS`).
+`PHPMailer::wrapText()` in quoted-printable mode (a length of 2 or less, or a
+UTF-8 boundary search that backs up to zero), `PHPMailer::utf8CharBoundary()`
+(a text whose first `=` is followed by a UTF-8 continuation byte) and
+`PHPMailer::base64EncodeWrapMB()` (a line limit that rounds to zero) run
+forever in PHP, growing a string until the process is killed. The ports in
+`wprs-mail::phpmailer_lib` give up after a million steps and raise an `Error`
+("Maximum execution time exceeded"), so a request cannot hang the server. The
+goldens avoid inputs that make the pinned PHP hang, so no case compares the
+two behaviours.
+
+Likewise `SimplePie\HTTP\Parser::chunked()` raises `AssertionError` for a chunk
+size above `PHP_INT_MAX` only when assertions are on (`zend.assertions=1`, the
+reference's setting); the port always raises it.

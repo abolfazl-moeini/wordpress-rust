@@ -1,5 +1,6 @@
 //! wp-includes/comment.php outgoing pings: `discover_pingback_server_uri`,
-//! `trackback`, `do_trackbacks` and `do_all_trackbacks`.
+//! `trackback`, `do_trackbacks`, `do_all_trackbacks`, `weblog_ping` and
+//! `generic_ping`.
 use crate::Ctx;
 use wprs_http_client as http;
 use wprs_php::{Key, PhpArray, Value};
@@ -442,4 +443,92 @@ pub(crate) fn scenario_do_all_trackbacks(
         }));
     }
     Ok(serde_json::Value::Array(states))
+}
+
+/// `weblog_ping( $server, $path )`: `weblogUpdates.extendedPing`, then a plain
+/// `weblogUpdates.ping` when the extended one fails.
+pub(crate) fn weblog_ping(ctx: &mut Ctx, server: &str, path: &str) -> Result<()> {
+    use wprs_http_client::ixr::{Client, Param};
+    let blank = path
+        .trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\r' | '\0' | '\x0b'))
+        .is_empty();
+    let path = if blank || path == "/" {
+        None
+    } else {
+        Some(path)
+    };
+    let mut client = Client::new(server, path);
+    client.timeout = Some(3.0);
+    client.useragent = format!(
+        "{} -- WordPress/{}",
+        client.useragent,
+        wprs_feeds::FeedContext::version(ctx)
+    );
+    let home = wprs_feeds::content::home_url(ctx, b"").map_err(errstr)?;
+    let home = wprs_formatting::strings::trailingslashit(&home);
+    let option = |ctx: &mut Ctx, name: &str| -> Result<Param> {
+        Ok(match wprs_options::get(ctx, name, None).map_err(errstr)? {
+            Value::Bool(b) => Param::Bool(b),
+            Value::Int(i) => Param::Int(i),
+            other => Param::Str(other.to_string_bytes()),
+        })
+    };
+    let blogname = option(ctx, "blogname")?;
+    let rss2 = wprs_theme::classic::general::get_bloginfo(ctx, "rss2_url").map_err(errstr)?;
+    if !client.query(
+        ctx,
+        "weblogUpdates.extendedPing",
+        &[blogname, Param::Str(home.clone()), Param::Str(rss2)],
+    ) {
+        let blogname = option(ctx, "blogname")?;
+        client.query(ctx, "weblogUpdates.ping", &[blogname, Param::Str(home)]);
+    }
+    Ok(())
+}
+
+/// `generic_ping( $post_id )`: every non-empty `ping_sites` line gets a
+/// `weblog_ping()`; returns the post id.
+pub(crate) fn generic_ping(ctx: &mut Ctx, post_id: i64) -> Result<i64> {
+    let services = wprs_options::get(ctx, "ping_sites", None).map_err(errstr)?;
+    let services = services.to_string_bytes();
+    for service in services.split(|b| *b == b'\n') {
+        let service = String::from_utf8_lossy(service).into_owned();
+        let service =
+            service.trim_matches(|c| matches!(c, ' ' | '\t' | '\n' | '\r' | '\0' | '\x0b'));
+        if !service.is_empty() {
+            weblog_ping(ctx, service, "")?;
+        }
+    }
+    Ok(post_id)
+}
+
+/// The oracle's `wprs_weblog_ping( $scenario )`: sets `blogname` and
+/// `ping_sites`, pings, and returns the option values it saw back.
+pub(crate) fn scenario_weblog_ping(
+    ctx: &mut Ctx,
+    args: &[serde_json::Value],
+) -> Result<serde_json::Value> {
+    let sc = args.first().unwrap_or(&serde_json::Value::Null);
+    for (name, key) in [("blogname", "blogname"), ("ping_sites", "sites")] {
+        if let Some(value) = sc[key].as_str() {
+            wprs_options::update(
+                ctx,
+                name,
+                Value::String(value.as_bytes().to_vec()),
+                &Value::Null,
+            )
+            .map_err(errstr)?;
+        }
+    }
+    if sc["generic"].as_bool() == Some(true) {
+        let id = generic_ping(ctx, sc["post"].as_i64().unwrap_or(0))?;
+        Ok(serde_json::json!({"ret": id}))
+    } else {
+        weblog_ping(
+            ctx,
+            sc["server"].as_str().unwrap_or(""),
+            sc["path"].as_str().unwrap_or(""),
+        )?;
+        Ok(serde_json::json!({"ret": null}))
+    }
 }

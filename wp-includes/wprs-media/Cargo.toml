@@ -6,4 +6,5 @@ license.workspace = true
 description = "WordPress media: MIME tables, upload file names and image handling"
 
 [dependencies]
+wprs-php = { path = "../wprs-php" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }

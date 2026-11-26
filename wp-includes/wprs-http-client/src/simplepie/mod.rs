@@ -1,3 +1,11 @@
 //! Port of pinned `wp-includes/SimplePie/src` helpers, proven by goldens
 //! (`harness/requests_corpus.py`).
+pub mod enclosure;
+pub mod gzdecode;
+pub mod http_parser;
+pub mod iri;
 pub mod misc;
+pub mod sniffer;
+pub mod strings;
+pub mod value_classes;
+pub mod xml_declaration;

@@ -46,13 +46,14 @@ import block_processor_corpus
 import wpdb_corpus
 import load_env_corpus
 import requests_corpus
+import sodium_corpus
 import block_registries_corpus
 import block_objects_corpus
 import page_walkers_corpus
 import fonts_corpus
 import checklist_walkers_corpus
 import scripts_wrappers_corpus
-GOLDEN_MODULES = [(html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php'), (theme_pure_corpus, 'harness/php/theme-pure-golden.php'), (block_processor_corpus, 'harness/php/block-processor-golden.php'), (wpdb_corpus, 'harness/php/wpdb-golden.php'), (load_env_corpus, 'harness/php/load-env-golden.php'), (requests_corpus, 'harness/php/requests-golden.php'), (block_registries_corpus, 'harness/php/block-registries-golden.php'), (block_objects_corpus, 'harness/php/block-objects-golden.php'), (page_walkers_corpus, 'harness/php/page-walkers-golden.php'), (fonts_corpus, 'harness/php/fonts-golden.php'), (checklist_walkers_corpus, 'harness/php/checklist-walkers-golden.php'), (scripts_wrappers_corpus, 'harness/php/scripts-wrappers-golden.php')]
+GOLDEN_MODULES = [(html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php'), (theme_pure_corpus, 'harness/php/theme-pure-golden.php'), (block_processor_corpus, 'harness/php/block-processor-golden.php'), (requests_corpus, 'harness/php/requests-golden.php'), (sodium_corpus, 'harness/php/sodium-golden.php'), (block_registries_corpus, 'harness/php/block-registries-golden.php'), (block_objects_corpus, 'harness/php/block-objects-golden.php'), (page_walkers_corpus, 'harness/php/page-walkers-golden.php'), (fonts_corpus, 'harness/php/fonts-golden.php'), (checklist_walkers_corpus, 'harness/php/checklist-walkers-golden.php'), (scripts_wrappers_corpus, 'harness/php/scripts-wrappers-golden.php')]
 from shortcodes_corpus import programs as shortcodes_programs, FUNCTIONS as SHORTCODES_FUNCTIONS
 from autop_corpus import programs as autop_programs, FUNCTIONS as AUTOP_FUNCTIONS
 from render_corpus import programs as render_programs, FUNCTION as RENDER_FUNCTION, SOURCE as RENDER_SOURCE, COUNT as RENDER_COUNT
@@ -105,6 +106,7 @@ GOLDENS = {
     **wpdb_corpus.GOLDENS,
     **load_env_corpus.GOLDENS,
     **requests_corpus.GOLDENS,
+    **sodium_corpus.GOLDENS,
     **block_registries_corpus.GOLDENS,
     **block_objects_corpus.GOLDENS,
     **page_walkers_corpus.GOLDENS,
@@ -1262,7 +1264,7 @@ STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check',
                 'media_upload_check', 'image_edit_check', 'cron_check', 'admin_comment_check', 'admin_terms_check',
                 'admin_users_check', 'admin_settings_check', 'confirm_action_check', 'privacy_requests_check',
                 'admin_core_check', 'rest_user_create_check', 'rest_permission_matrix_check', 'admin_nav_menus_check', 'cli_check',
-                'media_blocks_check', 'synced_blocks_check', 'http_client_check', 'post_api_check']
+                'media_blocks_check', 'synced_blocks_check', 'http_client_check', 'post_api_check', 'taxonomy_api_check']
 # A complete quick gate runs them on helper instances of this checkout (their
 # own databases, reference server and ports, named <instance>s1..s4) while
 # this instance runs everything else. WPRS_SHARDS=0 runs them here instead.
@@ -1271,7 +1273,7 @@ STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check',
 # 850-890 s. Re-balance when a suite grows; `./harness/run quick` prints the
 # per-suite stage timings.
 SHARD_PLAN = [['site_editor_check', 'login_post_check', 'register_check', 'login_mail_check',
-               'confirm_action_check', 'media_blocks_check'],
+               'confirm_action_check', 'media_blocks_check', 'taxonomy_api_check'],
               ['media_upload_check', 'image_edit_check', 'cron_check', 'admin_settings_check', 'login_reset_check',
                 'preview_check'],
               ['admin_core_check', 'admin_screens_check', 'comment_post_check', 'rest_user_create_check',

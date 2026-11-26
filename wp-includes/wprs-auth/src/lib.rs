@@ -6,5 +6,5 @@ pub mod cookie;
 pub mod fast_hash;
 pub mod pluggable;
 pub mod roles;
-
 pub mod sessions;
+pub mod sodium;
