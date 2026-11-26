@@ -4,6 +4,7 @@
 use serde_json::{Value as Json, json};
 use wprs_auth::sodium::{
     SodiumError,
+    aegis::{self, Aegis128LState, Aegis256State},
     aes::{self, AesBlock, AesKeySchedule},
     base64::Base64Variant,
     blake2b::{self, Blake2bContext, Word64},
@@ -778,7 +779,183 @@ fn replay_aes(spec: &Json) -> Result<Json, String> {
     })
 }
 
+enum AegisState {
+    L128(Aegis128LState),
+    S256(Aegis256State),
+}
+
+impl AegisState {
+    fn get_state(&self) -> Vec<Vec<u8>> {
+        match self {
+            Self::L128(s) => s.get_state(),
+            Self::S256(s) => s.get_state(),
+        }
+    }
+}
+
+fn aegis_hexlist(items: &[Vec<u8>]) -> Json {
+    Json::Array(items.iter().map(|b| json!(hex_encode(b))).collect())
+}
+
+fn aegis_hex(spec: &Json, key: &str) -> Result<Vec<u8>, SodiumError> {
+    hex_decode(spec[key].as_str().unwrap_or("")).map_err(SodiumError::runtime)
+}
+
+fn aegis_step(state: &mut AegisState, step: &[Json]) -> Result<Json, SodiumError> {
+    let name = step[0].as_str().unwrap_or("");
+    let arg = |i: usize| -> Result<Vec<u8>, SodiumError> {
+        hex_decode(step.get(i).and_then(Json::as_str).unwrap_or("")).map_err(SodiumError::runtime)
+    };
+    let int = |i: usize| step.get(i).and_then(Json::as_i64).unwrap_or(0);
+    Ok(match (name, state) {
+        ("getState", st) => aegis_hexlist(&st.get_state()),
+        ("absorb", AegisState::L128(s)) => s.absorb(&arg(1)?).map(|_| Json::Null)?,
+        ("absorb", AegisState::S256(s)) => s.absorb(&arg(1)?).map(|_| Json::Null)?,
+        ("dec", AegisState::L128(s)) => json!(hex_encode(&s.dec(&arg(1)?)?)),
+        ("dec", AegisState::S256(s)) => json!(hex_encode(&s.dec(&arg(1)?)?)),
+        ("decPartial", AegisState::L128(s)) => json!(hex_encode(&s.dec_partial(&arg(1)?)?)),
+        ("decPartial", AegisState::S256(s)) => json!(hex_encode(&s.dec_partial(&arg(1)?)?)),
+        ("enc", AegisState::L128(s)) => json!(hex_encode(&s.enc(&arg(1)?)?)),
+        ("enc", AegisState::S256(s)) => json!(hex_encode(&s.enc(&arg(1)?)?)),
+        ("finalize", AegisState::L128(s)) => json!(hex_encode(&s.finalize(int(1), int(2))?)),
+        ("finalize", AegisState::S256(s)) => json!(hex_encode(&s.finalize(int(1), int(2))?)),
+        ("update", AegisState::L128(s)) => s.update(&arg(1)?, &arg(2)?).map(|_| Json::Null)?,
+        ("update", AegisState::S256(s)) => s.update(&arg(1)?).map(|_| Json::Null)?,
+        (other, _) => return Err(SodiumError::runtime(format!("unknown aegis step: {other}"))),
+    })
+}
+
+fn replay_aegis(spec: &Json) -> Result<Json, String> {
+    let op = spec.get("op").and_then(Json::as_str).ok_or("aegis op")?;
+    let is_128 = spec.get("kind").and_then(Json::as_str) == Some("128L");
+    if spec.get("core").and_then(Json::as_bool) == Some(true) {
+        aegis::load_core();
+    }
+    let res: Result<Json, SodiumError> = (|| match op {
+        "state_ops" => {
+            let start = &spec["start"];
+            let mut state = if let Some(init) = start.get("init") {
+                let key = aegis_hex(init, "key")?;
+                let nonce = aegis_hex(init, "nonce")?;
+                if is_128 {
+                    AegisState::L128(Aegis128LState::init(&key, &nonce)?)
+                } else {
+                    AegisState::S256(Aegis256State::init(&key, &nonce)?)
+                }
+            } else if let Some(unit) = start.get("unit").and_then(Json::as_array) {
+                let items = unit
+                    .iter()
+                    .map(|v| hex_decode(v.as_str().unwrap_or("")).map_err(SodiumError::runtime))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if is_128 {
+                    AegisState::L128(Aegis128LState::init_for_unit_tests(&items)?)
+                } else {
+                    AegisState::S256(Aegis256State::init_for_unit_tests(&items)?)
+                }
+            } else if is_128 {
+                AegisState::L128(Aegis128LState::new())
+            } else {
+                AegisState::S256(Aegis256State::new())
+            };
+            let steps = spec["ops"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("ops"))?;
+            let mut results = Vec::with_capacity(steps.len());
+            for step in steps {
+                let step = step
+                    .as_array()
+                    .ok_or_else(|| SodiumError::runtime("step"))?;
+                results.push(match aegis_step(&mut state, step) {
+                    Ok(v) => json!({"ok": v}),
+                    Err(e) => json!({"thrown": [e.class, e.message]}),
+                });
+            }
+            Ok(json!({"results": results, "state": aegis_hexlist(&state.get_state())}))
+        }
+        "init" => {
+            let key = aegis_hex(spec, "key")?;
+            let nonce = aegis_hex(spec, "nonce")?;
+            let st = if is_128 {
+                AegisState::L128(aegis::init_128l(&key, &nonce)?)
+            } else {
+                AegisState::S256(aegis::init_256(&key, &nonce)?)
+            };
+            Ok(aegis_hexlist(&st.get_state()))
+        }
+        "encrypt" => {
+            let (msg, ad) = (aegis_hex(spec, "msg")?, aegis_hex(spec, "ad")?);
+            let (key, nonce) = (aegis_hex(spec, "key")?, aegis_hex(spec, "nonce")?);
+            let (ct, tag) = if is_128 {
+                aegis::encrypt_128l(&msg, &ad, &key, &nonce)?
+            } else {
+                aegis::encrypt_256(&msg, &ad, &key, &nonce)?
+            };
+            Ok(json!({"ct": hex_encode(&ct), "tag": hex_encode(&tag)}))
+        }
+        "roundtrip" => {
+            let (msg, mut ad) = (aegis_hex(spec, "msg")?, aegis_hex(spec, "ad")?);
+            let (key, nonce) = (aegis_hex(spec, "key")?, aegis_hex(spec, "nonce")?);
+            let (mut ct, mut tag) = if is_128 {
+                aegis::encrypt_128l(&msg, &ad, &key, &nonce)?
+            } else {
+                aegis::encrypt_256(&msg, &ad, &key, &nonce)?
+            };
+            if let Some(t) = spec.get("tamper").and_then(Json::as_array) {
+                let idx = t.get(1).and_then(Json::as_u64).unwrap_or(0) as usize;
+                let flip = |s: &mut Vec<u8>| {
+                    if !s.is_empty() {
+                        let i = idx % s.len();
+                        s[i] ^= 1;
+                    }
+                };
+                match t[0].as_str().unwrap_or("") {
+                    "ct" => flip(&mut ct),
+                    "tag" => flip(&mut tag),
+                    "ad" => flip(&mut ad),
+                    "trunc" => tag.truncate(idx),
+                    _ => {}
+                }
+            }
+            let dec = if is_128 {
+                aegis::decrypt_128l(&ct, &tag, &ad, &key, &nonce)
+            } else {
+                aegis::decrypt_256(&ct, &tag, &ad, &key, &nonce)
+            };
+            Ok(json!({
+                "ct": hex_encode(&ct),
+                "tag": hex_encode(&tag),
+                "dec": match dec {
+                    Ok(m) => json!({"ok": hex_encode(&m)}),
+                    Err(e) => json!({"thrown": [e.class, e.message]}),
+                },
+            }))
+        }
+        "decrypt" => {
+            let (ct, tag, ad) = (
+                aegis_hex(spec, "ct")?,
+                aegis_hex(spec, "tag")?,
+                aegis_hex(spec, "ad")?,
+            );
+            let (key, nonce) = (aegis_hex(spec, "key")?, aegis_hex(spec, "nonce")?);
+            let msg = if is_128 {
+                aegis::decrypt_128l(&ct, &tag, &ad, &key, &nonce)?
+            } else {
+                aegis::decrypt_256(&ct, &tag, &ad, &key, &nonce)?
+            };
+            Ok(json!({"hex": hex_encode(&msg)}))
+        }
+        other => Err(SodiumError::runtime(format!("unknown aegis op: {other}"))),
+    })();
+    Ok(match res {
+        Ok(val) => json!({"ok": val}),
+        Err(err) => json!({"thrown": [err.class, err.message]}),
+    })
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if let Some(spec) = input.get("aegis") {
+        return replay_aegis(spec);
+    }
     if let Some(spec) = input.get("aes") {
         return replay_aes(spec);
     }

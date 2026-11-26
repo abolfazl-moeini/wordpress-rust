@@ -408,6 +408,93 @@ function wprs_sodium_aes(array $spec): array {
     }
 }
 
+function wprs_sodium_aegis_hexlist(array $items): array {
+    return array_map(static fn($v) => bin2hex($v), array_values($items));
+}
+
+function wprs_sodium_aegis(array $spec): array {
+    set_error_handler(static fn() => true);
+    try {
+        $op = $spec['op'];
+        $kind = $spec['kind'];
+        $cls = $kind === '128L' ? 'ParagonIE_Sodium_Core_AEGIS_State128L' : 'ParagonIE_Sodium_Core_AEGIS_State256';
+        $core = $kind === '128L' ? 'ParagonIE_Sodium_Core_AEGIS128L' : 'ParagonIE_Sodium_Core_AEGIS256';
+        if (!empty($spec['core'])) {
+            // Autoloading the core class is what defines SODIUM_COMPAT_AEGIS_C0/C1.
+            class_exists($core);
+        }
+        $res = match ($op) {
+            'state_ops' => (static function () use ($spec, $cls) {
+                $start = $spec['start'];
+                if (isset($start['init'])) {
+                    $st = $cls::init(hex2bin($start['init']['key']), hex2bin($start['init']['nonce']));
+                } elseif (isset($start['unit'])) {
+                    $st = $cls::initForUnitTests(array_map('hex2bin', $start['unit']));
+                } else {
+                    $st = new $cls();
+                }
+                $results = [];
+                foreach ($spec['ops'] as $step) {
+                    try {
+                        $val = match ($step[0]) {
+                            'getState' => wprs_sodium_aegis_hexlist($st->getState()),
+                            'absorb' => (static function () use ($st, $step) { $st->absorb(hex2bin($step[1])); return null; })(),
+                            'dec' => bin2hex($st->dec(hex2bin($step[1]))),
+                            'decPartial' => bin2hex($st->decPartial(hex2bin($step[1]))),
+                            'enc' => bin2hex($st->enc(hex2bin($step[1]))),
+                            'finalize' => bin2hex($st->finalize($step[1], $step[2])),
+                            'update' => (static function () use ($st, $step) {
+                                if (count($step) === 3) { $st->update(hex2bin($step[1]), hex2bin($step[2])); } else { $st->update(hex2bin($step[1])); }
+                                return null;
+                            })(),
+                        };
+                        $results[] = ['ok' => $val];
+                    } catch (Throwable $e) {
+                        $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+                    }
+                }
+                return ['results' => $results, 'state' => wprs_sodium_aegis_hexlist($st->getState())];
+            })(),
+            'init' => wprs_sodium_aegis_hexlist($core::init(hex2bin($spec['key']), hex2bin($spec['nonce']))->getState()),
+            'encrypt' => (static function () use ($spec, $core) {
+                [$ct, $tag] = $core::encrypt(hex2bin($spec['msg']), hex2bin($spec['ad']), hex2bin($spec['key']), hex2bin($spec['nonce']));
+                return ['ct' => bin2hex($ct), 'tag' => bin2hex($tag)];
+            })(),
+            'roundtrip' => (static function () use ($spec, $core) {
+                $key = hex2bin($spec['key']);
+                $nonce = hex2bin($spec['nonce']);
+                $ad = hex2bin($spec['ad']);
+                [$ct, $tag] = $core::encrypt(hex2bin($spec['msg']), $ad, $key, $nonce);
+                $t = $spec['tamper'] ?? null;
+                if ($t !== null) {
+                    $flip = static function (string $s, int $i): string {
+                        if ($s === '') { return $s; }
+                        $i %= strlen($s);
+                        $s[$i] = chr(ord($s[$i]) ^ 1);
+                        return $s;
+                    };
+                    if ($t[0] === 'ct') { $ct = $flip($ct, $t[1]); }
+                    elseif ($t[0] === 'tag') { $tag = $flip($tag, $t[1]); }
+                    elseif ($t[0] === 'ad') { $ad = $flip($ad, $t[1]); }
+                    elseif ($t[0] === 'trunc') { $tag = substr($tag, 0, $t[1]); }
+                }
+                try {
+                    $dec = ['ok' => bin2hex($core::decrypt($ct, $tag, $ad, $key, $nonce))];
+                } catch (Throwable $e) {
+                    $dec = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+                }
+                return ['ct' => bin2hex($ct), 'tag' => bin2hex($tag), 'dec' => $dec];
+            })(),
+            'decrypt' => ['hex' => bin2hex($core::decrypt(hex2bin($spec['ct']), hex2bin($spec['tag']), hex2bin($spec['ad']), hex2bin($spec['key']), hex2bin($spec['nonce'])))],
+        };
+        return ['ok' => $res];
+    } catch (Throwable $e) {
+        return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    } finally {
+        restore_error_handler();
+    }
+}
+
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
 $is_method = str_contains($function, '::');
@@ -416,7 +503,9 @@ $is_method = str_contains($function, '::');
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
-    if (isset($in['aes'])) {
+    if (isset($in['aegis'])) {
+        $value = wprs_sodium_aegis($in['aegis']);
+    } elseif (isset($in['aes'])) {
         $value = wprs_sodium_aes($in['aes']);
     } elseif (isset($in['blake2b'])) {
         $value = wprs_sodium_blake2b($in['blake2b']);

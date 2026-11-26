@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 108 |
-| class | 824 | 263 |
+| class | 824 | 267 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2164 |
 | hook | 3110 | 508 |
-| method | 7528 | 1861 |
+| method | 7528 | 1887 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -1195,10 +1195,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | ParagonIE\Sodium\Crypto | wp-includes/sodium_compat/namespaced/Crypto.php | not started |  |
 | class | ParagonIE\Sodium\File | wp-includes/sodium_compat/namespaced/File.php | not started |  |
 | class | ParagonIE_Sodium_Compat | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| class | ParagonIE_Sodium_Core_AEGIS_State128L | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | not started |  |
-| class | ParagonIE_Sodium_Core_AEGIS_State256 | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | not started |  |
-| class | ParagonIE_Sodium_Core_AEGIS128L | wp-includes/sodium_compat/src/Core/AEGIS128L.php | not started |  |
-| class | ParagonIE_Sodium_Core_AEGIS256 | wp-includes/sodium_compat/src/Core/AEGIS256.php | not started |  |
+| class | ParagonIE_Sodium_Core_AEGIS_State128L | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState; suite:ParagonIE_Sodium_Core_AEGIS_State128L::__construct, suite:ParagonIE_Sodium_Core_AEGIS_State128L::getState, suite:ParagonIE_Sodium_Core_AEGIS_State128L::initForUnitTests, suite:ParagonIE_Sodium_Core_AEGIS_State128L::init, suite:ParagonIE_Sodium_Core_AEGIS_State128L::absorb, suite:ParagonIE_Sodium_Core_AEGIS_State128L::dec, suite:ParagonIE_Sodium_Core_AEGIS_State128L::decPartial, suite:ParagonIE_Sodium_Core_AEGIS_State128L::enc, suite:ParagonIE_Sodium_Core_AEGIS_State128L::finalize, suite:ParagonIE_Sodium_Core_AEGIS_State128L::update |
+| class | ParagonIE_Sodium_Core_AEGIS_State256 | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | verified | wprs_auth::sodium::aegis::Aegis256State; suite:ParagonIE_Sodium_Core_AEGIS_State256::__construct, suite:ParagonIE_Sodium_Core_AEGIS_State256::getState, suite:ParagonIE_Sodium_Core_AEGIS_State256::initForUnitTests, suite:ParagonIE_Sodium_Core_AEGIS_State256::init, suite:ParagonIE_Sodium_Core_AEGIS_State256::absorb, suite:ParagonIE_Sodium_Core_AEGIS_State256::dec, suite:ParagonIE_Sodium_Core_AEGIS_State256::decPartial, suite:ParagonIE_Sodium_Core_AEGIS_State256::enc, suite:ParagonIE_Sodium_Core_AEGIS_State256::finalize, suite:ParagonIE_Sodium_Core_AEGIS_State256::update |
+| class | ParagonIE_Sodium_Core_AEGIS128L | wp-includes/sodium_compat/src/Core/AEGIS128L.php | verified | wprs_auth::sodium::aegis; suite:ParagonIE_Sodium_Core_AEGIS128L::decrypt, suite:ParagonIE_Sodium_Core_AEGIS128L::encrypt, suite:ParagonIE_Sodium_Core_AEGIS128L::init |
+| class | ParagonIE_Sodium_Core_AEGIS256 | wp-includes/sodium_compat/src/Core/AEGIS256.php | verified | wprs_auth::sodium::aegis; suite:ParagonIE_Sodium_Core_AEGIS256::decrypt, suite:ParagonIE_Sodium_Core_AEGIS256::encrypt, suite:ParagonIE_Sodium_Core_AEGIS256::init |
 | class | ParagonIE_Sodium_Core_AES | wp-includes/sodium_compat/src/Core/AES.php | verified | wprs_auth::sodium::aes; suite:ParagonIE_Sodium_Core_AES::sbox, suite:ParagonIE_Sodium_Core_AES::invSbox, suite:ParagonIE_Sodium_Core_AES::processInversion, suite:ParagonIE_Sodium_Core_AES::subWord, suite:ParagonIE_Sodium_Core_AES::keySchedule, suite:ParagonIE_Sodium_Core_AES::addRoundKey, suite:ParagonIE_Sodium_Core_AES::decryptBlockECB, suite:ParagonIE_Sodium_Core_AES::encryptBlockECB, suite:ParagonIE_Sodium_Core_AES::bitsliceEncryptBlock, suite:ParagonIE_Sodium_Core_AES::aesRound, suite:ParagonIE_Sodium_Core_AES::doubleRound, suite:ParagonIE_Sodium_Core_AES::bitsliceDecryptBlock |
 | class | ParagonIE_Sodium_Core_AES_Block | wp-includes/sodium_compat/src/Core/AES/Block.php | verified | wprs_auth::sodium::aes::AesBlock; suite:ParagonIE_Sodium_Core_AES_Block::__construct, suite:ParagonIE_Sodium_Core_AES_Block::init, suite:ParagonIE_Sodium_Core_AES_Block::fromArray, suite:ParagonIE_Sodium_Core_AES_Block::offsetSet, suite:ParagonIE_Sodium_Core_AES_Block::offsetExists, suite:ParagonIE_Sodium_Core_AES_Block::offsetUnset, suite:ParagonIE_Sodium_Core_AES_Block::offsetGet, suite:ParagonIE_Sodium_Core_AES_Block::__debugInfo, suite:ParagonIE_Sodium_Core_AES_Block::swapN, suite:ParagonIE_Sodium_Core_AES_Block::swap2, suite:ParagonIE_Sodium_Core_AES_Block::swap4, suite:ParagonIE_Sodium_Core_AES_Block::swap8, suite:ParagonIE_Sodium_Core_AES_Block::orthogonalize, suite:ParagonIE_Sodium_Core_AES_Block::shiftRows, suite:ParagonIE_Sodium_Core_AES_Block::rotr16, suite:ParagonIE_Sodium_Core_AES_Block::mixColumns, suite:ParagonIE_Sodium_Core_AES_Block::inverseMixColumns, suite:ParagonIE_Sodium_Core_AES_Block::inverseShiftRows |
 | class | ParagonIE_Sodium_Core_AES_Expanded | wp-includes/sodium_compat/src/Core/AES/Expanded.php | verified | wprs_auth::sodium::aes::AesKeySchedule (Expanded); suite:ParagonIE_Sodium_Core_AES_KeySchedule::__construct, suite:ParagonIE_Sodium_Core_AES_KeySchedule::get, suite:ParagonIE_Sodium_Core_AES_KeySchedule::getNumRounds, suite:ParagonIE_Sodium_Core_AES_KeySchedule::getRoundKey, suite:ParagonIE_Sodium_Core_AES_KeySchedule::expand |
@@ -15949,32 +15949,32 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | ParagonIE_Sodium_Compat::useNewSodiumAPI | wp-includes/sodium_compat/src/Compat.php | not started |  |
 | method | ParagonIE_Sodium_Compat::use_fallback | wp-includes/sodium_compat/src/Compat.php | not started |  |
 | method | ParagonIE_Sodium_Compat::version_string | wp-includes/sodium_compat/src/Compat.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State128L::__construct | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State128L::absorb | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State128L::dec | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State128L::decPartial | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State128L::enc | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State128L::finalize | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State128L::getState | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State128L::init | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State128L::initForUnitTests | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State128L::update | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State256::__construct | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State256::absorb | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State256::dec | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State256::decPartial | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State256::enc | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State256::finalize | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State256::getState | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State256::init | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State256::initForUnitTests | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS_State256::update | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS128L::decrypt | wp-includes/sodium_compat/src/Core/AEGIS128L.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS128L::encrypt | wp-includes/sodium_compat/src/Core/AEGIS128L.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS128L::init | wp-includes/sodium_compat/src/Core/AEGIS128L.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS256::decrypt | wp-includes/sodium_compat/src/Core/AEGIS256.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS256::encrypt | wp-includes/sodium_compat/src/Core/AEGIS256.php | not started |  |
-| method | ParagonIE_Sodium_Core_AEGIS256::init | wp-includes/sodium_compat/src/Core/AEGIS256.php | not started |  |
+| method | ParagonIE_Sodium_Core_AEGIS_State128L::__construct | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::__construct); suite:ParagonIE_Sodium_Core_AEGIS_State128L::__construct |
+| method | ParagonIE_Sodium_Core_AEGIS_State128L::absorb | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::absorb); suite:ParagonIE_Sodium_Core_AEGIS_State128L::absorb |
+| method | ParagonIE_Sodium_Core_AEGIS_State128L::dec | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::dec); suite:ParagonIE_Sodium_Core_AEGIS_State128L::dec |
+| method | ParagonIE_Sodium_Core_AEGIS_State128L::decPartial | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::decPartial); suite:ParagonIE_Sodium_Core_AEGIS_State128L::decPartial |
+| method | ParagonIE_Sodium_Core_AEGIS_State128L::enc | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::enc); suite:ParagonIE_Sodium_Core_AEGIS_State128L::enc |
+| method | ParagonIE_Sodium_Core_AEGIS_State128L::finalize | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::finalize); suite:ParagonIE_Sodium_Core_AEGIS_State128L::finalize |
+| method | ParagonIE_Sodium_Core_AEGIS_State128L::getState | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::getState); suite:ParagonIE_Sodium_Core_AEGIS_State128L::getState |
+| method | ParagonIE_Sodium_Core_AEGIS_State128L::init | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::init); suite:ParagonIE_Sodium_Core_AEGIS_State128L::init |
+| method | ParagonIE_Sodium_Core_AEGIS_State128L::initForUnitTests | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::initForUnitTests); suite:ParagonIE_Sodium_Core_AEGIS_State128L::initForUnitTests |
+| method | ParagonIE_Sodium_Core_AEGIS_State128L::update | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::update); suite:ParagonIE_Sodium_Core_AEGIS_State128L::update |
+| method | ParagonIE_Sodium_Core_AEGIS_State256::__construct | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | verified | wprs_auth::sodium::aegis::Aegis256State (ParagonIE_Sodium_Core_AEGIS_State256::__construct); suite:ParagonIE_Sodium_Core_AEGIS_State256::__construct |
+| method | ParagonIE_Sodium_Core_AEGIS_State256::absorb | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | verified | wprs_auth::sodium::aegis::Aegis256State (ParagonIE_Sodium_Core_AEGIS_State256::absorb); suite:ParagonIE_Sodium_Core_AEGIS_State256::absorb |
+| method | ParagonIE_Sodium_Core_AEGIS_State256::dec | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | verified | wprs_auth::sodium::aegis::Aegis256State (ParagonIE_Sodium_Core_AEGIS_State256::dec); suite:ParagonIE_Sodium_Core_AEGIS_State256::dec |
+| method | ParagonIE_Sodium_Core_AEGIS_State256::decPartial | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | verified | wprs_auth::sodium::aegis::Aegis256State (ParagonIE_Sodium_Core_AEGIS_State256::decPartial); suite:ParagonIE_Sodium_Core_AEGIS_State256::decPartial |
+| method | ParagonIE_Sodium_Core_AEGIS_State256::enc | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | verified | wprs_auth::sodium::aegis::Aegis256State (ParagonIE_Sodium_Core_AEGIS_State256::enc); suite:ParagonIE_Sodium_Core_AEGIS_State256::enc |
+| method | ParagonIE_Sodium_Core_AEGIS_State256::finalize | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | verified | wprs_auth::sodium::aegis::Aegis256State (ParagonIE_Sodium_Core_AEGIS_State256::finalize); suite:ParagonIE_Sodium_Core_AEGIS_State256::finalize |
+| method | ParagonIE_Sodium_Core_AEGIS_State256::getState | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | verified | wprs_auth::sodium::aegis::Aegis256State (ParagonIE_Sodium_Core_AEGIS_State256::getState); suite:ParagonIE_Sodium_Core_AEGIS_State256::getState |
+| method | ParagonIE_Sodium_Core_AEGIS_State256::init | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | verified | wprs_auth::sodium::aegis::Aegis256State (ParagonIE_Sodium_Core_AEGIS_State256::init); suite:ParagonIE_Sodium_Core_AEGIS_State256::init |
+| method | ParagonIE_Sodium_Core_AEGIS_State256::initForUnitTests | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | verified | wprs_auth::sodium::aegis::Aegis256State (ParagonIE_Sodium_Core_AEGIS_State256::initForUnitTests); suite:ParagonIE_Sodium_Core_AEGIS_State256::initForUnitTests |
+| method | ParagonIE_Sodium_Core_AEGIS_State256::update | wp-includes/sodium_compat/src/Core/AEGIS/State256.php | verified | wprs_auth::sodium::aegis::Aegis256State (ParagonIE_Sodium_Core_AEGIS_State256::update); suite:ParagonIE_Sodium_Core_AEGIS_State256::update |
+| method | ParagonIE_Sodium_Core_AEGIS128L::decrypt | wp-includes/sodium_compat/src/Core/AEGIS128L.php | verified | wprs_auth::sodium::aegis (ParagonIE_Sodium_Core_AEGIS128L::decrypt); suite:ParagonIE_Sodium_Core_AEGIS128L::decrypt |
+| method | ParagonIE_Sodium_Core_AEGIS128L::encrypt | wp-includes/sodium_compat/src/Core/AEGIS128L.php | verified | wprs_auth::sodium::aegis (ParagonIE_Sodium_Core_AEGIS128L::encrypt); suite:ParagonIE_Sodium_Core_AEGIS128L::encrypt |
+| method | ParagonIE_Sodium_Core_AEGIS128L::init | wp-includes/sodium_compat/src/Core/AEGIS128L.php | verified | wprs_auth::sodium::aegis (ParagonIE_Sodium_Core_AEGIS128L::init); suite:ParagonIE_Sodium_Core_AEGIS128L::init |
+| method | ParagonIE_Sodium_Core_AEGIS256::decrypt | wp-includes/sodium_compat/src/Core/AEGIS256.php | verified | wprs_auth::sodium::aegis (ParagonIE_Sodium_Core_AEGIS256::decrypt); suite:ParagonIE_Sodium_Core_AEGIS256::decrypt |
+| method | ParagonIE_Sodium_Core_AEGIS256::encrypt | wp-includes/sodium_compat/src/Core/AEGIS256.php | verified | wprs_auth::sodium::aegis (ParagonIE_Sodium_Core_AEGIS256::encrypt); suite:ParagonIE_Sodium_Core_AEGIS256::encrypt |
+| method | ParagonIE_Sodium_Core_AEGIS256::init | wp-includes/sodium_compat/src/Core/AEGIS256.php | verified | wprs_auth::sodium::aegis (ParagonIE_Sodium_Core_AEGIS256::init); suite:ParagonIE_Sodium_Core_AEGIS256::init |
 | method | ParagonIE_Sodium_Core_AES::addRoundKey | wp-includes/sodium_compat/src/Core/AES.php | verified | wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::addRoundKey); suite:ParagonIE_Sodium_Core_AES::addRoundKey |
 | method | ParagonIE_Sodium_Core_AES::aesRound | wp-includes/sodium_compat/src/Core/AES.php | verified | wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::aesRound); suite:ParagonIE_Sodium_Core_AES::aesRound |
 | method | ParagonIE_Sodium_Core_AES::bitsliceDecryptBlock | wp-includes/sodium_compat/src/Core/AES.php | verified | wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::bitsliceDecryptBlock); suite:ParagonIE_Sodium_Core_AES::bitsliceDecryptBlock |

@@ -121,6 +121,15 @@ register('ParagonIE_Sodium_Core_AES', 'src/Core/AES.php', [
     'doubleRound', 'bitsliceDecryptBlock',
 ], 64)
 
+# Slice 5: Core\AEGIS128L + AEGIS256 + AEGIS\State128L + State256 (26 methods)
+for _cls, _path in (('ParagonIE_Sodium_Core_AEGIS128L', 'src/Core/AEGIS128L.php'),
+                    ('ParagonIE_Sodium_Core_AEGIS256', 'src/Core/AEGIS256.php')):
+    register(_cls, _path, ['decrypt', 'encrypt', 'init'], 64)
+for _cls, _path in (('ParagonIE_Sodium_Core_AEGIS_State128L', 'src/Core/AEGIS/State128L.php'),
+                    ('ParagonIE_Sodium_Core_AEGIS_State256', 'src/Core/AEGIS/State256.php')):
+    register(_cls, _path, ['__construct', 'getState', 'initForUnitTests', 'init', 'absorb', 'dec',
+                           'decPartial', 'enc', 'finalize', 'update'], 64)
+
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
 
@@ -1417,6 +1426,145 @@ def aes_programs(rng, cls, method, n):
     raise KeyError((cls, method))
 
 
+def aegis_programs(rng, cls, method, n):
+    kind = '128L' if cls.endswith('128L') else '256'
+    klen, nlen = (16, 16) if kind == '128L' else (32, 32)
+    blk = 32 if kind == '128L' else 16
+    nstate = 8 if kind == '128L' else 6
+
+    def key():
+        return rand_bytes(rng, klen, klen)
+
+    def nonce():
+        return rand_bytes(rng, nlen, nlen)
+
+    def maybe_bad(good_len):
+        # mostly valid lengths, sometimes malformed ones PHP will truncate or reject
+        if rng.random() < 0.2:
+            return rand_bytes(rng, 0, good_len + 8)
+        return rand_bytes(rng, good_len, good_len)
+
+    def start():
+        r = rng.random()
+        if r < 0.7:
+            return {'init': {'key': key().hex(), 'nonce': nonce().hex()}}
+        if r < 0.82:
+            return {'init': {'key': maybe_bad(klen).hex(), 'nonce': maybe_bad(nlen).hex()}}
+        if r < 0.94:
+            cnt = nstate + rng.choice([0, 0, 1, 2])
+            return {'unit': [rand_bytes(rng, 16, 16).hex() for _ in range(cnt)]}
+        if r < 0.97:
+            cnt = nstate + rng.choice([0, 1])
+            return {'unit': [rand_bytes(rng, 0, 20).hex() for _ in range(cnt)]}
+        return {'new': True}
+
+    def block(size=None):
+        size = size or blk
+        if rng.random() < 0.8:
+            return rand_bytes(rng, size, size).hex()
+        return rand_bytes(rng, 0, size * 2).hex()
+
+    def prog(ops, st=None, core=True):
+        # core=True: ParagonIE_Sodium_Core_AEGIS128L/256 was autoloaded first, which is what
+        # defines SODIUM_COMPAT_AEGIS_C0/C1 (State*.php returns early after PHP hoists its
+        # class declaration, so the State classes alone never define them).
+        d = {'op': 'state_ops', 'kind': kind, 'start': st or start(), 'ops': ops}
+        if core:
+            d['core'] = True
+        return {'aegis': d}
+
+    def with_bare(out_fn):
+        # Cases run in order in one process: the constant-less ones must come first.
+        valid = {'init': {'key': '00' * klen, 'nonce': '00' * nlen}}
+        bare = [prog([['getState']], valid, core=False),
+                prog([['getState']], {'init': {'key': '11' * klen, 'nonce': '22' * nlen}}, core=False)]
+        return bare + out_fn()[:n - len(bare)]
+
+    def state_programs():
+        if method == '__construct':
+            out = [prog([['getState']], {'new': True}),
+                   prog([['absorb', '00' * blk], ['getState']], {'new': True}),
+                   prog([['update'] + ['00' * 16] * (2 if kind == '128L' else 1)], {'new': True}),
+                   prog([['enc', '00' * blk]], {'new': True}),
+                   prog([['finalize', 0, 0]], {'new': True})]
+            while len(out) < n:
+                out.append(prog([[rng.choice(['absorb', 'enc', 'dec', 'decPartial']), block()], ['getState']], {'new': True}))
+            return out[:n]
+        if method == 'getState':
+            return [prog([['getState']]) for _ in range(n)]
+        if method == 'initForUnitTests':
+            out = []
+            for i in range(n):
+                cnt = rng.choice([0, 1, nstate - 1, nstate, nstate, nstate + 1, nstate + 3])
+                items = [rand_bytes(rng, 0, 20).hex() if rng.random() < 0.15 else rand_bytes(rng, 16, 16).hex()
+                         for _ in range(cnt)]
+                out.append(prog([['getState']], {'unit': items}))
+            return out[:n]
+        if method == 'init':
+            out = [prog([['getState']], {'init': {'key': '00' * klen, 'nonce': '00' * nlen}}),
+                   prog([['getState']], {'init': {'key': '', 'nonce': ''}}),
+                   prog([['getState']], {'init': {'key': '00' * (klen - 1), 'nonce': '00' * nlen}})]
+            while len(out) < n:
+                out.append(prog([['getState']], {'init': {'key': maybe_bad(klen).hex(), 'nonce': maybe_bad(nlen).hex()}}))
+            return out[:n]
+        out = []
+        for i in range(n):
+            if method == 'absorb':
+                ops = [['absorb', block()], ['absorb', block()], ['getState']]
+            elif method in ('dec', 'enc'):
+                ops = [[method, block()], [method, block()], ['finalize', 8 * blk, 16 * blk], ['getState']]
+            elif method == 'decPartial':
+                ops = [['decPartial', rand_bytes(rng, 0, blk + 4).hex()], ['getState'], ['finalize', 3, 5]]
+            elif method == 'finalize':
+                bits = [0, 1, 8, 255, 256, 2 ** 31, 2 ** 32 + 5, 2 ** 40 + 3, -1, rng.getrandbits(40)]
+                ops = [['finalize', rng.choice(bits), rng.choice(bits)], ['getState'], ['finalize', rng.choice(bits), rng.choice(bits)]]
+            else:  # update
+                nb = 2 if kind == '128L' else 1
+                ops = [['update'] + [block(16) for _ in range(nb)], ['getState']]
+            out.append(prog(ops))
+        return out[:n]
+
+    if cls.endswith('State128L') or cls.endswith('State256'):
+        return with_bare(state_programs)
+
+    # AEGIS128L / AEGIS256 static wrappers
+    def spec(op, **kw):
+        d = {'op': op, 'kind': kind}
+        d.update(kw)
+        return {'aegis': d}
+
+    if method == 'init':
+        out = [spec('init', key='00' * klen, nonce='00' * nlen), spec('init', key='', nonce='')]
+        while len(out) < n:
+            out.append(spec('init', key=maybe_bad(klen).hex(), nonce=maybe_bad(nlen).hex()))
+        return out[:n]
+    if method == 'encrypt':
+        out = [spec('encrypt', msg='', ad='', key='00' * klen, nonce='00' * nlen),
+               spec('encrypt', msg=bytes(range(blk * 2 + 3)).hex(), ad=bytes(range(7)).hex(),
+                    key=bytes(range(klen)).hex(), nonce=bytes(range(16, 16 + nlen)).hex()),
+               spec('encrypt', msg='00' * 10, ad='', key='', nonce='')]
+        while len(out) < n:
+            out.append(spec('encrypt', msg=rand_bytes(rng, 0, 130).hex(), ad=rand_bytes(rng, 0, 70).hex(),
+                            key=maybe_bad(klen).hex() if rng.random() < 0.1 else key().hex(),
+                            nonce=maybe_bad(nlen).hex() if rng.random() < 0.1 else nonce().hex()))
+        return out[:n]
+    # decrypt: real encrypt/tamper/decrypt round trips plus raw bad-tag decrypts
+    out = []
+    for i in range(n):
+        if i % 8 == 7:
+            out.append(spec('decrypt', ct=rand_bytes(rng, 0, 80).hex(), tag=rand_bytes(rng, 0, 40).hex(),
+                            ad=rand_bytes(rng, 0, 40).hex(), key=key().hex(), nonce=nonce().hex()))
+            continue
+        tamper = rng.choice([None, None, None, ['ct', rng.randrange(200)], ['tag', rng.randrange(40)],
+                             ['ad', rng.randrange(200)], ['trunc', rng.randint(0, 31)]])
+        d = dict(msg=rand_bytes(rng, 0, 130).hex(), ad=rand_bytes(rng, 0, 70).hex(),
+                 key=key().hex(), nonce=nonce().hex())
+        if tamper:
+            d['tamper'] = tamper
+        out.append(spec('roundtrip', **d))
+    return out[:n]
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
@@ -1445,4 +1593,6 @@ def programs_for(function):
         return secretstream_programs(rng, method, n)
     if cls in ('ParagonIE_Sodium_Core_AES', 'ParagonIE_Sodium_Core_AES_Block', 'ParagonIE_Sodium_Core_AES_KeySchedule'):
         return aes_programs(rng, cls, method, n)
+    if cls.startswith('ParagonIE_Sodium_Core_AEGIS'):
+        return aegis_programs(rng, cls, method, n)
     raise KeyError(function)

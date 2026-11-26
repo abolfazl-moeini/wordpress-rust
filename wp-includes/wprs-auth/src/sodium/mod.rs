@@ -3,6 +3,7 @@
 //! Behaviour and exception types/messages match the pinned PHP 7.1.4
 //! `sodium_compat` implementation (with `ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = true`).
 
+pub mod aegis;
 pub mod aes;
 pub mod base64;
 pub mod blake2b;
