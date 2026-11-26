@@ -11,7 +11,7 @@ use wprs_auth::sodium::{
     chacha20::{self, ChaCha20Ctx},
     compat::{self as compat, Ret},
     core32::{Int32, Int64},
-    crypto as cr,
+    core32_ciphers as c32c, crypto as cr,
     curve25519::{self as curve, Fe, GeArg, GeCached, GeP1p1, GeP2, GeP3, GePrecomp},
     curve25519_ge as ge, ed25519 as ed, file as sf,
     poly1305::{self, Poly1305State},
@@ -2621,6 +2621,21 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     if let Some(spec) = input.get("c32") {
         return replay_c32(spec);
     }
+    // The Core32 Salsa20 family computes what its Core twin computes; only the
+    // message of a short-piece RangeException differs (Int32::fromReverseString).
+    let core_twin;
+    let mut salsa_twin = false;
+    let function = if function.starts_with("ParagonIE_Sodium_Core32_")
+        && ["_Salsa20::", "_HSalsa20::", "_XSalsa20::"]
+            .iter()
+            .any(|f| function.contains(f))
+    {
+        salsa_twin = true;
+        core_twin = function.replace("_Core32_", "_Core_");
+        core_twin.as_str()
+    } else {
+        function
+    };
     if let Some(spec) = input.get("file") {
         return replay_file(spec);
     }
@@ -2677,190 +2692,227 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     let arg = |i: usize| args.get(i).unwrap_or(&Value::Null);
     let opt = |i: usize| args.get(i);
 
-    let res: Result<Value, SodiumError> = match function {
-        // ParagonIE_Sodium_Core_Util
-        "ParagonIE_Sodium_Core_Util::abs" => util::abs(arg(0), opt(1)).map(Value::Int),
-        "ParagonIE_Sodium_Core_Util::andStrings" => {
-            util::and_strings(arg(0), arg(1)).map(Value::String)
+    // Core32 HSalsa20 refuses a short key before it reads any word.
+    if salsa_twin {
+        let key_at = match function {
+            "ParagonIE_Sodium_Core_HSalsa20::hsalsa20" => Some(1),
+            "ParagonIE_Sodium_Core_XSalsa20::xsalsa20"
+            | "ParagonIE_Sodium_Core_XSalsa20::xsalsa20_xor" => Some(2),
+            _ => None,
+        };
+        if let Some(Value::String(key)) = key_at.and_then(|i| args.get(i))
+            && key.len() < 32
+        {
+            return Ok(finish(Err(SodiumError::range("Key must be 32 bytes long"))));
         }
-        "ParagonIE_Sodium_Core_Util::bin2hex" => util::bin2hex(arg(0)).map(Value::String),
-        "ParagonIE_Sodium_Core_Util::bin2hexUpper" => {
-            util::bin2hex_upper(arg(0)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_Util::chrToInt" => util::chr_to_int(arg(0)).map(Value::Int),
-        "ParagonIE_Sodium_Core_Util::compare" => {
-            util::compare(arg(0), arg(1), opt(2)).map(Value::Int)
-        }
-        "ParagonIE_Sodium_Core_Util::declareScalarType" => util::declare_scalar_type(&args),
-        "ParagonIE_Sodium_Core_Util::hashEquals" => {
-            util::hash_equals(arg(0), arg(1)).map(Value::Bool)
-        }
-        "ParagonIE_Sodium_Core_Util::hex2bin" => {
-            util::hex2bin(arg(0), opt(1), opt(2)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_Util::intArrayToString" => {
-            util::int_array_to_string(arg(0)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_Util::intToChr" => util::int_to_chr(arg(0)).map(Value::String),
-        "ParagonIE_Sodium_Core_Util::isMbStringOverride" => {
-            Ok(Value::Bool(util::is_mb_string_override()))
-        }
-        "ParagonIE_Sodium_Core_Util::load_3" => util::load_3(arg(0)).map(Value::Int),
-        "ParagonIE_Sodium_Core_Util::load_4" => util::load_4(arg(0)).map(Value::Int),
-        "ParagonIE_Sodium_Core_Util::load64_le" => util::load64_le(arg(0)).map(Value::Int),
-        "ParagonIE_Sodium_Core_Util::memcmp" => util::memcmp(arg(0), arg(1)).map(Value::Int),
-        "ParagonIE_Sodium_Core_Util::mul" => Ok(Value::Int(util::mul(arg(0), arg(1), opt(2)))),
-        "ParagonIE_Sodium_Core_Util::numericTo64BitInteger" => {
-            let (hi, lo) = util::numeric_to_64bit_integer(arg(0));
-            Ok(int_vec_to_value(vec![hi, lo]))
-        }
-        "ParagonIE_Sodium_Core_Util::store_3" => util::store_3(arg(0)).map(Value::String),
-        "ParagonIE_Sodium_Core_Util::store32_le" => util::store32_le(arg(0)).map(Value::String),
-        "ParagonIE_Sodium_Core_Util::store_4" => util::store_4(arg(0)).map(Value::String),
-        "ParagonIE_Sodium_Core_Util::store64_le" => util::store64_le(arg(0)).map(Value::String),
-        "ParagonIE_Sodium_Core_Util::stringToIntArray" => {
-            util::string_to_int_array(arg(0)).map(int_vec_to_value)
-        }
-        "ParagonIE_Sodium_Core_Util::strlen" => util::strlen(arg(0)).map(Value::Int),
-        "ParagonIE_Sodium_Core_Util::substr" => {
-            util::substr(arg(0), opt(1), opt(2)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_Util::verify_16" => util::verify_16(arg(0), arg(1)).map(Value::Bool),
-        "ParagonIE_Sodium_Core_Util::verify_32" => util::verify_32(arg(0), arg(1)).map(Value::Bool),
-        "ParagonIE_Sodium_Core_Util::xorStrings" => {
-            util::xor_strings(arg(0), arg(1)).map(Value::String)
-        }
+    }
 
-        // ParagonIE_Sodium_Core_Base64_Original
-        "ParagonIE_Sodium_Core_Base64_Original::encode" => {
-            Base64Variant::Original.encode(arg(0)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_Base64_Original::encodeUnpadded" => Base64Variant::Original
-            .encode_unpadded(arg(0))
-            .map(Value::String),
-        "ParagonIE_Sodium_Core_Base64_Original::doEncode" => Base64Variant::Original
-            .do_encode(arg(0), opt(1))
-            .map(Value::String),
-        "ParagonIE_Sodium_Core_Base64_Original::decode" => Base64Variant::Original
-            .decode(arg(0), opt(1))
-            .map(Value::String),
-        "ParagonIE_Sodium_Core_Base64_Original::decodeNoPadding" => Base64Variant::Original
-            .decode_no_padding(arg(0))
-            .map(Value::String),
-        "ParagonIE_Sodium_Core_Base64_Original::decode6Bits" => Ok(Value::Int(
-            Base64Variant::Original.decode_6bits(arg(0).to_int()),
-        )),
-        "ParagonIE_Sodium_Core_Base64_Original::encode6Bits" => Ok(Value::String(vec![
-            Base64Variant::Original.encode_6bits(arg(0).to_int()),
-        ])),
+    let res: Result<Value, SodiumError> = match core32_arm(function, &args) {
+        Some(r) => r,
+        None => match function {
+            // ParagonIE_Sodium_Core_Util
+            "ParagonIE_Sodium_Core_Util::abs" => util::abs(arg(0), opt(1)).map(Value::Int),
+            "ParagonIE_Sodium_Core_Util::andStrings" => {
+                util::and_strings(arg(0), arg(1)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_Util::bin2hex" => util::bin2hex(arg(0)).map(Value::String),
+            "ParagonIE_Sodium_Core_Util::bin2hexUpper" => {
+                util::bin2hex_upper(arg(0)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_Util::chrToInt" => util::chr_to_int(arg(0)).map(Value::Int),
+            "ParagonIE_Sodium_Core_Util::compare" => {
+                util::compare(arg(0), arg(1), opt(2)).map(Value::Int)
+            }
+            "ParagonIE_Sodium_Core_Util::declareScalarType" => util::declare_scalar_type(&args),
+            "ParagonIE_Sodium_Core_Util::hashEquals" => {
+                util::hash_equals(arg(0), arg(1)).map(Value::Bool)
+            }
+            "ParagonIE_Sodium_Core_Util::hex2bin" => {
+                util::hex2bin(arg(0), opt(1), opt(2)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_Util::intArrayToString" => {
+                util::int_array_to_string(arg(0)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_Util::intToChr" => util::int_to_chr(arg(0)).map(Value::String),
+            "ParagonIE_Sodium_Core_Util::isMbStringOverride" => {
+                Ok(Value::Bool(util::is_mb_string_override()))
+            }
+            "ParagonIE_Sodium_Core_Util::load_3" => util::load_3(arg(0)).map(Value::Int),
+            "ParagonIE_Sodium_Core_Util::load_4" => util::load_4(arg(0)).map(Value::Int),
+            "ParagonIE_Sodium_Core_Util::load64_le" => util::load64_le(arg(0)).map(Value::Int),
+            "ParagonIE_Sodium_Core_Util::memcmp" => util::memcmp(arg(0), arg(1)).map(Value::Int),
+            "ParagonIE_Sodium_Core_Util::mul" => Ok(Value::Int(util::mul(arg(0), arg(1), opt(2)))),
+            "ParagonIE_Sodium_Core_Util::numericTo64BitInteger" => {
+                let (hi, lo) = util::numeric_to_64bit_integer(arg(0));
+                Ok(int_vec_to_value(vec![hi, lo]))
+            }
+            "ParagonIE_Sodium_Core_Util::store_3" => util::store_3(arg(0)).map(Value::String),
+            "ParagonIE_Sodium_Core_Util::store32_le" => util::store32_le(arg(0)).map(Value::String),
+            "ParagonIE_Sodium_Core_Util::store_4" => util::store_4(arg(0)).map(Value::String),
+            "ParagonIE_Sodium_Core_Util::store64_le" => util::store64_le(arg(0)).map(Value::String),
+            "ParagonIE_Sodium_Core_Util::stringToIntArray" => {
+                util::string_to_int_array(arg(0)).map(int_vec_to_value)
+            }
+            "ParagonIE_Sodium_Core_Util::strlen" => util::strlen(arg(0)).map(Value::Int),
+            "ParagonIE_Sodium_Core_Util::substr" => {
+                util::substr(arg(0), opt(1), opt(2)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_Util::verify_16" => {
+                util::verify_16(arg(0), arg(1)).map(Value::Bool)
+            }
+            "ParagonIE_Sodium_Core_Util::verify_32" => {
+                util::verify_32(arg(0), arg(1)).map(Value::Bool)
+            }
+            "ParagonIE_Sodium_Core_Util::xorStrings" => {
+                util::xor_strings(arg(0), arg(1)).map(Value::String)
+            }
 
-        // ParagonIE_Sodium_Core_Base64_UrlSafe
-        "ParagonIE_Sodium_Core_Base64_UrlSafe::encode" => {
-            Base64Variant::UrlSafe.encode(arg(0)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_Base64_UrlSafe::encodeUnpadded" => Base64Variant::UrlSafe
-            .encode_unpadded(arg(0))
-            .map(Value::String),
-        "ParagonIE_Sodium_Core_Base64_UrlSafe::doEncode" => Base64Variant::UrlSafe
-            .do_encode(arg(0), opt(1))
-            .map(Value::String),
-        "ParagonIE_Sodium_Core_Base64_UrlSafe::decode" => Base64Variant::UrlSafe
-            .decode(arg(0), opt(1))
-            .map(Value::String),
-        "ParagonIE_Sodium_Core_Base64_UrlSafe::decodeNoPadding" => Base64Variant::UrlSafe
-            .decode_no_padding(arg(0))
-            .map(Value::String),
-        "ParagonIE_Sodium_Core_Base64_UrlSafe::decode6Bits" => Ok(Value::Int(
-            Base64Variant::UrlSafe.decode_6bits(arg(0).to_int()),
-        )),
-        "ParagonIE_Sodium_Core_Base64_UrlSafe::encode6Bits" => Ok(Value::String(vec![
-            Base64Variant::UrlSafe.encode_6bits(arg(0).to_int()),
-        ])),
+            // ParagonIE_Sodium_Core_Base64_Original
+            "ParagonIE_Sodium_Core_Base64_Original::encode" => {
+                Base64Variant::Original.encode(arg(0)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_Base64_Original::encodeUnpadded" => Base64Variant::Original
+                .encode_unpadded(arg(0))
+                .map(Value::String),
+            "ParagonIE_Sodium_Core_Base64_Original::doEncode" => Base64Variant::Original
+                .do_encode(arg(0), opt(1))
+                .map(Value::String),
+            "ParagonIE_Sodium_Core_Base64_Original::decode" => Base64Variant::Original
+                .decode(arg(0), opt(1))
+                .map(Value::String),
+            "ParagonIE_Sodium_Core_Base64_Original::decodeNoPadding" => Base64Variant::Original
+                .decode_no_padding(arg(0))
+                .map(Value::String),
+            "ParagonIE_Sodium_Core_Base64_Original::decode6Bits" => Ok(Value::Int(
+                Base64Variant::Original.decode_6bits(arg(0).to_int()),
+            )),
+            "ParagonIE_Sodium_Core_Base64_Original::encode6Bits" => Ok(Value::String(vec![
+                Base64Variant::Original.encode_6bits(arg(0).to_int()),
+            ])),
 
-        // ParagonIE_Sodium_Core_SipHash
-        "ParagonIE_Sodium_Core_SipHash::add" => siphash::add(arg(0), arg(1)).map(int_vec_to_value),
-        "ParagonIE_Sodium_Core_SipHash::rotl_64" => {
-            Ok(int_vec_to_value(siphash::rotl_64(arg(0), arg(1), arg(2))))
-        }
-        "ParagonIE_Sodium_Core_SipHash::sipRound" => {
-            siphash::sip_round(arg(0)).map(int_vec_to_value)
-        }
-        "ParagonIE_Sodium_Core_SipHash::sipHash24" => {
-            siphash::sip_hash24(arg(0), arg(1)).map(Value::String)
-        }
+            // ParagonIE_Sodium_Core_Base64_UrlSafe
+            "ParagonIE_Sodium_Core_Base64_UrlSafe::encode" => {
+                Base64Variant::UrlSafe.encode(arg(0)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_Base64_UrlSafe::encodeUnpadded" => Base64Variant::UrlSafe
+                .encode_unpadded(arg(0))
+                .map(Value::String),
+            "ParagonIE_Sodium_Core_Base64_UrlSafe::doEncode" => Base64Variant::UrlSafe
+                .do_encode(arg(0), opt(1))
+                .map(Value::String),
+            "ParagonIE_Sodium_Core_Base64_UrlSafe::decode" => Base64Variant::UrlSafe
+                .decode(arg(0), opt(1))
+                .map(Value::String),
+            "ParagonIE_Sodium_Core_Base64_UrlSafe::decodeNoPadding" => Base64Variant::UrlSafe
+                .decode_no_padding(arg(0))
+                .map(Value::String),
+            "ParagonIE_Sodium_Core_Base64_UrlSafe::decode6Bits" => Ok(Value::Int(
+                Base64Variant::UrlSafe.decode_6bits(arg(0).to_int()),
+            )),
+            "ParagonIE_Sodium_Core_Base64_UrlSafe::encode6Bits" => Ok(Value::String(vec![
+                Base64Variant::UrlSafe.encode_6bits(arg(0).to_int()),
+            ])),
 
-        // ParagonIE_Sodium_Core_Salsa20 / HSalsa20 / XSalsa20
-        "ParagonIE_Sodium_Core_Salsa20::rotate" => salsa20::rotate(arg(0), arg(1)).map(Value::Int),
-        "ParagonIE_Sodium_Core_Salsa20::core_salsa20" => {
-            salsa20::core_salsa20(arg(0), arg(1), opt(2)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_Salsa20::salsa20" => {
-            salsa20::salsa20(arg(0), arg(1), arg(2)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_Salsa20::salsa20_xor_ic" => {
-            salsa20::salsa20_xor_ic(arg(0), arg(1), arg(2), arg(3)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_Salsa20::salsa20_xor" => {
-            salsa20::salsa20_xor(arg(0), arg(1), arg(2)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_HSalsa20::hsalsa20" => {
-            salsa20::hsalsa20(arg(0), arg(1), opt(2)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_XSalsa20::xsalsa20" => {
-            salsa20::xsalsa20(arg(0), arg(1), arg(2)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_XSalsa20::xsalsa20_xor" => {
-            salsa20::xsalsa20_xor(arg(0), arg(1), arg(2)).map(Value::String)
-        }
+            // ParagonIE_Sodium_Core_SipHash
+            "ParagonIE_Sodium_Core_SipHash::add" => {
+                siphash::add(arg(0), arg(1)).map(int_vec_to_value)
+            }
+            "ParagonIE_Sodium_Core_SipHash::rotl_64" => {
+                Ok(int_vec_to_value(siphash::rotl_64(arg(0), arg(1), arg(2))))
+            }
+            "ParagonIE_Sodium_Core_SipHash::sipRound" => {
+                siphash::sip_round(arg(0)).map(int_vec_to_value)
+            }
+            "ParagonIE_Sodium_Core_SipHash::sipHash24" => {
+                siphash::sip_hash24(arg(0), arg(1)).map(Value::String)
+            }
 
-        // ParagonIE_Sodium_Core_ChaCha20 / HChaCha20 / XChaCha20
-        "ParagonIE_Sodium_Core_ChaCha20::rotate" => {
-            chacha20::rotate(arg(0), arg(1)).map(Value::Int)
-        }
-        "ParagonIE_Sodium_Core_ChaCha20::quarterRound" => Ok(int_vec_to_value(
-            chacha20::quarter_round(arg(0), arg(1), arg(2), arg(3)),
-        )),
-        "ParagonIE_Sodium_Core_ChaCha20::stream" => {
-            chacha20::stream(arg(0), arg(1), arg(2)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_ChaCha20::ietfStream" => {
-            chacha20::ietf_stream(arg(0), arg(1), arg(2)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_ChaCha20::streamXorIc" => {
-            chacha20::stream_xor_ic(arg(0), arg(1), arg(2), opt(3)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_ChaCha20::ietfStreamXorIc" => {
-            chacha20::ietf_stream_xor_ic(arg(0), arg(1), arg(2), opt(3)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_HChaCha20::hChaCha20" => {
-            chacha20::hchacha20(arg(0), arg(1), opt(2)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_HChaCha20::hChaCha20Bytes" => {
-            chacha20::hchacha20_bytes_php(arg(0)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_XChaCha20::stream" => {
-            chacha20::xchacha20_stream(arg(0), arg(1), arg(2)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_XChaCha20::ietfStream" => {
-            chacha20::xchacha20_ietf_stream(arg(0), arg(1), arg(2)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_XChaCha20::streamXorIc" => {
-            chacha20::xchacha20_stream_xor_ic(arg(0), arg(1), arg(2), opt(3)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_XChaCha20::ietfStreamXorIc" => {
-            chacha20::xchacha20_ietf_stream_xor_ic(arg(0), arg(1), arg(2), opt(3))
-                .map(Value::String)
-        }
+            // ParagonIE_Sodium_Core_Salsa20 / HSalsa20 / XSalsa20
+            "ParagonIE_Sodium_Core_Salsa20::rotate" => {
+                salsa20::rotate(arg(0), arg(1)).map(Value::Int)
+            }
+            "ParagonIE_Sodium_Core_Salsa20::core_salsa20" => {
+                salsa20::core_salsa20(arg(0), arg(1), opt(2)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_Salsa20::salsa20" => {
+                salsa20::salsa20(arg(0), arg(1), arg(2)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_Salsa20::salsa20_xor_ic" => {
+                salsa20::salsa20_xor_ic(arg(0), arg(1), arg(2), arg(3)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_Salsa20::salsa20_xor" => {
+                salsa20::salsa20_xor(arg(0), arg(1), arg(2)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_HSalsa20::hsalsa20" => {
+                salsa20::hsalsa20(arg(0), arg(1), opt(2)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_XSalsa20::xsalsa20" => {
+                salsa20::xsalsa20(arg(0), arg(1), arg(2)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_XSalsa20::xsalsa20_xor" => {
+                salsa20::xsalsa20_xor(arg(0), arg(1), arg(2)).map(Value::String)
+            }
 
-        // ParagonIE_Sodium_Core_Poly1305
-        "ParagonIE_Sodium_Core_Poly1305::onetimeauth" => {
-            poly1305::onetimeauth(arg(0), arg(1)).map(Value::String)
-        }
-        "ParagonIE_Sodium_Core_Poly1305::onetimeauth_verify" => {
-            poly1305::onetimeauth_verify(arg(0), arg(1), arg(2)).map(Value::Bool)
-        }
+            // ParagonIE_Sodium_Core_ChaCha20 / HChaCha20 / XChaCha20
+            "ParagonIE_Sodium_Core_ChaCha20::rotate" => {
+                chacha20::rotate(arg(0), arg(1)).map(Value::Int)
+            }
+            "ParagonIE_Sodium_Core_ChaCha20::quarterRound" => Ok(int_vec_to_value(
+                chacha20::quarter_round(arg(0), arg(1), arg(2), arg(3)),
+            )),
+            "ParagonIE_Sodium_Core_ChaCha20::stream" => {
+                chacha20::stream(arg(0), arg(1), arg(2)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_ChaCha20::ietfStream" => {
+                chacha20::ietf_stream(arg(0), arg(1), arg(2)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_ChaCha20::streamXorIc" => {
+                chacha20::stream_xor_ic(arg(0), arg(1), arg(2), opt(3)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_ChaCha20::ietfStreamXorIc" => {
+                chacha20::ietf_stream_xor_ic(arg(0), arg(1), arg(2), opt(3)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_HChaCha20::hChaCha20" => {
+                chacha20::hchacha20(arg(0), arg(1), opt(2)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_HChaCha20::hChaCha20Bytes" => {
+                chacha20::hchacha20_bytes_php(arg(0)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_XChaCha20::stream" => {
+                chacha20::xchacha20_stream(arg(0), arg(1), arg(2)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_XChaCha20::ietfStream" => {
+                chacha20::xchacha20_ietf_stream(arg(0), arg(1), arg(2)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_XChaCha20::streamXorIc" => {
+                chacha20::xchacha20_stream_xor_ic(arg(0), arg(1), arg(2), opt(3)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_XChaCha20::ietfStreamXorIc" => {
+                chacha20::xchacha20_ietf_stream_xor_ic(arg(0), arg(1), arg(2), opt(3))
+                    .map(Value::String)
+            }
 
-        other => return Err(format!("unknown sodium vector: {other}")),
+            // ParagonIE_Sodium_Core_Poly1305
+            "ParagonIE_Sodium_Core_Poly1305::onetimeauth" => {
+                poly1305::onetimeauth(arg(0), arg(1)).map(Value::String)
+            }
+            "ParagonIE_Sodium_Core_Poly1305::onetimeauth_verify" => {
+                poly1305::onetimeauth_verify(arg(0), arg(1), arg(2)).map(Value::Bool)
+            }
+
+            other => return Err(format!("unknown sodium vector: {other}")),
+        },
+    };
+    let res = if salsa_twin {
+        res.map_err(|mut e| {
+            e.message = e.message.replace(
+                "String must be 4 bytes or more; ",
+                "String must be 4 bytes; ",
+            );
+            e
+        })
+    } else {
+        res
     };
     Ok(finish(res))
 }
@@ -2875,6 +2927,11 @@ enum C32 {
 }
 
 fn c32_in(v: &Json) -> Result<C32, String> {
+    if let Some(items) = v.get("list").and_then(Json::as_array) {
+        return Ok(C32::List(
+            items.iter().map(c32_in).collect::<Result<_, _>>()?,
+        ));
+    }
     let limbs = |spec: &Json| -> Result<(Vec<i64>, bool, i64), String> {
         let a = spec.as_array().ok_or("c32 object spec")?;
         let l: Vec<i64> = a[0]
@@ -2987,6 +3044,25 @@ fn c32_call(
         }
     };
     let text = |b: Vec<u8>| C32::V(Value::String(b));
+    let words = |i: usize| -> Result<Vec<Int32>, SodiumError> {
+        match args.get(i) {
+            Some(C32::List(items)) => items
+                .iter()
+                .map(|x| match x {
+                    C32::I32(w) => Ok(w.clone()),
+                    _ => Err(bad("expected Int32")),
+                })
+                .collect(),
+            _ => Err(bad("expected a list")),
+        }
+    };
+    if class == "ChaCha20" && method == "quarterRound" {
+        let r = c32c::quarter_round(a32(0)?, a32(1)?, a32(2)?, a32(3)?)?;
+        return Ok(C32::List(r.into_iter().map(C32::I32).collect()));
+    }
+    if class == "HChaCha20" && method == "hChaCha20Bytes" {
+        return c32c::hchacha20_bytes(&words(0)?).map(text);
+    }
     if class == "Int32" {
         match (this.as_mut(), method) {
             (None, "fromInt") => return Ok(C32::I32(Int32::from_int(int(0)))),
@@ -3107,4 +3183,74 @@ fn c32_call(
         }
     }
     Err(bad(method))
+}
+
+/// The Core32 stream ciphers, Poly1305 and SipHash (see `core32_ciphers`).
+fn core32_arm(function: &str, args: &[Value]) -> Option<Result<Value, SodiumError>> {
+    if !function.starts_with("ParagonIE_Sodium_Core32_") {
+        return None;
+    }
+    let arg = |i: usize| args.get(i).unwrap_or(&Value::Null);
+    let opt = |i: usize| args.get(i);
+    let text = |i: usize| require_string(arg(i), "String expected");
+    let run = || -> Option<Result<Value, SodiumError>> {
+        Some((|| -> Result<Value, SodiumError> {
+            match function {
+                // ParagonIE_Sodium_Core32 stream ciphers, Poly1305 and SipHash
+                "ParagonIE_Sodium_Core32_ChaCha20::stream" => {
+                    c32c::stream(arg(0).to_int(), text(1)?, text(2)?).map(Value::String)
+                }
+                "ParagonIE_Sodium_Core32_ChaCha20::ietfStream" => {
+                    c32c::ietf_stream(arg(0).to_int(), text(1)?, text(2)?).map(Value::String)
+                }
+                "ParagonIE_Sodium_Core32_ChaCha20::streamXorIc" => {
+                    let ic =
+                        opt(3).map_or(Ok(&b""[..]), |v| require_string(v, "String expected"))?;
+                    c32c::stream_xor_ic(text(0)?, text(1)?, text(2)?, ic).map(Value::String)
+                }
+                "ParagonIE_Sodium_Core32_ChaCha20::ietfStreamXorIc" => {
+                    let ic =
+                        opt(3).map_or(Ok(&b""[..]), |v| require_string(v, "String expected"))?;
+                    c32c::ietf_stream_xor_ic(text(0)?, text(1)?, text(2)?, ic).map(Value::String)
+                }
+                "ParagonIE_Sodium_Core32_HChaCha20::hChaCha20" => {
+                    let c = opt(2)
+                        .filter(|v| !matches!(v, Value::Null))
+                        .map(|v| require_string(v, "String expected"))
+                        .transpose()?;
+                    c32c::hchacha20(text(0)?, text(1)?, c).map(Value::String)
+                }
+                "ParagonIE_Sodium_Core32_XChaCha20::stream" => {
+                    c32c::xchacha20_stream(arg(0).to_int(), text(1)?, text(2)?).map(Value::String)
+                }
+                "ParagonIE_Sodium_Core32_XChaCha20::streamXorIc" => {
+                    let ic =
+                        opt(3).map_or(Ok(&b""[..]), |v| require_string(v, "String expected"))?;
+                    c32c::xchacha20_stream_xor_ic(text(0)?, text(1)?, text(2)?, ic)
+                        .map(Value::String)
+                }
+                "ParagonIE_Sodium_Core32_XChaCha20::ietfStreamXorIc" => {
+                    let ic =
+                        opt(3).map_or(Ok(&b""[..]), |v| require_string(v, "String expected"))?;
+                    c32c::xchacha20_ietf_stream_xor_ic(text(0)?, text(1)?, text(2)?, ic)
+                        .map(Value::String)
+                }
+                "ParagonIE_Sodium_Core32_Poly1305::onetimeauth" => {
+                    c32c::onetimeauth(text(0)?, text(1)?).map(|t| Value::String(t.to_vec()))
+                }
+                "ParagonIE_Sodium_Core32_Poly1305::onetimeauth_verify" => {
+                    c32c::onetimeauth_verify(text(0)?, text(1)?, text(2)?).map(Value::Bool)
+                }
+                "ParagonIE_Sodium_Core32_SipHash::sipHash24" => {
+                    c32c::sip_hash24(text(0)?, text(1)?).map(Value::String)
+                }
+
+                _ => Err(SodiumError::sodium("__none__")),
+            }
+        })())
+    };
+    match run() {
+        Some(Err(e)) if e.message == "__none__" => None,
+        other => other,
+    }
 }

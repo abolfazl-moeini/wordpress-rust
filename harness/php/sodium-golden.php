@@ -79,6 +79,7 @@ function wprs_sodium_run(callable $fn): array {
 
 
 function wprs_c32_in($v) {
+    if (is_array($v) && isset($v['list'])) { return array_map('wprs_c32_in', $v['list']); }
     if (is_array($v) && isset($v['i32'])) {
         [$l, $u, $o] = $v['i32'];
         $x = new ParagonIE_Sodium_Core32_Int32($l, $u);
@@ -120,7 +121,7 @@ function wprs_sodium_c32(array $spec): array {
         } elseif ($m === '__toString') {
             $r = (string) $this_;
         } elseif ($this_ === null) {
-            $r = $cls::$m(...$args);
+            $r = (Closure::bind(static fn() => $cls::$m(...$args), null, $cls))();
         } else {
             $r = $this_->$m(...$args);
         }

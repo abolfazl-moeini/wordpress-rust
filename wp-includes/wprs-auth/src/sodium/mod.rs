@@ -10,6 +10,7 @@ pub mod blake2b;
 pub mod chacha20;
 pub mod compat;
 pub mod core32;
+pub mod core32_ciphers;
 pub mod crypto;
 pub mod curve25519;
 pub mod curve25519_ge;

@@ -235,6 +235,24 @@ C32_INT64 = ['__construct', 'addInt64', 'addInt', 'compareInt', 'isGreaterThan',
 register('ParagonIE_Sodium_Core32_Int32', 'src/Core32/Int32.php', C32_INT32, 192)
 register('ParagonIE_Sodium_Core32_Int64', 'src/Core32/Int64.php', C32_INT64, 192)
 
+
+# Slice 20: Core32 stream ciphers, hashes and Poly1305 (same inputs as the Core classes they mirror)
+C32_PASS = {
+    'Salsa20': ('src/Core32/Salsa20.php', ['core_salsa20', 'salsa20', 'salsa20_xor_ic', 'salsa20_xor']),
+    'HSalsa20': ('src/Core32/HSalsa20.php', ['hsalsa20']),
+    'XSalsa20': ('src/Core32/XSalsa20.php', ['xsalsa20', 'xsalsa20_xor']),
+    'ChaCha20': ('src/Core32/ChaCha20.php', ['stream', 'ietfStream', 'streamXorIc', 'ietfStreamXorIc']),
+    'HChaCha20': ('src/Core32/HChaCha20.php', ['hChaCha20']),
+    'XChaCha20': ('src/Core32/XChaCha20.php', ['stream', 'streamXorIc', 'ietfStreamXorIc']),
+    'SipHash': ('src/Core32/SipHash.php', ['sipHash24']),
+    'Poly1305': ('src/Core32/Poly1305.php', ['onetimeauth', 'onetimeauth_verify']),
+}
+for _cls, (_path, _methods) in C32_PASS.items():
+    for _m in _methods:
+        register('ParagonIE_Sodium_Core32_' + _cls, _path, [_m], COUNTS['ParagonIE_Sodium_Core_%s::%s' % (_cls, _m)])
+register('ParagonIE_Sodium_Core32_HChaCha20', 'src/Core32/HChaCha20.php', ['hChaCha20Bytes'], 96)
+register('ParagonIE_Sodium_Core32_ChaCha20', 'src/Core32/ChaCha20.php', ['quarterRound'], 96)
+
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
 
@@ -3077,6 +3095,18 @@ def c32_programs(rng, cls, method, n):
     return out
 
 
+def c32_chacha_programs(rng, cls, method, n):
+    def word():
+        return {'i32': [[c32_limb(rng) if rng.random() < .3 else rng.getrandbits(16), c32_limb(rng) if rng.random() < .3 else rng.getrandbits(16)], False, 0]}
+    out = []
+    for _ in range(n):
+        if method == 'quarterRound':
+            out.append({'c32': {'cls': 'ChaCha20', 'm': 'quarterRound', 'a': [word() for _ in range(4)]}})
+        else:
+            out.append({'c32': {'cls': 'HChaCha20', 'm': 'hChaCha20Bytes', 'a': [{'list': [word() for _ in range(16)]}]}})
+    return out
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
@@ -3087,6 +3117,10 @@ def programs_for(function):
         return lib_programs(rng, function, n)
     if cls in ('ParagonIE_Sodium_Core32_Int32', 'ParagonIE_Sodium_Core32_Int64'):
         return c32_programs(rng, cls, method, n)
+    if function in ('ParagonIE_Sodium_Core32_HChaCha20::hChaCha20Bytes', 'ParagonIE_Sodium_Core32_ChaCha20::quarterRound'):
+        return c32_chacha_programs(rng, cls, method, n)
+    if cls.startswith('ParagonIE_Sodium_Core32_') and cls.split('_')[-1] in C32_PASS:
+        return programs_for(function.replace('_Core32_', '_Core_'))[:n]
     if cls == 'ParagonIE_Sodium_Core_Util':
         return util_programs(rng, method, n)
     if cls == 'ParagonIE_Sodium_Core_Base64_Original':
