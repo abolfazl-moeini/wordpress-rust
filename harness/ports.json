@@ -36216,5 +36216,68 @@
     "cases": [
       "theme:tags-comment-type"
     ]
+  },
+  "function:wp-includes/rest-api.php:rest_get_server": {
+    "rust": "wprs-rest::routes (the registry of create_initial_rest_routes built per request)",
+    "cases": [
+      "http:rest-index",
+      "http:rest-users",
+      "http:rest-types"
+    ]
+  },
+  "function:wp-includes/rest-api.php:create_initial_rest_routes": {
+    "rust": "wprs-rest::routes (initial route table generated from the reference) and wprs-rest::index::get_index",
+    "cases": [
+      "http:rest-index",
+      "http:rest-index-routes-field"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_api_init": {
+    "rust": "wprs-rest::routes (route registration run when the server is created)",
+    "cases": [
+      "http:rest-index",
+      "http:rest-index-routes-field"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_do_request": {
+    "rust": "wprs-rest embed and preload internal dispatch (rest_do_request over a GET request)",
+    "cases": [
+      "http:rest-post-embed",
+      "http:rest-posts-embed"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_api_default_filters": {
+    "rust": "wprs-rest::serve defaults: rest_send_allow_header, rest_filter_response_fields, rest_handle_options_request, application passwords in the index",
+    "cases": [
+      "http:rest-users",
+      "http:rest-posts-fields",
+      "http:rest-index",
+      "suite:rest_handle_options_request"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_add_application_passwords_to_index": {
+    "rust": "wprs-rest::index::get_index (empty authentication on an HTTP production site)",
+    "cases": [
+      "http:rest-index"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_api_register_rewrites": {
+    "rust": "wprs-query::rewrite rules (^wp-json/?$ and ^wp-json/(.*)?)",
+    "cases": [
+      "cli:rewrite:list"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_output_rsd": {
+    "rust": "src/xmlrpc.rs rsd branch (rest_output_rsd on xmlrpc_rsd_apis)",
+    "cases": [
+      "http:xmlrpc-rsd"
+    ]
+  },
+  "function:wp-includes/rest-api.php:rest_preload_api_request": {
+    "rust": "wprs_rest::preload",
+    "cases": [
+      "site-editor:administrator:screen-root",
+      "admin:core"
+    ]
   }
 }
