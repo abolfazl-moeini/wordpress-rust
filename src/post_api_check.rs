@@ -401,6 +401,7 @@ fn write_call(
         .map_err(rest)?,
         "get_user" => wprs_rest::user_api::get_user(ctx, &arg(0)).map_err(rest)?,
         "user_query_info" => wprs_rest::user_api::user_query_info(ctx, &arg(0)).map_err(rest)?,
+        "user_query_ops" => user_query_ops(ctx, &arg(0), &arg(1))?,
         "get_users" => wprs_rest::user_api::get_users(ctx, &arg(0)).map_err(rest)?,
         "_wp_get_current_user" => {
             let state = match args.first().and_then(|v| v["kind"].as_str()) {
@@ -1255,6 +1256,18 @@ fn run(
                 },
             );
         }
+        registry.add(
+            "wp_trigger_error_always_run",
+            "count",
+            10,
+            wprs_hooks::Callback {
+                function: Arc::new(move |_, _: &[Value]| {
+                    TRIGGERS.with(|t| t.set(t.get() + 1));
+                    Value::Null
+                }),
+                accepted_args: 9,
+            },
+        );
         ctx.hooks = wprs_hooks::Hooks::new(Arc::new(registry));
         let name = case["fn"].as_str().unwrap_or_default();
         let args: Vec<Json> = case["args"].as_array().cloned().unwrap_or_default();
@@ -2030,4 +2043,69 @@ fn user_cache_op(
         Value::Bool(ctx.cache.get_last_changed(b"users") != before),
     );
     Ok(Value::Array(result))
+}
+
+thread_local! {
+    /// Firings of `wp_trigger_error_always_run` during the current call.
+    static TRIGGERS: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+/// `{ new WP_User_Query( $args ); ops }`: each op's value and how many errors it triggered.
+fn user_query_ops(
+    ctx: &mut Ctx,
+    args: &Value,
+    ops: &Value,
+) -> std::result::Result<Value, wprs_query::QueryError> {
+    use wprs_query::user_query::UserQueryObject;
+    TRIGGERS.with(|t| t.set(0));
+    let args = match args {
+        Value::Array(a) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    let mut query = UserQueryObject::new(ctx, &args)?;
+    let mut out = PhpArray::new();
+    let Value::Array(ops) = ops else {
+        return Ok(Value::Array(out));
+    };
+    for (i, op) in ops.iter().enumerate() {
+        let Value::Array(op) = op.1 else { continue };
+        let part = |at: i64| op.get(&Key::Int(at)).cloned().unwrap_or(Value::Null);
+        let name = part(0).to_string_bytes();
+        let (x, y) = (part(1), part(2));
+        let before = TRIGGERS.with(std::cell::Cell::get);
+        let value = match name.as_slice() {
+            b"get" => query.get(&x),
+            b"set" => {
+                query.set(&x, y);
+                Value::Null
+            }
+            b"__get" => query.magic_get(ctx, &x.to_string_bytes()),
+            b"__set" => {
+                query.magic_set(ctx, &x.to_string_bytes(), y);
+                Value::Null
+            }
+            b"__isset" => Value::Bool(query.magic_isset(ctx, &x.to_string_bytes())),
+            b"__unset" => {
+                query.magic_unset(ctx, &x.to_string_bytes());
+                Value::Null
+            }
+            b"__call" => query.magic_call(&x.to_string_bytes()),
+            b"groups" => {
+                let args = match &x {
+                    Value::Array(a) => a.clone(),
+                    _ => PhpArray::new(),
+                };
+                let full = wprs_query::user_query::fill_query_vars(&args);
+                Value::Int(UserQueryObject::cache_last_changed_groups(&full).len() as i64)
+            }
+            b"vars" => Value::Array(query.query_vars.clone()),
+            _ => return Err(wprs_query::QueryError::Unsupported("unknown op")),
+        };
+        let after = TRIGGERS.with(std::cell::Cell::get);
+        let mut row = PhpArray::new();
+        row.insert(Key::Int(0), value);
+        row.insert(Key::Int(1), Value::Int(after - before));
+        out.insert(Key::Int(i as i64), Value::Array(row));
+    }
+    Ok(Value::Array(out))
 }

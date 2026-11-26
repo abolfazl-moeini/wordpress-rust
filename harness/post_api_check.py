@@ -759,6 +759,11 @@ def user_calls(rng):
         for all_ in (False, True):
             call('get_blogs_of_user', uid, all_)
     call('wp_is_password_reset_allowed_for_user', 2, filters={'allow_password_reset': False})
+    for filtered in ([], {'a': 1}, None):
+        call('get_blogs_of_user', 1, filters={'get_blogs_of_user': filtered})
+    for filtered in (True, False):
+        call('is_user_member_of_blog', 1, filters={'is_user_member_of_blog': filtered})
+        call('is_user_member_of_blog', 99999, filters={'is_user_member_of_blog': filtered})
     call('get_blogs_of_user', 1, filters={'pre_get_blogs_of_user': []})
     call('get_blogs_of_user', 1, filters={'pre_get_blogs_of_user': {'a': 1}})
     def single_usermeta_join(a):
@@ -797,6 +802,14 @@ def user_calls(rng):
                     {'found_users_query': 'SELECT 42'}, {'users_pre_query': None}, {'pre_get_users': 1, 'pre_user_query': 1}):
         call('user_query_info', {'search': '*a*', 'number': 2}, filters=filters)
         call('get_users', {'search': '1', 'orderby': 'ID'}, filters=filters)
+    ops = [['get', 'role'], ['get', 'number'], ['get', 'nope'], ['set', 'role', 'editor'], ['get', 'role'], ['set', 'nope', 5], ['get', 'nope'],
+           ['__get', 'results'], ['__get', 'total_users'], ['__get', 'nope'], ['__set', 'results', [1, 2]], ['__get', 'results'],
+           ['__set', 'total_users', 9], ['__get', 'total_users'], ['__set', 'nope', 1], ['__isset', 'results'], ['__isset', 'total_users'],
+           ['__isset', 'nope'], ['__unset', 'nope'], ['__call', 'get_something'], ['groups', {}], ['groups', {'orderby': 'post_count'}],
+           ['groups', {'has_published_posts': True}], ['groups', {'orderby': ['ID', 'post_count']}], ['groups', {'orderby': 'login, post_count'}],
+           ['get', ''], ['get', 5], ['set', 7, 'seven'], ['get', '7']]
+    for args in ({'fields': 'ID', 'number': 3, 'orderby': 'ID'}, {'fields': 'ID', 'search': 'alice*'}, {}):
+        call('user_query_ops', args, ops, filters={'wp_trigger_error_trigger_error': False})
     for uid in (U + 1, U + 2, 1, 2, 3, str(U + 1), ' %d' % (U + 2), '%d.5' % (U + 1), float(U + 1) + .5, 0, -1, '-3', 'abc', '', None, True, False, 999999999, '1e1', [1], '0x1A'):
         call('get_user', uid)
     for uid in [U + 1, U + 2, 3]:

@@ -38217,5 +38217,95 @@
     "cases": [
       "post-api:writes"
     ]
+  },
+  "hook:wp-includes/class-wp-user-query.php:found_users_query": {
+    "rust": "wprs_query::user_query::query",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/class-wp-user-query.php:pre_get_users": {
+    "rust": "wprs_query::user_query::query",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/class-wp-user-query.php:pre_user_query": {
+    "rust": "wprs_query::user_query::query",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/class-wp-user-query.php:user_search_columns": {
+    "rust": "wprs_query::user_query::query",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/class-wp-user-query.php:users_pre_query": {
+    "rust": "wprs_query::user_query::query",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:get_blogs_of_user": {
+    "rust": "wprs_rest::user_api",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:is_user_member_of_blog": {
+    "rust": "wprs_rest::user_api",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::__call": {
+    "rust": "wprs_query::user_query::UserQueryObject::magic_call",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::__get": {
+    "rust": "wprs_query::user_query::UserQueryObject::magic_get",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::__isset": {
+    "rust": "wprs_query::user_query::UserQueryObject::magic_isset",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::__set": {
+    "rust": "wprs_query::user_query::UserQueryObject::magic_set",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::__unset": {
+    "rust": "wprs_query::user_query::UserQueryObject::magic_unset",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::get": {
+    "rust": "wprs_query::user_query::UserQueryObject::get",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::get_cache_last_changed": {
+    "rust": "wprs_query::user_query::UserQueryObject::cache_last_changed_groups",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-query.php:WP_User_Query::set": {
+    "rust": "wprs_query::user_query::UserQueryObject::set",
+    "cases": [
+      "post-api:users"
+    ]
   }
 }

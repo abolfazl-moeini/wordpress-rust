@@ -578,6 +578,33 @@ foreach ($input['calls'] as $call) {
                 $m = new ReflectionMethod('WP_User_Query', 'generate_cache_key');
                 return [$ids, (int) $q->get_total(), trim(preg_replace('/\s+/', ' ', $wpdb->remove_placeholder_escape($q->request))), $m->invoke($q, [], $q->request)];
             })(),
+            'user_query_ops' => (function () use ($a) {
+                $triggers = 0;
+                add_action('wp_trigger_error_always_run', function () use (&$triggers) { $triggers++; }, 10, 9);
+                $q = new WP_User_Query($a[0] ?? []);
+                $out = [];
+                foreach ($a[1] as $op) {
+                    $before = $triggers;
+                    [$name, $x, $y] = $op + [null, null, null];
+                    switch ($name) {
+                        case 'get': $v = $q->get($x); break;
+                        case 'set': $q->set($x, $y); $v = null; break;
+                        case '__get': $v = $q->{$x}; break;
+                        case '__set': $q->{$x} = $y; $v = null; break;
+                        case '__isset': $v = isset($q->{$x}); break;
+                        case '__unset': unset($q->{$x}); $v = null; break;
+                        case '__call': $v = $q->{$x}(); break;
+                        case 'groups':
+                            $m = new ReflectionMethod('WP_User_Query', 'get_cache_last_changed');
+                            $v = count($m->invoke($q, $q->fill_query_vars($x)));
+                            break;
+                        case 'vars': $v = $q->query_vars; break;
+                        default: throw new RuntimeException('unknown op');
+                    }
+                    $out[] = [$v, $triggers - $before];
+                }
+                return $out;
+            })(),
             'get_users' => array_map(static fn($u) => $u instanceof WP_User ? (int) $u->ID : $u, get_users($a[0] ?? [])),
             default => throw new RuntimeException('unknown call'),
         };
