@@ -83,6 +83,8 @@ mod taxonomy_api_vectors;
 mod texturize_vectors;
 mod theme_api_check;
 mod theme_functions;
+mod theme_patterns;
+mod theme_patterns_vectors;
 mod theme_pure_vectors;
 mod theme_tags;
 mod tooling;

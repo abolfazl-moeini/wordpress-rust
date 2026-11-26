@@ -13,8 +13,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | 824 | 19 |
 | cli-command | 415 | 0 |
 | function | 4383 | 87 |
-| hook | 3110 | 8 |
-| method | 7528 | 169 |
+| hook | 3110 | 11 |
+| method | 7528 | 175 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -7386,12 +7386,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | dynamic: "theme_{$post_type}_templates", $post_templates, $this, $post, $post_type ); return $post_templates; } /** * Scans a directory for files of a certain extension. * * @since 3.4.0 * * @param string $path Absolute path to search. * @param array\|string\|null $extensions Optional. Array of extensions to find, string of a single extension, * or null for all extensions. Default null. * @param int $depth Optional. How many levels deep to search for files. Accepts 0, 1+, or * -1 (infinite depth). Default 0. * @param string $relative_path Optional. The basename of the absolute path. Used to control the * returned path for the found files, particularly when this function * recurses to lower depths. Default empty. * @return string[]\|false Array of files, keyed by the path to the file relative to the `$path` directory prepended * with `$relative_path`, with the values being absolute paths. False otherwise. */ private static function scandir( $path, $extensions = null, $depth = 0, $relative_path = '' ) { if ( ! is_dir( $path | wp-includes/class-wp-theme.php | not started |  |
 | hook | network_allowed_themes | wp-includes/class-wp-theme.php | not started |  |
 | hook | site_allowed_themes | wp-includes/class-wp-theme.php | not started |  |
-| hook | theme_block_pattern_files | wp-includes/class-wp-theme.php | not started |  |
+| hook | theme_block_pattern_files | wp-includes/class-wp-theme.php | verified | src/theme_patterns.rs::get_block_patterns; suite:WP_Theme::get_block_patterns |
 | hook | theme_file_path | wp-includes/class-wp-theme.php | not started |  |
-| hook | theme_scandir_exclusions | wp-includes/class-wp-theme.php | not started |  |
+| hook | theme_scandir_exclusions | wp-includes/class-wp-theme.php | verified | src/theme_patterns.rs::get_block_patterns; suite:WP_Theme::get_block_patterns |
 | hook | theme_templates | wp-includes/class-wp-theme.php | not started |  |
 | hook | wp_cache_themes_persistently | wp-includes/class-wp-theme.php | not started |  |
-| hook | wp_theme_files_cache_ttl | wp-includes/class-wp-theme.php | not started |  |
+| hook | wp_theme_files_cache_ttl | wp-includes/class-wp-theme.php | verified | src/theme_patterns.rs::get_block_patterns; suite:WP_Theme::get_block_patterns |
 | hook | found_users_query | wp-includes/class-wp-user-query.php | not started |  |
 | hook | pre_get_users | wp-includes/class-wp-user-query.php | not started |  |
 | hook | pre_user_query | wp-includes/class-wp-user-query.php | not started |  |
@@ -13221,10 +13221,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme::__wakeup | wp-includes/class-wp-theme.php | not started |  |
 | method | WP_Theme::_name_sort | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::_name_sort; theme-api:active |
 | method | WP_Theme::_name_sort_i18n | wp-includes/class-wp-theme.php | verified | src/checklist_walkers.rs::wp_theme_name_sort_i18n; suite:WP_Theme::_name_sort_i18n |
-| method | WP_Theme::cache_add | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::cache_add | wp-includes/class-wp-theme.php | verified | src/theme_patterns.rs::cache_add; suite:WP_Theme::cache_add |
 | method | WP_Theme::cache_delete | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::WpTheme::cache_delete (no themes cache group: the object is rebuilt); theme-api:theme |
-| method | WP_Theme::cache_get | wp-includes/class-wp-theme.php | not started |  |
-| method | WP_Theme::delete_pattern_cache | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::cache_get | wp-includes/class-wp-theme.php | verified | src/theme_patterns.rs::cache_get; suite:WP_Theme::cache_add |
+| method | WP_Theme::delete_pattern_cache | wp-includes/class-wp-theme.php | verified | src/theme_patterns.rs::delete_pattern_cache; suite:WP_Theme::get_block_patterns |
 | method | WP_Theme::display | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::display; theme-api:theme |
 | method | WP_Theme::errors | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::errors; theme-api:theme |
 | method | WP_Theme::exists | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::exists; theme-api:theme |
@@ -13232,13 +13232,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme::get_allowed | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::WpTheme::get_allowed; theme-api:allowed-0, theme-api:allowed-1, theme-api:allowed-2, theme-api:allowed-3, theme-api:allowed-4, theme-api:allowed-5, theme-api:allowed-6, theme-api:allowed-7, theme-api:allowed-8 |
 | method | WP_Theme::get_allowed_on_network | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::WpTheme::get_allowed_on_network; theme-api:allowed-0, theme-api:allowed-1, theme-api:allowed-2, theme-api:allowed-3, theme-api:allowed-4, theme-api:allowed-5, theme-api:allowed-6, theme-api:allowed-7, theme-api:allowed-8 |
 | method | WP_Theme::get_allowed_on_site | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::WpTheme::get_allowed_on_site (single site, no write-back outside wp-admin); theme-api:allowed-0, theme-api:allowed-1, theme-api:allowed-2, theme-api:allowed-3, theme-api:allowed-4, theme-api:allowed-5, theme-api:allowed-6, theme-api:allowed-7, theme-api:allowed-8 |
-| method | WP_Theme::get_block_patterns | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::get_block_patterns | wp-includes/class-wp-theme.php | verified | src/theme_patterns.rs::get_block_patterns; suite:WP_Theme::get_block_patterns |
 | method | WP_Theme::get_block_template_folders | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::get_block_template_folders; theme-api:theme |
 | method | WP_Theme::get_core_default_theme | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::get_core_default_theme; theme-api:theme |
 | method | WP_Theme::get_file_path | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::get_file_path; theme-api:theme |
 | method | WP_Theme::get_files | wp-includes/class-wp-theme.php | verified | src/wp_theme_files.rs::get_files; theme-api:theme-files |
 | method | WP_Theme::get_page_templates | wp-includes/class-wp-theme.php | verified | src/wp_theme_files.rs::get_page_templates; theme-api:theme-files |
-| method | WP_Theme::get_pattern_cache | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::get_pattern_cache | wp-includes/class-wp-theme.php | verified | src/theme_patterns.rs::get_pattern_cache; suite:WP_Theme::get_block_patterns |
 | method | WP_Theme::get_post_templates | wp-includes/class-wp-theme.php | implemented | src/admin/edit.rs::classic_has_page_templates; src/wp_theme_files.rs::get_post_templates; admin:screen:administrator:/wp-admin/edit.php, theme-api:theme-files |
 | method | WP_Theme::get_screenshot | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::get_screenshot; theme-api:theme |
 | method | WP_Theme::get_stylesheet | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::get_stylesheet; theme-api:theme |
@@ -13262,7 +13262,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Theme::parent | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::parent; theme-api:theme |
 | method | WP_Theme::sanitize_header | wp-includes/class-wp-theme.php | implemented | src/admin/themes.rs::plain; admin:core, admin:core-writes, theme-api:theme |
 | method | WP_Theme::scandir | wp-includes/class-wp-theme.php | implemented | src/admin/theme_editor.rs::scandir; admin:core, admin:core-writes |
-| method | WP_Theme::set_pattern_cache | wp-includes/class-wp-theme.php | not started |  |
+| method | WP_Theme::set_pattern_cache | wp-includes/class-wp-theme.php | verified | src/theme_patterns.rs::set_pattern_cache; suite:WP_Theme::get_block_patterns |
 | method | WP_Theme::sort_by_name | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::sort_by_name; theme-api:active |
 | method | WP_Theme::translate_header | wp-includes/class-wp-theme.php | implemented | src/wp_theme.rs::translate_header; theme-api:theme |
 | method | WP_Token_Map::contains | wp-includes/class-wp-token-map.php | not started |  |

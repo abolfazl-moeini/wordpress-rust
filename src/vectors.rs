@@ -2592,6 +2592,9 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Block_Editor_Context::__construct", block_registries),
     ("WP_Block_Parser::freeform", block_registries),
     ("WP_Block_Type_Registry::register", block_registries),
+    // WP_Theme block patterns.
+    ("WP_Theme::get_block_patterns", theme_patterns),
+    ("WP_Theme::cache_add", theme_patterns),
     // _WP_Editors helpers.
     ("_WP_Editors::get_translation", editor),
     ("_WP_Editors::wp_mce_translation", editor),
@@ -2743,6 +2746,10 @@ fn requests(function: &str, input: Json) -> Result<Json> {
 
 fn block_registries(function: &str, input: Json) -> Result<Json> {
     crate::block_registries_vectors::evaluate(function, &input)
+}
+
+fn theme_patterns(function: &str, input: Json) -> Result<Json> {
+    crate::theme_patterns_vectors::evaluate(function, &input)
 }
 
 fn editor(function: &str, input: Json) -> Result<Json> {
