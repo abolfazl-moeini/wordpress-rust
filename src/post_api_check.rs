@@ -1220,6 +1220,32 @@ fn write_call(
                     .map_err(rest)?,
             )
         }
+        "trackback_url_list" => {
+            let post_id = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            crate::comment_pings::trackback_url_list(ctx, &bytes_arg(args, 0, ""), post_id)
+                .map_err(|_| wprs_query::QueryError::Unsupported("trackback_url_list"))?;
+            Value::Null
+        }
+        "wp_post_filter" => {
+            let Some(row) = wprs_query::cache::get_post(ctx, id)? else {
+                return Ok(Value::Null);
+            };
+            let filter = bytes_arg(args, 1, "");
+            let post = pf::wp_post_value(&row);
+            let post = if filter == b"raw" {
+                post
+            } else {
+                wprs_model::post_read::sanitize_post(ctx, post, &filter)
+                    .map_err(|_| wprs_query::QueryError::Unsupported("sanitize_post"))?
+            };
+            let mut vars = pf::post_vars(&post);
+            for key in ["ancestors", "page_template", "post_category", "tags_input"] {
+                let value = wprs_rest::post_api_writes::wp_post_get(ctx, id, key.as_bytes())
+                    .map_err(rest)?;
+                vars.insert(Key::from_bytes(key.as_bytes().to_vec()), value);
+            }
+            Value::Array(vars)
+        }
         "wp_post_get" => wprs_rest::post_api_writes::wp_post_get(ctx, id, &bytes_arg(args, 1, ""))
             .map_err(rest)?,
         "wp_post_to_array" => {

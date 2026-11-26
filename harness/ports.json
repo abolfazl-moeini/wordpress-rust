@@ -52601,5 +52601,23 @@
     "cases": [
       "post-api:users"
     ]
+  },
+  "function:wp-includes/post.php:trackback_url_list": {
+    "rust": "src/comment_pings.rs::trackback_url_list",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "method:wp-includes/class-wp-post.php:WP_Post::filter": {
+    "rust": "wprs_model::post_read::sanitize_post over the live context (src/ctx/post_api.rs PostApiContext)",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "class:wp-includes/class-wp-post.php:WP_Post": {
+    "rust": "wprs_query::post_functions::wp_post_value, wprs_rest::post_api_writes (6 ported methods)",
+    "cases": [
+      "post-api:writes"
+    ]
   }
 }

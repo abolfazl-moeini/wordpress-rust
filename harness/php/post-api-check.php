@@ -433,6 +433,8 @@ foreach ($input['calls'] as $call) {
             })(),
             'wp_post_isset' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__isset($a[1]) : null; })(),
             'wp_post_get' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->__get($a[1]) : null; })(),
+            'trackback_url_list' => (function () use ($a) { trackback_url_list($a[0], $a[1]); return null; })(),
+            'wp_post_filter' => (function () use ($a) { $p = get_post($a[0]); if (!$p) { return null; } $f = $p->filter($a[1]); return $f instanceof WP_Post ? $f->to_array() : $f; })(),
             'wp_post_to_array' => (function () use ($a) { $p = get_post($a[0]); return $p ? $p->to_array() : null; })(),
             'wp_mime_type_icon' => count($a) > 1 ? wp_mime_type_icon($a[0], $a[1]) : wp_mime_type_icon($a[0]),
             'wp_get_attachment_thumb_url' => wp_get_attachment_thumb_url($a[0]),

@@ -683,6 +683,18 @@ def write_calls(rng, info):
                     {'post_title': 'Mime', 'post_status': 'publish', 'post_mime_type': 'text/x-test', 'post_content': 'x'},
                     {'post_title': 'Tpl page', 'post_status': 'publish', 'post_type': 'page', 'page_template': 'default', 'post_content': 'x'}):
         call('wp_insert_post', postarr, dump_result=True)
+    # WP_Post::filter in every context, on posts with markup and quotes.
+    call('wp_update_post', {'ID': B + 208, 'post_title': 'Fil <b>ter</b> "q" & \'s\'', 'post_content': '<p class="x">Para &amp; text</p>\nline2 [gallery]', 'post_excerpt': 'Exc <i>erpt</i> & more', 'post_password': 'pw"1'}, ids=[208])
+    for pid in (208, 203, 214, 216, 999999, 0):
+        for context in ('raw', 'edit', 'display', 'attribute', 'js', 'db', 'nope', '', 'rss', 'edit'):
+            call('wp_post_filter', B + pid if 0 < pid < B else pid, context)
+    call('wp_post_filter', B + 208, 'edit', filters={'user_can_richedit': False})
+    call('wp_post_filter', B + 208, 'display', filters={'the_title': 'T'})
+    call('wp_post_filter', B + 208, 'display', filters={'post_title': 'Filtered title'})
+    # trackback_url_list: unsafe URLs fail in wp_safe_remote_post, leaving the post untouched.
+    for tb, pid in (('', 208), ('0', 208), ('http://127.0.0.1:1/tb', 208), ('http://127.0.0.1:1/a, http://localhost:1/b ', 208), (',', 208),
+                    ('http://127.0.0.1:1/tb', 999999), ('http://127.0.0.1:1/tb', 203), ('not a url', 208)):
+        call('trackback_url_list', tb, B + pid if 0 < pid < B else pid, ids=[208, 203])
     for postarr in ({'ID': B + 202, 'post_category': [1], 'meta_input': {'upd': 'one'}, 'tags_input': 'omega'},
                     {'ID': B + 202, 'meta_input': {'upd': 'two'}},
                     {'ID': B + 202, 'tax_input': {'post_tag': ['sigma']}}):
