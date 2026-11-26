@@ -724,6 +724,60 @@ foreach ($input['calls'] as $case) {
             $fn();
             $val = ob_get_clean();
             break;
+        case 'get_upload_iframe_src':
+            $val = get_upload_iframe_src(...$cargs);
+            break;
+        case 'image_size_input_fields':
+            $val = image_size_input_fields((object) ['ID' => $cargs[0]], $cargs[1] ?? '');
+            break;
+        case 'image_link_input_fields':
+            $val = image_link_input_fields((object) ['ID' => $cargs[0]], $cargs[1] ?? '');
+            break;
+        case 'image_attachment_fields_to_edit':
+        case 'media_single_attachment_fields_to_edit':
+        case 'media_post_single_attachment_fields_to_edit':
+            $val = $fn($cargs[0], (object) ($cargs[1] ?? []));
+            break;
+        case 'validate_file_to_edit': {
+            $die = static function ($message) { throw new Exception((string) $message); };
+            add_filter('wp_die_handler', static function () use ($die) { return $die; });
+            try {
+                $val = ['file' => validate_file_to_edit($cargs[0], $cargs[1] ?? [])];
+            } catch (Exception $e) {
+                $val = ['die' => $e->getMessage()];
+            }
+            break;
+        }
+        case 'media_upload_max_image_resize':
+            if (!empty($cargs[0])) { wp_set_current_user(1); }
+            ob_start();
+            $fn();
+            $val = ob_get_clean();
+            wp_set_current_user(0);
+            break;
+        case 'wp_print_file_editor_templates':
+            ob_start();
+            $fn();
+            $val = ob_get_clean();
+            break;
+        case 'get_home_path': {
+            // The reference pins both URLs with WP_HOME and WP_SITEURL; the check reads the stored options.
+            $pinned_home = has_filter('option_home', '_config_wp_home');
+            $pinned_siteurl = has_filter('option_siteurl', '_config_wp_siteurl');
+            remove_filter('option_home', '_config_wp_home');
+            remove_filter('option_siteurl', '_config_wp_siteurl');
+            $old_home = get_option('home');
+            $old_siteurl = get_option('siteurl');
+            update_option('home', $cargs[0]);
+            update_option('siteurl', $cargs[1]);
+            $_SERVER['SCRIPT_FILENAME'] = $cargs[2] ?? '';
+            $val = str_replace(ABSPATH, '<ABSPATH>', get_home_path());
+            update_option('home', $old_home);
+            update_option('siteurl', $old_siteurl);
+            if (false !== $pinned_home) { add_filter('option_home', '_config_wp_home'); }
+            if (false !== $pinned_siteurl) { add_filter('option_siteurl', '_config_wp_siteurl'); }
+            break;
+        }
         case 'wp_caption_input_textarea':
             $val = wp_caption_input_textarea((object) $cargs[0]);
             break;

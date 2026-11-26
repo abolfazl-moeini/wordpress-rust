@@ -47618,5 +47618,77 @@
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\Util\\ResponseUtil::throwIfNotSuccessful"
     ]
+  },
+  "function:wp-admin/includes/media.php:get_upload_iframe_src": {
+    "rust": "src/admin/media_helpers.rs::get_upload_iframe_src",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "function:wp-admin/includes/media.php:image_size_input_fields": {
+    "rust": "src/admin/media_helpers.rs::image_size_input_fields",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "function:wp-admin/includes/media.php:image_link_input_fields": {
+    "rust": "src/admin/media_helpers.rs::image_link_input_fields",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "function:wp-admin/includes/media.php:image_attachment_fields_to_edit": {
+    "rust": "src/admin/media_helpers.rs::image_attachment_fields_to_edit",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "function:wp-admin/includes/media.php:media_single_attachment_fields_to_edit": {
+    "rust": "src/admin/media_helpers.rs::media_single_attachment_fields_to_edit",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "function:wp-admin/includes/media.php:media_post_single_attachment_fields_to_edit": {
+    "rust": "src/admin/media_helpers.rs::media_post_single_attachment_fields_to_edit",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "function:wp-admin/includes/media.php:media_upload_max_image_resize": {
+    "rust": "src/admin/media_helpers.rs::media_upload_max_image_resize",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "function:wp-admin/includes/file.php:get_home_path": {
+    "rust": "src/admin/file_helpers.rs::get_home_path",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_print_file_editor_templates": {
+    "rust": "src/admin/file_helpers.rs::wp_print_file_editor_templates",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "function:wp-admin/includes/file.php:validate_file_to_edit": {
+    "rust": "src/admin/file_helpers.rs::validate_file_to_edit",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "hook:wp-admin/includes/media.php:dynamic: \"{$type}_upload_iframe_src\", $upload_iframe_src ); return add_query_arg( 'TB_iframe', true, $upload_iframe_src ); } /** * Handles form submissions for the legacy media uploader. * * @since 2.5.0 * * @return null|array Array of error messages keyed by attachment ID, null on success, or exit. */ function media_upload_form_handler() { check_admin_referer( 'media-form' ); $errors = null; if ( isset( $_POST['send']": {
+    "rust": "src/admin/media_helpers.rs::get_upload_iframe_src",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "hook:wp-admin/includes/media.php:image_size_names_choose": {
+    "rust": "src/admin/media_helpers.rs::image_size_input_fields",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
   }
 }

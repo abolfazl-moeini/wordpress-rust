@@ -1182,6 +1182,38 @@ def media_filter_calls():
         calls.append({'fn': 'wp_caption_input_textarea', 'args': [post]})
         for checked in ('none', 'left', 'center', 'right', 'bogus', 'LEFT', 0, '0', 5):
             calls.append({'fn': 'image_align_input_fields', 'args': [post, checked]})
+    for kind, post_id, tab in ((None, None, None), ('image', None, None), ('media', 5, None), ('audio', '7', 'library'),
+                               ('x y', 0, 'type_url'), ('', 'abc', ''), ('image', 12, 'tab&x=1'), ('media', 0, None)):
+        calls.append({'fn': 'get_upload_iframe_src', 'args': [kind, post_id, tab]})
+    for kind in ('image', 'media', 'audio'):
+        calls.append({'fn': 'get_upload_iframe_src', 'args': [kind, 5, None], 'record_hooks': [kind + '_upload_iframe_src']})
+        calls.append({'fn': 'get_upload_iframe_src', 'args': [kind, 5, None], 'filters': {kind + '_upload_iframe_src': 'http://x/y?a=1#frag'}})
+    calls.append({'fn': 'get_upload_iframe_src', 'args': [None, 5, None], 'filters': {'_upload_iframe_src': 'http://x/y'}})
+    for aid in (2001, 2002, 2004):
+        for check in ('', 'thumbnail', 'medium', 'large', 'full', 'bogus', 0, 5):
+            calls.append({'fn': 'image_size_input_fields', 'args': [aid, check]})
+        calls.append({'fn': 'image_size_input_fields', 'args': [aid], 'record_hooks': ['image_size_names_choose']})
+        calls.append({'fn': 'image_size_input_fields', 'args': [aid], 'filters': {'image_size_names_choose': {'thumbnail': 'T', 'custom': 'C <b>', 'full': 'F'}}})
+        calls.append({'fn': 'image_size_input_fields', 'args': [aid, 'custom'], 'filters': {'image_size_names_choose': {'custom': 'C', 'medium': 'M'}}})
+    for aid in (2001, 2002, 2003, 2004):
+        for url_type in ('', 'file', 'post', 'none', 'bogus', 0):
+            calls.append({'fn': 'image_link_input_fields', 'args': [aid, url_type]})
+    fields = {'url': {'label': 'u'}, 'align': {'label': 'a'}, 'image-size': {'label': 's'}, 'image_url': {'label': 'i'}, 'other': {'label': 'o'}}
+    for fn in ('image_attachment_fields_to_edit', 'media_single_attachment_fields_to_edit', 'media_post_single_attachment_fields_to_edit'):
+        for form in (fields, {}, {'other': 1}):
+            calls.append({'fn': fn, 'args': [form, {'ID': 5}]})
+    for can in (False, True):
+        calls.append({'fn': 'media_upload_max_image_resize', 'args': [can]})
+    for file, allowed in (('style.css', None), ('', None), ('../x.php', None), ('a/../b.php', ['a/../b.php']), ('a/b.php', ['a/b.php']),
+                          ('a/b.php', ['c.php']), ('c:/x.php', None), ('../', None), ('x\\y.php', ['x/y.php']), ('plain.php', [])):
+        calls.append({'fn': 'validate_file_to_edit', 'args': [file, allowed] if allowed is not None else [file]})
+    calls.append({'fn': 'wp_print_file_editor_templates', 'args': []})
+    for home, siteurl, script in (('http://x.test', 'http://x.test', '/var/www/index.php'),
+                                  ('http://x.test', 'http://x.test/wp', '/var/www/site/wp/wp-admin/index.php'),
+                                  ('https://x.test', 'http://X.test/WP/', '/var/www/site/wp/wp-admin/index.php'),
+                                  ('http://x.test', 'http://x.test/a/b', 'C:\\www\\a\\b\\wp-admin\\x.php'),
+                                  ('http://x.test', 'http://x.test/zz', '/var/www/nothing.php')):
+        calls.append({'fn': 'get_home_path', 'args': [home, siteurl, script]})
     for aid in (2001, 2002, 2003, 2004, 2005, 0):
         for size in ('thumbnail', 'medium', 'medium_large', 'large', 'full', 'bogus'):
             calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size]})

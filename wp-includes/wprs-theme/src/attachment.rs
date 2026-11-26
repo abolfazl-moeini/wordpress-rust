@@ -1286,13 +1286,14 @@ pub fn wp_attachment_is_image<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<b
     }
 }
 
-/// wp_get_attachment_image_src( $id, $size ) without the icon fallback.
-pub fn wp_get_attachment_image_src<C: ThemeContext>(
+/// `image_downsize( $id, $size )` for a named size: the `[ url, width, height ]` triple, or
+/// `None` when it returns `false`.
+fn image_downsize_by_id<C: ThemeContext>(
     ctx: &mut C,
     id: i64,
     size: &[u8],
 ) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
-    let image = match attachment(ctx, id)? {
+    Ok(match attachment(ctx, id)? {
         Some(attachment) => image_downsize(ctx, &attachment, size)?,
         None => {
             // image_downsize() still applies its filter for an id that is not an attachment.
@@ -1314,7 +1315,32 @@ pub fn wp_get_attachment_image_src<C: ThemeContext>(
                 _ => None,
             }
         }
+    })
+}
+
+/// `image_downsize()` result: `[ url, width, height, is_intermediate ]`.
+pub type DownsizeInfo = (Vec<u8>, i64, i64, bool);
+
+/// `image_downsize( $id, $size )` as PHP returns it: `[ url, width, height, is_intermediate ]`.
+pub fn image_downsize_info<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &[u8],
+) -> Result<Option<DownsizeInfo>, ThemeError> {
+    let Some((url, w, h)) = image_downsize_by_id(ctx, id, size)? else {
+        return Ok(None);
     };
+    let intermediate = !size.is_empty() && attachment_has_intermediate(ctx, id, size)?;
+    Ok(Some((url, w, h, intermediate)))
+}
+
+/// wp_get_attachment_image_src( $id, $size ) without the icon fallback.
+pub fn wp_get_attachment_image_src<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &[u8],
+) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
+    let image = image_downsize_by_id(ctx, id, size)?;
     // The filter receives array( $url, $width, $height, $is_intermediate ) or false.
     let value = match &image {
         Some((url, w, h)) => {

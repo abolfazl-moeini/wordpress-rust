@@ -76,6 +76,12 @@ fn plain(value: &Value) -> Value {
     }
 }
 
+fn error_entry(error: &str) -> Value {
+    let mut entry = PhpArray::new();
+    put(&mut entry, "wprs_theme_error", text(error));
+    Value::Array(entry)
+}
+
 fn put(arr: &mut PhpArray, k: &str, v: Value) {
     arr.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
 }
@@ -1596,6 +1602,97 @@ fn dispatch(
                 &checked,
                 "none",
             ))
+        }
+        "get_upload_iframe_src" => {
+            match crate::admin::media_helpers::get_upload_iframe_src(
+                ctx,
+                &arg(0),
+                &arg(1),
+                &arg(2),
+                0,
+            ) {
+                Ok(src) => Value::String(src),
+                Err(error) => error_entry(&error),
+            }
+        }
+        "image_size_input_fields" => {
+            let check = if args.len() > 1 { arg(1) } else { text("") };
+            match crate::admin::media_helpers::image_size_input_fields(
+                ctx,
+                arg(0).to_int(),
+                &check,
+                b"medium",
+            ) {
+                Ok(fields) => fields,
+                Err(error) => error_entry(&error),
+            }
+        }
+        "image_link_input_fields" => {
+            let url_type = if args.len() > 1 { arg(1) } else { text("") };
+            match crate::admin::media_helpers::image_link_input_fields(
+                ctx,
+                arg(0).to_int(),
+                &url_type,
+                b"post",
+            ) {
+                Ok(html) => Value::String(html),
+                Err(error) => error_entry(&error),
+            }
+        }
+        "image_attachment_fields_to_edit" => {
+            crate::admin::media_helpers::image_attachment_fields_to_edit(arg(0))
+        }
+        "media_single_attachment_fields_to_edit" => {
+            crate::admin::media_helpers::media_single_attachment_fields_to_edit(arg(0))
+        }
+        "media_post_single_attachment_fields_to_edit" => {
+            crate::admin::media_helpers::media_post_single_attachment_fields_to_edit(arg(0))
+        }
+        "media_upload_max_image_resize" => {
+            match crate::admin::media_helpers::media_upload_max_image_resize(
+                ctx,
+                false,
+                arg(0).to_bool(),
+            ) {
+                Ok(html) => Value::String(html),
+                Err(error) => error_entry(&error),
+            }
+        }
+        "wp_print_file_editor_templates" => {
+            Value::String(crate::admin::file_helpers::wp_print_file_editor_templates())
+        }
+        "validate_file_to_edit" => {
+            let allowed: Vec<Vec<u8>> = match arg(1) {
+                Value::Array(a) => a.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+                _ => Vec::new(),
+            };
+            let mut out = PhpArray::new();
+            match crate::admin::file_helpers::validate_file_to_edit(
+                &bytes_arg(args, 0, ""),
+                &allowed,
+            ) {
+                Ok(Some(file)) => put(&mut out, "file", Value::String(file)),
+                Ok(None) => put(&mut out, "file", Value::Null),
+                Err(message) => put(&mut out, "die", Value::String(message)),
+            }
+            Value::Array(out)
+        }
+        "get_home_path" => {
+            let old_home = wprs_options::get(ctx, "home", None)?;
+            let old_siteurl = wprs_options::get(ctx, "siteurl", None)?;
+            wprs_options::update(ctx, "home", arg(0), &Value::Null)?;
+            wprs_options::update(ctx, "siteurl", arg(1), &Value::Null)?;
+            let out = crate::admin::file_helpers::get_home_path(
+                ctx,
+                b"<ABSPATH>",
+                &bytes_arg(args, 2, ""),
+            );
+            wprs_options::update(ctx, "home", old_home, &Value::Null)?;
+            wprs_options::update(ctx, "siteurl", old_siteurl, &Value::Null)?;
+            match out {
+                Ok(path) => Value::String(path),
+                Err(error) => error_entry(&error),
+            }
         }
         "get_file_description" => {
             let allowed: Vec<(Vec<u8>, Vec<u8>)> = match arg(1) {
