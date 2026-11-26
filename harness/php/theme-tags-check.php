@@ -29,6 +29,45 @@ function wprs_widget_form($id_base, $number, $instance) {
 function wprs_widget_update($id_base, $new, $old) {
     return wprs_pairs($GLOBALS['wp_widget_factory']->get_widget_object($id_base)->update($new, $old));
 }
+/** Seeded post's to_ping / pinged columns put where a ping scenario wants them. */
+function wprs_ping_reset($sc) {
+    global $wpdb;
+    $wpdb->update($wpdb->posts, ['to_ping' => $sc['to_ping'] ?? '', 'pinged' => $sc['pinged'] ?? ''], ['ID' => $sc['post']]);
+    clean_post_cache($sc['post']);
+}
+function wprs_ping_state($id) {
+    global $wpdb;
+    return $wpdb->get_row($wpdb->prepare("SELECT to_ping, pinged FROM {$wpdb->posts} WHERE ID = %d", $id), ARRAY_A);
+}
+function wprs_ping_setup($port) {
+    add_filter('http_request_host_is_external', '__return_true');
+    add_filter('http_allowed_safe_ports', static fn($ports) => array_merge($ports, [$port]));
+    return null;
+}
+function wprs_discover_pingback($url) { return discover_pingback_server_uri($url); }
+function wprs_trackback($sc) {
+    wprs_ping_reset($sc);
+    return ['ret' => trackback($sc['url'], $sc['title'], $sc['excerpt'], $sc['post']), 'state' => wprs_ping_state($sc['post'])];
+}
+function wprs_do_all_trackbacks($sc) {
+    global $wpdb;
+    $wpdb->query("DELETE FROM {$wpdb->postmeta} WHERE post_id BETWEEN 9201 AND 9203 AND meta_key = '_trackbackme'");
+    for ($post = 9201; $post <= 9203; $post++) {
+        wprs_ping_reset(['post' => $post, 'to_ping' => $sc['to_ping'][(string) $post] ?? '', 'pinged' => $sc['pinged'][(string) $post] ?? '']);
+        if (in_array($post, $sc['flagged'] ?? [], true)) { add_post_meta($post, '_trackbackme', '1'); }
+    }
+    do_all_trackbacks();
+    $states = [];
+    for ($post = 9201; $post <= 9203; $post++) {
+        $states[] = ['state' => wprs_ping_state($post), 'flag' => (string) $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE post_id = $post AND meta_key = '_trackbackme'")];
+    }
+    return $states;
+}
+function wprs_do_trackbacks($sc) {
+    wprs_ping_reset($sc);
+    $r = do_trackbacks(!empty($sc['missing']) ? 99999999 : $sc['post']);
+    return ['ret' => is_bool($r) ? $r : null, 'state' => wprs_ping_state($sc['post'])];
+}
 /** One _wp_batch_update_comment_type() / _wp_check_for_scheduled_update_comment_type() scenario (see comment_maintenance.rs). */
 function wprs_comment_type_batch($sc) {
     global $wpdb;

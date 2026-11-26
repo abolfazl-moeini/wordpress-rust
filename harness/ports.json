@@ -36292,5 +36292,29 @@
       "http:front-administrator-post",
       "http:front-administrator-home"
     ]
+  },
+  "function:wp-includes/comment.php:discover_pingback_server_uri": {
+    "rust": "src/comment_pings.rs::discover_pingback_server_uri",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "function:wp-includes/comment.php:do_trackbacks": {
+    "rust": "src/comment_pings.rs::do_trackbacks",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "function:wp-includes/comment.php:do_all_trackbacks": {
+    "rust": "src/comment_pings.rs::do_all_trackbacks",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "function:wp-includes/comment.php:trackback": {
+    "rust": "src/comment_pings.rs::trackback",
+    "cases": [
+      "theme:tags-pings"
+    ]
   }
 }

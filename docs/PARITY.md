@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 177 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2165 |
+| function | 4383 | 2169 |
 | hook | 3110 | 508 |
 | method | 7528 | 1555 |
 | rest-route | 257 | 255 |
@@ -3352,12 +3352,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | check_comment_flood_db | wp-includes/comment.php | verified | wprs_model::comment_api::check_comment_flood_db; suite:check_comment_flood_db |
 | function | clean_comment_cache | wp-includes/comment.php | verified | wprs_query::cache::clean_comment_cache; http:rest-comment-update-spam, cli:comment:status |
 | function | delete_comment_meta | wp-includes/comment.php | verified | wprs_rest::comment_deletes::delete_comment_meta; src/cli/comment_meta.rs (Comment_Meta_Command); cli:comment:meta, http:rest-comment-note-clear-unset-meta |
-| function | discover_pingback_server_uri | wp-includes/comment.php | not started |  |
+| function | discover_pingback_server_uri | wp-includes/comment.php | verified | src/comment_pings.rs::discover_pingback_server_uri; theme:tags-pings |
 | function | do_all_enclosures | wp-includes/comment.php | verified | wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported); cron:wp-cron |
 | function | do_all_pingbacks | wp-includes/comment.php | verified | wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported); cron:wp-cron |
 | function | do_all_pings | wp-includes/comment.php | verified | wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported); cron:wp-cron |
-| function | do_all_trackbacks | wp-includes/comment.php | not started |  |
-| function | do_trackbacks | wp-includes/comment.php | not started |  |
+| function | do_all_trackbacks | wp-includes/comment.php | verified | src/comment_pings.rs::do_all_trackbacks; theme:tags-pings |
+| function | do_trackbacks | wp-includes/comment.php | verified | src/comment_pings.rs::do_trackbacks; theme:tags-pings |
 | function | generic_ping | wp-includes/comment.php | not started |  |
 | function | get_approved_comments | wp-includes/comment.php | verified | wprs-theme::comment_tags::get_approved_comments (order, number, offset arguments); theme:tags-comment-db |
 | function | get_comment | wp-includes/comment.php | verified | wprs_query::cache::get_comment; wprs-theme::comments::get_comment; theme:comment-blocks, http:rest-comment, http:rest-comment-reply |
@@ -3374,7 +3374,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | privacy_ping_filter | wp-includes/comment.php | verified | wprs_model::comment_api::privacy_ping_filter; suite:privacy_ping_filter |
 | function | sanitize_comment_cookies | wp-includes/comment.php | verified | wp-includes/wprs-theme/src/comments.rs::current_commenter; theme:comment-blocks |
 | function | separate_comments | wp-includes/comment.php | verified | wprs_model::comment_api::separate_comments; suite:separate_comments |
-| function | trackback | wp-includes/comment.php | not started |  |
+| function | trackback | wp-includes/comment.php | verified | src/comment_pings.rs::trackback; theme:tags-pings |
 | function | update_comment_cache | wp-includes/comment.php | verified | wprs_query::cache::update_comment_cache (no eager meta priming, as lazy-loaded since 6.3); http:rest-comments, cli:comment:list |
 | function | update_comment_meta | wp-includes/comment.php | verified | src/cli/comment_meta.rs (Comment_Meta_Command::update); wprs_rest::post_save::update_metadata (comment notes); cli:comment:meta, http:rest-comment-note-update-meta |
 | function | weblog_ping | wp-includes/comment.php | not started |  |

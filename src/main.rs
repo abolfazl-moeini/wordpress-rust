@@ -14,6 +14,7 @@ mod comment_api_vectors;
 mod comment_maintenance;
 mod comment_notify;
 mod comment_object_vectors;
+mod comment_pings;
 mod comment_post;
 mod comment_query_vectors;
 pub mod config;
