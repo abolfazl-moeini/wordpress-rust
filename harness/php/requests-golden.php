@@ -79,12 +79,64 @@ function wprs_rq_program(array $in) {
     }
     return ['results' => $results, 'all' => wprs_rq_out($o->getAll())];
 }
+/** A value for an Iri program: {iri: "..."} is an Iri object. */
+function wprs_rq_iri_in($v) {
+    if (is_array($v) && isset($v['iri'])) { return new \WpOrg\Requests\Iri($v['iri']); }
+    return wprs_rq_in($v);
+}
+/** The Iri's seven properties (not its normalization table). */
+function wprs_rq_iri_dump($o) {
+    $props = (function () { return get_object_vars($this); })->call($o);
+    unset($props['normalization']);
+    return $props;
+}
+/** One Iri program: constructor, then each op, then the final properties. */
+function wprs_rq_iri_program(array $in) {
+    set_error_handler(static fn() => true);
+    try {
+        $o = new \WpOrg\Requests\Iri(wprs_rq_in($in['ctor']));
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), $e->getMessage()]];
+    }
+    restore_error_handler();
+    $call = static fn(string $method, array $args) => (function () use ($method, $args) { return $this->$method(...$args); })->call($o);
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $a = array_map('wprs_rq_iri_in', array_slice($op, 1));
+        $results[] = wprs_rq_run(static function () use ($o, $op, $a, $call) {
+            switch ($op[0]) {
+                case 'get': $n = $a[0]; return $o->$n;
+                case 'set': $n = $a[0]; $o->$n = $a[1]; return wprs_rq_iri_dump($o);
+                case 'isset': $n = $a[0]; return isset($o->$n);
+                case 'unset': $n = $a[0]; unset($o->$n); return wprs_rq_iri_dump($o);
+                case 'tostring': return (string) $o;
+                case 'valid': return $o->is_valid();
+                case 'wakeup': return unserialize(serialize($o));
+                case 'pct': return $call('remove_iunreserved_percent_encoded', [[0 => $a[0]]]);
+                case 'absolutize':
+                    $r = \WpOrg\Requests\Iri::absolutize($a[0], $a[1]);
+                    return false === $r ? false : ['props' => wprs_rq_iri_dump($r), 'iri' => $r->iri];
+                case 'call':
+                    $method = $op[1] === null ? '' : $a[0];
+                    $r = $call($op[1], array_slice($a, 1));
+                    return in_array($op[1], ['scheme_normalization'], true) || str_starts_with($op[1], 'set_') ? ['ret' => $r, 'props' => wprs_rq_iri_dump($o)] : $r;
+            }
+        });
+    }
+    return ['results' => $results, 'all' => wprs_rq_out(wprs_rq_iri_dump($o))];
+}
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
 [$class, $method] = explode('::', $function);
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
+    if (isset($in['ops']) && array_key_exists('ctor', $in)) {
+        $value = wprs_rq_iri_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (isset($in['ops'])) {
         $value = wprs_rq_program($in);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

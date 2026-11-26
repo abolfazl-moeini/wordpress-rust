@@ -4,6 +4,7 @@
 pub mod dictionary;
 pub mod input_validator;
 pub mod ipv6;
+pub mod iri;
 pub mod ssl;
 
 use wprs_php::Value;

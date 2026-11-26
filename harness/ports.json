@@ -36590,5 +36590,206 @@
       "suite:WpOrg\\Requests\\Ipv6::compress",
       "suite:WpOrg\\Requests\\Ipv6::check_ipv6"
     ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::__construct": {
+    "rust": "wprs_http_client::requests::iri::Iri::__construct",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::__construct"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::__toString": {
+    "rust": "wprs_http_client::requests::iri::Iri::__toString",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::__toString"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::__set": {
+    "rust": "wprs_http_client::requests::iri::Iri::__set",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::__set"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::__get": {
+    "rust": "wprs_http_client::requests::iri::Iri::__get",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::__get"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::__isset": {
+    "rust": "wprs_http_client::requests::iri::Iri::__isset",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::__isset"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::__unset": {
+    "rust": "wprs_http_client::requests::iri::Iri::__unset",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::__unset"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::__wakeup": {
+    "rust": "wprs_http_client::requests::iri::Iri::__wakeup",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::__wakeup"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::absolutize": {
+    "rust": "wprs_http_client::requests::iri::Iri::absolutize",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::absolutize"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::get_authority": {
+    "rust": "wprs_http_client::requests::iri::Iri::get_authority",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::get_authority"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::get_iauthority": {
+    "rust": "wprs_http_client::requests::iri::Iri::get_iauthority",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::get_iauthority"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::get_iri": {
+    "rust": "wprs_http_client::requests::iri::Iri::get_iri",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::get_iri"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::get_uri": {
+    "rust": "wprs_http_client::requests::iri::Iri::get_uri",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::get_uri"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::is_valid": {
+    "rust": "wprs_http_client::requests::iri::Iri::is_valid",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::is_valid"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::parse_iri": {
+    "rust": "wprs_http_client::requests::iri::Iri::parse_iri",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::parse_iri"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::remove_dot_segments": {
+    "rust": "wprs_http_client::requests::iri::Iri::remove_dot_segments",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::remove_dot_segments"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::remove_iunreserved_percent_encoded": {
+    "rust": "wprs_http_client::requests::iri::Iri::remove_iunreserved_percent_encoded",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::remove_iunreserved_percent_encoded"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::replace_invalid_with_pct_encoding": {
+    "rust": "wprs_http_client::requests::iri::Iri::replace_invalid_with_pct_encoding",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::replace_invalid_with_pct_encoding"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::scheme_normalization": {
+    "rust": "wprs_http_client::requests::iri::Iri::scheme_normalization",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::scheme_normalization"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::set_authority": {
+    "rust": "wprs_http_client::requests::iri::Iri::set_authority",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::set_authority"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::set_fragment": {
+    "rust": "wprs_http_client::requests::iri::Iri::set_fragment",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::set_fragment"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::set_host": {
+    "rust": "wprs_http_client::requests::iri::Iri::set_host",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::set_host"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::set_iri": {
+    "rust": "wprs_http_client::requests::iri::Iri::set_iri",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::set_iri"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::set_path": {
+    "rust": "wprs_http_client::requests::iri::Iri::set_path",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::set_path"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::set_port": {
+    "rust": "wprs_http_client::requests::iri::Iri::set_port",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::set_port"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::set_query": {
+    "rust": "wprs_http_client::requests::iri::Iri::set_query",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::set_query"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::set_scheme": {
+    "rust": "wprs_http_client::requests::iri::Iri::set_scheme",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::set_scheme"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::set_userinfo": {
+    "rust": "wprs_http_client::requests::iri::Iri::set_userinfo",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::set_userinfo"
+    ]
+  },
+  "method:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri::to_uri": {
+    "rust": "wprs_http_client::requests::iri::Iri::to_uri",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::to_uri"
+    ]
+  },
+  "class:wp-includes/Requests/src/Iri.php:WpOrg\\Requests\\Iri": {
+    "rust": "wprs_http_client::requests::iri::Iri",
+    "cases": [
+      "suite:WpOrg\\Requests\\Iri::__construct",
+      "suite:WpOrg\\Requests\\Iri::__toString",
+      "suite:WpOrg\\Requests\\Iri::__set",
+      "suite:WpOrg\\Requests\\Iri::__get",
+      "suite:WpOrg\\Requests\\Iri::__isset",
+      "suite:WpOrg\\Requests\\Iri::__unset",
+      "suite:WpOrg\\Requests\\Iri::__wakeup",
+      "suite:WpOrg\\Requests\\Iri::absolutize",
+      "suite:WpOrg\\Requests\\Iri::get_authority",
+      "suite:WpOrg\\Requests\\Iri::get_iauthority",
+      "suite:WpOrg\\Requests\\Iri::get_iri",
+      "suite:WpOrg\\Requests\\Iri::get_uri",
+      "suite:WpOrg\\Requests\\Iri::is_valid",
+      "suite:WpOrg\\Requests\\Iri::parse_iri",
+      "suite:WpOrg\\Requests\\Iri::remove_dot_segments",
+      "suite:WpOrg\\Requests\\Iri::remove_iunreserved_percent_encoded",
+      "suite:WpOrg\\Requests\\Iri::replace_invalid_with_pct_encoding",
+      "suite:WpOrg\\Requests\\Iri::scheme_normalization",
+      "suite:WpOrg\\Requests\\Iri::set_authority",
+      "suite:WpOrg\\Requests\\Iri::set_fragment",
+      "suite:WpOrg\\Requests\\Iri::set_host",
+      "suite:WpOrg\\Requests\\Iri::set_iri",
+      "suite:WpOrg\\Requests\\Iri::set_path",
+      "suite:WpOrg\\Requests\\Iri::set_port",
+      "suite:WpOrg\\Requests\\Iri::set_query",
+      "suite:WpOrg\\Requests\\Iri::set_scheme",
+      "suite:WpOrg\\Requests\\Iri::set_userinfo",
+      "suite:WpOrg\\Requests\\Iri::to_uri"
+    ]
   }
 }

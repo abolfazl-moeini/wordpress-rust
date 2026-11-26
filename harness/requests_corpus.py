@@ -32,6 +32,7 @@ def obj(kind):
     return {'obj': kind}
 
 
+
 NON_STRINGS = [None, True, False, 0, 5, -3, 1.5, seq([]), seq([hx('a')]), obj('plain'), obj('arrayaccess'), obj('traversable')]
 
 IPV6 = ['::', '::1', '1::', '1::2', 'fe80::1', '2001:db8::ff00:42:8329', '2001:0db8:0000:0000:0000:ff00:0042:8329',
@@ -68,6 +69,11 @@ DICT_METHODS = ['__construct', 'offsetExists', 'offsetGet', 'offsetSet', 'offset
 register('Utility\\CaseInsensitiveDictionary', 'Utility/CaseInsensitiveDictionary.php', DICT_METHODS, 96)
 HEADERS_METHODS = ['offsetGet', 'offsetSet', 'getValues', 'flatten', 'getIterator']
 register('Response\\Headers', 'Response/Headers.php', HEADERS_METHODS, 96)
+IRI_METHODS = ['__construct', '__toString', '__set', '__get', '__isset', '__unset', '__wakeup', 'absolutize', 'get_authority', 'get_iauthority',
+               'get_iri', 'get_uri', 'is_valid', 'parse_iri', 'remove_dot_segments', 'remove_iunreserved_percent_encoded',
+               'replace_invalid_with_pct_encoding', 'scheme_normalization', 'set_authority', 'set_fragment', 'set_host', 'set_iri', 'set_path',
+               'set_port', 'set_query', 'set_scheme', 'set_userinfo', 'to_uri']
+register('Iri', 'Iri.php', IRI_METHODS, 128)
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -144,6 +150,170 @@ def dict_program(rng, function, headers):
     return {'headers': headers, 'data': data, 'ops': ops}
 
 
+# The PHP class caches parses by their argument alone (set_iri, set_authority, set_path), so an authority whose
+# result depends on the scheme (default ports, file://localhost) only appears under that scheme: the goldens then do
+# not depend on which cases ran before.
+SCHEMES = ['http', 'https', 'HTTP', 'ftp', 'foo', 'mailto', 'urn', 'a+b-c.d', 'file', '', None]
+PLAIN_AUTHORITIES = ['example.com', 'Example.COM', 'user:pw@example.com', 'user@example.com:8080', 'example.com:8080', '[::1]', '[2001:DB8::1]',
+                     '[fe80:0:0:0:0:0:0:1]', 'ex%41mple.com', 'bücher.example', 'a b.com', '', 'u@', '@h', 'a@b@c.com', 'h:',
+                     'h:99999999999999999999', 'h:0', 'h:00', '%zz.com', 'ex%2Fample.com', 'USER:Pw@HOST']
+# An authority that fails to parse leaves scheme-normalisation side effects the PHP cache then skips; every use of one is unique.
+FAILING = ['[bad{n}]', '[::1{n}', 'h:x{n}', ':80x{n}', 'h:1:{n}', '[{n}]', 'h:{n}z']
+_UNIQUE = [0]
+
+
+def unique(rng, pool):
+    _UNIQUE[0] += 1
+    return rng.choice(pool).format(n=_UNIQUE[0])
+
+
+def fresh_authority(rng):
+    _UNIQUE[0] += 1
+    n = _UNIQUE[0]
+    return rng.choice(['host{n}.example', 'USER{n}:Pw@Host{n}.EXAMPLE', 'h{n}.example:8{n}', '[::{n}]', 'ex%41{n}.com', 'bü{n}.example', 'a b{n}.com', 'u{n}@', '{n}.example:']).format(n=n)
+SCHEME_AUTHORITIES = {'http': ['example.com:80', 'user@example.com:80'], 'https': ['example.com:443'], 'file': ['localhost', 'LOCALHOST'], 'acap': ['example.com:674'],
+                      'dict': ['example.com:2628']}
+PATHS = ['', '/', '/a/b/../c/./d', 'a/b', '../x', './y', '/a/%7Efoo', '/a%2fb', '/ü/ö', '/a b', '/a%zz', '/%e4%bd%a0', 'a:b/c', '/a/./b/.', '/a/..', '/../a',
+         '/a%41b', '/~tilde', '/%7e', '/a;b=c', '/\x01ctl', '/a\x7fb', '/%c3%bc', '/%c3', '/%c0%af', '/\xc3\xbc', '/\xff\xfe', '/a?b', '/a/b/', 'x']
+QUERIES = [None, '', 'a=b', 'a=ü', 'x y', '%41', '?', 'a=b&c=d', '%zz', '\ue000', '😀', 'a#b']
+FRAGMENTS = [None, '', 'frag', 'ü', 'a b', '%41', '#', 'a/b?c']
+
+
+def random_iri(rng, allow_failing=True):
+    scheme = rng.choice(SCHEMES)
+    if scheme in ('http', 'https', 'file') and rng.random() < .5:
+        auth = rng.choice(SCHEME_AUTHORITIES[scheme] + PLAIN_AUTHORITIES)
+    elif allow_failing and rng.random() < .15:
+        auth = unique(rng, FAILING)
+    else:
+        auth = rng.choice(PLAIN_AUTHORITIES) if rng.random() < .7 else None
+    if scheme == 'HTTP':
+        auth = rng.choice(PLAIN_AUTHORITIES) if auth in SCHEME_AUTHORITIES['http'] else auth
+    iri = ''
+    if scheme:
+        iri += scheme + ':'
+    if auth is not None:
+        iri += '//' + auth
+    path = rng.choice(PATHS)
+    if auth is not None and path and not path.startswith('/'):
+        path = '/' + path
+    iri += path
+    q = rng.choice(QUERIES)
+    if q is not None:
+        iri += '?' + q
+    f = rng.choice(FRAGMENTS)
+    if f is not None:
+        iri += '#' + f
+    return iri
+
+
+def random_iri_good(rng):
+    while True:
+        iri = random_iri(rng, False)
+        if '\n' not in iri and 'h:' not in iri:
+            return iri
+
+
+RAW_IRIS = ['http://example.com/a/b?c#d', 'HTTP://EXAMPLE.com:80/%7Euser/', 'https://example.com:443', 'file:///etc/hosts', 'file://localhost/x', 'urn:isbn:0451450523',
+            'mailto:a@b.c', '//example.com/path', '/just/a/path', 'relative/path', '?query', '#frag', '', 'a:b', '1a:b', 'http://[::1]:8080/', 'http://[::1', 'a b',
+            ' http://trim.example/ ', 'http://example.com/a\nb', 'http://example.com/#a\nb', '../up', 'g:h', 'http://a/b/c/d;p?q', 'x:/y/../z', ':foo', 'http://ü.example/ü?ü#ü',
+            'http://example.com:abc/', 'http://user:pw@host:99/p', 'dict://example.com:2628/d:word', 'acap://example.com:674/', 'foo://a/%41%7e%5f/']
+BASE_IRIS = ['http://a/b/c/d;p?q', 'http://example.com', 'http://example.com/', 'http://example.com/a/b/', 'https://u@h:8443/x?y#z', 'file:///a/b', 'mailto:x@y', '/rel',
+             '', 'foo:bar', 'http://a/b/c/d', 'urn:a:b', 'http://[::1]/p']
+REL_IRIS = ['g', './g', 'g/', '/g', '//g', '?y', 'g?y', '#s', 'g#s', 'g?y#s', ';x', 'g;x', '', '.', './', '..', '../', '../g', '../..', '../../g', '../../../g', '/./g', '/../g',
+            'g.', '.g', 'g..', '..g', './../g', './g/.', 'g/./h', 'g/../h', 'g;x=1/./y', 'g;x=1/../y', 'http:g', 'http://other/p', 'ftp:x', 'a:b', 'u@h', '//u@h:80/x', '%41', 'ü']
+# IRIs that parse fully (a failing scheme or authority stops set_iri halfway, which the PHP cache then reproduces
+# from other objects' leftovers).
+GOOD_IRIS = [i for i in RAW_IRIS if i not in ('http://[::1', 'http://example.com:abc/', '1a:b', 'http://example.com/#a\nb')]
+IRI_ARGS = ['x', 'y']
+SET_NAMES = ['iri', 'scheme', 'authority', 'iauthority', 'userinfo', 'iuserinfo', 'host', 'ihost', 'port', 'path', 'ipath', 'query', 'iquery', 'fragment', 'ifragment',
+             'uri', 'Scheme', 'HOST', 'normalization', 'bogus', 'port', 'path']
+UNSET_NAMES = [n for n in SET_NAMES[:15] if 'authority' not in n]
+GET_NAMES = ['iri', 'uri', 'authority', 'iauthority', 'scheme', 'userinfo', 'iuserinfo', 'host', 'ihost', 'port', 'path', 'ipath', 'query', 'iquery', 'fragment',
+             'ifragment', 'normalization', 'bogus', 'xport', 'ischeme', 'i', '', 'IRI', 'Scheme', 'ihos']
+ISSET_NAMES = GET_NAMES + ['get_iri', 'GET_URI', 'set_iri', 'is_valid']
+
+
+def iri_value(rng, kind='any'):
+    v = rng.random()
+    if v < .05:
+        return None
+    if v < .1:
+        return rng.choice([5, True, 1.5, seq([]), obj('plain')])
+    if v < .13:
+        return obj('stringable')
+    return hx(rng.choice(RAW_IRIS) if v < .6 else random_iri(rng))
+
+
+def set_value(rng, name):
+    v = rng.random()
+    if name in ('port',) and v < .5:
+        return rng.choice([hx('80'), hx('8080'), 8080, hx(''), hx('x'), hx('0'), hx('99999999999999999999'), None, 443, hx('0443'), hx(' 1')])
+    if v < .08:
+        return None
+    if v < .12:
+        return rng.choice([5, 0])
+    pool = {'scheme': ['http', 'HTTPS', 'ftp', 'a+b', '1a', '', 'a b', 'x\n', 'a:'], 'host': PLAIN_AUTHORITIES[:12] + ['', '[::1]', '[bad]', 'EX%41.com', 'Ünï.com'],
+            'path': PATHS, 'query': [q for q in QUERIES if q is not None], 'fragment': [f for f in FRAGMENTS if f is not None],
+            'userinfo': ['u', 'u:p', 'ü', '', 'a b', '%41', '@'], 'authority': None, 'iri': GOOD_IRIS}
+    base = name.lstrip('i') if name.startswith('i') and name not in ('iri',) else name
+    base = {'iauthority': 'authority'}.get(name, base).lower()
+    if base == 'authority':
+        return hx(fresh_authority(rng))
+    return hx(rng.choice(pool.get(base, GOOD_IRIS)))
+
+
+def iri_program(rng, function):
+    focus = function.split('::')[1]
+    ctor = iri_value(rng)
+    ops = []
+    for _ in range(rng.randint(1, 4)):
+        kind = rng.choice(['get', 'get', 'set', 'isset', 'unset', 'tostring', 'valid', 'absolutize'])
+        if kind == 'get':
+            ops.append(['get', hx(rng.choice(GET_NAMES))])
+        elif kind == 'set':
+            name = rng.choice(SET_NAMES)
+            ops.append(['set', hx(name), set_value(rng, name)])
+        elif kind == 'isset':
+            ops.append(['isset', hx(rng.choice(ISSET_NAMES))])
+        elif kind == 'unset':
+            ops.append(['unset', hx(rng.choice(UNSET_NAMES))])
+        elif kind == 'absolutize':
+            ops.append(['absolutize', rng.choice([hx(rng.choice(BASE_IRIS)), {'iri': rng.choice(BASE_IRIS)}]), rng.choice([hx(rng.choice(REL_IRIS)), {'iri': rng.choice(REL_IRIS)}])])
+        else:
+            ops.append([kind])
+    calls = {
+        '__toString': lambda: ['tostring'],
+        '__get': lambda: ['get', hx(rng.choice(GET_NAMES))],
+        '__isset': lambda: ['isset', hx(rng.choice(ISSET_NAMES))],
+        '__set': lambda: (lambda n: ['set', hx(n), set_value(rng, n)])(rng.choice(SET_NAMES)),
+        '__unset': lambda: ['unset', hx(rng.choice(UNSET_NAMES))],
+        '__wakeup': lambda: ['wakeup'],
+        'absolutize': lambda: ['absolutize', rng.choice([hx(rng.choice(BASE_IRIS)), {'iri': rng.choice(BASE_IRIS)}]), rng.choice([hx(rng.choice(REL_IRIS)), {'iri': rng.choice(REL_IRIS)}])],
+        'get_authority': lambda: ['call', 'get_authority'], 'get_iauthority': lambda: ['call', 'get_iauthority'],
+        'get_iri': lambda: ['call', 'get_iri'], 'get_uri': lambda: ['call', 'get_uri'], 'is_valid': lambda: ['valid'],
+        'parse_iri': lambda: ['call', 'parse_iri', hx(rng.choice(RAW_IRIS) if rng.random() < .5 else random_iri(rng))],
+        'remove_dot_segments': lambda: ['call', 'remove_dot_segments', hx(rng.choice(PATHS + ['/a/b/c/./../../g', 'mid/content=5/../6', '/./', '/.', '/..', '.', '..', './', '../', 'a/..', '/a/b/..', '/a/./b/../../c']))],
+        'remove_iunreserved_percent_encoded': lambda: ['pct', hx(''.join(rng.choice(['%41', '%7e', '%7E', '%5f', '%2F', '%2d', '%2D', '%c3%bc', '%C3%BC', '%c3', '%e4%bd%a0', '%c0%af', '%ff', '%80', '%f0%9f%98%80', '%ef%bf%be', '%ed%a0%80', '%30', '%39', '%3a', '%7f', '%a0', '%e2%80%80', '%ee%80%80', '%ef%b7%90', '%f4%8f%bf%bd']) for _ in range(rng.randint(1, 4))))],
+        'replace_invalid_with_pct_encoding': lambda: ['call', 'replace_invalid_with_pct_encoding', hx(rng.choice(PATHS + QUERIES[1:] + FRAGMENTS[1:] + ['%41%zz', '%', '%%', 'a%4', '%e4%bd%a0x', '\ue000x', '\U0010FFFD', '\xf4\x8f\xbf\xbf', '\xed\xa0\x80', '\xc0\xaf'])), hx(rng.choice(['!$&\'()*+,;=@:/', '!$&\'()*+,;=:@/?', '!$&\'()*+,;=', ''])), rng.choice([True, False])],
+        'scheme_normalization': lambda: ['call', 'scheme_normalization'],
+        'set_authority': lambda: ['call', 'set_authority', rng.choice([None, hx(fresh_authority(rng)), hx(unique(rng, FAILING))])],
+        'set_fragment': lambda: ['call', 'set_fragment', rng.choice([None, hx(rng.choice(FRAGMENTS[1:]))])],
+        'set_host': lambda: ['call', 'set_host', rng.choice([None, hx(rng.choice(PLAIN_AUTHORITIES[:12] + ['EX%41.com', '[::1]', '[bad]', '[]', '[', ']']))])],
+        'set_iri': lambda: ['call', 'set_iri', rng.choice([None, hx(rng.choice(GOOD_IRIS)), hx(random_iri_good(rng))])],
+        'set_path': lambda: ['call', 'set_path', rng.choice([None, hx(rng.choice(PATHS))])],
+        'set_port': lambda: ['call', 'set_port', rng.choice([None, hx('80'), hx('x'), hx(''), hx('0'), hx('443'), hx('8080'), hx('99999999999999999999'), 22])],
+        'set_query': lambda: ['call', 'set_query', rng.choice([None, hx(rng.choice(QUERIES[1:]))])],
+        'set_scheme': lambda: ['call', 'set_scheme', rng.choice([None, hx('http'), hx('HTTPS'), hx('1a'), hx(''), hx('a+b'), hx('x\n')])],
+        'set_userinfo': lambda: ['call', 'set_userinfo', rng.choice([None, hx(rng.choice(['u', 'u:p', 'ü', '', 'a b', '%41', '@', '%zz']))])],
+        'to_uri': lambda: ['call', 'to_uri', rng.choice([hx(rng.choice(RAW_IRIS)), hx('ü/%41'), None, 5, hx('')])],
+    }
+    if focus in calls:
+        ops.insert(rng.randint(0, len(ops)), calls[focus]())
+    # Setters that run scheme normalisation depend on the object's path: keep the authority setters off empty paths.
+    return {'ctor': ctor, 'ops': ops, 'dump': True}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
@@ -156,6 +326,8 @@ def programs_for(function):
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls == 'Iri':
+        return [iri_program(rng, function) for _ in range(n)]
     if cls == 'Utility\\CaseInsensitiveDictionary':
         return [dict_program(rng, function, False) for _ in range(n)]
     if cls == 'Response\\Headers':

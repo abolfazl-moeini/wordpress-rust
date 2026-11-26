@@ -2,7 +2,7 @@
 //! from `harness/php/requests-golden.php`).
 use serde_json::{Value as Json, json};
 use wprs_http_client::requests::{
-    Thrown, dictionary::Dictionary, input_validator as iv, ipv6, ssl,
+    Thrown, dictionary::Dictionary, input_validator as iv, ipv6, iri::Iri, ssl,
 };
 use wprs_php::{Key, PhpArray, Value};
 
@@ -126,7 +126,164 @@ fn program(input: &Json) -> Result<Json, String> {
     Ok(json!({"results": results, "all": value_out(&dictionary.get_all())}))
 }
 
+const IRI_CLASS: &str = "WpOrg\\Requests\\Iri";
+
+/// An Iri program argument: `{"iri": "..."}` is an Iri object (carried as its properties).
+fn iri_arg(v: &Json) -> Result<Value, String> {
+    if let Some(text) = v.get("iri").and_then(Json::as_str) {
+        let iri = Iri::new(&Value::String(text.as_bytes().to_vec())).map_err(|e| e.message)?;
+        let Value::Array(properties) = iri.properties() else {
+            return Err("properties".into());
+        };
+        return Ok(Value::Object {
+            class: IRI_CLASS.to_owned(),
+            properties,
+        });
+    }
+    value_in(v)
+}
+
+fn opt_text(value: Option<Vec<u8>>) -> Value {
+    value.map_or(Value::Bool(false), Value::String)
+}
+
+fn setter_reply(ret: Value, iri: &Iri) -> Value {
+    let mut out = PhpArray::new();
+    out.insert(Key::from_bytes(b"ret".to_vec()), ret);
+    out.insert(Key::from_bytes(b"props".to_vec()), iri.properties());
+    Value::Array(out)
+}
+
+/// One Iri program: constructor, then each op, then the final properties.
+fn iri_program(input: &Json) -> Result<Json, String> {
+    let ctor = value_in(input.get("ctor").ok_or("ctor")?)?;
+    let mut iri = match Iri::new(&ctor) {
+        Ok(iri) => iri,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(iri_arg).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let bytes = |i: usize| match arg(i) {
+            Value::Null => None,
+            other => Some(wprs_http_client::requests::string_of(&other)),
+        };
+        let result: Result<Value, Thrown> = match name {
+            "get" => Ok(iri.magic_get(&arg(0).to_string_bytes())),
+            "set" => iri
+                .magic_set(&arg(0).to_string_bytes(), &arg(1))
+                .map(|()| iri.properties()),
+            "isset" => Ok(Value::Bool(iri.magic_isset(&arg(0).to_string_bytes()))),
+            "unset" => iri
+                .magic_unset(&arg(0).to_string_bytes())
+                .map(|()| iri.properties()),
+            "tostring" => Ok(Value::String(iri.to_string_value())),
+            "valid" => Ok(Value::Bool(iri.is_valid())),
+            "wakeup" => Err(Thrown {
+                class: "Error",
+                message: "Class \"WpOrg\\Requests\\UnexpectedValueException\" not found".to_owned(),
+            }),
+            "pct" => Ok(Value::String(
+                wprs_http_client::requests::iri::remove_iunreserved_percent_encoded(
+                    &arg(0).to_string_bytes(),
+                ),
+            )),
+            "absolutize" => Iri::absolutize(&arg(0), &arg(1)).map(|r| match r {
+                None => Value::Bool(false),
+                Some(target) => {
+                    let mut out = PhpArray::new();
+                    out.insert(Key::from_bytes(b"props".to_vec()), target.properties());
+                    out.insert(Key::from_bytes(b"iri".to_vec()), opt_text(target.get_iri()));
+                    Value::Array(out)
+                }
+            }),
+            "call" => {
+                let method = op.get(1).and_then(Json::as_str).unwrap_or("");
+                let a = &a[1..];
+                let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+                let bytes = |i: usize| match arg(i) {
+                    Value::Null => None,
+                    other => Some(wprs_http_client::requests::string_of(&other)),
+                };
+                match method {
+                    "get_authority" => Ok(iri.get_authority().map_or(Value::Null, Value::String)),
+                    "get_iauthority" => Ok(iri.get_iauthority().map_or(Value::Null, Value::String)),
+                    "get_iri" => Ok(opt_text(iri.get_iri())),
+                    "get_uri" => Ok(opt_text(iri.get_uri())),
+                    "scheme_normalization" => {
+                        iri.scheme_normalization();
+                        Ok(setter_reply(Value::Null, &iri))
+                    }
+                    "parse_iri" => {
+                        Iri::parse_iri_array(&arg(0).to_string_bytes()).map(Value::Array)
+                    }
+                    "remove_dot_segments" => Ok(Value::String(
+                        wprs_http_client::requests::iri::remove_dot_segments(
+                            &arg(0).to_string_bytes(),
+                        ),
+                    )),
+                    "replace_invalid_with_pct_encoding" => Ok(Value::String(
+                        wprs_http_client::requests::iri::replace_invalid_with_pct_encoding(
+                            &arg(0).to_string_bytes(),
+                            &arg(1).to_string_bytes(),
+                            arg(2).to_bool(),
+                        ),
+                    )),
+                    "to_uri" => Ok(match &arg(0) {
+                        Value::String(s) => opt_text(Iri::to_uri(Some(s))),
+                        _ => Value::Bool(false),
+                    }),
+                    "set_iri" => iri
+                        .set_iri(bytes(0).as_deref())
+                        .map(|r| setter_reply(Value::Bool(r), &iri)),
+                    "set_scheme" => {
+                        let r = iri.set_scheme(bytes(0).as_deref());
+                        Ok(setter_reply(Value::Bool(r), &iri))
+                    }
+                    "set_authority" => iri
+                        .set_authority(bytes(0).as_deref())
+                        .map(|r| setter_reply(Value::Bool(r), &iri)),
+                    "set_userinfo" => {
+                        let r = iri.set_userinfo(bytes(0).as_deref());
+                        Ok(setter_reply(Value::Bool(r), &iri))
+                    }
+                    "set_host" => iri
+                        .set_host(bytes(0).as_deref())
+                        .map(|r| setter_reply(Value::Bool(r), &iri)),
+                    "set_port" => {
+                        let r = iri.set_port(bytes(0).as_deref());
+                        Ok(setter_reply(Value::Bool(r), &iri))
+                    }
+                    "set_path" => {
+                        let r = iri.set_path(bytes(0).as_deref());
+                        Ok(setter_reply(Value::Bool(r), &iri))
+                    }
+                    "set_query" => {
+                        let r = iri.set_query(bytes(0).as_deref());
+                        Ok(setter_reply(Value::Bool(r), &iri))
+                    }
+                    "set_fragment" => {
+                        let r = iri.set_fragment(bytes(0).as_deref());
+                        Ok(setter_reply(Value::Bool(r), &iri))
+                    }
+                    other => return Err(format!("unknown call {other}")),
+                }
+            }
+            other => return Err(format!("unknown op {other}")),
+        };
+        let _ = &bytes;
+        results.push(reply(result));
+    }
+    Ok(json!({"results": results, "all": value_out(&iri.properties())}))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("ops").is_some() && input.get("ctor").is_some() {
+        return iri_program(input);
+    }
     if input.get("ops").is_some() {
         return program(input);
     }
