@@ -68,6 +68,16 @@ EXTRA = {
     AI_NS + 'Results\\DTO\\TokenUsage': ('Results/DTO/TokenUsage.php', [
         '__construct', 'getPromptTokens', 'getCompletionTokens', 'getTotalTokens', 'getThoughtTokens',
         'getJsonSchema', 'toArray', 'fromArray']),
+    AI_NS + 'Messages\\DTO\\MessagePart': ('Messages/DTO/MessagePart.php', [
+        '__construct', 'getChannel', 'getType', 'getThoughtSignature', 'getText', 'getFile',
+        'getFunctionCall', 'getFunctionResponse', 'getJsonSchema', 'toArray', 'fromArray', '__clone']),
+    AI_NS + 'Messages\\DTO\\Message': ('Messages/DTO/Message.php', [
+        '__construct', 'getRole', 'getParts', 'withPart', 'validateParts', 'getJsonSchema',
+        'toArray', 'fromArray', '__clone']),
+    AI_NS + 'Messages\\DTO\\ModelMessage': ('Messages/DTO/ModelMessage.php', ['__construct']),
+    AI_NS + 'Messages\\DTO\\UserMessage': ('Messages/DTO/UserMessage.php', ['__construct']),
+    AI_NS + 'Results\\DTO\\Candidate': ('Results/DTO/Candidate.php', [
+        '__construct', 'getMessage', 'getFinishReason', 'getJsonSchema', 'toArray', 'fromArray', '__clone']),
 }
 
 SHORT = {full: full.rsplit('\\', 1)[1] for full in list(CLASSES) + list(EXTRA)}
@@ -723,6 +733,169 @@ def token_usage_program(rng, method):
     return {'ai_http': 1, 'ops': ops}
 
 
+CHANNEL_ENUM = AI_NS + 'Messages\\Enums\\MessagePartChannelEnum'
+ROLE_ENUM = AI_NS + 'Messages\\Enums\\MessageRoleEnum'
+FINISH_ENUM = AI_NS + 'Results\\Enums\\FinishReasonEnum'
+
+
+def ai_enum(cls, val):
+    return {'ai_enum': [cls, hx(val)]}
+
+
+def build_part(rng, name, ops, force_kind=None):
+    kind = force_kind or rng.choice(['text', 'file', 'fc', 'fr', 'bad'])
+    if kind == 'text':
+        content = rng.choice([hx('hello'), hx(''), hx('line\n2')])
+    elif kind == 'file':
+        ops.append(['new', name + '_f', 'File', rng.choice([hx('https://example.com/a.png'), hx('data:text/plain;base64,aGk=')])])
+        content = {'ref': name + '_f'}
+    elif kind == 'fc':
+        ops.append(['new', name + '_fc', 'FunctionCall', hx('call-1'), hx('search'), arr([('q', 'rust')])])
+        content = {'ref': name + '_fc'}
+    elif kind == 'fr':
+        ops.append(['new', name + '_fr', 'FunctionResponse', hx('call-1'), hx('search'), arr([('ok', True)])])
+        content = {'ref': name + '_fr'}
+    else:
+        content = rng.choice([123, None, True, seq([]), ai_enum(ROLE_ENUM, 'user')])
+    ch = rng.choice([None, ai_enum(CHANNEL_ENUM, 'content'), ai_enum(CHANNEL_ENUM, 'thought')])
+    sig = rng.choice([None, hx('sig-1'), hx('')])
+    args = [content]
+    if rng.random() < .6:
+        args.append(ch)
+        if rng.random() < .5:
+            args.append(sig)
+    ops.append(['new', name, 'MessagePart'] + args)
+
+
+def part_arr(rng):
+    kind = rng.choice(['text', 'file', 'fc', 'fr', 'empty', 'bad_ch', 'bad_sig'])
+    pairs = []
+    if rng.random() < .5:
+        pairs.append(('channel', rng.choice(['content', 'thought'])))
+    if rng.random() < .4:
+        pairs.append(('thoughtSignature', rng.choice(['sig-a', '', None])))
+    if kind == 'text':
+        pairs.append(('text', rng.choice(['hi', '', 42])))
+    elif kind == 'file':
+        pairs.append(('file', arr([('fileType', 'remote'), ('mimeType', 'image/png'), ('url', 'https://example.com/x.png')])))
+    elif kind == 'fc':
+        pairs.append(('functionCall', arr([('id', 'c1'), ('name', 'fn'), ('args', arr([('a', 1)]))])))
+    elif kind == 'fr':
+        pairs.append(('functionResponse', arr([('id', 'c1'), ('name', 'fn'), ('response', 'ok')])))
+    elif kind == 'bad_ch':
+        pairs = [('channel', 'nope'), ('text', 'hi')]
+    elif kind == 'bad_sig':
+        pairs = [('text', 'hi'), ('thoughtSignature', 123)]
+    return arr(pairs)
+
+
+def message_part_program(rng, method):
+    if method == 'getJsonSchema':
+        return {'ai_http': 1, 'ops': [['static', 'MessagePart', 'getJsonSchema']]}
+    if method == 'fromArray':
+        d = rng.choice([part_arr(rng), part_arr(rng), hx('x'), None, arr([])])
+        return {'ai_http': 1, 'ops': [['staticto', 'p', 'MessagePart', 'fromArray', d],
+                                      ['static', 'MessagePart', 'isArrayShape', d], ['call', 'p', 'toArray']]}
+    ops = []
+    build_part(rng, 'p', ops)
+    if method == '__clone':
+        ops.extend([['clone', 'p2', 'p'], ['call', 'p2', 'toArray'], ['call', 'p', 'toArray']])
+    elif method != '__construct':
+        ops.append(['call', 'p', method])
+        ops.append(['call', 'p', 'toArray'])
+    else:
+        ops.append(['call', 'p', 'toArray'])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def build_msg(rng, name, ops, cls='Message', force_role=None):
+    role_str = force_role or rng.choice(['user', 'model'])
+    n_parts = rng.choice([0, 1, 2])
+    parts = []
+    for i in range(n_parts):
+        if rng.random() < .15:
+            parts.append(rng.choice([None, 5, hx('str'), ai_enum(ROLE_ENUM, 'user')]))
+        else:
+            pname = f'{name}_p{i}'
+            fk = rng.choice(['text', 'file', 'fc', 'fr']) if rng.random() < .85 else 'bad'
+            build_part(rng, pname, ops, force_kind=fk)
+            parts.append({'ref': pname})
+    parts_arg = seq(parts) if rng.random() < .9 else rng.choice([None, hx('x')])
+    if cls == 'Message':
+        role_arg = ai_enum(ROLE_ENUM, role_str) if rng.random() < .9 else rng.choice([None, hx('user')])
+        ops.append(['new', name, 'Message', role_arg, parts_arg])
+    else:
+        ops.append(['new', name, cls, parts_arg])
+
+
+def message_program(rng, method):
+    if method == 'getJsonSchema':
+        return {'ai_http': 1, 'ops': [['static', 'Message', 'getJsonSchema']]}
+    if method == 'fromArray':
+        d = arr([('role', rng.choice(['user', 'model', 'bad', 1])),
+                 ('parts', seq([part_arr(rng) for _ in range(rng.choice([0, 1, 2]))]))])
+        if rng.random() < .2:
+            d = rng.choice([arr([]), hx('x'), None, arr([('role', 'user'), ('parts', 'nope')]),
+                            arr([('role', 'user'), ('parts', seq(['not-arr']))])])
+        cls = rng.choice(['Message', 'ModelMessage', 'UserMessage'])
+        return {'ai_http': 1, 'ops': [['staticto', 'm', cls, 'fromArray', d],
+                                      ['static', cls, 'isArrayShape', d], ['call', 'm', 'toArray']]}
+    ops = []
+    build_msg(rng, 'm', ops)
+    if method == '__clone':
+        ops.extend([['clone', 'm2', 'm'], ['call', 'm2', 'toArray'], ['call', 'm', 'toArray']])
+    elif method == 'withPart':
+        build_part(rng, 'extra', ops, force_kind=rng.choice(['text', 'fc', 'fr']))
+        arg = {'ref': 'extra'} if rng.random() < .85 else rng.choice([None, hx('x')])
+        ops.extend([['callto', 'm2', 'm', 'withPart', arg], ['call', 'm2', 'toArray'], ['call', 'm', 'toArray']])
+    elif method == 'validateParts':
+        ops.extend([['call', 'm', 'validateParts'], ['call', 'm', 'toArray']])
+    elif method != '__construct':
+        ops.extend([['call', 'm', method], ['call', 'm', 'toArray']])
+    else:
+        ops.append(['call', 'm', 'toArray'])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def model_message_program(rng, method):
+    ops = []
+    build_msg(rng, 'm', ops, cls='ModelMessage')
+    ops.extend([['call', 'm', 'getRole'], ['call', 'm', 'toArray']])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def user_message_program(rng, method):
+    ops = []
+    build_msg(rng, 'm', ops, cls='UserMessage')
+    ops.extend([['call', 'm', 'getRole'], ['call', 'm', 'toArray']])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def candidate_program(rng, method):
+    if method == 'getJsonSchema':
+        return {'ai_http': 1, 'ops': [['static', 'Candidate', 'getJsonSchema']]}
+    if method == 'fromArray':
+        md = arr([('role', rng.choice(['model', 'user', 'bad'])), ('parts', seq([part_arr(rng)]))])
+        d = arr([('message', md), ('finishReason', rng.choice(['stop', 'length', 'content_filter', 'tool_calls', 'error', 'bad']))])
+        if rng.random() < .2:
+            d = rng.choice([arr([]), hx('x'), None, arr([('message', 'nope'), ('finishReason', 'stop')])])
+        return {'ai_http': 1, 'ops': [['staticto', 'c', 'Candidate', 'fromArray', d],
+                                      ['static', 'Candidate', 'isArrayShape', d], ['call', 'c', 'toArray']]}
+    ops = []
+    cls = rng.choice(['Message', 'ModelMessage', 'UserMessage'])
+    build_msg(rng, 'm', ops, cls=cls, force_role=rng.choice(['model', 'model', 'user']))
+    msg_arg = {'ref': 'm'} if rng.random() < .9 else rng.choice([None, hx('x')])
+    fr_arg = ai_enum(FINISH_ENUM, rng.choice(['stop', 'length', 'content_filter', 'tool_calls', 'error'])) if rng.random() < .9 else rng.choice([None, hx('stop')])
+    ops.append(['new', 'c', 'Candidate', msg_arg, fr_arg])
+    if method == '__clone':
+        ops.extend([['clone', 'c2', 'c'], ['call', 'c2', 'toArray'], ['call', 'c', 'toArray']])
+    elif method != '__construct':
+        ops.extend([['call', 'c', method], ['call', 'c', 'toArray']])
+    else:
+        ops.append(['call', 'c', 'toArray'])
+    return {'ai_http': 1, 'ops': ops}
+
+
 GENERATORS = {
     'HeadersCollection': hc_program,
     'RequestOptions': ro_program,
@@ -742,4 +915,9 @@ GENERATORS = {
     'ProviderMetadata': provider_metadata_program,
     'ProviderModelsMetadata': provider_models_program,
     'TokenUsage': token_usage_program,
+    'MessagePart': message_part_program,
+    'Message': message_program,
+    'ModelMessage': model_message_program,
+    'UserMessage': user_message_program,
+    'Candidate': candidate_program,
 }

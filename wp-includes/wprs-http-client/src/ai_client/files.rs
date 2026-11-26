@@ -846,4 +846,44 @@ impl File {
         let u = weak_opt_string(&f, 3, "pathOrUrl", args.get(2).unwrap_or(&Value::Null))?;
         Self::determine_mime_type(p.as_deref(), e.as_deref(), u.as_deref())
     }
+
+    pub fn to_value(&self) -> Value {
+        Value::Object {
+            class: Self::CLASS.to_owned(),
+            properties: kv(&[
+                (
+                    "base64Data",
+                    self.base64_data.clone().map_or(Value::Null, Value::String),
+                ),
+                ("fileType", self.file_type.to_value()),
+                ("mimeType", self.mime_type.to_value()),
+                ("url", self.url.clone().map_or(Value::Null, Value::String)),
+            ]),
+        }
+    }
+
+    pub fn from_value(v: &Value) -> Option<Self> {
+        let Value::Object { class, properties } = v else {
+            return None;
+        };
+        if class != Self::CLASS {
+            return None;
+        }
+        let mime_type = MimeType::from_value(properties.get(&key(b"mimeType"))?)?;
+        let file_type = EnumInstance::from_value(properties.get(&key(b"fileType"))?)?;
+        let url = match properties.get(&key(b"url")) {
+            Some(Value::String(b)) => Some(b.clone()),
+            _ => None,
+        };
+        let base64_data = match properties.get(&key(b"base64Data")) {
+            Some(Value::String(b)) => Some(b.clone()),
+            _ => None,
+        };
+        Some(Self {
+            mime_type,
+            file_type,
+            url,
+            base64_data,
+        })
+    }
 }

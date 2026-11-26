@@ -1080,6 +1080,14 @@ function wprs_rq_ai_http_program(array $in) {
         'ProviderMetadata' => 'WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata',
         'ProviderModelsMetadata' => 'WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata',
         'TokenUsage' => 'WordPress\\AiClient\\Results\\DTO\\TokenUsage',
+        'File' => 'WordPress\\AiClient\\Files\\DTO\\File',
+        'FunctionCall' => 'WordPress\\AiClient\\Tools\\DTO\\FunctionCall',
+        'FunctionResponse' => 'WordPress\\AiClient\\Tools\\DTO\\FunctionResponse',
+        'MessagePart' => 'WordPress\\AiClient\\Messages\\DTO\\MessagePart',
+        'Message' => 'WordPress\\AiClient\\Messages\\DTO\\Message',
+        'ModelMessage' => 'WordPress\\AiClient\\Messages\\DTO\\ModelMessage',
+        'UserMessage' => 'WordPress\\AiClient\\Messages\\DTO\\UserMessage',
+        'Candidate' => 'WordPress\\AiClient\\Results\\DTO\\Candidate',
     ];
     $objs = [];
     $dec = null;

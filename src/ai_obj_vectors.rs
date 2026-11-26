@@ -1,9 +1,12 @@
 //! Differential dispatch for the php-ai-client DTO classes beyond `Providers\Http`
 //! (called from `requests_vectors::ai_http_program`).
+use wprs_http_client::ai_client::files::File;
+use wprs_http_client::ai_client::messages::{Candidate, Message, MessagePart};
 use wprs_http_client::ai_client::providers::{
     ModelMetadata, ProviderMetadata, ProviderModelsMetadata, RequiredOption, SupportedOption,
     TokenUsage,
 };
+use wprs_http_client::ai_client::tools::{FunctionCall, FunctionResponse};
 use wprs_http_client::requests::Thrown;
 use wprs_php::{PhpArray, Value};
 
@@ -32,6 +35,16 @@ pub fn clone_object(obj: &Value) -> Option<Result<Value, Thrown>> {
             Some(o) => o.clone_php().map(|c| c.to_value()),
             None => Ok(obj.clone()),
         },
+        Message::CLASS | Message::MODEL_CLASS | Message::USER_CLASS => {
+            match Message::from_value(obj) {
+                Some(o) => o.clone_php().map(|c| c.to_value()),
+                None => Ok(obj.clone()),
+            }
+        }
+        Candidate::CLASS => match Candidate::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
         _ => return None,
     })
 }
@@ -45,6 +58,14 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "ProviderMetadata" => ProviderMetadata::new(args, false).map(|o| o.to_value()),
         "ProviderModelsMetadata" => ProviderModelsMetadata::new(args).map(|o| o.to_value()),
         "TokenUsage" => TokenUsage::new(args, false).map(|o| o.to_value()),
+        "File" => File::new(args, false).map(|o| o.to_value()),
+        "FunctionCall" => FunctionCall::new(args, false).map(|o| o.to_value()),
+        "FunctionResponse" => FunctionResponse::new(args, false).map(|o| o.to_value()),
+        "MessagePart" => MessagePart::new(args, false).map(|o| o.to_value()),
+        "Message" => Message::new(args).map(|o| o.to_value()),
+        "ModelMessage" => Message::new_model(args).map(|o| o.to_value()),
+        "UserMessage" => Message::new_user(args).map(|o| o.to_value()),
+        "Candidate" => Candidate::new(args).map(|o| o.to_value()),
         _ => return None,
     })
 }
@@ -122,6 +143,40 @@ pub fn call_object(
                 _ => Err(bad()),
             }
         }
+        MessagePart::CLASS => {
+            let o = MessagePart::from_value(obj)?;
+            match method {
+                "getChannel" => Ok(o.get_channel()),
+                "getType" => Ok(o.get_type()),
+                "getThoughtSignature" => Ok(o.get_thought_signature()),
+                "getText" => Ok(o.get_text()),
+                "getFile" => Ok(o.get_file()),
+                "getFunctionCall" => Ok(o.get_function_call()),
+                "getFunctionResponse" => Ok(o.get_function_response()),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        Message::CLASS | Message::MODEL_CLASS | Message::USER_CLASS => {
+            let o = Message::from_value(obj)?;
+            match method {
+                "getRole" => Ok(o.get_role()),
+                "getParts" => Ok(o.get_parts()),
+                "withPart" => o.with_part(args).map(|m| m.to_value()),
+                "validateParts" => o.validate_parts().map(|()| Value::Null),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        Candidate::CLASS => {
+            let o = Candidate::from_value(obj)?;
+            match method {
+                "getMessage" => Ok(o.get_message()),
+                "getFinishReason" => Ok(o.get_finish_reason()),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
         _ => return None,
     })
 }
@@ -175,13 +230,47 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
         ("TokenUsage", "fromArray") => TokenUsage::from_array_value(&arg(0)).map(|o| o.to_value()),
         ("TokenUsage", "getJsonSchema") => Ok(arr(TokenUsage::get_json_schema())),
         ("TokenUsage", "isArrayShape") => TokenUsage::is_array_shape(&arg(0)).map(Value::Bool),
+        ("MessagePart", "fromArray") => {
+            MessagePart::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("MessagePart", "getJsonSchema") => Ok(arr(MessagePart::get_json_schema())),
+        ("MessagePart", "isArrayShape") => MessagePart::is_array_shape(&arg(0)).map(Value::Bool),
+        ("Message", "fromArray") => {
+            Message::from_array_value(Message::CLASS, &arg(0)).map(|o| o.to_value())
+        }
+        ("ModelMessage", "fromArray") => {
+            Message::from_array_value(Message::MODEL_CLASS, &arg(0)).map(|o| o.to_value())
+        }
+        ("UserMessage", "fromArray") => {
+            Message::from_array_value(Message::USER_CLASS, &arg(0)).map(|o| o.to_value())
+        }
+        ("Message" | "ModelMessage" | "UserMessage", "getJsonSchema") => {
+            Ok(arr(Message::get_json_schema()))
+        }
+        ("Message", "isArrayShape") => {
+            Message::is_array_shape(Message::CLASS, &arg(0)).map(Value::Bool)
+        }
+        ("ModelMessage", "isArrayShape") => {
+            Message::is_array_shape(Message::MODEL_CLASS, &arg(0)).map(Value::Bool)
+        }
+        ("UserMessage", "isArrayShape") => {
+            Message::is_array_shape(Message::USER_CLASS, &arg(0)).map(Value::Bool)
+        }
+        ("Candidate", "fromArray") => Candidate::from_array_value(&arg(0)).map(|o| o.to_value()),
+        ("Candidate", "getJsonSchema") => Ok(arr(Candidate::get_json_schema())),
+        ("Candidate", "isArrayShape") => Candidate::is_array_shape(&arg(0)).map(Value::Bool),
         (
             "RequiredOption"
             | "SupportedOption"
             | "ModelMetadata"
             | "ProviderMetadata"
             | "ProviderModelsMetadata"
-            | "TokenUsage",
+            | "TokenUsage"
+            | "MessagePart"
+            | "Message"
+            | "ModelMessage"
+            | "UserMessage"
+            | "Candidate",
             _,
         ) => Err(bad()),
         _ => return None,

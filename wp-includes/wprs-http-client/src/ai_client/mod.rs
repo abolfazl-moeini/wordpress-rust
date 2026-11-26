@@ -4,6 +4,7 @@ pub mod enums;
 pub mod files;
 pub mod http;
 pub mod http_util;
+pub mod messages;
 pub mod model_config;
 pub mod obj;
 pub mod providers;

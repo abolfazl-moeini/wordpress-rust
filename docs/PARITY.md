@@ -959,10 +959,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WordPress\AiClient\Files\Enums\FileTypeEnum | wp-includes/php-ai-client/src/Files/Enums/FileTypeEnum.php | verified | wprs_http_client::ai_client::enums::ENUMS; suite:WordPress\AiClient\Common\AbstractEnum::cases |
 | class | WordPress\AiClient\Files\Enums\MediaOrientationEnum | wp-includes/php-ai-client/src/Files/Enums/MediaOrientationEnum.php | verified | wprs_http_client::ai_client::enums::ENUMS; suite:WordPress\AiClient\Common\AbstractEnum::cases |
 | class | WordPress\AiClient\Files\ValueObjects\MimeType | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::__construct |
-| class | WordPress\AiClient\Messages\DTO\Message | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
-| class | WordPress\AiClient\Messages\DTO\MessagePart | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
-| class | WordPress\AiClient\Messages\DTO\ModelMessage | wp-includes/php-ai-client/src/Messages/DTO/ModelMessage.php | not started |  |
-| class | WordPress\AiClient\Messages\DTO\UserMessage | wp-includes/php-ai-client/src/Messages/DTO/UserMessage.php | not started |  |
+| class | WordPress\AiClient\Messages\DTO\Message | wp-includes/php-ai-client/src/Messages/DTO/Message.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\Message::__construct |
+| class | WordPress\AiClient\Messages\DTO\MessagePart | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | implemented | wprs_http_client::ai_client::messages::MessagePart; suite:WordPress\AiClient\Messages\DTO\MessagePart::__construct |
+| class | WordPress\AiClient\Messages\DTO\ModelMessage | wp-includes/php-ai-client/src/Messages/DTO/ModelMessage.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\ModelMessage::__construct |
+| class | WordPress\AiClient\Messages\DTO\UserMessage | wp-includes/php-ai-client/src/Messages/DTO/UserMessage.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\UserMessage::__construct |
 | class | WordPress\AiClient\Messages\Enums\MessagePartChannelEnum | wp-includes/php-ai-client/src/Messages/Enums/MessagePartChannelEnum.php | verified | wprs_http_client::ai_client::enums::ENUMS; suite:WordPress\AiClient\Common\AbstractEnum::cases |
 | class | WordPress\AiClient\Messages\Enums\MessagePartTypeEnum | wp-includes/php-ai-client/src/Messages/Enums/MessagePartTypeEnum.php | verified | wprs_http_client::ai_client::enums::ENUMS; suite:WordPress\AiClient\Common\AbstractEnum::cases |
 | class | WordPress\AiClient\Messages\Enums\MessageRoleEnum | wp-includes/php-ai-client/src/Messages/Enums/MessageRoleEnum.php | verified | wprs_http_client::ai_client::enums::ENUMS; suite:WordPress\AiClient\Common\AbstractEnum::cases |
@@ -1033,7 +1033,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WordPress\AiClient\Providers\OpenAiCompatibleImplementation\AbstractOpenAiCompatibleTextGenerationModel | wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleTextGenerationModel.php | not started |  |
 | class | WordPress\AiClient\Providers\ProviderRegistry | wp-includes/php-ai-client/src/Providers/ProviderRegistry.php | not started |  |
 | class | WordPress\AiClient\Results\Contracts\ResultInterface | wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php | not started |  |
-| class | WordPress\AiClient\Results\DTO\Candidate | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | not started |  |
+| class | WordPress\AiClient\Results\DTO\Candidate | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | implemented | wprs_http_client::ai_client::messages::Candidate; suite:WordPress\AiClient\Results\DTO\Candidate::__construct |
 | class | WordPress\AiClient\Results\DTO\GenerativeAiResult | wp-includes/php-ai-client/src/Results/DTO/GenerativeAiResult.php | not started |  |
 | class | WordPress\AiClient\Results\DTO\TokenUsage | wp-includes/php-ai-client/src/Results/DTO/TokenUsage.php | verified | wprs_http_client::ai_client::providers::TokenUsage; suite:WordPress\AiClient\Results\DTO\TokenUsage::__construct |
 | class | WordPress\AiClient\Results\Enums\FinishReasonEnum | wp-includes/php-ai-client/src/Results/Enums/FinishReasonEnum.php | verified | wprs_http_client::ai_client::enums::ENUMS; suite:WordPress\AiClient\Common\AbstractEnum::cases |
@@ -14184,29 +14184,29 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WordPress\AiClient\Files\ValueObjects\MimeType::isValid | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::isValid |
 | method | WordPress\AiClient\Files\ValueObjects\MimeType::isVideo | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::isVideo |
 | method | WordPress\AiClient\Files\ValueObjects\MimeType::toExtension | wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php | verified | wprs_http_client::ai_client::files::MimeType; suite:WordPress\AiClient\Files\ValueObjects\MimeType::toExtension |
-| method | WordPress\AiClient\Messages\DTO\Message::__clone | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\Message::__construct | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\Message::fromArray | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\Message::getJsonSchema | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\Message::getParts | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\Message::getRole | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\Message::toArray | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\Message::validateParts | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\Message::withPart | wp-includes/php-ai-client/src/Messages/DTO/Message.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\MessagePart::__clone | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\MessagePart::__construct | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\MessagePart::fromArray | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\MessagePart::getChannel | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\MessagePart::getFile | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\MessagePart::getFunctionCall | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\MessagePart::getFunctionResponse | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\MessagePart::getJsonSchema | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\MessagePart::getText | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\MessagePart::getThoughtSignature | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\MessagePart::getType | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\MessagePart::toArray | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\ModelMessage::__construct | wp-includes/php-ai-client/src/Messages/DTO/ModelMessage.php | not started |  |
-| method | WordPress\AiClient\Messages\DTO\UserMessage::__construct | wp-includes/php-ai-client/src/Messages/DTO/UserMessage.php | not started |  |
+| method | WordPress\AiClient\Messages\DTO\Message::__clone | wp-includes/php-ai-client/src/Messages/DTO/Message.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\Message::__clone |
+| method | WordPress\AiClient\Messages\DTO\Message::__construct | wp-includes/php-ai-client/src/Messages/DTO/Message.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\Message::__construct |
+| method | WordPress\AiClient\Messages\DTO\Message::fromArray | wp-includes/php-ai-client/src/Messages/DTO/Message.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\Message::fromArray |
+| method | WordPress\AiClient\Messages\DTO\Message::getJsonSchema | wp-includes/php-ai-client/src/Messages/DTO/Message.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\Message::getJsonSchema |
+| method | WordPress\AiClient\Messages\DTO\Message::getParts | wp-includes/php-ai-client/src/Messages/DTO/Message.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\Message::getParts |
+| method | WordPress\AiClient\Messages\DTO\Message::getRole | wp-includes/php-ai-client/src/Messages/DTO/Message.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\Message::getRole |
+| method | WordPress\AiClient\Messages\DTO\Message::toArray | wp-includes/php-ai-client/src/Messages/DTO/Message.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\Message::toArray |
+| method | WordPress\AiClient\Messages\DTO\Message::validateParts | wp-includes/php-ai-client/src/Messages/DTO/Message.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\Message::validateParts |
+| method | WordPress\AiClient\Messages\DTO\Message::withPart | wp-includes/php-ai-client/src/Messages/DTO/Message.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\Message::withPart |
+| method | WordPress\AiClient\Messages\DTO\MessagePart::__clone | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | implemented | wprs_http_client::ai_client::messages::MessagePart; suite:WordPress\AiClient\Messages\DTO\MessagePart::__clone |
+| method | WordPress\AiClient\Messages\DTO\MessagePart::__construct | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | implemented | wprs_http_client::ai_client::messages::MessagePart; suite:WordPress\AiClient\Messages\DTO\MessagePart::__construct |
+| method | WordPress\AiClient\Messages\DTO\MessagePart::fromArray | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | implemented | wprs_http_client::ai_client::messages::MessagePart; suite:WordPress\AiClient\Messages\DTO\MessagePart::fromArray |
+| method | WordPress\AiClient\Messages\DTO\MessagePart::getChannel | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | implemented | wprs_http_client::ai_client::messages::MessagePart; suite:WordPress\AiClient\Messages\DTO\MessagePart::getChannel |
+| method | WordPress\AiClient\Messages\DTO\MessagePart::getFile | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | implemented | wprs_http_client::ai_client::messages::MessagePart; suite:WordPress\AiClient\Messages\DTO\MessagePart::getFile |
+| method | WordPress\AiClient\Messages\DTO\MessagePart::getFunctionCall | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | implemented | wprs_http_client::ai_client::messages::MessagePart; suite:WordPress\AiClient\Messages\DTO\MessagePart::getFunctionCall |
+| method | WordPress\AiClient\Messages\DTO\MessagePart::getFunctionResponse | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | implemented | wprs_http_client::ai_client::messages::MessagePart; suite:WordPress\AiClient\Messages\DTO\MessagePart::getFunctionResponse |
+| method | WordPress\AiClient\Messages\DTO\MessagePart::getJsonSchema | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | implemented | wprs_http_client::ai_client::messages::MessagePart; suite:WordPress\AiClient\Messages\DTO\MessagePart::getJsonSchema |
+| method | WordPress\AiClient\Messages\DTO\MessagePart::getText | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | implemented | wprs_http_client::ai_client::messages::MessagePart; suite:WordPress\AiClient\Messages\DTO\MessagePart::getText |
+| method | WordPress\AiClient\Messages\DTO\MessagePart::getThoughtSignature | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | implemented | wprs_http_client::ai_client::messages::MessagePart; suite:WordPress\AiClient\Messages\DTO\MessagePart::getThoughtSignature |
+| method | WordPress\AiClient\Messages\DTO\MessagePart::getType | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | implemented | wprs_http_client::ai_client::messages::MessagePart; suite:WordPress\AiClient\Messages\DTO\MessagePart::getType |
+| method | WordPress\AiClient\Messages\DTO\MessagePart::toArray | wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php | implemented | wprs_http_client::ai_client::messages::MessagePart; suite:WordPress\AiClient\Messages\DTO\MessagePart::toArray |
+| method | WordPress\AiClient\Messages\DTO\ModelMessage::__construct | wp-includes/php-ai-client/src/Messages/DTO/ModelMessage.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\ModelMessage::__construct |
+| method | WordPress\AiClient\Messages\DTO\UserMessage::__construct | wp-includes/php-ai-client/src/Messages/DTO/UserMessage.php | implemented | wprs_http_client::ai_client::messages::Message; suite:WordPress\AiClient\Messages\DTO\UserMessage::__construct |
 | method | WordPress\AiClient\Operations\Contracts\OperationInterface::getId | wp-includes/php-ai-client/src/Operations/Contracts/OperationInterface.php | not started |  |
 | method | WordPress\AiClient\Operations\Contracts\OperationInterface::getState | wp-includes/php-ai-client/src/Operations/Contracts/OperationInterface.php | not started |  |
 | method | WordPress\AiClient\Operations\DTO\GenerativeAiOperation::__clone | wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php | not started |  |
@@ -14521,13 +14521,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WordPress\AiClient\Results\Contracts\ResultInterface::getModelMetadata | wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php | not started |  |
 | method | WordPress\AiClient\Results\Contracts\ResultInterface::getProviderMetadata | wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php | not started |  |
 | method | WordPress\AiClient\Results\Contracts\ResultInterface::getTokenUsage | wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php | not started |  |
-| method | WordPress\AiClient\Results\DTO\Candidate::__clone | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | not started |  |
-| method | WordPress\AiClient\Results\DTO\Candidate::__construct | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | not started |  |
-| method | WordPress\AiClient\Results\DTO\Candidate::fromArray | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | not started |  |
-| method | WordPress\AiClient\Results\DTO\Candidate::getFinishReason | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | not started |  |
-| method | WordPress\AiClient\Results\DTO\Candidate::getJsonSchema | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | not started |  |
-| method | WordPress\AiClient\Results\DTO\Candidate::getMessage | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | not started |  |
-| method | WordPress\AiClient\Results\DTO\Candidate::toArray | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | not started |  |
+| method | WordPress\AiClient\Results\DTO\Candidate::__clone | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | implemented | wprs_http_client::ai_client::messages::Candidate; suite:WordPress\AiClient\Results\DTO\Candidate::__clone |
+| method | WordPress\AiClient\Results\DTO\Candidate::__construct | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | implemented | wprs_http_client::ai_client::messages::Candidate; suite:WordPress\AiClient\Results\DTO\Candidate::__construct |
+| method | WordPress\AiClient\Results\DTO\Candidate::fromArray | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | implemented | wprs_http_client::ai_client::messages::Candidate; suite:WordPress\AiClient\Results\DTO\Candidate::fromArray |
+| method | WordPress\AiClient\Results\DTO\Candidate::getFinishReason | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | implemented | wprs_http_client::ai_client::messages::Candidate; suite:WordPress\AiClient\Results\DTO\Candidate::getFinishReason |
+| method | WordPress\AiClient\Results\DTO\Candidate::getJsonSchema | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | implemented | wprs_http_client::ai_client::messages::Candidate; suite:WordPress\AiClient\Results\DTO\Candidate::getJsonSchema |
+| method | WordPress\AiClient\Results\DTO\Candidate::getMessage | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | implemented | wprs_http_client::ai_client::messages::Candidate; suite:WordPress\AiClient\Results\DTO\Candidate::getMessage |
+| method | WordPress\AiClient\Results\DTO\Candidate::toArray | wp-includes/php-ai-client/src/Results/DTO/Candidate.php | implemented | wprs_http_client::ai_client::messages::Candidate; suite:WordPress\AiClient\Results\DTO\Candidate::toArray |
 | method | WordPress\AiClient\Results\DTO\GenerativeAiResult::__clone | wp-includes/php-ai-client/src/Results/DTO/GenerativeAiResult.php | not started |  |
 | method | WordPress\AiClient\Results\DTO\GenerativeAiResult::__construct | wp-includes/php-ai-client/src/Results/DTO/GenerativeAiResult.php | not started |  |
 | method | WordPress\AiClient\Results\DTO\GenerativeAiResult::fromArray | wp-includes/php-ai-client/src/Results/DTO/GenerativeAiResult.php | not started |  |

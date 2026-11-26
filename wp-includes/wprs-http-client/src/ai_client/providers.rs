@@ -35,6 +35,16 @@ pub(crate) fn clone_php_value(v: &Value) -> Result<Value, Thrown> {
             Some(o) => o.clone_php().map(|c| c.to_value()),
             None => Ok(v.clone()),
         },
+        super::messages::Message::CLASS
+        | super::messages::Message::MODEL_CLASS
+        | super::messages::Message::USER_CLASS => match super::messages::Message::from_value(v) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(v.clone()),
+        },
+        super::messages::Candidate::CLASS => match super::messages::Candidate::from_value(v) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(v.clone()),
+        },
         _ => Ok(v.clone()),
     }
 }
