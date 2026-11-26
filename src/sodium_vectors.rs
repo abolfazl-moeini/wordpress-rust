@@ -12,7 +12,7 @@ use wprs_auth::sodium::{
     curve25519::{self as curve, Fe, GeArg, GeCached, GeP1p1, GeP2, GeP3, GePrecomp},
     curve25519_ge as ge, ed25519 as ed,
     poly1305::{self, Poly1305State},
-    require_string, salsa20,
+    require_string, ristretto255 as ri, salsa20,
     secretstream::SecretStreamState,
     siphash, util, x25519 as x,
 };
@@ -1078,6 +1078,11 @@ fn curve_arg(v: &Json) -> Result<CurveArg, SodiumError> {
         }
         bytes
     };
+    if let Some(sc) = map.get("rpoint_of") {
+        return Ok(CurveArg::Bytes(ri::scalarmult_ristretto255_base(
+            &curve_hex(sc)?,
+        )?));
+    }
     if let Some(seed) = map.get("pk_of") {
         return Ok(CurveArg::Bytes(ed::publickey_from_secretkey(&curve_hex(
             seed,
@@ -1291,6 +1296,137 @@ fn curve_fn(name: &str, args: &[Json]) -> Result<Json, SodiumError> {
             0,
         )?)?)),
         "clamp" => out(CurveArg::Bytes(ge::clamp(&bytes(&mut decoded, 0)?))),
+        "fe_cneg" => out(CurveArg::Fe(ri::fe_cneg(&arg!(0, Fe), int(1)))),
+        "fe_abs" => out(CurveArg::Fe(ri::fe_abs(&arg!(0, Fe)))),
+        "fe_iszero" => Ok(json!(ri::fe_iszero(&arg!(0, Fe)))),
+        "ristretto255_sqrt_ratio_m1" => {
+            let (x, nonsquare) = ri::ristretto255_sqrt_ratio_m1(&arg!(0, Fe), &arg!(1, Fe));
+            Ok(json!({"x": curve_out(CurveArg::Fe(x)), "nonsquare": nonsquare}))
+        }
+        "ristretto255_point_is_canonical" => Ok(json!(ri::ristretto255_point_is_canonical(
+            &bytes(&mut decoded, 0)?
+        )?)),
+        "ristretto255_frombytes" => {
+            let s = bytes(&mut decoded, 0)?;
+            let skip = match args.get(1) {
+                Some(Json::Bool(b)) => *b,
+                Some(Json::Number(n)) => n.as_i64().unwrap_or(0) != 0,
+                _ => false,
+            };
+            let (hh, res) = ri::ristretto255_frombytes(&s, skip)?;
+            Ok(json!({"h": curve_out(CurveArg::P3(hh)), "res": res}))
+        }
+        "ristretto255_p3_tobytes" => {
+            out(CurveArg::Bytes(ri::ristretto255_p3_tobytes(&arg!(0, P3))))
+        }
+        "ristretto255_elligator" => out(CurveArg::P3(ri::ristretto255_elligator(&arg!(0, Fe)))),
+        "ristretto255_from_hash" => out(CurveArg::Bytes(ri::ristretto255_from_hash(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "is_valid_point" => Ok(json!(ri::is_valid_point(&bytes(&mut decoded, 0)?)?)),
+        "ristretto255_add" => {
+            let (p, q) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(ri::ristretto255_add(&p, &q)?))
+        }
+        "ristretto255_sub" => {
+            let (p, q) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(ri::ristretto255_sub(&p, &q)?))
+        }
+        "h2c_string_to_hash_sha256"
+        | "h2c_string_to_hash_sha512"
+        | "h2c_string_to_hash"
+        | "_string_to_element"
+        | "ristretto255_scalar_from_string" => {
+            let alg_at = |i: usize| -> Result<Value, SodiumError> {
+                value_in(args.get(i).unwrap_or(&Json::Null)).map_err(SodiumError::runtime)
+            };
+            let opt = |decoded: &mut Vec<Option<CurveArg>>,
+                       i: usize|
+             -> Result<Option<Vec<u8>>, SodiumError> {
+                match decoded.get_mut(i).and_then(Option::take) {
+                    Some(CurveArg::Bytes(b)) => Ok(Some(b)),
+                    Some(CurveArg::Val(Value::Null)) => Ok(None),
+                    _ => Err(SodiumError::runtime("curve argument has the wrong type")),
+                }
+            };
+            match name {
+                "h2c_string_to_hash_sha256"
+                | "h2c_string_to_hash_sha512"
+                | "h2c_string_to_hash" => {
+                    let ctx = opt(&mut decoded, 1)?;
+                    let msg = bytes(&mut decoded, 2)?;
+                    let r = match name {
+                        "h2c_string_to_hash_sha256" => {
+                            ri::h2c_string_to_hash_sha256(int(0), ctx.as_deref(), &msg)?
+                        }
+                        "h2c_string_to_hash_sha512" => {
+                            ri::h2c_string_to_hash_sha512(int(0), ctx.as_deref(), &msg)?
+                        }
+                        _ => ri::h2c_string_to_hash(int(0), ctx.as_deref(), &msg, &alg_at(3)?)?,
+                    };
+                    out(CurveArg::Bytes(r))
+                }
+                "_string_to_element" => {
+                    let ctx = opt(&mut decoded, 0)?;
+                    let msg = bytes(&mut decoded, 1)?;
+                    out(CurveArg::Bytes(ri::string_to_element(
+                        ctx.as_deref(),
+                        &msg,
+                        &alg_at(2)?,
+                    )?))
+                }
+                _ => {
+                    let ctx = opt(&mut decoded, 0)?;
+                    let msg = bytes(&mut decoded, 1)?;
+                    out(CurveArg::Bytes(ri::ristretto255_scalar_from_string(
+                        ctx.as_deref(),
+                        &msg,
+                        &alg_at(2)?,
+                    )?))
+                }
+            }
+        }
+        "ristretto255_random" => {
+            let r = ri::ristretto255_random()?;
+            Ok(json!({"len": r.len(), "valid": ri::is_valid_point(&r)?}))
+        }
+        "ristretto255_scalar_random" => {
+            let r = ri::ristretto255_scalar_random()?;
+            Ok(json!({
+                "len": r.len(),
+                "lt_l": ed::check_s_lt_l(&r)?,
+                "top_clear": (r[31] & 0xe0) == 0,
+                "nonzero": r != vec![0u8; 32],
+            }))
+        }
+        "ristretto255_scalar_complement" => out(CurveArg::Bytes(
+            ri::ristretto255_scalar_complement(&bytes(&mut decoded, 0)?)?,
+        )),
+        "ristretto255_scalar_invert" => out(CurveArg::Bytes(ri::ristretto255_scalar_invert(
+            &bytes(&mut decoded, 0)?,
+        )?)),
+        "ristretto255_scalar_negate" => out(CurveArg::Bytes(ri::ristretto255_scalar_negate(
+            &bytes(&mut decoded, 0)?,
+        )?)),
+        "ristretto255_scalar_reduce" => out(CurveArg::Bytes(ri::ristretto255_scalar_reduce(
+            &bytes(&mut decoded, 0)?,
+        )?)),
+        "ristretto255_scalar_add" | "ristretto255_scalar_sub" | "ristretto255_scalar_mul" => {
+            let (a, b) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(match name {
+                "ristretto255_scalar_add" => ri::ristretto255_scalar_add(&a, &b)?,
+                "ristretto255_scalar_sub" => ri::ristretto255_scalar_sub(&a, &b)?,
+                _ => ri::ristretto255_scalar_mul(&a, &b)?,
+            }))
+        }
+        "scalarmult_ristretto255" => {
+            let (n, p) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(ri::scalarmult_ristretto255(&n, &p)?))
+        }
+        "scalarmult_ristretto255_base" => out(CurveArg::Bytes(ri::scalarmult_ristretto255_base(
+            &bytes(&mut decoded, 0)?,
+        )?)),
         "fe_cswap" => {
             let mut f = arg!(0, Fe);
             let mut g = arg!(1, Fe);

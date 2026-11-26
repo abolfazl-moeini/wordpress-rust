@@ -13,6 +13,7 @@ pub mod curve25519_ge;
 pub mod curve25519_h;
 pub mod ed25519;
 pub mod poly1305;
+pub mod ristretto255;
 pub mod salsa20;
 pub mod secretstream;
 pub mod siphash;

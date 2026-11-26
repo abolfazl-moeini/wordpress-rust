@@ -495,6 +495,12 @@ function wprs_sodium_aegis(array $spec): array {
     }
 }
 
+class Wprs_Ristretto_Expose extends ParagonIE_Sodium_Core_Ristretto255 {
+    public static function h2c_string_to_hash_sha256($hLen, $ctx, $msg) { return parent::h2c_string_to_hash_sha256($hLen, $ctx, $msg); }
+    public static function h2c_string_to_hash_sha512($hLen, $ctx, $msg) { return parent::h2c_string_to_hash_sha512($hLen, $ctx, $msg); }
+    public static function _string_to_element($ctx, $msg, $hash_alg) { return parent::_string_to_element($ctx, $msg, $hash_alg); }
+}
+
 function wprs_curve_limbs(ParagonIE_Sodium_Core_Curve25519_Fe $v): array {
     return [$v->e0, $v->e1, $v->e2, $v->e3, $v->e4, $v->e5, $v->e6, $v->e7, $v->e8, $v->e9];
 }
@@ -521,6 +527,7 @@ function wprs_curve_arg($v) {
         $s[$idx] = chr(ord($s[$idx]) ^ 1);
         return $s;
     };
+    if (isset($v['rpoint_of'])) { return ParagonIE_Sodium_Core_Ristretto255::scalarmult_ristretto255_base(hex2bin($v['rpoint_of'])); }
     if (isset($v['pk_of'])) { return $E::publickey_from_secretkey(hex2bin($v['pk_of'])); }
     if (isset($v['sk_of'])) { $seed = hex2bin($v['sk_of']); return $seed . $E::publickey_from_secretkey($seed); }
     if (isset($v['sig_msg'])) {
@@ -561,6 +568,9 @@ function wprs_curve_out($v) {
     }
     if (is_string($v)) {
         return ['hex' => bin2hex($v)];
+    }
+    if (is_array($v)) {
+        return array_map('wprs_curve_out', $v);
     }
     return $v;
 }
@@ -618,9 +628,13 @@ function wprs_sodium_curve(array $spec): array {
                     $pk = $cls::publickey_from_secretkey(substr($kp, 0, 32));
                     return ['len' => strlen($kp), 'consistent' => substr($kp, 32, 32) === $pk && substr($kp, 64, 32) === $pk];
                 }
-                if ($fn === 'scalar_random') {
-                    $r = $cls::scalar_random();
+                if ($fn === 'scalar_random' || $fn === 'ristretto255_scalar_random') {
+                    $r = $cls::{$fn}();
                     return ['len' => strlen($r), 'lt_l' => $cls::check_S_lt_L($r), 'top_clear' => (ord($r[31]) & 0xe0) === 0, 'nonzero' => $r !== str_repeat("\0", 32)];
+                }
+                if ($fn === 'ristretto255_random') {
+                    $r = $cls::ristretto255_random();
+                    return ['len' => strlen($r), 'valid' => $cls::is_valid_point($r)];
                 }
                 return wprs_curve_out($cls::{$fn}(...$args));
             })(),

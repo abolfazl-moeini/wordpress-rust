@@ -162,6 +162,18 @@ register('ParagonIE_Sodium_Core_Ed25519', 'src/Core/Ed25519.php', [
     'small_order', 'scalar_complement', 'scalar_random', 'scalar_negate', 'scalar_add', 'scalar_sub',
 ], 64)
 
+# Slice 9: Core\Ristretto255 (28 methods)
+register('ParagonIE_Sodium_Core_Ristretto255', 'src/Core/Ristretto255.php', [
+    'fe_cneg', 'fe_abs', 'fe_iszero', 'ristretto255_sqrt_ratio_m1', 'ristretto255_point_is_canonical',
+    'ristretto255_frombytes', 'ristretto255_p3_tobytes', 'ristretto255_elligator', 'ristretto255_from_hash',
+    'is_valid_point', 'ristretto255_add', 'ristretto255_sub', 'h2c_string_to_hash_sha256',
+    'h2c_string_to_hash_sha512', 'h2c_string_to_hash', '_string_to_element', 'ristretto255_random',
+    'ristretto255_scalar_random', 'ristretto255_scalar_complement', 'ristretto255_scalar_invert',
+    'ristretto255_scalar_negate', 'ristretto255_scalar_add', 'ristretto255_scalar_sub',
+    'ristretto255_scalar_mul', 'ristretto255_scalar_from_string', 'ristretto255_scalar_reduce',
+    'scalarmult_ristretto255', 'scalarmult_ristretto255_base',
+], 64)
+
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
 
@@ -1998,6 +2010,117 @@ def ed25519_programs(rng, cls, method, n):
     return out[:n]
 
 
+def ristretto_programs(rng, method, n):
+    cls = 'Wprs_Ristretto_Expose'
+
+    def limb():
+        r = rng.random()
+        if r < 0.1:
+            return rng.choice([0, 1, -1, 2 ** 25, 2 ** 26 - 1, -(2 ** 25)])
+        return rng.randint(-(2 ** 26), 2 ** 26)
+
+    def fe():
+        return {'fe': [limb() for _ in range(10)]}
+
+    def key(nbytes=32):
+        return rand_bytes(rng, nbytes, nbytes).hex()
+
+    def fn(name, *args):
+        return {'curve': {'op': 'fe_fn', 'cls': cls, 'fn': name, 'args': list(args)}}
+
+    def rscalar():
+        return hx(rand_bytes(rng, 32, 32))
+
+    def rpoint():
+        return {'rpoint_of': key()}
+
+    def point_or_junk(p_junk=0.2):
+        r = rng.random()
+        if r < p_junk:
+            return hx(rand_bytes(rng, 32, 32))
+        if r < p_junk + 0.05:
+            return hx(rand_bytes(rng, 0, 40))
+        return rpoint()
+
+    def p3():
+        if rng.random() < 0.6:
+            return {'scalarbase': key()}
+        return {'p3': [[limb() for _ in range(10)] for _ in range(4)]}
+
+    def ctx():
+        r = rng.random()
+        if r < 0.25:
+            return None
+        if r < 0.85:
+            return hx(rand_bytes(rng, 0, 40))
+        return hx(rand_bytes(rng, 250, 300))
+
+    def alg():
+        return rng.choice([1, 2, 1, 2, True, hx('1'), hx('2'), 3, 0, None, 1.0, hx('abc'), False])
+
+    def hlen():
+        return rng.choice([0, 1, 32, 48, 64, 64, 65, 100, 127, 128, 129, 200, 255, 256, 300])
+
+    msg = lambda: hx(rand_bytes(rng, 0, 60))
+
+    out = []
+    if method == 'fe_cneg':
+        out = [fn(method, fe(), rng.choice([0, 1, 0, 1, 2, -1])) for _ in range(n)]
+    elif method in ('fe_abs', 'fe_iszero', 'ristretto255_elligator'):
+        out = [fn(method, {'fe': [0] * 10})] + [fn(method, fe()) for _ in range(n)]
+    elif method == 'ristretto255_sqrt_ratio_m1':
+        out = [fn(method, {'fe': [0] * 10}, {'fe': [0] * 10}), fn(method, {'fe': [1] + [0] * 9}, {'fe': [1] + [0] * 9}),
+               fn(method, {'fe': [0] * 10}, fe()), fn(method, fe(), {'fe': [0] * 10})]
+        out += [fn(method, fe(), fe()) for _ in range(n)]
+    elif method in ('ristretto255_point_is_canonical',):
+        fixed = [b'\x00' * 32, b'\xff' * 32, b'\xed' + b'\xff' * 30 + b'\x7f', b'\xec' + b'\xff' * 30 + b'\x7f',
+                 b'\x01' + b'\x00' * 31, b'\x00' * 31, b'', b'\x00' * 33]
+        out = [fn(method, hx(b)) for b in fixed]
+        while len(out) < n:
+            out.append(fn(method, point_or_junk(0.4)))
+    elif method == 'ristretto255_frombytes':
+        for i in range(n):
+            out.append(fn(method, point_or_junk(0.3), rng.choice([False, False, True, 0, 1])))
+    elif method == 'ristretto255_p3_tobytes':
+        out = [fn(method, p3()) for _ in range(n)]
+    elif method == 'ristretto255_from_hash':
+        out = [fn(method, hx(rand_bytes(rng, 64, 64) if rng.random() < 0.9 else rand_bytes(rng, 0, 70))) for _ in range(n)]
+    elif method == 'is_valid_point':
+        out = [fn(method, point_or_junk(0.4)) for _ in range(n)]
+    elif method in ('ristretto255_add', 'ristretto255_sub'):
+        out = [fn(method, point_or_junk(0.1), point_or_junk(0.1)) for _ in range(n)]
+    elif method in ('h2c_string_to_hash_sha256', 'h2c_string_to_hash_sha512'):
+        out = [fn(method, hlen(), ctx(), msg()) for _ in range(n)]
+    elif method == 'h2c_string_to_hash':
+        out = [fn(method, hlen(), ctx(), msg(), alg()) for _ in range(n)]
+    elif method == '_string_to_element':
+        out = [fn(method, ctx(), msg(), alg()) for _ in range(n)]
+    elif method in ('ristretto255_random', 'ristretto255_scalar_random'):
+        out = [fn(method) for _ in range(n)]
+    elif method in ('ristretto255_scalar_complement', 'ristretto255_scalar_invert', 'ristretto255_scalar_negate'):
+        out = [fn(method, hx(rand_bytes(rng, 32, 32) if rng.random() < 0.9 else rand_bytes(rng, 0, 40))) for _ in range(n)]
+    elif method in ('ristretto255_scalar_add', 'ristretto255_scalar_sub', 'ristretto255_scalar_mul'):
+        out = [fn(method, hx(rand_bytes(rng, 32, 32) if rng.random() < 0.92 else rand_bytes(rng, 0, 40)),
+                  hx(rand_bytes(rng, 32, 32) if rng.random() < 0.92 else rand_bytes(rng, 0, 40))) for _ in range(n)]
+    elif method == 'ristretto255_scalar_reduce':
+        out = [fn(method, hx(rand_bytes(rng, 64, 64) if rng.random() < 0.9 else rand_bytes(rng, 0, 70))) for _ in range(n)]
+    elif method == 'ristretto255_scalar_from_string':
+        out = [fn(method, ctx(), msg(), alg()) for _ in range(n)]
+    elif method == 'scalarmult_ristretto255':
+        for i in range(n):
+            nn = rng.choice([32, 32, 32, 32, 31, 33, 0])
+            out.append(fn(method, hx(rand_bytes(rng, nn, nn)), point_or_junk(0.15)))
+    elif method == 'scalarmult_ristretto255_base':
+        fixed = [b'\x00' * 32, b'\x01' + b'\x00' * 31, b'\xff' * 32, b'\x00' * 31, b'\x00' * 30, b'', b'\x01' * 40]
+        out = [fn(method, hx(b)) for b in fixed]
+        while len(out) < n:
+            nn = rng.choice([32, 32, 32, 32, 31, 30, 33, 40])
+            out.append(fn(method, hx(rand_bytes(rng, nn, nn))))
+    else:
+        raise KeyError(method)
+    return out[:n]
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
@@ -2026,6 +2149,8 @@ def programs_for(function):
         return secretstream_programs(rng, method, n)
     if cls in ('ParagonIE_Sodium_Core_AES', 'ParagonIE_Sodium_Core_AES_Block', 'ParagonIE_Sodium_Core_AES_KeySchedule'):
         return aes_programs(rng, cls, method, n)
+    if cls == 'ParagonIE_Sodium_Core_Ristretto255':
+        return ristretto_programs(rng, method, n)
     if cls in ('ParagonIE_Sodium_Core_X25519', 'ParagonIE_Sodium_Core_Ed25519'):
         return ed25519_programs(rng, cls, method, n)
     if cls == 'ParagonIE_Sodium_Core_Curve25519' and method not in (
