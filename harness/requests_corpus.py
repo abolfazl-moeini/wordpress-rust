@@ -144,18 +144,35 @@ MAILER_METHODS = ['isHTML', 'isSMTP', 'isMail', 'isSendmail', 'isQmail', 'parseS
 for _m in MAILER_METHODS:
     COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
     SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
+FLV_CLASSES = {
+    'AMFStream': ['__construct', 'readByte', 'readInt', 'readLong', 'readDouble', 'readUTF', 'readLongUTF', 'read', 'peekByte', 'peekInt', 'peekLong', 'peekDouble', 'peekUTF', 'peekLongUTF'],
+    'AMFReader': ['__construct', 'readData', 'readDouble', 'readBoolean', 'readString', 'readObject', 'readMixedArray', 'readArray', 'readDate', 'readLongString', 'readXML', 'readTypedObject'],
+    'AVCSequenceParameterSetReader': ['__construct', 'readData', 'skipBits', 'getBit', 'getBits', 'expGolombUe', 'expGolombSe', 'getWidth', 'getHeight'],
+}
+for _c, _ms in FLV_CLASSES.items():
+    for _m in _ms:
+        COUNTS[f'{_c}::{_m}'] = 192
+        SOURCES[f'{_c}::{_m}'] = 'wp-includes/ID3/module.audio-video.flv.php'
+PCLZIP_FUNCS = ['PclZipUtilPathReduction', 'PclZipUtilPathInclusion', 'PclZipUtilTranslateWinPath', 'PclZipUtilOptionText',
+                'PclZip::errorCode', 'PclZip::errorName', 'PclZip::errorInfo', 'PclZip::privErrorLog', 'PclZip::privErrorReset', 'PclZip::__construct', 'PclZip::PclZip',
+                'PclZip::privConvertHeader2FileInfo', 'PclZip::privOptionDefaultThreshold', 'PclZip::privCalculateStoredFilename']
+for _f in PCLZIP_FUNCS:
+    COUNTS[_f] = 192
+    SOURCES[_f] = 'wp-admin/includes/class-pclzip.php'
 GETID3_MODULES = {
     'getid3_ac3': ('module.audio.ac3.php', ['sampleRateCodeLookup', 'sampleRateCodeLookup2', 'serviceTypeLookup', 'audioCodingModeLookup', 'centerMixLevelLookup',
                                             'surroundMixLevelLookup', 'dolbySurroundModeLookup', 'channelsEnabledLookup', 'heavyCompression', 'roomTypeLookup',
                                             'frameSizeLookup', 'bitrateLookup', 'blocksPerSyncFrame']),
     'getid3_dts': ('module.audio.dts.php', ['bitrateLookup', 'sampleRateLookup', 'bitPerSampleLookup', 'numChannelsLookup', 'channelArrangementLookup', 'dialogNormalization']),
-    'getid3_flac': ('module.audio.flac.php', ['metaBlockTypeLookup', 'applicationIDLookup', 'pictureTypeLookup']),
+    'getid3_flac': ('module.audio.flac.php', ['metaBlockTypeLookup', 'applicationIDLookup', 'pictureTypeLookup', 'parseSTREAMINFOdata']),
     'getid3_ogg': ('module.audio.ogg.php', ['SpeexBandModeLookup', 'OggPageSegmentLength', 'get_quality_from_nominal_bitrate', 'TheoraColorSpace', 'TheoraPixelFormat']),
     'getid3_flv': ('module.audio-video.flv.php', ['audioFormatLookup', 'audioRateLookup', 'audioBitDepthLookup', 'videoCodecLookup']),
     'getid3_id3v2': ('module.tag.id3v2.php', ['LanguageLookup', 'ETCOEventLookup', 'SYTLContentTypeLookup', 'APICPictureTypeLookup', 'COMRReceivedAsLookup', 'RVA2ChannelTypeLookup',
                                               'FrameNameLongLookup', 'FrameNameShortLookup', 'TextEncodingTerminatorLookup', 'TextEncodingNameLookup', 'RemoveStringTerminator',
                                               'MakeUTF16emptyStringEmpty', 'IsValidID3v2FrameName', 'IsANumber', 'IsValidDateStampString', 'ID3v2HeaderLength',
-                                              'ID3v22iTunesBrokenFrameName']),
+                                              'ID3v22iTunesBrokenFrameName', 'LookupExtendedHeaderRestrictionsTagSizeLimits', 'LookupExtendedHeaderRestrictionsTextEncodings',
+                                              'LookupExtendedHeaderRestrictionsTextFieldSize', 'LookupExtendedHeaderRestrictionsImageEncoding',
+                                              'LookupExtendedHeaderRestrictionsImageSizeSize', 'LookupCurrencyUnits', 'LookupCurrencyCountry']),
     'getid3_mp3': ('module.audio.mp3.php', ['MPEGaudioVersionArray', 'MPEGaudioLayerArray', 'MPEGaudioBitrateArray', 'MPEGaudioFrequencyArray', 'MPEGaudioChannelModeArray',
                                             'MPEGaudioModeExtensionArray', 'MPEGaudioEmphasisArray', 'MPEGaudioHeaderBytesValid', 'MPEGaudioHeaderValid', 'MPEGaudioHeaderDecode',
                                             'MPEGaudioFrameLength', 'ClosestStandardMP3Bitrate', 'XingVBRidOffset', 'LAMEvbrMethodLookup', 'LAMEmiscStereoModeLookup',
@@ -653,6 +670,8 @@ def response_value(rng):
 
 
 def misc_program(rng, function):
+    if function in PCLZIP_FUNCS and '::' not in function:
+        return [pclzip_program(rng, function) for _ in range(COUNTS[function])]
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2]
     if cls == 'Exception':
@@ -2032,6 +2051,15 @@ def getid3_module_program2(rng, function):
     name = function.split('::')[1]
     cls = function.split('::')[0]
     scalar = lambda: rng.choice([0, 1, 2, 3, 4, 5, 15, 16, 255, -1, hx(''), hx('1'), 1.5, None, True, False])
+    if name == 'parseSTREAMINFOdata':
+        raw = bytes(rng.getrandbits(8) for _ in range(rng.choice([34, 34, 34, 20, 10, 0, 40])))
+        if rng.random() < .3:
+            raw = bytes([0x10, 0, 0x10, 0, 0, 0, 0, 0, 0, 0]) + bytes([0x0a, 0xc4, 0x42, 0xf0, 0, 0x01, 0x51, 0x80]) + raw[18:]
+        return {'args': [hx(raw) if rng.random() < .95 else rng.choice([None, 5])]}
+    if name.startswith('LookupExtendedHeaderRestrictions'):
+        return {'gid3': True, 'args': [rng.choice([0, 1, 2, 3, 4, -1, 255, hx('1'), hx('x'), 1.5, None, True, False])]}
+    if name in ('LookupCurrencyUnits', 'LookupCurrencyCountry'):
+        return {'gid3': True, 'args': [hx(rng.choice(['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'ZZZ', '', 'usd', 'AED', 'ZWD', 'YER', 'CHF', 'xyz'])) if rng.random() < .94 else rng.choice([None, 5, True])]}
     if cls == 'getid3_id3v2':
         if name == 'LanguageLookup':
             codes = ['eng', 'ENG', 'xxx', 'XXX', 'deu', 'fre', 'zho', 'abc', '', 'e', 'engl', 'Afar', 'aar', 'zul', 'tlh', 'mis', 'und']
@@ -2227,6 +2255,196 @@ def getid3_format_program(rng, function):
     if rng.random() < .8:
         args.append(hx(rng.choice(['', 'song.mp3', 'a.MP2', 'b.mp1', 'c.mpa', 'x.mpc', 'y.mpp', 'z.mp+', 'd.cue', 'e.CUE', 'f.txt', 'g.mp3\n', 'h.mp4', 'mp3', '.mp3', 'a.cue\n'])))
     return {'inst': {}, 'args': args}
+
+
+PCLZIP_PATHS = ['a/b/c', '/a/b', 'a/./b', 'a/../b', '../a', 'a/b/..', '/', '', '.', '..', 'a//b', 'a/b/', '/../a', '/a/../../b', 'a/../..', 'a/b/../../..', '/a/b/c/..', 'x', '//a', 'a/.',
+                '0', 'dir/sub/file.txt', 'dir/', '../../x/y', 'a/b/../c/./d', '/a/b/../../../c', 'one/two/../../..', 'a/0/b', 'caf\u00e9/x']
+PCLZIP_CODES = [0, 1, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14, -15, -16, -17, -18, -19, -20, -21, 2, 99, -99, hx('-3'), hx('x'), None, True, 1.5]
+
+
+def pclzip_program(rng, function):
+    cls, name = function.split('::') if '::' in function else ('pclzip_fn', function)
+    path = lambda: hx(rng.choice(PCLZIP_PATHS)) if rng.random() < .94 else rng.choice([None, 0, 5, True])
+    if cls == 'pclzip_fn':
+        if name == 'PclZipUtilPathReduction':
+            return {'fn': True, 'args': [path()]}
+        if name == 'PclZipUtilPathInclusion':
+            plain = [p for p in PCLZIP_PATHS if p != '.' and not p.startswith('./')]
+            pair = rng.choice([('a/b', 'a/b/c'), ('a/b/', 'a/b'), ('/x', '/x/y'), ('a', 'b'), ('', 'x'), ('x', ''), ('a/b', 'a'), ('//a', '/a/b'), ('a//b', 'a/b/c'), ('1', '01'), ('a/b/c', 'a/b/c/'), ('/', '/a')])
+            if rng.random() < .5:
+                pair = (rng.choice(plain), rng.choice(plain))
+            return {'fn': True, 'args': [hx(pair[0]), hx(pair[1])]}
+        if name == 'PclZipUtilTranslateWinPath':
+            args = [hx(rng.choice(['C:\\dir\\file', 'a/b', '\\\\srv\\share', 'x:y', '', 'a\\b'])) if rng.random() < .94 else rng.choice([None, 5])]
+            if rng.random() < .5:
+                args.append(rng.choice([True, False]))
+            return {'fn': True, 'args': args}
+        return {'fn': True, 'args': [rng.choice([77001, 77002, 77003, 77004, 77008, 77012, 77019, 77020, 77021, 77022, 78001, 78004, 78008, 79001, 79003, 79006, 77000, 78000, 79007, 0, 1, -1, hx('77001'), hx('78002'),
+                                              77001.0, 77020.5, True, False, None, hx(''), hx('abc'), hx('PCLZIP_OPT_PATH'), 77023, 99999])]}
+    ops = []
+    for _ in range(rng.choice([0, 0, 1, 2])):
+        if rng.random() < .8:
+            ops.append({'m': 'privErrorLog', 'a': [rng.choice(PCLZIP_CODES), hx(rng.choice(['boom', '', 'Unable to open', 'x [y]']))]})
+        else:
+            ops.append({'m': 'privErrorReset', 'a': []})
+    spec = {'ctor': [hx(rng.choice(['test.zip', '', '/tmp/a.zip', 'x']))], 'ops': ops, 'memory_limit': hx('-1')}
+    if name == '__construct':
+        spec['ops'] = []
+        spec['ctor'] = [rng.choice([hx('a.zip'), hx(''), 5, None, True, seq([hx('x')])])]
+    elif name == 'PclZip':
+        spec['ops'] = ops + [{'m': 'PclZip', 'a': [rng.choice([hx('b.zip'), hx(''), 5, None])]}]
+    elif name in ('errorName', 'errorInfo'):
+        spec['ops'] = ops + [{'m': name, 'a': ([rng.choice([True, False, 1, 0, None, hx('x')])] if rng.random() < .75 else [])}]
+    elif name in ('errorCode', 'privErrorReset'):
+        spec['ops'] = ops + [{'m': name, 'a': []}]
+    elif name == 'privErrorLog':
+        args = []
+        if rng.random() < .85:
+            args.append(rng.choice(PCLZIP_CODES))
+            if rng.random() < .8:
+                args.append(hx(rng.choice(['boom', '', 'Unable to open', 'x [y]'])))
+        spec['ops'] = ops + [{'m': 'privErrorLog', 'a': args}, {'m': 'errorInfo', 'a': [rng.choice([True, False])]}]
+    elif name == 'privConvertHeader2FileInfo':
+        header = arr([('filename', path()), ('stored_filename', path()), ('size', rng.choice([0, 100, 2**33])), ('compressed_size', rng.choice([0, 50])), ('mtime', rng.choice([0, 1700000000])),
+                      ('comment', hx(rng.choice(['', 'c']))), ('external', rng.choice([0, 0x10, 0x20, 0x30, 0x41ED0010, 0x81A40000, 16, hx('16')])), ('index', rng.choice([0, 3])),
+                      ('status', hx(rng.choice(['ok', 'skipped']))), ('crc', rng.choice([0, 123456789]))])
+        if rng.random() < .15:
+            header = arr([('filename', path())])
+        info = arr([]) if rng.random() < .7 else arr([('old', 1), ('filename', hx('x'))])
+        spec['ops'] = ops + [{'m': name, 'a': [header, info]}]
+    elif name == 'privOptionDefaultThreshold':
+        spec['memory_limit'] = hx(rng.choice(['512M', '1G', '1024M', '2G', '2048m', '3g', '4194304k', '2000000K', '1073741824', '2147483648', '-1', '1g', ' 1G ', '1500M', '999999K', '8G']))
+        options = arr([]) if rng.random() < .6 else rng.choice([arr([(77020, 5)]), arr([(77022, 1)]), arr([(77001, hx('x'))]), arr([(77020, None)]), arr([(77021, 1)])])
+        spec['ops'] = ops + [{'m': name, 'a': [options]}]
+    else:
+        descr = [('filename', path())]
+        if rng.random() < .25:
+            descr.append(('new_short_name', hx(rng.choice(['short.txt', 'x', ''])))) if rng.random() < .6 else descr.append(('new_full_name', hx(rng.choice(['full/name.txt', '../x', 'a\\b']))))
+        options = []
+        if rng.random() < .45:
+            options.append((77002, hx(rng.choice(['add', 'add/', '/abs', '', 'a/b']))))
+        if rng.random() < .45:
+            options.append((77003, hx(rng.choice(['dir', 'dir/', './dir', 'a/b', '/a', '', 'a/b/c.txt', '0']))))
+        if rng.random() < .2:
+            options.append((77004, rng.choice([1, 0, True, hx('1'), hx('0')])))
+        spec['ops'] = ops + [{'m': name, 'a': [arr(descr), arr(options)]}]
+    return {'pclzip': spec}
+
+
+def amf_value(rng, depth=0, arrays=True):
+    import struct
+    def utf(text):
+        raw = text.encode()
+        return struct.pack('>H', len(raw)) + raw
+    kinds = ['double', 'bool', 'string', 'null', 'date', 'long', 'xml']
+    if depth < 2:
+        kinds += ['object', 'typed'] + (['mixed', 'array'] if arrays else [])
+    kind = rng.choice(kinds)
+    if kind == 'double':
+        return b'\x00' + struct.pack('>d', rng.choice([0.0, 1.5, -2.25, 1e10, 3.14159, 100.0, 1700000000.0]))
+    if kind == 'bool':
+        return b'\x01' + bytes([rng.choice([0, 1, 2])])
+    if kind == 'string':
+        return b'\x02' + utf(rng.choice(['', 'hello', 'café', 'a b', '0', 'long string ' * 3]))
+    if kind == 'null':
+        return b'\x06'
+    if kind == 'date':
+        return b'\x0b' + struct.pack('>d', 1700000000000.0) + struct.pack('>h', rng.choice([0, 60, -60]))
+    if kind == 'long':
+        raw = b'long text ' * rng.randint(0, 3)
+        return b'\x0d' + struct.pack('>I', len(raw)) + raw
+    if kind == 'xml':
+        raw = b'<x/>'
+        return b'\x0f' + struct.pack('>I', len(raw)) + raw
+    def entries(keys):
+        out = b''
+        for k in keys:
+            out += utf(k) + amf_value(rng, depth + 1, arrays)
+        return out
+    if kind in ('object', 'typed'):
+        keys = rng.sample(['a', 'b', 'c', 'duration', 'width', '1', 'x y', '5'], rng.randint(0, 3))
+        body = entries(keys) + b'\x00\x00\x09'
+        if kind == 'typed':
+            return b'\x10' + utf(rng.choice(['Cls', ''])) + body
+        return b'\x03' + body
+    if kind == 'mixed':
+        keys = rng.sample(['0', '1', '2', 'x', '1.5', '10', 'name', '-1'], rng.randint(0, 3))
+        return b'\x08' + struct.pack('>I', len(keys)) + entries(keys) + b'\x00\x00\x09'
+    count = rng.randint(0, 3)
+    return b'\x0a' + struct.pack('>I', count) + b''.join(amf_value(rng, depth + 1, arrays) for _ in range(count))
+
+
+def flv_program(rng, function):
+    cls, name = function.split('::')
+    if cls == 'AVCSequenceParameterSetReader':
+        r = rng.random()
+        if r < .55:
+            data = bytes([0x67, 0x42, rng.choice([0, 0x80]), 0x1e]) + bytes(rng.getrandbits(8) for _ in range(rng.randint(0, 20)))
+        elif r < .65:
+            data = bytes([0x67, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff])
+        else:
+            data = bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 1, 2, 5, 12, 30])))
+        kind = 'avc'
+        pool = [('skipBits', [rng.choice([0, 1, 3, 8, 9, 17, -1, -9])]), ('getBit', []), ('getBits', [rng.choice([1, 3, 8, 16, 0])]), ('expGolombUe', []), ('expGolombSe', []), ('readData', [])]
+    elif cls == 'AMFReader':
+        import struct
+
+        def utf(text):
+            raw = text.encode()
+            return struct.pack('>H', len(raw)) + raw
+        entries = b''.join(utf(k) + amf_value(rng, 1, False) for k in rng.sample(['a', 'b', 'c', '1', 'x y', '5', '0'], rng.randint(0, 3)))
+        end = b'\x00\x00\x09' if rng.random() < .8 else rng.choice([b'\x00\x00', b'', b'\x00\x00\x08'])
+        if name == 'readArray':
+            count = rng.randint(0, 3)
+            data = struct.pack('>I', count) + b''.join(amf_value(rng, 1, False) for _ in range(count))
+        elif name == 'readMixedArray':
+            keys = rng.sample(['0', '1', '2', 'x', '1.5', '10', 'name', '-1', '1e2'], rng.randint(0, 3))
+            data = struct.pack('>I', len(keys)) + b''.join(utf(k) + amf_value(rng, 1, False) for k in keys) + end
+        elif name == 'readObject':
+            data = entries + end
+        elif name == 'readTypedObject':
+            data = utf(rng.choice(['Cls', ''])) + entries + end
+        elif name == 'readDate':
+            data = struct.pack('>d', rng.choice([0.0, 1700000000000.0, -1.5])) + struct.pack('>h', rng.choice([0, 60, -60]))
+        elif name in ('readLongString', 'readXML'):
+            raw = rng.choice([b'', b'abc', b'long text ' * 3])
+            data = struct.pack('>I', len(raw)) + raw
+        elif name == 'readString':
+            data = utf(rng.choice(['', 'hello', 'caf\u00e9', '0']))
+        elif name == 'readBoolean':
+            data = bytes([rng.choice([0, 1, 2, 255])])
+        elif name == 'readDouble':
+            data = struct.pack('>d', rng.choice([0.0, 1.5, -2.25, 1e300])) if rng.random() < .8 else bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 3, 8])))
+        else:
+            arrays_ok = rng.random() < .7
+            data = b''.join(amf_value(rng, 0, arrays_ok) for _ in range(rng.randint(1, 2)))
+            if not arrays_ok and rng.random() < .25:
+                data = data[:rng.randint(0, len(data))]
+            if rng.random() < .1:
+                data = bytes([rng.choice([4, 5, 7, 9, 12, 14, 17, 99, 255])]) + data
+        kind = 'reader'
+        pool = [('readData', []), ('readBoolean', []), ('readString', []), ('readDouble', [])]
+    else:
+        import struct
+        data = bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 1, 3, 8, 12, 20])))
+        if rng.random() < .4:
+            data = struct.pack('>H', 5) + b'hello' + struct.pack('>I', 3) + b'abc' + struct.pack('>d', 2.5)
+        kind = 'stream'
+        pool = [('readByte', []), ('readInt', []), ('readLong', []), ('read', [rng.choice([0, 2, 5])]), ('peekByte', []), ('readUTF', [])]
+    ops = []
+    if name != '__construct':
+        for _ in range(rng.choice([0, 0, 1, 2]) if kind != 'reader' else 0):
+            m, a = rng.choice(pool)
+            ops.append({'m': m, 'a': a})
+        args = []
+        if name == 'read':
+            args = [rng.choice([0, 1, 2, 5, 8, 100, -1, -3, hx('3')])]
+        elif name == 'skipBits':
+            args = [rng.choice([0, 1, 3, 8, 9, 17, 100, -1, -9])]
+        elif name == 'getBits':
+            args = [rng.choice([0, 1, 3, 8, 16, 20, 32])]
+        ops.append({'m': name, 'a': args})
+    return {'flv': {'kind': kind, 'bytes': hx(data), 'ops': ops}}
 
 
 def phpmailer_program2(rng, function):
@@ -3680,6 +3898,10 @@ def ai_model_config_program(rng, method):
 
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
+    if function.split('::')[0] in FLV_CLASSES:
+        return [flv_program(rng, function) for _ in range(COUNTS[function])]
+    if function in PCLZIP_FUNCS:
+        return [pclzip_program(rng, function) for _ in range(COUNTS[function])]
     if function.startswith('getID3::'):
         return [getid3_format_program(rng, function) for _ in range(COUNTS[function])]
     if function.split('::')[0] in ('getid3_id3v2', 'getid3_mp3', 'getid3_matroska', 'getid3_riff', 'getid3_asf'):
