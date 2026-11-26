@@ -4841,6 +4841,10 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Embed::get_embed_handler_html", embed_helpers),
     ("wp_map_nav_menu_locations", nav_menu_registry),
     ("WP_Widget_Media::__construct", media_widget_helpers),
+    (
+        "WP_Widget_Media::render_control_template_scripts",
+        media_widget_templates,
+    ),
     ("print_embed_sharing_button", embed_template),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
@@ -5040,6 +5044,10 @@ fn embed_helpers(function: &str, input: Json) -> Result<Json> {
 
 fn embed_template(function: &str, input: Json) -> Result<Json> {
     crate::embed_template_vectors::evaluate(function, &input)
+}
+
+fn media_widget_templates(function: &str, input: Json) -> Result<Json> {
+    crate::media_widget_templates_vectors::evaluate(function, &input)
 }
 
 fn media_widget_helpers(function: &str, input: Json) -> Result<Json> {

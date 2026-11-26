@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 0 |
 | function | 4383 | 343 |
 | hook | 3110 | 61 |
-| method | 7528 | 240 |
+| method | 7528 | 245 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -5462,7 +5462,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | print_late_styles | wp-includes/script-loader.php | implemented | wprs-scripts::print_late_styles; http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
 | function | script_concat_settings | wp-includes/script-loader.php | implemented | wprs-scripts::script_concat_settings (no output compression); http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
 | function | wp_common_block_scripts_and_styles | wp-includes/script-loader.php | implemented | wprs-theme::classic::head (wp_enqueue_scripts hook); http:home |
-| function | wp_default_packages | wp-includes/script-loader.php | not started |  |
+| function | wp_default_packages | wp-includes/script-loader.php | implemented | wprs-scripts::defaults::scripts (registers the package, vendor and inline-script set from data/asset-registry.json); assets:public |
 | function | wp_default_packages_inline_scripts | wp-includes/script-loader.php | not started |  |
 | function | wp_default_packages_scripts | wp-includes/script-loader.php | implemented | wprs-scripts::defaults::scripts (wp-hooks, wp-i18n, wp-dom-ready, wp-a11y); assets:public, http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
 | function | wp_default_packages_vendor | wp-includes/script-loader.php | implemented | wprs-scripts::defaults (data/asset-registry.json generated from the pinned registry, compared by assets:public); assets:public |
@@ -12682,7 +12682,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_oEmbed_Controller::get_proxy_item_permissions_check | wp-includes/class-wp-oembed-controller.php | implemented | wprs-rest::permissions::oembed_proxy_permissions_check; http:rest-oembed-proxy-post |
 | method | WP_oEmbed_Controller::register_routes | wp-includes/class-wp-oembed-controller.php | implemented | wprs-rest::oembed::handlers; media:upload:rest-oembed-embed, http:rest-oembed-proxy-post |
 | method | WP_oEmbed::__call | wp-includes/class-wp-oembed.php | not started |  |
-| method | WP_oEmbed::__construct | wp-includes/class-wp-oembed.php | not started |  |
+| method | WP_oEmbed::__construct | wp-includes/class-wp-oembed.php | implemented | wprs-http-client::oembed::WpOEmbed::new (default providers, oembed_providers filter); http_client:oembed-provider-youtube, http_client:oembed-provider-vimeo |
 | method | WP_oEmbed::_add_provider_early | wp-includes/class-wp-oembed.php | not started |  |
 | method | WP_oEmbed::_fetch_with_format | wp-includes/class-wp-oembed.php | not started |  |
 | method | WP_oEmbed::_parse_json | wp-includes/class-wp-oembed.php | implemented | wprs-http-client::oembed::parse_json_oembed; http_client:oembed-get-data-json |
@@ -16632,7 +16632,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Custom_HTML::add_help_text | wp-includes/widgets/class-wp-widget-custom-html.php | not started |  |
 | method | WP_Widget_Custom_HTML::enqueue_admin_scripts | wp-includes/widgets/class-wp-widget-custom-html.php | not started |  |
 | method | WP_Widget_Custom_HTML::form | wp-includes/widgets/class-wp-widget-custom-html.php | implemented | wprs-theme::classic::widget_forms::form (custom_html arm); editor:administrator:widget-html-get, editor:administrator:widget-html-update |
-| method | WP_Widget_Custom_HTML::render_control_template_scripts | wp-includes/widgets/class-wp-widget-custom-html.php | not started |  |
+| method | WP_Widget_Custom_HTML::render_control_template_scripts | wp-includes/widgets/class-wp-widget-custom-html.php | verified | src/media_widget_templates.rs::custom_html_control_template; suite:WP_Widget_Media::render_control_template_scripts |
 | method | WP_Widget_Custom_HTML::update | wp-includes/widgets/class-wp-widget-custom-html.php | implemented | wprs_rest::widget_update::update; theme:tags-core-widgets |
 | method | WP_Widget_Custom_HTML::widget | wp-includes/widgets/class-wp-widget-custom-html.php | implemented | wprs_theme::classic::legacy_widgets::widget; theme:tags-core-widgets |
 | method | WP_Widget_Links::__construct | wp-includes/widgets/class-wp-widget-links.php | implemented | wprs_model::core_widgets::core_widget; suite:WP_Widget_Links::__construct |
@@ -16649,12 +16649,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Media_Gallery::enqueue_admin_scripts | wp-includes/widgets/class-wp-widget-media-gallery.php | not started |  |
 | method | WP_Widget_Media_Gallery::get_instance_schema | wp-includes/widgets/class-wp-widget-media-gallery.php | implemented | wprs-theme::classic::media_widgets::schema (media_gallery); editor:administrator:widget-media-gallery-get, editor:administrator:widget-media-gallery-update, editor:administrator:widget-media-gallery-update-columns, editor:administrator:widget-type-encode-media-gallery |
 | method | WP_Widget_Media_Gallery::has_content | wp-includes/widgets/class-wp-widget-media-gallery.php | implemented | wprs-theme::classic::media_widgets::widget (gallery ids; content present refuses); editor:administrator:widget-media-gallery-get |
-| method | WP_Widget_Media_Gallery::render_control_template_scripts | wp-includes/widgets/class-wp-widget-media-gallery.php | not started |  |
+| method | WP_Widget_Media_Gallery::render_control_template_scripts | wp-includes/widgets/class-wp-widget-media-gallery.php | verified | src/media_widget_templates.rs::gallery_control_template; suite:WP_Widget_Media::render_control_template_scripts |
 | method | WP_Widget_Media_Gallery::render_media | wp-includes/widgets/class-wp-widget-media-gallery.php | not started |  |
 | method | WP_Widget_Media_Image::__construct | wp-includes/widgets/class-wp-widget-media-image.php | verified | src/media_widget_helpers.rs::construct_media_widget; suite:WP_Widget_Media::__construct |
 | method | WP_Widget_Media_Image::enqueue_admin_scripts | wp-includes/widgets/class-wp-widget-media-image.php | not started |  |
 | method | WP_Widget_Media_Image::get_instance_schema | wp-includes/widgets/class-wp-widget-media-image.php | implemented | wprs-theme::classic::media_widgets::schema (media_image); editor:administrator:widget-media-image-get, editor:administrator:widget-media-image-update, editor:administrator:widget-media-image-update-invalid |
-| method | WP_Widget_Media_Image::render_control_template_scripts | wp-includes/widgets/class-wp-widget-media-image.php | not started |  |
+| method | WP_Widget_Media_Image::render_control_template_scripts | wp-includes/widgets/class-wp-widget-media-image.php | verified | src/media_widget_templates.rs::image_control_template; suite:WP_Widget_Media::render_control_template_scripts |
 | method | WP_Widget_Media_Image::render_media | wp-includes/widgets/class-wp-widget-media-image.php | not started |  |
 | method | WP_Widget_Media_Video::__construct | wp-includes/widgets/class-wp-widget-media-video.php | verified | src/media_widget_helpers.rs::construct_media_widget; suite:WP_Widget_Media::__construct |
 | method | WP_Widget_Media_Video::enqueue_admin_scripts | wp-includes/widgets/class-wp-widget-media-video.php | not started |  |
@@ -16674,7 +16674,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Media::get_l10n_defaults | wp-includes/widgets/class-wp-widget-media.php | verified | src/media_widget_helpers.rs::MediaStatics::get_l10n_defaults; suite:WP_Widget_Media::__construct |
 | method | WP_Widget_Media::has_content | wp-includes/widgets/class-wp-widget-media.php | not started |  |
 | method | WP_Widget_Media::is_attachment_with_mime_type | wp-includes/widgets/class-wp-widget-media.php | not started |  |
-| method | WP_Widget_Media::render_control_template_scripts | wp-includes/widgets/class-wp-widget-media.php | not started |  |
+| method | WP_Widget_Media::render_control_template_scripts | wp-includes/widgets/class-wp-widget-media.php | verified | src/media_widget_templates.rs::media_control_template; suite:WP_Widget_Media::render_control_template_scripts |
 | method | WP_Widget_Media::render_media | wp-includes/widgets/class-wp-widget-media.php | not started |  |
 | method | WP_Widget_Media::reset_default_labels | wp-includes/widgets/class-wp-widget-media.php | verified | src/media_widget_helpers.rs::MediaStatics::reset_default_labels; suite:WP_Widget_Media::__construct |
 | method | WP_Widget_Media::sanitize_token_list | wp-includes/widgets/class-wp-widget-media.php | verified | src/media_widget_helpers.rs::sanitize_token_list; suite:WP_Widget_Media::__construct |
@@ -16719,7 +16719,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Text::form | wp-includes/widgets/class-wp-widget-text.php | implemented | wprs-theme::classic::widget_forms::text_form (markup text without a visual flag refuses: DOM inspection not ported); editor:administrator:widget-text-get-visual, editor:administrator:widget-text-get-visual-chrome, editor:administrator:widget-text-get-legacy, editor:administrator:widget-text-get-filter-content, editor:administrator:widget-text-get-plain |
 | method | WP_Widget_Text::inject_video_max_width_style | wp-includes/widgets/class-wp-widget-text.php | verified | src/media_widget_helpers.rs::inject_video_max_width_style; suite:WP_Widget_Media::__construct |
 | method | WP_Widget_Text::is_legacy_instance | wp-includes/widgets/class-wp-widget-text.php | not started |  |
-| method | WP_Widget_Text::render_control_template_scripts | wp-includes/widgets/class-wp-widget-text.php | not started |  |
+| method | WP_Widget_Text::render_control_template_scripts | wp-includes/widgets/class-wp-widget-text.php | verified | src/media_widget_templates.rs::text_control_template; suite:WP_Widget_Media::render_control_template_scripts |
 | method | WP_Widget_Text::update | wp-includes/widgets/class-wp-widget-text.php | implemented | wprs_rest::widget_update::update; theme:tags-core-widgets |
 | method | WP_Widget_Text::widget | wp-includes/widgets/class-wp-widget-text.php | implemented | wprs_theme::classic::legacy_widgets::widget; theme:tags-core-widgets |
 | rest-route | DELETE /wp-abilities/v1/abilities/(?P<name>[a-zA-Z0-9\-\/]+?)/run | wp-includes/rest-api/ | implemented | wprs-rest::abilities::run_permission (rest_ability_invalid_method); http:rest-abilities-run-delete |

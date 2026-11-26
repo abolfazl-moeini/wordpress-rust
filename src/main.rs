@@ -71,6 +71,8 @@ mod login;
 mod login_post;
 mod media_widget_helpers;
 mod media_widget_helpers_vectors;
+mod media_widget_templates;
+mod media_widget_templates_vectors;
 mod meta_api_vectors;
 mod nav_menu_registry;
 mod nav_menu_registry_vectors;
