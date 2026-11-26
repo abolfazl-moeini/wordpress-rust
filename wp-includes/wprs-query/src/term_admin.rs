@@ -3,6 +3,10 @@
 use wprs_formatting::{deep::wp_slash, escaping::EscapeContext, query_arg::wp_parse_args};
 use wprs_hooks::apply_filters;
 use wprs_model::taxonomy_api::{_make_cat_compat, TaxonomyRegistry};
+use wprs_model::{
+    post_api::post_type_exists,
+    taxonomy_api::{is_taxonomy_hierarchical, taxonomy_exists},
+};
 use wprs_php::{Key, PhpArray, Value};
 
 use crate::{
@@ -323,4 +327,138 @@ pub fn get_terms_to_edit<C: QueryContext + EscapeContext>(
         escaped,
         &[Value::String(taxonomy.to_vec())],
     ))
+}
+
+/// `wp_count_terms( $args = array(), $deprecated = '' )`.
+pub fn wp_count_terms<C: QueryContext + EscapeContext>(
+    ctx: &mut C,
+    reg: &TaxonomyRegistry,
+    args: &Value,
+    deprecated: &Value,
+) -> Result<Value, QueryError> {
+    let legacy = args.to_bool()
+        && !php_empty(args)
+        && match args {
+            Value::String(_) => taxonomy_exists(reg, args),
+            Value::Array(_) => wprs_php::functions_php::wp_is_numeric_array(args),
+            _ => false,
+        };
+    let mut defaults = PhpArray::new();
+    put(&mut defaults, "hide_empty", Value::Bool(false));
+    let args = if legacy {
+        put(&mut defaults, "taxonomy", args.clone());
+        deprecated.clone()
+    } else {
+        args.clone()
+    };
+    let mut parsed = wp_parse_args(ctx, &args, &Value::Array(defaults));
+    if let Some(ignore) = parsed.get_bytes(b"ignore_empty").cloned() {
+        put(&mut parsed, "hide_empty", ignore);
+        parsed.remove(&Key::from_bytes(b"ignore_empty".to_vec()));
+    }
+    put(&mut parsed, "fields", text("count"));
+    crate::taxonomy_functions::get_terms(ctx, reg, &Value::Array(parsed), &text(""))
+}
+
+/// `get_post_ancestors( $post )` for a post id: the `post_parent` chain.
+fn post_ancestors<C: QueryContext>(ctx: &mut C, id: i64) -> Result<Vec<i64>, QueryError> {
+    let prefix = ctx.table_prefix();
+    let mut parent_of = |ctx: &mut C, id: i64| -> Result<Option<i64>, QueryError> {
+        let rows = ctx.query_column(&format!(
+            "SELECT post_parent FROM {prefix}posts WHERE ID = {id}"
+        ))?;
+        Ok(rows.first().map(|b| Value::String(b.clone()).to_int()))
+    };
+    let Some(parent) = parent_of(ctx, id)? else {
+        return Ok(Vec::new());
+    };
+    if parent == 0 || parent == id {
+        return Ok(Vec::new());
+    }
+    let mut ancestors = vec![parent];
+    let mut current = parent;
+    while let Some(next) = parent_of(ctx, current)? {
+        if next == 0 || next == id || ancestors.contains(&next) {
+            break;
+        }
+        current = next;
+        ancestors.push(next);
+    }
+    Ok(ancestors)
+}
+
+/// `get_ancestors( $object_id = 0, $object_type = '', $resource_type = '' )`.
+pub fn get_ancestors<C: QueryContext + EscapeContext>(
+    ctx: &mut C,
+    reg: &TaxonomyRegistry,
+    object_id: &Value,
+    object_type: &[u8],
+    resource_type: &[u8],
+) -> Result<Value, QueryError> {
+    let object_id = object_id.to_int();
+    let mut ancestors: Vec<i64> = Vec::new();
+    let finish = |ctx: &mut C, ancestors: Vec<i64>, resource: &[u8]| {
+        let mut list = PhpArray::new();
+        for (i, a) in ancestors.into_iter().enumerate() {
+            list.insert(Key::Int(i as i64), Value::Int(a));
+        }
+        apply_filters(
+            ctx,
+            "get_ancestors",
+            Value::Array(list),
+            &[
+                Value::Int(object_id),
+                Value::String(object_type.to_vec()),
+                Value::String(resource.to_vec()),
+            ],
+        )
+    };
+    if object_id == 0 {
+        return Ok(finish(ctx, ancestors, resource_type));
+    }
+    let mut resource: Vec<u8> = resource_type.to_vec();
+    if resource.is_empty() || resource == b"0" {
+        let type_value = Value::String(object_type.to_vec());
+        if is_taxonomy_hierarchical(reg, &type_value) {
+            resource = b"taxonomy".to_vec();
+        } else if post_type_exists(&type_value) {
+            resource = b"post_type".to_vec();
+        }
+    }
+    if resource == b"taxonomy" {
+        let mut term = get_term(
+            ctx,
+            reg,
+            &Value::Int(object_id),
+            object_type,
+            Output::Object,
+            b"raw",
+        )?;
+        loop {
+            if is_wp_error(&term) {
+                break;
+            }
+            let parent = match &term {
+                Value::Object { properties, .. } => {
+                    properties.get_bytes(b"parent").map_or(0, Value::to_int)
+                }
+                _ => 0,
+            };
+            if parent == 0 || ancestors.contains(&parent) {
+                break;
+            }
+            ancestors.push(parent);
+            term = get_term(
+                ctx,
+                reg,
+                &Value::Int(parent),
+                object_type,
+                Output::Object,
+                b"raw",
+            )?;
+        }
+    } else if resource == b"post_type" {
+        ancestors = post_ancestors(ctx, object_id)?;
+    }
+    Ok(finish(ctx, ancestors, &resource))
 }

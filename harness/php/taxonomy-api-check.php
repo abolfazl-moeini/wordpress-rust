@@ -607,6 +607,12 @@ foreach ($input['calls'] as $case) {
         case 'file_is_displayable_image':
             $val = file_is_displayable_image($cargs[0]);
             break;
+        case 'get_ancestors':
+            $val = get_ancestors($cargs[0], $cargs[1] ?? '', $cargs[2] ?? '');
+            break;
+        case 'wp_count_terms':
+            $val = wp_count_terms($cargs[0] ?? [], $cargs[1] ?? '');
+            break;
         case 'wp_constrain_dimensions':
             $val = wp_constrain_dimensions($cargs[0], $cargs[1], $cargs[2] ?? 0, $cargs[3] ?? 0);
             break;

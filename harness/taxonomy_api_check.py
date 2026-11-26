@@ -109,6 +109,15 @@ def dataset():
             for pid, t, sl, st, pt in posts
         )
     )
+    setup.append(
+        'INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,'
+        'post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,'
+        'post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES '
+        + ','.join(
+            f"({pid},1,'2025-01-01 00:00:00','2025-01-01 00:00:00','body','Page {pid}','','publish','open','open','','page-{pid}','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',{par},'',0,'page','',0)"
+            for pid, par in [(1006, 0), (1007, 1006), (1008, 1007), (1009, 1010), (1010, 1009), (1011, 1011)]
+        )
+    )
     rels = [
         (1001, 110, 0),  # Post 1 -> News
         (1002, 110, 0),  # Post 2 -> News
@@ -1160,6 +1169,27 @@ def media_filter_calls():
     return calls
 
 
+def ancestor_calls():
+    calls = []
+    for oid, otype, rtype in [(12, 'category', ''), (11, 'category', ''), (10, 'category', ''), (16, 'category', ''), (14, 'category', 'taxonomy'),
+                              (20, 'post_tag', ''), (20, 'post_tag', 'taxonomy'), (99999, 'category', ''), (0, 'category', ''), ('12', 'category', ''),
+                              (1008, 'page', ''), (1007, 'page', ''), (1006, 'page', ''), (1009, 'page', ''), (1010, 'page', ''), (1011, 'page', ''),
+                              (1001, 'post', ''), (99999, 'page', ''), (1008, 'page', 'post_type'), (1008, 'bogus', ''), (1008, 'page', 'other'),
+                              (12, 'category', 'post_type')]:
+        calls.append({'fn': 'get_ancestors', 'args': [oid, otype, rtype]})
+    calls.append({'fn': 'get_ancestors', 'args': [12, 'category'], 'record_hooks': ['get_ancestors']})
+    calls.append({'fn': 'get_ancestors', 'args': [0, 'category'], 'record_hooks': ['get_ancestors']})
+    calls.append({'fn': 'get_ancestors', 'args': [12, 'category'], 'filters': {'get_ancestors': [1, 2]}})
+    for args in [{'taxonomy': 'category'}, {'taxonomy': 'category', 'hide_empty': True}, {'taxonomy': 'post_tag', 'ignore_empty': True},
+                 {'taxonomy': ['category', 'post_tag']}, {'taxonomy': 'category', 'parent': 10}, {'taxonomy': 'category', 'search': 'ne'}, {}, 'category',
+                 'post_tag', 'bogus_tax', ['category'], {'taxonomy': 'bogus_tax'}, 'taxonomy=post_tag&hide_empty=1']:
+        calls.append({'fn': 'wp_count_terms', 'args': [args]})
+    calls.append({'fn': 'wp_count_terms', 'args': ['category', {'hide_empty': True}]})
+    calls.append({'fn': 'wp_count_terms', 'args': ['category', {'ignore_empty': True, 'parent': 0}]})
+    calls.append({'fn': 'wp_count_terms', 'args': [['category', 'post_tag'], {'hide_empty': True}]})
+    return calls
+
+
 def run_suite(suite, native, root, local, binary, config, selected, calls):
     if selected is not None and selected != suite:
         return []
@@ -1247,5 +1277,6 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:admin-taxonomy', native, root, local, binary, config, selected, admin_taxonomy_calls())
         + run_suite('taxonomy-api:file-helpers', native, root, local, binary, config, selected, file_calls)
         + run_suite('taxonomy-api:media-filters', native, root, local, binary, config, selected, media_filter_calls())
+        + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:writes', native, root, local, binary, config, selected, write_calls())
     )

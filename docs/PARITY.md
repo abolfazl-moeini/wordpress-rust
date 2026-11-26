@@ -13,7 +13,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | 824 | 310 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2223 |
-| hook | 3110 | 588 |
+| hook | 3110 | 589 |
 | method | 7528 | 2270 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
@@ -5732,7 +5732,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | clean_term_cache | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::clean_term_cache; taxonomy-api:category |
 | function | create_initial_taxonomies | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::create_initial_taxonomies; suite:create_initial_taxonomies |
 | function | delete_term_meta | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::delete_term_meta; taxonomy-api:term-meta
-| function | get_ancestors | wp-includes/taxonomy.php | verified | src/admin/terms.rs::ancestors; admin:edit-tags, admin:term-writes |
+| function | get_ancestors | wp-includes/taxonomy.php | verified | src/admin/terms.rs::ancestors; wprs-query::term_admin::get_ancestors; admin:edit-tags, admin:term-writes, taxonomy-api:ancestors-count
 | function | get_object_taxonomies | wp-includes/taxonomy.php | verified | src/admin/export.rs::object_taxonomies; admin:core, admin:core-writes |
 | function | get_object_term_cache | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::get_object_term_cache; suite:get_object_term_cache |
 | function | get_objects_in_term | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_objects_in_term; taxonomy-api:object-terms
@@ -5776,7 +5776,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_cache_set_terms_last_changed | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::wp_cache_set_terms_last_changed; suite:wp_cache_set_terms_last_changed |
 | function | wp_check_term_hierarchy_for_loops | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/term_writes.rs::check_hierarchy_for_loops; wprs-query::term_writes::wp_check_term_hierarchy_for_loops; http:rest-term-create-category, http:rest-term-update-category, taxonomy-api:term-writes
 | function | wp_check_term_meta_support_prefilter | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::wp_check_term_meta_support_prefilter; suite:wp_check_term_meta_support_prefilter |
-| function | wp_count_terms | wp-includes/taxonomy.php | verified | wprs-rest::terms::get_items total (fields=count); http:rest-categories-hide-empty, http:rest-categories-search-paged, http:rest-tags-hide-empty |
+| function | wp_count_terms | wp-includes/taxonomy.php | verified | wprs-rest::terms::get_items total (fields=count); wprs-query::term_admin::wp_count_terms; http:rest-categories-hide-empty, http:rest-categories-search-paged, http:rest-tags-hide-empty, taxonomy-api:ancestors-count
 | function | wp_defer_term_counting | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::wp_defer_term_counting; suite:wp_defer_term_counting |
 | function | wp_delete_category | wp-includes/taxonomy.php | verified | wprs-query::term_writes::wp_delete_category; taxonomy-api:term-writes, taxonomy-api:writes
 | function | wp_delete_object_term_relationships | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/object_terms.rs (wp_delete_object_term_relationships); wprs-rest::media_writes::delete_attachment_rows_and_files and wprs-rest::post_deletes::delete_rows (category and post_tag relationship cleanup and term recount on force deletion); wprs-query::term_writes::wp_delete_object_term_relationships; media:upload, cli:post-term:manage, taxonomy-api:term-writes
@@ -8859,7 +8859,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | edited_term_taxonomies | wp-includes/taxonomy.php | verified | wprs-query::term_writes::wp_delete_term; taxonomy-api:term-writes
 | hook | edited_term_taxonomy | wp-includes/taxonomy.php | verified | wprs-query::term_writes::wp_update_term; taxonomy-api:term-writes
 | hook | edited_terms | wp-includes/taxonomy.php | verified | wprs-query::term_writes::wp_update_term; taxonomy-api:term-writes
-| hook | get_ancestors | wp-includes/taxonomy.php | not started |  |
+| hook | get_ancestors | wp-includes/taxonomy.php | verified | wprs-query::term_admin::get_ancestors; taxonomy-api:ancestors-count
 | hook | get_object_terms | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::wp_get_object_terms; taxonomy-api:object-terms
 | hook | get_term | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_term; taxonomy-api:category |
 | hook | get_terms | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_terms; taxonomy-api:category |

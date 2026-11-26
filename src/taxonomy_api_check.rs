@@ -1380,6 +1380,23 @@ fn dispatch(
         "file_is_displayable_image" => {
             wprs_theme::media_filters::file_is_displayable_image(ctx, &bytes_arg(args, 0, ""))
         }
+        "get_ancestors" => {
+            let rtype = if args.len() > 2 {
+                bytes_arg(args, 2, "")
+            } else {
+                Vec::new()
+            };
+            ta::get_ancestors(ctx, reg, &arg(0), &bytes_arg(args, 1, ""), &rtype)?
+        }
+        "wp_count_terms" => {
+            let a0 = if args.is_empty() {
+                Value::Array(PhpArray::new())
+            } else {
+                arg(0)
+            };
+            let a1 = if args.len() > 1 { arg(1) } else { text("") };
+            ta::wp_count_terms(ctx, reg, &a0, &a1)?
+        }
         "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
             ctx,
             arg(0).to_int(),
