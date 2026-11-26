@@ -666,6 +666,24 @@ def query_cases(rng):
         calls += [{'fn': 'have_comments', 'args': []}, {'fn': 'rewind_comments', 'args': []}, {'fn': 'next_comment', 'args': []},
                   {'fn': 'have_comments', 'args': []}, {'fn': 'the_comment', 'args': []}]
         out.append({'vars': vars_, 'main': True, 'snapshot': True, 'calls': calls})
+    # Loop actions, counted: loop_start, loop_end, loop_no_results and the_post.
+    for vars_ in ({'post_type': 'post', 'posts_per_page': 2}, {'post_type': 'post', 'name': 'nope-none'},
+                  {'post_type': 'page', 'posts_per_page': 3, 'orderby': 'ID'}):
+        calls = []
+        for _ in range(5):
+            calls += [{'fn': 'have_posts', 'args': []}, {'fn': 'the_post', 'args': []}]
+        calls += [{'fn': 'have_posts', 'args': []}, {'fn': 'hook_counts', 'args': []}, {'fn': 'rewind_posts', 'args': []},
+                  {'fn': 'have_posts', 'args': []}, {'fn': 'the_post', 'args': []}, {'fn': 'hook_counts', 'args': []}]
+        out.append({'vars': vars_, 'main': True, 'counts': ['loop_start', 'loop_end', 'loop_no_results', 'the_post'], 'calls': calls})
+    for vars_ in ({'feed': 'comments-rss2'}, {'p': 1, 'feed': 'comments-rss2'}):
+        out.append({'vars': vars_, 'main': True, 'snapshot': True, 'counts': ['comment_loop_start'],
+                    'calls': feed_calls + [{'fn': 'hook_counts', 'args': []}]})
+    for flt in ({'content_pagination': ['one', 'two', 'three']}, {'content_pagination': []}):
+        out.append({'vars': {'p': 1}, 'main': True, 'snapshot': True, 'filters': flt,
+                    'calls': [{'fn': 'setup_postdata', 'args': [1]}, {'fn': 'setup_postdata', 'args': [2]}]})
+    for prefix in ('+', '', '!'):
+        out.append({'vars': {'s': 'alpha -beta +gamma !delta', 'post_type': 'post'}, 'main': False, 'filters': {'wp_query_search_exclusion_prefix': prefix},
+                    'calls': [{'fn': 'query_request', 'args': []}, {'fn': 'query_post_ids', 'args': []}, {'fn': 'query_found_posts', 'args': []}]})
     return out
 
 

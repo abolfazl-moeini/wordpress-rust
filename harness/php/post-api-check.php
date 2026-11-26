@@ -117,6 +117,8 @@ if (isset($input['queries'])) {
     foreach ($input['queries'] as $qc) {
         wp_cache_flush();
         foreach (($qc['filters'] ?? []) as $fh => $fc) { [$fn, $fp] = wprs_hook_spec($fh); add_filter($fn, static fn() => $fc, $fp, 9); }
+        $hookCounts = [];
+        foreach (($qc['counts'] ?? []) as $ch) { $hookCounts[$ch] = 0; add_action($ch, static function ($v = null) use (&$hookCounts, $ch) { $hookCounts[$ch]++; return $v; }, 10, 9); }
         unset($GLOBALS['comment']);
         foreach (['post', 'id', 'authordata', 'currentday', 'currentmonth', 'page', 'pages', 'multipage', 'more', 'numpages'] as $gk) { unset($GLOBALS[$gk]); }
         $GLOBALS['wp_the_query'] = new WP_Query();
@@ -129,6 +131,7 @@ if (isset($input['queries'])) {
             $wpdb->last_error = '';
             try {
                 $value = match ($call['fn']) {
+                    'hook_counts' => $hookCounts,
                     'is_single' => is_single($a[0] ?? ''), 'is_page' => is_page($a[0] ?? ''),
                     'is_attachment' => is_attachment($a[0] ?? ''), 'is_author' => is_author($a[0] ?? ''),
                     'is_category' => is_category($a[0] ?? ''), 'is_tag' => is_tag($a[0] ?? ''),
@@ -211,6 +214,7 @@ if (isset($input['queries'])) {
             }
         }
         foreach (array_keys($qc['filters'] ?? []) as $fh) { remove_all_filters(wprs_hook_spec($fh)[0]); }
+        foreach (array_keys($hookCounts) as $ch) { remove_all_filters($ch); }
         $out[] = $results;
     }
     echo json_encode($out, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);

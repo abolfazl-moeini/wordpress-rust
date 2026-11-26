@@ -1302,6 +1302,29 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                 },
             );
         }
+        // `counts`: hooks whose firings the case counts, as `hook_counts` reports.
+        let counters: Vec<(String, Arc<std::sync::atomic::AtomicUsize>)> = case["counts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Json::as_str)
+            .map(|hook| (hook.to_string(), Arc::default()))
+            .collect();
+        for (hook, count) in &counters {
+            let count = Arc::clone(count);
+            registry.add(
+                hook,
+                "count",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, args: &[Value]| {
+                        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 9,
+                },
+            );
+        }
         ctx.hooks = wprs_hooks::Hooks::new(Arc::new(registry));
         let vars = match Value::from_json(case["vars"].clone()) {
             Value::Array(vars) => vars,
@@ -1413,6 +1436,16 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                 }
                 "is_singular" => tags::is_singular(ctx, &query, &arg(0)).map(Value::Bool),
                 "is_feed" => Ok(Value::Bool(tags::is_feed(&query, &arg(0)))),
+                "hook_counts" => {
+                    let mut counts = PhpArray::new();
+                    for (hook, count) in &counters {
+                        counts.insert(
+                            wprs_php::Key::from_bytes(hook.as_bytes().to_vec()),
+                            Value::Int(count.load(std::sync::atomic::Ordering::SeqCst) as i64),
+                        );
+                    }
+                    Ok(Value::Array(counts))
+                }
                 "is_main_query" => Ok(Value::Bool(tags::is_main_query(&query))),
                 "get_query_var" => Ok(tags::get_query_var(
                     &query,
