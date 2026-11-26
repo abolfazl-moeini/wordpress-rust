@@ -914,6 +914,12 @@ fn phpmailer(name: &str, input: &Json, args: &[Value]) -> Result<Json, String> {
     };
     let bytes = |r: Result<Vec<u8>, p::Thrown>| r.map(Value::String).map_err(convert);
     let flag = |r: Result<bool, p::Thrown>| r.map(Value::Bool).map_err(convert);
+    let inst = |property: &str, default: &str| -> Result<Value, String> {
+        match input.get("inst").and_then(|i| i.get(property)) {
+            Some(v) => value_in(v),
+            None => Ok(Value::String(default.as_bytes().to_vec())),
+        }
+    };
     let result: Result<Value, Thrown> = match name.trim_start_matches("PHPMailer::") {
         "normalizeBreaks" => bytes(p::normalize_breaks(&arg(0), &arg(1))),
         "stripTrailingWSP" => bytes(p::strip_trailing_wsp(&arg(0))),
@@ -947,6 +953,43 @@ fn phpmailer(name: &str, input: &Json, args: &[Value]) -> Result<Json, String> {
             };
             flag(p::has_multi_bytes(&arg(0), &charset))
         }
+        "utf8CharBoundary" => p::utf8_char_boundary(&arg(0), &arg(1)).map_err(convert),
+        "wrapText" => {
+            let charset = inst("CharSet", "utf-8")?;
+            bytes(p::wrap_text(&arg(0), &arg(1), &arg(2), &charset))
+        }
+        "base64EncodeWrapMB" => {
+            let charset = inst("CharSet", "utf-8")?;
+            bytes(p::base64_encode_wrap_mb(&arg(0), &arg(1), &charset))
+        }
+        "encodeHeader" | "addrFormat" | "addrAppend" => {
+            let charset = inst("CharSet", "utf-8")?;
+            let mailer = inst("Mailer", "mail")?;
+            let smtputf8 = match input.get("inst").and_then(|i| i.get("UseSMTPUTF8")) {
+                Some(v) => value_in(v)?,
+                None => Value::Bool(false),
+            };
+            let props = p::HeaderProps {
+                charset: &charset,
+                mailer: &mailer,
+                use_smtputf8: &smtputf8,
+            };
+            match name.trim_start_matches("PHPMailer::") {
+                "encodeHeader" => bytes(p::encode_header(
+                    &arg(0),
+                    &args
+                        .get(1)
+                        .cloned()
+                        .unwrap_or(Value::String(b"text".to_vec())),
+                    &props,
+                )),
+                "addrFormat" => bytes(p::addr_format(&arg(0), &props)),
+                _ => bytes(p::addr_append(&arg(0), &arg(1), &props)),
+            }
+        }
+        "DKIM_QP" => bytes(p::dkim_qp(&arg(0))),
+        "DKIM_HeaderC" => bytes(p::dkim_header_c(&arg(0))),
+        "DKIM_BodyC" => bytes(p::dkim_body_c(&arg(0))),
         other => return Err(format!("unknown PHPMailer vector {other}")),
     };
     Ok(reply(result))

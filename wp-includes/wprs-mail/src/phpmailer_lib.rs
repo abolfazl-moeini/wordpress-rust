@@ -599,3 +599,566 @@ pub fn has_multi_bytes(text: &Value, charset: &Value) -> R<bool> {
     };
     Ok(bytes.len() > chars)
 }
+
+/// PHP 8 `substr( $string, $offset, $length )`.
+fn php_substr(string: &[u8], offset: i64, length: Option<i64>) -> Vec<u8> {
+    let n = string.len() as i64;
+    let mut start = offset;
+    if start > n {
+        return Vec::new();
+    }
+    if start < 0 {
+        start = (n + start).max(0);
+    }
+    let available = n - start;
+    let take = match length {
+        None => available,
+        Some(l) if l < 0 => (available + l).max(0),
+        Some(l) => l.min(available),
+    };
+    string[start as usize..(start + take) as usize].to_vec()
+}
+
+/// `hexdec( $hex )` over at most two characters: characters that are not hex digits are ignored.
+fn hexdec(hex: &[u8]) -> i64 {
+    hex.iter()
+        .filter_map(|b| (*b as char).to_digit(16))
+        .fold(0, |acc, digit| acc * 16 + i64::from(digit))
+}
+
+/// An `int` operand of arithmetic or an `int` parameter, from a number-like value.
+fn int_value(value: &Value) -> i64 {
+    value.to_int()
+}
+
+/// `PHPMailer::utf8CharBoundary( $encodedText, $maxLength )`.
+pub fn utf8_char_boundary(encoded_text: &Value, max_length: &Value) -> R<Value> {
+    let text = string_arg("substr", 1, "string", encoded_text)?;
+    Ok(Value::Int(utf8_boundary(&text, int_value(max_length))?))
+}
+
+fn utf8_boundary(text: &[u8], mut max_length: i64) -> R<i64> {
+    let mut look_back: i64 = 3;
+    for _ in 0..1_000_000 {
+        let chunk = php_substr(text, max_length - look_back, Some(look_back));
+        let Some(pos) = chunk.iter().position(|b| *b == b'=') else {
+            return Ok(max_length);
+        };
+        let pos = pos as i64;
+        let hex = php_substr(text, max_length - look_back + pos + 1, Some(2));
+        let dec = hexdec(&hex);
+        if dec < 128 {
+            if pos > 0 {
+                max_length -= look_back - pos;
+            }
+            return Ok(max_length);
+        } else if dec >= 192 {
+            max_length -= look_back - pos;
+            return Ok(max_length);
+        }
+        look_back += 3;
+    }
+    Err(timeout())
+}
+
+/// The fatal error PHP raises when a loop never ends, as an exception.
+fn timeout() -> Thrown {
+    Thrown {
+        class: "Error",
+        message: "Maximum execution time exceeded".into(),
+    }
+}
+
+/// `strtolower( $this->CharSet ) === 'utf-8'`.
+fn is_utf8_charset(charset: &Value) -> R<bool> {
+    Ok(string_arg("strtolower", 1, "string", charset)?.eq_ignore_ascii_case(b"utf-8"))
+}
+
+/// `PHPMailer::wrapText( $message, $length, $qp_mode )` with `$CharSet` set to `charset`.
+pub fn wrap_text(message: &Value, length: &Value, qp_mode: &Value, charset: &Value) -> R<Vec<u8>> {
+    let qp_mode = qp_mode.to_bool();
+    let length = int_value(length);
+    let soft_break: Vec<u8> = if qp_mode {
+        [b" =".as_slice(), LE].concat()
+    } else {
+        LE.to_vec()
+    };
+    let utf8 = is_utf8_charset(charset)?;
+    let lelen = LE.len();
+    let mut message = normalize_breaks(message, &Value::Null)?;
+    if message.ends_with(LE) {
+        message.truncate(message.len() - lelen);
+    }
+    let crlflen = LE.len() as i64;
+    let mut out: Vec<u8> = Vec::new();
+    let mut steps = 0u32;
+    // explode( LE, $message )
+    let mut lines: Vec<&[u8]> = Vec::new();
+    let mut rest = message.as_slice();
+    loop {
+        match rest.windows(LE.len()).position(|w| w == LE) {
+            Some(at) => {
+                lines.push(&rest[..at]);
+                rest = &rest[at + LE.len()..];
+            }
+            None => {
+                lines.push(rest);
+                break;
+            }
+        }
+    }
+    for line in lines {
+        let mut buf: Vec<u8> = Vec::new();
+        let mut first_word = true;
+        for word in line.split(|b| *b == b' ') {
+            let mut word = word.to_vec();
+            if qp_mode && (word.len() as i64) > length {
+                let space_left = length - buf.len() as i64 - crlflen;
+                let adjust = |word: &[u8], mut len: i64| -> R<i64> {
+                    if utf8 {
+                        utf8_boundary(word, len)
+                    } else {
+                        if php_substr(word, len - 1, Some(1)) == b"=" {
+                            len -= 1;
+                        } else if php_substr(word, len - 2, Some(1)) == b"=" {
+                            len -= 2;
+                        }
+                        Ok(len)
+                    }
+                };
+                if !first_word {
+                    if space_left > 20 {
+                        let len = adjust(&word, space_left)?;
+                        let part = php_substr(&word, 0, Some(len));
+                        word = php_substr(&word, len, None);
+                        buf.push(b' ');
+                        buf.extend(part);
+                        out.extend(&buf);
+                        out.push(b'=');
+                        out.extend(LE);
+                    } else {
+                        out.extend(&buf);
+                        out.extend(&soft_break);
+                    }
+                    buf.clear();
+                }
+                while !word.is_empty() {
+                    steps += 1;
+                    if steps > 1_000_000 {
+                        return Err(timeout());
+                    }
+                    if length <= 0 {
+                        break;
+                    }
+                    let len = adjust(&word, length)?;
+                    let part = php_substr(&word, 0, Some(len));
+                    word = php_substr(&word, len, None);
+                    if !word.is_empty() {
+                        out.extend(part);
+                        out.push(b'=');
+                        out.extend(LE);
+                    } else {
+                        buf = part;
+                    }
+                }
+            } else {
+                let buf_o = buf.clone();
+                if !first_word {
+                    buf.push(b' ');
+                }
+                buf.extend(&word);
+                if !buf_o.is_empty() && (buf.len() as i64) > length {
+                    out.extend(&buf_o);
+                    out.extend(&soft_break);
+                    buf = word;
+                }
+            }
+            first_word = false;
+        }
+        out.extend(&buf);
+        out.extend(LE);
+    }
+    Ok(out)
+}
+
+/// The characters of `text` as `mb_substr()` splits them in `charset`.
+fn mb_chars(text: &[u8], charset: &[u8]) -> R<Vec<Vec<u8>>> {
+    let lower = charset.to_ascii_lowercase();
+    match lower.as_slice() {
+        b"utf-8" | b"utf8" => {
+            let string = String::from_utf8_lossy(text);
+            Ok(string.chars().map(|c| c.to_string().into_bytes()).collect())
+        }
+        b"iso-8859-1" | b"iso8859-1" | b"latin1" | b"windows-1252" | b"cp1252" | b"ascii"
+        | b"us-ascii" => Ok(text.iter().map(|b| vec![*b]).collect()),
+        _ => Err(Thrown {
+            class: "ValueError",
+            message: format!(
+                "mb_strlen(): Argument #2 ($encoding) must be a valid encoding, \"{}\" given",
+                String::from_utf8_lossy(charset)
+            ),
+        }),
+    }
+}
+
+fn base64_text(bytes: &[u8]) -> Vec<u8> {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD
+        .encode(bytes)
+        .into_bytes()
+}
+
+/// `PHPMailer::base64EncodeWrapMB( $str, $linebreak )` with `$CharSet` set to `charset`.
+pub fn base64_encode_wrap_mb(text: &Value, linebreak: &Value, charset: &Value) -> R<Vec<u8>> {
+    let charset_bytes = string_arg("strlen", 1, "string", charset)?;
+    let mut start = b"=?".to_vec();
+    start.extend(&charset_bytes);
+    start.extend(b"?B?");
+    let linebreak = match linebreak {
+        Value::Null => LE.to_vec(),
+        other => string_arg("strlen", 1, "string", other)?,
+    };
+    let bytes = string_arg("mb_strlen", 1, "string", text)?;
+    let chars = mb_chars(&bytes, &charset_bytes)?;
+    let mb_length = chars.len() as i64;
+    let length = 75 - start.len() as i64 - 2;
+    if bytes.is_empty() {
+        return Err(Thrown {
+            class: "DivisionByZeroError",
+            message: "Division by zero".into(),
+        });
+    }
+    let ratio = mb_length as f64 / bytes.len() as f64;
+    let avg_length = (length as f64 * ratio * 0.75).floor() as i64;
+    let mut encoded: Vec<u8> = Vec::new();
+    let mut i: i64 = 0;
+    let mut steps = 0u32;
+    while i < mb_length {
+        let mut look_back: i64 = 0;
+        let mut offset;
+        loop {
+            offset = avg_length - look_back;
+            let from = i as usize;
+            // mb_substr(): a negative length leaves that many characters off the end.
+            let remaining = (chars.len() as i64 - i).max(0);
+            let count = if offset < 0 {
+                (remaining + offset).max(0)
+            } else {
+                offset.min(remaining)
+            } as usize;
+            let chunk: Vec<u8> = chars
+                .iter()
+                .skip(from)
+                .take(count)
+                .flat_map(|c| c.iter().copied())
+                .collect();
+            let chunk = base64_text(&chunk);
+            look_back += 1;
+            if (chunk.len() as i64) <= length {
+                encoded.extend(chunk);
+                break;
+            }
+        }
+        encoded.extend(&linebreak);
+        i += offset;
+        steps += 1;
+        if steps > 1_000_000 {
+            return Err(timeout());
+        }
+    }
+    // substr( $encoded, 0, -strlen( $linebreak ) ): an empty line break gives "".
+    let negative = -(linebreak.len() as i64);
+    Ok(if negative == 0 {
+        Vec::new()
+    } else {
+        php_substr(&encoded, 0, Some(negative))
+    })
+}
+
+/// `addcslashes( $str, "\0..\37\177\\\"" )`.
+fn addcslashes_header(text: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    for &c in text {
+        if c < 0x20 || c == 0x7f {
+            out.push(b'\\');
+            match c {
+                7 => out.push(b'a'),
+                8 => out.push(b'b'),
+                9 => out.push(b't'),
+                10 => out.push(b'n'),
+                11 => out.push(b'v'),
+                12 => out.push(b'f'),
+                13 => out.push(b'r'),
+                _ => out.extend_from_slice(format!("{c:03o}").as_bytes()),
+            }
+        } else if c == b'\\' || c == b'"' {
+            out.push(b'\\');
+            out.push(c);
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// The object properties `encodeHeader()` reads.
+pub struct HeaderProps<'a> {
+    pub charset: &'a Value,
+    pub mailer: &'a Value,
+    pub use_smtputf8: &'a Value,
+}
+
+/// `PHPMailer::encodeHeader( $str, $position )`.
+pub fn encode_header(text: &Value, position: &Value, props: &HeaderProps) -> R<Vec<u8>> {
+    let position = string_arg("strtolower", 1, "string", position)?.to_ascii_lowercase();
+    if props.use_smtputf8.to_bool() && position != b"comment" {
+        let normalized = normalize_breaks(text, &Value::Null)?;
+        return Ok(trim(&normalized));
+    }
+    let text = string_arg("preg_match", 2, "subject", text)?;
+    let mut matchcount: usize = 0;
+    let has_8bit = text.iter().any(|b| *b >= 0x80);
+    match position.as_slice() {
+        b"phrase" => {
+            if !has_8bit {
+                let encoded = addcslashes_header(&text);
+                let plain = text
+                    .iter()
+                    .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+/=?^_`{|}~ -".contains(b));
+                if text == encoded && plain {
+                    return Ok(encoded);
+                }
+                return Ok([b"\"".as_slice(), &encoded, b"\""].concat());
+            }
+            matchcount = text
+                .iter()
+                .filter(|b| !matches!(**b, 0x20 | 0x21 | 0x23..=0x5b | 0x5d..=0x7e))
+                .count();
+        }
+        other => {
+            if other == b"comment" {
+                matchcount = text
+                    .iter()
+                    .filter(|b| matches!(**b, b'(' | b')' | b'"'))
+                    .count();
+            }
+            matchcount += text
+                .iter()
+                .filter(|b| matches!(**b, 0..=8 | 0x0b | 0x0c | 0x0e..=0x1f | 0x7f..=0xff))
+                .count();
+        }
+    }
+    let charset_bytes = string_arg("strlen", 1, "string", props.charset)?;
+    let charset: Vec<u8> = if has_8bit {
+        charset_bytes.clone()
+    } else {
+        b"us-ascii".to_vec()
+    };
+    let overhead = 8 + charset.len() as i64;
+    let mailer = props.mailer.to_string_bytes();
+    let mut maxlen: i64 = if mailer == b"mail" { 63 } else { 998 } - overhead;
+    let encoding = if matchcount * 3 > text.len() {
+        Some(b'B')
+    } else if matchcount > 0 || text.len() as i64 > maxlen {
+        Some(b'Q')
+    } else {
+        None
+    };
+    let text_value = Value::String(text.clone());
+    let encoded: Vec<u8> = match encoding {
+        Some(b'B') => {
+            if has_multi_bytes(&text_value, props.charset)? {
+                base64_encode_wrap_mb(&text_value, &Value::String(b"\n".to_vec()), props.charset)?
+            } else {
+                let encoded = base64_text(&text);
+                maxlen -= maxlen % 4;
+                let mut chunked = Vec::new();
+                if maxlen > 0 {
+                    for chunk in encoded.chunks(maxlen as usize) {
+                        chunked.extend_from_slice(chunk);
+                        chunked.push(b'\n');
+                    }
+                } else if !encoded.is_empty() {
+                    return Err(Thrown {
+                        class: "ValueError",
+                        message: "chunk_split(): Argument #2 ($length) must be greater than 0"
+                            .into(),
+                    });
+                }
+                trim(&chunked)
+            }
+        }
+        Some(_) => {
+            let q = encode_q(&text_value, &Value::String(position.clone()))?;
+            let wrapped = wrap_text(
+                &Value::String(q),
+                &Value::Int(maxlen),
+                &Value::Bool(true),
+                props.charset,
+            )?;
+            replace_all(&trim(&wrapped), &[b"=".as_slice(), LE].concat(), b"\n")
+        }
+        None => return Ok(text),
+    };
+    let marker = encoding.expect("encoded") as char;
+    let mut out = Vec::new();
+    for (index, line) in encoded.split(|b| *b == b'\n').enumerate() {
+        if index > 0 {
+            out.push(b'\n');
+        }
+        out.extend_from_slice(b" =?");
+        out.extend_from_slice(&charset);
+        out.push(b'?');
+        out.push(marker as u8);
+        out.push(b'?');
+        out.extend_from_slice(line);
+        out.extend_from_slice(b"?=");
+    }
+    let normalized = normalize_breaks(&Value::String(out), &Value::Null)?;
+    Ok(trim(&normalized))
+}
+
+/// `$array[$index]` as `isset()`/reading sees it.
+fn element(array: &Value, index: i64) -> Option<Value> {
+    match array {
+        Value::Array(a) => a.get(&Key::Int(index)).cloned(),
+        _ => None,
+    }
+}
+
+/// `PHPMailer::addrFormat( $addr )`.
+pub fn addr_format(addr: &Value, props: &HeaderProps) -> R<Vec<u8>> {
+    let name = element(addr, 1);
+    let address = element(addr, 0).unwrap_or(Value::Null);
+    match name {
+        None | Some(Value::Null) => secure_header(&address),
+        Some(Value::String(ref s)) if s.is_empty() => secure_header(&address),
+        Some(name) => {
+            let secured = Value::String(secure_header(&name)?);
+            let mut out = encode_header(&secured, &Value::String(b"phrase".to_vec()), props)?;
+            out.extend(b" <");
+            out.extend(secure_header(&address)?);
+            out.push(b'>');
+            Ok(out)
+        }
+    }
+}
+
+/// `PHPMailer::addrAppend( $type, $addr )`.
+pub fn addr_append(kind: &Value, addr: &Value, props: &HeaderProps) -> R<Vec<u8>> {
+    let mut parts: Vec<Vec<u8>> = Vec::new();
+    if let Value::Array(items) = addr {
+        for (_, item) in items.iter() {
+            parts.push(addr_format(item, props)?);
+        }
+    }
+    let mut out = kind.to_string_bytes();
+    out.extend(b": ");
+    out.extend(parts.join(&b", "[..]));
+    out.extend(LE);
+    Ok(out)
+}
+
+/// `PHPMailer::DKIM_QP( $txt )`.
+pub fn dkim_qp(txt: &Value) -> R<Vec<u8>> {
+    let length = string_arg("strlen", 1, "string", txt)?.len();
+    let bytes: Vec<Option<u8>> = match txt {
+        Value::String(s) => s.iter().copied().map(Some).collect(),
+        _ => vec![None; length],
+    };
+    let mut out = Vec::new();
+    for byte in bytes {
+        let ord = byte.unwrap_or(0);
+        if (0x21..=0x3a).contains(&ord) || ord == 0x3c || (0x3e..=0x7e).contains(&ord) {
+            out.push(ord);
+        } else {
+            out.extend(format!("={ord:02X}").bytes());
+        }
+    }
+    Ok(out)
+}
+
+/// `PHPMailer::DKIM_HeaderC( $signHeader )`.
+pub fn dkim_header_c(sign_header: &Value) -> R<Vec<u8>> {
+    if let Value::Array(_) = sign_header {
+        return Err(type_error("explode", 2, "string", "string", "array"));
+    }
+    let normalized = normalize_breaks(sign_header, &Value::String(LE.to_vec()))?;
+    // preg_replace( '/\r\n[ \t]+/', ' ', ... )
+    let mut unfolded = Vec::with_capacity(normalized.len());
+    let mut i = 0;
+    while i < normalized.len() {
+        if normalized[i..].starts_with(b"\r\n")
+            && matches!(normalized.get(i + 2), Some(b' ' | b'\t'))
+        {
+            let mut j = i + 2;
+            while matches!(normalized.get(j), Some(b' ' | b'\t')) {
+                j += 1;
+            }
+            unfolded.push(b' ');
+            i = j;
+        } else {
+            unfolded.push(normalized[i]);
+            i += 1;
+        }
+    }
+    let wsp = |b: &u8| matches!(b, b' ' | b'\t');
+    let trim_wsp = |bytes: &[u8]| -> Vec<u8> {
+        let start = bytes.iter().position(|b| !wsp(b)).unwrap_or(bytes.len());
+        let end = bytes.iter().rposition(|b| !wsp(b)).map_or(start, |i| i + 1);
+        bytes[start..end].to_vec()
+    };
+    let mut lines: Vec<Vec<u8>> = Vec::new();
+    let mut rest = unfolded.as_slice();
+    loop {
+        match rest.windows(2).position(|w| w == b"\r\n") {
+            Some(at) => {
+                lines.push(rest[..at].to_vec());
+                rest = &rest[at + 2..];
+            }
+            None => {
+                lines.push(rest.to_vec());
+                break;
+            }
+        }
+    }
+    for line in &mut lines {
+        let Some(colon) = line.iter().position(|b| *b == b':') else {
+            continue;
+        };
+        let heading = line[..colon].to_ascii_lowercase();
+        // preg_replace( '/[ \t]+/', ' ', $value )
+        let mut value = Vec::new();
+        let mut in_run = false;
+        for b in &line[colon + 1..] {
+            if wsp(b) {
+                if !in_run {
+                    value.push(b' ');
+                }
+                in_run = true;
+            } else {
+                value.push(*b);
+                in_run = false;
+            }
+        }
+        let mut joined = trim_wsp(&heading);
+        joined.push(b':');
+        joined.extend(trim_wsp(&value));
+        *line = joined;
+    }
+    Ok(lines.join(&b"\r\n"[..]))
+}
+
+/// `PHPMailer::DKIM_BodyC( $body )`.
+pub fn dkim_body_c(body: &Value) -> R<Vec<u8>> {
+    if !body.to_bool() {
+        return Ok(b"\r\n".to_vec());
+    }
+    if let Value::Array(_) = body {
+        return Err(type_error("rtrim", 1, "string", "string", "array"));
+    }
+    let normalized = normalize_breaks(body, &Value::String(LE.to_vec()))?;
+    let mut out = rtrim(&normalized, b"\r\n");
+    out.extend(b"\r\n");
+    Ok(out)
+}

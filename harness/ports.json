@@ -38284,5 +38284,59 @@
     "cases": [
       "suite:PHPMailer\\PHPMailer\\PHPMailer::hasMultiBytes"
     ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::utf8CharBoundary": {
+    "rust": "wprs_mail::phpmailer_lib::utf8_char_boundary",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::utf8CharBoundary"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::wrapText": {
+    "rust": "wprs_mail::phpmailer_lib::wrap_text",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::wrapText"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::base64EncodeWrapMB": {
+    "rust": "wprs_mail::phpmailer_lib::base64_encode_wrap_mb",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::base64EncodeWrapMB"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::encodeHeader": {
+    "rust": "wprs_mail::phpmailer_lib::encode_header",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::encodeHeader"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::addrFormat": {
+    "rust": "wprs_mail::phpmailer_lib::addr_format",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::addrFormat"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::addrAppend": {
+    "rust": "wprs_mail::phpmailer_lib::addr_append",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::addrAppend"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::DKIM_QP": {
+    "rust": "wprs_mail::phpmailer_lib::dkim_qp",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::DKIM_QP"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::DKIM_HeaderC": {
+    "rust": "wprs_mail::phpmailer_lib::dkim_header_c",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::DKIM_HeaderC"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::DKIM_BodyC": {
+    "rust": "wprs_mail::phpmailer_lib::dkim_body_c",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::DKIM_BodyC"
+    ]
   }
 }

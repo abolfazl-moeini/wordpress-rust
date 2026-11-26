@@ -120,8 +120,9 @@ for _m in GETID3_FUNCS:
     SOURCES[f'getid3_lib::{_m}'] = 'wp-includes/ID3/getid3.lib.php'
 PHPMAILER_FUNCS = ['normalizeBreaks', 'stripTrailingWSP', 'stripTrailingBreaks', 'getLE', 'hasLineLongerThanMax', 'quotedString', 'isPermittedPath', 'isShellSafe',
                    'mb_pathinfo', '_mime_types', 'filenameToType', 'secureHeader', 'has8bitChars', 'headerLine', 'textLine', 'encodeQP', 'encodeQ', 'encodeString',
-                   'hasMultiBytes']
-PHPMAILER_INSTANCE = {'secureHeader', 'has8bitChars', 'headerLine', 'textLine', 'encodeQP', 'encodeQ', 'encodeString', 'hasMultiBytes'}
+                   'hasMultiBytes', 'utf8CharBoundary', 'wrapText', 'base64EncodeWrapMB', 'encodeHeader', 'addrFormat', 'addrAppend', 'DKIM_QP', 'DKIM_HeaderC', 'DKIM_BodyC']
+PHPMAILER_INSTANCE = {'secureHeader', 'has8bitChars', 'headerLine', 'textLine', 'encodeQP', 'encodeQ', 'encodeString', 'hasMultiBytes', 'utf8CharBoundary', 'wrapText',
+                      'base64EncodeWrapMB', 'encodeHeader', 'addrFormat', 'addrAppend', 'DKIM_QP', 'DKIM_HeaderC', 'DKIM_BodyC'}
 for _m in PHPMAILER_FUNCS:
     COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
     SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
@@ -1048,6 +1049,129 @@ def phpmailer_program(rng, function):
     return {'inst': inst, 'args': [mail_text(rng) if rng.random() < .96 else seq([hx('a')])]}
 
 
+# Characters for Q-encoded text: ASCII, Latin-1, BMP and astral.
+MAIL_CHARS = ['a', 'b', 'Z', '0', '9', ' ', '.', '-', '!', '*', '+', '/', '=', '?', '_', '(', ')', '"', '\u00e9', '\u00fc', '\u00df', '\u20ac', '\u4e2d', '\u6587', '\U0001f600', '\U0001f4a9', '\u0416']
+
+
+def q_text(rng, min_chars=1, max_chars=60, spaces=True):
+    """Valid UTF-8 text, Q-encoded the way PHPMailer encodes it: every byte of a non-ASCII character as =XX."""
+    out = []
+    for _ in range(rng.randint(min_chars, max_chars)):
+        ch = rng.choice(MAIL_CHARS) if rng.random() < .5 else rng.choice('abcdefghijklmnopqrstuvwxyz')
+        if ch == ' ' and not spaces:
+            ch = '_'
+        if ord(ch) > 127 or ch in '=?_':
+            out.append(''.join('=%02X' % b for b in ch.encode()))
+        else:
+            out.append(ch)
+    return ''.join(out)
+
+
+def mail_header_text(rng, charset):
+    """Header text valid for the charset."""
+    r = rng.random()
+    utf8 = charset.lower() in ('utf-8', 'utf8')
+    if r < .25:
+        return rng.choice(['', 'Hello', 'Subject line', 'A "quoted" name', 'Back\\slash', 'a@b.c', 'Plain, with: punctuation;', 'semi;colon', 'tab\there', 'a\r\nb', 'x(y)z', '!#$%&\'*+/=?^_`{|}~ -', 'caf\u00e9',
+                           'Ren\u00e9e O\'Brien', '\u4e2d\u6587 title', '\U0001f600 party', 'null\x00char', 'ctl\x01\x02', '\x7f'] if utf8 else
+                          ['', 'Hello', 'Subject line', 'A "quoted" name', 'Back\\slash', 'a@b.c', 'tab\there', 'a\r\nb', 'x(y)z', '!#$%&\'*+/=?^_`{|}~ -', 'ctl\x01\x02', '\x7f']).encode(charset if utf8 else 'latin-1', 'replace')
+    if r < .5:
+        n = rng.choice([10, 40, 60, 62, 63, 64, 70, 100, 200, 500, 990, 1000, 1200])
+        base = rng.choice(['abcdefghij', 'word ', 'x', 'caf\u00e9 ' if utf8 else 'xx ', '\u4e2d' if utf8 else 'y'])
+        return (base * n)[:n].encode('utf-8' if utf8 else 'latin-1', 'replace')
+    if r < .8:
+        chars = [rng.choice(MAIL_CHARS) for _ in range(rng.randint(1, 40))]
+        text = ''.join(chars)
+        return text.encode('utf-8') if utf8 else text.encode('latin-1', 'replace')
+    if utf8:
+        return ''.join(rng.choice(MAIL_CHARS + ['\x00', '\x07', '\x1f', '\x7f']) for _ in range(rng.randint(1, 30))).encode()
+    return bytes(rng.choice([0, 7, 9, 10, 13, 32, 34, 40, 65, 0x7f, 0x80, 0xe9, 0xff, rng.randrange(256)]) for _ in range(rng.randint(1, 30)))
+
+
+MAIL_CHARSETS = ['utf-8', 'UTF-8', 'iso-8859-1', 'us-ascii', 'windows-1252']
+MAIL_POSITIONS = ['text', 'phrase', 'comment', 'TEXT', 'Phrase', 'COMMENT', '', 'other']
+
+
+def phpmailer_program2(rng, function):
+    name = function.split('::')[1]
+    if name == 'utf8CharBoundary':
+        text = q_text(rng, 0, 40) if rng.random() < .85 else rng.choice(['', 'plain text without equals', '=ZZ', 'ab=4', '=', 'a=41b', '=7F=80', 'x=41'])
+        return {'inst': {}, 'args': [hx(text), rng.choice([0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 50, 75, 100, 500, -1, -5, -50])]}
+    if name == 'wrapText':
+        qp = rng.random() < .65
+        charset = rng.choice(MAIL_CHARSETS)
+        if qp:
+            utf8 = charset.lower() == 'utf-8'
+            length = rng.choice([20, 22, 25, 30, 45, 50, 63, 75, 76, 100, 998] if utf8 else [5, 6, 8, 10, 20, 30, 50, 75])
+            words = [q_text(rng, 1, 70, spaces=False) for _ in range(rng.randint(1, 4))]
+            text = rng.choice([' ', ' ', '\r\n', '\n']).join(words)
+            if rng.random() < .3:
+                text += rng.choice(['\r\n', '\n', ''])
+        else:
+            length = rng.choice([0, 1, 5, 10, 20, 40, 76, 998, -3])
+            words = [rng.choice(['alpha', 'beta', 'gamma', 'x', 'delta' * 4, '', 'a' * 30, 'caf\u00e9', '=41', 'end.']) for _ in range(rng.randint(0, 12))]
+            text = rng.choice([' ', ' ', '  ', '\r\n', '\n', '\r']).join(words)
+        args = [hx(text), length] + ([qp] if qp or rng.random() < .5 else [])
+        return {'inst': {'CharSet': hx(charset)}, 'args': args}
+    if name == 'base64EncodeWrapMB':
+        charset = rng.choice(['utf-8', 'UTF-8', 'iso-8859-1', 'windows-1252', 'us-ascii'])
+        utf8 = charset.lower() == 'utf-8'
+        if charset == 'us-ascii':
+            text = ''.join(rng.choice('abcXYZ 0123456789.,;!') for _ in range(rng.randint(1, 120))).encode()
+        elif utf8:
+            n = rng.choice([1, 5, 20, 40, 60, 100, 200])
+            text = ''.join(rng.choice(MAIL_CHARS) for _ in range(n)).encode()
+        else:
+            text = bytes(rng.randrange(256) for _ in range(rng.choice([1, 5, 30, 61, 62, 100, 300])))
+        args = [hx(text)]
+        if rng.random() < .8:
+            args.append(rng.choice([hx('\n'), hx('\r\n'), hx(''), hx('<br>'), None, hx(' | '), 5]))
+        return {'inst': {'CharSet': hx(charset)}, 'args': args}
+    if name in ('encodeHeader', 'addrFormat', 'addrAppend'):
+        charset = rng.choice(MAIL_CHARSETS)
+        inst = {'CharSet': hx(charset), 'Mailer': hx(rng.choice(['mail', 'smtp', 'sendmail', 'mail', 'smtp'])), 'UseSMTPUTF8': rng.random() < .15}
+        if name == 'encodeHeader':
+            args = [hx(mail_header_text(rng, charset))]
+            if rng.random() < .85:
+                args.append(hx(rng.choice(MAIL_POSITIONS)))
+            return {'inst': inst, 'args': args}
+        def addr():
+            a = hx(rng.choice(['a@example.com', 'x.y@z.org', ' padded@x.y ', 'a\r\n@b.c', '', 'user+tag@sub.example.co.uk']))
+            r = rng.random()
+            if r < .2:
+                return seq([a])
+            if r < .3:
+                return seq([a, hx('')])
+            if r < .35:
+                return seq([])
+            if r < .4:
+                return seq([a, rng.choice([None, 5, 0])])
+            return seq([a, hx(mail_header_text(rng, charset))])
+        if name == 'addrFormat':
+            return {'inst': inst, 'args': [addr()]}
+        items = [addr() for _ in range(rng.randint(0, 3))]
+        return {'inst': inst, 'args': [hx(rng.choice(['To', 'Cc', 'Bcc', 'Reply-To', ''])), seq(items) if rng.random() < .93 else None]}
+    if name == 'DKIM_QP':
+        pool = ['', 'plain', 'a b', 'a=b', 'a;b', 'a|b', 'caf\u00e9', '\r\n', '~!\x7f', '\x21\x3a\x3b\x3c\x3d\x3e\x7e']
+        if rng.random() < .15:
+            return {'inst': {}, 'args': [rng.choice([None, 5, 1.5, True, hx(''), seq([])])]}
+        if rng.random() < .3:
+            return {'inst': {}, 'args': [hx(bytes(rng.randrange(256) for _ in range(rng.randint(0, 20))))]}
+        return {'inst': {}, 'args': [hx(rng.choice(pool))]}
+    if name == 'DKIM_HeaderC':
+        pool = ['From: a@b.c\r\nTo: d@e.f\r\nSubject: Hi', 'Subject: a\r\n\tfolded\r\n  more\r\nX-Y:   spaced   out  ', 'NoColon\r\nStill: here', 'A:b:c', ':empty', 'Mixed-CASE:   VALUE\t\twith\ttabs',
+                'a\rb: c\nd: e', '', ':', 'x: y\r\n', '\r\nlead: 1', 'h : v ', ' h: v', 'h\t:\tv', 'a: b\r\n \r\n c: d', 'caf\u00e9: \u00fc']
+        if rng.random() < .1:
+            return {'inst': {}, 'args': [rng.choice([None, 5, 1.5, True, seq([hx('a: b')])])]}
+        return {'inst': {}, 'args': [hx(rng.choice(pool))]}
+    if name == 'DKIM_BodyC':
+        pool = ['', '0', 'Body text', 'Body\r\n', 'Body\r\n\r\n\r\n', 'a\nb\n\n', 'a\rb\r', ' \r\n', '\r\n', 'x', 'trailing spaces   \r\n', 'caf\u00e9\r\n\r\n']
+        if rng.random() < .2:
+            return {'inst': {}, 'args': [rng.choice([None, 0, 5, 1.5, True, False, 0.0, seq([]), seq([hx('a')])])]}
+        return {'inst': {}, 'args': [hx(rng.choice(pool))]}
+    raise KeyError(function)
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
@@ -1060,6 +1184,8 @@ def programs_for(function):
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls == 'PHPMailer' and function.split('::')[1] in ('utf8CharBoundary', 'wrapText', 'base64EncodeWrapMB', 'encodeHeader', 'addrFormat', 'addrAppend', 'DKIM_QP', 'DKIM_HeaderC', 'DKIM_BodyC'):
+        return [phpmailer_program2(rng, function) for _ in range(n)]
     if cls == 'PHPMailer':
         return [phpmailer_program(rng, function) for _ in range(n)]
     if cls == 'getid3_lib':

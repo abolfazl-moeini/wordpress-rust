@@ -811,6 +811,33 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_update_comment_count", comment_api),
     ("wp_check_comment_flood", comment_api),
     ("check_comment_flood_db", comment_api),
+    ("PHPMailer\\PHPMailer\\PHPMailer::DKIM_BodyC", requests),
+    ("PHPMailer\\PHPMailer\\PHPMailer::DKIM_HeaderC", requests),
+    ("PHPMailer\\PHPMailer\\PHPMailer::DKIM_QP", requests),
+    ("PHPMailer\\PHPMailer\\PHPMailer::addrAppend", requests),
+    ("PHPMailer\\PHPMailer\\PHPMailer::addrFormat", requests),
+    ("PHPMailer\\PHPMailer\\PHPMailer::encodeHeader", requests),
+    (
+        "PHPMailer\\PHPMailer\\PHPMailer::base64EncodeWrapMB",
+        requests,
+    ),
+    ("PHPMailer\\PHPMailer\\PHPMailer::wrapText", requests),
+    (
+        "PHPMailer\\PHPMailer\\PHPMailer::utf8CharBoundary",
+        requests,
+    ),
+    (
+        "PHPMailer\\PHPMailer\\PHPMailer::hasLineLongerThanMax",
+        requests,
+    ),
+    (
+        "PHPMailer\\PHPMailer\\PHPMailer::stripTrailingBreaks",
+        requests,
+    ),
+    (
+        "PHPMailer\\PHPMailer\\PHPMailer::stripTrailingWSP",
+        requests,
+    ),
     ("PHPMailer\\PHPMailer\\PHPMailer::hasMultiBytes", requests),
     ("PHPMailer\\PHPMailer\\PHPMailer::encodeString", requests),
     ("PHPMailer\\PHPMailer\\PHPMailer::encodeQ", requests),
@@ -825,19 +852,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("PHPMailer\\PHPMailer\\PHPMailer::isShellSafe", requests),
     ("PHPMailer\\PHPMailer\\PHPMailer::isPermittedPath", requests),
     ("PHPMailer\\PHPMailer\\PHPMailer::quotedString", requests),
-    (
-        "PHPMailer\\PHPMailer\\PHPMailer::hasLineLongerThanMax",
-        requests,
-    ),
     ("PHPMailer\\PHPMailer\\PHPMailer::getLE", requests),
-    (
-        "PHPMailer\\PHPMailer\\PHPMailer::stripTrailingBreaks",
-        requests,
-    ),
-    (
-        "PHPMailer\\PHPMailer\\PHPMailer::stripTrailingWSP",
-        requests,
-    ),
     ("PHPMailer\\PHPMailer\\PHPMailer::normalizeBreaks", requests),
     ("getid3_lib::LittleEndian2Float", requests),
     ("getid3_lib::BigEndian2Float", requests),
