@@ -1140,6 +1140,34 @@ fn getid3(name: &str, args: &[Value]) -> Result<Json, String> {
         "ImageExtFromMime" => Ok(g::image_ext_from_mime(&arg(0))),
         "BigEndian2Float" => value(g::big_endian2float(&arg(0))),
         "LittleEndian2Float" => value(g::little_endian2float(&arg(0))),
+        "array_max" => Ok(g::array_max(&arg(0), &or(1, no.clone()))),
+        "array_min" => Ok(g::array_min(&arg(0), &or(1, no.clone()))),
+        "array_merge_clobber" => Ok(g::array_merge_clobber(&arg(0), &arg(1))),
+        "array_merge_noclobber" => Ok(g::array_merge_noclobber(&arg(0), &arg(1))),
+        "flipped_array_merge_noclobber" => Ok(g::flipped_array_merge_noclobber(&arg(0), &arg(1))),
+        "CreateDeepArray" => value(g::create_deep_array(&arg(0), &arg(1), &arg(2))),
+        "fileextension" => bytes(g::fileextension(&arg(0), &or(1, Value::Int(1)))),
+        "mb_basename" => bytes(g::mb_basename(&arg(0), &or(1, Value::String(Vec::new())))),
+        "PrintHexBytes" => bytes(g::print_hex_bytes(
+            &arg(0),
+            &or(1, Value::Bool(true)),
+            &or(2, Value::Bool(true)),
+            &or(3, Value::String(b"UTF-8".to_vec())),
+        )),
+        "MultiByteCharString2HTML" => bytes(g::multi_byte_char_string2html(
+            &arg(0),
+            &or(1, Value::String(b"ISO-8859-1".to_vec())),
+        )),
+        "recursiveMultiByteCharString2HTML" => value(g::recursive_multi_byte_char_string2html(
+            &arg(0),
+            &or(1, Value::String(b"ISO-8859-1".to_vec())),
+        )),
+        "Float2BinaryDecimal" => Ok(Value::String(g::float2binary_decimal(&arg(0)))),
+        "NormalizeBinaryPoint" => value(g::normalize_binary_point(
+            &arg(0).to_string_bytes(),
+            or(1, Value::Int(52)).to_int(),
+        )),
+        "Float2String" => value(g::float2string(&arg(0), &arg(1))),
         other => return Err(format!("unknown getid3_lib vector {other}")),
     };
     Ok(reply(result))
@@ -2992,6 +3020,151 @@ fn ai_tok_exc_program(input: &Json) -> Result<Json, String> {
     }
 }
 
+/// One PHPMailer program: a fresh object, each op (a method call, a property
+/// write or an ini write), then the object state.
+fn mailer_program(spec: &Json) -> Result<Json, String> {
+    use wprs_mail::mailer_obj::MailerObject;
+    let exceptions = match spec.get("exceptions") {
+        Some(v) => value_in(v)?,
+        None => Value::Null,
+    };
+    let mut mailer = MailerObject::new(&exceptions);
+    let mut results = Vec::new();
+    for op in spec.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        if let Some(prop) = op.get("prop").and_then(Json::as_str) {
+            mailer.assign(prop, value_in(op.get("value").ok_or("value")?)?);
+            results.push(json!({"ok": null}));
+            continue;
+        }
+        let name = op.get("m").and_then(Json::as_str).ok_or("m")?;
+        let args: Vec<Value> = match op.get("a").and_then(Json::as_array) {
+            Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        let result = mailer.call(name, &args).map_err(|e| Thrown {
+            class: e.class,
+            message: e.message,
+        });
+        results.push(reply(result));
+    }
+    Ok(json!({"results": results, "state": mailer_state(&mailer)}))
+}
+
+/// The object's properties plus the static validator/language summary.
+fn mailer_state(mailer: &wprs_mail::mailer_obj::MailerObject) -> Json {
+    let mut state = mailer.properties();
+    let text = |bytes: &[u8]| Value::String(bytes.to_vec());
+    let put = |state: &mut wprs_php::PhpArray, name: &str, value: Value| {
+        state.insert(wprs_php::Key::String(name.as_bytes().to_vec()), value);
+    };
+    put(&mut state, "::validator", mailer.validator.clone());
+    put(
+        &mut state,
+        "::language_count",
+        Value::Int(mailer.language_count()),
+    );
+    put(
+        &mut state,
+        "::invalid_address",
+        mailer
+            .language_entry(b"invalid_address")
+            .map_or(Value::Null, |v| text(&v)),
+    );
+    value_out(&Value::Array(state))
+}
+
+/// A `DSNConfigurator` call on a fresh PHPMailer; `{"mailer_obj": 1}` arguments
+/// are that mailer.
+fn dsn_program(spec: &Json) -> Result<Json, String> {
+    use wprs_mail::{dsn, mailer_obj::MailerObject};
+    let exceptions = match spec.get("exceptions") {
+        Some(v) => value_in(v)?,
+        None => Value::Null,
+    };
+    let mut mailer = MailerObject::new(&exceptions);
+    let name = spec.get("m").and_then(Json::as_str).ok_or("m")?;
+    let raw = spec.get("args").and_then(Json::as_array).ok_or("args")?;
+    let mut args: Vec<Option<Value>> = Vec::new();
+    for a in raw {
+        args.push(if a.get("mailer_obj").is_some() {
+            None
+        } else {
+            Some(value_in(a)?)
+        });
+    }
+    let arg = |i: usize| args.get(i).cloned().flatten().unwrap_or(Value::Null);
+    let object = || Value::Object {
+        class: "PHPMailer\\PHPMailer\\PHPMailer".to_owned(),
+        properties: wprs_php::PhpArray::new(),
+    };
+    let config = |v: Value| match v {
+        Value::Array(a) => a,
+        _ => wprs_php::PhpArray::new(),
+    };
+    let mut replaced: Option<MailerObject> = None;
+    let conv = |e: wprs_mail::phpmailer_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let result: Result<Value, Thrown> = match name {
+        "parseUrl" => dsn::parse_url(&arg(0)).map_err(conv),
+        "parseDSN" => dsn::parse_dsn(&arg(0)).map(Value::Array).map_err(conv),
+        "applyConfig" => dsn::apply_config(&mut mailer, &config(arg(1)))
+            .map(|()| Value::Null)
+            .map_err(conv),
+        "configureSMTP" => {
+            dsn::configure_smtp(&mut mailer, &config(arg(1)));
+            Ok(Value::Null)
+        }
+        "configureOptions" => dsn::configure_options(&mut mailer, &arg(1))
+            .map(|()| Value::Null)
+            .map_err(conv),
+        "configure" => dsn::configure(&mut mailer, &arg(1))
+            .map(|()| object())
+            .map_err(conv),
+        "mailer" => dsn::mailer(&arg(0), &arg(1))
+            .map(|m| {
+                replaced = Some(m);
+                object()
+            })
+            .map_err(conv),
+        other => return Err(format!("unknown DSNConfigurator method {other}")),
+    };
+    let state = mailer_state(replaced.as_ref().unwrap_or(&mailer));
+    Ok(json!({"result": reply(result), "state": state}))
+}
+
+/// A POP3 object: each op (a method call or a property write), then its properties.
+fn pop3_program(spec: &Json) -> Result<Json, String> {
+    let mut pop3 = wprs_mail::pop3::Pop3::new();
+    let mut results = Vec::new();
+    for op in spec.as_array().ok_or("pop3 ops")? {
+        if let Some(prop) = op.get("prop").and_then(Json::as_str) {
+            pop3.assign(prop, value_in(op.get("value").ok_or("value")?)?);
+            results.push(json!({"ok": null}));
+            continue;
+        }
+        let name = op.get("m").and_then(Json::as_str).ok_or("m")?;
+        let args: Vec<Value> = match op.get("a").and_then(Json::as_array) {
+            Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        results.push(reply(pop3.call(name, &args).map_err(|e| Thrown {
+            class: e.class,
+            message: e.message,
+        })));
+    }
+    Ok(json!({"results": results, "state": value_out(&Value::Array(pop3.properties()))}))
+}
+
+/// `Exception::errorMessage()` for one message.
+fn mailexc_program(input: &Json) -> Result<Json, String> {
+    let message = value_in(input.get("mailexc").ok_or("mailexc")?)?;
+    Ok(reply(Ok(Value::String(wprs_mail::dsn::error_message(
+        &message.to_string_bytes(),
+    )))))
+}
+
 /// One program over `WordPress\AiClient\Files\ValueObjects\MimeType`.
 fn ai_mime_program(input: &Json) -> Result<Json, String> {
     use wprs_http_client::ai_client::files::MimeType;
@@ -3951,6 +4124,18 @@ fn ai_http_static(
 }
 
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if let Some(spec) = input.get("mailer") {
+        return mailer_program(spec);
+    }
+    if let Some(spec) = input.get("dsn") {
+        return dsn_program(spec);
+    }
+    if let Some(spec) = input.get("pop3") {
+        return pop3_program(spec);
+    }
+    if input.get("mailexc").is_some() {
+        return mailexc_program(input);
+    }
     if input.get("ai_enum").is_some() {
         return ai_enum_program(input);
     }

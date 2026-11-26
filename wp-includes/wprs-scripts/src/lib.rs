@@ -12,6 +12,7 @@
 //! translations and non-concatenated style tags are refused explicitly.
 pub mod defaults;
 pub mod deps;
+pub mod functions;
 pub mod loader_functions;
 pub mod module_registry;
 pub mod modules;

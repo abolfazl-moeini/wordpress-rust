@@ -111,12 +111,16 @@ function wprs_term_list($r) {
 }
 function wprs_term_result($r) { return $r instanceof WP_Error ? ['__class' => 'WP_Error', 'errors' => $r->errors, 'error_data' => $r->error_data] : $r; }
 function wprs_hook_spec($spec) { $p = strrpos($spec, '@'); return false === $p ? [$spec, 10] : [substr($spec, 0, $p), (int) substr($spec, $p + 1)]; }
+function wprs_insert_result($r) { return $r instanceof WP_Error ? ['error' => $r->get_error_message()] : $r; }
 function wprs_post_result($r) { return $r instanceof WP_Post ? true : $r; }
 if (isset($input['queries'])) {
     $out = [];
     foreach ($input['queries'] as $qc) {
         wp_cache_flush();
         foreach (($qc['filters'] ?? []) as $fh => $fc) { [$fn, $fp] = wprs_hook_spec($fh); add_filter($fn, static fn() => $fc, $fp, 9); }
+        $hookCounts = [];
+        foreach (($qc['counts'] ?? []) as $ch) { $hookCounts[$ch] = 0; add_action($ch, static function ($v = null) use (&$hookCounts, $ch) { $hookCounts[$ch]++; return $v; }, 10, 9); }
+        if (isset($qc['user_id'])) { wp_set_current_user((int) $qc['user_id']); }
         unset($GLOBALS['comment']);
         foreach (['post', 'id', 'authordata', 'currentday', 'currentmonth', 'page', 'pages', 'multipage', 'more', 'numpages'] as $gk) { unset($GLOBALS[$gk]); }
         $GLOBALS['wp_the_query'] = new WP_Query();
@@ -129,6 +133,7 @@ if (isset($input['queries'])) {
             $wpdb->last_error = '';
             try {
                 $value = match ($call['fn']) {
+                    'hook_counts' => $hookCounts,
                     'is_single' => is_single($a[0] ?? ''), 'is_page' => is_page($a[0] ?? ''),
                     'is_attachment' => is_attachment($a[0] ?? ''), 'is_author' => is_author($a[0] ?? ''),
                     'is_category' => is_category($a[0] ?? ''), 'is_tag' => is_tag($a[0] ?? ''),
@@ -211,6 +216,8 @@ if (isset($input['queries'])) {
             }
         }
         foreach (array_keys($qc['filters'] ?? []) as $fh) { remove_all_filters(wprs_hook_spec($fh)[0]); }
+        foreach (array_keys($hookCounts) as $ch) { remove_all_filters($ch); }
+        if (isset($qc['user_id'])) { wp_set_current_user(0); }
         $out[] = $results;
     }
     echo json_encode($out, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
@@ -239,6 +246,14 @@ foreach ($input['calls'] as $call) {
         if (str_starts_with($hook, 'pre_option_')) { /* constant short-circuits get_option */ }
         $callFilters[] = [$hook, $f, $hookPriority];
     }
+    $callCounts = [];
+    foreach (($call['counts'] ?? []) as $ch) {
+        [$chName, $chPriority] = wprs_hook_spec($ch);
+        $callCounts[$ch] = 0;
+        $cf = static function ($v = null) use (&$callCounts, $ch) { $callCounts[$ch]++; return $v; };
+        add_action($chName, $cf, $chPriority, 9);
+        $callFilters[] = [$chName, $cf, $chPriority];
+    }
     try {
         $value = match ($call['fn']) {
             'get_posts' => get_posts($a[0] ?? null),
@@ -262,9 +277,19 @@ foreach ($input['calls'] as $call) {
             '_get_last_post_time' => _get_last_post_time($a[0] ?? '', $a[1] ?? 'date', $a[2] ?? 'any'),
             'get_lastpostdate' => get_lastpostdate($a[0] ?? 'server', $a[1] ?? 'any'),
             'get_lastpostmodified' => get_lastpostmodified($a[0] ?? 'server', $a[1] ?? 'any'),
+            'wp_insert_post' => wprs_insert_result(wp_insert_post($a[0], true)),
+            'wp_update_post' => wprs_insert_result(wp_update_post($a[0], true)),
             'wp_trash_post' => wprs_post_result(wp_trash_post($a[0])),
             'wp_untrash_post' => wprs_post_result(wp_untrash_post($a[0])),
             'wp_delete_post' => wprs_post_result(wp_delete_post($a[0], $a[1] ?? false)),
+            'wp_delete_attachment' => wprs_post_result(wp_delete_attachment($a[0], $a[1] ?? true)),
+            'wp_get_original_image_path' => (function () use ($a) {
+                $f = static fn($u) => array_merge($u, ['basedir' => $a[2] ?? '/srv/uploads', 'error' => false]);
+                add_filter('upload_dir', $f);
+                try { return wp_get_original_image_path($a[0], $a[1] ?? false); } finally { remove_filter('upload_dir', $f); }
+            })(),
+            'count_users' => count_users($a[0] ?? 'time', $a[1] ?? null),
+            'count_many_users_posts' => count_many_users_posts($a[0] ?? [], $a[1] ?? 'post', $a[2] ?? false),
             'set_post_type' => set_post_type($a[0], $a[1]),
             'add_ping' => add_ping($a[0], $a[1]),
             'update_attached_file' => (function () use ($a) {
@@ -332,6 +357,37 @@ foreach ($input['calls'] as $call) {
                     case 'remove_all_caps': $u->remove_all_caps(); break;
                 }
                 return null;
+            })(),
+            'rewrite_method' => (function () use ($a) {
+                // A fresh WP_Rewrite per call (rewrite tags and permastructs are global state), then the registrations a request makes.
+                $saved_rewrite = $GLOBALS['wp_rewrite'];
+                $GLOBALS['wp_rewrite'] = $wp_rewrite = new WP_Rewrite();
+                create_initial_post_types();
+                create_initial_taxonomies();
+                $x = $a[1] ?? null;
+                try {
+                    return match ($a[0]) {
+                        'using_permalinks' => $wp_rewrite->using_permalinks(),
+                        'using_index_permalinks' => (bool) $wp_rewrite->using_index_permalinks(),
+                        'using_mod_rewrite_permalinks' => (bool) $wp_rewrite->using_mod_rewrite_permalinks(),
+                        'get_date_permastruct' => $wp_rewrite->get_date_permastruct(),
+                        'get_year_permastruct' => $wp_rewrite->get_year_permastruct(),
+                        'get_month_permastruct' => $wp_rewrite->get_month_permastruct(),
+                        'get_day_permastruct' => $wp_rewrite->get_day_permastruct(),
+                        'get_category_permastruct' => $wp_rewrite->get_category_permastruct(),
+                        'get_tag_permastruct' => $wp_rewrite->get_tag_permastruct(),
+                        'get_extra_permastruct' => $wp_rewrite->get_extra_permastruct($x),
+                        'get_author_permastruct' => $wp_rewrite->get_author_permastruct(),
+                        'get_search_permastruct' => $wp_rewrite->get_search_permastruct(),
+                        'get_page_permastruct' => $wp_rewrite->get_page_permastruct(),
+                        'get_feed_permastruct' => $wp_rewrite->get_feed_permastruct(),
+                        'get_comment_feed_permastruct' => $wp_rewrite->get_comment_feed_permastruct(),
+                        'generate_rewrite_rule' => $wp_rewrite->generate_rewrite_rule($x, (bool) ($a[2] ?? false)),
+                        'page_rewrite_rules' => $wp_rewrite->page_rewrite_rules(),
+                    };
+                } finally {
+                    $GLOBALS['wp_rewrite'] = $saved_rewrite;
+                }
             })(),
             'rewrite_rules_op' => (function () {
                 global $wp_rewrite;
@@ -574,6 +630,57 @@ foreach ($input['calls'] as $call) {
                 $m = new ReflectionMethod('WP_User_Query', 'generate_cache_key');
                 return [$ids, (int) $q->get_total(), trim(preg_replace('/\s+/', ' ', $wpdb->remove_placeholder_escape($q->request))), $m->invoke($q, [], $q->request)];
             })(),
+            'user_query_ops' => (function () use ($a) {
+                $triggers = 0;
+                add_action('wp_trigger_error_always_run', function () use (&$triggers) { $triggers++; }, 10, 9);
+                $q = new WP_User_Query($a[0] ?? []);
+                $out = [];
+                foreach ($a[1] as $op) {
+                    $before = $triggers;
+                    [$name, $x, $y] = $op + [null, null, null];
+                    switch ($name) {
+                        case 'get': $v = $q->get($x); break;
+                        case 'set': $q->set($x, $y); $v = null; break;
+                        case '__get': $v = $q->{$x}; break;
+                        case '__set': $q->{$x} = $y; $v = null; break;
+                        case '__isset': $v = isset($q->{$x}); break;
+                        case '__unset': unset($q->{$x}); $v = null; break;
+                        case '__call': $v = $q->{$x}(); break;
+                        case 'groups':
+                            $m = new ReflectionMethod('WP_User_Query', 'get_cache_last_changed');
+                            $v = count($m->invoke($q, $q->fill_query_vars($x)));
+                            break;
+                        case 'vars': $v = $q->query_vars; break;
+                        default: throw new RuntimeException('unknown op');
+                    }
+                    $out[] = [$v, $triggers - $before];
+                }
+                return $out;
+            })(),
+            'wp_update_user' => (function () use ($a) {
+                global $wpdb;
+                $pointers = has_action('user_register', ['WP_Internal_Pointers', 'dismiss_pointers_for_new_users']);
+                $r = wp_update_user(array_merge(['ID' => $a[0]], $a[1]));
+                if (is_wp_error($r)) { return ['error:' . $r->get_error_code(), [], []]; }
+                $user = $wpdb->get_row($wpdb->prepare("SELECT user_login, user_nicename, user_email, user_url, user_registered, user_activation_key, user_status, display_name, user_pass FROM {$wpdb->users} WHERE ID = %d", $r), ARRAY_N);
+                $meta = $wpdb->get_results($wpdb->prepare("SELECT meta_key, meta_value FROM {$wpdb->usermeta} WHERE user_id = %d ORDER BY umeta_id", $r), ARRAY_N);
+                foreach ($meta as &$m) { if (is_serialized($m[1])) { $m[1] = json_encode(unserialize($m[1]), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); } }
+                return [(int) $r, $user, $meta];
+            })(),
+            'wp_insert_user' => (function () use ($a) {
+                global $wpdb;
+                // wp-admin's user_register pointer callback is not part of wp-includes/user.php.
+                $pointers = has_action('user_register', ['WP_Internal_Pointers', 'dismiss_pointers_for_new_users']);
+                if (false !== $pointers) { remove_action('user_register', ['WP_Internal_Pointers', 'dismiss_pointers_for_new_users'], $pointers); }
+                try { $r = wp_insert_user($a[0]); } finally {
+                    if (false !== $pointers) { add_action('user_register', ['WP_Internal_Pointers', 'dismiss_pointers_for_new_users'], $pointers); }
+                }
+                if (is_wp_error($r)) { return ['error:' . $r->get_error_code(), [], []]; }
+                $user = $wpdb->get_row($wpdb->prepare("SELECT user_login, user_nicename, user_email, user_url, user_registered, user_activation_key, user_status, display_name, user_pass FROM {$wpdb->users} WHERE ID = %d", $r), ARRAY_N);
+                $meta = $wpdb->get_results($wpdb->prepare("SELECT meta_key, meta_value FROM {$wpdb->usermeta} WHERE user_id = %d ORDER BY umeta_id", $r), ARRAY_N);
+                foreach ($meta as &$m) { if (is_serialized($m[1])) { $m[1] = json_encode(unserialize($m[1]), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); } }
+                return [(int) $r, $user, $meta];
+            })(),
             'get_users' => array_map(static fn($u) => $u instanceof WP_User ? (int) $u->ID : $u, get_users($a[0] ?? [])),
             default => throw new RuntimeException('unknown call'),
         };
@@ -584,8 +691,10 @@ foreach ($input['calls'] as $call) {
     }
     restore_error_handler();
     foreach ($callFilters as [$hook, $f, $hookPriority]) { remove_filter($hook, $f, $hookPriority); }
+    if ($callCounts) { $row['counts'] = $callCounts; }
     if (isset($call['uids'])) { $row['dump'] = wprs_dump_users($call['uids']); }
     if (isset($call['ids'])) { $row['dump'] = wprs_dump($call['ids']); }
+    if (!empty($call['dump_result']) && isset($row['value']) && is_int($row['value'])) { $row['dump'] = wprs_dump([$row['value']]); }
     if ($notices) { $row['notices'] = $notices; }
     $out[] = $row;
 }
