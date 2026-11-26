@@ -597,6 +597,12 @@ foreach ($input['calls'] as $case) {
         case 'wp_calculate_image_sizes':
             $val = wp_calculate_image_sizes($cargs[0], $cargs[1] ?? null, $cargs[2] ?? null, $cargs[3] ?? 0);
             break;
+        case 'wp_mediaelement_fallback':
+            $val = wp_mediaelement_fallback($cargs[0]);
+            break;
+        case 'img_caption_shortcode':
+            $val = img_caption_shortcode($cargs[0], $cargs[1] ?? '');
+            break;
         case 'wp_constrain_dimensions':
             $val = wp_constrain_dimensions($cargs[0], $cargs[1], $cargs[2] ?? 0, $cargs[3] ?? 0);
             break;

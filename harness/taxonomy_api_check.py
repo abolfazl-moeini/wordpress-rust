@@ -1119,6 +1119,19 @@ def media_filter_calls():
     calls.append({'fn': 'wp_calculate_image_sizes', 'args': [[300, 200], 'a.jpg', meta, 7], 'record_hooks': ['wp_calculate_image_sizes']})
     calls.append({'fn': 'wp_calculate_image_sizes', 'args': [[300, 200]], 'filters': {'wp_calculate_image_sizes': '100vw'}})
     calls.append({'fn': 'wp_calculate_image_sizes', 'args': [[0, 0]], 'filters': {'wp_calculate_image_sizes': '100vw'}})
+    for url in ('https://example.com/a.mp3', 'a b.mp3?x=1&y=2', '', "http://x/'q\"'"):
+        calls.append({'fn': 'wp_mediaelement_fallback', 'args': [url]})
+    calls.append({'fn': 'wp_mediaelement_fallback', 'args': ['https://example.com/a.mp3'], 'record_hooks': ['wp_mediaelement_fallback']})
+    calls.append({'fn': 'wp_mediaelement_fallback', 'args': ['u'], 'filters': {'wp_mediaelement_fallback': '<b>x</b>'}})
+    img = '<img src="a.jpg" width="10" height="10" />'
+    for attr, content in [({'width': 100, 'caption': 'Cap'}, img), ({'width': 100, 'id': 'attachment_5', 'caption': 'Cap'}, img),
+                          ({'width': 100, 'id': 'attachment_5', 'caption': 'Cap 2', 'align': 'alignright', 'class': 'extra'}, img),
+                          ({'width': 100, 'id': 'a b', 'caption_id': 'cid', 'caption': 'x'}, img),
+                          ({'width': 0, 'caption': 'x'}, img), ({'width': 100}, img + ' tail text'), ({}, img), ({'width': 20, 'caption': 'Q &amp; A'}, img)]:
+        calls.append({'fn': 'img_caption_shortcode', 'args': [attr, content]})
+    calls.append({'fn': 'img_caption_shortcode', 'args': [{'width': 100, 'caption': 'C'}, img], 'record_hooks': ['img_caption_shortcode', 'img_caption_shortcode_width']})
+    calls.append({'fn': 'img_caption_shortcode', 'args': [{'width': 100, 'caption': 'C'}, img], 'filters': {'img_caption_shortcode': '<custom/>'}})
+    calls.append({'fn': 'img_caption_shortcode', 'args': [{'width': 100, 'caption': 'C'}, img], 'filters': {'img_caption_shortcode_width': 55}})
     dims = [(800, 600, 400, 300), (800, 600, 0, 300), (800, 600, 400, 0), (800, 600, 0, 0), (100, 100, 400, 300), (465, 700, 177, 177),
             (1, 1000, 10, 10), (1000, 1, 10, 10), (0, 0, 10, 10), (300, 200, 299, 0), (300, 200, 0, 199), (5000, 3000, 1024, 1024)]
     for w, h, mw, mh in dims:

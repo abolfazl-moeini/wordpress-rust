@@ -1349,6 +1349,34 @@ fn dispatch(
             arg(3).to_int(),
         )
         .unwrap_or(Value::Null),
+        "wp_mediaelement_fallback" => {
+            match wprs_feeds::content::shortcodes::wp_mediaelement_fallback(
+                ctx,
+                &bytes_arg(args, 0, ""),
+            ) {
+                Ok(out) => Value::String(out),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_feed_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "img_caption_shortcode" => {
+            let attr = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            match wprs_feeds::content::shortcodes::img_caption_shortcode(
+                ctx,
+                attr,
+                &bytes_arg(args, 1, ""),
+            ) {
+                Ok(out) => Value::String(out),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_feed_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
         "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
             ctx,
             arg(0).to_int(),
