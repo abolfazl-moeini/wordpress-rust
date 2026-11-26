@@ -104,6 +104,23 @@ register('ParagonIE_Sodium_Core_SecretStream_State', 'src/Core/SecretStream/Stat
     'xorNonce', 'fromString', 'toString',
 ], 64)
 
+# Slice 4: Core\AES + AES\Block + AES\KeySchedule (35 methods)
+register('ParagonIE_Sodium_Core_AES_Block', 'src/Core/AES/Block.php', [
+    '__construct', 'init', 'fromArray', 'offsetSet', 'offsetExists', 'offsetUnset',
+    'offsetGet', '__debugInfo', 'swapN', 'swap2', 'swap4', 'swap8', 'orthogonalize',
+    'shiftRows', 'rotr16', 'mixColumns', 'inverseMixColumns', 'inverseShiftRows',
+], 64)
+
+register('ParagonIE_Sodium_Core_AES_KeySchedule', 'src/Core/AES/KeySchedule.php', [
+    '__construct', 'get', 'getNumRounds', 'getRoundKey', 'expand',
+], 64)
+
+register('ParagonIE_Sodium_Core_AES', 'src/Core/AES.php', [
+    'sbox', 'invSbox', 'processInversion', 'subWord', 'keySchedule', 'addRoundKey',
+    'decryptBlockECB', 'encryptBlockECB', 'bitsliceEncryptBlock', 'aesRound',
+    'doubleRound', 'bitsliceDecryptBlock',
+], 64)
+
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
 
@@ -1264,6 +1281,142 @@ def secretstream_programs(rng, method, n):
     return out[:n]
 
 
+def aes_programs(rng, cls, method, n):
+    def blk8():
+        return [rng.getrandbits(32) for _ in range(8)]
+
+    if cls == 'ParagonIE_Sodium_Core_AES_Block':
+        if method == 'rotr16':
+            fixed = [0, 1, 0x12345678, 0xffff0000, 0x0000ffff, 0xffffffff]
+            out = [{'aes': {'op': 'rotr16', 'x': x}} for x in fixed]
+            while len(out) < n:
+                out.append({'aes': {'op': 'rotr16', 'x': rng.getrandbits(32)}})
+            return out[:n]
+        if method in ('__construct', 'init', 'fromArray'):
+            out = [
+                {'aes': {'op': 'block_ops', 'size': 8, 'ops': [['debugInfo']]}},
+                {'aes': {'op': 'block_ops', 'init': True, 'ops': [['debugInfo']]}},
+                {'aes': {'op': 'block_ops', 'fromArray': list(range(8)), 'ops': [['debugInfo']]}},
+            ]
+            while len(out) < n:
+                out.append({'aes': {'op': 'block_ops', 'fromArray': blk8(), 'ops': [['get', rng.randint(0, 7)], ['debugInfo']]}})
+            return out[:n]
+        if method in ('offsetSet', 'offsetExists', 'offsetUnset', 'offsetGet', '__debugInfo'):
+            out = [
+                {'aes': {'op': 'block_ops', 'fromArray': list(range(8)), 'ops': [['set', 0, 0xdeadbeef], ['get', 0], ['exists', 0], ['debugInfo']]}},
+                {'aes': {'op': 'block_ops', 'fromArray': list(range(8)), 'ops': [['set', 0, hx('bad')]]}},
+                {'aes': {'op': 'block_ops', 'fromArray': list(range(8)), 'ops': [['unset', 3], ['exists', 3], ['get', 3], ['exists', 3]]}},
+                {'aes': {'op': 'block_ops', 'fromArray': list(range(8)), 'ops': [['unset', 7], ['set', None, 5], ['debugInfo'], ['exists', 7], ['exists', 8], ['get', 9], ['debugInfo']]}},
+            ]
+            while len(out) < n:
+                idx = rng.randint(0, 7)
+                ops = [['set', idx, rng.getrandbits(32)], ['exists', idx], ['get', idx], ['debugInfo']]
+                if rng.random() < 0.3:
+                    ops.insert(1, ['unset', idx])
+                out.append({'aes': {'op': 'block_ops', 'fromArray': blk8(), 'ops': ops}})
+            return out[:n]
+        if method == 'swapN':
+            out = []
+            for _ in range(n):
+                x, y = rng.sample(range(8), 2)
+                cl, ch, s = rng.choice([(0x55555555, 0xaaaaaaaa, 1), (0x33333333, 0xcccccccc, 2), (0x0f0f0f0f, 0xf0f0f0f0, 4)])
+                out.append({'aes': {'op': 'block_ops', 'fromArray': blk8(), 'ops': [['swapN', cl, ch, s, x, y]]}})
+            return out[:n]
+        if method in ('swap2', 'swap4', 'swap8'):
+            out = []
+            for _ in range(n):
+                x, y = rng.sample(range(8), 2)
+                out.append({'aes': {'op': 'block_ops', 'fromArray': blk8(), 'ops': [[method, x, y]]}})
+            return out[:n]
+        # orthogonalize, shiftRows, mixColumns, inverseMixColumns, inverseShiftRows
+        out = [{'aes': {'op': 'block_ops', 'fromArray': [0] * 8, 'ops': [[method]]}},
+               {'aes': {'op': 'block_ops', 'fromArray': [0xffffffff] * 8, 'ops': [[method]]}}]
+        while len(out) < n:
+            out.append({'aes': {'op': 'block_ops', 'fromArray': blk8(), 'ops': [[method]]}})
+        return out[:n]
+
+    if cls == 'ParagonIE_Sodium_Core_AES_KeySchedule':
+        out = []
+        for _ in range(n):
+            rounds = rng.choice([10, 12, 14])
+            cnt = (rounds + 1) << 2
+            skey = [rng.getrandbits(32) for _ in range(cnt)]
+            out.append({'aes': {'op': 'ks_ops', 'skey': skey, 'rounds': rounds, 'get': rng.randrange(cnt), 'offset': rng.randint(0, cnt - 8)}})
+        return out[:n]
+
+    # ParagonIE_Sodium_Core_AES
+    if method in ('sbox', 'invSbox', 'processInversion'):
+        out = [{'aes': {'op': 'block_ops', 'fromArray': [0] * 8, 'ops': [[method]]}},
+               {'aes': {'op': 'block_ops', 'fromArray': [0xffffffff] * 8, 'ops': [[method]]}}]
+        while len(out) < n:
+            out.append({'aes': {'op': 'block_ops', 'fromArray': blk8(), 'ops': [[method]]}})
+        return out[:n]
+    if method == 'subWord':
+        fixed = [0, 1, 0x12345678, 0xffffffff, 0xdeadbeef]
+        out = [{'aes': {'op': 'subWord', 'x': x}} for x in fixed]
+        while len(out) < n:
+            out.append({'aes': {'op': 'subWord', 'x': rng.getrandbits(32)}})
+        return out[:n]
+    if method == 'keySchedule':
+        # FIPS-197 AES-128/192/256 keys + invalid lengths
+        fixed = [
+            bytes.fromhex('2b7e151628aed2a6abf7158809cf4f3c'),
+            bytes.fromhex('8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b'),
+            bytes.fromhex('603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4'),
+            b'', b'short', b'x' * 20, b'x' * 33,
+        ]
+        out = [{'aes': {'op': 'keySchedule', 'key': k.hex()}} for k in fixed]
+        while len(out) < n:
+            klen = rng.choice([16, 24, 32])
+            out.append({'aes': {'op': 'keySchedule', 'key': rand_bytes(rng, klen, klen).hex()}})
+        return out[:n]
+    if method == 'addRoundKey':
+        out = []
+        for _ in range(n):
+            klen = rng.choice([16, 24, 32])
+            rounds = {16: 10, 24: 12, 32: 14}[klen]
+            off = rng.randint(0, rounds) << 3
+            out.append({'aes': {'op': 'addRoundKey', 'key': rand_bytes(rng, klen, klen).hex(), 'q': blk8(), 'offset': off}})
+        return out[:n]
+    if method in ('bitsliceEncryptBlock', 'bitsliceDecryptBlock'):
+        out = []
+        for _ in range(n):
+            klen = rng.choice([16, 24, 32])
+            out.append({'aes': {'op': method, 'key': rand_bytes(rng, klen, klen).hex(), 'q': blk8()}})
+        return out[:n]
+    if method in ('encryptBlockECB', 'decryptBlockECB'):
+        # FIPS-197 Appendix C.1, C.2, C.3 test vectors
+        fips_pt = bytes.fromhex('00112233445566778899aabbccddeeff')
+        k128 = bytes.fromhex('000102030405060708090a0b0c0d0e0f')
+        ct128 = bytes.fromhex('69c4e0d86a7b0430d8cdb78070b4c55a')
+        k192 = bytes.fromhex('000102030405060708090a0b0c0d0e0f1011121314151617')
+        ct192 = bytes.fromhex('dda97ca4864cdfe06eaf70a0ec0d7191')
+        k256 = bytes.fromhex('000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f')
+        ct256 = bytes.fromhex('8ea2b7ca516745bfeafc49904b496089')
+        if method == 'encryptBlockECB':
+            fixed = [(fips_pt, k128), (fips_pt, k192), (fips_pt, k256), (b'short', k128), (fips_pt, b'badkey')]
+        else:
+            fixed = [(ct128, k128), (ct192, k192), (ct256, k256), (b'short', k128), (ct128, b'badkey')]
+        out = [{'aes': {'op': method, 'msg': m.hex(), 'key': k.hex()}} for m, k in fixed]
+        while len(out) < n:
+            klen = rng.choice([16, 24, 32])
+            out.append({'aes': {'op': method, 'msg': rand_bytes(rng, 16, 16).hex(), 'key': rand_bytes(rng, klen, klen).hex()}})
+        return out[:n]
+    if method == 'aesRound':
+        fixed = [(b'\x00' * 16, b'\x00' * 16), (bytes(range(16)), bytes(range(16, 32))), (b'short', b'\x00' * 16)]
+        out = [{'aes': {'op': 'aesRound', 'x': x.hex(), 'y': y.hex()}} for x, y in fixed]
+        while len(out) < n:
+            out.append({'aes': {'op': 'aesRound', 'x': rand_bytes(rng, 16, 16).hex(), 'y': rand_bytes(rng, 16, 16).hex()}})
+        return out[:n]
+    if method == 'doubleRound':
+        fixed = [(b'\x00' * 16, b'\x00' * 16, b'\xff' * 16, b'\xaa' * 16), (b'short', b'\x00' * 16, b'\x00' * 16, b'\x00' * 16)]
+        out = [{'aes': {'op': 'doubleRound', 'b0': a.hex(), 'rk0': b.hex(), 'b1': c.hex(), 'rk1': d.hex()}} for a, b, c, d in fixed]
+        while len(out) < n:
+            out.append({'aes': {'op': 'doubleRound', 'b0': rand_bytes(rng, 16, 16).hex(), 'rk0': rand_bytes(rng, 16, 16).hex(), 'b1': rand_bytes(rng, 16, 16).hex(), 'rk1': rand_bytes(rng, 16, 16).hex()}})
+        return out[:n]
+    raise KeyError((cls, method))
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
@@ -1290,4 +1443,6 @@ def programs_for(function):
         return blake2b_programs(rng, method, n)
     if cls == 'ParagonIE_Sodium_Core_SecretStream_State':
         return secretstream_programs(rng, method, n)
+    if cls in ('ParagonIE_Sodium_Core_AES', 'ParagonIE_Sodium_Core_AES_Block', 'ParagonIE_Sodium_Core_AES_KeySchedule'):
+        return aes_programs(rng, cls, method, n)
     raise KeyError(function)

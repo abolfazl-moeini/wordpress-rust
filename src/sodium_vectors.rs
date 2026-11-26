@@ -4,6 +4,7 @@
 use serde_json::{Value as Json, json};
 use wprs_auth::sodium::{
     SodiumError,
+    aes::{self, AesBlock, AesKeySchedule},
     base64::Base64Variant,
     blake2b::{self, Blake2bContext, Word64},
     chacha20::{self, ChaCha20Ctx},
@@ -561,7 +562,226 @@ fn replay_secretstream(spec: &Json) -> Result<Json, String> {
     }))
 }
 
+fn aes_block_from_json(v: &Json) -> Result<AesBlock, String> {
+    let arr = v.as_array().ok_or("aes block array")?;
+    let ints: Vec<i64> = arr.iter().map(|x| x.as_i64().unwrap_or(0)).collect();
+    Ok(AesBlock::from_slice(&ints))
+}
+
+fn aes_block_to_json(b: &AesBlock) -> Json {
+    Json::Array(
+        (0..8)
+            .map(|i| json!(b.values.get(i).copied().flatten()))
+            .collect(),
+    )
+}
+
+fn replay_aes(spec: &Json) -> Result<Json, String> {
+    let op = spec.get("op").and_then(Json::as_str).ok_or("aes op")?;
+    let res: Result<Json, SodiumError> = (|| match op {
+        "block_ops" => {
+            let mut blk = if let Some(arr) = spec.get("fromArray") {
+                aes_block_from_json(arr).map_err(SodiumError::runtime)?
+            } else if spec.get("init").and_then(Json::as_bool).unwrap_or(false) {
+                AesBlock::init()
+            } else {
+                let sz = spec.get("size").and_then(Json::as_u64).unwrap_or(8) as usize;
+                AesBlock::new(sz)
+            };
+            let ops = spec["ops"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("ops"))?;
+            let mut results = Vec::with_capacity(ops.len());
+            for step in ops {
+                let a = step
+                    .as_array()
+                    .ok_or_else(|| SodiumError::runtime("step"))?;
+                let name = a[0].as_str().ok_or_else(|| SodiumError::runtime("name"))?;
+                let r: Result<Json, SodiumError> = match name {
+                    "set" => {
+                        let off = a[1].as_u64().map(|u| u as usize);
+                        let val = value_in(&a[2]).map_err(SodiumError::runtime)?;
+                        blk.offset_set(off, &val).map(|()| Json::Null)
+                    }
+                    "get" => Ok(json!(blk.offset_get(a[1].as_u64().unwrap_or(0) as usize))),
+                    "exists" => Ok(json!(
+                        blk.offset_exists(a[1].as_u64().unwrap_or(0) as usize)
+                    )),
+                    "unset" => {
+                        blk.offset_unset(a[1].as_u64().unwrap_or(0) as usize);
+                        Ok(Json::Null)
+                    }
+                    "debugInfo" => Ok(json!(blk.debug_info())),
+                    "swapN" => {
+                        blk.swap_n(
+                            a[1].as_i64().unwrap_or(0),
+                            a[2].as_i64().unwrap_or(0),
+                            a[3].as_u64().unwrap_or(0) as u32,
+                            a[4].as_u64().unwrap_or(0) as usize,
+                            a[5].as_u64().unwrap_or(0) as usize,
+                        );
+                        Ok(Json::Null)
+                    }
+                    "swap2" => {
+                        blk.swap2(
+                            a[1].as_u64().unwrap_or(0) as usize,
+                            a[2].as_u64().unwrap_or(0) as usize,
+                        );
+                        Ok(Json::Null)
+                    }
+                    "swap4" => {
+                        blk.swap4(
+                            a[1].as_u64().unwrap_or(0) as usize,
+                            a[2].as_u64().unwrap_or(0) as usize,
+                        );
+                        Ok(Json::Null)
+                    }
+                    "swap8" => {
+                        blk.swap8(
+                            a[1].as_u64().unwrap_or(0) as usize,
+                            a[2].as_u64().unwrap_or(0) as usize,
+                        );
+                        Ok(Json::Null)
+                    }
+                    "orthogonalize" => {
+                        blk.orthogonalize();
+                        Ok(Json::Null)
+                    }
+                    "shiftRows" => {
+                        blk.shift_rows();
+                        Ok(Json::Null)
+                    }
+                    "inverseShiftRows" => {
+                        blk.inverse_shift_rows();
+                        Ok(Json::Null)
+                    }
+                    "mixColumns" => {
+                        blk.mix_columns();
+                        Ok(Json::Null)
+                    }
+                    "inverseMixColumns" => {
+                        blk.inverse_mix_columns();
+                        Ok(Json::Null)
+                    }
+                    "sbox" => {
+                        aes::sbox(&mut blk);
+                        Ok(Json::Null)
+                    }
+                    "invSbox" => {
+                        aes::inv_sbox(&mut blk);
+                        Ok(Json::Null)
+                    }
+                    "processInversion" => {
+                        aes::process_inversion(&mut blk);
+                        Ok(Json::Null)
+                    }
+                    other => Err(SodiumError::runtime(format!("unknown block op: {other}"))),
+                };
+                results.push(match r {
+                    Ok(v) => json!({"ok": v}),
+                    Err(e) => json!({"thrown": [e.class, e.message]}),
+                });
+            }
+            Ok(json!({"results": results, "state": aes_block_to_json(&blk)}))
+        }
+        "rotr16" => Ok(json!(AesBlock::rotr16(spec["x"].as_i64().unwrap_or(0)))),
+        "subWord" => Ok(json!(aes::sub_word(spec["x"].as_i64().unwrap_or(0)))),
+        "keySchedule" => {
+            let key =
+                hex_decode(spec["key"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let ks = aes::key_schedule(&key)?;
+            let exp = ks.expand();
+            Ok(json!({
+                "rounds": ks.get_num_rounds(),
+                "skey": ks.skey,
+                "expanded": exp.skey,
+            }))
+        }
+        "ks_ops" => {
+            let skey: Vec<i64> = spec["skey"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("skey"))?
+                .iter()
+                .map(|x| x.as_i64().unwrap_or(0))
+                .collect();
+            let rounds = spec["rounds"].as_u64().unwrap_or(10) as usize;
+            let ks = AesKeySchedule::new(skey, rounds, false);
+            let idx = spec["get"].as_u64().unwrap_or(0) as usize;
+            let off = spec["offset"].as_u64().unwrap_or(0) as usize;
+            let rk = ks.get_round_key(off);
+            let exp = ks.expand();
+            Ok(json!({
+                "get": ks.get(idx),
+                "rounds": ks.get_num_rounds(),
+                "roundKey": aes_block_to_json(&rk),
+                "expanded": exp.skey,
+            }))
+        }
+        "addRoundKey" => {
+            let key =
+                hex_decode(spec["key"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let mut q = aes_block_from_json(&spec["q"]).map_err(SodiumError::runtime)?;
+            let off = spec["offset"].as_u64().unwrap_or(0) as usize;
+            let exp = aes::key_schedule(&key)?.expand();
+            aes::add_round_key(&mut q, &exp, off);
+            Ok(aes_block_to_json(&q))
+        }
+        "bitsliceEncryptBlock" | "bitsliceDecryptBlock" => {
+            let key =
+                hex_decode(spec["key"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let mut q = aes_block_from_json(&spec["q"]).map_err(SodiumError::runtime)?;
+            let exp = aes::key_schedule(&key)?.expand();
+            if op == "bitsliceEncryptBlock" {
+                aes::bitslice_encrypt_block(&exp, &mut q);
+            } else {
+                aes::bitslice_decrypt_block(&exp, &mut q);
+            }
+            Ok(aes_block_to_json(&q))
+        }
+        "encryptBlockECB" => {
+            let msg =
+                hex_decode(spec["msg"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let key =
+                hex_decode(spec["key"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let out = aes::encrypt_block_ecb(&msg, &key)?;
+            Ok(json!({"hex": hex_encode(&out)}))
+        }
+        "decryptBlockECB" => {
+            let msg =
+                hex_decode(spec["msg"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let key =
+                hex_decode(spec["key"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let out = aes::decrypt_block_ecb(&msg, &key)?;
+            Ok(json!({"hex": hex_encode(&out)}))
+        }
+        "aesRound" => {
+            let x = hex_decode(spec["x"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let y = hex_decode(spec["y"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let out = aes::aes_round(&x, &y)?;
+            Ok(json!({"hex": hex_encode(&out)}))
+        }
+        "doubleRound" => {
+            let b0 = hex_decode(spec["b0"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let rk0 =
+                hex_decode(spec["rk0"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let b1 = hex_decode(spec["b1"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let rk1 =
+                hex_decode(spec["rk1"].as_str().unwrap_or("")).map_err(SodiumError::runtime)?;
+            let (o0, o1) = aes::double_round(&b0, &rk0, &b1, &rk1)?;
+            Ok(json!([{"hex": hex_encode(&o0)}, {"hex": hex_encode(&o1)}]))
+        }
+        other => Err(SodiumError::runtime(format!("unknown aes op: {other}"))),
+    })();
+    Ok(match res {
+        Ok(val) => json!({"ok": val}),
+        Err(err) => json!({"thrown": [err.class, err.message]}),
+    })
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if let Some(spec) = input.get("aes") {
+        return replay_aes(spec);
+    }
     if let Some(spec) = input.get("blake2b") {
         return replay_blake2b(spec);
     }

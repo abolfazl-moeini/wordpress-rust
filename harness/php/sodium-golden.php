@@ -292,6 +292,122 @@ function wprs_sodium_secretstream(array $spec): array {
     ];
 }
 
+class Wprs_Sodium_AES_Expose extends ParagonIE_Sodium_Core_AES {
+    public static function call_processInversion(ParagonIE_Sodium_Core_AES_Block $q): void {
+        self::processInversion($q);
+    }
+}
+
+function wprs_sodium_aes_block_state(ParagonIE_Sodium_Core_AES_Block $b): array {
+    $out = [];
+    for ($i = 0; $i < 8; ++$i) {
+        $out[] = $b->offsetExists($i) ? $b->offsetGet($i) : null;
+    }
+    return $out;
+}
+
+function wprs_sodium_aes(array $spec): array {
+    set_error_handler(static fn() => true);
+    try {
+        $op = $spec['op'];
+        $res = match ($op) {
+            'block_ops' => (static function () use ($spec) {
+                if (isset($spec['fromArray'])) {
+                    $blk = ParagonIE_Sodium_Core_AES_Block::fromArray($spec['fromArray']);
+                } elseif (!empty($spec['init'])) {
+                    $blk = ParagonIE_Sodium_Core_AES_Block::init();
+                } else {
+                    $blk = new ParagonIE_Sodium_Core_AES_Block($spec['size'] ?? 8);
+                }
+                $results = [];
+                foreach ($spec['ops'] as $step) {
+                    $name = $step[0];
+                    set_error_handler(static fn() => true);
+                    try {
+                        $val = match ($name) {
+                            'set' => (static function () use ($blk, $step) { $blk->offsetSet($step[1], wprs_sodium_in($step[2])); return null; })(),
+                            'get' => $blk->offsetGet($step[1]),
+                            'exists' => $blk->offsetExists($step[1]),
+                            'unset' => (static function () use ($blk, $step) { $blk->offsetUnset($step[1]); return null; })(),
+                            'debugInfo' => $blk->__debugInfo(),
+                            'swapN' => (static function () use ($blk, $step) { $blk->swapN($step[1], $step[2], $step[3], $step[4], $step[5]); return null; })(),
+                            'swap2' => (static function () use ($blk, $step) { $blk->swap2($step[1], $step[2]); return null; })(),
+                            'swap4' => (static function () use ($blk, $step) { $blk->swap4($step[1], $step[2]); return null; })(),
+                            'swap8' => (static function () use ($blk, $step) { $blk->swap8($step[1], $step[2]); return null; })(),
+                            'orthogonalize' => (static function () use ($blk) { $blk->orthogonalize(); return null; })(),
+                            'shiftRows' => (static function () use ($blk) { $blk->shiftRows(); return null; })(),
+                            'inverseShiftRows' => (static function () use ($blk) { $blk->inverseShiftRows(); return null; })(),
+                            'mixColumns' => (static function () use ($blk) { $blk->mixColumns(); return null; })(),
+                            'inverseMixColumns' => (static function () use ($blk) { $blk->inverseMixColumns(); return null; })(),
+                            'sbox' => (static function () use ($blk) { ParagonIE_Sodium_Core_AES::sbox($blk); return null; })(),
+                            'invSbox' => (static function () use ($blk) { ParagonIE_Sodium_Core_AES::invSbox($blk); return null; })(),
+                            'processInversion' => (static function () use ($blk) { Wprs_Sodium_AES_Expose::call_processInversion($blk); return null; })(),
+                        };
+                        $results[] = ['ok' => $val];
+                    } catch (Throwable $e) {
+                        $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+                    } finally {
+                        restore_error_handler();
+                    }
+                }
+                return ['results' => $results, 'state' => wprs_sodium_aes_block_state($blk)];
+            })(),
+            'rotr16' => ParagonIE_Sodium_Core_AES_Block::rotr16($spec['x']),
+            'subWord' => ParagonIE_Sodium_Core_AES::subWord($spec['x']),
+            'keySchedule' => (static function () use ($spec) {
+                $ks = ParagonIE_Sodium_Core_AES::keySchedule(hex2bin($spec['key']));
+                $exp = $ks->expand();
+                $n = ($ks->getNumRounds() + 1) << 2;
+                $skey = [];
+                for ($i = 0; $i < $n; ++$i) { $skey[] = $ks->get($i); }
+                $eskey = [];
+                for ($i = 0; $i < 120; ++$i) { $eskey[] = $exp->get($i); }
+                return ['rounds' => $ks->getNumRounds(), 'skey' => $skey, 'expanded' => $eskey];
+            })(),
+            'ks_ops' => (static function () use ($spec) {
+                $ks = new ParagonIE_Sodium_Core_AES_KeySchedule($spec['skey'], $spec['rounds']);
+                $exp = $ks->expand();
+                $eskey = [];
+                for ($i = 0; $i < 120; ++$i) { $eskey[] = $exp->get($i); }
+                return [
+                    'get' => $ks->get($spec['get']),
+                    'rounds' => $ks->getNumRounds(),
+                    'roundKey' => wprs_sodium_aes_block_state($ks->getRoundKey($spec['offset'])),
+                    'expanded' => $eskey,
+                ];
+            })(),
+            'addRoundKey' => (static function () use ($spec) {
+                $exp = ParagonIE_Sodium_Core_AES::keySchedule(hex2bin($spec['key']))->expand();
+                $q = ParagonIE_Sodium_Core_AES_Block::fromArray($spec['q']);
+                ParagonIE_Sodium_Core_AES::addRoundKey($q, $exp, $spec['offset']);
+                return wprs_sodium_aes_block_state($q);
+            })(),
+            'bitsliceEncryptBlock', 'bitsliceDecryptBlock' => (static function () use ($spec, $op) {
+                $exp = ParagonIE_Sodium_Core_AES::keySchedule(hex2bin($spec['key']))->expand();
+                $q = ParagonIE_Sodium_Core_AES_Block::fromArray($spec['q']);
+                if ($op === 'bitsliceEncryptBlock') {
+                    ParagonIE_Sodium_Core_AES::bitsliceEncryptBlock($exp, $q);
+                } else {
+                    ParagonIE_Sodium_Core_AES::bitsliceDecryptBlock($exp, $q);
+                }
+                return wprs_sodium_aes_block_state($q);
+            })(),
+            'encryptBlockECB' => ['hex' => bin2hex(ParagonIE_Sodium_Core_AES::encryptBlockECB(hex2bin($spec['msg']), hex2bin($spec['key'])))],
+            'decryptBlockECB' => ['hex' => bin2hex(ParagonIE_Sodium_Core_AES::decryptBlockECB(hex2bin($spec['msg']), hex2bin($spec['key'])))],
+            'aesRound' => ['hex' => bin2hex(ParagonIE_Sodium_Core_AES::aesRound(hex2bin($spec['x']), hex2bin($spec['y'])))],
+            'doubleRound' => (static function () use ($spec) {
+                [$o0, $o1] = ParagonIE_Sodium_Core_AES::doubleRound(hex2bin($spec['b0']), hex2bin($spec['rk0']), hex2bin($spec['b1']), hex2bin($spec['rk1']));
+                return [['hex' => bin2hex($o0)], ['hex' => bin2hex($o1)]];
+            })(),
+        };
+        return ['ok' => $res];
+    } catch (Throwable $e) {
+        return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    } finally {
+        restore_error_handler();
+    }
+}
+
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
 $is_method = str_contains($function, '::');
@@ -300,7 +416,9 @@ $is_method = str_contains($function, '::');
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
-    if (isset($in['blake2b'])) {
+    if (isset($in['aes'])) {
+        $value = wprs_sodium_aes($in['aes']);
+    } elseif (isset($in['blake2b'])) {
         $value = wprs_sodium_blake2b($in['blake2b']);
     } elseif (isset($in['secretstream'])) {
         $value = wprs_sodium_secretstream($in['secretstream']);
