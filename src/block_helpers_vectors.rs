@@ -232,7 +232,7 @@ pub(crate) fn evaluate(function: &str, input: &Json) -> Result<Json, Box<dyn std
             // The deprecated function groups every item by parent as well.
             let blocks = classic_menu_to_blocks(&items, &all_by_parent, &mut serialize);
             let converter = classic_menu_to_blocks(&top, &by_parent, &mut serialize);
-            let serialized: Vec<u8> = converter.iter().flat_map(|b| serialize(b)).collect();
+            let serialized: Vec<u8> = converter.iter().flat_map(serialize).collect();
             let list = |v: &[Value]| {
                 let mut a = PhpArray::new();
                 for (i, x) in v.iter().enumerate() {
