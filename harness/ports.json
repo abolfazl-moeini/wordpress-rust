@@ -20922,7 +20922,8 @@
     "rust": "src/admin/user_edit.rs::update_user",
     "cases": [
       "admin:users",
-      "admin:user-writes"
+      "admin:user-writes",
+      "post-api:users"
     ]
   },
   "function:wp-includes/widgets.php:wp_find_widgets_sidebar": {

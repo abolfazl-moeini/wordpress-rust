@@ -402,6 +402,7 @@ fn write_call(
         "get_user" => wprs_rest::user_api::get_user(ctx, &arg(0)).map_err(rest)?,
         "user_query_info" => wprs_rest::user_api::user_query_info(ctx, &arg(0)).map_err(rest)?,
         "wp_insert_user" => wp_insert_user_case(ctx, &arg(0))?,
+        "wp_update_user" => wp_update_user_case(ctx, &arg(0), &arg(1))?,
         "user_query_ops" => user_query_ops(ctx, &arg(0), &arg(1))?,
         "get_users" => wprs_rest::user_api::get_users(ctx, &arg(0)).map_err(rest)?,
         "_wp_get_current_user" => {
@@ -2280,5 +2281,111 @@ fn wp_insert_user_case(
             .unwrap_or(Value::Array(PhpArray::new())),
     );
     out.insert(Key::Int(2), Value::Array(rows_to_list(meta)));
+    Ok(Value::Array(out))
+}
+
+/// `wp_update_user( array( 'ID' => $id ) + $fields )` for the fields the port
+/// supports, and the stored `users` row and usermeta afterwards.
+fn wp_update_user_case(
+    ctx: &mut Ctx,
+    id: &Value,
+    fields: &Value,
+) -> std::result::Result<Value, wprs_query::QueryError> {
+    use wprs_query::QueryContext;
+    let Value::Array(fields) = fields else {
+        return Err(wprs_query::QueryError::Unsupported("non-array userdata"));
+    };
+    let mut text: std::collections::HashMap<String, Vec<u8>> = Default::default();
+    for (key, value) in fields.iter() {
+        let name = match key {
+            Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+            Key::Int(i) => i.to_string(),
+        };
+        if ![
+            "user_pass",
+            "user_nicename",
+            "user_email",
+            "display_name",
+            "first_name",
+            "last_name",
+            "nickname",
+            "description",
+            "user_url",
+            "locale",
+            "role",
+            "user_registered",
+            "rich_editing",
+        ]
+        .contains(&name.as_str())
+        {
+            return Err(wprs_query::QueryError::Unsupported("unported userdata key"));
+        }
+        text.insert(name, value.to_string_bytes());
+    }
+    let get = |name: &str| text.get(name).map(Vec::as_slice);
+    let update = wprs_model::user::UserUpdate {
+        password: get("user_pass"),
+        nicename: get("user_nicename"),
+        email: get("user_email"),
+        display_name: get("display_name"),
+        first_name: get("first_name"),
+        last_name: get("last_name"),
+        nickname: get("nickname"),
+        description: get("description"),
+        url: get("user_url"),
+        locale: get("locale"),
+        role: get("role"),
+        user_registered: get("user_registered"),
+        rich_editing: get("rich_editing"),
+        ..wprs_model::user::UserUpdate::default()
+    };
+    let user_id = id.to_int().max(0) as u64;
+    let mut out = PhpArray::new();
+    match wprs_model::user::update_user(ctx, user_id, &update) {
+        Ok(()) => {}
+        Err(wprs_model::ModelError::Invalid(code, _)) => {
+            out.insert(
+                Key::Int(0),
+                Value::String(format!("error:{code}").into_bytes()),
+            );
+            out.insert(Key::Int(1), Value::Array(PhpArray::new()));
+            out.insert(Key::Int(2), Value::Array(PhpArray::new()));
+            return Ok(Value::Array(out));
+        }
+        Err(wprs_model::ModelError::Unsupported(why)) => {
+            return Err(wprs_query::QueryError::Unsupported(why));
+        }
+        Err(_) => return Err(wprs_query::QueryError::Database),
+    }
+    let prefix = ctx.table_prefix();
+    let cells = |rows: Vec<wprs_query::Row>| {
+        let mut list = PhpArray::new();
+        for (i, row) in rows.iter().enumerate() {
+            let mut line = PhpArray::new();
+            for (j, (_, value)) in row.iter().enumerate() {
+                line.insert(
+                    Key::Int(j as i64),
+                    value.clone().map_or(Value::Null, Value::String),
+                );
+            }
+            list.insert(Key::Int(i as i64), Value::Array(line));
+        }
+        list
+    };
+    let user = ctx.query_rows(&format!(
+        "SELECT user_login, user_nicename, user_email, user_url, user_registered, user_activation_key, user_status, display_name, user_pass FROM {prefix}users WHERE ID = {user_id}"
+    ))?;
+    let meta = ctx.query_rows(&format!(
+        "SELECT meta_key, meta_value FROM {prefix}usermeta WHERE user_id = {user_id} ORDER BY umeta_id"
+    ))?;
+    out.insert(Key::Int(0), Value::Int(user_id as i64));
+    out.insert(
+        Key::Int(1),
+        cells(user)
+            .get(&Key::Int(0))
+            .cloned()
+            .unwrap_or(Value::Array(PhpArray::new())),
+    );
+    out.insert(Key::Int(2), Value::Array(cells(meta)));
     Ok(Value::Array(out))
 }

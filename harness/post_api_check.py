@@ -1056,6 +1056,18 @@ def user_calls(rng):
     call('wp_insert_user', fresh(), filters={'illegal_user_logins': ['ins%d' % (inserted + 1)]}, uids=[])
     call('wp_insert_user', fresh(), filters={'pre_option_default_role': 'author'}, uids=[])
     call('wp_insert_user', fresh(), filters={'pre_option_default_role': ''}, uids=[])
+    # wp_update_user over the generated users.
+    for uid in (U + 3, U + 4, U + 5):
+        for fields in ({'display_name': 'Updated'}, {'first_name': 'Fn', 'last_name': 'Ln'}, {'nickname': 'NN'}, {'user_url': 'http://u.test/p'},
+                       {'description': 'D <i>x</i><script>y</script>'}, {'user_email': 'upd%d@example.test' % uid}, {'user_email': 'alice1@example.test'},
+                       {'user_email': ''}, {'user_email': 'bad'}, {'user_nicename': 'New Slug %d' % uid}, {'user_nicename': 'x' * 60},
+                       {'role': 'editor'}, {'role': ''}, {'user_registered': '2019-05-06 07:08:09'}, {'rich_editing': 'false'}, {'locale': 'en_US'},
+                       {'user_pass': 'newpass'}, {}, {'first_name': 'F', 'display_name': ''}):
+            call('wp_update_user', uid, fields, uids=[])
+    for uid in (0, 99999, -3):
+        call('wp_update_user', uid, {'display_name': 'x'}, uids=[])
+    for hook in ('pre_user_display_name', 'pre_user_first_name', 'pre_user_nickname', 'pre_user_url', 'pre_user_description'):
+        call('wp_update_user', U + 6, {'first_name': 'F', 'nickname': 'N', 'description': 'D', 'user_url': 'http://a.test', 'display_name': 'X'}, filters={hook: 'Filtered'}, uids=[])
     return out
 
 
