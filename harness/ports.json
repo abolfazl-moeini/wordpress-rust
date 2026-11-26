@@ -37768,7 +37768,7 @@
       "suite:unregister_post_type"
     ]
   },
-  "hook:wp-includes/post.php:dynamic: \"registered_post_type_{$post_type}\", $post_type, $post_type_object ); return $post_type_object; } /** * Unregisters a post type. * * Cannot be used to unregister built-in post types. * * @since 4.5.0 * * @global array $wp_post_types List of post types. * * @param string $post_type Post type to unregister. * @return true\\|WP_Error True on success, WP_Error on failure or if the post type doesn't exist. */ function unregister_post_type( $post_type ) { global $wp_post_types; if ( ! post_type_exists( $post_type": {
+  "hook:wp-includes/post.php:dynamic: \"registered_post_type_{$post_type}\", $post_type, $post_type_object ); return $post_type_object; } /** * Unregisters a post type. * * Cannot be used to unregister built-in post types. * * @since 4.5.0 * * @global array $wp_post_types List of post types. * * @param string $post_type Post type to unregister. * @return true|WP_Error True on success, WP_Error on failure or if the post type doesn't exist. */ function unregister_post_type( $post_type ) { global $wp_post_types; if ( ! post_type_exists( $post_type": {
     "rust": "wprs_model::post_type_api::register_post_type",
     "cases": [
       "suite:register_post_type",
