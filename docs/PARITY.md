@@ -13,7 +13,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | 824 | 310 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2223 |
-| hook | 3110 | 587 |
+| hook | 3110 | 588 |
 | method | 7528 | 2270 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
@@ -1989,7 +1989,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _load_image_to_edit_path | wp-admin/includes/image.php | verified | wprs::admin::image_edit::_load_image_to_edit_path; media:content-tags, media:image-edit |
 | function | _wp_image_meta_replace_original | wp-admin/includes/image.php | verified | wprs-rest::media_writes::create_image_subsizes (-scaled/-rotated original_image replacement and orientation reset); media:upload |
 | function | _wp_make_subsizes | wp-admin/includes/image.php | verified | wprs-rest::media_writes::create_image_subsizes and update_image_subsizes (ordered sub-size creation with per-size metadata saves); media:upload |
-| function | file_is_displayable_image | wp-admin/includes/image.php | verified | wprs-media::image::file_is_displayable_image; media:content-tags |
+| function | file_is_displayable_image | wp-admin/includes/image.php | verified | wprs-media::image::file_is_displayable_image; wprs-theme::media_filters::file_is_displayable_image; media:content-tags, taxonomy-api:file-helpers
 | function | file_is_valid_image | wp-admin/includes/image.php | verified | wprs-media::image::file_is_valid_image; media:content-tags |
 | function | load_image_to_edit | wp-admin/includes/image.php | verified | wprs::admin::image_edit::load_image_to_edit; media:content-tags |
 | function | wp_copy_parent_attachment_properties | wp-admin/includes/image.php | verified | src/admin/image_edit.rs::wp_copy_parent_attachment_properties; media:image-edit |
@@ -6532,7 +6532,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | attachment_thumbnail_args | wp-admin/includes/image.php | not started |  |
 | hook | big_image_size_threshold | wp-admin/includes/image.php | not started |  |
 | hook | fallback_intermediate_image_sizes | wp-admin/includes/image.php | not started |  |
-| hook | file_is_displayable_image | wp-admin/includes/image.php | not started |  |
+| hook | file_is_displayable_image | wp-admin/includes/image.php | verified | wprs-theme::media_filters::file_is_displayable_image; taxonomy-api:file-helpers
 | hook | intermediate_image_sizes_advanced | wp-admin/includes/image.php | not started |  |
 | hook | load_image_to_edit | wp-admin/includes/image.php | not started |  |
 | hook | load_image_to_edit_attachmenturl | wp-admin/includes/image.php | not started |  |

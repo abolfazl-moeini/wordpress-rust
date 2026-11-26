@@ -306,3 +306,15 @@ pub fn wp_calculate_image_sizes<C: ThemeContext>(
         ],
     ))
 }
+
+/// `file_is_displayable_image( $path )` (wp-admin/includes/image.php).
+pub fn file_is_displayable_image<C: ThemeContext>(ctx: &mut C, path: &[u8]) -> Value {
+    let data = std::fs::read(String::from_utf8_lossy(path).as_ref()).unwrap_or_default();
+    let result = wprs_media::image::file_is_displayable_image(&data);
+    apply_filters(
+        ctx,
+        "file_is_displayable_image",
+        Value::Bool(result),
+        &[Value::String(path.to_vec())],
+    )
+}

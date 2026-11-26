@@ -1051,6 +1051,11 @@ def file_helper_calls(root_dir):
                       'filters': {'wp_theme_editor_filetypes': ['pdf', 'txt', 'pdf', 'twig']},
                       'record_hooks': ['wp_theme_editor_filetypes']})
     calls.append({'fn': 'wp_get_theme_file_editable_extensions', 'args': ['x'], 'filters': {'wp_theme_editor_filetypes': []}})
+    for name in ('img.png', 'img.gif', 'img.bmp', 'trunc.png', 'text.png', 'icon.svg', 'empty.txt', 'missing.png'):
+        calls.append({'fn': 'file_is_displayable_image', 'args': [d + '/' + name]})
+    calls.append({'fn': 'file_is_displayable_image', 'args': [d + '/img.png'], 'record_hooks': ['file_is_displayable_image']})
+    calls.append({'fn': 'file_is_displayable_image', 'args': [d + '/img.png'], 'filters': {'file_is_displayable_image': False}})
+    calls.append({'fn': 'file_is_displayable_image', 'args': [d + '/text.png'], 'filters': {'file_is_displayable_image': True}})
     calls.append({'fn': 'wp_trusted_keys', 'args': []})
     calls.append({'fn': 'wp_trusted_keys', 'args': [], 'filters': {'wp_trusted_keys': ['k1', 'k2']}, 'record_hooks': ['wp_trusted_keys']})
     # md5 of "hello\n" is b1946ac92492d2347c6235b4d2611184
@@ -1195,6 +1200,20 @@ def make_file_fixture(local):
     (base / 'tree' / '.hidden').mkdir()
     (base / 'hello.txt').write_text('hello\n')
     (base / 'empty.txt').write_text('')
+    import struct, zlib
+    def png(w, h):
+        def chunk(kind, data):
+            body = kind + data
+            return struct.pack('>I', len(data)) + body + struct.pack('>I', zlib.crc32(body) & 0xffffffff)
+        raw = b''.join(b'\x00' + b'\x00\x00\x00' * w for _ in range(h))
+        return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+                + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+    (base / 'img.png').write_bytes(png(3, 2))
+    (base / 'img.gif').write_bytes(b'GIF89a\x02\x00\x03\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff;')
+    (base / 'img.bmp').write_bytes(b'BM' + struct.pack('<IHHI', 66, 0, 0, 54) + struct.pack('<IiiHHIIiiII', 40, 2, 2, 1, 24, 0, 12, 0, 0, 0, 0) + b'\x00' * 12)
+    (base / 'trunc.png').write_bytes(b'\x89PNG\r\n\x1a\n')
+    (base / 'text.png').write_text('not an image')
+    (base / 'icon.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>')
     for rel in ('tree/top.txt', 'tree/a/one.php', 'tree/a/b/two.js', 'tree/skip/ignored.txt', 'tree/.hidden/h.txt', 'tree/.dotfile'):
         (base / rel).write_text('x')
     return base

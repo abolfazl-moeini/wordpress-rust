@@ -5,6 +5,7 @@ require_once __DIR__ . '/golden-output.php';
 global $wpdb, $wp_taxonomies, $wp_rewrite, $wp;
 require_once ABSPATH . 'wp-admin/includes/taxonomy.php';
 require_once ABSPATH . 'wp-admin/includes/file.php';
+require_once ABSPATH . 'wp-admin/includes/image.php';
 
 $input = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $wpdb->suppress_errors(true);
@@ -602,6 +603,9 @@ foreach ($input['calls'] as $case) {
             break;
         case 'img_caption_shortcode':
             $val = img_caption_shortcode($cargs[0], $cargs[1] ?? '');
+            break;
+        case 'file_is_displayable_image':
+            $val = file_is_displayable_image($cargs[0]);
             break;
         case 'wp_constrain_dimensions':
             $val = wp_constrain_dimensions($cargs[0], $cargs[1], $cargs[2] ?? 0, $cargs[3] ?? 0);

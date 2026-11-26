@@ -1377,6 +1377,9 @@ fn dispatch(
                 }
             }
         }
+        "file_is_displayable_image" => {
+            wprs_theme::media_filters::file_is_displayable_image(ctx, &bytes_arg(args, 0, ""))
+        }
         "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
             ctx,
             arg(0).to_int(),

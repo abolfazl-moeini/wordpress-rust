@@ -24054,9 +24054,10 @@
     ]
   },
   "function:wp-admin/includes/image.php:file_is_displayable_image": {
-    "rust": "wprs-media::image::file_is_displayable_image",
+    "rust": "wprs-media::image::file_is_displayable_image; wprs-theme::media_filters::file_is_displayable_image",
     "cases": [
-      "media:content-tags"
+      "media:content-tags",
+      "taxonomy-api:file-helpers"
     ]
   },
   "function:wp-admin/includes/image.php:wp_exif_frac2dec": {
@@ -42568,6 +42569,12 @@
     "rust": "wprs-feeds::content::shortcodes::img_caption_shortcode",
     "cases": [
       "taxonomy-api:media-filters"
+    ]
+  },
+  "hook:wp-admin/includes/image.php:file_is_displayable_image": {
+    "rust": "wprs-theme::media_filters::file_is_displayable_image",
+    "cases": [
+      "taxonomy-api:file-helpers"
     ]
   }
 }
