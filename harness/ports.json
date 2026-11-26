@@ -48763,5 +48763,101 @@
       "editor:administrator:menu-create-full",
       "editor:administrator:menu-create"
     ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::__construct": {
+    "rust": "src/media_widget_helpers.rs::media_construct",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::get_default_description": {
+    "rust": "src/media_widget_helpers.rs::MediaStatics::get_default_description",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::get_l10n_defaults": {
+    "rust": "src/media_widget_helpers.rs::MediaStatics::get_l10n_defaults",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::reset_default_labels": {
+    "rust": "src/media_widget_helpers.rs::MediaStatics::reset_default_labels",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::sanitize_token_list": {
+    "rust": "src/media_widget_helpers.rs::sanitize_token_list",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::__construct": {
+    "rust": "src/media_widget_helpers.rs::construct_media_widget",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-image.php:WP_Widget_Media_Image::__construct": {
+    "rust": "src/media_widget_helpers.rs::construct_media_widget",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-video.php:WP_Widget_Media_Video::__construct": {
+    "rust": "src/media_widget_helpers.rs::construct_media_widget",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::__construct": {
+    "rust": "src/media_widget_helpers.rs::construct_media_widget",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-video.php:WP_Widget_Media_Video::inject_video_max_width_style": {
+    "rust": "src/media_widget_helpers.rs::inject_video_max_width_style",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::inject_video_max_width_style": {
+    "rust": "src/media_widget_helpers.rs::inject_video_max_width_style",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::_filter_gallery_shortcode_attrs": {
+    "rust": "src/media_widget_helpers.rs::filter_gallery_shortcode_attrs",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-custom-html.php:WP_Widget_Custom_HTML::_filter_gallery_shortcode_attrs": {
+    "rust": "src/media_widget_helpers.rs::filter_gallery_shortcode_attrs",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-block.php:WP_Widget_Block::get_dynamic_classname": {
+    "rust": "src/media_widget_helpers.rs::get_dynamic_classname",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-block.php:WP_Widget_Block::set_is_wide_widget_in_customizer": {
+    "rust": "src/media_widget_helpers.rs::set_is_wide_widget_in_customizer",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-block.php:widget_block_dynamic_classname": {
+    "rust": "src/media_widget_helpers.rs::get_dynamic_classname",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
   }
 }

@@ -66,6 +66,8 @@ mod link_template_check;
 mod load_env_vectors;
 mod login;
 mod login_post;
+mod media_widget_helpers;
+mod media_widget_helpers_vectors;
 mod meta_api_vectors;
 mod nav_menu_registry;
 mod nav_menu_registry_vectors;
