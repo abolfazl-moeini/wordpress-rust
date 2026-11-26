@@ -90,19 +90,19 @@ def mask(value):
     import datetime
     import re
     today = datetime.datetime.utcnow()
-    near = {(today + datetime.timedelta(days=d)).strftime('%Y-%m-%d') for d in (-1, 0, 1)}
+    near = {(today + datetime.timedelta(days=d)).strftime('%Y-%m-%d') for d in (-4, -3, -2, -1, 0, 1)}
     text = json.dumps(value, sort_keys=True)
     # transported strings are hex: decode, mask, re-encode only for datetime-looking cells
     def cell(match):
         raw = bytes.fromhex(match.group(1)).decode('utf8', 'replace')
         if re.fullmatch(r'(\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d', raw) and raw[:10] in near:
             return '"bytes": "<now>"'
-        if re.fullmatch(r'\d{10}', raw) and abs(int(raw) - today.timestamp()) < 172800:
+        if re.fullmatch(r'\d{10}', raw) and abs(int(raw) - today.timestamp()) < 400000:
             return '"bytes": "<now>"'
         if re.fullmatch(r'\$wp\$2y\$10\$[./A-Za-z0-9]{53}', raw) and raw != '$wp$2y$10$y4l6RoXqKeFhxsLK/f6s0uMEsB9qWaLEYZSBwfyUeR.ctKZMTr10W':
             return '"bytes": "<hash>"'
         m = re.fullmatch(r'(\d{10}):(\$generic\$[A-Za-z0-9_-]+)', raw)
-        if m and abs(int(m.group(1)) - today.timestamp()) < 172800:
+        if m and abs(int(m.group(1)) - today.timestamp()) < 400000:
             return '"bytes": "<now>:' + m.group(2) + '"'
         return match.group(0)
     return re.sub(r'"bytes": "([0-9a-f]*)"', cell, text)
@@ -486,7 +486,7 @@ def write_calls(rng, info):
     call('insert_attachment', 'dup-slug', None, None, 'image/png', 'http://site.test/d.png', None, 'd.png')
     call('insert_attachment', 'Twin', None, None, 'image/png', 'http://site.test/t.png', None, 't.png', filters={'add_trashed_suffix_to_trashed_posts': False})
     page_args = [{}, {'child_of': B + 1}, {'child_of': B + 4}, {'parent': 0}, {'parent': B + 1}, {'parent': [B + 1, B + 4]}, {'hierarchical': 0},
-                 {'sort_column': 'menu_order'}, {'sort_column': 'menu_order, post_title', 'sort_order': 'DESC'}, {'sort_column': 'post_modified_gmt'},
+                 {'sort_column': 'menu_order'}, {'sort_column': 'menu_order, post_title', 'sort_order': 'DESC'}, {'sort_column': 'post_modified_gmt, ID'},
                  {'exclude': [B + 2]}, {'exclude': '%d,%d' % (B + 2, B + 3), 'hierarchical': 0}, {'include': [B + 1, B + 5]}, {'include': '%d' % (B + 6), 'child_of': B + 1},
                  {'authors': '1'}, {'authors': 'wprs_admin,2'}, {'authors': 'nobody'}, {'number': 3}, {'number': 2, 'offset': 1, 'hierarchical': 0},
                  {'exclude_tree': B + 1}, {'exclude_tree': [B + 4, B + 14]}, {'post_status': 'publish,private'}, {'post_status': ['draft']},

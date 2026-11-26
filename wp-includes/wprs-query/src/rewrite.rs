@@ -948,12 +948,15 @@ pub fn rewrite_rules_filtered<C: QueryContext>(
         } else {
             wprs_hooks::apply_filters(ctx, hook, rules_to_value(&rules), &[])
         };
-        rules_from_value(&filtered).ok_or(QueryError::Unsupported("non-array rewrite rules filters"))
+        rules_from_value(&filtered)
+            .ok_or(QueryError::Unsupported("non-array rewrite rules filters"))
     })?;
     wprs_hooks::do_action(ctx, "generate_rewrite_rules", &[]);
-    let filtered = wprs_hooks::apply_filters(ctx, "rewrite_rules_array", rules_to_value(&rules), &[]);
-    rules = rules_from_value(&filtered)
-        .ok_or(QueryError::Unsupported("non-array rewrite_rules_array results"))?;
+    let filtered =
+        wprs_hooks::apply_filters(ctx, "rewrite_rules_array", rules_to_value(&rules), &[]);
+    rules = rules_from_value(&filtered).ok_or(QueryError::Unsupported(
+        "non-array rewrite_rules_array results",
+    ))?;
     Ok(rules)
 }
 

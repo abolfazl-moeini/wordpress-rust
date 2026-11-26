@@ -22404,7 +22404,8 @@
     "rust": "wp-includes/wprs-query/src/rewrite.rs::generate_rewrite_rules",
     "cases": [
       "admin:permalink:administrator:day-name",
-      "admin:permalink:administrator:custom"
+      "admin:permalink:administrator:custom",
+      "post-api:writes"
     ]
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::init": {
@@ -22418,7 +22419,8 @@
     "rust": "wp-includes/wprs-query/src/rewrite.rs::rewrite_rules",
     "cases": [
       "admin:permalink:administrator:day-name",
-      "admin:permalink:administrator:custom"
+      "admin:permalink:administrator:custom",
+      "post-api:writes"
     ]
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::wp_rewrite_rules": {

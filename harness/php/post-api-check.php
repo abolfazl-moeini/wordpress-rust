@@ -6,6 +6,7 @@ require_once __DIR__ . '/golden-output.php';
 global $wpdb;
 $input = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $wpdb->suppress_errors(true);
+$GLOBALS['wprs_rewrite_top'] = $GLOBALS['wp_rewrite']->extra_rules_top;
 foreach ($input['setup'] as $statement) {
     $wpdb->query(str_replace('{prefix}', $wpdb->prefix, $statement));
     if ($wpdb->last_error) {
@@ -334,6 +335,11 @@ foreach ($input['calls'] as $call) {
             })(),
             'rewrite_rules_op' => (function () {
                 global $wp_rewrite;
+                // Permastructs register only while a permalink structure is set: redo that under the injected one.
+                create_initial_post_types();
+                create_initial_taxonomies();
+                // init() keeps extra_rules_top across calls; a request flushes once, so start each op empty.
+                $wp_rewrite->extra_rules_top = $GLOBALS['wprs_rewrite_top'];
                 $wp_rewrite->init();
                 $rules = $wp_rewrite->rewrite_rules();
                 remove_all_filters('pre_option_permalink_structure');
