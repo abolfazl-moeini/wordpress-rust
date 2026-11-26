@@ -184,6 +184,32 @@ for _cls, (_path, _methods) in PSR7_CLASSES.items():
     for _m in _methods:
         COUNTS[f'{PSR7_NS}{_cls}::{_m}'] = 128
         SOURCES[f'{PSR7_NS}{_cls}::{_m}'] = f'wp-includes/php-ai-client/third-party/Nyholm/Psr7/{_path}'
+PSR7_EXTRA_CLASSES = {
+    'ServerRequest': ('ServerRequest.php', [
+        '__construct', 'getServerParams', 'getUploadedFiles', 'withUploadedFiles',
+        'getCookieParams', 'withCookieParams', 'getQueryParams', 'withQueryParams',
+        'getParsedBody', 'withParsedBody', 'getAttributes', 'getAttribute',
+        'withAttribute', 'withoutAttribute',
+    ]),
+    'Stream': ('Stream.php', [
+        '__construct', 'create', '__destruct', 'close', 'detach', 'getUri',
+        'getSize', 'tell', 'eof', 'isSeekable', 'seek', 'rewind', 'isWritable',
+        'write', 'isReadable', 'read', 'getContents', 'getMetadata', 'openZvalStream',
+    ]),
+    'StreamTrait': ('StreamTrait.php', ['__toString']),
+    'UploadedFile': ('UploadedFile.php', [
+        '__construct', 'validateActive', 'getStream', 'moveTo',
+        'getSize', 'getError', 'getClientFilename', 'getClientMediaType',
+    ]),
+    'Factory\\Psr17Factory': ('Factory/Psr17Factory.php', [
+        'createRequest', 'createResponse', 'createServerRequest', 'createStream',
+        'createStreamFromFile', 'createStreamFromResource', 'createUploadedFile', 'createUri',
+    ]),
+}
+for _cls, (_path, _methods) in PSR7_EXTRA_CLASSES.items():
+    for _m in _methods:
+        COUNTS[f'{PSR7_NS}{_cls}::{_m}'] = 128
+        SOURCES[f'{PSR7_NS}{_cls}::{_m}'] = f'wp-includes/php-ai-client/third-party/Nyholm/Psr7/{_path}'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -1867,13 +1893,272 @@ def psr7_program(rng, function):
     return {'psr7': 1, 'class': class_name, 'ctor': ctor, 'ops': ops}
 
 
+SR_QUERIES = ['', 'a=1&b=2', 'a.b=1&a%20c=2&x[]=1&x[]=2', 'k=&=v&noval', 'a[b][c]=1', '0=zero&1=one']
+SR_ATTR_NAMES = ['id', 'user', '0', '', 'null_val', 'café', 'missing']
+SR_ARRAY_POOL = [
+    arr([]),
+    arr([('k', hx('v'))]),
+    arr([('a', 1), ('b', None), ('c', True)]),
+    seq([hx('x'), hx('y')]),
+    arr([('nested', arr([('inner', hx('ok'))]))]),
+]
+
+
+def psr7_server_program(rng, method):
+    uri_str = rng.choice([
+        'http://example.com/path?' + rng.choice(SR_QUERIES),
+        'https://h:8443/p?' + rng.choice(SR_QUERIES),
+        '/rel?' + rng.choice(SR_QUERIES),
+        'http://h:99999/',
+    ])
+    uri = hx(uri_str) if rng.random() < .7 else {'psr_uri': hx('http://example.com/p?' + rng.choice(SR_QUERIES))}
+    ctor = [
+        hx(rng.choice(['GET', 'POST', 'PUT', ''])) if rng.random() < .94 else rng.choice([None, 5, seq([])]),
+        uri if rng.random() < .95 else rng.choice([None, 5]),
+    ]
+    if rng.random() < .85:
+        ctor += [psr_headers(rng) if rng.random() < .94 else rng.choice([hx('bad'), None])]
+        if rng.random() < .75:
+            ctor += [psr_body_arg(rng)]
+            if rng.random() < .65:
+                ctor += [hx(rng.choice(['1.0', '1.1', '2'])) if rng.random() < .92 else rng.choice([None, seq([])])]
+                if rng.random() < .8:
+                    ctor += [rng.choice(SR_ARRAY_POOL) if rng.random() < .88 else rng.choice([hx('bad'), 5, None])]
+    if method == '__construct':
+        return {'psr7_server': 1, 'ctor': ctor, 'ops': [['getServerParams'], ['getQueryParams']]}
+    attr_name = lambda: hx(rng.choice(SR_ATTR_NAMES)) if rng.random() < .88 else rng.choice([None, 5, seq([])])
+    attr_val = lambda: rng.choice([hx('val'), 42, None, True, False, seq([1, 2]), arr([('x', hx('y'))])])
+    arr_or_bad = lambda: rng.choice(SR_ARRAY_POOL) if rng.random() < .85 else rng.choice([hx('x'), 5, None, True])
+    def call(m):
+        if m in ('withUploadedFiles', 'withCookieParams', 'withQueryParams'):
+            return [m, arr_or_bad()]
+        if m == 'withParsedBody':
+            return [m, rng.choice([arr([('a', 1)]), None, obj('plain'), hx('str'), 5, True, 1.5])]
+        if m == 'getAttribute':
+            return [m, attr_name()] + ([attr_val()] if rng.random() < .6 else [])
+        if m == 'withAttribute':
+            return [m, attr_name(), attr_val()]
+        if m == 'withoutAttribute':
+            return [m, attr_name()]
+        return [m]
+    ops = []
+    if rng.random() < .65:
+        ops.append(['withAttribute', hx(rng.choice(['id', 'null_val', '0'])), rng.choice([hx('v1'), None, 99])])
+    if rng.random() < .4:
+        ops.append(call(rng.choice(['withCookieParams', 'withQueryParams', 'withParsedBody', 'withUploadedFiles'])))
+    ops.append(call(method))
+    if method.startswith('with') and rng.random() < .5:
+        getter = {'withUploadedFiles': 'getUploadedFiles', 'withCookieParams': 'getCookieParams',
+                  'withQueryParams': 'getQueryParams', 'withParsedBody': 'getParsedBody',
+                  'withAttribute': 'getAttributes', 'withoutAttribute': 'getAttributes'}[method]
+        ops.append([getter])
+    return {'psr7_server': 1, 'ctor': ctor, 'ops': ops}
+
+
+STREAM_BODIES = ['', 'hello', 'abcdef', 'line1\nline2', 'café', '0', 'x' * 64, '\x00\x01\xff']
+STREAM_META_KEYS = ['wrapper_type', 'stream_type', 'mode', 'seekable', 'eof', 'unread_bytes', 'timed_out', 'blocked', 'nonexistent']
+
+
+def psr7_stream_program(rng, method):
+    if method == 'openZvalStream':
+        body = hx(rng.choice(STREAM_BODIES))
+        ops = [
+            ['getSize'],
+            ['tell'],
+            ['eof'],
+            ['read', rng.choice([1, 2, 4, 10, 0, -1, hx('2')])],
+            ['tell'],
+            ['eof'],
+            ['seek', rng.choice([0, 2, -1, 100, -2]), rng.choice([0, 1, 2, 99])],
+            ['write', rng.choice([hx('XY'), hx(''), hx('12345'), 99])],
+            ['fstat_size'],
+            ['set_blocking', rng.choice([True, False])],
+            ['ftruncate', rng.choice([0, 2, 4, 10])],
+            ['getSize'],
+            ['getMetadata', hx(rng.choice(STREAM_META_KEYS + ['uri']))],
+            ['__toString'],
+        ]
+        return {'psr7_stream': 1, 'mode': 'zval', 'ctor': [body], 'ops': ops}
+    if method == '__construct':
+        if rng.random() < .6:
+            ctor = [{'psr_res': {'kind': 'mem', 'data': hx(rng.choice(STREAM_BODIES))}}]
+        elif rng.random() < .5:
+            return {'psr7_stream': 1, 'mode': 'new', 'files': {'f.txt': hx(rng.choice(STREAM_BODIES))},
+                    'ctor': [{'psr_res': {'kind': 'file', 'file': 'f.txt', 'mode': rng.choice(['r', 'r+', 'w', 'w+', 'a', 'a+'])}}],
+                    'ops': [['isReadable'], ['isWritable'], ['isSeekable'], ['getSize']]}
+        else:
+            ctor = [rng.choice([hx('not-a-res'), 5, None, True, seq([])])]
+        return {'psr7_stream': 1, 'mode': 'new', 'ctor': ctor, 'ops': [['isReadable'], ['isWritable'], ['isSeekable'], ['tell'], ['getSize']]}
+    if method == 'create':
+        r = rng.random()
+        if r < .35:
+            ctor = [hx(rng.choice(STREAM_BODIES))]
+            ops = [['getSize'], ['__toString'], ['create_check', {'psr_current': 1}]]
+        elif r < .55:
+            ctor = [{'psr_res': {'kind': 'mem', 'data': hx(rng.choice(STREAM_BODIES))}}]
+            ops = [['getSize'], ['getContents']]
+        elif r < .7:
+            ctor = [{'psr_stream': hx(rng.choice(STREAM_BODIES))}]
+            ops = [['getSize'], ['__toString']]
+        elif r < .8:
+            ctor = []
+            ops = [['getSize'], ['__toString']]
+        else:
+            ctor = [rng.choice([5, None, True, False, 1.5, seq([])])]
+            ops = []
+        return {'psr7_stream': 1, 'mode': 'create', 'ctor': ctor, 'ops': ops}
+    # For all other Stream / StreamTrait methods, pick memory, zval, or file backing.
+    r = rng.random()
+    extra = {}
+    if r < .6:
+        mode = 'create'
+        ctor = [hx(rng.choice(STREAM_BODIES))]
+    elif r < .8:
+        mode = 'zval'
+        ctor = [hx(rng.choice(STREAM_BODIES))]
+    else:
+        mode = 'file'
+        ctor = []
+        extra = {'files': {'f.txt': hx(rng.choice(STREAM_BODIES))}, 'file': 'f.txt',
+                 'fmode': rng.choice(['r', 'r+', 'w', 'w+'])}
+    def call(m):
+        if m == 'seek':
+            return ['seek', rng.choice([0, 1, 3, -1, 10, -2, hx('1'), None]), rng.choice([0, 1, 2, 99, hx('0')])]
+        if m == 'write':
+            return ['write', rng.choice([hx('AB'), hx(''), hx('hello'), 123, None])]
+        if m == 'read':
+            return ['read', rng.choice([1, 2, 5, 100, 0, -1, hx('2'), None])]
+        if m == 'getMetadata':
+            if mode == 'create':
+                return ['getMetadata', rng.choice([None, hx(''), hx('0'), hx('uri'), hx(rng.choice(STREAM_META_KEYS)), 5, True])]
+            return ['getMetadata', rng.choice([hx(rng.choice(STREAM_META_KEYS)), 5, True])]
+        if m == 'getUri':
+            if mode == 'file':
+                return ['getSize']
+            return ['getUri']
+        return [m]
+    ops = []
+    if rng.random() < .35:
+        ops.append(call(rng.choice(['read', 'seek', 'write', 'getSize'])))
+    if rng.random() < .25 and method not in ('close', '__destruct', 'detach'):
+        ops.append(rng.choice([['detach'], ['close']]))
+    ops.append(call(method))
+    if rng.random() < .4:
+        ops.append(rng.choice([['eof'], ['tell'], ['getSize']]))
+    return {'psr7_stream': 1, 'mode': mode, 'ctor': ctor, 'ops': ops, **extra}
+
+
+def psr7_upload_program(rng, method):
+    files = {'src.txt': hx(rng.choice(['hello upload', '', 'binary\x00data', 'café']))}
+    err = rng.choice([0, 0, 0, 0, 1, 2, 3, 4, 6, 7, 8, 5, -1, hx('0'), None]) if (method == '__construct' or rng.random() < .3) else 0
+    size = rng.choice([12, 0, 100, -1, hx('12'), None, 1.5]) if (method == '__construct' and rng.random() < .35) else rng.choice([0, 12, 42])
+    cname = rng.choice([None, hx('file.txt'), hx(''), 5, seq([])]) if (method == '__construct' and rng.random() < .3) else rng.choice([None, hx('doc.pdf'), hx('')])
+    ctype = rng.choice([None, hx('text/plain'), hx(''), 5]) if (method == '__construct' and rng.random() < .3) else rng.choice([None, hx('image/png')])
+    src_kind = rng.random()
+    if src_kind < .45:
+        src = {'psr_stream': hx(rng.choice(['stream payload', '', 'café']))}
+    elif src_kind < .75:
+        src = {'tmp_path': 'src.txt'}
+    elif src_kind < .85:
+        src = {'psr_res': {'kind': 'mem', 'data': hx('res payload')}}
+    else:
+        src = rng.choice([hx(''), None, 5, seq([])])
+    ctor = [src, size, err, cname, ctype]
+    watch = ['src.txt', 'dst.txt', 'dst2.txt']
+    if method == '__construct':
+        return {'psr7_upload': 1, 'files': files, 'ctor': ctor, 'ops': [['getError'], ['getSize'], ['getClientFilename'], ['getClientMediaType']], 'watch': watch}
+    ops = []
+    if method == 'moveTo':
+        target = rng.choice([{'tmp_path': 'dst.txt'}, {'tmp_path': 'dst.txt'}, hx(''), None, 5])
+        ops.append(['moveTo', target])
+        if rng.random() < .5:
+            ops.append(['moveTo', {'tmp_path': 'dst2.txt'}])
+        if rng.random() < .4:
+            ops.append(['getStream'])
+    elif method in ('getStream', 'validateActive'):
+        if rng.random() < .35:
+            ops.append(['moveTo', {'tmp_path': 'dst.txt'}])
+        ops.append([method])
+    else:
+        ops.append([method])
+    return {'psr7_upload': 1, 'files': files, 'ctor': ctor, 'ops': ops, 'watch': watch}
+
+
+def psr7_factory_program(rng, method):
+    files = {'a.txt': hx('alpha beta'), 'empty.txt': hx('')}
+    if method == 'createRequest':
+        args = [
+            hx(rng.choice(['GET', 'POST', ''])) if rng.random() < .9 else rng.choice([None, seq([])]),
+            psr_uri_arg(rng),
+        ]
+    elif method == 'createResponse':
+        r = rng.random()
+        if r < .2:
+            args = []
+        elif r < .55:
+            args = [rng.choice([200, 404, 201, 418, 999, hx('204'), hx('bad'), None, seq([])])]
+        else:
+            args = [rng.choice([200, 404, 500, 418, 999]), rng.choice([hx(''), hx('Custom'), 5, None, seq([])])]
+    elif method == 'createServerRequest':
+        args = [
+            hx(rng.choice(['GET', 'POST'])) if rng.random() < .9 else rng.choice([None, seq([])]),
+            psr_uri_arg(rng),
+        ]
+        if rng.random() < .7:
+            args.append(rng.choice(SR_ARRAY_POOL) if rng.random() < .85 else rng.choice([hx('bad'), None, 5]))
+    elif method == 'createStream':
+        args = [] if rng.random() < .25 else [rng.choice([hx(''), hx('hello'), hx('café'), 123, None, seq([])])]
+    elif method == 'createStreamFromFile':
+        r = rng.random()
+        if r < .45:
+            args = [{'tmp_path': rng.choice(['a.txt', 'empty.txt'])}] + ([hx(rng.choice(['r', 'r+', 'rb', 'w', 'w+', 'a', 'a+']))] if rng.random() < .7 else [])
+        elif r < .65:
+            args = [hx(''), hx('r')]
+        elif r < .8:
+            args = [hx('/nonexistent_wprs_factory_xyz'), hx(rng.choice(['z', '', 'r', 'q']))]
+        else:
+            args = [rng.choice([None, seq([])]), hx('r')]
+    elif method == 'createStreamFromResource':
+        r = rng.random()
+        if r < .55:
+            args = [{'psr_res': {'kind': 'mem', 'data': hx(rng.choice(STREAM_BODIES))}}]
+        elif r < .75:
+            args = [{'psr_res': {'kind': 'file', 'file': 'a.txt', 'mode': rng.choice(['r', 'r+'])}}]
+        else:
+            args = [rng.choice([hx('str'), 5, None, seq([])])]
+    elif method == 'createUploadedFile':
+        st = {'psr_stream': hx(rng.choice(['payload', '', '12345']))} if rng.random() < .85 else rng.choice([hx('bad'), None, 5])
+        args = [st]
+        if rng.random() < .8:
+            args.append(rng.choice([None, 10, 0, hx('5'), seq([])]))
+            if rng.random() < .75:
+                args.append(rng.choice([0, 4, 5, hx('0'), seq([])]))
+                if rng.random() < .65:
+                    args.append(rng.choice([None, hx('a.txt'), seq([])]))
+                    if rng.random() < .6:
+                        args.append(rng.choice([None, hx('text/plain'), seq([])]))
+    else:  # createUri
+        args = [] if rng.random() < .2 else [rng.choice([hx(rng.choice(PSR_URIS)), None, seq([])])]
+    return {'psr7_factory': 1, 'files': files, 'ops': [[method] + args]}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
-    if function.startswith(PSR7_NS) and function[len(PSR7_NS):].split('::')[0] in PSR7_CLASSES:
-        return [psr7_program(rng, function) for _ in range(n)]
+    if function.startswith(PSR7_NS):
+        sub = function[len(PSR7_NS):].split('::')[0]
+        if sub in PSR7_CLASSES:
+            return [psr7_program(rng, function) for _ in range(n)]
+        if sub == 'ServerRequest':
+            return [psr7_server_program(rng, method) for _ in range(n)]
+        if sub in ('Stream', 'StreamTrait'):
+            return [psr7_stream_program(rng, method) for _ in range(n)]
+        if sub == 'UploadedFile':
+            return [psr7_upload_program(rng, method) for _ in range(n)]
+        if sub == 'Factory\\Psr17Factory':
+            return [psr7_factory_program(rng, method) for _ in range(n)]
     if function.startswith(URI_CLASS + '::'):
         return [uri_program(rng, function) for _ in range(n)]
     if function.startswith('IXR_Message::'):

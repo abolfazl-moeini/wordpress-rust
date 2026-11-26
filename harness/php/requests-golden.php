@@ -487,6 +487,290 @@ function wprs_rq_psr7_program(array $in) {
     }
     return ['results' => $results, 'props' => $dump($o)];
 }
+/** Helper: create a fresh temp dir and populate initial files. */
+function wprs_psr7_tmp_init(array $files): string {
+    $dir = sys_get_temp_dir() . '/wprs_psr7_' . bin2hex(random_bytes(8));
+    mkdir($dir, 0700, true);
+    foreach ($files as $rel => $content) {
+        file_put_contents($dir . '/' . $rel, wprs_rq_in($content));
+    }
+    return $dir;
+}
+function wprs_psr7_tmp_cleanup(string $dir): void {
+    if (!is_dir($dir)) { return; }
+    foreach (scandir($dir) as $entry) {
+        if ($entry === '.' || $entry === '..') { continue; }
+        @unlink($dir . '/' . $entry);
+    }
+    @rmdir($dir);
+}
+function wprs_psr7_arg($arg, ?string $tmpDir = null) {
+    if (is_array($arg) && array_key_exists('tmp_path', $arg)) {
+        return $tmpDir . '/' . $arg['tmp_path'];
+    }
+    if (is_array($arg) && array_key_exists('psr_res', $arg)) {
+        $spec = $arg['psr_res'];
+        if ($spec['kind'] === 'mem') {
+            $fp = fopen('php://memory', 'r+');
+            $data = wprs_rq_in($spec['data']);
+            if ($data !== '') { fwrite($fp, $data); fseek($fp, 0); }
+            return $fp;
+        }
+        if ($spec['kind'] === 'file') {
+            return fopen($tmpDir . '/' . $spec['file'], $spec['mode']);
+        }
+    }
+    return wprs_rq_in($arg);
+}
+/** One program over a Nyholm PSR-7 ServerRequest. */
+function wprs_rq_psr7_server_program(array $in) {
+    $cls = 'WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest';
+    set_error_handler(static fn() => true);
+    try {
+        $o = new $cls(...array_map('wprs_rq_in', $in['ctor'] ?? []));
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    }
+    restore_error_handler();
+    $dump = static fn($m) => wprs_rq_out((function () {
+        return [
+            'headers' => $this->headers,
+            'headerNames' => $this->headerNames,
+            'protocol' => $this->protocol,
+            'stream' => $this->stream === null ? null : (string) $this->stream,
+            'method' => $this->method,
+            'requestTarget' => $this->requestTarget,
+            'uri' => (string) $this->uri,
+            'attributes' => $this->attributes,
+            'cookieParams' => $this->cookieParams,
+            'parsedBody' => $this->parsedBody,
+            'queryParams' => $this->queryParams,
+            'serverParams' => $this->serverParams,
+            'uploadedFiles' => $this->uploadedFiles,
+        ];
+    })->call($m));
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $method = $op[0];
+        $a = array_map('wprs_rq_in', array_slice($op, 1));
+        set_error_handler(static fn() => true);
+        try {
+            $r = $o->$method(...$a);
+            if ($r instanceof $cls) {
+                $same = $r === $o;
+                $o = $r;
+                $results[] = ['msg' => ['same' => $same, 'dump' => $dump($r)]];
+            } else {
+                $results[] = ['ok' => wprs_rq_out($r)];
+            }
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        } finally {
+            restore_error_handler();
+        }
+    }
+    return ['results' => $results, 'props' => $dump($o)];
+}
+/** One program over a Nyholm PSR-7 Stream (+ StreamTrait + openZvalStream). */
+function wprs_rq_psr7_stream_program(array $in) {
+    $cls = 'WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream';
+    $tmpDir = isset($in['files']) ? wprs_psr7_tmp_init($in['files']) : null;
+    $cleanup = static function () use ($tmpDir) { if ($tmpDir !== null) { wprs_psr7_tmp_cleanup($tmpDir); } };
+    $mode = $in['mode'] ?? 'create';
+    $ctorArgs = array_map(static fn($a) => wprs_psr7_arg($a, $tmpDir), $in['ctor'] ?? []);
+    set_error_handler(static fn() => true);
+    try {
+        if ($mode === 'new') {
+            $o = new $cls(...$ctorArgs);
+        } elseif ($mode === 'zval') {
+            $res = (static fn($b) => $cls::openZvalStream($b))->bindTo(null, $cls)($ctorArgs[0]);
+            $o = new $cls($res);
+        } elseif ($mode === 'file') {
+            $fp = fopen($tmpDir . '/' . $in['file'], $in['fmode']);
+            $o = new $cls($fp);
+        } else {
+            $o = $cls::create(...$ctorArgs);
+        }
+    } catch (Throwable $e) {
+        restore_error_handler();
+        $cleanup();
+        return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    }
+    restore_error_handler();
+    $dump = static fn($s) => wprs_rq_out((function () {
+        $attached = isset($this->stream);
+        return [
+            'attached' => $attached,
+            'seekable' => $this->seekable,
+            'readable' => $this->readable,
+            'writable' => $this->writable,
+            'size' => $this->size,
+            'eof' => !$attached || feof($this->stream),
+            'pos' => $attached ? ftell($this->stream) : null,
+        ];
+    })->call($s));
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $method = $op[0];
+        $a = [];
+        foreach (array_slice($op, 1) as $arg) {
+            if (is_array($arg) && isset($arg['psr_current'])) {
+                $a[] = $o;
+            } else {
+                $a[] = wprs_psr7_arg($arg, $tmpDir);
+            }
+        }
+        set_error_handler(static fn() => true);
+        try {
+            if ($method === 'create_check') {
+                $r = $cls::create(...$a);
+                $results[] = ['same' => $r === $o, 'dump' => $dump($r)];
+            } elseif ($method === 'ftruncate') {
+                $res = (function () { return $this->stream ?? null; })->call($o);
+                $ok = is_resource($res) ? ftruncate($res, $a[0]) : false;
+                $results[] = ['ok' => wprs_rq_out($ok)];
+            } elseif ($method === 'set_blocking') {
+                $res = (function () { return $this->stream ?? null; })->call($o);
+                $ok = is_resource($res) ? stream_set_blocking($res, (bool) $a[0]) : false;
+                $results[] = ['ok' => wprs_rq_out($ok)];
+            } elseif ($method === 'fstat_size') {
+                $res = (function () { return $this->stream ?? null; })->call($o);
+                $st = is_resource($res) ? fstat($res) : null;
+                $results[] = ['ok' => wprs_rq_out($st === null ? null : $st['size'])];
+            } else {
+                $r = (function () use ($method, $a) { return $this->$method(...$a); })->call($o);
+                if (is_resource($r)) {
+                    fclose($r);
+                    $results[] = ['res' => true];
+                } else {
+                    $results[] = ['ok' => wprs_rq_out($r)];
+                }
+            }
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        } finally {
+            restore_error_handler();
+        }
+    }
+    $out = ['results' => $results, 'props' => $dump($o)];
+    $o->close();
+    $cleanup();
+    return $out;
+}
+/** One program over a Nyholm PSR-7 UploadedFile. */
+function wprs_rq_psr7_upload_program(array $in) {
+    $cls = 'WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile';
+    $tmpDir = wprs_psr7_tmp_init($in['files'] ?? []);
+    $ctorArgs = array_map(static fn($a) => wprs_psr7_arg($a, $tmpDir), $in['ctor'] ?? []);
+    set_error_handler(static fn() => true);
+    try {
+        $o = new $cls(...$ctorArgs);
+    } catch (Throwable $e) {
+        restore_error_handler();
+        wprs_psr7_tmp_cleanup($tmpDir);
+        return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    }
+    restore_error_handler();
+    $dump = static fn($u) => wprs_rq_out((function () {
+        return [
+            'error' => $this->error,
+            'size' => $this->size,
+            'moved' => $this->moved,
+            'hasFile' => $this->file !== null,
+            'hasStream' => $this->stream !== null,
+            'clientFilename' => $this->clientFilename,
+            'clientMediaType' => $this->clientMediaType,
+        ];
+    })->call($u));
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $method = $op[0];
+        $a = array_map(static fn($arg) => wprs_psr7_arg($arg, $tmpDir), array_slice($op, 1));
+        set_error_handler(static fn() => true);
+        try {
+            $r = (function () use ($method, $a) { return $this->$method(...$a); })->call($o);
+            if ($r instanceof \WordPress\AiClientDependencies\Psr\Http\Message\StreamInterface) {
+                $results[] = ['stream' => wprs_rq_out((string) $r)];
+            } else {
+                $results[] = ['ok' => wprs_rq_out($r)];
+            }
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        } finally {
+            restore_error_handler();
+        }
+    }
+    $watch = [];
+    foreach ($in['watch'] ?? [] as $rel) {
+        $p = $tmpDir . '/' . $rel;
+        $watch[$rel] = file_exists($p) ? wprs_rq_out(file_get_contents($p)) : null;
+    }
+    $out = ['results' => $results, 'props' => $dump($o), 'watch' => $watch];
+    wprs_psr7_tmp_cleanup($tmpDir);
+    return $out;
+}
+/** One program over Nyholm PSR-7 Factory\Psr17Factory. */
+function wprs_rq_psr7_factory_program(array $in) {
+    $factory = new \WordPress\AiClientDependencies\Nyholm\Psr7\Factory\Psr17Factory();
+    $tmpDir = wprs_psr7_tmp_init($in['files'] ?? []);
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $method = $op[0];
+        $a = array_map(static fn($arg) => wprs_psr7_arg($arg, $tmpDir), array_slice($op, 1));
+        error_clear_last();
+        try {
+            $r = $factory->$method(...$a);
+            if ($r instanceof \WordPress\AiClientDependencies\Nyholm\Psr7\ServerRequest) {
+                $results[] = ['server' => wprs_rq_out([
+                    'method' => $r->getMethod(),
+                    'uri' => (string) $r->getUri(),
+                    'headers' => $r->getHeaders(),
+                    'serverParams' => $r->getServerParams(),
+                    'queryParams' => $r->getQueryParams(),
+                ])];
+            } elseif ($r instanceof \WordPress\AiClientDependencies\Nyholm\Psr7\Request) {
+                $results[] = ['request' => wprs_rq_out([
+                    'method' => $r->getMethod(),
+                    'uri' => (string) $r->getUri(),
+                    'headers' => $r->getHeaders(),
+                ])];
+            } elseif ($r instanceof \WordPress\AiClientDependencies\Nyholm\Psr7\Response) {
+                $results[] = ['response' => wprs_rq_out([
+                    'statusCode' => $r->getStatusCode(),
+                    'reasonPhrase' => $r->getReasonPhrase(),
+                    'protocol' => $r->getProtocolVersion(),
+                ])];
+            } elseif ($r instanceof \WordPress\AiClientDependencies\Nyholm\Psr7\Stream) {
+                $out = [
+                    'readable' => $r->isReadable(),
+                    'writable' => $r->isWritable(),
+                    'seekable' => $r->isSeekable(),
+                    'size' => $r->getSize(),
+                    'content' => $r->isReadable() ? (string) $r : null,
+                ];
+                $r->close();
+                $results[] = ['stream' => wprs_rq_out($out)];
+            } elseif ($r instanceof \WordPress\AiClientDependencies\Nyholm\Psr7\UploadedFile) {
+                $results[] = ['upload' => wprs_rq_out([
+                    'size' => $r->getSize(),
+                    'error' => $r->getError(),
+                    'clientFilename' => $r->getClientFilename(),
+                    'clientMediaType' => $r->getClientMediaType(),
+                    'content' => $r->getError() === UPLOAD_ERR_OK ? (string) $r->getStream() : null,
+                ])];
+            } elseif ($r instanceof \WordPress\AiClientDependencies\Nyholm\Psr7\Uri) {
+                $results[] = ['uri' => wprs_rq_out((string) $r)];
+            } else {
+                $results[] = ['ok' => wprs_rq_out($r)];
+            }
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        }
+    }
+    wprs_psr7_tmp_cleanup($tmpDir);
+    return ['results' => $results];
+}
 /** One program over a Nyholm PSR-7 Uri: the constructor, then each op, where a returned Uri replaces the current one. */
 function wprs_rq_uri_program(array $in) {
     $cls = 'WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Uri';
@@ -568,6 +852,26 @@ $function = $inputs['function'];
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
+    if (array_key_exists('psr7_server', $in)) {
+        $value = wprs_rq_psr7_server_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (array_key_exists('psr7_stream', $in)) {
+        $value = wprs_rq_psr7_stream_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (array_key_exists('psr7_upload', $in)) {
+        $value = wprs_rq_psr7_upload_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (array_key_exists('psr7_factory', $in)) {
+        $value = wprs_rq_psr7_factory_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (array_key_exists('psr7', $in)) {
         $value = wprs_rq_psr7_program($in);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

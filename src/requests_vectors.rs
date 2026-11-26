@@ -2000,7 +2000,603 @@ fn uri_program(input: &Json) -> Result<Json, String> {
     Ok(json!({"results": results, "props": value_out(&uri.properties())}))
 }
 
+/// Temporary directory guard for PSR-7 file-backed stream / UploadedFile / Psr17Factory tests.
+struct Psr7TmpDir(std::path::PathBuf);
+
+impl Psr7TmpDir {
+    fn new(files: Option<&serde_json::Map<String, Json>>) -> Result<Self, String> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static COUNTER: AtomicU64 = AtomicU64::new(1);
+        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("wprs_psr7_rs_{}_{}", std::process::id(), id));
+        std::fs::create_dir_all(&dir).map_err(|e| format!("mkdir tmp: {e}"))?;
+        if let Some(map) = files {
+            for (rel, content) in map {
+                let bytes = value_in(content)?.to_string_bytes();
+                std::fs::write(dir.join(rel), &bytes).map_err(|e| format!("write tmp: {e}"))?;
+            }
+        }
+        Ok(Self(dir))
+    }
+
+    fn path(&self, rel: &str) -> std::path::PathBuf {
+        self.0.join(rel)
+    }
+}
+
+impl Drop for Psr7TmpDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn psr7_extra_arg(raw: &Json, tmp: Option<&Psr7TmpDir>) -> Result<Value, String> {
+    if let Some(map) = raw.as_object() {
+        if let Some(rel) = map.get("tmp_path").and_then(Json::as_str) {
+            let p = tmp.ok_or("tmp_path without tmp dir")?.path(rel);
+            return Ok(Value::String(p.to_string_lossy().as_bytes().to_vec()));
+        }
+        if let Some(u) = map.get("psr_uri") {
+            let v = value_in(u)?;
+            let uri = wprs_http_client::psr7_uri::Uri::new(Some(&v))
+                .map_err(|e| format!("psr_uri arg: {}", e.message))?;
+            return Ok(wprs_http_client::psr7_message::UriObject::create(uri).to_value());
+        }
+        if map.contains_key("psr_res") {
+            return Ok(Value::Null);
+        }
+        if let Some(s) = map.get("psr_stream") {
+            let v = value_in(s)?;
+            return Ok(
+                wprs_http_client::psr7_message::Stream::create(&v.to_string_bytes()).to_value(),
+            );
+        }
+    }
+    value_in(raw)
+}
+
+fn psr7_resource_arg(
+    raw: &Json,
+    tmp: Option<&Psr7TmpDir>,
+) -> Result<Option<wprs_http_client::psr7_extra::StreamBacking>, String> {
+    use wprs_http_client::psr7_extra::{PsrStream, StreamBacking};
+    let Some(spec) = raw
+        .as_object()
+        .and_then(|m| m.get("psr_res"))
+        .and_then(Json::as_object)
+    else {
+        return Ok(None);
+    };
+    let kind = spec
+        .get("kind")
+        .and_then(Json::as_str)
+        .ok_or("psr_res kind")?;
+    match kind {
+        "mem" => {
+            let data = value_in(spec.get("data").ok_or("mem data")?)?.to_string_bytes();
+            Ok(Some(StreamBacking::Memory {
+                data,
+                pos: 0,
+                eof: false,
+            }))
+        }
+        "file" => {
+            let rel = spec.get("file").and_then(Json::as_str).ok_or("file")?;
+            let mode = spec.get("mode").and_then(Json::as_str).ok_or("mode")?;
+            let p = tmp.ok_or("file res without tmp")?.path(rel);
+            let s = PsrStream::from_file(&p, mode).map_err(|e| format!("open file res: {e}"))?;
+            Ok(s.backing)
+        }
+        other => Err(format!("unknown psr_res kind {other}")),
+    }
+}
+
+/// One program over a Nyholm PSR-7 ServerRequest.
+fn psr7_server_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::psr7_extra::ServerRequest;
+    let ctor: Vec<Value> = match input.get("ctor").and_then(Json::as_array) {
+        Some(items) => items
+            .iter()
+            .map(|a| psr7_extra_arg(a, None))
+            .collect::<Result<_, _>>()?,
+        None => Vec::new(),
+    };
+    let mut sr = match ServerRequest::new(&ctor) {
+        Ok(s) => s,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("op name")?;
+        let args: Vec<Value> = op[1..]
+            .iter()
+            .map(|a| psr7_extra_arg(a, None))
+            .collect::<Result<_, _>>()?;
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        enum Outcome {
+            Plain(Result<Value, Thrown>),
+            Changed(Result<Option<ServerRequest>, Thrown>),
+            Replaced(Result<ServerRequest, Thrown>),
+        }
+        let outcome = match method {
+            "getServerParams" => Outcome::Plain(Ok(sr.get_server_params())),
+            "getUploadedFiles" => Outcome::Plain(Ok(sr.get_uploaded_files())),
+            "withUploadedFiles" => Outcome::Replaced(sr.with_uploaded_files(&arg(0))),
+            "getCookieParams" => Outcome::Plain(Ok(sr.get_cookie_params())),
+            "withCookieParams" => Outcome::Replaced(sr.with_cookie_params(&arg(0))),
+            "getQueryParams" => Outcome::Plain(Ok(sr.get_query_params())),
+            "withQueryParams" => Outcome::Replaced(sr.with_query_params(&arg(0))),
+            "getParsedBody" => Outcome::Plain(Ok(sr.get_parsed_body())),
+            "withParsedBody" => Outcome::Replaced(sr.with_parsed_body(&arg(0))),
+            "getAttributes" => Outcome::Plain(Ok(sr.get_attributes())),
+            "getAttribute" => Outcome::Plain(sr.get_attribute(&arg(0), &arg(1))),
+            "withAttribute" => Outcome::Replaced(sr.with_attribute(&arg(0), &arg(1))),
+            "withoutAttribute" => Outcome::Changed(sr.without_attribute(&arg(0))),
+            other => return Err(format!("unknown psr7_server op {other}")),
+        };
+        let record = |same: bool, s: &ServerRequest| json!({"msg": {"same": same, "dump": value_out(&s.dump())}});
+        results.push(match outcome {
+            Outcome::Plain(r) => reply(r),
+            Outcome::Changed(Ok(changed)) => {
+                let same = changed.is_none();
+                if let Some(new) = changed {
+                    sr = new;
+                }
+                record(same, &sr)
+            }
+            Outcome::Changed(Err(e)) => thrown(&e),
+            Outcome::Replaced(Ok(new)) => {
+                sr = new;
+                record(false, &sr)
+            }
+            Outcome::Replaced(Err(e)) => thrown(&e),
+        });
+    }
+    Ok(json!({"results": results, "props": value_out(&sr.dump())}))
+}
+
+/// One program over a Nyholm PSR-7 Stream (+ StreamTrait + openZvalStream).
+fn psr7_stream_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::psr7_extra::{PsrStream, StreamBacking};
+    let tmp = match input.get("files").and_then(Json::as_object) {
+        Some(f) => Some(Psr7TmpDir::new(Some(f))?),
+        None => None,
+    };
+    let mode = input.get("mode").and_then(Json::as_str).unwrap_or("create");
+    let raw_ctor = input
+        .get("ctor")
+        .and_then(Json::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let created: Result<PsrStream, Thrown> = match mode {
+        "new" => match raw_ctor.first() {
+            Some(first) => match psr7_resource_arg(first, tmp.as_ref())? {
+                Some(backing) => Ok(PsrStream::from_backing(backing)),
+                None => Err(PsrStream::construct_non_resource()),
+            },
+            None => Err(PsrStream::construct_non_resource()),
+        },
+        "zval" => {
+            let body = value_in(raw_ctor.first().ok_or("zval ctor")?)?.to_string_bytes();
+            Ok(PsrStream::open_zval_stream(body))
+        }
+        "file" => {
+            let rel = input.get("file").and_then(Json::as_str).ok_or("file")?;
+            let fmode = input.get("fmode").and_then(Json::as_str).ok_or("fmode")?;
+            let p = tmp.as_ref().ok_or("file mode without tmp")?.path(rel);
+            Ok(PsrStream::from_file(&p, fmode).map_err(|e| format!("open file: {e}"))?)
+        }
+        _ => match raw_ctor.first() {
+            None => Ok(PsrStream::create_from_string(b"")),
+            Some(first) => {
+                if let Some(backing) = psr7_resource_arg(first, tmp.as_ref())? {
+                    Ok(PsrStream::from_backing(backing))
+                } else if let Some(s) = first.as_object().and_then(|m| m.get("psr_stream")) {
+                    let bytes = value_in(s)?.to_string_bytes();
+                    Ok(PsrStream::create_from_string(&bytes))
+                } else {
+                    match value_in(first)? {
+                        Value::String(s) => Ok(PsrStream::create_from_string(&s)),
+                        _ => Err(PsrStream::create_invalid_arg()),
+                    }
+                }
+            }
+        },
+    };
+    let mut stream = match created {
+        Ok(s) => s,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("op name")?;
+        let raw_args = &op[1..];
+        let mut args = Vec::with_capacity(raw_args.len());
+        let mut is_current = false;
+        for a in raw_args {
+            if a.as_object().and_then(|m| m.get("psr_current")).is_some() {
+                is_current = true;
+                args.push(Value::Null);
+            } else {
+                args.push(psr7_extra_arg(a, tmp.as_ref())?);
+            }
+        }
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        match method {
+            "create_check" => {
+                if is_current {
+                    results.push(json!({"same": true, "dump": value_out(&stream.dump())}));
+                } else if let Some(first) = raw_args.first() {
+                    let res = if let Some(b) = psr7_resource_arg(first, tmp.as_ref())? {
+                        Ok(PsrStream::from_backing(b))
+                    } else if let Some(s) = first.as_object().and_then(|m| m.get("psr_stream")) {
+                        Ok(PsrStream::create_from_string(
+                            &value_in(s)?.to_string_bytes(),
+                        ))
+                    } else {
+                        match value_in(first)? {
+                            Value::String(s) => Ok(PsrStream::create_from_string(&s)),
+                            _ => Err(PsrStream::create_invalid_arg()),
+                        }
+                    };
+                    match res {
+                        Ok(r) => results.push(json!({"same": false, "dump": value_out(&r.dump())})),
+                        Err(e) => results.push(thrown(&e)),
+                    }
+                } else {
+                    let r = PsrStream::create_from_string(b"");
+                    results.push(json!({"same": false, "dump": value_out(&r.dump())}));
+                }
+            }
+            "ftruncate" => {
+                let n = arg(0).to_int();
+                let ok = match stream.backing.as_mut() {
+                    Some(StreamBacking::Zval { inner, .. }) => inner.stream_truncate(n),
+                    _ => false,
+                };
+                results.push(reply(Ok(Value::Bool(ok))));
+            }
+            "set_blocking" => {
+                let ok = match stream.backing.as_mut() {
+                    Some(StreamBacking::Zval { inner, .. }) => inner.stream_set_option(),
+                    Some(_) => true,
+                    None => false,
+                };
+                results.push(reply(Ok(Value::Bool(ok))));
+            }
+            "fstat_size" => {
+                let sz = match stream.backing.as_ref() {
+                    Some(StreamBacking::Zval { inner, .. }) => inner
+                        .stream_stat()
+                        .get(&Key::from_bytes(b"size".to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    Some(StreamBacking::Memory { data, .. }) => Value::Int(data.len() as i64),
+                    Some(StreamBacking::File { file, .. }) => file
+                        .metadata()
+                        .ok()
+                        .map_or(Value::Null, |m| Value::Int(m.len() as i64)),
+                    None => Value::Null,
+                };
+                results.push(reply(Ok(sz)));
+            }
+            "__toString" => results.push(reply(stream.to_string_value().map(Value::String))),
+            "__destruct" => {
+                stream.destruct();
+                results.push(reply(Ok(Value::Null)));
+            }
+            "close" => {
+                stream.close();
+                results.push(reply(Ok(Value::Null)));
+            }
+            "detach" => match stream.detach() {
+                Some(_) => results.push(json!({"res": true})),
+                None => results.push(reply(Ok(Value::Null))),
+            },
+            "getUri" => results.push(reply(Ok(stream.get_uri()))),
+            "getSize" => results.push(reply(Ok(stream.get_size().map_or(Value::Null, Value::Int)))),
+            "tell" => results.push(reply(stream.tell().map(Value::Int))),
+            "eof" => results.push(reply(Ok(Value::Bool(stream.eof())))),
+            "isSeekable" => results.push(reply(Ok(Value::Bool(stream.is_seekable())))),
+            "seek" => {
+                let whence = args.get(1).cloned().unwrap_or(Value::Int(0));
+                results.push(reply(stream.seek(&arg(0), &whence).map(|()| Value::Null)));
+            }
+            "rewind" => results.push(reply(stream.rewind().map(|()| Value::Null))),
+            "isWritable" => results.push(reply(Ok(Value::Bool(stream.is_writable())))),
+            "write" => results.push(reply(stream.write(&arg(0)).map(Value::Int))),
+            "isReadable" => results.push(reply(Ok(Value::Bool(stream.is_readable())))),
+            "read" => results.push(reply(stream.read(&arg(0)).map(Value::String))),
+            "getContents" => results.push(reply(stream.get_contents().map(Value::String))),
+            "getMetadata" => results.push(reply(stream.get_metadata(&arg(0)))),
+            other => return Err(format!("unknown psr7_stream op {other}")),
+        }
+    }
+    Ok(json!({"results": results, "props": value_out(&stream.dump())}))
+}
+
+/// One program over a Nyholm PSR-7 UploadedFile.
+fn psr7_upload_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::psr7_extra::{PsrStream, UploadSource, UploadedFile};
+    let tmp = Psr7TmpDir::new(input.get("files").and_then(Json::as_object))?;
+    let raw_ctor = input
+        .get("ctor")
+        .and_then(Json::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let first = raw_ctor.first().ok_or("upload ctor[0]")?;
+    let source = if let Some(b) = psr7_resource_arg(first, Some(&tmp))? {
+        UploadSource::Stream(PsrStream::from_backing(b))
+    } else if let Some(s) = first.as_object().and_then(|m| m.get("psr_stream")) {
+        UploadSource::Stream(PsrStream::create_from_string(
+            &value_in(s)?.to_string_bytes(),
+        ))
+    } else if let Some(rel) = first
+        .as_object()
+        .and_then(|m| m.get("tmp_path"))
+        .and_then(Json::as_str)
+    {
+        UploadSource::FilePath(tmp.path(rel))
+    } else {
+        UploadSource::Value(value_in(first)?)
+    };
+    let rest: Vec<Value> = raw_ctor[1..]
+        .iter()
+        .map(|a| psr7_extra_arg(a, Some(&tmp)))
+        .collect::<Result<_, _>>()?;
+    let rarg = |i: usize| rest.get(i).cloned().unwrap_or(Value::Null);
+    let mut upload = match UploadedFile::new(source, &rarg(0), &rarg(1), &rarg(2), &rarg(3)) {
+        Ok(u) => u,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("op name")?;
+        let args: Vec<Value> = op[1..]
+            .iter()
+            .map(|a| psr7_extra_arg(a, Some(&tmp)))
+            .collect::<Result<_, _>>()?;
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        match method {
+            "validateActive" => results.push(reply(upload.validate_active().map(|()| Value::Null))),
+            "getStream" => match upload.get_stream() {
+                Ok(mut s) => match s.to_string_value() {
+                    Ok(bytes) => results.push(json!({"stream": value_out(&Value::String(bytes))})),
+                    Err(e) => results.push(thrown(&e)),
+                },
+                Err(e) => results.push(thrown(&e)),
+            },
+            "moveTo" => results.push(reply(upload.move_to(&arg(0)).map(|()| Value::Null))),
+            "getSize" => results.push(reply(Ok(Value::Int(upload.get_size())))),
+            "getError" => results.push(reply(Ok(Value::Int(upload.get_error())))),
+            "getClientFilename" => results.push(reply(Ok(upload.get_client_filename()))),
+            "getClientMediaType" => results.push(reply(Ok(upload.get_client_media_type()))),
+            other => return Err(format!("unknown psr7_upload op {other}")),
+        }
+    }
+    let mut watch = serde_json::Map::new();
+    if let Some(list) = input.get("watch").and_then(Json::as_array) {
+        for item in list {
+            let rel = item.as_str().ok_or("watch rel")?;
+            let p = tmp.path(rel);
+            let val = if p.exists() {
+                let bytes = std::fs::read(&p).map_err(|e| format!("read watch: {e}"))?;
+                value_out(&Value::String(bytes))
+            } else {
+                Json::Null
+            };
+            watch.insert(rel.to_owned(), val);
+        }
+    }
+    Ok(json!({"results": results, "props": value_out(&upload.dump()), "watch": watch}))
+}
+
+/// One program over Nyholm PSR-7 Factory\Psr17Factory.
+fn psr7_factory_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::psr7_extra::{Psr17Factory, PsrStream};
+    let tmp = Psr7TmpDir::new(input.get("files").and_then(Json::as_object))?;
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("op name")?;
+        let raw_args = &op[1..];
+        let args: Vec<Value> = raw_args
+            .iter()
+            .map(|a| psr7_extra_arg(a, Some(&tmp)))
+            .collect::<Result<_, _>>()?;
+        let put = |name: &str, arr: &mut PhpArray, v: Value| {
+            arr.insert(Key::from_bytes(name.as_bytes().to_vec()), v);
+        };
+        match method {
+            "createRequest" => match Psr17Factory::create_request(&args) {
+                Ok(r) => {
+                    let mut out = PhpArray::new();
+                    put("method", &mut out, Value::String(r.method.clone()));
+                    put(
+                        "uri",
+                        &mut out,
+                        Value::String(
+                            r.uri
+                                .as_ref()
+                                .map(|u| u.uri.to_string_value())
+                                .unwrap_or_default(),
+                        ),
+                    );
+                    put("headers", &mut out, r.get_headers());
+                    results.push(json!({"request": value_out(&Value::Array(out))}));
+                }
+                Err(e) => results.push(thrown(&e)),
+            },
+            "createResponse" => match Psr17Factory::create_response(&args) {
+                Ok(r) => {
+                    let mut out = PhpArray::new();
+                    put("statusCode", &mut out, r.get_status_code());
+                    put(
+                        "reasonPhrase",
+                        &mut out,
+                        r.get_reason_phrase().unwrap_or(Value::String(Vec::new())),
+                    );
+                    put(
+                        "protocol",
+                        &mut out,
+                        Value::String(r.get_protocol_version()),
+                    );
+                    results.push(json!({"response": value_out(&Value::Array(out))}));
+                }
+                Err(e) => results.push(thrown(&e)),
+            },
+            "createServerRequest" => match Psr17Factory::create_server_request(&args) {
+                Ok(r) => {
+                    let mut out = PhpArray::new();
+                    put("method", &mut out, Value::String(r.message.method.clone()));
+                    put(
+                        "uri",
+                        &mut out,
+                        Value::String(
+                            r.message
+                                .uri
+                                .as_ref()
+                                .map(|u| u.uri.to_string_value())
+                                .unwrap_or_default(),
+                        ),
+                    );
+                    put("headers", &mut out, r.message.get_headers());
+                    put("serverParams", &mut out, r.get_server_params());
+                    put("queryParams", &mut out, r.get_query_params());
+                    results.push(json!({"server": value_out(&Value::Array(out))}));
+                }
+                Err(e) => results.push(thrown(&e)),
+            },
+            "createStream" => match Psr17Factory::create_stream(&args) {
+                Ok(mut s) => {
+                    let mut out = PhpArray::new();
+                    put("readable", &mut out, Value::Bool(s.is_readable()));
+                    put("writable", &mut out, Value::Bool(s.is_writable()));
+                    put("seekable", &mut out, Value::Bool(s.is_seekable()));
+                    put(
+                        "size",
+                        &mut out,
+                        s.get_size().map_or(Value::Null, Value::Int),
+                    );
+                    let content = if s.is_readable() {
+                        Value::String(s.to_string_value().unwrap_or_default())
+                    } else {
+                        Value::Null
+                    };
+                    put("content", &mut out, content);
+                    results.push(json!({"stream": value_out(&Value::Array(out))}));
+                }
+                Err(e) => results.push(thrown(&e)),
+            },
+            "createStreamFromFile" => match Psr17Factory::create_stream_from_file(&args) {
+                Ok(mut s) => {
+                    let mut out = PhpArray::new();
+                    put("readable", &mut out, Value::Bool(s.is_readable()));
+                    put("writable", &mut out, Value::Bool(s.is_writable()));
+                    put("seekable", &mut out, Value::Bool(s.is_seekable()));
+                    put(
+                        "size",
+                        &mut out,
+                        s.get_size().map_or(Value::Null, Value::Int),
+                    );
+                    let content = if s.is_readable() {
+                        Value::String(s.to_string_value().unwrap_or_default())
+                    } else {
+                        Value::Null
+                    };
+                    put("content", &mut out, content);
+                    results.push(json!({"stream": value_out(&Value::Array(out))}));
+                }
+                Err(e) => results.push(thrown(&e)),
+            },
+            "createStreamFromResource" => {
+                let backing = match raw_args.first() {
+                    Some(first) => psr7_resource_arg(first, Some(&tmp))?,
+                    None => None,
+                };
+                let fallback = args.first().cloned().unwrap_or(Value::Null);
+                match Psr17Factory::create_stream_from_resource(backing, &fallback) {
+                    Ok(mut s) => {
+                        let mut out = PhpArray::new();
+                        put("readable", &mut out, Value::Bool(s.is_readable()));
+                        put("writable", &mut out, Value::Bool(s.is_writable()));
+                        put("seekable", &mut out, Value::Bool(s.is_seekable()));
+                        put(
+                            "size",
+                            &mut out,
+                            s.get_size().map_or(Value::Null, Value::Int),
+                        );
+                        let content = if s.is_readable() {
+                            Value::String(s.to_string_value().unwrap_or_default())
+                        } else {
+                            Value::Null
+                        };
+                        put("content", &mut out, content);
+                        results.push(json!({"stream": value_out(&Value::Array(out))}));
+                    }
+                    Err(e) => results.push(thrown(&e)),
+                }
+            }
+            "createUploadedFile" => {
+                let first_raw = raw_args.first();
+                let stream_arg = match first_raw
+                    .and_then(|f| f.as_object())
+                    .and_then(|m| m.get("psr_stream"))
+                {
+                    Some(s) => Ok(PsrStream::create_from_string(
+                        &value_in(s)?.to_string_bytes(),
+                    )),
+                    None => Err(args.first().unwrap_or(&Value::Null)),
+                };
+                match Psr17Factory::create_uploaded_file(stream_arg, &args[1.min(args.len())..]) {
+                    Ok(mut u) => {
+                        let mut out = PhpArray::new();
+                        put("size", &mut out, Value::Int(u.get_size()));
+                        put("error", &mut out, Value::Int(u.get_error()));
+                        put("clientFilename", &mut out, u.get_client_filename());
+                        put("clientMediaType", &mut out, u.get_client_media_type());
+                        let content = if u.get_error() == 0 {
+                            u.get_stream()
+                                .ok()
+                                .and_then(|mut s| s.to_string_value().ok())
+                                .map_or(Value::Null, Value::String)
+                        } else {
+                            Value::Null
+                        };
+                        put("content", &mut out, content);
+                        results.push(json!({"upload": value_out(&Value::Array(out))}));
+                    }
+                    Err(e) => results.push(thrown(&e)),
+                }
+            }
+            "createUri" => match Psr17Factory::create_uri(&args) {
+                Ok(u) => {
+                    results.push(json!({"uri": value_out(&Value::String(u.to_string_value()))}))
+                }
+                Err(e) => results.push(thrown(&e)),
+            },
+            other => return Err(format!("unknown psr7_factory op {other}")),
+        }
+    }
+    Ok(json!({"results": results}))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("psr7_server").is_some() {
+        return psr7_server_program(input);
+    }
+    if input.get("psr7_stream").is_some() {
+        return psr7_stream_program(input);
+    }
+    if input.get("psr7_upload").is_some() {
+        return psr7_upload_program(input);
+    }
+    if input.get("psr7_factory").is_some() {
+        return psr7_factory_program(input);
+    }
     if input.get("psr7").is_some() {
         return psr7_program(input);
     }

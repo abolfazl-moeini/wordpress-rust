@@ -39374,5 +39374,389 @@
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response::__construct",
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response::withStatus"
     ]
+  },
+  "class:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::__construct": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::__construct",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getServerParams": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::getServerParams",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getServerParams"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getUploadedFiles": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::getUploadedFiles",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getUploadedFiles"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::withUploadedFiles": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::withUploadedFiles",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::withUploadedFiles"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getCookieParams": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::getCookieParams",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getCookieParams"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::withCookieParams": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::withCookieParams",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::withCookieParams"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getQueryParams": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::getQueryParams",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getQueryParams"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::withQueryParams": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::withQueryParams",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::withQueryParams"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getParsedBody": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::getParsedBody",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getParsedBody"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::withParsedBody": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::withParsedBody",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::withParsedBody"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getAttributes": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::getAttributes",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getAttributes"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getAttribute": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::getAttribute",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::getAttribute"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::withAttribute": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::withAttribute",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::withAttribute"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/ServerRequest.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::withoutAttribute": {
+    "rust": "wprs_http_client::psr7_extra::ServerRequest::withoutAttribute",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\ServerRequest::withoutAttribute"
+    ]
+  },
+  "class:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::__construct": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::__construct",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::create": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::create",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::create"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::__destruct": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::__destruct",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::__destruct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::close": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::close",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::close"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::detach": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::detach",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::detach"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getUri": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::getUri",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getUri"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getSize": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::getSize",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getSize"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::tell": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::tell",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::tell"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::eof": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::eof",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::eof"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::isSeekable": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::isSeekable",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::isSeekable"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::seek": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::seek",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::seek"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::rewind": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::rewind",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::rewind"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::isWritable": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::isWritable",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::isWritable"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::write": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::write",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::write"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::isReadable": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::isReadable",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::isReadable"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::read": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::read",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::read"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getContents": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::getContents",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getContents"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getMetadata": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::getMetadata",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getMetadata"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::openZvalStream",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
+    ]
+  },
+  "class:wp-includes/php-ai-client/third-party/Nyholm/Psr7/StreamTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\StreamTrait": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\StreamTrait::__toString"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/StreamTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\StreamTrait::__toString": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::__toString",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\StreamTrait::__toString"
+    ]
+  },
+  "class:wp-includes/php-ai-client/third-party/Nyholm/Psr7/UploadedFile.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile": {
+    "rust": "wprs_http_client::psr7_extra::UploadedFile",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/UploadedFile.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::__construct": {
+    "rust": "wprs_http_client::psr7_extra::UploadedFile::__construct",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/UploadedFile.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::validateActive": {
+    "rust": "wprs_http_client::psr7_extra::UploadedFile::validateActive",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::validateActive"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/UploadedFile.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::getStream": {
+    "rust": "wprs_http_client::psr7_extra::UploadedFile::getStream",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::getStream"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/UploadedFile.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::moveTo": {
+    "rust": "wprs_http_client::psr7_extra::UploadedFile::moveTo",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::moveTo"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/UploadedFile.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::getSize": {
+    "rust": "wprs_http_client::psr7_extra::UploadedFile::getSize",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::getSize"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/UploadedFile.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::getError": {
+    "rust": "wprs_http_client::psr7_extra::UploadedFile::getError",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::getError"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/UploadedFile.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::getClientFilename": {
+    "rust": "wprs_http_client::psr7_extra::UploadedFile::getClientFilename",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::getClientFilename"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/UploadedFile.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::getClientMediaType": {
+    "rust": "wprs_http_client::psr7_extra::UploadedFile::getClientMediaType",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\UploadedFile::getClientMediaType"
+    ]
+  },
+  "class:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/Psr17Factory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory": {
+    "rust": "wprs_http_client::psr7_extra::Psr17Factory",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createRequest"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/Psr17Factory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createRequest": {
+    "rust": "wprs_http_client::psr7_extra::Psr17Factory::createRequest",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createRequest"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/Psr17Factory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createResponse": {
+    "rust": "wprs_http_client::psr7_extra::Psr17Factory::createResponse",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createResponse"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/Psr17Factory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createServerRequest": {
+    "rust": "wprs_http_client::psr7_extra::Psr17Factory::createServerRequest",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createServerRequest"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/Psr17Factory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createStream": {
+    "rust": "wprs_http_client::psr7_extra::Psr17Factory::createStream",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createStream"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/Psr17Factory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createStreamFromFile": {
+    "rust": "wprs_http_client::psr7_extra::Psr17Factory::createStreamFromFile",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createStreamFromFile"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/Psr17Factory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createStreamFromResource": {
+    "rust": "wprs_http_client::psr7_extra::Psr17Factory::createStreamFromResource",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createStreamFromResource"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/Psr17Factory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createUploadedFile": {
+    "rust": "wprs_http_client::psr7_extra::Psr17Factory::createUploadedFile",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createUploadedFile"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/Psr17Factory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createUri": {
+    "rust": "wprs_http_client::psr7_extra::Psr17Factory::createUri",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory::createUri"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_open": {
+    "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_open",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_read": {
+    "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_read",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_write": {
+    "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_write",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_tell": {
+    "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_tell",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_eof": {
+    "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_eof",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_stat": {
+    "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_stat",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_seek": {
+    "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_seek",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_set_option": {
+    "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_set_option",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_truncate": {
+    "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_truncate",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
+    ]
   }
 }

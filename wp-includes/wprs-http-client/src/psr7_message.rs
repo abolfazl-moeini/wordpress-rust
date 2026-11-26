@@ -127,6 +127,7 @@ impl UriObject {
 pub enum Kind {
     Request,
     Response,
+    ServerRequest,
 }
 
 #[derive(Clone, Debug)]
@@ -272,7 +273,7 @@ fn list_of(values: Vec<Vec<u8>>) -> Value {
 }
 
 impl Message {
-    fn new(kind: Kind) -> Message {
+    pub(crate) fn new(kind: Kind) -> Message {
         Message {
             kind,
             headers: PhpArray::new(),
@@ -390,7 +391,7 @@ impl Message {
     }
 
     /// `Stream::create( $body )` for the body of a constructor.
-    fn body_stream(body: &Value) -> Result<Option<Stream>, Thrown> {
+    pub(crate) fn body_stream(body: &Value) -> Result<Option<Stream>, Thrown> {
         match body {
             Value::Null => Ok(None),
             Value::String(s) if s.is_empty() => Ok(None),
@@ -494,7 +495,7 @@ impl Message {
         Ok(message)
     }
 
-    fn has_header_str(&self, normalized: &[u8]) -> bool {
+    pub(crate) fn has_header_str(&self, normalized: &[u8]) -> bool {
         self.header_names.get(&key(normalized)).is_some()
     }
 
@@ -512,7 +513,7 @@ impl Message {
                 .map_or(Value::Null, |s| Value::String(s.content.clone())),
         );
         match self.kind {
-            Kind::Request => {
+            Kind::Request | Kind::ServerRequest => {
                 put("method", Value::String(self.method.clone()));
                 put(
                     "requestTarget",
@@ -666,6 +667,7 @@ impl Message {
         match self.kind {
             Kind::Request => "Request",
             Kind::Response => "Response",
+            Kind::ServerRequest => "ServerRequest",
         }
     }
 
@@ -780,7 +782,7 @@ impl Message {
     }
 }
 
-fn user_type_error(
+pub(crate) fn user_type_error(
     function: &str,
     position: usize,
     name: &str,
@@ -796,7 +798,7 @@ fn user_type_error(
     }
 }
 
-fn user_string(
+pub(crate) fn user_string(
     function: &str,
     position: usize,
     name: &str,
@@ -810,7 +812,7 @@ fn user_string(
     }
 }
 
-fn user_nullable_string(
+pub(crate) fn user_nullable_string(
     function: &str,
     position: usize,
     name: &str,
@@ -824,7 +826,12 @@ fn user_nullable_string(
     }
 }
 
-fn user_int(function: &str, position: usize, name: &str, value: &Value) -> Result<i64, Thrown> {
+pub(crate) fn user_int(
+    function: &str,
+    position: usize,
+    name: &str,
+    value: &Value,
+) -> Result<i64, Thrown> {
     let fail = || user_type_error(function, position, name, "int", value);
     match value {
         Value::Int(i) => Ok(*i),
