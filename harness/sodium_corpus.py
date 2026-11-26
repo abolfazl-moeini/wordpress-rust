@@ -174,6 +174,21 @@ register('ParagonIE_Sodium_Core_Ristretto255', 'src/Core/Ristretto255.php', [
     'scalarmult_ristretto255', 'scalarmult_ristretto255_base',
 ], 64)
 
+# Slice 10: Crypto (41 methods)
+register('ParagonIE_Sodium_Crypto', 'src/Crypto.php', [
+    'aead_chacha20poly1305_decrypt', 'aead_chacha20poly1305_encrypt', 'aead_chacha20poly1305_ietf_decrypt',
+    'aead_chacha20poly1305_ietf_encrypt', 'aead_xchacha20poly1305_ietf_decrypt',
+    'aead_xchacha20poly1305_ietf_encrypt', 'auth', 'auth_verify', 'box', 'box_seal', 'box_seal_open',
+    'box_beforenm', 'box_keypair', 'box_seed_keypair', 'box_keypair_from_secretkey_and_publickey',
+    'box_secretkey', 'box_publickey', 'box_publickey_from_secretkey', 'box_open', 'generichash',
+    'generichash_final', 'generichash_init', 'generichash_init_salt_personal', 'generichash_update',
+    'keyExchange', 'scalarmult', 'scalarmult_base', 'scalarmult_throw_if_zero', 'secretbox', 'secretbox_open',
+    'secretbox_xchacha20poly1305', 'secretbox_xchacha20poly1305_open', 'secretstream_xchacha20poly1305_init_push',
+    'secretstream_xchacha20poly1305_init_pull', 'secretstream_xchacha20poly1305_push',
+    'secretstream_xchacha20poly1305_pull', 'secretstream_xchacha20poly1305_rekey', 'sign_detached', 'sign',
+    'sign_open', 'sign_verify_detached',
+], 64)
+
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
 
@@ -2121,6 +2136,230 @@ def ristretto_programs(rng, method, n):
     return out[:n]
 
 
+def crypto_programs(rng, method, n):
+    cls = 'Wprs_Crypto_Expose'
+
+    def key(nbytes=32):
+        return rand_bytes(rng, nbytes, nbytes).hex()
+
+    def fn(name, *args, **extra):
+        d = {'op': 'fe_fn', 'cls': cls, 'fn': name, 'args': list(args)}
+        d.update(extra)
+        return {'curve': d}
+
+    def bytes_(nbytes, p_bad=0.08):
+        if rng.random() < p_bad:
+            return hx(rand_bytes(rng, 0, nbytes + 10))
+        return hx(rand_bytes(rng, nbytes, nbytes))
+
+    def msg(maxlen=150):
+        return rng.choice([0, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65, rng.randint(0, maxlen)])
+
+    def m():
+        k = msg()
+        return rand_bytes(rng, k, k).hex()
+
+    def tamper(p=0.35):
+        return rng.randrange(300) if rng.random() < p else None
+
+    out = []
+    aead_kinds = {
+        'aead_chacha20poly1305_encrypt': ('chacha', 8, 'enc'),
+        'aead_chacha20poly1305_decrypt': ('chacha', 8, 'dec'),
+        'aead_chacha20poly1305_ietf_encrypt': ('ietf', 12, 'enc'),
+        'aead_chacha20poly1305_ietf_decrypt': ('ietf', 12, 'dec'),
+        'aead_xchacha20poly1305_ietf_encrypt': ('xchacha', 24, 'enc'),
+        'aead_xchacha20poly1305_ietf_decrypt': ('xchacha', 24, 'dec'),
+    }
+    if method in aead_kinds:
+        kind, nlen, mode = aead_kinds[method]
+        for i in range(n):
+            ad = rand_bytes(rng, 0, 40).hex()
+            nonce, k = key(nlen), key(32)
+            if mode == 'enc':
+                if rng.random() < 0.9:
+                    out.append(fn(method, hx(bytes.fromhex(m())), hx(bytes.fromhex(ad)), hx(bytes.fromhex(nonce)), hx(bytes.fromhex(k))))
+                else:
+                    out.append(fn(method, hx(bytes.fromhex(m())), hx(bytes.fromhex(ad)), bytes_(nlen, 1.0), bytes_(32, 0.5)))
+            else:
+                r = rng.random()
+                if r < 0.85:
+                    ct = {'aead_of': [kind, m(), ad, nonce, k, tamper()]}
+                    ad_in = hx(bytes.fromhex(ad)) if rng.random() < 0.85 else hx(rand_bytes(rng, 0, 40))
+                    out.append(fn(method, ct, ad_in, hx(bytes.fromhex(nonce)), hx(bytes.fromhex(k))))
+                elif r < 0.95:
+                    out.append(fn(method, hx(rand_bytes(rng, 0, 60)), hx(bytes.fromhex(ad)), hx(bytes.fromhex(nonce)), hx(bytes.fromhex(k))))
+                else:
+                    out.append(fn(method, hx(rand_bytes(rng, 16, 40)), hx(b''), bytes_(nlen, 1.0), bytes_(32, 0.5)))
+    elif method == 'auth':
+        out = [fn(method, hx(rand_bytes(rng, 0, 100)), hx(rand_bytes(rng, 0, 150) if rng.random() < 0.3 else rand_bytes(rng, 32, 32))) for _ in range(n)]
+    elif method == 'auth_verify':
+        for i in range(n):
+            mh, kh = m(), key(32)
+            r = rng.random()
+            mac = {'auth_of': [mh, kh, tamper(0.3)]} if r < 0.85 else hx(rand_bytes(rng, 0, 40))
+            out.append(fn(method, mac, hx(bytes.fromhex(mh)), hx(bytes.fromhex(kh))))
+    elif method == 'box':
+        for i in range(n):
+            kp = {'keypair_of': [key(), key()]} if rng.random() < 0.9 else bytes_(64, 1.0)
+            out.append(fn(method, hx(bytes.fromhex(m())), bytes_(24, 0.08), kp))
+    elif method == 'box_open':
+        for i in range(n):
+            sa, sb, nonce, mh = key(), key(), key(24), m()
+            r = rng.random()
+            if r < 0.85:
+                # sender (sa -> pk of sb) boxes; receiver opens with (sb sk, sa pk)
+                ct = {'box_of': [mh, nonce, sa, sb, tamper()]}
+                kp = {'keypair_of': [sb, sa]}
+                out.append(fn(method, ct, hx(bytes.fromhex(nonce)), kp))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 0, 60)), bytes_(24, 0.3), {'seed_keypair': key()} if r < 0.95 else bytes_(64, 1.0)))
+    elif method == 'box_seal':
+        for i in range(n):
+            seed = key()
+            if rng.random() < 0.85:
+                out.append(fn(method, hx(bytes.fromhex(m())), {'bpk_of': seed}, open_seed=seed))
+            else:
+                out.append(fn(method, hx(bytes.fromhex(m())), bytes_(32, 1.0)))
+    elif method == 'box_seal_open':
+        for i in range(n):
+            seed, mh = key(), m()
+            r = rng.random()
+            if r < 0.8:
+                out.append(fn(method, {'sealed_of': [mh, seed, tamper(0.3)]}, {'seed_keypair': seed}))
+            elif r < 0.9:
+                out.append(fn(method, {'sealed_of': [mh, seed, None]}, {'seed_keypair': key()}))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 0, 90)), bytes_(64, 0.5)))
+    elif method == 'box_beforenm':
+        out = [fn(method, {'bsk_of': key()}, {'bpk_of': key()}) if rng.random() < 0.9 else fn(method, bytes_(32, 1.0), bytes_(32, 0.5)) for _ in range(n)]
+    elif method == 'box_keypair':
+        out = [fn(method) for _ in range(n)]
+    elif method == 'box_seed_keypair':
+        out = [fn(method, hx(rand_bytes(rng, 0, 80))) for _ in range(n)]
+    elif method == 'box_keypair_from_secretkey_and_publickey':
+        out = [fn(method, bytes_(32, 0.3), bytes_(32, 0.3)) for _ in range(n)]
+    elif method in ('box_secretkey', 'box_publickey'):
+        out = [fn(method, bytes_(64, 0.2)) for _ in range(n)]
+    elif method == 'box_publickey_from_secretkey':
+        out = [fn(method, bytes_(32, 0.15)) for _ in range(n)]
+    elif method == 'generichash':
+        outlens = [32, 32, 16, 64, 1, 0, -1, 65, 100, 24, 48]
+        for i in range(n):
+            k = rng.choice([b'', b'', b'0', rand_bytes(rng, 1, 64), rand_bytes(rng, 65, 70)])
+            out.append(fn(method, hx(bytes.fromhex(m())), hx(k), rng.choice(outlens)))
+    elif method == 'generichash_final':
+        outlens = [32, 32, 16, 64, 1, 0, -1, 65, 100]
+        for i in range(n):
+            r = rng.random()
+            ctx = {'gh_ctx': [rng.choice([b'', rand_bytes(rng, 1, 64)]).hex(), rng.choice([32, 16, 64, 1]), [m() for _ in range(rng.randint(0, 3))]]}
+            if r < 0.85:
+                out.append(fn(method, ctx, rng.choice(outlens)))
+            elif r < 0.92:
+                out.append(fn(method, rng.choice([5, None, True, 1.5]), 32))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 0, 100)), 32))
+    elif method == 'generichash_init':
+        for i in range(n):
+            k = rng.choice([b'', b'', b'0', rand_bytes(rng, 1, 64), rand_bytes(rng, 65, 70)])
+            out.append(fn(method, hx(k), rng.choice([32, 32, 16, 64, 1, 0, 65, 100])))
+    elif method == 'generichash_init_salt_personal':
+        for i in range(n):
+            k = rng.choice([b'', rand_bytes(rng, 1, 64), rand_bytes(rng, 65, 70)])
+            salt = rng.choice([b'', b'0', rand_bytes(rng, 16, 16), rand_bytes(rng, 16, 30), rand_bytes(rng, 1, 15)])
+            personal = rng.choice([b'', rand_bytes(rng, 16, 16), rand_bytes(rng, 17, 30), rand_bytes(rng, 1, 15)])
+            out.append(fn(method, hx(k), rng.choice([32, 32, 16, 64, 1, 0, 65]), hx(salt), hx(personal)))
+    elif method == 'generichash_update':
+        for i in range(n):
+            r = rng.random()
+            ctx = {'gh_ctx': [rng.choice([b'', rand_bytes(rng, 1, 64)]).hex(), rng.choice([32, 16, 64]), [m() for _ in range(rng.randint(0, 3))]]}
+            out.append(fn(method, ctx if r < 0.9 else hx(rand_bytes(rng, 0, 120)), hx(bytes.fromhex(m()))))
+    elif method == 'keyExchange':
+        for i in range(n):
+            if rng.random() < 0.8:
+                out.append(fn(method, {'bsk_of': key()}, {'bpk_of': key()}, {'bpk_of': key()}, {'bpk_of': key()}))
+            else:
+                out.append(fn(method, bytes_(32, 0.4), bytes_(32, 0.4), bytes_(32, 0.3), bytes_(32, 0.3)))
+    elif method == 'scalarmult':
+        for i in range(n):
+            r = rng.random()
+            if r < 0.8:
+                out.append(fn(method, {'bsk_of': key()}, {'bpk_of': key()}))
+            elif r < 0.9:
+                out.append(fn(method, hx(b'\x00' * 32), {'bpk_of': key()}))
+            else:
+                out.append(fn(method, bytes_(32, 0.5), bytes_(32, 0.5)))
+    elif method == 'scalarmult_base':
+        out = [fn(method, {'bsk_of': key()}) if rng.random() < 0.85 else fn(method, bytes_(32, 1.0)) for _ in range(n)]
+    elif method == 'scalarmult_throw_if_zero':
+        fixed = [b'\x00' * 32, b'\x01' + b'\x00' * 31, b'\x00' * 31, b'', b'\xff' * 32, b'\x00' * 31 + b'\x01', b'\x00' * 40]
+        out = [fn(method, hx(b)) for b in fixed]
+        while len(out) < n:
+            out.append(fn(method, bytes_(32, 0.2)))
+    elif method in ('secretbox', 'secretbox_xchacha20poly1305'):
+        for i in range(n):
+            out.append(fn(method, hx(bytes.fromhex(m())), bytes_(24, 0.06), bytes_(32, 0.06)))
+    elif method in ('secretbox_open', 'secretbox_xchacha20poly1305_open'):
+        kind = 'secretbox_of' if method == 'secretbox_open' else 'xsecretbox_of'
+        for i in range(n):
+            mh, nonce, k = m(), key(24), key(32)
+            r = rng.random()
+            if r < 0.88:
+                out.append(fn(method, {kind: [mh, nonce, k, tamper()]}, hx(bytes.fromhex(nonce)), hx(bytes.fromhex(k))))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 0, 70)), bytes_(24, 0.3), bytes_(32, 0.3)))
+    elif method == 'secretstream_xchacha20poly1305_init_push':
+        out = [fn(method, bytes_(32, 0.1)) for _ in range(n)]
+    elif method == 'secretstream_xchacha20poly1305_init_pull':
+        out = [fn(method, bytes_(32, 0.1), bytes_(24, 0.15)) for _ in range(n)]
+    elif method == 'secretstream_xchacha20poly1305_rekey':
+        for i in range(n):
+            if rng.random() < 0.85:
+                out.append(fn(method, {'stream_state': [key(), key(24)]}))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 0, 70))))
+    elif method in ('secretstream_xchacha20poly1305_push', 'secretstream_xchacha20poly1305_pull'):
+        for i in range(n):
+            ops = []
+            for _ in range(rng.randint(1, 4)):
+                mh = m()
+                tag = rng.choice([0, 0, 0, 1, 2, 3, 5, 255, 256])
+                aad = rand_bytes(rng, 0, 20).hex()
+                ops.append(['push', mh, aad, tag])
+                if method.endswith('pull'):
+                    t = rng.choice([None, None, None, rng.randrange(100)])
+                    ops.append(['pull', 'last', aad if rng.random() < 0.9 else rand_bytes(rng, 0, 5).hex(), t])
+                if rng.random() < 0.2:
+                    ops.append(['rekey', rng.choice(['push', 'pull'])])
+            if method.endswith('pull') and rng.random() < 0.15:
+                ops.append(['pull', rand_bytes(rng, 0, 40).hex(), '', None])
+            out.append({'curve': {'op': 'stream_ops', 'key': key(), 'header': key(24), 'ops': ops}})
+    elif method in ('sign_detached', 'sign'):
+        for i in range(n):
+            if rng.random() < 0.88:
+                out.append(fn(method, hx(bytes.fromhex(m())), {'sk_of': key()}))
+            else:
+                out.append(fn(method, hx(bytes.fromhex(m())), bytes_(64, 1.0)))
+    elif method == 'sign_open':
+        for i in range(n):
+            seed = key()
+            if rng.random() < 0.85:
+                out.append(fn(method, {'sig_msg': [seed, m(), tamper(0.3)]}, {'pk_of': seed}))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 0, 90)), bytes_(32, 0.5)))
+    elif method == 'sign_verify_detached':
+        for i in range(n):
+            seed, mh = key(), m()
+            r = rng.random()
+            if r < 0.8:
+                out.append(fn(method, {'sig_of': [seed, mh, tamper(0.3)]}, hx(bytes.fromhex(mh)), {'pk_of': seed}))
+            else:
+                out.append(fn(method, bytes_(64, 0.5), hx(bytes.fromhex(mh)), bytes_(32, 0.5)))
+    else:
+        raise KeyError(method)
+    return out[:n]
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
@@ -2149,6 +2388,8 @@ def programs_for(function):
         return secretstream_programs(rng, method, n)
     if cls in ('ParagonIE_Sodium_Core_AES', 'ParagonIE_Sodium_Core_AES_Block', 'ParagonIE_Sodium_Core_AES_KeySchedule'):
         return aes_programs(rng, cls, method, n)
+    if cls == 'ParagonIE_Sodium_Crypto':
+        return crypto_programs(rng, method, n)
     if cls == 'ParagonIE_Sodium_Core_Ristretto255':
         return ristretto_programs(rng, method, n)
     if cls in ('ParagonIE_Sodium_Core_X25519', 'ParagonIE_Sodium_Core_Ed25519'):

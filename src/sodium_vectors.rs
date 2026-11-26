@@ -9,6 +9,7 @@ use wprs_auth::sodium::{
     base64::Base64Variant,
     blake2b::{self, Blake2bContext, Word64},
     chacha20::{self, ChaCha20Ctx},
+    crypto as cr,
     curve25519::{self as curve, Fe, GeArg, GeCached, GeP1p1, GeP2, GeP3, GePrecomp},
     curve25519_ge as ge, ed25519 as ed,
     poly1305::{self, Poly1305State},
@@ -1078,6 +1079,85 @@ fn curve_arg(v: &Json) -> Result<CurveArg, SodiumError> {
         }
         bytes
     };
+    if let Some(seed) = map.get("seed_keypair") {
+        return Ok(CurveArg::Bytes(cr::box_seed_keypair(&curve_hex(seed)?)?));
+    }
+    if let Some(seed) = map.get("bsk_of") {
+        return Ok(CurveArg::Bytes(
+            cr::box_seed_keypair(&curve_hex(seed)?)?[..32].to_vec(),
+        ));
+    }
+    if let Some(seed) = map.get("bpk_of") {
+        return Ok(CurveArg::Bytes(
+            cr::box_seed_keypair(&curve_hex(seed)?)?[32..].to_vec(),
+        ));
+    }
+    if let Some(pair) = map.get("keypair_of").and_then(Json::as_array) {
+        let a = cr::box_seed_keypair(&curve_hex(&pair[0])?)?;
+        let b = cr::box_seed_keypair(&curve_hex(&pair[1])?)?;
+        return Ok(CurveArg::Bytes([&a[..32], &b[32..]].concat()));
+    }
+    if let Some(spec) = map.get("secretbox_of").and_then(Json::as_array) {
+        let ct = cr::secretbox(
+            &curve_hex(&spec[0])?,
+            &curve_hex(&spec[1])?,
+            &curve_hex(&spec[2])?,
+        )?;
+        return Ok(CurveArg::Bytes(tamper(ct, &spec[3])));
+    }
+    if let Some(spec) = map.get("xsecretbox_of").and_then(Json::as_array) {
+        let ct = cr::secretbox_xchacha20poly1305(
+            &curve_hex(&spec[0])?,
+            &curve_hex(&spec[1])?,
+            &curve_hex(&spec[2])?,
+        )?;
+        return Ok(CurveArg::Bytes(tamper(ct, &spec[3])));
+    }
+    if let Some(spec) = map.get("box_of").and_then(Json::as_array) {
+        let a = cr::box_seed_keypair(&curve_hex(&spec[2])?)?;
+        let b = cr::box_seed_keypair(&curve_hex(&spec[3])?)?;
+        let kp = [&a[..32], &b[32..]].concat();
+        let ct = cr::box_(&curve_hex(&spec[0])?, &curve_hex(&spec[1])?, &kp)?;
+        return Ok(CurveArg::Bytes(tamper(ct, &spec[4])));
+    }
+    if let Some(spec) = map.get("aead_of").and_then(Json::as_array) {
+        let (m, ad, n, k) = (
+            curve_hex(&spec[1])?,
+            curve_hex(&spec[2])?,
+            curve_hex(&spec[3])?,
+            curve_hex(&spec[4])?,
+        );
+        let ct = match spec[0].as_str().unwrap_or("") {
+            "chacha" => cr::aead_chacha20poly1305_encrypt(&m, &ad, &n, &k)?,
+            "ietf" => cr::aead_chacha20poly1305_ietf_encrypt(&m, &ad, &n, &k)?,
+            _ => cr::aead_xchacha20poly1305_ietf_encrypt(&m, &ad, &n, &k)?,
+        };
+        return Ok(CurveArg::Bytes(tamper(ct, &spec[5])));
+    }
+    if let Some(spec) = map.get("auth_of").and_then(Json::as_array) {
+        let mac = cr::auth(&curve_hex(&spec[0])?, &curve_hex(&spec[1])?)?;
+        return Ok(CurveArg::Bytes(tamper(mac, &spec[2])));
+    }
+    if let Some(spec) = map.get("sealed_of").and_then(Json::as_array) {
+        let pk = cr::box_seed_keypair(&curve_hex(&spec[1])?)?[32..].to_vec();
+        let sealed = cr::box_seal(&curve_hex(&spec[0])?, &pk)?;
+        return Ok(CurveArg::Bytes(tamper(sealed, &spec[2])));
+    }
+    if let Some(spec) = map.get("gh_ctx").and_then(Json::as_array) {
+        let mut ctx = cr::generichash_init(&curve_hex(&spec[0])?, spec[1].as_i64().unwrap_or(32))?;
+        for m in spec[2].as_array().cloned().unwrap_or_default() {
+            ctx = cr::generichash_update(&ctx, &curve_hex(&m)?)?;
+        }
+        return Ok(CurveArg::Bytes(ctx));
+    }
+    if let Some(spec) = map.get("stream_state").and_then(Json::as_array) {
+        return Ok(CurveArg::Bytes(
+            cr::secretstream_xchacha20poly1305_init_pull(
+                &curve_hex(&spec[0])?,
+                &curve_hex(&spec[1])?,
+            )?,
+        ));
+    }
     if let Some(sc) = map.get("rpoint_of") {
         return Ok(CurveArg::Bytes(ri::scalarmult_ristretto255_base(
             &curve_hex(sc)?,
@@ -1154,7 +1234,7 @@ fn curve_out(arg: CurveArg) -> Json {
     }
 }
 
-fn curve_fn(name: &str, args: &[Json]) -> Result<Json, SodiumError> {
+fn curve_fn(name: &str, args: &[Json], open_seed: Option<Vec<u8>>) -> Result<Json, SodiumError> {
     let mut decoded: Vec<Option<CurveArg>> = Vec::new();
     for a in args {
         decoded.push(Some(curve_arg(a)?));
@@ -1296,6 +1376,193 @@ fn curve_fn(name: &str, args: &[Json]) -> Result<Json, SodiumError> {
             0,
         )?)?)),
         "clamp" => out(CurveArg::Bytes(ge::clamp(&bytes(&mut decoded, 0)?))),
+        "aead_chacha20poly1305_encrypt"
+        | "aead_chacha20poly1305_decrypt"
+        | "aead_chacha20poly1305_ietf_encrypt"
+        | "aead_chacha20poly1305_ietf_decrypt"
+        | "aead_xchacha20poly1305_ietf_encrypt"
+        | "aead_xchacha20poly1305_ietf_decrypt" => {
+            let (m, ad, n, k) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 1)?,
+                bytes(&mut decoded, 2)?,
+                bytes(&mut decoded, 3)?,
+            );
+            out(CurveArg::Bytes(match name {
+                "aead_chacha20poly1305_encrypt" => {
+                    cr::aead_chacha20poly1305_encrypt(&m, &ad, &n, &k)?
+                }
+                "aead_chacha20poly1305_decrypt" => {
+                    cr::aead_chacha20poly1305_decrypt(&m, &ad, &n, &k)?
+                }
+                "aead_chacha20poly1305_ietf_encrypt" => {
+                    cr::aead_chacha20poly1305_ietf_encrypt(&m, &ad, &n, &k)?
+                }
+                "aead_chacha20poly1305_ietf_decrypt" => {
+                    cr::aead_chacha20poly1305_ietf_decrypt(&m, &ad, &n, &k)?
+                }
+                "aead_xchacha20poly1305_ietf_encrypt" => {
+                    cr::aead_xchacha20poly1305_ietf_encrypt(&m, &ad, &n, &k)?
+                }
+                _ => cr::aead_xchacha20poly1305_ietf_decrypt(&m, &ad, &n, &k)?,
+            }))
+        }
+        "auth" => {
+            let (m, k) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(cr::auth(&m, &k)?))
+        }
+        "auth_verify" => {
+            let (mac, m, k) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 1)?,
+                bytes(&mut decoded, 2)?,
+            );
+            Ok(json!(cr::auth_verify(&mac, &m, &k)?))
+        }
+        "box"
+        | "box_open"
+        | "secretbox"
+        | "secretbox_open"
+        | "secretbox_xchacha20poly1305"
+        | "secretbox_xchacha20poly1305_open" => {
+            let (a, n, k) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 1)?,
+                bytes(&mut decoded, 2)?,
+            );
+            out(CurveArg::Bytes(match name {
+                "box" => cr::box_(&a, &n, &k)?,
+                "box_open" => cr::box_open(&a, &n, &k)?,
+                "secretbox" => cr::secretbox(&a, &n, &k)?,
+                "secretbox_open" => cr::secretbox_open(&a, &n, &k)?,
+                "secretbox_xchacha20poly1305" => cr::secretbox_xchacha20poly1305(&a, &n, &k)?,
+                _ => cr::secretbox_xchacha20poly1305_open(&a, &n, &k)?,
+            }))
+        }
+        "box_seal" => {
+            let (m, pk) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            let sealed = cr::box_seal(&m, &pk)?;
+            let mut result = json!({"len": sealed.len()});
+            if let Some(seed) = open_seed {
+                let kp = cr::box_seed_keypair(&seed)?;
+                result["opens"] = json!(cr::box_seal_open(&sealed, &kp)? == m);
+            }
+            Ok(result)
+        }
+        "box_seal_open" => {
+            let (m, kp) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(cr::box_seal_open(&m, &kp)?))
+        }
+        "box_beforenm" => {
+            let (sk, pk) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(cr::box_beforenm(&sk, &pk)?))
+        }
+        "box_keypair" => {
+            let kp = cr::box_keypair()?;
+            Ok(json!({"len": kp.len(), "consistent": cr::scalarmult_base(&kp[..32])? == kp[32..]}))
+        }
+        "box_seed_keypair" => out(CurveArg::Bytes(cr::box_seed_keypair(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "box_keypair_from_secretkey_and_publickey" => {
+            let (sk, pk) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(
+                cr::box_keypair_from_secretkey_and_publickey(&sk, &pk),
+            ))
+        }
+        "box_secretkey" => out(CurveArg::Bytes(cr::box_secretkey(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "box_publickey" => out(CurveArg::Bytes(cr::box_publickey(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "box_publickey_from_secretkey" => out(CurveArg::Bytes(cr::box_publickey_from_secretkey(
+            &bytes(&mut decoded, 0)?,
+        )?)),
+        "generichash" => {
+            let (m, k) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(cr::generichash(&m, &k, int(2))?))
+        }
+        "generichash_final" => {
+            let ctx = match decoded.get_mut(0).and_then(Option::take) {
+                Some(CurveArg::Bytes(b)) => Value::String(b),
+                Some(CurveArg::Val(v)) => v,
+                _ => return Err(bad()),
+            };
+            out(CurveArg::Bytes(cr::generichash_final(&ctx, int(1))?))
+        }
+        "generichash_init" => {
+            let k = bytes(&mut decoded, 0)?;
+            out(CurveArg::Bytes(cr::generichash_init(&k, int(1))?))
+        }
+        "generichash_init_salt_personal" => {
+            let (k, salt, personal) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 2)?,
+                bytes(&mut decoded, 3)?,
+            );
+            out(CurveArg::Bytes(cr::generichash_init_salt_personal(
+                &k,
+                int(1),
+                &salt,
+                &personal,
+            )?))
+        }
+        "generichash_update" => {
+            let (ctx, m) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(cr::generichash_update(&ctx, &m)?))
+        }
+        "keyExchange" => {
+            let (a, b, c, d) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 1)?,
+                bytes(&mut decoded, 2)?,
+                bytes(&mut decoded, 3)?,
+            );
+            out(CurveArg::Bytes(cr::key_exchange(&a, &b, &c, &d)?))
+        }
+        "scalarmult" => {
+            let (sk, pk) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(cr::scalarmult(&sk, &pk)?))
+        }
+        "scalarmult_base" => out(CurveArg::Bytes(cr::scalarmult_base(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "scalarmult_throw_if_zero" => {
+            cr::scalarmult_throw_if_zero(&bytes(&mut decoded, 0)?)?;
+            Ok(Json::Null)
+        }
+        "secretstream_xchacha20poly1305_init_push" => {
+            let key = bytes(&mut decoded, 0)?;
+            let (state, header) = cr::secretstream_xchacha20poly1305_init_push(&key)?;
+            Ok(json!({
+                "hlen": header.len(),
+                "same": cr::secretstream_xchacha20poly1305_init_pull(&key, &header)? == state,
+            }))
+        }
+        "secretstream_xchacha20poly1305_init_pull" => {
+            let (k, h) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(
+                cr::secretstream_xchacha20poly1305_init_pull(&k, &h)?,
+            ))
+        }
+        "secretstream_xchacha20poly1305_rekey" => {
+            let mut state = bytes(&mut decoded, 0)?;
+            cr::secretstream_xchacha20poly1305_rekey(&mut state)?;
+            Ok(json!({"hex": hex_encode(&state)}))
+        }
+        "sign_verify_detached" => {
+            let (sig, m, pk) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 1)?,
+                bytes(&mut decoded, 2)?,
+            );
+            Ok(json!(cr::sign_verify_detached(&sig, &m, &pk)?))
+        }
         "fe_cneg" => out(CurveArg::Fe(ri::fe_cneg(&arg!(0, Fe), int(1)))),
         "fe_abs" => out(CurveArg::Fe(ri::fe_abs(&arg!(0, Fe)))),
         "fe_iszero" => Ok(json!(ri::fe_iszero(&arg!(0, Fe)))),
@@ -1572,7 +1839,77 @@ fn replay_curve(spec: &Json) -> Result<Json, String> {
             let args = spec["args"]
                 .as_array()
                 .ok_or_else(|| SodiumError::runtime("args"))?;
-            curve_fn(name, args)
+            let open_seed = match spec.get("open_seed").and_then(Json::as_str) {
+                Some(h) => Some(hex_decode(h).map_err(SodiumError::runtime)?),
+                None => None,
+            };
+            curve_fn(name, args, open_seed)
+        }
+        "stream_ops" => {
+            let key = curve_hex(&spec["key"])?;
+            let header = curve_hex(&spec["header"])?;
+            let mut push = cr::secretstream_xchacha20poly1305_init_pull(&key, &header)?;
+            let mut pull = push.clone();
+            let mut last: Vec<u8> = Vec::new();
+            let steps = spec["ops"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("ops"))?;
+            let mut results = Vec::with_capacity(steps.len());
+            for step in steps {
+                let a = step
+                    .as_array()
+                    .ok_or_else(|| SodiumError::runtime("step"))?;
+                let r: Result<Json, SodiumError> = (|| match a[0].as_str().unwrap_or("") {
+                    "push" => {
+                        let tag = a[3].as_i64().unwrap_or(0);
+                        last = cr::secretstream_xchacha20poly1305_push(
+                            &mut push,
+                            &curve_hex(&a[1])?,
+                            &curve_hex(&a[2])?,
+                            tag,
+                        )?;
+                        Ok(json!({"ct": hex_encode(&last)}))
+                    }
+                    "pull" => {
+                        let mut ct = if a[1].as_str() == Some("last") {
+                            last.clone()
+                        } else {
+                            curve_hex(&a[1])?
+                        };
+                        if let Some(t) = a.get(3).and_then(Json::as_u64)
+                            && !ct.is_empty()
+                        {
+                            let i = t as usize % ct.len();
+                            ct[i] ^= 1;
+                        }
+                        Ok(
+                            match cr::secretstream_xchacha20poly1305_pull(
+                                &mut pull,
+                                &ct,
+                                &curve_hex(&a[2])?,
+                            )? {
+                                None => json!({"failed": true}),
+                                Some((m, tag)) => json!({"msg": hex_encode(&m), "tag": tag}),
+                            },
+                        )
+                    }
+                    "rekey" => {
+                        let target = if a[1].as_str() == Some("push") {
+                            &mut push
+                        } else {
+                            &mut pull
+                        };
+                        cr::secretstream_xchacha20poly1305_rekey(target)?;
+                        Ok(json!({"hex": hex_encode(target)}))
+                    }
+                    other => Err(SodiumError::runtime(format!("unknown stream op: {other}"))),
+                })();
+                results.push(match r {
+                    Ok(v) => json!({"ok": v}),
+                    Err(e) => json!({"thrown": [e.class, e.message]}),
+                });
+            }
+            Ok(json!({"results": results, "push": hex_encode(&push), "pull": hex_encode(&pull)}))
         }
         "ge_ctor" => {
             let args = spec["args"]

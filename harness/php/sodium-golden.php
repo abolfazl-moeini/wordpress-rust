@@ -501,6 +501,10 @@ class Wprs_Ristretto_Expose extends ParagonIE_Sodium_Core_Ristretto255 {
     public static function _string_to_element($ctx, $msg, $hash_alg) { return parent::_string_to_element($ctx, $msg, $hash_alg); }
 }
 
+class Wprs_Crypto_Expose extends ParagonIE_Sodium_Crypto {
+    public static function scalarmult_throw_if_zero($q) { return parent::scalarmult_throw_if_zero($q); }
+}
+
 function wprs_curve_limbs(ParagonIE_Sodium_Core_Curve25519_Fe $v): array {
     return [$v->e0, $v->e1, $v->e2, $v->e3, $v->e4, $v->e5, $v->e6, $v->e7, $v->e8, $v->e9];
 }
@@ -527,6 +531,57 @@ function wprs_curve_arg($v) {
         $s[$idx] = chr(ord($s[$idx]) ^ 1);
         return $s;
     };
+    $K = 'ParagonIE_Sodium_Crypto';
+    $flip = static function (string $s, $idx): string {
+        if ($idx === null || $s === '') { return $s; }
+        $idx %= strlen($s);
+        $s[$idx] = chr(ord($s[$idx]) ^ 1);
+        return $s;
+    };
+    if (isset($v['seed_keypair'])) { return $K::box_seed_keypair(hex2bin($v['seed_keypair'])); }
+    if (isset($v['bsk_of'])) { return substr($K::box_seed_keypair(hex2bin($v['bsk_of'])), 0, 32); }
+    if (isset($v['bpk_of'])) { return substr($K::box_seed_keypair(hex2bin($v['bpk_of'])), 32, 32); }
+    if (isset($v['keypair_of'])) {
+        [$a, $b] = $v['keypair_of'];
+        return substr($K::box_seed_keypair(hex2bin($a)), 0, 32) . substr($K::box_seed_keypair(hex2bin($b)), 32, 32);
+    }
+    if (isset($v['secretbox_of'])) {
+        [$m, $n, $k, $t] = $v['secretbox_of'];
+        return $flip($K::secretbox(hex2bin($m), hex2bin($n), hex2bin($k)), $t);
+    }
+    if (isset($v['xsecretbox_of'])) {
+        [$m, $n, $k, $t] = $v['xsecretbox_of'];
+        return $flip($K::secretbox_xchacha20poly1305(hex2bin($m), hex2bin($n), hex2bin($k)), $t);
+    }
+    if (isset($v['box_of'])) {
+        [$m, $n, $sa, $sb, $t] = $v['box_of'];
+        $kp = substr($K::box_seed_keypair(hex2bin($sa)), 0, 32) . substr($K::box_seed_keypair(hex2bin($sb)), 32, 32);
+        return $flip($K::box(hex2bin($m), hex2bin($n), $kp), $t);
+    }
+    if (isset($v['aead_of'])) {
+        [$kind, $m, $ad, $n, $k, $t] = $v['aead_of'];
+        $fn = ['chacha' => 'aead_chacha20poly1305_encrypt', 'ietf' => 'aead_chacha20poly1305_ietf_encrypt', 'xchacha' => 'aead_xchacha20poly1305_ietf_encrypt'][$kind];
+        return $flip($K::$fn(hex2bin($m), hex2bin($ad), hex2bin($n), hex2bin($k)), $t);
+    }
+    if (isset($v['auth_of'])) {
+        [$m, $k, $t] = $v['auth_of'];
+        return $flip($K::auth(hex2bin($m), hex2bin($k)), $t);
+    }
+    if (isset($v['sealed_of'])) {
+        [$m, $seed, $t] = $v['sealed_of'];
+        $pk = substr($K::box_seed_keypair(hex2bin($seed)), 32, 32);
+        return $flip($K::box_seal(hex2bin($m), $pk), $t);
+    }
+    if (isset($v['gh_ctx'])) {
+        [$key, $outlen, $msgs] = $v['gh_ctx'];
+        $ctx = $K::generichash_init(hex2bin($key), $outlen);
+        foreach ($msgs as $m) { $ctx = $K::generichash_update($ctx, hex2bin($m)); }
+        return $ctx;
+    }
+    if (isset($v['stream_state'])) {
+        [$key, $header] = $v['stream_state'];
+        return $K::secretstream_xchacha20poly1305_init_pull(hex2bin($key), hex2bin($header));
+    }
     if (isset($v['rpoint_of'])) { return ParagonIE_Sodium_Core_Ristretto255::scalarmult_ristretto255_base(hex2bin($v['rpoint_of'])); }
     if (isset($v['pk_of'])) { return $E::publickey_from_secretkey(hex2bin($v['pk_of'])); }
     if (isset($v['sk_of'])) { $seed = hex2bin($v['sk_of']); return $seed . $E::publickey_from_secretkey($seed); }
@@ -632,11 +687,69 @@ function wprs_sodium_curve(array $spec): array {
                     $r = $cls::{$fn}();
                     return ['len' => strlen($r), 'lt_l' => $cls::check_S_lt_L($r), 'top_clear' => (ord($r[31]) & 0xe0) === 0, 'nonzero' => $r !== str_repeat("\0", 32)];
                 }
+                if ($fn === 'box_keypair') {
+                    $kp = $cls::box_keypair();
+                    return ['len' => strlen($kp), 'consistent' => $cls::scalarmult_base(substr($kp, 0, 32)) === substr($kp, 32, 32)];
+                }
+                if ($fn === 'box_seal') {
+                    $sealed = $cls::box_seal($args[0], $args[1]);
+                    $out = ['len' => strlen($sealed)];
+                    if (isset($spec['open_seed'])) {
+                        $out['opens'] = $cls::box_seal_open($sealed, $cls::box_seed_keypair(hex2bin($spec['open_seed']))) === $args[0];
+                    }
+                    return $out;
+                }
+                if ($fn === 'secretstream_xchacha20poly1305_init_push') {
+                    [$state, $header] = $cls::secretstream_xchacha20poly1305_init_push($args[0]);
+                    return ['hlen' => strlen($header), 'same' => $cls::secretstream_xchacha20poly1305_init_pull($args[0], $header) === $state];
+                }
+                if ($fn === 'secretstream_xchacha20poly1305_rekey') {
+                    $state = $args[0];
+                    $cls::secretstream_xchacha20poly1305_rekey($state);
+                    return ['hex' => bin2hex($state)];
+                }
                 if ($fn === 'ristretto255_random') {
                     $r = $cls::ristretto255_random();
                     return ['len' => strlen($r), 'valid' => $cls::is_valid_point($r)];
                 }
                 return wprs_curve_out($cls::{$fn}(...$args));
+            })(),
+            'stream_ops' => (static function () use ($spec) {
+                $K = 'ParagonIE_Sodium_Crypto';
+                $key = hex2bin($spec['key']);
+                $header = hex2bin($spec['header']);
+                $push = $K::secretstream_xchacha20poly1305_init_pull($key, $header);
+                $pull = $push;
+                $last = '';
+                $results = [];
+                foreach ($spec['ops'] as $step) {
+                    try {
+                        $val = match ($step[0]) {
+                            'push' => (static function () use ($K, &$push, &$last, $step) {
+                                $last = $K::secretstream_xchacha20poly1305_push($push, hex2bin($step[1]), hex2bin($step[2]), $step[3]);
+                                return ['ct' => bin2hex($last)];
+                            })(),
+                            'pull' => (static function () use ($K, &$pull, &$last, $step) {
+                                $ct = $step[1] === 'last' ? $last : hex2bin($step[1]);
+                                if (isset($step[3]) && $step[3] !== null && $ct !== '') {
+                                    $i = $step[3] % strlen($ct);
+                                    $ct[$i] = chr(ord($ct[$i]) ^ 1);
+                                }
+                                $r = $K::secretstream_xchacha20poly1305_pull($pull, $ct, hex2bin($step[2]));
+                                return $r === false ? ['failed' => true] : ['msg' => bin2hex($r[0]), 'tag' => $r[1]];
+                            })(),
+                            'rekey' => (static function () use ($K, &$push, &$pull, $step) {
+                                if ($step[1] === 'push') { $K::secretstream_xchacha20poly1305_rekey($push); return ['hex' => bin2hex($push)]; }
+                                $K::secretstream_xchacha20poly1305_rekey($pull);
+                                return ['hex' => bin2hex($pull)];
+                            })(),
+                        };
+                        $results[] = ['ok' => $val];
+                    } catch (Throwable $e) {
+                        $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+                    }
+                }
+                return ['results' => $results, 'push' => bin2hex($push), 'pull' => bin2hex($pull)];
             })(),
             'ge_ctor' => (static function () use ($spec) {
                 $cls = 'ParagonIE_Sodium_Core_Curve25519_Ge_' . $spec['class'];

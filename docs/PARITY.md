@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 115 |
-| class | 824 | 339 |
+| class | 824 | 341 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2190 |
 | hook | 3110 | 516 |
-| method | 7528 | 2439 |
+| method | 7528 | 2480 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -1192,7 +1192,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | ParagonIE\Sodium\Core\X25519 | wp-includes/sodium_compat/namespaced/Core/X25519.php | verified | wprs_auth::sodium::x25519 (namespaced alias); suite:ParagonIE_Sodium_Core_X25519::fe_cswap, suite:ParagonIE_Sodium_Core_X25519::fe_mul121666, suite:ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10, suite:ParagonIE_Sodium_Core_X25519::edwards_to_montgomery, suite:ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10_base |
 | class | ParagonIE\Sodium\Core\XChaCha20 | wp-includes/sodium_compat/namespaced/Core/XChaCha20.php | verified | wprs_auth::sodium::chacha20 (namespaced alias); suite:ParagonIE_Sodium_Core_XChaCha20::stream, suite:ParagonIE_Sodium_Core_XChaCha20::ietfStream, suite:ParagonIE_Sodium_Core_XChaCha20::streamXorIc, suite:ParagonIE_Sodium_Core_XChaCha20::ietfStreamXorIc |
 | class | ParagonIE\Sodium\Core\Xsalsa20 | wp-includes/sodium_compat/namespaced/Core/Xsalsa20.php | verified | wprs_auth::sodium::salsa20 (namespaced alias); suite:ParagonIE_Sodium_Core_XSalsa20::xsalsa20, suite:ParagonIE_Sodium_Core_XSalsa20::xsalsa20_xor |
-| class | ParagonIE\Sodium\Crypto | wp-includes/sodium_compat/namespaced/Crypto.php | not started |  |
+| class | ParagonIE\Sodium\Crypto | wp-includes/sodium_compat/namespaced/Crypto.php | verified | wprs_auth::sodium::crypto (namespaced alias); suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_decrypt, suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_encrypt, suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_decrypt, suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_encrypt, suite:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_decrypt, suite:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_encrypt, suite:ParagonIE_Sodium_Crypto::auth, suite:ParagonIE_Sodium_Crypto::auth_verify, suite:ParagonIE_Sodium_Crypto::box, suite:ParagonIE_Sodium_Crypto::box_seal, suite:ParagonIE_Sodium_Crypto::box_seal_open, suite:ParagonIE_Sodium_Crypto::box_beforenm, suite:ParagonIE_Sodium_Crypto::box_keypair, suite:ParagonIE_Sodium_Crypto::box_seed_keypair, suite:ParagonIE_Sodium_Crypto::box_keypair_from_secretkey_and_publickey, suite:ParagonIE_Sodium_Crypto::box_secretkey, suite:ParagonIE_Sodium_Crypto::box_publickey, suite:ParagonIE_Sodium_Crypto::box_publickey_from_secretkey, suite:ParagonIE_Sodium_Crypto::box_open, suite:ParagonIE_Sodium_Crypto::generichash, suite:ParagonIE_Sodium_Crypto::generichash_final, suite:ParagonIE_Sodium_Crypto::generichash_init, suite:ParagonIE_Sodium_Crypto::generichash_init_salt_personal, suite:ParagonIE_Sodium_Crypto::generichash_update, suite:ParagonIE_Sodium_Crypto::keyExchange, suite:ParagonIE_Sodium_Crypto::scalarmult, suite:ParagonIE_Sodium_Crypto::scalarmult_base, suite:ParagonIE_Sodium_Crypto::scalarmult_throw_if_zero, suite:ParagonIE_Sodium_Crypto::secretbox, suite:ParagonIE_Sodium_Crypto::secretbox_open, suite:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305, suite:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305_open, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_push, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_pull, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_push, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_pull, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_rekey, suite:ParagonIE_Sodium_Crypto::sign_detached, suite:ParagonIE_Sodium_Crypto::sign, suite:ParagonIE_Sodium_Crypto::sign_open, suite:ParagonIE_Sodium_Crypto::sign_verify_detached |
 | class | ParagonIE\Sodium\File | wp-includes/sodium_compat/namespaced/File.php | not started |  |
 | class | ParagonIE_Sodium_Compat | wp-includes/sodium_compat/src/Compat.php | not started |  |
 | class | ParagonIE_Sodium_Core_AEGIS_State128L | wp-includes/sodium_compat/src/Core/AEGIS/State128L.php | verified | wprs_auth::sodium::aegis::Aegis128LState; suite:ParagonIE_Sodium_Core_AEGIS_State128L::__construct, suite:ParagonIE_Sodium_Core_AEGIS_State128L::getState, suite:ParagonIE_Sodium_Core_AEGIS_State128L::initForUnitTests, suite:ParagonIE_Sodium_Core_AEGIS_State128L::init, suite:ParagonIE_Sodium_Core_AEGIS_State128L::absorb, suite:ParagonIE_Sodium_Core_AEGIS_State128L::dec, suite:ParagonIE_Sodium_Core_AEGIS_State128L::decPartial, suite:ParagonIE_Sodium_Core_AEGIS_State128L::enc, suite:ParagonIE_Sodium_Core_AEGIS_State128L::finalize, suite:ParagonIE_Sodium_Core_AEGIS_State128L::update |
@@ -1256,7 +1256,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | ParagonIE_Sodium_Core32_X25519 | wp-includes/sodium_compat/src/Core32/X25519.php | not started |  |
 | class | ParagonIE_Sodium_Core32_XChaCha20 | wp-includes/sodium_compat/src/Core32/XChaCha20.php | not started |  |
 | class | ParagonIE_Sodium_Core32_XSalsa20 | wp-includes/sodium_compat/src/Core32/XSalsa20.php | not started |  |
-| class | ParagonIE_Sodium_Crypto | wp-includes/sodium_compat/src/Crypto.php | not started |  |
+| class | ParagonIE_Sodium_Crypto | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto; suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_decrypt, suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_encrypt, suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_decrypt, suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_encrypt, suite:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_decrypt, suite:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_encrypt, suite:ParagonIE_Sodium_Crypto::auth, suite:ParagonIE_Sodium_Crypto::auth_verify, suite:ParagonIE_Sodium_Crypto::box, suite:ParagonIE_Sodium_Crypto::box_seal, suite:ParagonIE_Sodium_Crypto::box_seal_open, suite:ParagonIE_Sodium_Crypto::box_beforenm, suite:ParagonIE_Sodium_Crypto::box_keypair, suite:ParagonIE_Sodium_Crypto::box_seed_keypair, suite:ParagonIE_Sodium_Crypto::box_keypair_from_secretkey_and_publickey, suite:ParagonIE_Sodium_Crypto::box_secretkey, suite:ParagonIE_Sodium_Crypto::box_publickey, suite:ParagonIE_Sodium_Crypto::box_publickey_from_secretkey, suite:ParagonIE_Sodium_Crypto::box_open, suite:ParagonIE_Sodium_Crypto::generichash, suite:ParagonIE_Sodium_Crypto::generichash_final, suite:ParagonIE_Sodium_Crypto::generichash_init, suite:ParagonIE_Sodium_Crypto::generichash_init_salt_personal, suite:ParagonIE_Sodium_Crypto::generichash_update, suite:ParagonIE_Sodium_Crypto::keyExchange, suite:ParagonIE_Sodium_Crypto::scalarmult, suite:ParagonIE_Sodium_Crypto::scalarmult_base, suite:ParagonIE_Sodium_Crypto::scalarmult_throw_if_zero, suite:ParagonIE_Sodium_Crypto::secretbox, suite:ParagonIE_Sodium_Crypto::secretbox_open, suite:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305, suite:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305_open, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_push, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_pull, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_push, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_pull, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_rekey, suite:ParagonIE_Sodium_Crypto::sign_detached, suite:ParagonIE_Sodium_Crypto::sign, suite:ParagonIE_Sodium_Crypto::sign_open, suite:ParagonIE_Sodium_Crypto::sign_verify_detached |
 | class | ParagonIE_Sodium_Crypto32 | wp-includes/sodium_compat/src/Crypto32.php | not started |  |
 | class | ParagonIE_Sodium_File | wp-includes/sodium_compat/src/File.php | not started |  |
 | class | SplFixedArray | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
@@ -16440,47 +16440,47 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | ParagonIE_Sodium_Core32_XChaCha20::streamXorIc | wp-includes/sodium_compat/src/Core32/XChaCha20.php | not started |  |
 | method | ParagonIE_Sodium_Core32_XSalsa20::xsalsa20 | wp-includes/sodium_compat/src/Core32/XSalsa20.php | not started |  |
 | method | ParagonIE_Sodium_Core32_XSalsa20::xsalsa20_xor | wp-includes/sodium_compat/src/Core32/XSalsa20.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::aead_chacha20poly1305_decrypt | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::aead_chacha20poly1305_encrypt | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::auth | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::auth_verify | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::box | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::box_beforenm | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::box_keypair | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::box_keypair_from_secretkey_and_publickey | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::box_open | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::box_publickey | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::box_publickey_from_secretkey | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::box_seal | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::box_seal_open | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::box_secretkey | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::box_seed_keypair | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::generichash | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::generichash_final | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::generichash_init | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::generichash_init_salt_personal | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::generichash_update | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::keyExchange | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::scalarmult | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::scalarmult_base | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::scalarmult_throw_if_zero | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::secretbox | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::secretbox_open | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305 | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305_open | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_pull | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_push | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_pull | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_push | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_rekey | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::sign | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::sign_detached | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::sign_open | wp-includes/sodium_compat/src/Crypto.php | not started |  |
-| method | ParagonIE_Sodium_Crypto::sign_verify_detached | wp-includes/sodium_compat/src/Crypto.php | not started |  |
+| method | ParagonIE_Sodium_Crypto::aead_chacha20poly1305_decrypt | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::aead_chacha20poly1305_decrypt); suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_decrypt |
+| method | ParagonIE_Sodium_Crypto::aead_chacha20poly1305_encrypt | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::aead_chacha20poly1305_encrypt); suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_encrypt |
+| method | ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_decrypt); suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_decrypt |
+| method | ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_encrypt); suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_encrypt |
+| method | ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_decrypt); suite:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_decrypt |
+| method | ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_encrypt | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_encrypt); suite:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_encrypt |
+| method | ParagonIE_Sodium_Crypto::auth | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::auth); suite:ParagonIE_Sodium_Crypto::auth |
+| method | ParagonIE_Sodium_Crypto::auth_verify | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::auth_verify); suite:ParagonIE_Sodium_Crypto::auth_verify |
+| method | ParagonIE_Sodium_Crypto::box | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box); suite:ParagonIE_Sodium_Crypto::box |
+| method | ParagonIE_Sodium_Crypto::box_beforenm | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_beforenm); suite:ParagonIE_Sodium_Crypto::box_beforenm |
+| method | ParagonIE_Sodium_Crypto::box_keypair | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_keypair); suite:ParagonIE_Sodium_Crypto::box_keypair |
+| method | ParagonIE_Sodium_Crypto::box_keypair_from_secretkey_and_publickey | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_keypair_from_secretkey_and_publickey); suite:ParagonIE_Sodium_Crypto::box_keypair_from_secretkey_and_publickey |
+| method | ParagonIE_Sodium_Crypto::box_open | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_open); suite:ParagonIE_Sodium_Crypto::box_open |
+| method | ParagonIE_Sodium_Crypto::box_publickey | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_publickey); suite:ParagonIE_Sodium_Crypto::box_publickey |
+| method | ParagonIE_Sodium_Crypto::box_publickey_from_secretkey | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_publickey_from_secretkey); suite:ParagonIE_Sodium_Crypto::box_publickey_from_secretkey |
+| method | ParagonIE_Sodium_Crypto::box_seal | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_seal); suite:ParagonIE_Sodium_Crypto::box_seal |
+| method | ParagonIE_Sodium_Crypto::box_seal_open | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_seal_open); suite:ParagonIE_Sodium_Crypto::box_seal_open |
+| method | ParagonIE_Sodium_Crypto::box_secretkey | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_secretkey); suite:ParagonIE_Sodium_Crypto::box_secretkey |
+| method | ParagonIE_Sodium_Crypto::box_seed_keypair | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_seed_keypair); suite:ParagonIE_Sodium_Crypto::box_seed_keypair |
+| method | ParagonIE_Sodium_Crypto::generichash | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::generichash); suite:ParagonIE_Sodium_Crypto::generichash |
+| method | ParagonIE_Sodium_Crypto::generichash_final | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::generichash_final); suite:ParagonIE_Sodium_Crypto::generichash_final |
+| method | ParagonIE_Sodium_Crypto::generichash_init | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::generichash_init); suite:ParagonIE_Sodium_Crypto::generichash_init |
+| method | ParagonIE_Sodium_Crypto::generichash_init_salt_personal | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::generichash_init_salt_personal); suite:ParagonIE_Sodium_Crypto::generichash_init_salt_personal |
+| method | ParagonIE_Sodium_Crypto::generichash_update | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::generichash_update); suite:ParagonIE_Sodium_Crypto::generichash_update |
+| method | ParagonIE_Sodium_Crypto::keyExchange | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::keyExchange); suite:ParagonIE_Sodium_Crypto::keyExchange |
+| method | ParagonIE_Sodium_Crypto::scalarmult | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::scalarmult); suite:ParagonIE_Sodium_Crypto::scalarmult |
+| method | ParagonIE_Sodium_Crypto::scalarmult_base | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::scalarmult_base); suite:ParagonIE_Sodium_Crypto::scalarmult_base |
+| method | ParagonIE_Sodium_Crypto::scalarmult_throw_if_zero | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::scalarmult_throw_if_zero); suite:ParagonIE_Sodium_Crypto::scalarmult_throw_if_zero |
+| method | ParagonIE_Sodium_Crypto::secretbox | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretbox); suite:ParagonIE_Sodium_Crypto::secretbox |
+| method | ParagonIE_Sodium_Crypto::secretbox_open | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretbox_open); suite:ParagonIE_Sodium_Crypto::secretbox_open |
+| method | ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305 | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305); suite:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305 |
+| method | ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305_open | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305_open); suite:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305_open |
+| method | ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_pull | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_pull); suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_pull |
+| method | ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_push | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_push); suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_push |
+| method | ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_pull | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_pull); suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_pull |
+| method | ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_push | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_push); suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_push |
+| method | ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_rekey | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_rekey); suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_rekey |
+| method | ParagonIE_Sodium_Crypto::sign | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::sign); suite:ParagonIE_Sodium_Crypto::sign |
+| method | ParagonIE_Sodium_Crypto::sign_detached | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::sign_detached); suite:ParagonIE_Sodium_Crypto::sign_detached |
+| method | ParagonIE_Sodium_Crypto::sign_open | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::sign_open); suite:ParagonIE_Sodium_Crypto::sign_open |
+| method | ParagonIE_Sodium_Crypto::sign_verify_detached | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::sign_verify_detached); suite:ParagonIE_Sodium_Crypto::sign_verify_detached |
 | method | ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_decrypt | wp-includes/sodium_compat/src/Crypto32.php | not started |  |
 | method | ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_encrypt | wp-includes/sodium_compat/src/Crypto32.php | not started |  |
 | method | ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_ietf_decrypt | wp-includes/sodium_compat/src/Crypto32.php | not started |  |

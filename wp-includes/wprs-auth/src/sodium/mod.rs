@@ -8,6 +8,7 @@ pub mod aes;
 pub mod base64;
 pub mod blake2b;
 pub mod chacha20;
+pub mod crypto;
 pub mod curve25519;
 pub mod curve25519_ge;
 pub mod curve25519_h;
