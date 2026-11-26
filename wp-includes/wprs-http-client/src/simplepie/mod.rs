@@ -7,6 +7,8 @@ pub mod http_parser;
 pub mod http_response;
 pub mod iri;
 pub mod misc;
+pub mod registry;
+pub mod sanitize;
 pub mod sniffer;
 pub mod strings;
 pub mod value_classes;
