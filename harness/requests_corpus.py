@@ -224,6 +224,31 @@ SP_ENCLOSURE_METHODS = [
 for _m in SP_ENCLOSURE_METHODS:
     COUNTS[f'{SP_ENCLOSURE_CLASS}::{_m}'] = 128
     SOURCES[f'{SP_ENCLOSURE_CLASS}::{_m}'] = 'wp-includes/SimplePie/src/Enclosure.php'
+AI_NS = 'WordPress\\AiClient\\'
+AI_COMMON_ENUM_METHODS = [
+    '__construct', '__get', '__set', 'from', 'tryFrom', 'cases', 'equals', 'is',
+    'getValues', 'isValidValue', 'getInstance', 'getConstants', 'determineClassEnumerations',
+    '__call', '__callStatic', 'camelCaseToConstant', '__toString', 'jsonSerialize',
+]
+AI_COMMON_DTO_METHODS = [
+    'validateFromArrayData', 'isArrayShape', 'jsonSerialize', 'convertEmptyArraysToObjects',
+]
+AI_EXTRA_METHODS = {
+    f'{AI_NS}Common\\AbstractEnum': ('Common/AbstractEnum.php', AI_COMMON_ENUM_METHODS),
+    f'{AI_NS}Common\\AbstractDataTransferObject': ('Common/AbstractDataTransferObject.php', AI_COMMON_DTO_METHODS),
+    f'{AI_NS}Common\\Exception\\TokenLimitReachedException': ('Common/Exception/TokenLimitReachedException.php', ['__construct', 'getMaxTokens']),
+    f'{AI_NS}Providers\\Http\\Enums\\HttpMethodEnum': ('Providers/Http/Enums/HttpMethodEnum.php', ['isIdempotent', 'hasBody']),
+    f'{AI_NS}Providers\\Http\\Enums\\RequestAuthenticationMethod': ('Providers/Http/Enums/RequestAuthenticationMethod.php', ['getImplementationClass']),
+    f'{AI_NS}Providers\\Models\\Enums\\OptionEnum': ('Providers/Models/Enums/OptionEnum.php', ['determineClassEnumerations']),
+    f'{AI_NS}Tools\\DTO\\FunctionDeclaration': ('Tools/DTO/FunctionDeclaration.php', ['__construct', 'getName', 'getDescription', 'getParameters', 'getJsonSchema', 'toArray', 'fromArray']),
+    f'{AI_NS}Tools\\DTO\\FunctionCall': ('Tools/DTO/FunctionCall.php', ['__construct', 'getId', 'getName', 'getArgs', 'getJsonSchema', 'toArray', 'fromArray']),
+    f'{AI_NS}Tools\\DTO\\FunctionResponse': ('Tools/DTO/FunctionResponse.php', ['__construct', 'getId', 'getName', 'getResponse', 'getJsonSchema', 'toArray', 'fromArray']),
+    f'{AI_NS}Tools\\DTO\\WebSearch': ('Tools/DTO/WebSearch.php', ['__construct', 'getAllowedDomains', 'getDisallowedDomains', 'getJsonSchema', 'toArray', 'fromArray']),
+}
+for _cls, (_path, _methods) in AI_EXTRA_METHODS.items():
+    for _m in _methods:
+        COUNTS[f'{_cls}::{_m}'] = 128
+        SOURCES[f'{_cls}::{_m}'] = f'wp-includes/php-ai-client/src/{_path}'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -2253,11 +2278,220 @@ def sp_enclosure_program(rng, method):
     return {'sp_enclosure': 1, 'ctor': ctor, 'ops': ops}
 
 
+AI_ENUM_CLASSES = [
+    (f'{AI_NS}Files\\Enums\\FileTypeEnum', [('INLINE', 'inline', 'inline'), ('REMOTE', 'remote', 'remote')]),
+    (f'{AI_NS}Files\\Enums\\MediaOrientationEnum', [('SQUARE', 'square', 'square'), ('LANDSCAPE', 'landscape', 'landscape'), ('PORTRAIT', 'portrait', 'portrait')]),
+    (f'{AI_NS}Messages\\Enums\\MessagePartChannelEnum', [('CONTENT', 'content', 'content'), ('THOUGHT', 'thought', 'thought')]),
+    (f'{AI_NS}Messages\\Enums\\MessagePartTypeEnum', [('TEXT', 'text', 'text'), ('FILE', 'file', 'file'), ('FUNCTION_CALL', 'function_call', 'functionCall'), ('FUNCTION_RESPONSE', 'function_response', 'functionResponse')]),
+    (f'{AI_NS}Messages\\Enums\\MessageRoleEnum', [('USER', 'user', 'user'), ('MODEL', 'model', 'model')]),
+    (f'{AI_NS}Messages\\Enums\\ModalityEnum', [('TEXT', 'text', 'text'), ('DOCUMENT', 'document', 'document'), ('IMAGE', 'image', 'image'), ('AUDIO', 'audio', 'audio'), ('VIDEO', 'video', 'video')]),
+    (f'{AI_NS}Operations\\Enums\\OperationStateEnum', [('STARTING', 'starting', 'starting'), ('PROCESSING', 'processing', 'processing'), ('SUCCEEDED', 'succeeded', 'succeeded'), ('FAILED', 'failed', 'failed'), ('CANCELED', 'canceled', 'canceled')]),
+    (f'{AI_NS}Providers\\Enums\\ProviderTypeEnum', [('CLOUD', 'cloud', 'cloud'), ('SERVER', 'server', 'server'), ('CLIENT', 'client', 'client')]),
+    (f'{AI_NS}Providers\\Enums\\ToolTypeEnum', [('FUNCTION_DECLARATIONS', 'function_declarations', 'functionDeclarations'), ('WEB_SEARCH', 'web_search', 'webSearch')]),
+    (f'{AI_NS}Providers\\Http\\Enums\\HttpMethodEnum', [('GET', 'GET', 'GET'), ('POST', 'POST', 'POST'), ('PUT', 'PUT', 'PUT'), ('PATCH', 'PATCH', 'PATCH'), ('DELETE', 'DELETE', 'DELETE'), ('HEAD', 'HEAD', 'HEAD'), ('OPTIONS', 'OPTIONS', 'OPTIONS'), ('CONNECT', 'CONNECT', 'CONNECT'), ('TRACE', 'TRACE', 'TRACE')]),
+    (f'{AI_NS}Providers\\Http\\Enums\\RequestAuthenticationMethod', [('API_KEY', 'api_key', 'apiKey')]),
+    (f'{AI_NS}Providers\\Models\\Enums\\CapabilityEnum', [('TEXT_GENERATION', 'text_generation', 'textGeneration'), ('IMAGE_GENERATION', 'image_generation', 'imageGeneration'), ('CHAT_HISTORY', 'chat_history', 'chatHistory')]),
+    (f'{AI_NS}Providers\\Models\\Enums\\OptionEnum', [('INPUT_MODALITIES', 'inputModalities', 'inputModalities'), ('TEMPERATURE', 'temperature', 'temperature'), ('MAX_TOKENS', 'maxTokens', 'maxTokens')]),
+    (f'{AI_NS}Results\\Enums\\FinishReasonEnum', [('STOP', 'stop', 'stop'), ('LENGTH', 'length', 'length'), ('TOOL_CALLS', 'tool_calls', 'toolCalls'), ('ERROR', 'error', 'error')]),
+]
+
+
+def ai_enum_program(rng, full_class, method):
+    if full_class.endswith('HttpMethodEnum'):
+        cls, items = AI_ENUM_CLASSES[9]
+    elif full_class.endswith('RequestAuthenticationMethod'):
+        cls, items = AI_ENUM_CLASSES[10]
+    elif full_class.endswith('OptionEnum'):
+        cls, items = AI_ENUM_CLASSES[12]
+    else:
+        cls, items = rng.choice(AI_ENUM_CLASSES)
+    const_name, val, camel = rng.choice(items)
+    other_cls, other_items = rng.choice(AI_ENUM_CLASSES)
+    _, other_val, _ = rng.choice(other_items)
+    if method == '__construct':
+        return {'ai_enum': 1, 'class': cls, 'init': ['construct', hx(val), hx(const_name)], 'ops': [['__get', hx('value')], ['__get', hx('name')], ['__toString']]}
+    if method == 'determineClassEnumerations':
+        return {'ai_enum': 1, 'class': cls, 'ops': [['determineClassEnumerations', hx(cls)]]}
+    if method == 'getConstants':
+        return {'ai_enum': 1, 'class': cls, 'ops': [['getConstants']]}
+    if method == 'cases':
+        return {'ai_enum': 1, 'class': cls, 'ops': [['cases']]}
+    if method == 'getValues':
+        return {'ai_enum': 1, 'class': cls, 'ops': [['getValues']]}
+    if method == 'camelCaseToConstant':
+        sample = rng.choice([hx('textGeneration'), hx('GET'), hx('apiKey'), hx('outputMediaAspectRatio'), hx('aBC'), hx(''), hx('foo_bar'), hx('x'), 5, None, seq([])])
+        return {'ai_enum': 1, 'class': cls, 'ops': [['camelCaseToConstant', sample]]}
+    if method == 'getInstance':
+        a0 = rng.choice([hx(val), hx('custom'), None, seq([])])
+        a1 = rng.choice([hx(const_name), hx('CUSTOM'), None, seq([])])
+        return {'ai_enum': 1, 'class': cls, 'ops': [['getInstance', a0, a1]]}
+    if method in ('from', 'tryFrom', 'isValidValue'):
+        arg = rng.choice([hx(val), hx(val), hx('invalid'), hx(''), hx(const_name), 5, None, seq([])])
+        return {'ai_enum': 1, 'class': cls, 'ops': [[method, arg]]}
+    if method == '__callStatic':
+        mname = rng.choice([hx(camel), hx(camel), hx('nonExistent'), hx(''), None, seq([])])
+        margs = rng.choice([seq([]), seq([1]), None])
+        return {'ai_enum': 1, 'class': cls, 'ops': [['__callStatic', mname, margs]]}
+    init = ['from', hx(val)]
+    if method == '__get':
+        prop = rng.choice([hx('value'), hx('name'), hx('other'), hx(''), None, seq([])])
+        ops = [['__get', prop]]
+    elif method == '__set':
+        prop = rng.choice([hx('value'), hx('name'), hx('other'), None])
+        ops = [['__set', prop, hx('x')]]
+    elif method == '__call':
+        _, _, camel2 = rng.choice(items)
+        is_name = 'is' + camel2[0].upper() + camel2[1:]
+        mname = rng.choice([hx(is_name), hx(is_name), hx('isNope'), hx('nope'), hx('is'), None, seq([])])
+        margs = rng.choice([seq([]), None])
+        ops = [['__call', mname, margs]]
+    elif method == 'equals':
+        other = rng.choice([
+            {'ai_enum': [cls, hx(val)]},
+            {'ai_enum': [other_cls, hx(other_val)]},
+            hx(val),
+            hx('other'),
+            5,
+            None,
+            True,
+        ])
+        ops = [['equals', other]]
+    elif method == 'is':
+        other = rng.choice([
+            {'ai_enum': [cls, hx(val)]},
+            {'ai_enum': [other_cls, hx(other_val)]},
+            hx(val),
+            None,
+            5,
+        ])
+        ops = [['is', other]]
+    else:
+        ops = [[method]]
+    return {'ai_enum': 1, 'class': cls, 'init': init, 'ops': ops}
+
+
+def ai_dto_program(rng, full_class, method):
+    dto_classes = [
+        f'{AI_NS}Tools\\DTO\\FunctionDeclaration',
+        f'{AI_NS}Tools\\DTO\\FunctionCall',
+        f'{AI_NS}Tools\\DTO\\FunctionResponse',
+        f'{AI_NS}Tools\\DTO\\WebSearch',
+    ]
+    cls = rng.choice(dto_classes) if full_class.endswith('AbstractDataTransferObject') else full_class
+    short = cls.rsplit('\\', 1)[-1]
+    def valid_ctor():
+        if short == 'FunctionDeclaration':
+            p = rng.choice([None, arr([]), arr([('type', hx('object')), ('properties', arr([]))])])
+            return [hx(rng.choice(['get_weather', 'fn', ''])), hx(rng.choice(['Gets weather', ''])), p]
+        if short == 'FunctionCall':
+            id_v, name_v = rng.choice([(hx('call_1'), hx('fn')), (hx('call_2'), None), (None, hx('fn'))])
+            return [id_v, name_v, rng.choice([None, arr([]), arr([('x', 1)]), hx('raw'), 42, True])]
+        if short == 'FunctionResponse':
+            id_v, name_v = rng.choice([(hx('call_1'), hx('fn')), (hx('call_2'), None), (None, hx('fn'))])
+            return [id_v, name_v, rng.choice([None, arr([]), arr([('ok', True)]), hx('done'), 0])]
+        return [rng.choice([seq([]), seq([hx('a.com'), hx('b.org')])]), rng.choice([seq([]), seq([hx('bad.com')])])]
+    if method == '__construct':
+        if rng.random() < .35:
+            if short == 'FunctionDeclaration':
+                ctor = rng.choice([[None, hx('d')], [hx('n'), None], [hx('n'), hx('d'), hx('bad')], [123, 456, None]])
+            elif short == 'FunctionCall':
+                ctor = rng.choice([[None, None], [None, None, arr([])], [seq([]), hx('fn')], [hx('id'), seq([])]])
+            elif short == 'FunctionResponse':
+                ctor = rng.choice([[None, None, hx('r')], [seq([]), hx('fn'), 1], [hx('id'), seq([]), 1]])
+            else:
+                ctor = rng.choice([[hx('bad')], [seq([]), hx('bad')], [None, seq([])]])
+        else:
+            ctor = valid_ctor()
+        return {'ai_dto': 1, 'class': cls, 'ctor': ctor, 'ops': [['toArray'], ['jsonSerialize']]}
+    if method == 'getJsonSchema':
+        return {'ai_dto': 1, 'class': cls, 'ops': [['getJsonSchema']]}
+    if method in ('fromArray', 'isArrayShape'):
+        if short == 'FunctionDeclaration':
+            payload = rng.choice([
+                arr([('name', hx('f')), ('description', hx('d'))]),
+                arr([('name', hx('f')), ('description', hx('d')), ('parameters', arr([]))]),
+                arr([('name', hx('f')), ('description', hx('d')), ('parameters', arr([('type', hx('object'))]))]),
+                arr([('name', hx('f'))]),
+                arr([]),
+                arr([('name', 123), ('description', hx('d'))]),
+                hx('not-array'),
+            ])
+        elif short == 'FunctionCall':
+            payload = rng.choice([
+                arr([('id', hx('1')), ('name', hx('f')), ('args', arr([('k', 1)]))]),
+                arr([('id', hx('1'))]),
+                arr([('name', hx('f'))]),
+                arr([]),
+                arr([('id', 123)]),
+                hx('not-array'),
+            ])
+        elif short == 'FunctionResponse':
+            payload = rng.choice([
+                arr([('id', hx('1')), ('name', hx('f')), ('response', hx('ok'))]),
+                arr([('name', hx('f')), ('response', None)]),
+                arr([('id', hx('1'))]),
+                arr([('response', hx('ok'))]),
+                arr([]),
+                hx('not-array'),
+            ])
+        else:
+            payload = rng.choice([
+                arr([]),
+                arr([('allowedDomains', seq([hx('a.com')]))]),
+                arr([('allowedDomains', seq([hx('a.com')])), ('disallowedDomains', seq([hx('b.com')]))]),
+                arr([('allowedDomains', hx('bad'))]),
+                hx('not-array'),
+            ])
+        return {'ai_dto': 1, 'class': cls, 'ops': [[method, payload]]}
+    if method == 'validateFromArrayData':
+        data = rng.choice([arr([('a', 1), ('b', None)]), arr([('a', 1)]), arr([]), hx('bad')])
+        req = rng.choice([seq([hx('a'), hx('b')]), seq([hx('a')]), seq([]), seq([hx('x'), hx('y')]), hx('bad')])
+        return {'ai_dto': 1, 'class': cls, 'ops': [['validateFromArrayData', data, req]]}
+    if method == 'convertEmptyArraysToObjects':
+        data = rng.choice([
+            arr([]),
+            arr([('p', arr([])), ('a', arr([]))]),
+            seq([arr([]), arr([('k', 1)])]),
+            hx('scalar'),
+            5,
+        ])
+        schema = rng.choice([
+            arr([('type', hx('object'))]),
+            arr([('type', hx('array')), ('items', arr([('type', hx('object'))]))]),
+            arr([('type', hx('object')), ('properties', arr([('p', arr([('type', hx('object'))])), ('a', arr([('type', hx('array'))]))]))]),
+            arr([('oneOf', seq([arr([('type', hx('object'))]), arr([('type', hx('string'))])]))]),
+            arr([('anyOf', seq([arr([('type', hx('object')), ('properties', arr([('p', arr([('type', hx('object'))]))]))])]))]),
+            hx('bad'),
+        ])
+        return {'ai_dto': 1, 'class': cls, 'ctor': valid_ctor(), 'ops': [['convertEmptyArraysToObjects', data, schema]]}
+    return {'ai_dto': 1, 'class': cls, 'ctor': valid_ctor(), 'ops': [[method]]}
+
+
+def ai_tok_exc_program(rng):
+    r = rng.random()
+    if r < .2:
+        ctor = []
+    elif r < .45:
+        ctor = [rng.choice([hx('limit reached'), hx(''), 42, None, seq([])])]
+    elif r < .85:
+        ctor = [hx('limit reached'), rng.choice([None, 0, 4096, -1, hx('100'), hx('bad'), seq([])])]
+    else:
+        ctor = [hx('msg'), 100, rng.choice([None, hx('bad'), 5])]
+    return {'ai_tok_exc': 1, 'ctor': ctor}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
+    if function.startswith(AI_NS):
+        full_cls = function.rsplit('::', 1)[0]
+        if full_cls.endswith('TokenLimitReachedException'):
+            return [ai_tok_exc_program(rng) for _ in range(n)]
+        if full_cls.endswith(('AbstractEnum', 'HttpMethodEnum', 'RequestAuthenticationMethod', 'OptionEnum')):
+            return [ai_enum_program(rng, full_cls, method) for _ in range(n)]
+        return [ai_dto_program(rng, full_cls, method) for _ in range(n)]
     if function.startswith(SP_ENCLOSURE_CLASS + '::'):
         return [sp_enclosure_program(rng, method) for _ in range(n)]
     if function.startswith(PSR7_NS):

@@ -69,6 +69,15 @@ pub(crate) fn value_in(v: &Json) -> Result<Value, String> {
             properties: obj.properties(),
         });
     }
+    if let Some(pair) = v.get("ai_enum").and_then(Json::as_array) {
+        let cls_name = pair.first().and_then(Json::as_str).ok_or("ai_enum class")?;
+        let val = value_in(pair.get(1).ok_or("ai_enum val")?)?;
+        let def = wprs_http_client::ai_client::enums::enum_def(cls_name)
+            .ok_or_else(|| format!("unknown ai_enum class {cls_name}"))?;
+        let inst = wprs_http_client::ai_client::enums::EnumInstance::from(def, &val)
+            .map_err(|e| e.message)?;
+        return Ok(inst.to_value());
+    }
     if let Some(items) = v.get("stdclass").and_then(Json::as_array) {
         let mut properties = PhpArray::new();
         for pair in items {
@@ -2618,7 +2627,375 @@ fn sp_enclosure_program(input: &Json) -> Result<Json, String> {
     Ok(json!({"results": results, "props": value_out(&Value::Array(enc.properties()))}))
 }
 
+/// One program over php-ai-client `AbstractEnum` and its 14 concrete subclasses.
+fn ai_enum_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::ai_client::enums::{
+        ABSTRACT_ENUM, EnumInstance, camel_case_to_constant, enum_def,
+    };
+    let cls_name = input
+        .get("class")
+        .and_then(Json::as_str)
+        .ok_or("ai_enum class")?;
+    let def = enum_def(cls_name).ok_or_else(|| format!("unknown ai_enum {cls_name}"))?;
+    let dump_enum = |e: &EnumInstance| json!({"enum": value_out(&e.dump())});
+    let mut inst: Option<EnumInstance> = None;
+    if let Some(init) = input.get("init").and_then(Json::as_array) {
+        let mode = init[0].as_str().ok_or("init mode")?;
+        let created = match mode {
+            "from" => EnumInstance::from(def, &value_in(&init[1])?),
+            "callStatic" => {
+                let m = value_in(&init[1])?;
+                EnumInstance::call_static(def, &m, &Value::Array(PhpArray::new()))
+            }
+            "construct" => {
+                let v = value_in(&init[1])?.to_string_bytes();
+                let n = value_in(&init[2])?.to_string_bytes();
+                Ok(EnumInstance::construct(def.class, v, n))
+            }
+            other => return Err(format!("unknown ai_enum init {other}")),
+        };
+        match created {
+            Ok(e) => inst = Some(e),
+            Err(e) => return Ok(json!({"init": [e.class, e.message]})),
+        }
+    }
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("op name")?;
+        let args: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        match method {
+            "from" => match EnumInstance::from(def, &arg(0)) {
+                Ok(e) => results.push(dump_enum(&e)),
+                Err(e) => results.push(thrown(&e)),
+            },
+            "tryFrom" => match EnumInstance::try_from(def, &arg(0)) {
+                Ok(Some(e)) => results.push(dump_enum(&e)),
+                Ok(None) => results.push(json!({"ok": Json::Null})),
+                Err(e) => results.push(thrown(&e)),
+            },
+            "cases" => {
+                let list: Vec<Json> = EnumInstance::cases(def).iter().map(dump_enum).collect();
+                results.push(json!({"enums": list}));
+            }
+            "getValues" => results.push(reply(Ok(Value::Array(EnumInstance::get_values(def))))),
+            "isValidValue" => {
+                results.push(reply(
+                    EnumInstance::is_valid_value(def, &arg(0)).map(Value::Bool),
+                ));
+            }
+            "__callStatic" => {
+                let call_args = args
+                    .get(1)
+                    .cloned()
+                    .unwrap_or_else(|| Value::Array(PhpArray::new()));
+                match EnumInstance::call_static(def, &arg(0), &call_args) {
+                    Ok(e) => results.push(dump_enum(&e)),
+                    Err(e) => results.push(thrown(&e)),
+                }
+            }
+            "getInstance" => {
+                let v = match &arg(0) {
+                    Value::Null | Value::Array(_) | Value::Object { .. } => {
+                        results.push(thrown(&Thrown {
+                            class: "TypeError",
+                            message: format!(
+                                "{ABSTRACT_ENUM}::getInstance(): Argument #1 ($value) must be of type string, {} given",
+                                wprs_http_client::requests::zend_type(&arg(0))
+                            ),
+                        }));
+                        continue;
+                    }
+                    other => other.to_string_bytes(),
+                };
+                let n = match &arg(1) {
+                    Value::Null | Value::Array(_) | Value::Object { .. } => {
+                        results.push(thrown(&Thrown {
+                            class: "TypeError",
+                            message: format!(
+                                "{ABSTRACT_ENUM}::getInstance(): Argument #2 ($name) must be of type string, {} given",
+                                wprs_http_client::requests::zend_type(&arg(1))
+                            ),
+                        }));
+                        continue;
+                    }
+                    other => other.to_string_bytes(),
+                };
+                results.push(dump_enum(&EnumInstance::get_instance(def.class, &v, &n)));
+            }
+            "getConstants" => results.push(reply(Ok(Value::Array(
+                EnumInstance::determine_class_enumerations(def),
+            )))),
+            "determineClassEnumerations" => {
+                let target_cls = match args.first() {
+                    None => def.class.to_owned(),
+                    Some(v) => String::from_utf8_lossy(&v.to_string_bytes()).into_owned(),
+                };
+                let target_def = enum_def(&target_cls).unwrap_or(def);
+                results.push(reply(Ok(Value::Array(
+                    EnumInstance::determine_class_enumerations(target_def),
+                ))));
+            }
+            "camelCaseToConstant" => match &arg(0) {
+                Value::Null | Value::Array(_) | Value::Object { .. } => {
+                    results.push(thrown(&Thrown {
+                        class: "TypeError",
+                        message: format!(
+                            "{ABSTRACT_ENUM}::camelCaseToConstant(): Argument #1 ($camelCase) must be of type string, {} given",
+                            wprs_http_client::requests::zend_type(&arg(0))
+                        ),
+                    }));
+                }
+                other => results.push(reply(Ok(Value::String(camel_case_to_constant(
+                    &other.to_string_bytes(),
+                ))))),
+            },
+            "__get" => {
+                let e = inst.as_ref().ok_or("no enum instance")?;
+                results.push(reply(e.get_prop(&arg(0))));
+            }
+            "__set" => {
+                let e = inst.as_ref().ok_or("no enum instance")?;
+                results.push(reply(e.set_prop(&arg(0)).map(|()| Value::Null)));
+            }
+            "__call" => {
+                let e = inst.as_ref().ok_or("no enum instance")?;
+                let call_args = args
+                    .get(1)
+                    .cloned()
+                    .unwrap_or_else(|| Value::Array(PhpArray::new()));
+                results.push(reply(e.call_magic(&arg(0), &call_args).map(Value::Bool)));
+            }
+            "equals" => {
+                let e = inst.as_ref().ok_or("no enum instance")?;
+                results.push(reply(Ok(Value::Bool(e.equals(&arg(0))))));
+            }
+            "is" => {
+                let e = inst.as_ref().ok_or("no enum instance")?;
+                results.push(reply(e.is(&arg(0)).map(Value::Bool)));
+            }
+            "__toString" | "jsonSerialize" => {
+                let e = inst.as_ref().ok_or("no enum instance")?;
+                results.push(reply(Ok(Value::String(e.to_string_bytes()))));
+            }
+            "isIdempotent" => {
+                let e = inst.as_ref().ok_or("no enum instance")?;
+                results.push(reply(Ok(Value::Bool(e.is_idempotent()))));
+            }
+            "hasBody" => {
+                let e = inst.as_ref().ok_or("no enum instance")?;
+                results.push(reply(Ok(Value::Bool(e.has_body()))));
+            }
+            "getImplementationClass" => {
+                let e = inst.as_ref().ok_or("no enum instance")?;
+                results.push(reply(Ok(Value::String(
+                    e.get_implementation_class().to_vec(),
+                ))));
+            }
+            other => return Err(format!("unknown ai_enum op {other}")),
+        }
+    }
+    Ok(json!({"results": results}))
+}
+
+/// One program over php-ai-client Tools DTOs + `AbstractDataTransferObject`.
+fn ai_dto_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::ai_client::dto::{
+        convert_empty_arrays_to_objects, validate_from_array_data,
+    };
+    use wprs_http_client::ai_client::tools::{
+        FunctionCall, FunctionDeclaration, FunctionResponse, WebSearch,
+    };
+    enum Dto {
+        Decl(FunctionDeclaration),
+        Call(FunctionCall),
+        Resp(FunctionResponse),
+        Search(WebSearch),
+    }
+    let cls = input
+        .get("class")
+        .and_then(Json::as_str)
+        .ok_or("ai_dto class")?;
+    let mut obj: Option<Dto> = None;
+    if let Some(ctor_json) = input.get("ctor").and_then(Json::as_array) {
+        let ctor: Vec<Value> = ctor_json.iter().map(value_in).collect::<Result<_, _>>()?;
+        let built = match cls {
+            FunctionDeclaration::CLASS => FunctionDeclaration::new(&ctor, false).map(Dto::Decl),
+            FunctionCall::CLASS => FunctionCall::new(&ctor, false).map(Dto::Call),
+            FunctionResponse::CLASS => FunctionResponse::new(&ctor, false).map(Dto::Resp),
+            WebSearch::CLASS => WebSearch::new(&ctor).map(Dto::Search),
+            other => return Err(format!("unknown ai_dto class {other}")),
+        };
+        match built {
+            Ok(d) => obj = Some(d),
+            Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+        }
+    }
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let method = op[0].as_str().ok_or("op name")?;
+        let args: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        let res: Result<Value, Thrown> = match method {
+            "getJsonSchema" => Ok(Value::Array(match cls {
+                FunctionDeclaration::CLASS => FunctionDeclaration::get_json_schema(),
+                FunctionCall::CLASS => FunctionCall::get_json_schema(),
+                FunctionResponse::CLASS => FunctionResponse::get_json_schema(),
+                WebSearch::CLASS => WebSearch::get_json_schema(),
+                _ => unreachable!(),
+            })),
+            "fromArray" => match cls {
+                FunctionDeclaration::CLASS => {
+                    FunctionDeclaration::from_array(&arg(0)).map(|d| Value::Array(d.to_array()))
+                }
+                FunctionCall::CLASS => {
+                    FunctionCall::from_array(&arg(0)).map(|d| Value::Array(d.to_array()))
+                }
+                FunctionResponse::CLASS => {
+                    FunctionResponse::from_array(&arg(0)).map(|d| Value::Array(d.to_array()))
+                }
+                WebSearch::CLASS => {
+                    WebSearch::from_array(&arg(0)).map(|d| Value::Array(d.to_array()))
+                }
+                _ => unreachable!(),
+            },
+            "isArrayShape" => match cls {
+                FunctionDeclaration::CLASS => {
+                    FunctionDeclaration::is_array_shape(&arg(0)).map(Value::Bool)
+                }
+                FunctionCall::CLASS => FunctionCall::is_array_shape(&arg(0)).map(Value::Bool),
+                FunctionResponse::CLASS => {
+                    FunctionResponse::is_array_shape(&arg(0)).map(Value::Bool)
+                }
+                WebSearch::CLASS => WebSearch::is_array_shape(&arg(0)).map(Value::Bool),
+                _ => unreachable!(),
+            },
+            "validateFromArrayData" => {
+                let data = match arg(0) {
+                    Value::Array(a) => a,
+                    other => {
+                        results.push(thrown(&Thrown {
+                            class: "TypeError",
+                            message: format!(
+                                "WordPress\\AiClient\\Common\\AbstractDataTransferObject::validateFromArrayData(): Argument #1 ($data) must be of type array, {} given",
+                                wprs_http_client::requests::zend_type(&other)
+                            ),
+                        }));
+                        continue;
+                    }
+                };
+                let keys_arr = match arg(1) {
+                    Value::Array(a) => a,
+                    other => {
+                        results.push(thrown(&Thrown {
+                            class: "TypeError",
+                            message: format!(
+                                "WordPress\\AiClient\\Common\\AbstractDataTransferObject::validateFromArrayData(): Argument #2 ($requiredKeys) must be of type array, {} given",
+                                wprs_http_client::requests::zend_type(&other)
+                            ),
+                        }));
+                        continue;
+                    }
+                };
+                let owned: Vec<String> = keys_arr
+                    .iter()
+                    .map(|(_, v)| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .collect();
+                let refs: Vec<&str> = owned.iter().map(String::as_str).collect();
+                validate_from_array_data(cls, &data, &refs).map(|()| Value::Bool(true))
+            }
+            "convertEmptyArraysToObjects" => match arg(1) {
+                Value::Array(schema) => Ok(convert_empty_arrays_to_objects(arg(0), &schema)),
+                other => Err(Thrown {
+                    class: "TypeError",
+                    message: format!(
+                        "WordPress\\AiClient\\Common\\AbstractDataTransferObject::convertEmptyArraysToObjects(): Argument #2 ($schema) must be of type array, {} given",
+                        wprs_http_client::requests::zend_type(&other)
+                    ),
+                }),
+            },
+            "toArray" => Ok(Value::Array(match obj.as_ref().ok_or("no dto")? {
+                Dto::Decl(d) => d.to_array(),
+                Dto::Call(c) => c.to_array(),
+                Dto::Resp(r) => r.to_array(),
+                Dto::Search(s) => s.to_array(),
+            })),
+            "jsonSerialize" => Ok(match obj.as_ref().ok_or("no dto")? {
+                Dto::Decl(d) => d.json_serialize(),
+                Dto::Call(c) => c.json_serialize(),
+                Dto::Resp(r) => r.json_serialize(),
+                Dto::Search(s) => s.json_serialize(),
+            }),
+            "getName" => Ok(match obj.as_ref().ok_or("no dto")? {
+                Dto::Decl(d) => d.get_name(),
+                Dto::Call(c) => c.get_name(),
+                Dto::Resp(r) => r.get_name(),
+                Dto::Search(_) => return Err("WebSearch has no getName".into()),
+            }),
+            "getDescription" => match obj.as_ref().ok_or("no dto")? {
+                Dto::Decl(d) => Ok(d.get_description()),
+                _ => return Err("not FunctionDeclaration".into()),
+            },
+            "getParameters" => match obj.as_ref().ok_or("no dto")? {
+                Dto::Decl(d) => Ok(d.get_parameters()),
+                _ => return Err("not FunctionDeclaration".into()),
+            },
+            "getId" => match obj.as_ref().ok_or("no dto")? {
+                Dto::Call(c) => Ok(c.get_id()),
+                Dto::Resp(r) => Ok(r.get_id()),
+                _ => return Err("no getId".into()),
+            },
+            "getArgs" => match obj.as_ref().ok_or("no dto")? {
+                Dto::Call(c) => Ok(c.get_args()),
+                _ => return Err("not FunctionCall".into()),
+            },
+            "getResponse" => match obj.as_ref().ok_or("no dto")? {
+                Dto::Resp(r) => Ok(r.get_response()),
+                _ => return Err("not FunctionResponse".into()),
+            },
+            "getAllowedDomains" => match obj.as_ref().ok_or("no dto")? {
+                Dto::Search(s) => Ok(s.get_allowed_domains()),
+                _ => return Err("not WebSearch".into()),
+            },
+            "getDisallowedDomains" => match obj.as_ref().ok_or("no dto")? {
+                Dto::Search(s) => Ok(s.get_disallowed_domains()),
+                _ => return Err("not WebSearch".into()),
+            },
+            other => return Err(format!("unknown ai_dto op {other}")),
+        };
+        results.push(reply(res));
+    }
+    Ok(json!({"results": results}))
+}
+
+/// One program over `TokenLimitReachedException`.
+fn ai_tok_exc_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::ai_client::TokenLimitReachedException;
+    let ctor: Vec<Value> = match input.get("ctor").and_then(Json::as_array) {
+        Some(items) => items.iter().map(value_in).collect::<Result<_, _>>()?,
+        None => Vec::new(),
+    };
+    match TokenLimitReachedException::new(&ctor) {
+        Ok(e) => Ok(json!({
+            "msg": value_out(&e.get_message()),
+            "maxTokens": value_out(&e.get_max_tokens()),
+        })),
+        Err(e) => Ok(json!({"ctor": [e.class, e.message]})),
+    }
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("ai_enum").is_some() {
+        return ai_enum_program(input);
+    }
+    if input.get("ai_dto").is_some() {
+        return ai_dto_program(input);
+    }
+    if input.get("ai_tok_exc").is_some() {
+        return ai_tok_exc_program(input);
+    }
     if input.get("sp_enclosure").is_some() {
         return sp_enclosure_program(input);
     }

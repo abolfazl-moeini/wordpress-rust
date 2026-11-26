@@ -42,6 +42,10 @@ function wprs_rq_in($v) {
         [$cls, $a] = $v['sp_val'];
         return new $cls(...array_map('wprs_rq_in', $a));
     }
+    if (array_key_exists('ai_enum', $v)) {
+        [$cls, $val] = $v['ai_enum'];
+        return $cls::from(wprs_rq_in($val));
+    }
     if (array_key_exists('stdclass', $v)) {
         $o = new stdClass();
         foreach ($v['stdclass'] as [$name, $item]) { $o->{wprs_rq_in($name)} = wprs_rq_in($item); }
@@ -775,6 +779,140 @@ function wprs_rq_psr7_factory_program(array $in) {
     wprs_psr7_tmp_cleanup($tmpDir);
     return ['results' => $results];
 }
+/** One program over php-ai-client AbstractEnum and its 14 concrete subclasses. */
+function wprs_rq_ai_enum_program(array $in) {
+    $cls = $in['class'];
+    $abstract = 'WordPress\\AiClient\\Common\\AbstractEnum';
+    (static function () use ($abstract) { $abstract::$instances = []; })->bindTo(null, $abstract)();
+    $dumpEnum = static fn($e) => ['enum' => wprs_rq_out(['class' => get_class($e), 'name' => $e->name, 'value' => $e->value])];
+    $outVal = static function ($v) use ($abstract, $dumpEnum) {
+        if ($v instanceof $abstract) { return $dumpEnum($v); }
+        if (is_array($v) && isset($v[0]) && $v[0] instanceof $abstract) {
+            return ['enums' => array_map($dumpEnum, $v)];
+        }
+        return ['ok' => wprs_rq_out($v)];
+    };
+    $o = null;
+    if (isset($in['init'])) {
+        $init = $in['init'];
+        set_error_handler(static fn() => true);
+        try {
+            if ($init[0] === 'from') {
+                $o = $cls::from(wprs_rq_in($init[1]));
+            } elseif ($init[0] === 'callStatic') {
+                $m = wprs_rq_in($init[1]);
+                $o = $cls::$m();
+            } elseif ($init[0] === 'construct') {
+                $v = wprs_rq_in($init[1]);
+                $n = wprs_rq_in($init[2]);
+                $o = (static fn() => new $cls($v, $n))->bindTo(null, $abstract)();
+            }
+        } catch (Throwable $e) {
+            restore_error_handler();
+            return ['init' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        }
+        restore_error_handler();
+    }
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $m = $op[0];
+        $a = array_map('wprs_rq_in', array_slice($op, 1));
+        set_error_handler(static fn() => true);
+        try {
+            if ($m === 'from') { $r = $cls::from(...$a); }
+            elseif ($m === 'tryFrom') { $r = $cls::tryFrom(...$a); }
+            elseif ($m === 'cases') { $r = $cls::cases(); }
+            elseif ($m === 'getValues') { $r = $cls::getValues(); }
+            elseif ($m === 'isValidValue') { $r = $cls::isValidValue(...$a); }
+            elseif ($m === '__callStatic') { $r = $cls::__callStatic(...$a); }
+            elseif ($m === 'getInstance') {
+                $r = (static fn($v, $n) => $cls::getInstance($v, $n))->bindTo(null, $abstract)(...$a);
+            } elseif ($m === 'getConstants') {
+                $r = (static fn() => $cls::getConstants())->bindTo(null, $cls)();
+            } elseif ($m === 'determineClassEnumerations') {
+                $target = $a[0] ?? $cls;
+                $r = (static fn($c) => $cls::determineClassEnumerations($c))->bindTo(null, $cls)($target);
+            } elseif ($m === 'camelCaseToConstant') {
+                $r = (static fn($s) => $abstract::camelCaseToConstant($s))->bindTo(null, $abstract)(...$a);
+            } elseif ($m === '__get') {
+                $p = $a[0];
+                $r = $o->__get($p);
+            } elseif ($m === '__set') {
+                $o->__set($a[0], $a[1] ?? null);
+                $r = null;
+            } elseif ($m === '__call') {
+                $r = $o->__call(...$a);
+            } elseif ($m === '__toString') {
+                $r = (string) $o;
+            } else {
+                $r = $o->$m(...$a);
+            }
+            $results[] = $outVal($r);
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        } finally {
+            restore_error_handler();
+        }
+    }
+    return ['results' => $results];
+}
+/** One program over php-ai-client Tools DTOs + AbstractDataTransferObject. */
+function wprs_rq_ai_dto_program(array $in) {
+    $cls = $in['class'];
+    $abstract = 'WordPress\\AiClient\\Common\\AbstractDataTransferObject';
+    $o = null;
+    if (array_key_exists('ctor', $in)) {
+        set_error_handler(static fn() => true);
+        try {
+            $o = new $cls(...array_map('wprs_rq_in', $in['ctor']));
+        } catch (Throwable $e) {
+            restore_error_handler();
+            return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        }
+        restore_error_handler();
+    }
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $m = $op[0];
+        $a = array_map('wprs_rq_in', array_slice($op, 1));
+        set_error_handler(static fn() => true);
+        try {
+            if ($m === 'getJsonSchema') { $r = $cls::getJsonSchema(); }
+            elseif ($m === 'fromArray') {
+                $obj = $cls::fromArray(...$a);
+                $r = $obj->toArray();
+            } elseif ($m === 'isArrayShape') {
+                $r = $cls::isArrayShape(...$a);
+            } elseif ($m === 'validateFromArrayData') {
+                (static fn($d, $k) => $cls::validateFromArrayData($d, $k))->bindTo(null, $cls)(...$a);
+                $r = true;
+            } elseif ($m === 'convertEmptyArraysToObjects') {
+                $r = (function ($d, $s) { return $this->convertEmptyArraysToObjects($d, $s); })->bindTo($o, $abstract)(...$a);
+            } else {
+                $r = $o->$m(...$a);
+            }
+            $results[] = ['ok' => wprs_rq_out($r)];
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        } finally {
+            restore_error_handler();
+        }
+    }
+    return ['results' => $results];
+}
+/** One program over TokenLimitReachedException. */
+function wprs_rq_ai_tok_exc_program(array $in) {
+    $cls = 'WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException';
+    set_error_handler(static fn() => true);
+    try {
+        $o = new $cls(...array_map('wprs_rq_in', $in['ctor'] ?? []));
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    }
+    restore_error_handler();
+    return ['msg' => wprs_rq_out($o->getMessage()), 'maxTokens' => wprs_rq_out($o->getMaxTokens())];
+}
 /** One program over a SimplePie\Enclosure. */
 function wprs_rq_sp_enclosure_program(array $in) {
     $cls = 'SimplePie\\Enclosure';
@@ -875,6 +1013,21 @@ $function = $inputs['function'];
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
+    if (array_key_exists('ai_enum', $in)) {
+        $value = wprs_rq_ai_enum_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (array_key_exists('ai_dto', $in)) {
+        $value = wprs_rq_ai_dto_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (array_key_exists('ai_tok_exc', $in)) {
+        $value = wprs_rq_ai_tok_exc_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (array_key_exists('sp_enclosure', $in)) {
         $value = wprs_rq_sp_enclosure_program($in);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

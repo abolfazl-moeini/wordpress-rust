@@ -40113,5 +40113,473 @@
     "cases": [
       "suite:SimplePie\\XML\\Declaration\\Parser::parse"
     ]
+  },
+  "class:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::__construct": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::__construct",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::__get": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::__get",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::__get"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::__set": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::__set",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::__set"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::from": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::from",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::from"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::tryFrom": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::tryFrom",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::tryFrom"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::cases": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::cases",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::equals": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::equals",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::equals"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::is": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::is",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::is"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::getValues": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::getValues",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::getValues"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::isValidValue": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::isValidValue",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::isValidValue"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::getInstance": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::getInstance",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::getInstance"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::getConstants": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::getConstants",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::getConstants"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::determineClassEnumerations": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::determineClassEnumerations",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::determineClassEnumerations"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::__call": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::__call",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::__call"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::__callStatic": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::__callStatic",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::__callStatic"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::camelCaseToConstant": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::camelCaseToConstant",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::camelCaseToConstant"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::__toString": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::__toString",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::__toString"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::jsonSerialize": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::jsonSerialize",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::jsonSerialize"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Common/AbstractDataTransferObject.php:WordPress\\AiClient\\Common\\AbstractDataTransferObject": {
+    "rust": "wprs_http_client::ai_client::dto",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractDataTransferObject::validateFromArrayData"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractDataTransferObject.php:WordPress\\AiClient\\Common\\AbstractDataTransferObject::validateFromArrayData": {
+    "rust": "wprs_http_client::ai_client::dto::validateFromArrayData",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractDataTransferObject::validateFromArrayData"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractDataTransferObject.php:WordPress\\AiClient\\Common\\AbstractDataTransferObject::isArrayShape": {
+    "rust": "wprs_http_client::ai_client::dto::isArrayShape",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractDataTransferObject::isArrayShape"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractDataTransferObject.php:WordPress\\AiClient\\Common\\AbstractDataTransferObject::jsonSerialize": {
+    "rust": "wprs_http_client::ai_client::dto::jsonSerialize",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractDataTransferObject::jsonSerialize"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/AbstractDataTransferObject.php:WordPress\\AiClient\\Common\\AbstractDataTransferObject::convertEmptyArraysToObjects": {
+    "rust": "wprs_http_client::ai_client::dto::convertEmptyArraysToObjects",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractDataTransferObject::convertEmptyArraysToObjects"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Common/Exception/TokenLimitReachedException.php:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException": {
+    "rust": "wprs_http_client::ai_client::TokenLimitReachedException",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/Exception/TokenLimitReachedException.php:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException::__construct": {
+    "rust": "wprs_http_client::ai_client::TokenLimitReachedException::__construct",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/Exception/TokenLimitReachedException.php:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException::getMaxTokens": {
+    "rust": "wprs_http_client::ai_client::TokenLimitReachedException::getMaxTokens",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException::getMaxTokens"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Providers/Http/Enums/HttpMethodEnum.php:WordPress\\AiClient\\Providers\\Http\\Enums\\HttpMethodEnum": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Enums\\HttpMethodEnum::isIdempotent"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Enums/HttpMethodEnum.php:WordPress\\AiClient\\Providers\\Http\\Enums\\HttpMethodEnum::isIdempotent": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::isIdempotent",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Enums\\HttpMethodEnum::isIdempotent"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Enums/HttpMethodEnum.php:WordPress\\AiClient\\Providers\\Http\\Enums\\HttpMethodEnum::hasBody": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::hasBody",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Enums\\HttpMethodEnum::hasBody"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Providers/Http/Enums/RequestAuthenticationMethod.php:WordPress\\AiClient\\Providers\\Http\\Enums\\RequestAuthenticationMethod": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Enums\\RequestAuthenticationMethod::getImplementationClass"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Enums/RequestAuthenticationMethod.php:WordPress\\AiClient\\Providers\\Http\\Enums\\RequestAuthenticationMethod::getImplementationClass": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::getImplementationClass",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Enums\\RequestAuthenticationMethod::getImplementationClass"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Providers/Models/Enums/OptionEnum.php:WordPress\\AiClient\\Providers\\Models\\Enums\\OptionEnum": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\Enums\\OptionEnum::determineClassEnumerations"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/Enums/OptionEnum.php:WordPress\\AiClient\\Providers\\Models\\Enums\\OptionEnum::determineClassEnumerations": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::determineClassEnumerations",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\Enums\\OptionEnum::determineClassEnumerations"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Tools/DTO/FunctionDeclaration.php:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionDeclaration",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionDeclaration.php:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::__construct": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionDeclaration::__construct",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionDeclaration.php:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::getName": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionDeclaration::getName",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::getName"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionDeclaration.php:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::getDescription": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionDeclaration::getDescription",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::getDescription"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionDeclaration.php:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::getParameters": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionDeclaration::getParameters",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::getParameters"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionDeclaration.php:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionDeclaration::getJsonSchema",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionDeclaration.php:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::toArray": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionDeclaration::toArray",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionDeclaration.php:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::fromArray": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionDeclaration::fromArray",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration::fromArray"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::__construct": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::__construct",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getId": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::getId",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getId"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getName": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::getName",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getName"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getArgs": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::getArgs",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getArgs"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::getJsonSchema",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::toArray": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::toArray",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::fromArray": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::fromArray",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::fromArray"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Tools/DTO/FunctionResponse.php:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionResponse",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionResponse.php:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::__construct": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionResponse::__construct",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionResponse.php:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::getId": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionResponse::getId",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::getId"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionResponse.php:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::getName": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionResponse::getName",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::getName"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionResponse.php:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::getResponse": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionResponse::getResponse",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::getResponse"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionResponse.php:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionResponse::getJsonSchema",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionResponse.php:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::toArray": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionResponse::toArray",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionResponse.php:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::fromArray": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionResponse::fromArray",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionResponse::fromArray"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Tools/DTO/WebSearch.php:WordPress\\AiClient\\Tools\\DTO\\WebSearch": {
+    "rust": "wprs_http_client::ai_client::tools::WebSearch",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/WebSearch.php:WordPress\\AiClient\\Tools\\DTO\\WebSearch::__construct": {
+    "rust": "wprs_http_client::ai_client::tools::WebSearch::__construct",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/WebSearch.php:WordPress\\AiClient\\Tools\\DTO\\WebSearch::getAllowedDomains": {
+    "rust": "wprs_http_client::ai_client::tools::WebSearch::getAllowedDomains",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::getAllowedDomains"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/WebSearch.php:WordPress\\AiClient\\Tools\\DTO\\WebSearch::getDisallowedDomains": {
+    "rust": "wprs_http_client::ai_client::tools::WebSearch::getDisallowedDomains",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::getDisallowedDomains"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/WebSearch.php:WordPress\\AiClient\\Tools\\DTO\\WebSearch::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::tools::WebSearch::getJsonSchema",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/WebSearch.php:WordPress\\AiClient\\Tools\\DTO\\WebSearch::toArray": {
+    "rust": "wprs_http_client::ai_client::tools::WebSearch::toArray",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/WebSearch.php:WordPress\\AiClient\\Tools\\DTO\\WebSearch::fromArray": {
+    "rust": "wprs_http_client::ai_client::tools::WebSearch::fromArray",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::fromArray"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Common/Exception/InvalidArgumentException.php:WordPress\\AiClient\\Common\\Exception\\InvalidArgumentException": {
+    "rust": "wprs_http_client::ai_client::invalid_arg",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::from"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Common/Exception/RuntimeException.php:WordPress\\AiClient\\Common\\Exception\\RuntimeException": {
+    "rust": "wprs_http_client::ai_client::TokenLimitReachedException",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException::__construct"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Files/Enums/FileTypeEnum.php:WordPress\\AiClient\\Files\\Enums\\FileTypeEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Files/Enums/MediaOrientationEnum.php:WordPress\\AiClient\\Files\\Enums\\MediaOrientationEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Messages/Enums/MessagePartChannelEnum.php:WordPress\\AiClient\\Messages\\Enums\\MessagePartChannelEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Messages/Enums/MessagePartTypeEnum.php:WordPress\\AiClient\\Messages\\Enums\\MessagePartTypeEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Messages/Enums/MessageRoleEnum.php:WordPress\\AiClient\\Messages\\Enums\\MessageRoleEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Messages/Enums/ModalityEnum.php:WordPress\\AiClient\\Messages\\Enums\\ModalityEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Operations/Enums/OperationStateEnum.php:WordPress\\AiClient\\Operations\\Enums\\OperationStateEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Providers/Enums/ProviderTypeEnum.php:WordPress\\AiClient\\Providers\\Enums\\ProviderTypeEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Providers/Enums/ToolTypeEnum.php:WordPress\\AiClient\\Providers\\Enums\\ToolTypeEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Providers/Models/Enums/CapabilityEnum.php:WordPress\\AiClient\\Providers\\Models\\Enums\\CapabilityEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  },
+  "class:wp-includes/php-ai-client/src/Results/Enums/FinishReasonEnum.php:WordPress\\AiClient\\Results\\Enums\\FinishReasonEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
   }
 }
