@@ -9,8 +9,7 @@ use wprs_php::{Key, PhpArray, Value, decode_stored, encode_stored};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MetaType {
     User,
-    /// Post meta. Its object subtype (the post type) is taken as 'post';
-    /// callers on other post types check `sanitize_post_meta_{key}_for_{type}`.
+    /// Post meta. Its object subtype is the post's type.
     Post,
     /// Term meta. Its object subtype is the term's taxonomy.
     Term,
@@ -51,7 +50,7 @@ impl MetaType {
 }
 
 /// meta.php::get_object_subtype: an existing user's subtype is 'user', a
-/// post's is taken as 'post', and a term's is its taxonomy ('' when the term
+/// post's is its post type ('' when it does not exist), and a term's is its taxonomy ('' when the term
 /// does not exist).
 fn subtype<C: RowContext>(
     ctx: &mut C,
@@ -60,7 +59,16 @@ fn subtype<C: RowContext>(
 ) -> Result<Vec<u8>, ModelError> {
     Ok(match ty {
         MetaType::User => b"user".to_vec(),
-        MetaType::Post => b"post".to_vec(),
+        MetaType::Post => ctx
+            .select_column(
+                "posts",
+                "post_type",
+                &[("ID", Field::Int(object_id as i64))],
+                "ID",
+            )?
+            .into_iter()
+            .next()
+            .unwrap_or_default(),
         MetaType::Comment => b"comment".to_vec(),
         MetaType::Term => ctx
             .select_column(

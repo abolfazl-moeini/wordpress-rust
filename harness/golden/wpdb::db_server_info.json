@@ -1,0 +1,11 @@
+{"reference_version":"7.1.4","function":"wpdb::db_server_info","reference":"wp-includes/class-wpdb.php::wpdb::db_server_info",
+"cases":[
+{"id":"golden:wpdb::db_server_info:0000","input":{"server_info":"382e302e3335"},"expected":{"non_empty":true,"has_version":true}},
+{"id":"golden:wpdb::db_server_info:0001","input":{"server_info":"382e302e3335"},"expected":{"non_empty":true,"has_version":true}},
+{"id":"golden:wpdb::db_server_info:0002","input":{"server_info":"382e302e3335"},"expected":{"non_empty":true,"has_version":true}},
+{"id":"golden:wpdb::db_server_info:0003","input":{"server_info":"382e302e3335"},"expected":{"non_empty":true,"has_version":true}},
+{"id":"golden:wpdb::db_server_info:0004","input":{"server_info":"382e302e3335"},"expected":{"non_empty":true,"has_version":true}},
+{"id":"golden:wpdb::db_server_info:0005","input":{"server_info":"382e302e3335"},"expected":{"non_empty":true,"has_version":true}},
+{"id":"golden:wpdb::db_server_info:0006","input":{"server_info":"382e302e3335"},"expected":{"non_empty":true,"has_version":true}},
+{"id":"golden:wpdb::db_server_info:0007","input":{"server_info":"382e302e3335"},"expected":{"non_empty":true,"has_version":true}}
+]}

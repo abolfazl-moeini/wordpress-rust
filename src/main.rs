@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod admin;
+mod ai_obj_vectors;
 mod assets;
 mod author_template_vectors;
 mod autoload_vectors;
@@ -81,6 +82,7 @@ mod parity;
 mod post_api_check;
 mod post_api_vectors;
 mod post_template;
+mod post_type_vectors;
 mod render_vectors;
 mod requests_vectors;
 mod rest_route_vectors;
@@ -113,6 +115,7 @@ mod tooling;
 mod transient_vectors;
 mod url_vectors;
 mod user_auth;
+mod user_rewrite_vectors;
 mod vars;
 mod vars_check;
 mod vectors;
@@ -123,8 +126,10 @@ mod widget_runtime_vectors;
 mod widgets_api_vectors;
 mod wp_theme;
 mod wp_theme_files;
+mod wpdb_api_vectors;
 mod wpdb_check;
 mod wpdb_db;
+mod wpdb_query_vectors;
 mod wpdb_vectors;
 mod wxr;
 mod xmlrpc;

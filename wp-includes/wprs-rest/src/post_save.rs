@@ -437,6 +437,36 @@ pub(crate) fn timestamp(gmt: &[u8]) -> Result<i64, RestError> {
         .ok_or_else(|| RestError::Unsupported("post dates outside MySQL datetimes".into()))
 }
 
+/// wp_resolve_post_date()'s validation: `^(\d{4})-(\d{1,2})-(\d{1,2})` then wp_checkdate().
+fn resolved_date_valid<C: RestContext>(ctx: &mut C, date: &[u8]) -> bool {
+    let digits = |from: usize, max: usize| {
+        date.get(from..)
+            .map(|rest| {
+                rest.iter()
+                    .take(max)
+                    .take_while(|b| b.is_ascii_digit())
+                    .count()
+            })
+            .unwrap_or(0)
+    };
+    if digits(0, 4) != 4 || date.get(4) != Some(&b'-') {
+        return false;
+    }
+    let month_len = digits(5, 2);
+    if month_len == 0 || date.get(5 + month_len) != Some(&b'-') {
+        return false;
+    }
+    let day_len = digits(6 + month_len, 2);
+    if day_len == 0 {
+        return false;
+    }
+    let number = |from: usize, len: usize| Value::String(date[from..from + len].to_vec()).to_int();
+    let year = number(0, 4);
+    let month = number(5, month_len);
+    let day = number(6 + month_len, day_len);
+    wprs_query::date_query::wp_checkdate(ctx, month, day, year, date)
+}
+
 /// The slug subset that sanitize_title() returns unchanged.
 fn plain_slug(slug: &[u8]) -> bool {
     slug.iter()
@@ -866,25 +896,13 @@ pub(crate) fn add_post_meta<C: RestContext>(
     value: &[u8],
     unique: bool,
 ) -> Result<(), RestError> {
-    meta_hooks(ctx, key)?;
-    if unique && !meta_values(ctx, id, key)?.is_empty() {
-        return Ok(());
-    }
-    if wprs_php::encode_stored(&Value::String(value.to_vec()))
-        .map_err(|_| RestError::Unsupported("post meta encoding".into()))?
-        != value
-    {
-        return unsupported("post meta values the stored-value guard changes");
-    }
-    ctx.insert_row(
-        "postmeta",
-        &[
-            ("post_id", Field::Int(id)),
-            ("meta_key", Field::text(key)),
-            ("meta_value", Field::Text(value.to_vec())),
-        ],
-    )
-    .map_err(model_error)?;
+    crate::post_meta::add_post_meta_value(
+        ctx,
+        id,
+        key.as_bytes(),
+        Value::String(value.to_vec()),
+        unique,
+    )?;
     Ok(())
 }
 
@@ -895,15 +913,13 @@ pub(crate) fn update_post_meta<C: RestContext>(
     key: &str,
     value: &[u8],
 ) -> Result<(), RestError> {
-    meta_hooks(ctx, key)?;
-    let existing = meta_values(ctx, id, key)?;
-    if existing.is_empty() {
-        return add_post_meta(ctx, id, key, value, false);
-    }
-    if existing.len() == 1 && existing[0] == value {
-        return Ok(());
-    }
-    unsupported("updating existing post meta rows")
+    crate::post_meta::update_post_meta_value(
+        ctx,
+        id,
+        key.as_bytes(),
+        Value::String(value.to_vec()),
+    )?;
+    Ok(())
 }
 
 /// delete_post_meta( $id, $key, $value ).
@@ -913,13 +929,12 @@ fn delete_post_meta<C: RestContext>(
     key: &str,
     value: &[u8],
 ) -> Result<(), RestError> {
-    meta_hooks(ctx, key)?;
-    if meta_values(ctx, id, key)?
-        .iter()
-        .any(|stored| stored == value)
-    {
-        return unsupported("deleting post meta rows");
-    }
+    crate::post_meta::delete_post_meta_value(
+        ctx,
+        id,
+        key.as_bytes(),
+        Some(&Value::String(value.to_vec())),
+    )?;
     Ok(())
 }
 
@@ -1089,6 +1104,29 @@ pub(crate) fn prepare<C: RestContext>(
     Ok(Ok((prepared, edit_date)))
 }
 
+/// The `$postarr` entries of wp_insert_post() that are not table columns:
+/// `post_category`, `tags_input`, `tax_input`, `meta_input`, `import_id`,
+/// `page_template`. A caller sets them with [`set_post_extras`] just before
+/// `insert_post_with`, which consumes them.
+#[derive(Debug, Default)]
+pub struct PostExtras {
+    pub post_category: Option<Vec<i64>>,
+    pub tags_input: Option<Value>,
+    pub tax_input: Vec<(Vec<u8>, Value)>,
+    pub meta_input: Vec<(Vec<u8>, Value)>,
+    pub import_id: i64,
+    pub page_template: Option<Vec<u8>>,
+}
+
+/// Stage the non-column `$postarr` entries for the next wp_insert_post().
+pub fn set_post_extras<C: RestContext>(ctx: &mut C, extras: PostExtras) {
+    *ctx.theme_state().features.get_mut::<PostExtras>() = extras;
+}
+
+fn take_post_extras<C: RestContext>(ctx: &mut C) -> PostExtras {
+    std::mem::take(ctx.theme_state().features.get_mut::<PostExtras>())
+}
+
 /// wp_insert_post / wp_update_post for a prepared REST post. Returns the ID
 /// and the post before the save.
 fn insert_post<C: RestContext>(
@@ -1127,6 +1165,7 @@ fn insert_post_inner<C: RestContext>(
     after_insert: bool,
 ) -> Result<Result<i64, RestErrorResponse>, RestError> {
     let update = before.is_some();
+    let extras = take_post_extras(ctx);
     let now = wprs_auth::cookie::AuthContext::now(ctx);
     // wp_update_post merges the stored row; wp_insert_post starts from defaults.
     let mut postarr: Row = match &before {
@@ -1159,9 +1198,6 @@ fn insert_post_inner<C: RestContext>(
         .as_ref()
         .map(|post| field(post, "post_status"))
         .unwrap_or_else(|| b"new".to_vec());
-    if previous_status == b"trash" {
-        return unsupported("REST updates of trashed posts");
-    }
     if wprs_options::get(ctx, "use_balanceTags", None)?.to_bool() {
         return unsupported("REST post writes with automatic tag balancing");
     }
@@ -1223,8 +1259,9 @@ fn insert_post_inner<C: RestContext>(
     if status.is_empty() {
         status = b"draft".to_vec();
     }
-    let mut post_category = match &before {
-        Some(_) if ty.name == "post" => post_categories(ctx, id)?,
+    let mut post_category = match (&extras.post_category, &before) {
+        (Some(given), _) => given.clone(),
+        (None, Some(_)) if ty.name == "post" => post_categories(ctx, id)?,
         _ => Vec::new(),
     };
     post_category.retain(|id| *id != 0);
@@ -1250,8 +1287,24 @@ fn insert_post_inner<C: RestContext>(
         if !matches!(status.as_slice(), b"draft" | b"pending" | b"auto-draft") {
             post_name = title_slug(ctx, &title, b"")?;
         }
-    } else if !plain_slug(&post_name) {
-        return unsupported("REST post slugs outside the lowercase ASCII subset");
+    } else {
+        // sanitize_title( $post_name, '', 'old-save' ): an updated post keeps a
+        // stored slug that already is its own old-save form.
+        let check_name = wprs_formatting::slug::sanitize_title_for_query::<
+            C,
+            std::convert::Infallible,
+        >(ctx, &post_name)
+        .map_err(|error| RestError::Unsupported(format!("{error:?}")))?;
+        if update
+            && wprs_formatting::query_arg::urlencode(&post_name).to_ascii_lowercase() == check_name
+            && before
+                .as_ref()
+                .is_some_and(|post| field(post, "post_name") == check_name)
+        {
+            post_name = check_name;
+        } else {
+            post_name = title_slug(ctx, &post_name, b"")?;
+        }
     }
     let post_date_arg = field(&postarr, "post_date");
     let post_date_gmt_arg = field(&postarr, "post_date_gmt");
@@ -1265,6 +1318,14 @@ fn insert_post_inner<C: RestContext>(
     } else {
         post_date_arg
     };
+    // wp_resolve_post_date(): the date must start with a valid Y-m-d.
+    if !resolved_date_valid(ctx, &post_date) {
+        return Ok(Err(RestErrorResponse {
+            code: "invalid_date",
+            message: "Invalid date.",
+            status: 400,
+        }));
+    }
     let post_date_gmt = if post_date_gmt_arg.is_empty() || post_date_gmt_arg == ZERO_DATE {
         if matches!(status.as_slice(), b"draft" | b"pending" | b"auto-draft") {
             ZERO_DATE.to_vec()
@@ -1308,9 +1369,10 @@ fn insert_post_inner<C: RestContext>(
             "default_ping_status",
         )?,
     };
-    if !field(&postarr, "to_ping").is_empty() {
-        return unsupported("REST writes of posts with trackback URLs to ping");
-    }
+    // sanitize_trackback_urls( $postarr['to_ping'] ).
+    let to_ping = wprs_formatting::links::sanitize_trackback_urls(ctx, &field(&postarr, "to_ping"))
+        .map_err(|error| RestError::Unsupported(format!("{error:?}")))?
+        .to_string_bytes();
     let menu_order = Value::String(field(&postarr, "menu_order")).to_int();
     let mut password = field(&postarr, "post_password");
     if status == b"private" {
@@ -1327,6 +1389,17 @@ fn insert_post_inner<C: RestContext>(
         &[Value::Int(id), postarr_value.clone(), postarr_value.clone()],
     )
     .to_int();
+    if previous_status == b"trash" && status != b"trash" {
+        // get_post_meta( $post_id, '_wp_desired_post_slug', true ).
+        let desired = meta_values(ctx, id, "_wp_desired_post_slug")?
+            .into_iter()
+            .next()
+            .filter(|slug| !slug.is_empty() && slug != b"0");
+        if let Some(desired) = desired {
+            crate::post_meta::delete_post_meta_value(ctx, id, b"_wp_desired_post_slug", None)?;
+            post_name = desired;
+        }
+    }
     if !post_name.is_empty() && status != b"trash" {
         let add = wprs_hooks::apply_filters(
             ctx,
@@ -1340,6 +1413,9 @@ fn insert_post_inner<C: RestContext>(
             )?;
         }
     }
+    if status == b"trash" && previous_status != b"trash" && previous_status != b"new" {
+        post_name = crate::post_api_writes::wp_add_trashed_suffix_to_post_name_for_post(ctx, id)?;
+    }
     let post_name = unique_post_slug(ctx, post_name, id, &status, ty, parent)?;
     let author = match field(&postarr, "post_author") {
         value if !value.is_empty() => value,
@@ -1348,7 +1424,7 @@ fn insert_post_inner<C: RestContext>(
     let guid = before
         .as_ref()
         .map(|post| field(post, "guid"))
-        .unwrap_or_default();
+        .unwrap_or_else(|| field(&postarr, "guid"));
     let data: Vec<(&str, Vec<u8>)> = vec![
         ("post_author", author),
         ("post_date", post_date.clone()),
@@ -1366,7 +1442,7 @@ fn insert_post_inner<C: RestContext>(
         ("ping_status", ping_status),
         ("post_password", password),
         ("post_name", post_name.clone()),
-        ("to_ping", Vec::new()),
+        ("to_ping", to_ping),
         ("pinged", field(&postarr, "pinged")),
         ("post_modified", modified),
         ("post_modified_gmt", modified_gmt),
@@ -1439,6 +1515,18 @@ fn insert_post_inner<C: RestContext>(
             .map_err(model_error)?;
         id
     } else {
+        let mut fields = fields;
+        // `import_id`: used when no post has that ID yet.
+        if extras.import_id > 0 {
+            let prefix = ctx.table_prefix();
+            let taken = ctx.query_column(&format!(
+                "SELECT ID FROM {prefix}posts WHERE ID = {}",
+                extras.import_id
+            ))?;
+            if taken.is_empty() {
+                fields.push(("ID", Field::Int(extras.import_id)));
+            }
+        }
         ctx.insert_row("posts", &fields).map_err(model_error)? as i64
     };
     if post_name.is_empty() && !matches!(status.as_slice(), b"draft" | b"pending" | b"auto-draft") {
@@ -1454,8 +1542,58 @@ fn insert_post_inner<C: RestContext>(
     if ty.name == "post" {
         // wp_set_post_categories.
         set_object_terms(ctx, id, &post_category, "category")?;
+        // wp_set_post_tags( $post_id, $postarr['tags_input'] ).
+        if let Some(tags) = &extras.tags_input {
+            crate::post_api_writes::wp_set_post_tags(ctx, &Value::Int(id), tags, false)?;
+        }
     }
-    if !update {
+    // $postarr['tax_input']: only taxonomies the user may assign terms in.
+    for (taxonomy, terms) in &extras.tax_input {
+        let name = String::from_utf8_lossy(taxonomy).into_owned();
+        let Some(object) = crate::type_objects::taxonomy_object(ctx, &name)? else {
+            // _doing_it_wrong( __FUNCTION__, 'Invalid taxonomy: %s.', '4.4.0' ), WP_DEBUG off.
+            let mut message = b"Invalid taxonomy: ".to_vec();
+            message.extend_from_slice(taxonomy);
+            message.push(b'.');
+            wprs_hooks::doing_it_wrong(ctx, b"wp_insert_post", &message, b"4.4.0", false);
+            continue;
+        };
+        let terms = match terms {
+            Value::Array(list) => {
+                // array_filter() keeps the keys.
+                let mut kept = PhpArray::new();
+                for (key, value) in list.iter().filter(|(_, v)| v.to_bool()) {
+                    kept.insert(key.clone(), value.clone());
+                }
+                Value::Array(kept)
+            }
+            other => other.clone(),
+        };
+        let assign = match &object.cap {
+            Value::Object { properties, .. } | Value::Array(properties) => properties
+                .get(&wprs_php::Key::from_bytes(b"assign_terms".to_vec()))
+                .map(Value::to_string_bytes)
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        if crate::can(ctx, &assign, &[])? {
+            crate::post_api_writes::wp_set_post_terms(ctx, &Value::Int(id), &terms, &name, false)?;
+        }
+    }
+    // $postarr['meta_input'].
+    for (key, value) in &extras.meta_input {
+        crate::post_meta::update_post_meta_value(ctx, id, key, value.clone())?;
+    }
+    // A new post without a GUID gets its permalink.
+    let current_guid = ctx
+        .query_column(&format!(
+            "SELECT guid FROM {}posts WHERE ID = {id}",
+            ctx.table_prefix()
+        ))?
+        .into_iter()
+        .next()
+        .unwrap_or_default();
+    if !update && current_guid.is_empty() {
         let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
         let guid = wprs_feeds::content::get_permalink(ctx, &post)?;
         ctx.update_rows(
@@ -1464,6 +1602,13 @@ fn insert_post_inner<C: RestContext>(
             &[("ID", Field::Int(id))],
         )
         .map_err(model_error)?;
+    }
+    // $postarr['page_template']: 'default' is always valid.
+    if let Some(template) = extras.page_template.as_ref().filter(|t| !t.is_empty()) {
+        if template != b"default" {
+            return unsupported("wp_insert_post page_template other than default");
+        }
+        update_post_meta(ctx, id, "_wp_page_template", template)?;
     }
     transition_post_status(ctx, ty, id, &status, &previous_status)?;
     let post_value = wprs_query::post_functions::wp_post_value(
@@ -1684,6 +1829,32 @@ fn publish_post_hook<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestErr
         add_post_meta(ctx, id, "_pingme", b"1", true)?;
     }
     add_post_meta(ctx, id, "_encloseme", b"1", true)?;
+    // get_to_ping( $post_id ): the sanitized trackback URLs, split on whitespace.
+    let to_ping = match posts::get_post(ctx, id)? {
+        Some(post) => {
+            let sanitized =
+                wprs_formatting::links::sanitize_trackback_urls(ctx, &field(&post, "to_ping"))
+                    .map_err(|error| RestError::Unsupported(format!("{error:?}")))?
+                    .to_string_bytes();
+            let mut list = PhpArray::new();
+            for (index, url) in sanitized
+                .split(|b| b.is_ascii_whitespace())
+                .filter(|part| !part.is_empty())
+                .enumerate()
+            {
+                list.insert(Key::Int(index as i64), Value::String(url.to_vec()));
+            }
+            wprs_hooks::apply_filters(ctx, "get_to_ping", Value::Array(list), &[])
+        }
+        None => Value::Bool(false),
+    };
+    let has_to_ping = match &to_ping {
+        Value::Array(list) => !list.is_empty(),
+        other => other.to_bool(),
+    };
+    if has_to_ping {
+        add_post_meta(ctx, id, "_trackbackme", b"1", false)?;
+    }
     if !cron::next_scheduled(ctx, "do_pings", &[])? {
         let now = wprs_auth::cookie::AuthContext::now(ctx);
         cron::schedule_single_event(ctx, now, "do_pings", &[])?;
@@ -2254,6 +2425,113 @@ pub fn wp_save_post_fields<C: RestContext>(
     let prepared: Prepared = fields;
     Ok(
         match insert_post_with(ctx, ty, before, &prepared, false, false)? {
+            Ok(id) => Ok(id),
+            Err(error) => Err(error.message),
+        },
+    )
+}
+
+fn key_to_bytes(key: &wprs_php::Key) -> Vec<u8> {
+    match key {
+        wprs_php::Key::Int(i) => i.to_string().into_bytes(),
+        wprs_php::Key::String(s) => s.clone(),
+    }
+}
+
+/// wp_insert_post( $postarr, true ) / wp_update_post( $postarr, true ) for a
+/// `$postarr` array: `ID` selects the update. Entries that are table columns,
+/// `post_category`, `tags_input`, `tax_input`, `meta_input`, `import_id`,
+/// `page_template` and `edit_date` are honoured; other keys are ignored as
+/// PHP ignores them. Ok(Err(message)) is the WP_Error message.
+pub fn wp_save_post_array<C: RestContext>(
+    ctx: &mut C,
+    postarr: &PhpArray,
+    update_only: bool,
+) -> Result<Result<i64, &'static str>, RestError> {
+    const COLUMNS: &[&str] = &[
+        "post_author",
+        "post_date",
+        "post_date_gmt",
+        "post_content",
+        "post_content_filtered",
+        "post_title",
+        "post_excerpt",
+        "post_status",
+        "comment_status",
+        "ping_status",
+        "post_password",
+        "post_name",
+        "post_parent",
+        "menu_order",
+        "post_mime_type",
+        "to_ping",
+        "pinged",
+        "guid",
+    ];
+    let get = |name: &str| postarr.get(&wprs_php::Key::from_bytes(name.as_bytes().to_vec()));
+    let scalar = |value: &Value| -> Result<Vec<u8>, RestError> {
+        match value {
+            Value::Array(_) | Value::Object { .. } => unsupported("array post field"),
+            other => Ok(other.to_string_bytes()),
+        }
+    };
+    let id = get("ID").map_or(0, Value::to_int);
+    let before = if id != 0 {
+        match posts::get_post(ctx, id)? {
+            Some(before) => Some(before),
+            None => return Ok(Err("Invalid post ID.")),
+        }
+    } else if update_only {
+        return Ok(Err("Invalid post ID."));
+    } else {
+        None
+    };
+    let post_type = match (&before, get("post_type")) {
+        (_, Some(value)) if !scalar(value)?.is_empty() => scalar(value)?,
+        (Some(before), _) => field(before, "post_type"),
+        _ => b"post".to_vec(),
+    };
+    let ty = match post_type.as_slice() {
+        b"post" => &posts::POST,
+        b"page" => &posts::PAGE,
+        _ => return unsupported("wp_insert_post for other post types"),
+    };
+    let mut fields: Prepared = Vec::new();
+    for name in COLUMNS {
+        if let Some(value) = get(name) {
+            fields.push((*name, scalar(value)?));
+        }
+    }
+    let mut extras = PostExtras::default();
+    if let Some(value) = get("post_category") {
+        extras.post_category = Some(match value {
+            Value::Array(list) => list.iter().map(|(_, v)| v.to_int()).collect(),
+            _ => return unsupported("non-array post_category"),
+        });
+    }
+    extras.tags_input = get("tags_input").cloned();
+    if let Some(value) = get("tax_input") {
+        let Value::Array(list) = value else {
+            return unsupported("non-array tax_input");
+        };
+        for (key, terms) in list.iter() {
+            extras.tax_input.push((key_to_bytes(key), terms.clone()));
+        }
+    }
+    if let Some(value) = get("meta_input") {
+        let Value::Array(list) = value else {
+            return unsupported("non-array meta_input");
+        };
+        for (key, meta) in list.iter() {
+            extras.meta_input.push((key_to_bytes(key), meta.clone()));
+        }
+    }
+    extras.import_id = get("import_id").map_or(0, Value::to_int);
+    extras.page_template = get("page_template").map(Value::to_string_bytes);
+    let edit_date = get("edit_date").is_some_and(Value::to_bool);
+    set_post_extras(ctx, extras);
+    Ok(
+        match insert_post_with(ctx, ty, before, &fields, edit_date, false)? {
             Ok(id) => Ok(id),
             Err(error) => Err(error.message),
         },
