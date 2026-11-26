@@ -36791,5 +36791,152 @@
       "suite:WpOrg\\Requests\\Iri::set_userinfo",
       "suite:WpOrg\\Requests\\Iri::to_uri"
     ]
+  },
+  "method:wp-includes/Requests/src/IdnaEncoder.php:WpOrg\\Requests\\IdnaEncoder::encode": {
+    "rust": "wprs_http_client::requests::idna::encode",
+    "cases": [
+      "suite:WpOrg\\Requests\\IdnaEncoder::encode"
+    ]
+  },
+  "method:wp-includes/Requests/src/IdnaEncoder.php:WpOrg\\Requests\\IdnaEncoder::to_ascii": {
+    "rust": "wprs_http_client::requests::idna::to_ascii",
+    "cases": [
+      "suite:WpOrg\\Requests\\IdnaEncoder::to_ascii"
+    ]
+  },
+  "method:wp-includes/Requests/src/IdnaEncoder.php:WpOrg\\Requests\\IdnaEncoder::is_ascii": {
+    "rust": "wprs_http_client::requests::idna::is_ascii",
+    "cases": [
+      "suite:WpOrg\\Requests\\IdnaEncoder::is_ascii"
+    ]
+  },
+  "method:wp-includes/Requests/src/IdnaEncoder.php:WpOrg\\Requests\\IdnaEncoder::nameprep": {
+    "rust": "wprs_http_client::requests::idna::nameprep",
+    "cases": [
+      "suite:WpOrg\\Requests\\IdnaEncoder::nameprep"
+    ]
+  },
+  "method:wp-includes/Requests/src/IdnaEncoder.php:WpOrg\\Requests\\IdnaEncoder::utf8_to_codepoints": {
+    "rust": "wprs_http_client::requests::idna::utf8_to_codepoints",
+    "cases": [
+      "suite:WpOrg\\Requests\\IdnaEncoder::utf8_to_codepoints"
+    ]
+  },
+  "method:wp-includes/Requests/src/IdnaEncoder.php:WpOrg\\Requests\\IdnaEncoder::punycode_encode": {
+    "rust": "wprs_http_client::requests::idna::punycode_encode",
+    "cases": [
+      "suite:WpOrg\\Requests\\IdnaEncoder::punycode_encode"
+    ]
+  },
+  "method:wp-includes/Requests/src/IdnaEncoder.php:WpOrg\\Requests\\IdnaEncoder::digit_to_char": {
+    "rust": "wprs_http_client::requests::idna::digit_to_char",
+    "cases": [
+      "suite:WpOrg\\Requests\\IdnaEncoder::digit_to_char"
+    ]
+  },
+  "method:wp-includes/Requests/src/IdnaEncoder.php:WpOrg\\Requests\\IdnaEncoder::adapt": {
+    "rust": "wprs_http_client::requests::idna::adapt",
+    "cases": [
+      "suite:WpOrg\\Requests\\IdnaEncoder::adapt"
+    ]
+  },
+  "method:wp-includes/Requests/src/Hooks.php:WpOrg\\Requests\\Hooks::register": {
+    "rust": "wprs_http_client::requests::hooks::Hooks::register",
+    "cases": [
+      "suite:WpOrg\\Requests\\Hooks::register"
+    ]
+  },
+  "method:wp-includes/Requests/src/Hooks.php:WpOrg\\Requests\\Hooks::dispatch": {
+    "rust": "wprs_http_client::requests::hooks::Hooks::dispatch",
+    "cases": [
+      "suite:WpOrg\\Requests\\Hooks::dispatch"
+    ]
+  },
+  "method:wp-includes/Requests/src/Hooks.php:WpOrg\\Requests\\Hooks::__wakeup": {
+    "rust": "wprs_http_client::requests::hooks::Hooks::__wakeup",
+    "cases": [
+      "suite:WpOrg\\Requests\\Hooks::__wakeup"
+    ]
+  },
+  "method:wp-includes/Requests/src/Auth/Basic.php:WpOrg\\Requests\\Auth\\Basic::__construct": {
+    "rust": "wprs_http_client::requests::hooks::Basic::__construct",
+    "cases": [
+      "suite:WpOrg\\Requests\\Auth\\Basic::__construct"
+    ]
+  },
+  "method:wp-includes/Requests/src/Auth/Basic.php:WpOrg\\Requests\\Auth\\Basic::register": {
+    "rust": "wprs_http_client::requests::hooks::Basic::register",
+    "cases": [
+      "suite:WpOrg\\Requests\\Auth\\Basic::register"
+    ]
+  },
+  "method:wp-includes/Requests/src/Auth/Basic.php:WpOrg\\Requests\\Auth\\Basic::fsockopen_header": {
+    "rust": "wprs_http_client::requests::hooks::Basic::fsockopen_header",
+    "cases": [
+      "suite:WpOrg\\Requests\\Auth\\Basic::fsockopen_header"
+    ]
+  },
+  "method:wp-includes/Requests/src/Auth/Basic.php:WpOrg\\Requests\\Auth\\Basic::getAuthString": {
+    "rust": "wprs_http_client::requests::hooks::Basic::getAuthString",
+    "cases": [
+      "suite:WpOrg\\Requests\\Auth\\Basic::getAuthString"
+    ]
+  },
+  "method:wp-includes/Requests/src/Proxy/Http.php:WpOrg\\Requests\\Proxy\\Http::__construct": {
+    "rust": "wprs_http_client::requests::hooks::Proxy::__construct",
+    "cases": [
+      "suite:WpOrg\\Requests\\Proxy\\Http::__construct"
+    ]
+  },
+  "method:wp-includes/Requests/src/Proxy/Http.php:WpOrg\\Requests\\Proxy\\Http::register": {
+    "rust": "wprs_http_client::requests::hooks::Proxy::register",
+    "cases": [
+      "suite:WpOrg\\Requests\\Proxy\\Http::register"
+    ]
+  },
+  "method:wp-includes/Requests/src/Proxy/Http.php:WpOrg\\Requests\\Proxy\\Http::fsockopen_remote_socket": {
+    "rust": "wprs_http_client::requests::hooks::Proxy::fsockopen_remote_socket",
+    "cases": [
+      "suite:WpOrg\\Requests\\Proxy\\Http::fsockopen_remote_socket"
+    ]
+  },
+  "method:wp-includes/Requests/src/Proxy/Http.php:WpOrg\\Requests\\Proxy\\Http::fsockopen_remote_host_path": {
+    "rust": "wprs_http_client::requests::hooks::Proxy::fsockopen_remote_host_path",
+    "cases": [
+      "suite:WpOrg\\Requests\\Proxy\\Http::fsockopen_remote_host_path"
+    ]
+  },
+  "method:wp-includes/Requests/src/Proxy/Http.php:WpOrg\\Requests\\Proxy\\Http::fsockopen_header": {
+    "rust": "wprs_http_client::requests::hooks::Proxy::fsockopen_header",
+    "cases": [
+      "suite:WpOrg\\Requests\\Proxy\\Http::fsockopen_header"
+    ]
+  },
+  "method:wp-includes/Requests/src/Proxy/Http.php:WpOrg\\Requests\\Proxy\\Http::get_auth_string": {
+    "rust": "wprs_http_client::requests::hooks::Proxy::get_auth_string",
+    "cases": [
+      "suite:WpOrg\\Requests\\Proxy\\Http::get_auth_string"
+    ]
+  },
+  "class:wp-includes/Requests/src/IdnaEncoder.php:WpOrg\\Requests\\IdnaEncoder": {
+    "rust": "wprs_http_client::requests::idna",
+    "cases": [
+      "suite:WpOrg\\Requests\\IdnaEncoder::encode",
+      "suite:WpOrg\\Requests\\IdnaEncoder::to_ascii",
+      "suite:WpOrg\\Requests\\IdnaEncoder::is_ascii",
+      "suite:WpOrg\\Requests\\IdnaEncoder::nameprep",
+      "suite:WpOrg\\Requests\\IdnaEncoder::utf8_to_codepoints",
+      "suite:WpOrg\\Requests\\IdnaEncoder::punycode_encode",
+      "suite:WpOrg\\Requests\\IdnaEncoder::digit_to_char",
+      "suite:WpOrg\\Requests\\IdnaEncoder::adapt"
+    ]
+  },
+  "class:wp-includes/Requests/src/Hooks.php:WpOrg\\Requests\\Hooks": {
+    "rust": "wprs_http_client::requests::hooks::Hooks",
+    "cases": [
+      "suite:WpOrg\\Requests\\Hooks::register",
+      "suite:WpOrg\\Requests\\Hooks::dispatch",
+      "suite:WpOrg\\Requests\\Hooks::__wakeup"
+    ]
   }
 }

@@ -9,10 +9,17 @@ class Wprs_Rq_ArrayAccess implements ArrayAccess {
     public function offsetUnset($o): void {}
 }
 class Wprs_Rq_Traversable implements IteratorAggregate { public function getIterator(): Iterator { return new ArrayIterator([]); } }
-/** A tagged JSON value decoded to PHP: {hex}, {array}, {obj}. */
+class Wprs_Rq_Cb {
+    public $tag;
+    public function __construct($tag) { $this->tag = $tag; }
+    public function __invoke(...$p) { $GLOBALS['wprs_rq_log'][] = [$this->tag, $p]; }
+}
+function wprs_rq_cb_fn(...$p) { $GLOBALS['wprs_rq_log'][] = ['fn', $p]; }
+/** A tagged JSON value decoded to PHP: {hex}, {array}, {obj}, {cb}. */
 function wprs_rq_in($v) {
     if (!is_array($v)) { return $v; }
     if (isset($v['hex'])) { return hex2bin($v['hex']); }
+    if (isset($v['cb'])) { return new Wprs_Rq_Cb(wprs_rq_in($v['cb'])); }
     if (isset($v['obj'])) {
         return match ($v['obj']) {
             'stringable' => new Wprs_Rq_Stringable(),
@@ -35,6 +42,7 @@ function wprs_rq_out($v) {
         return ['array' => $out];
     }
     if (is_float($v) && !is_finite($v)) { return ['float' => is_nan($v) ? 'NAN' : ($v < 0 ? '-INF' : 'INF')]; }
+    if ($v instanceof Wprs_Rq_Cb) { return ['cb' => wprs_rq_out($v->tag)]; }
     if (is_object($v)) { return ['object' => get_class($v)]; }
     return $v;
 }
@@ -126,12 +134,54 @@ function wprs_rq_iri_program(array $in) {
     }
     return ['results' => $results, 'all' => wprs_rq_out(wprs_rq_iri_dump($o))];
 }
+/** Hooks / Auth\Basic / Proxy\Http program: an object plus a Hooks registry, then each op. */
+function wprs_rq_obj_program(array $in) {
+    $GLOBALS['wprs_rq_log'] = [];
+    $hooks = new \WpOrg\Requests\Hooks();
+    $obj = null;
+    set_error_handler(static fn() => true);
+    try {
+        if ('basic' === $in['kind']) { $obj = new \WpOrg\Requests\Auth\Basic(wprs_rq_in($in['ctor'])); }
+        elseif ('proxy' === $in['kind']) { $obj = new \WpOrg\Requests\Proxy\Http(wprs_rq_in($in['ctor'])); }
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), $e->getMessage()]];
+    }
+    restore_error_handler();
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $a = array_map('wprs_rq_in', array_slice($op, 1));
+        $results[] = wprs_rq_run(static function () use ($hooks, $obj, $op, $a) {
+            $before = count($GLOBALS['wprs_rq_log']);
+            switch ($op[0]) {
+                case 'register': $hooks->register($a[0], $a[1], $a[2]); return null;
+                case 'dispatch':
+                    $r = $hooks->dispatch($a[0], $a[1]);
+                    return ['ret' => $r, 'log' => array_slice($GLOBALS['wprs_rq_log'], $before)];
+                case 'wakeup': return unserialize(serialize($hooks));
+                case 'attach': $obj->register($hooks); return null;
+                case 'header': $out = $a[0]; $obj->fsockopen_header($out); return $out;
+                case 'socket': $out = $a[0]; $obj->fsockopen_remote_socket($out); return $out;
+                case 'hostpath': $out = $a[0]; $obj->fsockopen_remote_host_path($out, $a[1]); return $out;
+                case 'auth': return $obj instanceof \WpOrg\Requests\Auth\Basic ? $obj->getAuthString() : $obj->get_auth_string();
+            }
+        });
+    }
+    $hooks_dump = (function () { return $this->hooks; })->call($hooks);
+    $props = null === $obj ? null : (array) $obj;
+    return ['results' => $results, 'hooks' => wprs_rq_out($hooks_dump), 'obj' => wprs_rq_out($props)];
+}
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
 [$class, $method] = explode('::', $function);
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
+    if (isset($in['kind'])) {
+        $value = wprs_rq_obj_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (isset($in['ops']) && array_key_exists('ctor', $in)) {
         $value = wprs_rq_iri_program($in);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
@@ -143,7 +193,9 @@ foreach ($inputs['cases'] as $case) {
         continue;
     }
     $call = array_map('wprs_rq_in', $in['args'] ?? []);
-    $value = wprs_rq_run(static fn() => $class::$method(...$call));
+    // Bound to the class so protected static helpers can be called too.
+    $invoke = Closure::bind(static fn() => $class::$method(...$call), null, $class);
+    $value = wprs_rq_run($invoke);
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
 }
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,

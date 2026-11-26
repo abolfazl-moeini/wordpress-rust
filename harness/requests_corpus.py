@@ -74,6 +74,10 @@ IRI_METHODS = ['__construct', '__toString', '__set', '__get', '__isset', '__unse
                'replace_invalid_with_pct_encoding', 'scheme_normalization', 'set_authority', 'set_fragment', 'set_host', 'set_iri', 'set_path',
                'set_port', 'set_query', 'set_scheme', 'set_userinfo', 'to_uri']
 register('Iri', 'Iri.php', IRI_METHODS, 128)
+register('IdnaEncoder', 'IdnaEncoder.php', ['encode', 'to_ascii', 'is_ascii', 'nameprep', 'utf8_to_codepoints', 'punycode_encode', 'digit_to_char', 'adapt'], 160)
+register('Hooks', 'Hooks.php', ['register', 'dispatch', '__wakeup'], 96)
+register('Auth\\Basic', 'Auth/Basic.php', ['__construct', 'register', 'fsockopen_header', 'getAuthString'], 96)
+register('Proxy\\Http', 'Proxy/Http.php', ['__construct', 'register', 'fsockopen_remote_socket', 'fsockopen_remote_host_path', 'fsockopen_header', 'get_auth_string'], 96)
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -314,6 +318,68 @@ def iri_program(rng, function):
     return {'ctor': ctor, 'ops': ops, 'dump': True}
 
 
+UTF8 = ['bücher', 'bücher.example', '日本語', '日本語.jp', '😀', 'ü', 'üüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüü', 'ünïcödé-ünïcödé-ünïcödé-ünïcödé-ünïcödé-ünïcödé-xx',
+        'ünïcödé-ünïcödé-ünïcödé-ünïcödé-ünïcödé-ünïcödé-xxxxxxxxxxxxxxxx', 'xn--bcher-kva', 'xn--ü', 'mañana', 'a\xc3', '\xff', '\xc0\xaf', '\xef\xbf\xbe',
+        '\xed\xa0\x80', '\xf8\x88\x80\x80\x80', '\xc2\x80', '\xc2\x9f', '\xc2\xa0', '\xe0\x80\x80', 'a\x01ü', '\x7fü', '\xee\x80\x80', '\xef\xb7\x90',
+        '\xf4\x8f\xbf\xbd', '\xf0\x9f\x98', 'ü\xc3\x28', 'abc-ü-def', 'ABC-Ü', '-ü', 'ü-', 'a.b', 'ü.ü', '', '.', '..', 'a..b', 'x' * 63, 'x' * 64, 'x' * 70,
+        'ü' + 'x' * 55, 'ü' + 'x' * 56, 'ü' * 31, 'ü' * 32, 'ᾳ', 'ǅ', 'ß', 'İ', 'ﬁ', '\u200b', '\u2028', 'a\u0300', '\ud7ff', '\uf8ff', '\uf900', '\U000effff', '\U000f0000']
+
+
+HOOK_NAMES = ['a', 'b', 'curl.before_send', 'fsockopen.after_headers', 'fsockopen.remote_socket', 'fsockopen.remote_host_path', '5', '', 'x y']
+PRIORITIES = [0, 1, -1, 10, 5, 100, hx('3'), hx('-2'), hx('x'), hx(''), None, 1.5, True, hx('7'), 0, 0]
+CALLBACKS = [{'cb': hx('a')}, {'cb': hx('b')}, {'cb': hx('c')}, hx('wprs_rq_cb_fn'), hx('no_such_function'), hx(''), 5, None, True, seq([]), hx('Wprs_Rq_Cb::nope'), {'cb': hx('a')}, {'cb': hx('d')}]
+PARAMS = [seq([]), seq([hx('x')]), seq([1, None, hx('y')]), arr([('k', 'v'), ('z', 2)]), None, hx('str'), 5, seq([seq([1])])]
+BASIC_CTORS = [None, None, seq([hx('user'), hx('pass')]), seq([hx('u'), None]), seq([5, True]), arr([('a', 'u'), ('b', 'p')]), seq([]), seq([1, 2, 3]), hx('str'), 5, True, 1.5,
+               obj('plain'), seq([seq([1]), hx('p')]), seq([hx(''), hx('')]), arr([(0, 'only-zero'), ('x', 'y')])]
+PROXY_CTORS = [None, hx('http://proxy:8080'), hx(''), seq([hx('p:1')]), seq([hx('p:1'), hx('u'), hx('pw')]), seq([]), seq([1, 2]), seq([1, 2, 3, 4]), 5, True, 1.5, obj('plain'),
+               arr([('x', 'y')]), arr([('a', 1), ('b', 2), ('c', 3)]), seq([None]), seq([hx('p'), None, None]), seq([hx('p'), 0, 0])]
+
+
+def obj_program(rng, function):
+    cls = function.split('::')[0].rsplit('\\', 1)[1]
+    kind = {'Hooks': 'hooks', 'Basic': 'basic', 'Http': 'proxy'}[cls]
+    method = function.split('::')[1]
+    ctor = {'hooks': None, 'basic': None, 'proxy': None}[kind]
+    if kind == 'basic':
+        ctor = rng.choice(BASIC_CTORS)
+    if kind == 'proxy':
+        ctor = rng.choice(PROXY_CTORS)
+
+    # Hooks that attach() registers methods on are never dispatched: curl_setopt() on a non-handle throws.
+    names = HOOK_NAMES if kind == 'hooks' else [n for n in HOOK_NAMES if '.' not in n]
+
+    def reg():
+        return ['register', hx(rng.choice(names)), rng.choice(CALLBACKS), rng.choice(PRIORITIES)]
+
+    def disp():
+        return ['dispatch', hx(rng.choice(names)), rng.choice(PARAMS)]
+
+    ops = []
+    for _ in range(rng.randint(0, 6)):
+        k = rng.random()
+        if k < .4:
+            ops.append(reg())
+        elif k < .7:
+            ops.append(disp())
+        elif kind != 'hooks' and k < .8:
+            ops.append(['attach'])
+        else:
+            ops.append(reg())
+    focus = {'register': reg, 'dispatch': disp, '__wakeup': lambda: ['wakeup'], 'fsockopen_header': lambda: ['header', hx(rng.choice(['', 'GET / HTTP/1.1\r\n', 'x']))],
+             'getAuthString': lambda: ['auth'], 'get_auth_string': lambda: ['auth'], 'fsockopen_remote_socket': lambda: ['socket', hx(rng.choice(['', 'tcp://x:80']))],
+             'fsockopen_remote_host_path': lambda: ['hostpath', hx(rng.choice(['/a', ''])), hx(rng.choice(['http://x/y', '']))], '__construct': lambda: ['auth'] if kind != 'hooks' else disp(),
+             }
+    if method == 'register' and kind != 'hooks':
+        ops.insert(rng.randint(0, len(ops)), ['attach'])
+    else:
+        ops.insert(rng.randint(0, len(ops)), focus[method]())
+    if method == 'dispatch':
+        # make sure something is registered first on some programs
+        ops.insert(0, ['register', hx(rng.choice(names)), rng.choice(CALLBACKS[:3]), rng.choice(PRIORITIES[:6])])
+        ops.insert(1, ['register', hx(rng.choice(names)), rng.choice(CALLBACKS[:3]), rng.choice(PRIORITIES[:6])])
+    return {'kind': kind, 'ctor': ctor, 'ops': ops}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
@@ -326,6 +392,24 @@ def programs_for(function):
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls in ('Hooks', 'Auth\\Basic', 'Proxy\\Http'):
+        return [obj_program(rng, function) for _ in range(n)]
+    if cls == 'IdnaEncoder':
+        if method in ('encode', 'to_ascii', 'is_ascii', 'nameprep', 'utf8_to_codepoints', 'punycode_encode'):
+            out = []
+            for i in range(n):
+                if method == 'encode' and i % 15 == 4:
+                    out.append({'args': [rng.choice(NON_STRINGS + [obj('stringable')])]})
+                elif i < len(UTF8):
+                    out.append({'args': [hx(UTF8[i])]})
+                else:
+                    out.append({'args': [hx(rng.choice(UTF8) + rng.choice(['', '.', 'x', 'ü']) + rng.choice(UTF8))]})
+            return out
+        if method == 'digit_to_char':
+            pool = list(range(-3, 40)) + [100, -100]
+            return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+        if method == 'adapt':
+            return [{'args': [rng.choice([0, 1, 5, 100, 700, 1400, 5000, 100000, 123456789, 38, 455, 456, 2**31]), rng.choice([0, 1, 2, 3, 5, 10, 100]), rng.choice([True, False])]} for _ in range(n)]
     if cls == 'Iri':
         return [iri_program(rng, function) for _ in range(n)]
     if cls == 'Utility\\CaseInsensitiveDictionary':

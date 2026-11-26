@@ -2,7 +2,12 @@
 //! from `harness/php/requests-golden.php`).
 use serde_json::{Value as Json, json};
 use wprs_http_client::requests::{
-    Thrown, dictionary::Dictionary, input_validator as iv, ipv6, iri::Iri, ssl,
+    Thrown,
+    dictionary::Dictionary,
+    hooks::{Basic, Hooks, Proxy},
+    idna, input_validator as iv, ipv6,
+    iri::Iri,
+    ssl,
 };
 use wprs_php::{Key, PhpArray, Value};
 
@@ -31,6 +36,14 @@ fn object(kind: &str) -> Value {
 pub(crate) fn value_in(v: &Json) -> Result<Value, String> {
     if let Some(kind) = v.get("obj").and_then(Json::as_str) {
         return Ok(object(kind));
+    }
+    if let Some(tag) = v.get("cb") {
+        let mut properties = PhpArray::new();
+        properties.insert(Key::from_bytes(b"tag".to_vec()), value_in(tag)?);
+        return Ok(Value::Object {
+            class: "Wprs_Rq_Cb".to_owned(),
+            properties,
+        });
     }
     crate::comment_api_vectors::value_in(v)
 }
@@ -63,6 +76,9 @@ pub(crate) fn value_out(v: &Value) -> Json {
             .into_iter()
             .collect(),
         ),
+        Value::Object { class, properties } if class == "Wprs_Rq_Cb" => {
+            json!({"cb": value_out(&properties.get(&Key::from_bytes(b"tag".to_vec())).cloned().unwrap_or(Value::Null))})
+        }
         Value::Object { class, .. } => json!({"object": class}),
     }
 }
@@ -280,7 +296,99 @@ fn iri_program(input: &Json) -> Result<Json, String> {
     Ok(json!({"results": results, "all": value_out(&iri.properties())}))
 }
 
+/// A callback as the PHP log names it: its tag, or `fn` for the function.
+fn callback_tag(callback: &Value) -> Value {
+    match callback {
+        Value::Object { properties, .. } => properties
+            .get(&Key::from_bytes(b"tag".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null),
+        _ => Value::String(b"fn".to_vec()),
+    }
+}
+
+fn list(items: Vec<Value>) -> Value {
+    let mut out = PhpArray::new();
+    for (i, v) in items.into_iter().enumerate() {
+        out.insert(Key::Int(i as i64), v);
+    }
+    Value::Array(out)
+}
+
+/// One Hooks / Basic / Proxy program.
+fn object_program(input: &Json) -> Result<Json, String> {
+    let kind = input.get("kind").and_then(Json::as_str).ok_or("kind")?;
+    let ctor = value_in(input.get("ctor").ok_or("ctor")?)?;
+    let mut hooks = Hooks::default();
+    let mut basic = None;
+    let mut proxy = None;
+    match kind {
+        "basic" => match Basic::new(&ctor) {
+            Ok(b) => basic = Some(b),
+            Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+        },
+        "proxy" => match Proxy::new(&ctor) {
+            Ok(p) => proxy = Some(p),
+            Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+        },
+        _ => {}
+    }
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let result: Result<Value, Thrown> = match name {
+            "register" => hooks
+                .register(&arg(0), &arg(1), &arg(2))
+                .map(|()| Value::Null),
+            "dispatch" => hooks.dispatch(&arg(0), &arg(1)).map(|(ret, called)| {
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"ret".to_vec()), Value::Bool(ret));
+                let log = called
+                    .into_iter()
+                    .map(|(cb, params)| list(vec![callback_tag(&cb), list(params)]))
+                    .collect();
+                out.insert(Key::from_bytes(b"log".to_vec()), list(log));
+                Value::Array(out)
+            }),
+            "wakeup" => Err(Hooks::wakeup()),
+            "attach" => match (&basic, &proxy) {
+                (Some(b), _) => b.register(&mut hooks).map(|()| Value::Null),
+                (_, Some(p)) => p.register(&mut hooks).map(|()| Value::Null),
+                _ => Ok(Value::Null),
+            },
+            "header" => Ok(match (&basic, &proxy) {
+                (Some(b), _) => b.fsockopen_header(&arg(0)),
+                (_, Some(p)) => p.fsockopen_header(&arg(0)),
+                _ => Value::Null,
+            }),
+            "socket" => Ok(proxy
+                .as_ref()
+                .map_or(Value::Null, Proxy::fsockopen_remote_socket)),
+            "hostpath" => Ok(arg(1)),
+            "auth" => Ok(match (&basic, &proxy) {
+                (Some(b), _) => b.get_auth_string(),
+                (_, Some(p)) => p.get_auth_string(),
+                _ => Value::Null,
+            }),
+            other => return Err(format!("unknown op {other}")),
+        };
+        results.push(reply(result));
+    }
+    let props = match (&basic, &proxy) {
+        (Some(b), _) => b.properties(),
+        (_, Some(p)) => p.properties(),
+        _ => Value::Null,
+    };
+    Ok(json!({"results": results, "hooks": value_out(&hooks.dump()), "obj": value_out(&props)}))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("kind").is_some() {
+        return object_program(input);
+    }
     if input.get("ops").is_some() && input.get("ctor").is_some() {
         return iri_program(input);
     }
@@ -318,6 +426,30 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
             reply(ssl::verify_certificate(&arg(0), &arg(1)).map(Value::Bool))
         }
         "Port::get" => reply(ssl::port_get(&arg(0)).map(Value::Int)),
+        "IdnaEncoder::encode" => reply(idna::encode(&arg(0)).map(text)),
+        "IdnaEncoder::to_ascii" => reply(idna::to_ascii(&arg(0).to_string_bytes()).map(text)),
+        "IdnaEncoder::is_ascii" => {
+            reply(Ok(Value::Bool(idna::is_ascii(&arg(0).to_string_bytes()))))
+        }
+        "IdnaEncoder::nameprep" => reply(Ok(text(idna::nameprep(&arg(0).to_string_bytes())))),
+        "IdnaEncoder::utf8_to_codepoints" => reply(
+            idna::utf8_to_codepoints(&arg(0).to_string_bytes()).map(|points| {
+                let mut out = PhpArray::new();
+                for (i, p) in points.into_iter().enumerate() {
+                    out.insert(Key::Int(i as i64), Value::Int(p));
+                }
+                Value::Array(out)
+            }),
+        ),
+        "IdnaEncoder::punycode_encode" => {
+            reply(idna::punycode_encode(&arg(0).to_string_bytes()).map(text))
+        }
+        "IdnaEncoder::digit_to_char" => {
+            reply(idna::digit_to_char(arg(0).to_int()).map(|b| text(vec![b])))
+        }
+        "IdnaEncoder::adapt" => {
+            reply(idna::adapt(arg(0).to_int(), arg(1).to_int(), arg(2).to_bool()).map(Value::Float))
+        }
         other => return Err(format!("unknown requests vector {other}")),
     })
 }

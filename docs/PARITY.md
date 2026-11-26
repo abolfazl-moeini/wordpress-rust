@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 115 |
-| class | 824 | 184 |
+| class | 824 | 186 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2170 |
 | hook | 3110 | 509 |
-| method | 7528 | 1619 |
+| method | 7528 | 1640 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -611,8 +611,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WpOrg\Requests\Exception\Transport | wp-includes/Requests/src/Exception/Transport.php | not started |  |
 | class | WpOrg\Requests\Exception\Transport\Curl | wp-includes/Requests/src/Exception/Transport/Curl.php | not started |  |
 | class | WpOrg\Requests\HookManager | wp-includes/Requests/src/HookManager.php | not started |  |
-| class | WpOrg\Requests\Hooks | wp-includes/Requests/src/Hooks.php | not started |  |
-| class | WpOrg\Requests\IdnaEncoder | wp-includes/Requests/src/IdnaEncoder.php | not started |  |
+| class | WpOrg\Requests\Hooks | wp-includes/Requests/src/Hooks.php | verified | wprs_http_client::requests::hooks::Hooks; suite:WpOrg\Requests\Hooks::register, suite:WpOrg\Requests\Hooks::dispatch, suite:WpOrg\Requests\Hooks::__wakeup |
+| class | WpOrg\Requests\IdnaEncoder | wp-includes/Requests/src/IdnaEncoder.php | verified | wprs_http_client::requests::idna; suite:WpOrg\Requests\IdnaEncoder::encode, suite:WpOrg\Requests\IdnaEncoder::to_ascii, suite:WpOrg\Requests\IdnaEncoder::is_ascii, suite:WpOrg\Requests\IdnaEncoder::nameprep, suite:WpOrg\Requests\IdnaEncoder::utf8_to_codepoints, suite:WpOrg\Requests\IdnaEncoder::punycode_encode, suite:WpOrg\Requests\IdnaEncoder::digit_to_char, suite:WpOrg\Requests\IdnaEncoder::adapt |
 | class | WpOrg\Requests\Ipv6 | wp-includes/Requests/src/Ipv6.php | verified | wprs_http_client::requests::ipv6; suite:WpOrg\Requests\Ipv6::uncompress, suite:WpOrg\Requests\Ipv6::compress, suite:WpOrg\Requests\Ipv6::check_ipv6 |
 | class | WpOrg\Requests\Iri | wp-includes/Requests/src/Iri.php | verified | wprs_http_client::requests::iri::Iri; suite:WpOrg\Requests\Iri::__construct, suite:WpOrg\Requests\Iri::__toString, suite:WpOrg\Requests\Iri::__set, suite:WpOrg\Requests\Iri::__get, suite:WpOrg\Requests\Iri::__isset, suite:WpOrg\Requests\Iri::__unset, suite:WpOrg\Requests\Iri::__wakeup, suite:WpOrg\Requests\Iri::absolutize, suite:WpOrg\Requests\Iri::get_authority, suite:WpOrg\Requests\Iri::get_iauthority, suite:WpOrg\Requests\Iri::get_iri, suite:WpOrg\Requests\Iri::get_uri, suite:WpOrg\Requests\Iri::is_valid, suite:WpOrg\Requests\Iri::parse_iri, suite:WpOrg\Requests\Iri::remove_dot_segments, suite:WpOrg\Requests\Iri::remove_iunreserved_percent_encoded, suite:WpOrg\Requests\Iri::replace_invalid_with_pct_encoding, suite:WpOrg\Requests\Iri::scheme_normalization, suite:WpOrg\Requests\Iri::set_authority, suite:WpOrg\Requests\Iri::set_fragment, suite:WpOrg\Requests\Iri::set_host, suite:WpOrg\Requests\Iri::set_iri, suite:WpOrg\Requests\Iri::set_path, suite:WpOrg\Requests\Iri::set_port, suite:WpOrg\Requests\Iri::set_query, suite:WpOrg\Requests\Iri::set_scheme, suite:WpOrg\Requests\Iri::set_userinfo, suite:WpOrg\Requests\Iri::to_uri |
 | class | WpOrg\Requests\Port | wp-includes/Requests/src/Port.php | verified | wprs_http_client::requests::ssl; suite:WpOrg\Requests\Port::get |
@@ -10783,11 +10783,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | PHPMailer\PHPMailer\SMTP::verify | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | PHPMailer\PHPMailer\SMTP::xclient | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | WpOrg\Requests\Auth::register | wp-includes/Requests/src/Auth.php | not started |  |
-| method | WpOrg\Requests\Auth\Basic::__construct | wp-includes/Requests/src/Auth/Basic.php | not started |  |
+| method | WpOrg\Requests\Auth\Basic::__construct | wp-includes/Requests/src/Auth/Basic.php | verified | wprs_http_client::requests::hooks::Basic::__construct; suite:WpOrg\Requests\Auth\Basic::__construct |
 | method | WpOrg\Requests\Auth\Basic::curl_before_send | wp-includes/Requests/src/Auth/Basic.php | not started |  |
-| method | WpOrg\Requests\Auth\Basic::fsockopen_header | wp-includes/Requests/src/Auth/Basic.php | not started |  |
-| method | WpOrg\Requests\Auth\Basic::getAuthString | wp-includes/Requests/src/Auth/Basic.php | not started |  |
-| method | WpOrg\Requests\Auth\Basic::register | wp-includes/Requests/src/Auth/Basic.php | not started |  |
+| method | WpOrg\Requests\Auth\Basic::fsockopen_header | wp-includes/Requests/src/Auth/Basic.php | verified | wprs_http_client::requests::hooks::Basic::fsockopen_header; suite:WpOrg\Requests\Auth\Basic::fsockopen_header |
+| method | WpOrg\Requests\Auth\Basic::getAuthString | wp-includes/Requests/src/Auth/Basic.php | verified | wprs_http_client::requests::hooks::Basic::getAuthString; suite:WpOrg\Requests\Auth\Basic::getAuthString |
+| method | WpOrg\Requests\Auth\Basic::register | wp-includes/Requests/src/Auth/Basic.php | verified | wprs_http_client::requests::hooks::Basic::register; suite:WpOrg\Requests\Auth\Basic::register |
 | method | WpOrg\Requests\Autoload::load | wp-includes/Requests/src/Autoload.php | not started |  |
 | method | WpOrg\Requests\Autoload::register | wp-includes/Requests/src/Autoload.php | not started |  |
 | method | WpOrg\Requests\Cookie::__construct | wp-includes/Requests/src/Cookie.php | not started |  |
@@ -10825,17 +10825,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WpOrg\Requests\Exception\Transport\Curl::getReason | wp-includes/Requests/src/Exception/Transport/Curl.php | not started |  |
 | method | WpOrg\Requests\HookManager::dispatch | wp-includes/Requests/src/HookManager.php | not started |  |
 | method | WpOrg\Requests\HookManager::register | wp-includes/Requests/src/HookManager.php | not started |  |
-| method | WpOrg\Requests\Hooks::__wakeup | wp-includes/Requests/src/Hooks.php | not started |  |
-| method | WpOrg\Requests\Hooks::dispatch | wp-includes/Requests/src/Hooks.php | not started |  |
-| method | WpOrg\Requests\Hooks::register | wp-includes/Requests/src/Hooks.php | not started |  |
-| method | WpOrg\Requests\IdnaEncoder::adapt | wp-includes/Requests/src/IdnaEncoder.php | not started |  |
-| method | WpOrg\Requests\IdnaEncoder::digit_to_char | wp-includes/Requests/src/IdnaEncoder.php | not started |  |
-| method | WpOrg\Requests\IdnaEncoder::encode | wp-includes/Requests/src/IdnaEncoder.php | not started |  |
-| method | WpOrg\Requests\IdnaEncoder::is_ascii | wp-includes/Requests/src/IdnaEncoder.php | not started |  |
-| method | WpOrg\Requests\IdnaEncoder::nameprep | wp-includes/Requests/src/IdnaEncoder.php | not started |  |
-| method | WpOrg\Requests\IdnaEncoder::punycode_encode | wp-includes/Requests/src/IdnaEncoder.php | not started |  |
-| method | WpOrg\Requests\IdnaEncoder::to_ascii | wp-includes/Requests/src/IdnaEncoder.php | not started |  |
-| method | WpOrg\Requests\IdnaEncoder::utf8_to_codepoints | wp-includes/Requests/src/IdnaEncoder.php | not started |  |
+| method | WpOrg\Requests\Hooks::__wakeup | wp-includes/Requests/src/Hooks.php | verified | wprs_http_client::requests::hooks::Hooks::__wakeup; suite:WpOrg\Requests\Hooks::__wakeup |
+| method | WpOrg\Requests\Hooks::dispatch | wp-includes/Requests/src/Hooks.php | verified | wprs_http_client::requests::hooks::Hooks::dispatch; suite:WpOrg\Requests\Hooks::dispatch |
+| method | WpOrg\Requests\Hooks::register | wp-includes/Requests/src/Hooks.php | verified | wprs_http_client::requests::hooks::Hooks::register; suite:WpOrg\Requests\Hooks::register |
+| method | WpOrg\Requests\IdnaEncoder::adapt | wp-includes/Requests/src/IdnaEncoder.php | verified | wprs_http_client::requests::idna::adapt; suite:WpOrg\Requests\IdnaEncoder::adapt |
+| method | WpOrg\Requests\IdnaEncoder::digit_to_char | wp-includes/Requests/src/IdnaEncoder.php | verified | wprs_http_client::requests::idna::digit_to_char; suite:WpOrg\Requests\IdnaEncoder::digit_to_char |
+| method | WpOrg\Requests\IdnaEncoder::encode | wp-includes/Requests/src/IdnaEncoder.php | verified | wprs_http_client::requests::idna::encode; suite:WpOrg\Requests\IdnaEncoder::encode |
+| method | WpOrg\Requests\IdnaEncoder::is_ascii | wp-includes/Requests/src/IdnaEncoder.php | verified | wprs_http_client::requests::idna::is_ascii; suite:WpOrg\Requests\IdnaEncoder::is_ascii |
+| method | WpOrg\Requests\IdnaEncoder::nameprep | wp-includes/Requests/src/IdnaEncoder.php | verified | wprs_http_client::requests::idna::nameprep; suite:WpOrg\Requests\IdnaEncoder::nameprep |
+| method | WpOrg\Requests\IdnaEncoder::punycode_encode | wp-includes/Requests/src/IdnaEncoder.php | verified | wprs_http_client::requests::idna::punycode_encode; suite:WpOrg\Requests\IdnaEncoder::punycode_encode |
+| method | WpOrg\Requests\IdnaEncoder::to_ascii | wp-includes/Requests/src/IdnaEncoder.php | verified | wprs_http_client::requests::idna::to_ascii; suite:WpOrg\Requests\IdnaEncoder::to_ascii |
+| method | WpOrg\Requests\IdnaEncoder::utf8_to_codepoints | wp-includes/Requests/src/IdnaEncoder.php | verified | wprs_http_client::requests::idna::utf8_to_codepoints; suite:WpOrg\Requests\IdnaEncoder::utf8_to_codepoints |
 | method | WpOrg\Requests\Ipv6::check_ipv6 | wp-includes/Requests/src/Ipv6.php | verified | wprs_http_client::requests::ipv6::check_ipv6; suite:WpOrg\Requests\Ipv6::check_ipv6 |
 | method | WpOrg\Requests\Ipv6::compress | wp-includes/Requests/src/Ipv6.php | verified | wprs_http_client::requests::ipv6::compress; suite:WpOrg\Requests\Ipv6::compress |
 | method | WpOrg\Requests\Ipv6::split_v6_v4 | wp-includes/Requests/src/Ipv6.php | verified | wprs_http_client::requests::ipv6 (split_v6_v4); suite:WpOrg\Requests\Ipv6::compress, suite:WpOrg\Requests\Ipv6::check_ipv6 |
@@ -10870,13 +10870,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WpOrg\Requests\Iri::to_uri | wp-includes/Requests/src/Iri.php | verified | wprs_http_client::requests::iri::Iri::to_uri; suite:WpOrg\Requests\Iri::to_uri |
 | method | WpOrg\Requests\Port::get | wp-includes/Requests/src/Port.php | verified | wprs_http_client::requests::ssl::port_get; suite:WpOrg\Requests\Port::get |
 | method | WpOrg\Requests\Proxy::register | wp-includes/Requests/src/Proxy.php | not started |  |
-| method | WpOrg\Requests\Proxy\Http::__construct | wp-includes/Requests/src/Proxy/Http.php | not started |  |
+| method | WpOrg\Requests\Proxy\Http::__construct | wp-includes/Requests/src/Proxy/Http.php | verified | wprs_http_client::requests::hooks::Proxy::__construct; suite:WpOrg\Requests\Proxy\Http::__construct |
 | method | WpOrg\Requests\Proxy\Http::curl_before_send | wp-includes/Requests/src/Proxy/Http.php | not started |  |
-| method | WpOrg\Requests\Proxy\Http::fsockopen_header | wp-includes/Requests/src/Proxy/Http.php | not started |  |
-| method | WpOrg\Requests\Proxy\Http::fsockopen_remote_host_path | wp-includes/Requests/src/Proxy/Http.php | not started |  |
-| method | WpOrg\Requests\Proxy\Http::fsockopen_remote_socket | wp-includes/Requests/src/Proxy/Http.php | not started |  |
-| method | WpOrg\Requests\Proxy\Http::get_auth_string | wp-includes/Requests/src/Proxy/Http.php | not started |  |
-| method | WpOrg\Requests\Proxy\Http::register | wp-includes/Requests/src/Proxy/Http.php | not started |  |
+| method | WpOrg\Requests\Proxy\Http::fsockopen_header | wp-includes/Requests/src/Proxy/Http.php | verified | wprs_http_client::requests::hooks::Proxy::fsockopen_header; suite:WpOrg\Requests\Proxy\Http::fsockopen_header |
+| method | WpOrg\Requests\Proxy\Http::fsockopen_remote_host_path | wp-includes/Requests/src/Proxy/Http.php | verified | wprs_http_client::requests::hooks::Proxy::fsockopen_remote_host_path; suite:WpOrg\Requests\Proxy\Http::fsockopen_remote_host_path |
+| method | WpOrg\Requests\Proxy\Http::fsockopen_remote_socket | wp-includes/Requests/src/Proxy/Http.php | verified | wprs_http_client::requests::hooks::Proxy::fsockopen_remote_socket; suite:WpOrg\Requests\Proxy\Http::fsockopen_remote_socket |
+| method | WpOrg\Requests\Proxy\Http::get_auth_string | wp-includes/Requests/src/Proxy/Http.php | verified | wprs_http_client::requests::hooks::Proxy::get_auth_string; suite:WpOrg\Requests\Proxy\Http::get_auth_string |
+| method | WpOrg\Requests\Proxy\Http::register | wp-includes/Requests/src/Proxy/Http.php | verified | wprs_http_client::requests::hooks::Proxy::register; suite:WpOrg\Requests\Proxy\Http::register |
 | method | WpOrg\Requests\Requests::__construct | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::add_transport | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::compatible_gzinflate | wp-includes/Requests/src/Requests.php | not started |  |

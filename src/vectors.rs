@@ -811,6 +811,93 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_update_comment_count", comment_api),
     ("wp_check_comment_flood", comment_api),
     ("check_comment_flood_db", comment_api),
+    ("WpOrg\\Requests\\Proxy\\Http::get_auth_string", requests),
+    ("WpOrg\\Requests\\Proxy\\Http::fsockopen_header", requests),
+    (
+        "WpOrg\\Requests\\Proxy\\Http::fsockopen_remote_host_path",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Proxy\\Http::fsockopen_remote_socket",
+        requests,
+    ),
+    ("WpOrg\\Requests\\Proxy\\Http::register", requests),
+    ("WpOrg\\Requests\\Proxy\\Http::__construct", requests),
+    ("WpOrg\\Requests\\Auth\\Basic::getAuthString", requests),
+    ("WpOrg\\Requests\\Auth\\Basic::fsockopen_header", requests),
+    ("WpOrg\\Requests\\Auth\\Basic::register", requests),
+    ("WpOrg\\Requests\\Auth\\Basic::__construct", requests),
+    ("WpOrg\\Requests\\Hooks::__wakeup", requests),
+    ("WpOrg\\Requests\\Hooks::dispatch", requests),
+    ("WpOrg\\Requests\\Hooks::register", requests),
+    ("WpOrg\\Requests\\IdnaEncoder::adapt", requests),
+    ("WpOrg\\Requests\\IdnaEncoder::digit_to_char", requests),
+    ("WpOrg\\Requests\\IdnaEncoder::punycode_encode", requests),
+    ("WpOrg\\Requests\\IdnaEncoder::utf8_to_codepoints", requests),
+    ("WpOrg\\Requests\\IdnaEncoder::nameprep", requests),
+    ("WpOrg\\Requests\\IdnaEncoder::is_ascii", requests),
+    ("WpOrg\\Requests\\IdnaEncoder::to_ascii", requests),
+    ("WpOrg\\Requests\\IdnaEncoder::encode", requests),
+    (
+        "WpOrg\\Requests\\Iri::replace_invalid_with_pct_encoding",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Iri::remove_iunreserved_percent_encoded",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getAll",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getIterator",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetUnset",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetSet",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetGet",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetExists",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::__construct",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_curl_handle",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_iterable",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::has_array_access",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_stringable_object",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_numeric_array_key",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_string_or_stringable",
+        requests,
+    ),
     ("WpOrg\\Requests\\Iri::to_uri", requests),
     ("WpOrg\\Requests\\Iri::set_userinfo", requests),
     ("WpOrg\\Requests\\Iri::set_scheme", requests),
