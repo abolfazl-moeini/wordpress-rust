@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 0 |
+| function | 4383 | 34 |
 | hook | 3110 | 3 |
 | method | 7528 | 20 |
 | rest-route | 257 | 0 |
@@ -2211,60 +2211,60 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | install_search_form | wp-admin/includes/plugin-install.php | not started |  |
 | function | plugins_api | wp-admin/includes/plugin-install.php | not started |  |
 | function | wp_get_plugin_action_button | wp-admin/includes/plugin-install.php | not started |  |
-| function | _get_dropins | wp-admin/includes/plugin.php | not started |  |
-| function | _get_plugin_data_markup_translate | wp-admin/includes/plugin.php | not started |  |
-| function | _sort_uname_callback | wp-admin/includes/plugin.php | not started |  |
+| function | _get_dropins | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::get_dropins_list; golden:get_plugin_data:0000 |
+| function | _get_plugin_data_markup_translate | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::get_plugin_data_markup_translate; golden:get_plugin_data:0000 |
+| function | _sort_uname_callback | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::sort_uname_callback; golden:get_plugin_data:0000 |
 | function | activate_plugin | wp-admin/includes/plugin.php | not started |  |
 | function | activate_plugins | wp-admin/includes/plugin.php | not started |  |
-| function | add_allowed_options | wp-admin/includes/plugin.php | not started |  |
-| function | add_comments_page | wp-admin/includes/plugin.php | not started |  |
-| function | add_dashboard_page | wp-admin/includes/plugin.php | not started |  |
-| function | add_links_page | wp-admin/includes/plugin.php | not started |  |
-| function | add_management_page | wp-admin/includes/plugin.php | not started |  |
-| function | add_media_page | wp-admin/includes/plugin.php | not started |  |
-| function | add_menu_page | wp-admin/includes/plugin.php | not started |  |
-| function | add_options_page | wp-admin/includes/plugin.php | not started |  |
-| function | add_pages_page | wp-admin/includes/plugin.php | not started |  |
-| function | add_plugins_page | wp-admin/includes/plugin.php | not started |  |
-| function | add_posts_page | wp-admin/includes/plugin.php | not started |  |
-| function | add_submenu_page | wp-admin/includes/plugin.php | not started |  |
-| function | add_theme_page | wp-admin/includes/plugin.php | not started |  |
-| function | add_users_page | wp-admin/includes/plugin.php | not started |  |
+| function | add_allowed_options | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_allowed_options; golden:add_allowed_options:0000 |
+| function | add_comments_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_comments_page; golden:add_menu_page:0001 |
+| function | add_dashboard_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_dashboard_page; golden:add_menu_page:0001 |
+| function | add_links_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_links_page; golden:add_menu_page:0001 |
+| function | add_management_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_management_page; golden:add_menu_page:0001 |
+| function | add_media_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_media_page; golden:add_menu_page:0001 |
+| function | add_menu_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_menu_page; golden:add_menu_page:0000, golden:add_menu_page:0001 |
+| function | add_options_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_options_page; golden:add_menu_page:0001, golden:get_admin_page_parent:0000 |
+| function | add_pages_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_pages_page; golden:add_menu_page:0001 |
+| function | add_plugins_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_plugins_page; golden:add_menu_page:0001 |
+| function | add_posts_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_posts_page; golden:add_menu_page:0001 |
+| function | add_submenu_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_submenu_page; golden:add_menu_page:0000, golden:add_menu_page:0001 |
+| function | add_theme_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_theme_page; golden:add_menu_page:0001 |
+| function | add_users_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::add_users_page; golden:add_menu_page:0001 |
 | function | deactivate_plugins | wp-admin/includes/plugin.php | not started |  |
 | function | deactivated_plugins_notice | wp-admin/includes/plugin.php | not started |  |
 | function | delete_plugins | wp-admin/includes/plugin.php | not started |  |
-| function | get_admin_page_parent | wp-admin/includes/plugin.php | not started |  |
-| function | get_admin_page_title | wp-admin/includes/plugin.php | not started |  |
+| function | get_admin_page_parent | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::get_admin_page_parent; golden:get_admin_page_parent:0000 |
+| function | get_admin_page_title | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::get_admin_page_title; golden:get_admin_page_parent:0000 |
 | function | get_dropins | wp-admin/includes/plugin.php | not started |  |
 | function | get_mu_plugins | wp-admin/includes/plugin.php | not started |  |
-| function | get_plugin_data | wp-admin/includes/plugin.php | not started |  |
+| function | get_plugin_data | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::get_plugin_data; golden:get_plugin_data:0000 |
 | function | get_plugin_files | wp-admin/includes/plugin.php | not started |  |
-| function | get_plugin_page_hook | wp-admin/includes/plugin.php | not started |  |
-| function | get_plugin_page_hookname | wp-admin/includes/plugin.php | not started |  |
+| function | get_plugin_page_hook | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::get_plugin_page_hook; golden:get_admin_page_parent:0000 |
+| function | get_plugin_page_hookname | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::get_plugin_page_hookname; golden:get_admin_page_parent:0000 |
 | function | get_plugins | wp-admin/includes/plugin.php | not started |  |
-| function | is_network_only_plugin | wp-admin/includes/plugin.php | not started |  |
-| function | is_plugin_active | wp-admin/includes/plugin.php | not started |  |
-| function | is_plugin_active_for_network | wp-admin/includes/plugin.php | not started |  |
-| function | is_plugin_inactive | wp-admin/includes/plugin.php | not started |  |
-| function | is_plugin_paused | wp-admin/includes/plugin.php | not started |  |
+| function | is_network_only_plugin | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::is_network_only_plugin; golden:get_plugin_data:0001 |
+| function | is_plugin_active | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::is_plugin_active; golden:get_plugin_data:0000 |
+| function | is_plugin_active_for_network | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::is_plugin_active_for_network; golden:get_plugin_data:0000 |
+| function | is_plugin_inactive | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::is_plugin_inactive; golden:get_plugin_data:0000 |
+| function | is_plugin_paused | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::is_plugin_paused; golden:get_plugin_data:0000 |
 | function | is_uninstallable_plugin | wp-admin/includes/plugin.php | not started |  |
-| function | menu_page_url | wp-admin/includes/plugin.php | not started |  |
-| function | option_update_filter | wp-admin/includes/plugin.php | not started |  |
+| function | menu_page_url | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::menu_page_url; golden:add_menu_page:0000, golden:add_menu_page:0001 |
+| function | option_update_filter | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::option_update_filter; golden:add_allowed_options:0000 |
 | function | paused_plugins_notice | wp-admin/includes/plugin.php | not started |  |
 | function | plugin_sandbox_scrape | wp-admin/includes/plugin.php | not started |  |
-| function | remove_allowed_options | wp-admin/includes/plugin.php | not started |  |
-| function | remove_menu_page | wp-admin/includes/plugin.php | not started |  |
-| function | remove_submenu_page | wp-admin/includes/plugin.php | not started |  |
+| function | remove_allowed_options | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::remove_allowed_options; golden:add_allowed_options:0000 |
+| function | remove_menu_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::remove_menu_page; golden:add_menu_page:0000 |
+| function | remove_submenu_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::remove_submenu_page; golden:add_menu_page:0000 |
 | function | resume_plugin | wp-admin/includes/plugin.php | not started |  |
 | function | settings_fields | wp-admin/includes/plugin.php | implemented | src/admin/settings.rs::settings_fields; admin:settings, admin:settings-writes |
 | function | uninstall_plugin | wp-admin/includes/plugin.php | not started |  |
-| function | user_can_access_admin_page | wp-admin/includes/plugin.php | not started |  |
+| function | user_can_access_admin_page | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::user_can_access_admin_page; golden:get_admin_page_parent:0000 |
 | function | validate_active_plugins | wp-admin/includes/plugin.php | not started |  |
 | function | validate_plugin | wp-admin/includes/plugin.php | implemented | src/admin/plugins.rs::invalid_plugin; admin:core, admin:core-writes |
 | function | validate_plugin_requirements | wp-admin/includes/plugin.php | not started |  |
 | function | wp_add_privacy_policy_content | wp-admin/includes/plugin.php | not started |  |
 | function | wp_clean_plugins_cache | wp-admin/includes/plugin.php | not started |  |
-| function | wp_get_plugin_error | wp-admin/includes/plugin.php | not started |  |
+| function | wp_get_plugin_error | wp-admin/includes/plugin.php | verified | src/admin/plugin_api.rs::wp_get_plugin_error; golden:get_plugin_data:0000 |
 | function | _admin_notice_post_locked | wp-admin/includes/post.php | not started |  |
 | function | _disable_block_editor_for_navigation_post_type | wp-admin/includes/post.php | not started |  |
 | function | _disable_content_editor_for_navigation_post_type | wp-admin/includes/post.php | not started |  |

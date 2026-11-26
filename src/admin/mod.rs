@@ -42,6 +42,7 @@ mod options;
 pub(crate) mod page;
 mod permalink;
 mod permalink_template;
+pub(crate) mod plugin_api;
 mod plugin_install;
 mod plugins;
 pub(crate) mod post_ajax;

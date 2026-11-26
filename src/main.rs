@@ -85,6 +85,7 @@ mod option_vectors;
 mod page_walkers;
 mod page_walkers_vectors;
 mod parity;
+mod plugin_api_vectors;
 mod post_api_check;
 mod post_api_vectors;
 mod post_template;
