@@ -115,7 +115,10 @@ GETID3_FUNCS = ['BigEndian2Int', 'LittleEndian2Int', 'BigEndian2String', 'Little
                 'iconv_fallback_utf16le_iso88591', 'iconv_fallback_utf16_iso88591', 'iconv_fallback_utf16_utf8',
                 'Bin2Dec', 'Dec2Bin', 'Bin2String', 'BigEndian2Bin', 'LittleEndian2Bin', 'SafeDiv', 'DecimalizeFraction', 'DecimalBinary2Float', 'FixedPoint8_8',
                 'FixedPoint16_16', 'FixedPoint2_30', 'DateMac2Unix', 'PlaytimeString', 'RGADnameLookup', 'RGADoriginatorLookup', 'RGADadjustmentLookup',
-                'RGADgainString', 'RGADamplitude2dB', 'trimNullByte', 'ImageExtFromMime', 'BigEndian2Float', 'LittleEndian2Float']
+                'RGADgainString', 'RGADamplitude2dB', 'trimNullByte', 'ImageExtFromMime', 'BigEndian2Float', 'LittleEndian2Float',
+                'array_max', 'array_min', 'array_merge_clobber', 'array_merge_noclobber', 'flipped_array_merge_noclobber', 'CreateDeepArray', 'fileextension',
+                'mb_basename', 'PrintHexBytes', 'MultiByteCharString2HTML', 'recursiveMultiByteCharString2HTML', 'Float2BinaryDecimal', 'NormalizeBinaryPoint',
+                'Float2String']
 for _m in GETID3_FUNCS:
     COUNTS[f'getid3_lib::{_m}'] = 192
     SOURCES[f'getid3_lib::{_m}'] = 'wp-includes/ID3/getid3.lib.php'
@@ -127,6 +130,26 @@ PHPMAILER_INSTANCE = {'secureHeader', 'has8bitChars', 'headerLine', 'textLine', 
 for _m in PHPMAILER_FUNCS:
     COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
     SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
+MAILER_METHODS = ['isHTML', 'isSMTP', 'isMail', 'isSendmail', 'isQmail', 'parseSendmailPath', 'addAddress', 'addCC', 'addBCC', 'addReplyTo', 'addOrEnqueueAnAddress', 'addAnAddress',
+                  'setFrom', 'getLastMessageID', 'validateAddress', 'idnSupported', 'punyencodeAddress', 'addressHasUnicodeLocalPart', 'anyAddressHasUnicodeLocalPart',
+                  'needsSMTPUTF8', 'clearQueuedAddresses', 'clearAddresses', 'clearCCs', 'clearBCCs', 'clearReplyTos', 'clearAllRecipients', 'clearAttachments',
+                  'clearCustomHeaders', 'clearCustomHeader', 'replaceCustomHeader', 'addCustomHeader', 'getCustomHeaders', 'getToAddresses', 'getCcAddresses',
+                  'getBccAddresses', 'getReplyToAddresses', 'getAllRecipientAddresses', 'setError', 'isError', 'lang', 'setLanguage', 'getTranslations', 'validateEncoding',
+                  'cidExists', 'inlineImageExists', 'attachmentExists', 'alternativeExists', 'setMessageType', 'getBoundary', 'endBoundary', 'set', 'setWordWrap',
+                  'getAttachments', 'addAttachment', 'addStringAttachment', 'addEmbeddedImage', 'addStringEmbeddedImage',
+                  '__construct', 'setLE', 'fileIsAccessible', 'isValidHost', 'serverHostname', 'setSMTPXclientAttribute', 'getSMTPXclientAttributes',
+                  'sign', 'getBoundaries', 'getMailMIME', 'getSentMIMEMessage', 'encodeFile', 'attachAll', 'sanitiseDate', 'createHeader',
+                  'decodeHeader', 'parseEmailString', 'parseSimplerAddresses', 'parseAddresses', 'html2text', 'msgHTML', 'getOAuth', 'doCallback', 'edebug']
+for _m in MAILER_METHODS:
+    COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
+    SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
+MAIL_EXTRA = ['PHPMailer\\PHPMailer\\POP3::setError', 'PHPMailer\\PHPMailer\\POP3::getErrors', 'PHPMailer\\PHPMailer\\POP3::checkResponse', 'PHPMailer\\PHPMailer\\POP3::catchWarning',
+              'PHPMailer\\PHPMailer\\POP3::stripControls', 'PHPMailer\\PHPMailer\\DSNConfigurator::mailer', 'PHPMailer\\PHPMailer\\DSNConfigurator::configure', 'PHPMailer\\PHPMailer\\DSNConfigurator::parseDSN',
+              'PHPMailer\\PHPMailer\\DSNConfigurator::applyConfig', 'PHPMailer\\PHPMailer\\DSNConfigurator::configureSMTP', 'PHPMailer\\PHPMailer\\DSNConfigurator::configureOptions',
+              'PHPMailer\\PHPMailer\\DSNConfigurator::parseUrl', 'PHPMailer\\PHPMailer\\Exception::errorMessage']
+for _m in MAIL_EXTRA:
+    COUNTS[_m] = 192
+    SOURCES[_m] = 'wp-includes/PHPMailer/' + _m.split('\\')[2].split('::')[0] + '.php'
 SP_OBJ = {
     'SimplePie\\XML\\Declaration\\Parser': ('XML/Declaration/Parser.php', 'xmldecl', ['__construct', 'before_version_name', 'encoding_equals', 'encoding_name', 'encoding_value', 'get_value',
                                                                            'has_data', 'parse', 'skip_whitespace', 'standalone_equals', 'standalone_name', 'standalone_value',
@@ -1210,6 +1233,125 @@ def getid3_program(rng, function):
         if r < .9:
             return {'args': [hx(bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 1, 2, 3, 4, 4, 5, 8, 8, 8, 10, 10, 12]))))]}
         return {'args': [rng.choice(GETID3_ODD)]}
+    if name in ('array_max', 'array_min'):
+        keys = ['a', 'b', 'c', 0, 1, 2, 5, 'x', '7', 'k']
+        items = []
+        for _ in range(rng.choice([0, 1, 2, 3, 4, 6])):
+            v = rng.choice([0, 1, -1, 5, 5, 7, 100, -100, 2**40, -2**40, 1.5, -0.5, 7.0, 5.0, 3.25, 1e10, seq([1, 2]), seq([]), arr([('z', 9)])])
+            items.append((rng.choice(keys), v))
+        data = arr(items) if rng.random() < .5 else seq([v for _, v in items])
+        if rng.random() < .04:
+            data = rng.choice([None, 5, hx('abc'), False])
+        return {'args': [data] + ([rng.choice([True, False, 1, 0])] if rng.random() < .6 else [])}
+    if name in ('array_merge_clobber', 'array_merge_noclobber'):
+        def mk(depth):
+            pairs = []
+            for _ in range(rng.choice([0, 1, 2, 3, 4])):
+                k = rng.choice(['a', 'b', 'c', 'd', 0, 1, 2, '3', 'x'])
+                r = rng.random()
+                if depth < 2 and r < .3:
+                    v = mk(depth + 1)
+                elif r < .4:
+                    v = None
+                else:
+                    v = rng.choice([1, 2, 'one', 'two', 1.5, True, False, 0, '', 's'])
+                    if isinstance(v, str):
+                        v = hx(v)
+                pairs.append((k, v))
+            return arr(pairs)
+        args = [mk(0), mk(0)]
+        if rng.random() < .05:
+            args[rng.randrange(2)] = rng.choice([None, 5, hx('a'), False, True])
+        return {'args': args}
+    if name == 'flipped_array_merge_noclobber':
+        def mk():
+            vals = [rng.choice(['a', 'b', 'c', 'd', 'e', '1', '2', '10', 'x y', 0, 1, 2, 3, 5, 7, 10]) for _ in range(rng.choice([0, 1, 2, 3, 5]))]
+            vals = [hx(v) if isinstance(v, str) else v for v in vals]
+            if rng.random() < .5:
+                return seq(vals)
+            return arr([(rng.choice(['p', 'q', 'r', 4, 5, 6, 'z']), v) for v in vals])
+        args = [mk(), mk()]
+        if rng.random() < .05:
+            args[rng.randrange(2)] = rng.choice([None, 5, hx('a'), False])
+        return {'args': args}
+    if name == 'CreateDeepArray':
+        path = rng.choice(['/path/to/my', 'path/to/my', '///a//b', 'solo', '', '/', '//', 'a/b/', '1/2/3', 'a/0/b', '/10/x', 'p::q::r', '::a::b', 'a.b.c', '.a.b', 'ab|cd|ef', '/a/.b'])
+        sep = rng.choice(['/', '/', '/', '.', '::', '|', '/.', ':'])
+        if sep == '/.' and '..' in path:
+            sep = '/'
+        value = rng.choice([hx('file.txt'), 5, 1.5, None, True, seq([1, 2]), hx('')])
+        return {'args': [hx(path), hx(sep), value]}
+    if name == 'fileextension':
+        fn = rng.choice(['file.txt', 'archive.tar.gz', 'noext', '', '.hidden', 'a.', 'a.b.c.d', '...', 'dir.d/file', 'x.TXT', '.', 'one.two.three.four.five', 'a..b'])
+        args = [hx(fn)]
+        if rng.random() < .6:
+            args.append(rng.choice([0, 1, 2, 3, 4, 5, 6]))
+        return {'args': args}
+    if name == 'mb_basename':
+        path = rng.choice(['/a/b/c.txt', 'c.txt', '/a/b/', '/a/b/ ', 'a/b/c.mp3 ', '', '/', '//', ' ', 'dir/', 'x', 'a.b.c', '/a b/c d.e', 'C:\\x\\y', 'a//b//', 'caf\u00e9/\u00fcber.ogg', '/.hidden', 'a/ b'])
+        args = [hx(path)]
+        if rng.random() < .6:
+            args.append(hx(rng.choice(['', '.txt', '.mp3', 'c.txt', 'txt', 'x', '.b.c', 'ber.ogg'])))
+        return {'args': args}
+    if name == 'PrintHexBytes':
+        raw = bytes(rng.choice([0, 1, 9, 10, 31, 32, 38, 39, 34, 60, 62, 65, 97, 126, 127, 128, 200, 255, rng.randrange(256)]) for _ in range(rng.choice([0, 1, 2, 3, 6, 10])))
+        args = [hx(raw)]
+        if rng.random() < .8:
+            args.append(rng.choice([True, False, 1, 0]))
+            if rng.random() < .8:
+                args.append(rng.choice([True, False, 1, 0]))
+                if rng.random() < .8:
+                    args.append(rng.choice([hx('UTF-8'), hx('utf-8'), hx('ISO-8859-1'), True, False, hx(''), None, 0, hx('0')]))
+        return {'args': args}
+    if name in ('MultiByteCharString2HTML', 'recursiveMultiByteCharString2HTML'):
+        charset = rng.choice(['ISO-8859-1', 'iso-8859-1', 'utf-8', 'UTF-8', 'utf-16le', 'utf-16be', 'UTF-16BE', 'cp1252', 'windows-1251', 'koi8-r', 'big5', 'euc-jp', 'sjis', '866', 'nope', '', 'ascii'])
+        ascii_pool = ['plain', 'a&b', '<tag attr="v">', "it's", 'x > y', '', ' ', '"q"', 'tab\there', 'del\x7f', 'ctl\x01\x1f', 'a b c', '&amp;']
+        if charset.lower() == 'utf-8':
+            texts = ascii_pool + ['caf\u00e9', '\u20ac100', 'emoji \U0001f600!', '\u00a4', '\u0000x', 'mixed \u00e9\u00e8 <b>', '\u4e2d\u6587']
+            texts = [t.encode('utf-8') for t in texts] + [b'\xc3', b'\xe2\x82', b'\xf0\x9f\x98', b'\x80', b'a\xffb', b'\xc3(']
+        elif charset.lower() in ('utf-16le', 'utf-16be'):
+            texts = [bytes(rng.choice([0, 0x20, 0x41, 0x7e, 0x7f, 0x80, 0xff, rng.randrange(256)]) for _ in range(rng.choice([0, 1, 2, 3, 4, 5, 8]))) for _ in range(4)]
+        else:
+            texts = [t.encode('latin-1') for t in ascii_pool]
+            if charset.lower() in ('iso-8859-1', 'iso8859-1'):
+                texts += [bytes([0xa0, 0xa9, 0xe9, 0xff, 0x41, 0x80, 0x9f, 0xc0, 0xd7, 0xf7]), b'caf\xe9 <\xa4> &\xa0']
+        text = rng.choice(texts)
+        if name == 'MultiByteCharString2HTML':
+            first = hx(text)
+            if rng.random() < .08 and charset.lower() not in ('utf-16le', 'utf-16be'):
+                first = rng.choice([5, 1.5, -3, 100])
+            args = [first]
+        else:
+            leaf = lambda: rng.choice([hx(text), hx(rng.choice(texts)), 5, 1.5, None, True])
+            data = rng.choice([hx(text), seq([leaf(), leaf()]), arr([('a', leaf()), ('b', seq([leaf(), arr([('c', leaf())])]))]), 5, None, seq([])])
+            args = [data]
+        if rng.random() < .85:
+            args.append(hx(charset))
+        return {'args': args}
+    if name == 'Float2BinaryDecimal':
+        return {'args': [rng.choice([1.5, -1.5, 0.5, -0.5, 0.1, 0.75, 3.0, 10.0, 255.5, 1234.5678, 1e-5, 0.3, 1e10, 123456789.125, -7.25, 0.001, 2.5, 1e15, 5, -5, 0, 100, 4503599627370496.0, 0.2, -0.1, 1e-10])]}
+    if name == 'NormalizeBinaryPoint':
+        bits = ''.join(rng.choice('01') for _ in range(rng.choice([1, 2, 3, 5, 8, 12, 30, 60, 80])))
+        if '1' not in bits:
+            bits += '1'
+        dot = rng.random()
+        if dot < .1:
+            text = bits
+        elif dot < .2:
+            text = '.' + bits
+        elif dot < .3:
+            text = bits + '.'
+        else:
+            cut = rng.randrange(len(bits) + 1)
+            text = bits[:cut] + '.' + bits[cut:]
+        args = [hx(text)]
+        if rng.random() < .8:
+            args.append(rng.choice([0, 1, 2, 7, 10, 23, 52, 64, 100]))
+        return {'args': args}
+    if name == 'Float2String':
+        value = rng.choice([1.5, -1.5, 0.5, 0.1, 3.0, 10.0, 255.5, 1234.5678, 1e-5, 0.3, 123456.789, 2.0, 1.0, 100.25, 1e10, 0.007, 8.0, 3.14159, 5, 7, 100, -2, -0.25, -100.5, 1e-3, 65536.0])
+        bits = rng.choice([32, 32, 64, 64, 16, 8, 0, hx('32'), hx('64'), True, hx('abc'), None, 128])
+        return {'args': [value, bits]}
     value = getid3_string(rng) if rng.random() < .92 else rng.choice(GETID3_ODD)
     args = [value]
     if name in ('iconv_fallback_iso88591_utf8', 'iconv_fallback_iso88591_utf16be', 'iconv_fallback_iso88591_utf16le', 'iconv_fallback_utf8_utf16be',
@@ -1342,6 +1484,405 @@ def mail_header_text(rng, charset):
 
 MAIL_CHARSETS = ['utf-8', 'UTF-8', 'iso-8859-1', 'us-ascii', 'windows-1252']
 MAIL_POSITIONS = ['text', 'phrase', 'comment', 'TEXT', 'Phrase', 'COMMENT', '', 'other']
+
+
+MAILER_ADDR_OK = ['a@example.com', 'User@Example.COM', 'first.last@sub.example.org', '"quoted local"@example.com', 'a+b@example.co.uk', 'x@[192.168.0.1]', 'x@[IPv6:2001:db8::1]',
+                  'a_b-c@d-e.fr', 'a@b.cc', 'o\'brien@example.ie', 'A@EXAMPLE.COM', 'a@example.com', 'test@xn--nxasmq6b.example', '!#$%&*+/=?^_`{|}~-@example.org', 'a.b@c.d.e.fg']
+MAILER_ADDR_BAD = ['', 'no-at', '@x.com', 'a@', 'a@b', 'a b@c.com', 'a@b..com', '.a@b.com', 'a.@b.com', 'a@-b.com', 'a@b-.com', 'a\nb@c.com', 'a@c.com\r\n', 'a@b.c1', 'x@[999.1.1.1]',
+                   'a@' + 'b' * 64 + '.com', 'a' * 65 + '@x.com', ' a@example.com ', '  ', 'a@@b.com', 'a@b@c.com', '"unterminated@example.com', 'a@example.com.', '<a@b.com>']
+MAILER_ADDR_UNICODE = ['\u00e4@example.com', 'a@ex\u00e4mple.com', 'j\u00fcrgen@m\u00fcnchen.de', '\u7528\u6237@\u4f8b\u3048.jp', 'a@\u00e9.com', 'x@y.\u4e2d\u6587']
+MAILER_NAMES = ['', 'Joe', 'Joe\r\nBcc: x', '  Spaced  ', 'Jos\u00e9', 'a"b', 'x\ny', 'N', '0', None, 5, True, 1.5]
+MAILER_HEADER_NAMES = ['X-Custom', 'X-A: val', 'X-B:', ':v', '', '0', ' X-Pad : v ', 'Bad\r\nName', 'N', 'a:b:c', 'X-Num: 5', 'x-custom', 'X-C : v1', 'X-C']
+MAILER_HEADER_VALUES = [None, 'v', ' padded ', 'a\r\nb', '', '0', 'v1', 'V1', '5', '05', '1e1', '10']
+MAILER_KINDS = ['to', 'cc', 'bcc', 'Reply-To', 'TO', 'reply-to', 'x', '', 'Cc']
+MAILER_ENCODINGS = ['base64', '7bit', '8bit', 'binary', 'quoted-printable', 'BASE64', 'Quoted-Printable', 'x', '', '7BIT', ' base64', 'base64 ']
+MAILER_PATHS = ['/etc/hosts', '/etc/hosts', '/nonexistent/file.txt', 'http://example.com/a.txt', 'ftp://x/y', 'file:///etc/hosts', '', '\\\\server\\share\\a.txt', '/tmp', 'relative/missing.png',
+                'C:\\x\\y.gif', '/etc/hosts\x00x', 'a+b.c-d://x', '1http://x']
+MAILER_FILES = ['a.txt', 'b.PDF', 'archive.tar.gz', 'noext', '', 'dir/sub/c.png', 'x.unknownext', 'a?b.jpg', '/p/q/r.jpeg', '.hidden', 'logo.GIF', 'a.b.c.html']
+MAILER_TYPES = ['', '', 'text/plain', 'application/x-custom', 'image/png']
+MAILER_DISPOSITIONS = ['attachment', 'inline', 'x', '', 'ATTACHMENT']
+MAILER_CIDS = ['cid1', '', 'a@b', 'logo', 'cid1', 0, None]
+MAILER_LANGS = ['en', 'de', 'EN', 'pt_br', 'br', 'cz', 'zh_cn', 'xx', '', 'english', 'en_US', 'de\n', 'fr_ca', 'sr_latn_rs', 'nb', 'no', 'am', 'a', 'abc', 'dk', 'zh-cn']
+MAILER_SENDMAIL = ['/usr/sbin/sendmail -t -i', '/usr/local/bin/msmtp -t', '/usr/sbin/sendmail -oi -t -f me@x.com', '/var/qmail/bin/qmail-inject -a', 'sendmail -f', 'sendmail -f -t',
+                   'sendmail -fx@y.z -i', '', ' ', '/x/y/SENDMAIL -t', 'qmail-inject', '/bin/true -f a -f b', 'sendmail\t-t  -i', 'sendmail -f -x', ' sendmail -t ', 'cmd -i -oi -t', 'cmd -x -y z',
+                   'cmd -f', 'cmd -f  addr', 'cmd\x0cx', '\x0cx y', 'a -f', 'a -fq -f']
+MAILER_PROPS = ['CharSet', 'Encoding', 'ContentType', 'Mailer', 'WordWrap', 'AltBody', 'Body', 'Subject', 'Sender', 'From', 'message_type', 'UseSMTPUTF8', 'XMailer', 'nonexistent', 'Port',
+                'exceptions', 'error_count', 'validator', 'LE', 'ErrorInfo', 'boundary']
+
+
+def mailer_text(rng, pool):
+    v = rng.choice(pool)
+    return hx(v) if isinstance(v, str) else v
+
+
+def mailer_addr(rng, ok=.6):
+    r = rng.random()
+    if r < ok:
+        return hx(rng.choice(MAILER_ADDR_OK))
+    if r < ok + .25:
+        return hx(rng.choice(MAILER_ADDR_BAD))
+    if r < ok + .35:
+        return hx(rng.choice(MAILER_ADDR_UNICODE))
+    return rng.choice([None, 5, True, False, seq([]), hx('A@B.COM')])
+
+
+def mailer_op(rng, name, final=False):
+    """One op: method `name` with random arguments."""
+    def a(*vals):
+        return {'m': name, 'a': list(vals)}
+    if name in ('isHTML',):
+        return a(*([rng.choice([True, False, 0, 1, hx(''), hx('0'), None])] if rng.random() < .8 else []))
+    if name in ('isSMTP', 'isMail', 'isSendmail', 'isQmail', 'getLastMessageID', 'idnSupported', 'needsSMTPUTF8', 'clearAddresses', 'clearCCs', 'clearBCCs', 'clearReplyTos', 'clearAllRecipients',
+                'clearAttachments', 'clearCustomHeaders', 'getCustomHeaders', 'getToAddresses', 'getCcAddresses', 'getBccAddresses', 'getReplyToAddresses', 'getAllRecipientAddresses', 'isError',
+                'getTranslations', 'inlineImageExists', 'attachmentExists', 'alternativeExists', 'setMessageType', 'setWordWrap', 'getAttachments'):
+        return a()
+    if name == 'parseSendmailPath':
+        return a(hx(rng.choice(MAILER_SENDMAIL)) if rng.random() < .95 else rng.choice([None, 5, seq([])]))
+    if name in ('addAddress', 'addCC', 'addBCC', 'addReplyTo'):
+        args = [mailer_addr(rng)]
+        if rng.random() < .7:
+            args.append(mailer_text(rng, MAILER_NAMES))
+        return a(*args)
+    if name == 'addOrEnqueueAnAddress':
+        return a(hx(rng.choice(['to', 'cc', 'bcc', 'Reply-To', 'x'])), mailer_addr(rng), mailer_text(rng, MAILER_NAMES))
+    if name == 'addAnAddress':
+        args = [hx(rng.choice(MAILER_KINDS)), mailer_addr(rng)]
+        if rng.random() < .7:
+            args.append(mailer_text(rng, MAILER_NAMES))
+        return a(*args)
+    if name == 'setFrom':
+        args = [mailer_addr(rng, .7)]
+        if rng.random() < .7:
+            args.append(mailer_text(rng, MAILER_NAMES))
+            if rng.random() < .4:
+                args.append(rng.choice([True, False, 0, 1]))
+        return a(*args)
+    if name == 'validateAddress':
+        args = [mailer_addr(rng, .5)]
+        if rng.random() < .7:
+            args.append(rng.choice([None, hx('php'), hx('html5'), hx('eai'), hx('pcre'), hx('pcre8'), hx('noregex'), hx('PHP'), hx(''), hx('other'), True]))
+        return a(*args)
+    if name == 'punyencodeAddress':
+        return a(hx(rng.choice(MAILER_ADDR_OK + MAILER_ADDR_BAD)))
+    if name == 'addressHasUnicodeLocalPart':
+        return a(hx(rng.choice(MAILER_ADDR_OK + MAILER_ADDR_UNICODE + ['\u00e4\n@x', 'a\n\u00e4@x', '\u00e4 x', 'abc@\u00e4'])))
+    if name == 'anyAddressHasUnicodeLocalPart':
+        items = []
+        for _ in range(rng.choice([0, 1, 2, 3])):
+            addr = hx(rng.choice(MAILER_ADDR_OK + MAILER_ADDR_UNICODE))
+            items.append(seq([addr, hx('Name')]) if rng.random() < .4 else addr)
+        return a(seq(items))
+    if name == 'clearQueuedAddresses':
+        return a(hx(rng.choice(['to', 'cc', 'bcc', 'Reply-To', 'x'])))
+    if name in ('clearCustomHeader', 'replaceCustomHeader', 'addCustomHeader'):
+        args = [mailer_text(rng, MAILER_HEADER_NAMES)]
+        if rng.random() < .6:
+            args.append(mailer_text(rng, MAILER_HEADER_VALUES))
+        return a(*args)
+    if name == 'setError':
+        return a(hx(rng.choice(['boom', '', 'Oops: x', '0'])))
+    if name == 'lang':
+        return a(hx(rng.choice(['invalid_address', 'encoding', 'smtp_connect_failed', 'file_access', 'nope', '', 'variable_set', 'Invalid recipient kind', 'invalid_header'])))
+    if name == 'setLanguage':
+        args = []
+        if rng.random() < .9:
+            args.append(hx(rng.choice(MAILER_LANGS)))
+        return a(*args)
+    if name == 'validateEncoding':
+        return a(hx(rng.choice(MAILER_ENCODINGS)) if rng.random() < .95 else rng.choice([None, 5, True]))
+    if name == 'cidExists':
+        return a(mailer_text(rng, MAILER_CIDS))
+    if name == 'getBoundary':
+        return a(hx(rng.choice(['b1=_x', 'bound', ''])), hx(rng.choice(['', 'utf-8', 'iso-8859-1'])), hx(rng.choice(['', 'text/html', 'text/plain'])), hx(rng.choice(['', '7bit', 'base64', '8bit', 'quoted-printable'])))
+    if name == 'endBoundary':
+        return a(hx(rng.choice(['b1=_x', 'bound', ''])))
+    if name == 'set':
+        return a(hx(rng.choice(MAILER_PROPS)), rng.choice([hx('v'), 5, True, None, seq([hx('x')]), hx('')]))
+    if name in ('addAttachment', 'addEmbeddedImage'):
+        args = [hx(rng.choice(MAILER_PATHS))]
+        if name == 'addEmbeddedImage':
+            args.append(mailer_text(rng, MAILER_CIDS))
+        if rng.random() < .6:
+            args.append(hx(rng.choice(['', 'name.txt', 'My File.pdf'])))
+            if rng.random() < .6:
+                args.append(hx(rng.choice(MAILER_ENCODINGS)))
+                if rng.random() < .6:
+                    args.append(hx(rng.choice(MAILER_TYPES)))
+                    if rng.random() < .6:
+                        args.append(hx(rng.choice(MAILER_DISPOSITIONS)))
+        return a(*args)
+    if name in ('addStringAttachment', 'addStringEmbeddedImage'):
+        args = [hx(rng.choice(['data', '', 'bin\x00\xff', 'x' * 20]))]
+        if name == 'addStringAttachment':
+            args.append(hx(rng.choice(MAILER_FILES)))
+        else:
+            args.append(mailer_text(rng, MAILER_CIDS))
+            args.append(hx(rng.choice(MAILER_FILES)))
+        if rng.random() < .6:
+            args.append(hx(rng.choice(MAILER_ENCODINGS)))
+            if rng.random() < .6:
+                args.append(hx(rng.choice(MAILER_TYPES)))
+                if rng.random() < .6:
+                    args.append(hx(rng.choice(MAILER_DISPOSITIONS)))
+        if name == 'addStringEmbeddedImage' and len(args) > 3:
+            pass
+        return a(*args)
+    if name == '__construct':
+        return a(*([rng.choice([None, True, False, 1, 0])] if rng.random() < .8 else []))
+    if name in ('getLE', 'serverHostname', 'getSMTPXclientAttributes', 'getBoundaries', 'getMailMIME', 'getSentMIMEMessage', 'createHeader', 'getOAuth'):
+        return a()
+    if name == 'setLE':
+        return a(hx(rng.choice(['\r\n', '\n', '\r', '\n\n'])))
+    if name == 'fileIsAccessible':
+        return a(hx(rng.choice(MAILER_PATHS + ['/etc/hosts', 'phar://x', '/no/such/file'])))
+    if name == 'isValidHost':
+        return a(rng.choice([hx(x) for x in [
+            'localhost', 'example.com', 'a-b.c', '-a.b', 'a-.b', 'a..b', 'a.b.', '.a.b',
+            '127.0.0.1', '999.0.0.0', '1.2.3', '[::1]', '[2001:db8::1]', '[::g]', '[]',
+            '0', '', 'host name', 'a' * 64 + '.com', 'a' * 260, 'sub.domain-1.example.org',
+        ]] + [None, 123, True]))
+    if name == 'setSMTPXclientAttribute':
+        k = hx(rng.choice(['NAME', 'ADDR', 'PORT', 'PROTO', 'HELO', 'LOGIN', 'DESTADDR', 'DESTPORT', 'BAD', 'name', '']))
+        v = rng.choice([hx('val'), hx('127.0.0.1'), hx('25'), None, hx('')])
+        return a(k, v)
+    if name == 'sign':
+        args = [hx(rng.choice(['cert.pem', ''])), hx(rng.choice(['key.pem', ''])), hx(rng.choice(['secret', '']))]
+        if rng.random() < .5:
+            args.append(hx(rng.choice(['chain.pem', ''])))
+        return a(*args)
+    if name == 'encodeFile':
+        args = [hx(rng.choice(MAILER_PATHS + ['/no/such/file', 'phar://x']))]
+        if rng.random() < .7:
+            args.append(hx(rng.choice(MAILER_ENCODINGS)))
+        return a(*args)
+    if name == 'attachAll':
+        return a(hx(rng.choice(['attachment', 'inline', ''])), hx(rng.choice(['b1=_fixed', 'bound123'])))
+    if name == 'sanitiseDate':
+        return a(hx(rng.choice([
+            '2020-01-15 12:30:45 UTC', '2023-06-01T08:15:00+02:00', '2022-11-30T23:59:59Z',
+            'Mon, 1 Jan 2024 00:00:00 +0000', 'Wed, 15 Jan 2020 12:30:45 -0500',
+            '@1700000000', '@0', '2019-03-04', '2021-07-04 00:00:00 +0000',
+        ])))
+    if name == 'decodeHeader':
+        args = [rng.choice([hx(x) for x in [
+            '', 'plain text', '=?UTF-8?B?SGVsbG8gV29ybGQ=?=', '=?UTF-8?Q?Hello_World=21?=',
+            '=?UTF-8?Q?Caf=C3=A9?= =?UTF-8?Q?_Cr=C3=A8me?=', '=?ISO-8859-1?Q?Caf=E9?=',
+            'prefix =?utf-8?q?a_b?= suffix', '=?UTF-8?B?invalid?=', 'no encoding =?broken',
+        ]] + [None, 5])]
+        if rng.random() < .7:
+            args.append(hx(rng.choice(['utf-8', 'iso-8859-1'])))
+        return a(*args)
+    if name == 'parseEmailString':
+        return a(hx(rng.choice([
+            '', '  ', 'user@example.com', 'Alice <alice@example.com>', '"Alice Smith" <alice@example.com>',
+            "'Bob' <bob@example.com>", '<bare@example.com>', '  Spaced Name  <  s@example.com  > ',
+            '"Quoted, Name" <q@example.com>', 'not-an-email',
+        ])))
+    if name in ('parseSimplerAddresses', 'parseAddresses'):
+        s_val = hx(rng.choice([
+            '', 'alice@example.com', 'Alice <alice@example.com>, Bob <bob@example.com>',
+            '"=?UTF-8?Q?Caf=C3=A9?=" <cafe@example.com>, bad-addr, ok@test.org',
+            "'Single' <s@example.com>, <bare@example.com>", 'invalid, also-invalid',
+        ]))
+        if name == 'parseAddresses':
+            args = [s_val]
+            if rng.random() < .7:
+                args.append(rng.choice([None, False]))
+                if rng.random() < .7:
+                    args.append(hx(rng.choice(['utf-8', 'iso-8859-1'])))
+            return a(*args)
+        return a(s_val, hx(rng.choice(['utf-8', 'iso-8859-1'])))
+    if name == 'html2text':
+        return a(hx(rng.choice([
+            '', '<p>Hello &amp; <b>world</b>!</p>', '<head><title>T</title></head><style>p{}</style><script>x()</script><p>Hi &eacute; &#39; &quot; &euro;</p>',
+            '   <div>Line 1</div><div>Line 2</div>   ', 'Plain text &lt;3',
+        ])), False)
+    if name == 'msgHTML':
+        html = hx(rng.choice([
+            '<p>Hello <b>world</b></p>',
+            '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><p>Pic</p>',
+            '<body background="data:image/png,abc%20def"><p>BG</p></body>',
+            '<img src="https://example.com/a.png"><img src="cid:existing"><img src="../secret.png">',
+            '<style>body{}</style><script>alert(1)</script>',
+        ]))
+        args = [html]
+        if rng.random() < .5:
+            args.append(hx(rng.choice(['', '/no/such/dir'])))
+        return a(*args)
+    if name == 'doCallback':
+        return a(True, seq([]), seq([]), seq([]), hx('Sub'), hx('Body'), hx('a@b.com'), seq([]))
+    if name == 'edebug':
+        return a(hx(rng.choice(['debug line', '', 'line1\r\nline2'])))
+    raise ValueError(name)
+
+
+MAILER_SETUP = ['addAddress', 'addCC', 'addBCC', 'addReplyTo', 'setFrom', 'addCustomHeader', 'addCustomHeader', 'addStringAttachment', 'addStringEmbeddedImage', 'clearCustomHeader',
+                'clearAddresses', 'isHTML', 'addAnAddress']
+
+
+def mailer_program(rng, function):
+    name = function.split('::')[1]
+    ops = []
+    for _ in range(rng.choice([0, 0, 1, 2, 3, 5, 8])):
+        r = rng.random()
+        if r < .12:
+            ops.append({'prop': rng.choice(['AltBody', 'WordWrap', 'Body', 'CharSet', 'Mailer', 'Sender', 'SMTPDebug']), 'value': rng.choice([hx('alt text'), 40, hx('x'), hx('utf-8'), hx('smtp'), 0])})
+            if ops[-1]['prop'] == 'WordWrap' or ops[-1]['prop'] == 'SMTPDebug':
+                ops[-1]['value'] = rng.choice([0, 5, 40, 76])
+                if ops[-1]['prop'] == 'SMTPDebug':
+                    ops[-1]['value'] = 0
+            elif ops[-1]['prop'] in ('AltBody', 'Body', 'Sender'):
+                ops[-1]['value'] = hx(rng.choice(['alt text', '', '0', 'a long line of words that should wrap at a small column width ok']))
+            elif ops[-1]['prop'] == 'CharSet':
+                ops[-1]['value'] = hx(rng.choice(['utf-8', 'iso-8859-1', 'us-ascii']))
+            else:
+                ops[-1]['value'] = hx(rng.choice(['smtp', 'mail', 'sendmail']))
+        else:
+            ops.append(mailer_op(rng, rng.choice(MAILER_SETUP)))
+    if rng.random() < .15 and name not in ('lang', 'setLanguage', 'getTranslations'):
+        ops.append(mailer_op(rng, rng.choice(['setMessageType', 'setError', 'addAttachment'])))
+    if name in ('createHeader', 'getBoundaries', 'getMailMIME'):
+        ops.append({'prop': 'boundary', 'value': {'array': [[1, hx('b1=_fixed01')], [2, hx('b2=_fixed01')], [3, hx('b3=_fixed01')]]}})
+    if name in ('createHeader', 'serverHostname'):
+        ops.append({'prop': 'Hostname', 'value': hx(rng.choice(['mail.example.com', 'localhost', 'bad host!', '127.0.0.1', '[::1]']))})
+    if name == 'createHeader':
+        ops.append({'prop': 'MessageDate', 'value': hx(rng.choice(['2020-01-15 12:30:45 UTC', 'Mon, 1 Jan 2024 00:00:00 +0000', '@1700000000', '2023-06-01T08:15:00+02:00']))})
+        ops.append({'prop': 'uniqueid', 'value': hx('fixeduid123456')})
+        if rng.random() < .5:
+            ops.append({'prop': 'Subject', 'value': hx(rng.choice(['Hello', 'Caf\u00e9', 'Subject\r\nInjected', '']))})
+        if rng.random() < .4:
+            ops.append({'prop': 'MessageID', 'value': hx(rng.choice(['', '<custom@example.com>', 'bad-id']))})
+        if rng.random() < .4:
+            ops.append({'prop': 'Priority', 'value': rng.choice([None, 1, 3, hx('5')])})
+        if rng.random() < .4:
+            ops.append({'prop': 'XMailer', 'value': rng.choice([hx(''), hx('CustomMailer 1.0'), hx('   '), False])})
+        if rng.random() < .3:
+            ops.append({'prop': 'ConfirmReadingTo', 'value': hx(rng.choice(['', 'read@example.com']))})
+        if rng.random() < .3:
+            ops.append({'prop': 'SingleTo', 'value': rng.choice([True, False])})
+        ops.append(mailer_op(rng, 'setMessageType'))
+    if name == 'getMailMIME':
+        ops.append({'prop': 'Encoding', 'value': hx(rng.choice(['8bit', '7bit', 'base64', 'quoted-printable', 'binary', 'bogus']))})
+        ops.append(mailer_op(rng, 'setMessageType'))
+    if name == 'getSentMIMEMessage':
+        ops.append({'prop': 'MIMEHeader', 'value': hx(rng.choice(['From: a@b.com\r\n', 'X-A: 1   \r\n']))})
+        ops.append({'prop': 'mailHeader', 'value': hx(rng.choice(['', 'To: c@d.com\r\n  ']))})
+        ops.append({'prop': 'MIMEBody', 'value': hx(rng.choice(['', 'Hello body\r\n']))})
+    if name == 'getSMTPXclientAttributes':
+        for _ in range(rng.choice([0, 1, 2])):
+            ops.append(mailer_op(rng, 'setSMTPXclientAttribute'))
+    if name == 'attachAll':
+        ops.append(mailer_op(rng, 'addStringAttachment'))
+        if rng.random() < .5:
+            ops.append(mailer_op(rng, 'addStringEmbeddedImage'))
+    ops.append(mailer_op(rng, name, True))
+    if name == 'setLE':
+        ops.append(mailer_op(rng, 'getLE'))
+    if rng.random() < .25:
+        ops.append(mailer_op(rng, rng.choice(['getToAddresses', 'getAttachments', 'getCustomHeaders', 'isError'])))
+    exceptions = rng.choice([None, None, True, True, False, 1, 0])
+    return {'mailer': {'exceptions': exceptions, 'ops': ops}}
+
+
+MAIL_DSNS = ['smtp://user:pass@smtp.example.com:587', 'smtps://smtp.example.com', 'smtps://u:p@host:2525?SMTPAutoTLS=0', 'mail://localhost', 'sendmail://localhost', 'qmail://x',
+             'smtp://host?CharSet=utf-8&WordWrap=70&Priority=1&SMTPDebug=2', 'smtp://host?Unknown=1', 'smtp://host?Mailer=x', 'ftp://host', 'smtp:/nohost', 'nohost', '',
+             'smtp://host:99999999', 'smtp://:pass@host', 'smtp://user@host', 'smtp://host?AllowEmpty=true&SingleTo=0&do_verp=1', 'smtp://host?a[]=1',
+             'smtp://host?SMTPOptions[ssl][verify_peer]=0', 'smtp://host?Subject=a%20b&XMailer=', 'smtp://host?CustomHeader=x', 'smtp://host?0=1', 'smtp://host?',
+             'smtp://host?WordWrap[]=1', 'sendmail://h?Sender=x', 'smtp://user:p%40ss@h:25/path?x', '//host', 'smtp://[::1]:25', 'SMTP://host', 'smtp://host#frag', 'mail://u@h',
+             'smtp://h?Priority=abc', 'smtp://h?SMTPDebug=3x', 'smtp://h?Hostname=x&Port=1&Username=u&Password=p&ErrorInfo=e&SMTPAuth=1', 'smtp://h?ContentType=text/html&Encoding=base64',
+             'smtp://h?UseSendmailOptions=0&DKIM_copyHeaderFields=false&SMTPKeepAlive=yes', 'smtp://h?exceptions=1', 'smtp://h?Priority[]=5', 'smtp://h?SMTPSecure=ssl&SMTPAutoTLS=',
+             'smtp://h?CharSet=%C3%A9', 'smtp://h?a=1&a=2', 'smtp://h?%53%75bject=x', 'smtp://h?Sub ject=x', 'smtp://h?WordWrap=-5', 'smtp://h?Priority=9999999999999999999',
+             'mail://h?Mailer=smtp', 'x://h', 'smtp://h:0', 'smtp://h:65535', 'smtps://h:25', 'smtps://u@h', 'smtps://h?SMTPDebug=1', ' smtp://h', 'smtp://h ', 'smtp:///x', 'smtp://h?XMailer=%20', 'smtp://h?CharSet=utf-8', 'smtp://h?WordWrap=50&Subject=Hi', 'smtp://h?SMTPAutoTLS=0&do_verp=1', 'smtp://u:p@h:587?SMTPSecure=tls&Timeout=30', 'smtps://h?Encoding=base64&XMailer=Mine',
+             'smtp://h?Priority=3', 'smtp://h?AllowEmpty=1&SingleTo=1', 'sendmail://h?CharSet=iso-8859-1', 'mail://h?WordWrap=76', 'smtp://h?Host=other&AuthType=LOGIN&Helo=me.example']
+MAIL_OPTION_KEYS = ['CharSet', 'WordWrap', 'Priority', 'SMTPDebug', 'AllowEmpty', 'SingleTo', 'Subject', 'XMailer', 'Hostname', 'Mailer', 'Port', 'Nope', 'Body', 'SMTPSecure', 'do_verp',
+                    'UseSendmailOptions', 'DKIM_copyHeaderFields', 'SMTPKeepAlive', 'SMTPAutoTLS', 'ContentType', 'smtp', 'exceptions', 'ErrorInfo', 'Username']
+MAIL_OPTION_KEYS_OK = ['CharSet', 'WordWrap', 'Priority', 'SMTPDebug', 'AllowEmpty', 'SingleTo', 'Subject', 'XMailer', 'Body', 'SMTPSecure', 'do_verp', 'UseSendmailOptions',
+                       'DKIM_copyHeaderFields', 'SMTPKeepAlive', 'SMTPAutoTLS', 'ContentType', 'Encoding', 'Host', 'Timeout', 'AuthType', 'Helo', 'Sender', 'From', 'Debugoutput']
+MAIL_OPTION_VALUES = ['1', '0', '', 'abc', '70', 'false', 'true', 'x y', '5x', '-3', '1e2', ' 7']
+
+
+def mail_extra_program(rng, function):
+    name = function.split('::')[1]
+    if '\\POP3::' in function:
+        return pop3_program(rng, name)
+    if name == 'errorMessage':
+        pool = ['plain', '<b>bold</b> & "quoted" \'single\'', '', 'caf\u00e9 \u20ac', 'a&amp;b', 'tab\there\nnewline', '0']
+        if rng.random() < .25:
+            return {'mailexc': hx(bytes(rng.choice([0x41, 0xff, 0xc3, 0x28, 0x80, 0xe2, 0x82, 0xac, 0x3c, 0x26]) for _ in range(rng.randint(1, 8))))}
+        return {'mailexc': hx(rng.choice(pool))}
+    exceptions = rng.choice([None, None, True, False, 1, 0])
+    mailer = {'mailer_obj': 1}
+    dsn = hx(rng.choice(MAIL_DSNS)) if rng.random() < .96 else rng.choice([None, 5, True, seq([])])
+    if name == 'mailer':
+        args = [dsn] + ([rng.choice([None, True, False, 1, 0])] if rng.random() < .5 else [])
+    elif name == 'configure':
+        args = [mailer, dsn]
+    elif name in ('parseDSN', 'parseUrl'):
+        args = [dsn]
+    else:
+        def config():
+            pairs = []
+            if rng.random() < .93:
+                pairs.append(('scheme', hx(rng.choice(['smtp', 'smtps', 'mail', 'sendmail', 'qmail', 'ftp', '', '0', 'SMTP']))))
+            if rng.random() < .9:
+                pairs.append(('host', hx(rng.choice(['h.example.com', 'localhost', '', '0']))))
+            if rng.random() < .4:
+                pairs.append(('port', rng.choice([25, 465, 587, 0, 99999])))
+            if rng.random() < .4:
+                pairs.append(('user', hx(rng.choice(['u', '', '0', 'me@x']))))
+            if rng.random() < .4:
+                pairs.append(('pass', hx(rng.choice(['p', '', '0', 'secret']))))
+            if rng.random() < .4:
+                pairs.append(('query', options()))
+            return arr(pairs)
+
+        def options():
+            pairs = []
+            for _ in range(rng.choice([0, 1, 2, 3])):
+                key = rng.choice(MAIL_OPTION_KEYS_OK) if rng.random() < .75 else (rng.choice(MAIL_OPTION_KEYS) if rng.random() < .85 else rng.choice([0, 1]))
+                value = hx(rng.choice(MAIL_OPTION_VALUES)) if rng.random() < .85 else rng.choice([seq([hx('1')]), seq([]), None, True])
+                pairs.append((key, value))
+            return arr(pairs)
+        if name == 'configureOptions':
+            args = [mailer, options()]
+        else:
+            args = [mailer, config()]
+    return {'dsn': {'m': name, 'exceptions': exceptions, 'args': args}}
+
+
+POP3_TEXTS = ['+OK POP3 ready', '-ERR bad', '', '+OK', '+OKAY', ' +OK', 'ok', 'x+OK', '+ok', "+OK\r\n", 'Err: <x>', '0', 'caf\u00e9']
+
+
+def pop3_program(rng, name):
+    ops = []
+    for _ in range(rng.choice([0, 0, 1, 2, 3, 5])):
+        r = rng.random()
+        if r < .5:
+            ops.append({'m': 'checkResponse', 'a': [hx(rng.choice(POP3_TEXTS))]})
+        elif r < .8:
+            ops.append({'m': 'setError', 'a': [rng.choice([hx('boom'), hx(''), 5, None, True, seq([hx('x')])])]})
+        else:
+            ops.append({'m': 'catchWarning', 'a': [rng.choice([2, 8, 0, hx('x')]), hx(rng.choice(['fsockopen(): failed', '', 'a;b'])), hx('/p/f.php'), rng.choice([1, 99, 0])]})
+    if name == 'setError':
+        a = [rng.choice([hx('boom'), hx(''), hx('Not connected to POP3 server'), 5, 1.5, None, True, False, seq([hx('x')]), seq([])])]
+    elif name == 'getErrors':
+        a = []
+    elif name == 'checkResponse':
+        a = [hx(rng.choice(POP3_TEXTS)) if rng.random() < .93 else rng.choice([None, 5, True, seq([])])]
+    elif name == 'catchWarning':
+        a = [rng.choice([2, 8, 0, 256, hx('2'), None]), rng.choice([hx('fsockopen(): Unable'), hx(''), hx('a b'), 5, None]), rng.choice([hx('/p/f.php'), hx(''), None]), rng.choice([1, 99, 0, hx('7'), None])]
+    else:
+        text = rng.choice(['plain', 'a\x00b\x1fc\x7fd', '', 'caf\u00e9\n\t', '\r\n', 'x\x7f', '\x01\x02'])
+        if rng.random() < .2:
+            a = [hx(bytes(rng.choice([0x41, 0x00, 0xff, 0xc3, 0x28, 0x1f, 0x7f]) for _ in range(rng.randint(0, 6))))]
+        elif rng.random() < .1:
+            a = [rng.choice([None, 5, True, seq([])])]
+        else:
+            a = [hx(text)]
+    ops.append({'m': name, 'a': a})
+    if rng.random() < .4:
+        ops.append({'m': 'getErrors', 'a': []})
+    return {'pop3': ops}
 
 
 def phpmailer_program2(rng, function):
@@ -2795,6 +3336,8 @@ def ai_model_config_program(rng, method):
 
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
+    if function in MAIL_EXTRA:
+        return [mail_extra_program(rng, function) for _ in range(COUNTS[function])]
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
@@ -2848,6 +3391,8 @@ def programs_for(function):
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls == 'PHPMailer' and function.split('::')[1] in MAILER_METHODS:
+        return [mailer_program(rng, function) for _ in range(n)]
     if cls == 'PHPMailer' and function.split('::')[1] in ('utf8CharBoundary', 'wrapText', 'base64EncodeWrapMB', 'encodeHeader', 'addrFormat', 'addrAppend', 'DKIM_QP', 'DKIM_HeaderC', 'DKIM_BodyC'):
         return [phpmailer_program2(rng, function) for _ in range(n)]
     if cls == 'PHPMailer':

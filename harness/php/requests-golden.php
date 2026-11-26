@@ -6,6 +6,8 @@ require_once ABSPATH . WPINC . '/ID3/getid3.lib.php';
 require_once ABSPATH . WPINC . '/PHPMailer/PHPMailer.php';
 require_once ABSPATH . WPINC . '/PHPMailer/Exception.php';
 require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
+require_once ABSPATH . WPINC . '/PHPMailer/DSNConfigurator.php';
+require_once ABSPATH . WPINC . '/PHPMailer/POP3.php';
 require_once ABSPATH . WPINC . '/class-IXR.php';
 require_once ABSPATH . WPINC . '/php-ai-client/autoload.php';
 // Test oracle only. Runs the real pinned classes of wp-includes/Requests/src.
@@ -102,6 +104,71 @@ function wprs_rq_run(callable $fn) {
     } finally {
         restore_error_handler();
     }
+}
+/** One PHPMailer program: a fresh object, each op (a method call or a property write), then the object state. */
+function wprs_rq_mailer_program(array $spec) {
+    $cls = \PHPMailer\PHPMailer\PHPMailer::class;
+    (static function () { self::$validator = 'php'; self::$language = []; self::$LE = "\r\n"; })->bindTo(null, $cls)();
+    $m = new $cls(wprs_rq_in($spec['exceptions'] ?? null));
+    $results = [];
+    foreach ($spec['ops'] as $op) {
+        if (isset($op['prop'])) {
+            $value = wprs_rq_in($op['value']);
+            (function () use ($op, $value) { $this->{$op['prop']} = $value; })->call($m);
+            $results[] = ['ok' => null];
+            continue;
+        }
+        $a = array_map('wprs_rq_in', $op['a'] ?? []);
+        $results[] = wprs_rq_run(Closure::bind(fn() => $this->{$op['m']}(...$a), $m, $cls));
+    }
+    $state = wprs_rq_mailer_state($m);
+    (static function () { self::$validator = 'php'; self::$language = []; self::$LE = "\r\n"; })->bindTo(null, $cls)();
+    return ['results' => $results, 'state' => $state];
+}
+/** The object's properties (declared, then dynamic) and the static validator/language summary. */
+function wprs_rq_mailer_state($m) {
+    $cls = \PHPMailer\PHPMailer\PHPMailer::class;
+    $state = (function () { return get_object_vars($this); })->call($m);
+    $statics = (static function () { return [self::$validator, self::$language]; })->bindTo(null, $cls)();
+    $state['::validator'] = $statics[0];
+    $state['::language_count'] = count($statics[1]);
+    $state['::invalid_address'] = $statics[1]['invalid_address'] ?? null;
+    return wprs_rq_out($state);
+}
+/** A POP3 object: each op (a method call or a property write), then its properties. */
+function wprs_rq_pop3_program(array $spec) {
+    $cls = \PHPMailer\PHPMailer\POP3::class;
+    $o = new $cls();
+    $results = [];
+    foreach ($spec as $op) {
+        if (isset($op['prop'])) {
+            $value = wprs_rq_in($op['value']);
+            (function () use ($op, $value) { $this->{$op['prop']} = $value; })->call($o);
+            $results[] = ['ok' => null];
+            continue;
+        }
+        $a = array_map('wprs_rq_in', $op['a'] ?? []);
+        $results[] = wprs_rq_run(Closure::bind(fn() => $this->{$op['m']}(...$a), $o, $cls));
+    }
+    return ['results' => $results, 'state' => wprs_rq_out((function () { return get_object_vars($this); })->call($o))];
+}
+/** A DSNConfigurator call on a fresh PHPMailer; `{"mailer_obj": 1}` arguments are that mailer. */
+function wprs_rq_dsn_program(array $spec) {
+    $cls = \PHPMailer\PHPMailer\DSNConfigurator::class;
+    $pm = \PHPMailer\PHPMailer\PHPMailer::class;
+    (static function () { self::$validator = 'php'; self::$language = []; })->bindTo(null, $pm)();
+    $mailer = new $pm(wprs_rq_in($spec['exceptions'] ?? null));
+    $args = array_map(fn($a) => (is_array($a) && array_key_exists('mailer_obj', $a)) ? $mailer : wprs_rq_in($a), $spec['args']);
+    $cfg = new $cls();
+    $call = $spec['m'] === 'mailer'
+        ? static fn() => $cls::mailer(...$args)
+        : Closure::bind(fn() => $this->{$spec['m']}(...$args), $cfg, $cls);
+    $ret = null;
+    $result = wprs_rq_run(function () use ($call, &$ret) { $ret = $call(); return $ret; });
+    $obj = $ret instanceof $pm ? $ret : $mailer;
+    $state = wprs_rq_mailer_state($obj);
+    (static function () { self::$validator = 'php'; self::$language = []; })->bindTo(null, $pm)();
+    return ['result' => $result, 'state' => $state];
 }
 /** One dictionary/headers program: constructor, then each op; reports every result and the final contents. */
 function wprs_rq_program(array $in) {
@@ -1399,6 +1466,26 @@ foreach ($inputs['cases'] as $case) {
     }
     if (isset($in['ops'])) {
         $value = wprs_rq_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['pop3'])) {
+        $value = wprs_rq_pop3_program($in['pop3']);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['dsn'])) {
+        $value = wprs_rq_dsn_program($in['dsn']);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['mailexc'])) {
+        $value = wprs_rq_run(fn() => (new \PHPMailer\PHPMailer\Exception(wprs_rq_in($in['mailexc'])))->errorMessage());
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['mailer'])) {
+        $value = wprs_rq_mailer_program($in['mailer']);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
         continue;
     }
