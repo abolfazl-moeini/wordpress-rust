@@ -96,6 +96,11 @@ for _m in ['uncompress', 'compress', 'check_ipv6', 'checkIPv6']:
     COUNTS[f'SimplePie\\Net\\IPv6::{_m}'] = 160
     SOURCES[f'SimplePie\\Net\\IPv6::{_m}'] = 'wp-includes/SimplePie/src/Net/IPv6.php'
 register('Utility\\FilteredIterator', 'Utility/FilteredIterator.php', ['__construct', '__unserialize', '__wakeup', 'current', 'unserialize'], 64)
+MISC_FUNCS = ['codepoint_to_utf8', 'is_remote_uri', 'space_separated_tokens', 'strip_comments', 'time_hms', 'uncomment_rfc822', 'atom_03_construct_type', 'atom_10_construct_type',
+              'parse_mime', 'percent_encoding_normalization', 'parse_str', 'windows_1252_to_utf8']
+for _m in MISC_FUNCS:
+    COUNTS[f'SimplePie\\Misc::{_m}'] = 128
+    SOURCES[f'SimplePie\\Misc::{_m}'] = 'wp-includes/SimplePie/src/Misc.php'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -753,6 +758,41 @@ def filtered_program(rng, function):
     return {'filtered': [data, callback], 'ops': ops}
 
 
+MISC_TEXT = ['', ' ', 'a', ' a  b\tc\nd\x0be\x0cf\rg ', 'plain text', 'x<!-- c -->y', '<!-- a --><!-- b -->z', '<!-- unterminated', 'a<!--b-->c<!--d', '<!---->', '<!-- -- -->', 'a -->b',
+             'John (comment) Doe', 'a (b (c) d) e', 'a \\(not) b', '(first) text', '(', ')', 'a)b', 'x (y', '(a)(b)(c)', 'x\\', '\\(', 'a (b \\) c) d', 'ünï', 'http://example.com', 'https://x.test/a?b=c', 'HTTP://X.TEST',
+             'ftp://x', 'httpx://x', ' http://x', 'text/html; charset=UTF-8', 'text/html', ';charset', '; a', ' a ; b ', 'a=1&b=2', 'a=1&a=2&b', 'a%20b=c%26d&e', '&&', '=', 'a=', '=b', 'a[]=1&a[]=2',
+             '%41%7e%5f%2D%zz', '\x80\x81\x93\x94\xa0\xff abc', '\xe2\x82\xac', '\x9f']
+PERCENT = ['%41', '%7e', '%7E', '%5f', '%2f', '%2F', '%30', '%20', '%7f', '%ff', '%2d', '%2e', '%5a', '%61', '%7a', '%00']
+
+
+def misc_program(rng, function):
+    name = function.split('::')[1]
+    n = lambda: rng.choice(NON_STRINGS)
+    if name == 'codepoint_to_utf8':
+        pool = [0, 1, 0x41, 0x7f, 0x80, 0x7ff, 0x800, 0xd7ff, 0xd800, 0xffff, 0x10000, 0x10ffff, 0x110000, -1, -1000, 2**31, hx('65'), hx('x'), None, 1.5, 65.0, True, seq([])]
+        return {'args': [rng.choice(pool)]}
+    if name == 'time_hms':
+        pool = [0, 1, 59, 60, 61, 599, 600, 3599, 3600, 3661, 36000, 86399, 90061, 1_000_000, -1, -61, -3600, -3661, hx('125'), hx('x'), None, 5.0, 5.5, True, seq([])]
+        return {'args': [rng.choice(pool)]}
+    if name in ('atom_03_construct_type', 'atom_10_construct_type'):
+        def attrs():
+            inner = []
+            if rng.random() < .8:
+                inner.append(('type', rng.choice(['text', 'TEXT', ' html ', 'text/plain', 'text/html', 'xhtml', 'application/xhtml+xml', 'unknown', '', 'Text/Plain'])))
+            if rng.random() < .5:
+                inner.append(('mode', rng.choice(['base64', ' BASE64 ', 'xml', 'escaped', ''])))
+            return arr([('', arr(inner))] if rng.random() < .93 else [('x', arr(inner))])
+        return {'args': [rng.choice([attrs(), attrs(), attrs(), arr([]), hx('str'), None])]}
+    if name == 'percent_encoding_normalization':
+        m = rng.choice(PERCENT)
+        return {'args': [arr([(0, m), (1, m[1:])])]}
+    if name == 'windows_1252_to_utf8' and rng.random() < .5:
+        return {'args': [hx(bytes(rng.randrange(256) for _ in range(rng.randint(0, 12))))]}
+    if rng.random() < .08:
+        return {'args': [n()]}
+    return {'args': [hx(rng.choice(MISC_TEXT))]}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
@@ -765,6 +805,8 @@ def programs_for(function):
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls == 'Misc':
+        return [misc_program(rng, function) for _ in range(n)]
     if cls == 'Utility\\FilteredIterator':
         return [filtered_program(rng, function) for _ in range(n)]
     if cls == 'Session':

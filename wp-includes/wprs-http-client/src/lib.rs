@@ -9,6 +9,7 @@ pub mod cookie;
 pub mod oembed;
 pub mod proxy;
 pub mod requests;
+pub mod simplepie;
 pub mod transport;
 pub mod validate;
 

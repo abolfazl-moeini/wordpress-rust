@@ -832,6 +832,77 @@ fn filtered_program(input: &Json) -> Result<Json, String> {
     Ok(json!({"results": results, "after": value_out(&Value::Array(it.collect()))}))
 }
 
+/// `SimplePie\Misc` helpers.
+fn misc(name: &str, args: &[Value]) -> Result<Json, String> {
+    use wprs_http_client::simplepie::misc as m;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let string = |function: &str, param: &str| m::string_param(function, 1, param, &arg(0));
+    let list = |items: Vec<Vec<u8>>| {
+        let mut out = PhpArray::new();
+        for (i, item) in items.into_iter().enumerate() {
+            out.insert(Key::Int(i as i64), Value::String(item));
+        }
+        Value::Array(out)
+    };
+    let attribs = |function: &str| match arg(0) {
+        Value::Array(a) => Ok(a),
+        other => Err(Thrown {
+            class: "TypeError",
+            message: format!(
+                "SimplePie\\Misc::{function}(): Argument #1 ($attribs) must be of type array, {} given",
+                wprs_http_client::requests::zend_type(&other)
+            ),
+        }),
+    };
+    let result: Result<Value, Thrown> = match name {
+        "Misc::codepoint_to_utf8" => m::int_param("codepoint_to_utf8", 1, "codepoint", &arg(0))
+            .map(|cp| m::codepoint_to_utf8(cp).map_or(Value::Bool(false), Value::String)),
+        "Misc::is_remote_uri" => {
+            string("is_remote_uri", "uri").map(|s| Value::Bool(m::is_remote_uri(&s)))
+        }
+        "Misc::space_separated_tokens" => {
+            string("space_separated_tokens", "string").map(|s| list(m::space_separated_tokens(&s)))
+        }
+        "Misc::strip_comments" => {
+            string("strip_comments", "data").map(|s| Value::String(m::strip_comments(&s)))
+        }
+        "Misc::time_hms" => {
+            m::int_param("time_hms", 1, "seconds", &arg(0)).map(|s| Value::String(m::time_hms(s)))
+        }
+        "Misc::uncomment_rfc822" => {
+            string("uncomment_rfc822", "string").map(|s| Value::String(m::uncomment_rfc822(&s)))
+        }
+        "Misc::atom_03_construct_type" => {
+            attribs("atom_03_construct_type").map(|a| Value::Int(m::atom_03_construct_type(&a)))
+        }
+        "Misc::atom_10_construct_type" => {
+            attribs("atom_10_construct_type").map(|a| Value::Int(m::atom_10_construct_type(&a)))
+        }
+        "Misc::parse_mime" => {
+            string("parse_mime", "mime").map(|s| Value::String(m::parse_mime(&s)))
+        }
+        "Misc::percent_encoding_normalization" => match arg(0) {
+            Value::Array(a) => Ok(Value::String(m::percent_encoding_normalization(
+                &a.get(&Key::Int(0))
+                    .map(Value::to_string_bytes)
+                    .unwrap_or_default(),
+            ))),
+            other => Err(Thrown {
+                class: "TypeError",
+                message: format!(
+                    "SimplePie\\Misc::percent_encoding_normalization(): Argument #1 ($match) must be of type array, {} given",
+                    wprs_http_client::requests::zend_type(&other)
+                ),
+            }),
+        },
+        "Misc::parse_str" => string("parse_str", "str").map(|s| Value::Array(m::parse_str(&s))),
+        "Misc::windows_1252_to_utf8" => string("windows_1252_to_utf8", "string")
+            .map(|s| Value::String(m::windows_1252_to_utf8(&s))),
+        other => return Err(format!("unknown misc vector {other}")),
+    };
+    Ok(reply(result))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     if input.get("filtered").is_some() {
         return filtered_program(input);
@@ -877,6 +948,7 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         "Ipv6::uncompress" => reply(ipv6::uncompress(&arg(0)).map(text)),
         "Ipv6::compress" => reply(ipv6::compress(&arg(0)).map(text)),
         "Ipv6::check_ipv6" => reply(ipv6::check_ipv6(&arg(0)).map(Value::Bool)),
+        name if name.starts_with("Misc::") => return misc(name, &args),
         "IPv6::uncompress" => reply(ipv6::simplepie::uncompress(&arg(0)).map(text)),
         "IPv6::compress" => reply(ipv6::simplepie::compress(&arg(0)).map(text)),
         "IPv6::check_ipv6" => reply(ipv6::simplepie::check_ipv6(&arg(0)).map(Value::Bool)),
