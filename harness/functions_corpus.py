@@ -165,6 +165,16 @@ COUNTS = {
     'wpdb::timer_stop': 32, 'wpdb::log_query': 64, 'wpdb::__get': 64,
     'wpdb::__set': 64, 'wpdb::__isset': 64, 'wpdb::__unset': 64,
     'wpdb::strip_invalid_text': 128, 'wpdb::get_caller': 32,
+    'wpdb::get_table_charset': 64, 'wpdb::get_col_charset': 64, 'wpdb::get_col_length': 64,
+    'wpdb::process_field_charsets': 48, 'wpdb::process_field_lengths': 48, 'wpdb::process_fields': 64,
+    'wpdb::check_safe_collation': 64, 'wpdb::strip_invalid_text_from_query': 64,
+    'wpdb::strip_invalid_text_for_column': 64,
+    'wpdb::get_var': 64, 'wpdb::get_row': 64, 'wpdb::get_col': 48, 'wpdb::get_results': 64,
+    'wpdb::insert': 48, 'wpdb::replace': 48, 'wpdb::_insert_replace_helper': 48,
+    'wpdb::update': 48, 'wpdb::delete': 48,
+    'wpdb::query': 64, 'wpdb::_do_query': 32, 'wpdb::set_sql_mode': 48, 'wpdb::set_charset': 32,
+    'wpdb::select': 32, 'wpdb::close': 16, 'wpdb::db_connect': 16, 'wpdb::check_connection': 16,
+    'wpdb::__construct': 16, 'wpdb::db_server_info': 8, 'wpdb::load_col_info': 32, 'wpdb::get_col_info': 48,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -245,6 +255,16 @@ WPDB = {
     'wpdb::timer_start', 'wpdb::timer_stop', 'wpdb::log_query',
     'wpdb::__get', 'wpdb::__set', 'wpdb::__isset', 'wpdb::__unset',
     'wpdb::strip_invalid_text', 'wpdb::get_caller',
+    'wpdb::get_table_charset', 'wpdb::get_col_charset', 'wpdb::get_col_length',
+    'wpdb::process_field_charsets', 'wpdb::process_field_lengths', 'wpdb::process_fields',
+    'wpdb::check_safe_collation', 'wpdb::strip_invalid_text_from_query',
+    'wpdb::strip_invalid_text_for_column',
+    'wpdb::get_var', 'wpdb::get_row', 'wpdb::get_col', 'wpdb::get_results',
+    'wpdb::insert', 'wpdb::replace', 'wpdb::_insert_replace_helper',
+    'wpdb::update', 'wpdb::delete',
+    'wpdb::query', 'wpdb::_do_query', 'wpdb::set_sql_mode', 'wpdb::set_charset',
+    'wpdb::select', 'wpdb::close', 'wpdb::db_connect', 'wpdb::check_connection',
+    'wpdb::__construct', 'wpdb::db_server_info', 'wpdb::load_col_info', 'wpdb::get_col_info',
 }
 REWRITE = {'add_rewrite_endpoint', '_wp_filter_taxonomy_base'}
 REWRITE_CLASS = {'WP_Rewrite::mod_rewrite_rules'}
@@ -1249,6 +1269,419 @@ def wpdb_api_program(rng, function):
             'via_wpdb': rng.choice([True, False]),
             'outer': rng.choice(['wprs_caller_entry_a', 'wprs_caller_entry_b']),
         }
+
+    schema_presets = [
+        {
+            'wp_posts': [
+                {'Field': 'ID', 'Type': 'bigint(20) unsigned', 'Collation': None},
+                {'Field': 'post_title', 'Type': 'varchar(10)', 'Collation': 'utf8mb4_unicode_520_ci'},
+                {'Field': 'post_content', 'Type': 'longtext', 'Collation': 'utf8mb4_unicode_520_ci'},
+                {'Field': 'post_name', 'Type': 'varchar(200)', 'Collation': 'utf8mb4_unicode_520_ci'},
+            ],
+        },
+        {
+            'wp_utf8': [
+                {'Field': 'id', 'Type': 'int(11)', 'Collation': None},
+                {'Field': 'title', 'Type': 'char(6)', 'Collation': 'utf8_general_ci'},
+                {'Field': 'body', 'Type': 'text', 'Collation': 'utf8mb3_bin'},
+            ],
+        },
+        {
+            'wp_mixed': [
+                {'Field': 'a', 'Type': 'varchar(8)', 'Collation': 'utf8_general_ci'},
+                {'Field': 'b', 'Type': 'tinytext', 'Collation': 'utf8mb4_general_ci'},
+                {'Field': 'c', 'Type': 'mediumtext', 'Collation': 'latin1_swedish_ci'},
+            ],
+        },
+        {
+            'wp_latin1': [
+                {'Field': 'id', 'Type': 'int(11)', 'Collation': None},
+                {'Field': 'note', 'Type': 'varchar(8)', 'Collation': 'latin1_swedish_ci'},
+            ],
+        },
+        {
+            'wp_bin': [
+                {'Field': 'id', 'Type': 'int(11)', 'Collation': None},
+                {'Field': 'raw', 'Type': 'varbinary(16)', 'Collation': None},
+                {'Field': 'blobcol', 'Type': 'blob', 'Collation': None},
+                {'Field': 'tinyb', 'Type': 'tinyblob', 'Collation': None},
+                {'Field': 'medb', 'Type': 'mediumblob', 'Collation': None},
+                {'Field': 'longb', 'Type': 'longblob', 'Collation': None},
+                {'Field': 'fixb', 'Type': 'binary(4)', 'Collation': None},
+                {'Field': 'lbl', 'Type': 'varchar(20)', 'Collation': 'utf8mb4_general_ci'},
+            ],
+        },
+        {
+            'wp_nums': [
+                {'Field': 'id', 'Type': 'bigint(20)', 'Collation': None},
+                {'Field': 'dt', 'Type': 'datetime', 'Collation': None},
+            ],
+        },
+        {
+            'wp_ascii_mix': [
+                {'Field': 'a', 'Type': 'varchar(12)', 'Collation': 'utf8mb4_general_ci'},
+                {'Field': 'b', 'Type': 'varchar(12)', 'Collation': 'ucs2_general_ci'},
+            ],
+        },
+        {
+            'wp_safe': [
+                {'Field': 'id', 'Type': 'int(11)', 'Collation': None},
+                {'Field': 'k', 'Type': 'varchar(12)', 'Collation': 'utf8mb4_bin'},
+                {'Field': 'v', 'Type': 'text', 'Collation': 'utf8mb4_general_ci'},
+            ],
+        },
+    ]
+
+    def merged_schema():
+        s = {}
+        for p in schema_presets:
+            s.update(p)
+        return s
+
+    all_tables = ['wp_posts', 'wp_utf8', 'wp_mixed', 'wp_latin1', 'wp_bin', 'wp_nums', 'wp_ascii_mix', 'wp_safe', 'wp_missing']
+
+    if function == 'wpdb::get_table_charset':
+        return {
+            'schema': merged_schema(),
+            'table': rng.choice(all_tables),
+            'pre_filter': rng.choice([None, None, None, {'__hex': _wpdb_hex('latin1')}, {'__hex': _wpdb_hex('utf8mb4')}, False]),
+        }
+
+    if function == 'wpdb::get_col_charset':
+        tbl = rng.choice(all_tables)
+        col = rng.choice(['ID', 'id', 'post_title', 'title', 'a', 'b', 'c', 'note', 'raw', 'dt', 'missing_col'])
+        return {
+            'schema': merged_schema(),
+            'is_mysql': rng.choice([True, True, True, False]),
+            'table': tbl,
+            'column': col,
+            'pre_filter': rng.choice([None, None, None, {'__hex': _wpdb_hex('utf8')}, False]),
+        }
+
+    if function == 'wpdb::get_col_length':
+        tbl = rng.choice(all_tables)
+        col = rng.choice(['ID', 'id', 'post_title', 'post_content', 'title', 'body', 'b', 'c',
+                          'raw', 'blobcol', 'tinyb', 'medb', 'longb', 'fixb', 'dt', 'missing_col'])
+        return {
+            'schema': merged_schema(),
+            'is_mysql': rng.choice([True, True, True, False]),
+            'table': tbl,
+            'column': col,
+        }
+
+    if function in ('wpdb::process_field_charsets', 'wpdb::process_field_lengths', 'wpdb::process_fields'):
+        tbl = rng.choice(['wp_posts', 'wp_utf8', 'wp_latin1', 'wp_missing'])
+        if tbl == 'wp_posts':
+            cols = ['ID', 'post_title', 'post_name']
+        elif tbl == 'wp_utf8':
+            cols = ['id', 'title', 'body']
+        elif tbl == 'wp_latin1':
+            cols = ['id', 'note']
+        else:
+            cols = ['ID', 'title']
+        vals = [
+            {'__hex': b'short'.hex()},
+            {'__hex': b'this string is way longer than ten chars'.hex()},
+            {'__hex': "ok \U0001F600".encode('utf-8').hex()},
+            {'__hex': b"bad\xffbyte".hex()},
+            42,
+            None,
+        ]
+        chosen = rng.sample(cols, rng.randint(1, len(cols)))
+        data = {'__assoc': [[{'__hex': _wpdb_hex(c)}, rng.choice(vals)] for c in chosen]}
+        fmt = rng.choice([None, {'__hex': b'%s'.hex()}, {'__hex': b'%d'.hex()},
+                          [{'__hex': b'%d'.hex()}, {'__hex': b'%s'.hex()}]])
+        return {
+            'schema': merged_schema(),
+            'table': tbl,
+            'field_types': {'ID': _wpdb_hex('%d'), 'id': _wpdb_hex('%d')},
+            'data': data,
+            'format': fmt,
+        }
+
+    if function == 'wpdb::check_safe_collation':
+        tbl = rng.choice(['wp_posts', 'wp_utf8', 'wp_latin1', 'wp_nums', 'wp_safe', 'wp_missing'])
+        qs = [
+            f"SELECT * FROM {tbl} WHERE x = 'plain'".encode('utf-8'),
+            f"SELECT * FROM {tbl} WHERE x = 'caf\u00e9'".encode('utf-8'),
+            f"SHOW FULL COLUMNS FROM {tbl} -- caf\u00e9".encode('utf-8'),
+            f"DESCRIBE {tbl} -- caf\u00e9".encode('utf-8'),
+            f"CREATE TABLE {tbl} (a VARCHAR(10)) -- caf\u00e9".encode('utf-8'),
+            "SELECT 'caf\u00e9'".encode('utf-8'),
+            f"UPDATE {tbl} SET a = '\U0001F600'".encode('utf-8'),
+        ]
+        return {'schema': merged_schema(), 'query': rng.choice(qs).hex()}
+
+    if function == 'wpdb::strip_invalid_text_from_query':
+        tbl = rng.choice(['wp_posts', 'wp_utf8', 'wp_bin', 'wp_latin1', 'wp_missing'])
+        qs = [
+            f"SELECT * FROM {tbl} WHERE a = 'hello'".encode('utf-8'),
+            f"SELECT * FROM {tbl} WHERE a = 'hi \U0001F600'".encode('utf-8'),
+            f"SELECT * FROM {tbl} WHERE a = '".encode('utf-8') + b"bad\xff\xfe'",
+            f"SHOW TABLES LIKE '{tbl}' -- ".encode('utf-8') + b"\xff",
+            "SELECT 'hi \U0001F600'".encode('utf-8'),
+            b"SELECT 'bad\xff'",
+        ]
+        return {
+            'schema': merged_schema(),
+            'charset': _wpdb_hex(rng.choice(['utf8', 'utf8mb4', 'latin1'])),
+            'query': rng.choice(qs).hex(),
+        }
+
+    if function == 'wpdb::strip_invalid_text_for_column':
+        tbl = rng.choice(['wp_posts', 'wp_utf8', 'wp_latin1', 'wp_nums', 'wp_missing'])
+        col = rng.choice(['ID', 'id', 'post_title', 'title', 'body', 'note', 'dt'])
+        val = rng.choice([
+            {'__hex': b'hello'.hex()},
+            {'__hex': b'too long value for varchar'.hex()},
+            {'__hex': "hi \U0001F600 there".encode('utf-8').hex()},
+            {'__hex': b'bad\xffdata'.hex()},
+            123,
+            None,
+        ])
+        return {
+            'schema': merged_schema(),
+            'table': tbl,
+            'column': col,
+            'value': val,
+        }
+
+    def sql_rows_case():
+        presets = [
+            (
+                "SELECT 'alpha' AS k, '10' AS v UNION ALL SELECT 'beta', '20' UNION ALL SELECT 'alpha', '30'",
+                [
+                    [['k', _wpdb_hex('alpha')], ['v', _wpdb_hex('10')]],
+                    [['k', _wpdb_hex('beta')], ['v', _wpdb_hex('20')]],
+                    [['k', _wpdb_hex('alpha')], ['v', _wpdb_hex('30')]],
+                ],
+                ['k', 'v'],
+            ),
+            (
+                "SELECT '1' AS id, '' AS empty_s, NULL AS nil_v UNION ALL SELECT '2', '0', 'ok'",
+                [
+                    [['id', _wpdb_hex('1')], ['empty_s', _wpdb_hex('')], ['nil_v', None]],
+                    [['id', _wpdb_hex('2')], ['empty_s', _wpdb_hex('0')], ['nil_v', _wpdb_hex('ok')]],
+                ],
+                ['id', 'empty_s', 'nil_v'],
+            ),
+            (
+                "SELECT NULL AS k, 'first_null' AS v UNION ALL SELECT '', 'empty_k' UNION ALL SELECT 'x', 'y'",
+                [
+                    [['k', None], ['v', _wpdb_hex('first_null')]],
+                    [['k', _wpdb_hex('')], ['v', _wpdb_hex('empty_k')]],
+                    [['k', _wpdb_hex('x')], ['v', _wpdb_hex('y')]],
+                ],
+                ['k', 'v'],
+            ),
+            (
+                "SELECT 'only' AS a WHERE 0",
+                [],
+                ['a'],
+            ),
+        ]
+        return rng.choice(presets)
+
+    if function == 'wpdb::get_var':
+        sql, rows, _ = sql_rows_case()
+        return {
+            'query': rng.choice([None, _wpdb_hex(sql)]),
+            'rows': rows,
+            'x': rng.choice([0, 1, 2, 5]),
+            'y': rng.choice([0, 1, 2, 5]),
+        }
+
+    if function == 'wpdb::get_row':
+        sql, rows, _ = sql_rows_case()
+        return {
+            'query': rng.choice([None, _wpdb_hex(''), _wpdb_hex(sql), _wpdb_hex(sql)]),
+            'rows': rows,
+            'output': rng.choice(['OBJECT', 'object', 'ARRAY_A', 'ARRAY_N', 'INVALID']),
+            'y': rng.choice([0, 1, 2, 4]),
+        }
+
+    if function == 'wpdb::get_col':
+        sql, rows, _ = sql_rows_case()
+        return {
+            'query': rng.choice([None, _wpdb_hex(sql)]),
+            'rows': rows,
+            'x': rng.choice([0, 1, 2, 4]),
+        }
+
+    if function == 'wpdb::get_results':
+        sql, rows, _ = sql_rows_case()
+        return {
+            'query': rng.choice([None, _wpdb_hex(''), _wpdb_hex(sql), _wpdb_hex(sql)]),
+            'rows': rows,
+            'output': rng.choice(['OBJECT', 'object', 'OBJECT_K', 'ARRAY_A', 'ARRAY_N', 'BOGUS']),
+        }
+
+    if function in ('wpdb::insert', 'wpdb::replace', 'wpdb::_insert_replace_helper', 'wpdb::update', 'wpdb::delete'):
+        tbl = rng.choice(['wp_posts', 'wp_utf8', 'wp_missing'])
+        data_choices = [
+            {'__assoc': [[{'__hex': _wpdb_hex('post_title')}, {'__hex': _wpdb_hex('Hello')}]]},
+            {'__assoc': [[{'__hex': _wpdb_hex('ID')}, 7], [{'__hex': _wpdb_hex('post_title')}, {'__hex': _wpdb_hex("O'Brien")}]]},
+            {'__assoc': [[{'__hex': _wpdb_hex('post_title')}, None], [{'__hex': _wpdb_hex('post_name')}, {'__hex': _wpdb_hex('slug-1')}]]},
+            {'__assoc': [[{'__hex': _wpdb_hex('post_title')}, {'__hex': _wpdb_hex('way too long for 10 chars')}]]},
+            {'__assoc': [[{'__hex': _wpdb_hex('title')}, {'__hex': _wpdb_hex('ok')}]]},
+            {'__assoc': [[{'__hex': _wpdb_hex('title')}, {'__hex': "bad \U0001F600".encode('utf-8').hex()}]]},
+        ]
+        where_choices = [
+            {'__assoc': [[{'__hex': _wpdb_hex('ID')}, 1]]},
+            {'__assoc': [[{'__hex': _wpdb_hex('ID')}, 2], [{'__hex': _wpdb_hex('post_name')}, None]]},
+            {'__assoc': [[{'__hex': _wpdb_hex('post_title')}, {'__hex': _wpdb_hex('hi')}]]},
+        ]
+        item = {
+            'schema': merged_schema(),
+            'table': tbl,
+            'field_types': {'ID': _wpdb_hex('%d'), 'id': _wpdb_hex('%d')},
+            'affected': rng.choice([0, 1, 2]),
+            'ret_insert_id': rng.choice([0, 15, 99]),
+        }
+        if function in ('wpdb::insert', 'wpdb::replace', 'wpdb::_insert_replace_helper'):
+            item['data'] = rng.choice(data_choices)
+            item['format'] = rng.choice([None, {'__hex': b'%s'.hex()}, [{'__hex': b'%d'.hex()}, {'__hex': b'%s'.hex()}]])
+            if function == 'wpdb::_insert_replace_helper':
+                item['type'] = rng.choice(['INSERT', 'REPLACE', 'insert', 'DELETE', 'BOGUS'])
+        elif function == 'wpdb::update':
+            item['data'] = rng.choice(data_choices + ['not_an_array'])
+            item['where'] = rng.choice(where_choices + ['not_an_array'])
+            item['format'] = rng.choice([None, {'__hex': b'%s'.hex()}])
+            item['where_format'] = rng.choice([None, {'__hex': b'%d'.hex()}])
+        else:
+            item['where'] = rng.choice(where_choices + ['not_an_array'])
+            item['where_format'] = rng.choice([None, {'__hex': b'%d'.hex()}])
+        return item
+
+    if function == 'wpdb::query':
+        sql, rows, _ = sql_rows_case()
+        kind = rng.choice(['select', 'select', 'not_ready', 'empty', 'filter_empty', 'filter_rewrite', 'invalid_utf8'])
+        if kind == 'select':
+            return {'ready': True, 'query': _wpdb_hex(sql), 'rows': rows}
+        if kind == 'not_ready':
+            return {'ready': False, 'query': _wpdb_hex(sql), 'rows': rows}
+        if kind == 'empty':
+            return {'ready': True, 'query': _wpdb_hex(''), 'rows': []}
+        if kind == 'filter_empty':
+            return {'ready': True, 'query': _wpdb_hex(sql), 'query_filter': _wpdb_hex(''), 'rows': []}
+        if kind == 'filter_rewrite':
+            return {
+                'ready': True,
+                'query': _wpdb_hex('SELECT 999'),
+                'query_filter': _wpdb_hex("SELECT 'rewritten' AS r"),
+                'rows': [[['r', _wpdb_hex('rewritten')]]],
+            }
+        return {
+            'ready': True,
+            'charset': _wpdb_hex('utf8'),
+            'query': b"SELECT 'bad\xff'".hex(),
+            'rows': [],
+        }
+
+    if function == 'wpdb::_do_query':
+        return {
+            'connected': rng.choice([True, False]),
+            'query': _wpdb_hex(rng.choice(['SELECT 1', "SELECT 'a' AS x"])),
+            'savequeries': False,
+        }
+
+    if function == 'wpdb::set_sql_mode':
+        safe_modes = ['NO_ENGINE_SUBSTITUTION', 'ANSI_QUOTES', 'PIPES_AS_CONCAT',
+                      'IGNORE_SPACE', 'REAL_AS_FLOAT', 'NO_BACKSLASH_ESCAPES', 'ALLOW_INVALID_DATES']
+        bad_modes = ['NO_ZERO_DATE', 'ONLY_FULL_GROUP_BY', 'STRICT_TRANS_TABLES',
+                     'STRICT_ALL_TABLES', 'TRADITIONAL', 'ANSI']
+        chosen = rng.sample(safe_modes, rng.randint(1, 3)) + rng.sample(bad_modes, rng.randint(0, 3))
+        rng.shuffle(chosen)
+        return {
+            'modes': chosen,
+            'add_incompatible': rng.choice([None, 'PIPES_AS_CONCAT', 'ANSI_QUOTES']),
+        }
+
+    if function == 'wpdb::set_charset':
+        pair = rng.choice([
+            (None, None),
+            ('utf8mb4', 'utf8mb4_unicode_ci'),
+            ('utf8mb4', 'utf8mb4_unicode_520_ci'),
+            ('utf8mb4', ''),
+            ('latin1', 'latin1_swedish_ci'),
+            ('latin1', ''),
+            ('ascii', 'ascii_general_ci'),
+            ('ascii', ''),
+            ('', ''),
+        ])
+        def_pair = rng.choice([('utf8mb4', 'utf8mb4_unicode_ci'), ('latin1', 'latin1_swedish_ci'), ('utf8mb4', '')])
+        return {
+            'server_info': _wpdb_hex(rng.choice(['4.0.27', '8.0.35', '8.0.35'])),
+            'charset': _wpdb_hex(def_pair[0]),
+            'collate': _wpdb_hex(def_pair[1]),
+            'arg_charset': None if pair[0] is None else _wpdb_hex(pair[0]),
+            'arg_collate': None if pair[1] is None else _wpdb_hex(pair[1]),
+        }
+
+    if function == 'wpdb::select':
+        ok = rng.choice([True, False, False])
+        return {
+            'ok': ok,
+            'dbuser': _wpdb_hex('test_user'),
+            'dbname': _wpdb_hex('real_db' if ok else rng.choice(['nonexistent_wprs_db_1', 'missing<db>&"x"'])),
+            'after_template_redirect': rng.choice([False, False, True]),
+        }
+
+    if function == 'wpdb::close':
+        return {'connected': rng.choice([True, False])}
+
+    if function == 'wpdb::db_connect':
+        ok = rng.choice([True, False, False])
+        return {
+            'ok': ok,
+            'dbuser': _wpdb_hex('test_user'),
+            'dbpassword': _wpdb_hex('test_pass'),
+            'dbname': _wpdb_hex('test_db'),
+            'dbhost': _wpdb_hex('real_host' if ok else rng.choice(['127.0.0.1:1', '127.0.0.1:2'])),
+            'allow_bail': rng.choice([True, False]),
+        }
+
+    if function == 'wpdb::check_connection':
+        ping_ok = rng.choice([True, False])
+        return {
+            'connected': ping_ok,
+            'ping_ok': ping_ok,
+            'reconnect_ok': False,
+            'retries': 0,
+            'dbhost': _wpdb_hex('127.0.0.1:1'),
+            'allow_bail': False,
+            'after_template_redirect': rng.choice([True, False]),
+        }
+
+    if function == 'wpdb::__construct':
+        return {
+            'ok': True,
+            'dbuser': _wpdb_hex('real_user'),
+            'dbpassword': _wpdb_hex('real_pass'),
+            'dbname': _wpdb_hex('real_db'),
+            'dbhost': _wpdb_hex('real_host'),
+            'wp_debug': False,
+            'wp_debug_display': False,
+        }
+
+    if function == 'wpdb::db_server_info':
+        return {'server_info': _wpdb_hex('8.0.35')}
+
+    if function in ('wpdb::load_col_info', 'wpdb::get_col_info'):
+        col_sets = [
+            (['col_a', 'col_b'], "SELECT 1 AS col_a, 'hi' AS col_b"),
+            (['id', 'title', 'slug'], "SELECT 1 AS id, 't' AS title, 's' AS slug"),
+            (['only_one'], "SELECT 'x' AS only_one"),
+        ]
+        names, sql = rng.choice(col_sets)
+        cols = [{'name': n, 'table': '', 'def': '', 'max_length': 0, 'not_null': 0,
+                 'primary_key': 0, 'multiple_key': 0, 'unique_key': 0, 'numeric': 0,
+                 'blob': 0, 'type': 'string', 'unsigned': 0, 'zerofill': 0} for n in names]
+        item = {'query': _wpdb_hex(sql), 'cols': cols}
+        if function == 'wpdb::get_col_info':
+            item['info_type'] = rng.choice(['name', 'table'])
+            item['offset'] = rng.choice([-1, 0, len(names) - 1])
+        return item
 
     raise KeyError(f'Unknown wpdb_api_program function: {function}')
 

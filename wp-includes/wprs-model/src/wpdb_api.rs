@@ -130,6 +130,40 @@ pub enum FieldLengthKind {
     Char,
 }
 
+/// Column metadata row returned by `SHOW FULL COLUMNS FROM <table>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColMeta {
+    pub field: String,
+    pub col_type: String,
+    pub collation: Option<String>,
+}
+
+/// Column descriptor returned by `mysqli_fetch_field()` (`wpdb::load_col_info`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColInfo {
+    pub name: String,
+    pub table: String,
+    pub def: String,
+    pub max_length: i64,
+    pub not_null: i64,
+    pub primary_key: i64,
+    pub multiple_key: i64,
+    pub unique_key: i64,
+    pub numeric: i64,
+    pub blob: i64,
+    pub col_type: String,
+    pub unsigned: i64,
+    pub zerofill: i64,
+}
+
+/// Cached table charset (`wpdb::$table_charset[table]`): either a charset name
+/// or `NoCharset` (PHP `false`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TableCharset {
+    Named(Vec<u8>),
+    NoCharset,
+}
+
 /// One field entry passed to `wpdb::strip_invalid_text()`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StripField {
@@ -192,6 +226,21 @@ pub struct Wpdb {
     pub ezsql_error: Vec<EzSqlError>,
     pub placeholder_escape_str: Option<Vec<u8>>,
     pub props: BTreeMap<String, Value>,
+    pub col_meta: BTreeMap<String, BTreeMap<String, ColMeta>>,
+    pub table_charset: BTreeMap<String, TableCharset>,
+    pub check_current_query: bool,
+    pub checking_collation: bool,
+    pub has_connected: bool,
+    pub reconnect_retries: i64,
+    pub dbuser: Vec<u8>,
+    pub dbpassword: Vec<u8>,
+    pub dbname: Vec<u8>,
+    pub dbhost: Vec<u8>,
+    pub func_call: Option<Vec<u8>>,
+    pub last_rows: Vec<Vec<(String, Option<Vec<u8>>)>>,
+    pub pending_col_info: Option<Vec<ColInfo>>,
+    pub loaded_col_info: Option<Vec<ColInfo>>,
+    pub last_result_bool: Option<bool>,
 }
 
 impl Default for Wpdb {
@@ -267,6 +316,21 @@ impl Default for Wpdb {
             ezsql_error: Vec::new(),
             placeholder_escape_str: None,
             props,
+            col_meta: BTreeMap::new(),
+            table_charset: BTreeMap::new(),
+            check_current_query: true,
+            checking_collation: false,
+            has_connected: false,
+            reconnect_retries: 5,
+            dbuser: Vec::new(),
+            dbpassword: Vec::new(),
+            dbname: Vec::new(),
+            dbhost: Vec::new(),
+            func_call: None,
+            last_rows: Vec::new(),
+            pending_col_info: None,
+            loaded_col_info: None,
+            last_result_bool: None,
         }
     }
 }
@@ -309,7 +373,7 @@ fn real_escape_bytes(value: &[u8]) -> Vec<u8> {
 }
 
 /// PHP `htmlspecialchars( $s, ENT_QUOTES )` (`&`, `"`, `'`, `<`, `>`).
-fn htmlspecialchars_ent_quotes(input: &[u8]) -> Vec<u8> {
+pub(crate) fn htmlspecialchars_ent_quotes(input: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(input.len());
     for &b in input {
         match b {
@@ -324,7 +388,7 @@ fn htmlspecialchars_ent_quotes(input: &[u8]) -> Vec<u8> {
     out
 }
 
-fn php_empty_bytes(b: &[u8]) -> bool {
+pub(crate) fn php_empty_bytes(b: &[u8]) -> bool {
     b.is_empty() || b == b"0"
 }
 
@@ -795,7 +859,11 @@ impl Wpdb {
     /// `wpdb::flush()`.
     pub fn flush(&mut self) {
         self.last_result.clear();
+        self.last_rows.clear();
         self.col_info = None;
+        self.loaded_col_info = None;
+        self.pending_col_info = None;
+        self.last_result_bool = None;
         self.last_query = None;
         self.rows_affected = 0;
         self.num_rows = 0;

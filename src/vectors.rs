@@ -791,6 +791,36 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wpdb::__unset", wpdb_api),
     ("wpdb::strip_invalid_text", wpdb_api),
     ("wpdb::get_caller", wpdb_api),
+    ("wpdb::get_table_charset", wpdb_query),
+    ("wpdb::get_col_charset", wpdb_query),
+    ("wpdb::get_col_length", wpdb_query),
+    ("wpdb::process_field_charsets", wpdb_query),
+    ("wpdb::process_field_lengths", wpdb_query),
+    ("wpdb::process_fields", wpdb_query),
+    ("wpdb::check_safe_collation", wpdb_query),
+    ("wpdb::strip_invalid_text_from_query", wpdb_query),
+    ("wpdb::strip_invalid_text_for_column", wpdb_query),
+    ("wpdb::get_var", wpdb_query),
+    ("wpdb::get_row", wpdb_query),
+    ("wpdb::get_col", wpdb_query),
+    ("wpdb::get_results", wpdb_query),
+    ("wpdb::insert", wpdb_query),
+    ("wpdb::replace", wpdb_query),
+    ("wpdb::_insert_replace_helper", wpdb_query),
+    ("wpdb::update", wpdb_query),
+    ("wpdb::delete", wpdb_query),
+    ("wpdb::query", wpdb_query),
+    ("wpdb::_do_query", wpdb_query),
+    ("wpdb::set_sql_mode", wpdb_query),
+    ("wpdb::set_charset", wpdb_query),
+    ("wpdb::select", wpdb_query),
+    ("wpdb::close", wpdb_query),
+    ("wpdb::db_connect", wpdb_query),
+    ("wpdb::check_connection", wpdb_query),
+    ("wpdb::__construct", wpdb_query),
+    ("wpdb::db_server_info", wpdb_query),
+    ("wpdb::load_col_info", wpdb_query),
+    ("wpdb::get_col_info", wpdb_query),
     ("add_rewrite_endpoint", post_type_api),
     ("WP_Rewrite::mod_rewrite_rules", post_type_api),
     ("_wp_filter_taxonomy_base", post_type_api),
@@ -1589,6 +1619,10 @@ fn post_type_api(function: &str, input: Json) -> Result<Json> {
 
 fn wpdb_api(function: &str, input: Json) -> Result<Json> {
     Ok(crate::wpdb_vectors::replay(function, &input)?)
+}
+
+fn wpdb_query(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::wpdb_query_vectors::replay(function, &input)?)
 }
 
 fn taxonomy_api(function: &str, input: Json) -> Result<Json> {

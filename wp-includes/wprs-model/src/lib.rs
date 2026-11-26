@@ -28,6 +28,7 @@ pub mod widget_runtime;
 pub mod widgets_api;
 pub mod wpdb_api;
 pub mod wpdb_prepare;
+pub mod wpdb_query;
 
 use std::fmt;
 pub use wprs_db::Field;
