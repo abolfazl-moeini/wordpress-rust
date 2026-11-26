@@ -15,6 +15,10 @@ foreach ($input['setup'] as $statement) {
 }
 
 function wprs_plain($v) {
+    global $wpdb;
+    if (is_string($v)) {
+        return $wpdb->remove_placeholder_escape($v);
+    }
     if (is_object($v)) {
         $o = ['__class' => get_class($v)];
         foreach (get_object_vars($v) as $k => $x) {
@@ -360,6 +364,101 @@ foreach ($input['calls'] as $case) {
         case '_get_term_hierarchy':
             $val = _get_term_hierarchy($cargs[0] ?? 'category');
             break;
+        case 'wp_term_is_shared':
+            $val = wp_term_is_shared((int) $cargs[0]);
+            break;
+        case 'has_term_meta':
+            $val = has_term_meta($cargs[0]);
+            break;
+        case 'update_termmeta_cache': {
+            $ids = $cargs[0] ?? [];
+            $ret = update_termmeta_cache($ids);
+            $cached = [];
+            foreach ($ids as $id) {
+                $cached[$id] = wp_cache_get((int) $id, 'term_meta');
+            }
+            $val = ['ret' => $ret, 'cached' => $cached];
+            break;
+        }
+        case 'get_term_meta':
+            $val = get_term_meta($cargs[0], $cargs[1] ?? '', $cargs[2] ?? false);
+            break;
+        case 'add_term_meta':
+            $val = add_term_meta($cargs[0], $cargs[1], $cargs[2], $cargs[3] ?? false);
+            break;
+        case 'update_term_meta':
+            $val = update_term_meta($cargs[0], $cargs[1], $cargs[2], $cargs[3] ?? '');
+            break;
+        case 'delete_term_meta':
+            $val = delete_term_meta($cargs[0], $cargs[1], $cargs[2] ?? '');
+            break;
+        case 'get_objects_in_term':
+            $val = get_objects_in_term($cargs[0], $cargs[1], $cargs[2] ?? []);
+            break;
+        case 'wp_get_object_terms':
+            $val = wp_get_object_terms($cargs[0], $cargs[1], $cargs[2] ?? []);
+            break;
+        case 'is_object_in_term':
+            $val = is_object_in_term($cargs[0], $cargs[1], $cargs[2] ?? null);
+            break;
+        case 'term_exists':
+            $val = term_exists($cargs[0], $cargs[1] ?? '', $cargs[2] ?? null);
+            break;
+        case 'wp_unique_term_slug':
+            $val = wp_unique_term_slug($cargs[0], $cargs[1]);
+            break;
+        case '_update_generic_term_count': {
+            $tax = $cargs[1];
+            _update_generic_term_count($cargs[0], get_taxonomy($tax));
+            $terms = get_terms(['taxonomy' => $tax, 'hide_empty' => false, 'orderby' => 'term_id', 'order' => 'ASC']);
+            $counts = [];
+            foreach ($terms as $t) {
+                $counts[$t->term_id] = $t->count;
+            }
+            $val = $counts;
+            break;
+        }
+        case 'get_term_link':
+            $val = get_term_link($cargs[0], $cargs[1] ?? '');
+            break;
+        case 'get_post_taxonomies':
+            $val = get_post_taxonomies($cargs[0] ?? 0);
+            break;
+        case 'get_the_taxonomies':
+            $val = get_the_taxonomies($cargs[0] ?? 0, $cargs[1] ?? []);
+            break;
+        case 'the_taxonomies':
+            ob_start();
+            the_taxonomies($cargs[0] ?? []);
+            $val = ob_get_clean();
+            break;
+        case 'wp_add_object_terms':
+            $val = wp_add_object_terms($cargs[0], $cargs[1], $cargs[2]);
+            break;
+        case 'wp_delete_category':
+            $val = wp_delete_category($cargs[0]);
+            break;
+        case 'wp_term_query': {
+            $q = new WP_Term_Query($cargs[0] ?? []);
+            $val = ['terms' => $q->terms, 'request' => $q->request, 'query_vars' => $q->query_vars];
+            break;
+        }
+        case 'wp_term_query_cache_key': {
+            $q = new WP_Term_Query();
+            $m = new ReflectionMethod(WP_Term_Query::class, 'generate_cache_key');
+            $m->setAccessible(true);
+            $val = $m->invoke($q, $cargs[0], $cargs[1]);
+            break;
+        }
+        case 'wp_term_query_helpers': {
+            $q = new WP_Term_Query();
+            $rm = static function ($name) { $m = new ReflectionMethod(WP_Term_Query::class, $name); $m->setAccessible(true); return $m; };
+            $val = [
+                'order' => array_map(static fn($o) => $rm('parse_order')->invoke($q, $o), $cargs[0] ?? []),
+                'search' => array_map(static fn($s) => $rm('get_search_sql')->invoke($q, $s), $cargs[1] ?? []),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

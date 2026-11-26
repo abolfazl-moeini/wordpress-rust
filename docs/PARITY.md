@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 108 |
 | class | 824 | 230 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2182 |
-| hook | 3110 | 516 |
-| method | 7528 | 1727 |
+| function | 4383 | 2198 |
+| hook | 3110 | 534 |
+| method | 7528 | 1734 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -5719,24 +5719,24 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _pad_term_counts | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::_pad_term_counts; taxonomy-api:category |
 | function | _prime_term_caches | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::_prime_term_caches; taxonomy-api:category |
 | function | _split_shared_term | wp-includes/taxonomy.php | not started |  |
-| function | _update_generic_term_count | wp-includes/taxonomy.php | not started |  |
+| function | _update_generic_term_count | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::_update_generic_term_count; taxonomy-api:writes
 | function | _update_post_term_count | wp-includes/taxonomy.php | verified | wprs-rest::post_save::update_term_count (published post count per term_taxonomy_id); media:upload |
 | function | _wp_batch_split_terms | wp-includes/taxonomy.php | not started |  |
 | function | _wp_check_for_scheduled_split_terms | wp-includes/taxonomy.php | not started |  |
 | function | _wp_check_split_default_terms | wp-includes/taxonomy.php | not started |  |
 | function | _wp_check_split_nav_menu_terms | wp-includes/taxonomy.php | not started |  |
 | function | _wp_check_split_terms_in_menus | wp-includes/taxonomy.php | not started |  |
-| function | add_term_meta | wp-includes/taxonomy.php | not started |  |
+| function | add_term_meta | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::add_term_meta; taxonomy-api:term-meta
 | function | clean_object_term_cache | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::clean_object_term_cache; suite:clean_object_term_cache |
 | function | clean_taxonomy_cache | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::clean_taxonomy_cache; taxonomy-api:category |
 | function | clean_term_cache | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::clean_term_cache; taxonomy-api:category |
 | function | create_initial_taxonomies | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::create_initial_taxonomies; suite:create_initial_taxonomies |
-| function | delete_term_meta | wp-includes/taxonomy.php | not started |  |
+| function | delete_term_meta | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::delete_term_meta; taxonomy-api:term-meta
 | function | get_ancestors | wp-includes/taxonomy.php | verified | src/admin/terms.rs::ancestors; admin:edit-tags, admin:term-writes |
 | function | get_object_taxonomies | wp-includes/taxonomy.php | verified | src/admin/export.rs::object_taxonomies; admin:core, admin:core-writes |
 | function | get_object_term_cache | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::get_object_term_cache; suite:get_object_term_cache |
-| function | get_objects_in_term | wp-includes/taxonomy.php | not started |  |
-| function | get_post_taxonomies | wp-includes/taxonomy.php | not started |  |
+| function | get_objects_in_term | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_objects_in_term; taxonomy-api:object-terms
+| function | get_post_taxonomies | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_post_taxonomies; taxonomy-api:slug-link
 | function | get_tax_sql | wp-includes/taxonomy.php | verified | wprs-query::tax_query::get_tax_sql; taxonomy-api:tax-query |
 | function | get_taxonomies | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::get_taxonomies; suite:get_taxonomies |
 | function | get_taxonomy | wp-includes/taxonomy.php | verified | wp-includes/wprs-theme/src/page.rs::taxonomy_singular_name; http:home |
@@ -5745,14 +5745,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_term_by | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/term_writes.rs::term_by_slug; http:rest-term-create-category, http:rest-term-update-category |
 | function | get_term_children | wp-includes/taxonomy.php | verified | wprs-query::tax_query; query:main |
 | function | get_term_field | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::get_term_field; suite:get_term_field |
-| function | get_term_link | wp-includes/taxonomy.php | verified | wprs-rest::terms::term_link (plain permalinks); http:rest-categories, http:rest-tags |
-| function | get_term_meta | wp-includes/taxonomy.php | not started |  |
+| function | get_term_link | wp-includes/taxonomy.php | verified | wprs-rest::terms::term_link (plain permalinks); wprs-query::taxonomy_functions::get_term_link; http:rest-categories, http:rest-tags, taxonomy-api:slug-link
+| function | get_term_meta | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_term_meta; taxonomy-api:term-meta
 | function | get_term_to_edit | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::get_term_to_edit; suite:get_term_to_edit |
 | function | get_terms | wp-includes/taxonomy.php | verified | src/admin/nav_menus.rs::terms; admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu |
-| function | get_the_taxonomies | wp-includes/taxonomy.php | not started |  |
-| function | has_term_meta | wp-includes/taxonomy.php | not started |  |
+| function | get_the_taxonomies | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_the_taxonomies; taxonomy-api:slug-link
+| function | has_term_meta | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::has_term_meta; taxonomy-api:term-meta
 | function | is_object_in_taxonomy | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::is_object_in_taxonomy; suite:is_object_in_taxonomy |
-| function | is_object_in_term | wp-includes/taxonomy.php | not started |  |
+| function | is_object_in_term | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::is_object_in_term; taxonomy-api:object-terms
 | function | is_taxonomy_hierarchical | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::is_taxonomy_hierarchical; suite:is_taxonomy_hierarchical |
 | function | is_taxonomy_viewable | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::is_taxonomy_viewable; suite:is_taxonomy_viewable |
 | function | is_term_publicly_viewable | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::is_term_publicly_viewable; suite:is_term_publicly_viewable |
@@ -5762,26 +5762,26 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | sanitize_term | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::sanitize_term; suite:sanitize_term |
 | function | sanitize_term_field | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::sanitize_term_field; suite:sanitize_term_field |
 | function | taxonomy_exists | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::taxonomy_exists; suite:taxonomy_exists |
-| function | term_exists | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/object_terms.rs (term_exists); http:rest-create-draft, http:rest-publish-create, cli:post-term:manage |
+| function | term_exists | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/object_terms.rs (term_exists); wprs-query::taxonomy_functions::term_exists; http:rest-create-draft, http:rest-publish-create, cli:post-term:manage, taxonomy-api:slug-link
 | function | term_is_ancestor_of | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::term_is_ancestor_of; suite:term_is_ancestor_of |
-| function | the_taxonomies | wp-includes/taxonomy.php | not started |  |
+| function | the_taxonomies | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::the_taxonomies; taxonomy-api:slug-link
 | function | unregister_taxonomy | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::unregister_taxonomy; suite:unregister_taxonomy |
 | function | unregister_taxonomy_for_object_type | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::unregister_taxonomy_for_object_type; suite:unregister_taxonomy_for_object_type |
 | function | unregister_term_meta | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::unregister_term_meta; suite:unregister_term_meta |
 | function | update_object_term_cache | wp-includes/taxonomy.php | verified | wprs_query::post_functions::update_object_term_cache; post-api:reads |
 | function | update_term_cache | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::update_term_cache; suite:update_term_cache |
-| function | update_term_meta | wp-includes/taxonomy.php | not started |  |
-| function | update_termmeta_cache | wp-includes/taxonomy.php | not started |  |
-| function | wp_add_object_terms | wp-includes/taxonomy.php | not started |  |
+| function | update_term_meta | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::update_term_meta; taxonomy-api:term-meta
+| function | update_termmeta_cache | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::update_termmeta_cache; taxonomy-api:term-meta
+| function | wp_add_object_terms | wp-includes/taxonomy.php | verified | wprs-rest::object_terms::wp_add_object_terms; taxonomy-api:writes
 | function | wp_cache_set_terms_last_changed | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::wp_cache_set_terms_last_changed; suite:wp_cache_set_terms_last_changed |
 | function | wp_check_term_hierarchy_for_loops | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/term_writes.rs::check_hierarchy_for_loops; http:rest-term-create-category, http:rest-term-update-category |
 | function | wp_check_term_meta_support_prefilter | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::wp_check_term_meta_support_prefilter; suite:wp_check_term_meta_support_prefilter |
 | function | wp_count_terms | wp-includes/taxonomy.php | verified | wprs-rest::terms::get_items total (fields=count); http:rest-categories-hide-empty, http:rest-categories-search-paged, http:rest-tags-hide-empty |
 | function | wp_defer_term_counting | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::wp_defer_term_counting; suite:wp_defer_term_counting |
-| function | wp_delete_category | wp-includes/taxonomy.php | not started |  |
+| function | wp_delete_category | wp-includes/taxonomy.php | verified | wprs-rest::term_writes::wp_delete_category; taxonomy-api:writes
 | function | wp_delete_object_term_relationships | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/object_terms.rs (wp_delete_object_term_relationships); wprs-rest::media_writes::delete_attachment_rows_and_files and wprs-rest::post_deletes::delete_rows (category and post_tag relationship cleanup and term recount on force deletion); media:upload, cli:post-term:manage |
 | function | wp_delete_term | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/term_writes.rs::wp_delete_term; http:rest-term-create-category, http:rest-term-update-category |
-| function | wp_get_object_terms | wp-includes/taxonomy.php | verified | wprs-rest::terms::get_items object filter (single object, name order); http:rest-categories-post |
+| function | wp_get_object_terms | wp-includes/taxonomy.php | verified | wprs-rest::terms::get_items object filter (single object, name order); wprs-query::taxonomy_functions::wp_get_object_terms; http:rest-categories-post, taxonomy-api:object-terms
 | function | wp_get_split_term | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::wp_get_split_term; suite:wp_get_split_term |
 | function | wp_get_split_terms | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::wp_get_split_terms; suite:wp_get_split_terms |
 | function | wp_get_term_taxonomy_parent_id | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::wp_get_term_taxonomy_parent_id; suite:wp_get_term_taxonomy_parent_id |
@@ -5789,8 +5789,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_lazyload_term_meta | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::wp_lazyload_term_meta; suite:wp_lazyload_term_meta |
 | function | wp_remove_object_terms | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/object_terms.rs (wp_remove_object_terms); wprs-rest::post_save::set_object_terms and wprs-rest::media_writes::delete_attachment_rows_and_files (term relationship deletion and term count update); media:upload, cli:post-term:manage |
 | function | wp_set_object_terms | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/object_terms.rs (wp_set_object_terms_mixed); http:rest-create-draft, http:rest-publish-create, cli:post-term:manage |
-| function | wp_term_is_shared | wp-includes/taxonomy.php | not started |  |
-| function | wp_unique_term_slug | wp-includes/taxonomy.php | not started |  |
+| function | wp_term_is_shared | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::wp_term_is_shared; taxonomy-api:term-meta
+| function | wp_unique_term_slug | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::wp_unique_term_slug; taxonomy-api:slug-link
 | function | wp_update_term | wp-includes/taxonomy.php | verified | src/admin/terms.rs::form_text; admin:edit-tags, admin:term-writes |
 | function | wp_update_term_count | wp-includes/taxonomy.php | verified | wprs-rest::post_save::update_term_count (post and link taxonomy counts); media:upload |
 | function | wp_update_term_count_now | wp-includes/taxonomy.php | verified | wprs-rest::post_save::update_term_count (immediate post and link taxonomy counts); media:upload |
@@ -7365,15 +7365,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_default_styles | wp-includes/class-wp-styles.php | not started |  |
 | hook | dynamic: "register_{$taxonomy}_taxonomy_args", $args, $this->name, (array) $object_type ); $defaults = array( 'labels' => array( | wp-includes/class-wp-taxonomy.php | verified | wprs-model::taxonomy_api::TaxonomyObject::set_props; taxonomy-api:taxonomy-class |
 | hook | register_taxonomy_args | wp-includes/class-wp-taxonomy.php | verified | wprs_model::taxonomy_api::register_taxonomy; suite:register_taxonomy |
-| hook | get_terms_args | wp-includes/class-wp-term-query.php | not started |  |
-| hook | get_terms_defaults | wp-includes/class-wp-term-query.php | not started |  |
-| hook | get_terms_fields | wp-includes/class-wp-term-query.php | not started |  |
-| hook | get_terms_orderby | wp-includes/class-wp-term-query.php | not started |  |
-| hook | list_terms_exclusions | wp-includes/class-wp-term-query.php | not started |  |
-| hook | parse_term_query | wp-includes/class-wp-term-query.php | not started |  |
-| hook | pre_get_terms | wp-includes/class-wp-term-query.php | not started |  |
-| hook | terms_clauses | wp-includes/class-wp-term-query.php | not started |  |
-| hook | terms_pre_query | wp-includes/class-wp-term-query.php | not started |  |
+| hook | get_terms_args | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::get_terms; taxonomy-api:term-query
+| hook | get_terms_defaults | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::parse_query; taxonomy-api:term-query
+| hook | get_terms_fields | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::get_terms; taxonomy-api:term-query
+| hook | get_terms_orderby | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::get_terms; taxonomy-api:term-query
+| hook | list_terms_exclusions | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::get_terms; taxonomy-api:term-query
+| hook | parse_term_query | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::parse_query; taxonomy-api:term-query
+| hook | pre_get_terms | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::get_terms; taxonomy-api:term-query
+| hook | terms_clauses | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::get_terms; taxonomy-api:term-query
+| hook | terms_pre_query | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::get_terms; taxonomy-api:term-query
 | hook | process_text_diff_html | wp-includes/class-wp-text-diff-renderer-table.php | not started |  |
 | hook | lang_dir_for_domain | wp-includes/class-wp-textdomain-registry.php | not started |  |
 | hook | pre_get_language_files_from_path | wp-includes/class-wp-textdomain-registry.php | not started |  |
@@ -8822,7 +8822,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_speculation_rules_href_exclude_paths | wp-includes/speculative-loading.php | not started |  |
 | hook | add_term_relationship | wp-includes/taxonomy.php | not started |  |
 | hook | added_term_relationship | wp-includes/taxonomy.php | not started |  |
-| hook | category_link | wp-includes/taxonomy.php | not started |  |
+| hook | category_link | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_term_link; taxonomy-api:slug-link
 | hook | clean_object_term_cache | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::clean_object_term_cache; suite:clean_object_term_cache |
 | hook | clean_taxonomy_cache | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::clean_taxonomy_cache; taxonomy-api:category |
 | hook | clean_term_cache | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::clean_term_cache; taxonomy-api:category |
@@ -8860,33 +8860,33 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | edited_term_taxonomy | wp-includes/taxonomy.php | not started |  |
 | hook | edited_terms | wp-includes/taxonomy.php | not started |  |
 | hook | get_ancestors | wp-includes/taxonomy.php | not started |  |
-| hook | get_object_terms | wp-includes/taxonomy.php | not started |  |
+| hook | get_object_terms | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::wp_get_object_terms; taxonomy-api:object-terms
 | hook | get_term | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_term; taxonomy-api:category |
 | hook | get_terms | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_terms; taxonomy-api:category |
 | hook | post_format_rewrite_base | wp-includes/taxonomy.php | not started |  |
 | hook | pre_category_nicename | wp-includes/taxonomy.php | not started |  |
 | hook | pre_delete_term | wp-includes/taxonomy.php | not started |  |
 | hook | pre_insert_term | wp-includes/taxonomy.php | not started |  |
-| hook | pre_term_link | wp-includes/taxonomy.php | not started |  |
+| hook | pre_term_link | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_term_link; taxonomy-api:slug-link
 | hook | registered_taxonomy | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::register_taxonomy; suite:register_taxonomy |
 | hook | registered_taxonomy_for_object_type | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::register_taxonomy_for_object_type; suite:register_taxonomy_for_object_type |
 | hook | saved_term | wp-includes/taxonomy.php | not started |  |
 | hook | set_object_terms | wp-includes/taxonomy.php | not started |  |
 | hook | split_shared_term | wp-includes/taxonomy.php | not started |  |
-| hook | tag_link | wp-includes/taxonomy.php | not started |  |
-| hook | term_exists_default_query_args | wp-includes/taxonomy.php | not started |  |
+| hook | tag_link | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::get_term_link; taxonomy-api:slug-link
+| hook | term_exists_default_query_args | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::term_exists; taxonomy-api:slug-link
 | hook | term_id_filter | wp-includes/taxonomy.php | not started |  |
 | hook | term_link | wp-includes/taxonomy.php | verified | wp-includes/wprs-rest/src/terms.rs (dispatches term_link); http:rest-comments, http:rest-index, http:rest-posts, http:rest-users |
 | hook | unregistered_taxonomy | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::unregister_taxonomy; suite:unregister_taxonomy |
 | hook | unregistered_taxonomy_for_object_type | wp-includes/taxonomy.php | verified | wprs_model::taxonomy_api::unregister_taxonomy_for_object_type; suite:unregister_taxonomy_for_object_type |
 | hook | update_post_term_count_statuses | wp-includes/taxonomy.php | not started |  |
 | hook | update_term_count | wp-includes/taxonomy.php | not started |  |
-| hook | wp_get_object_terms | wp-includes/taxonomy.php | not started |  |
-| hook | wp_get_object_terms_args | wp-includes/taxonomy.php | not started |  |
+| hook | wp_get_object_terms | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::wp_get_object_terms; taxonomy-api:object-terms
+| hook | wp_get_object_terms_args | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::wp_get_object_terms; taxonomy-api:object-terms
 | hook | wp_insert_term_data | wp-includes/taxonomy.php | not started |  |
 | hook | wp_insert_term_duplicate_term_check | wp-includes/taxonomy.php | not started |  |
-| hook | wp_unique_term_slug | wp-includes/taxonomy.php | not started |  |
-| hook | wp_unique_term_slug_is_bad_slug | wp-includes/taxonomy.php | not started |  |
+| hook | wp_unique_term_slug | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::wp_unique_term_slug; taxonomy-api:slug-link
+| hook | wp_unique_term_slug_is_bad_slug | wp-includes/taxonomy.php | verified | wprs-query::taxonomy_functions::wp_unique_term_slug; taxonomy-api:slug-link
 | hook | wp_update_term_data | wp-includes/taxonomy.php | not started |  |
 | hook | wp_update_term_parent | wp-includes/taxonomy.php | not started |  |
 | hook | do_favicon | wp-includes/template-loader.php | not started |  |
@@ -13056,17 +13056,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Taxonomy::remove_rewrite_rules | wp-includes/class-wp-taxonomy.php | verified | wprs-query::taxonomy_functions::taxonomy_remove_rewrite_rules; taxonomy-api:taxonomy-class |
 | method | WP_Taxonomy::reset_default_labels | wp-includes/class-wp-taxonomy.php | verified | wprs-model::taxonomy_api::TaxonomyObject::reset_default_labels; taxonomy-api:taxonomy-class |
 | method | WP_Taxonomy::set_props | wp-includes/class-wp-taxonomy.php | verified | wprs-model::taxonomy_api::TaxonomyObject::set_props; taxonomy-api:taxonomy-class |
-| method | WP_Term_Query::__construct | wp-includes/class-wp-term-query.php | not started |  |
-| method | WP_Term_Query::format_terms | wp-includes/class-wp-term-query.php | not started |  |
-| method | WP_Term_Query::generate_cache_key | wp-includes/class-wp-term-query.php | not started |  |
-| method | WP_Term_Query::get_search_sql | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items search; http:rest-categories-search, http:rest-categories-search-miss, http:rest-tags-search-desc |
-| method | WP_Term_Query::get_terms | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items SQL (REST parameter subset: no meta queries, child_of, name or fields variants); http:rest-categories-search, http:rest-categories-search-miss, http:rest-categories-include-order, http:rest-categories-include-desc, http:rest-categories-exclude, http:rest-categories-orderby-id, http:rest-categories-orderby-count, http:rest-categories-orderby-slug, http:rest-categories-orderby-description, http:rest-categories-hide-empty, http:rest-categories-parent-top, http:rest-categories-parent-leaf, http:rest-categories-include-slugs, http:rest-categories-slug-sanitized, http:rest-categories-search-paged, http:rest-categories-post-ordered, http:rest-tags-offset, http:rest-tags-hide-empty, http:rest-tags-search-desc, http:rest-tags-include-missing |
-| method | WP_Term_Query::parse_order | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items order; http:rest-categories-include-desc, http:rest-tags-search-desc |
-| method | WP_Term_Query::parse_orderby | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items orderby (no meta orderby); http:rest-categories-include-order, http:rest-categories-orderby-id, http:rest-categories-orderby-count, http:rest-categories-orderby-slug, http:rest-categories-orderby-description, http:rest-categories-include-slugs |
-| method | WP_Term_Query::parse_orderby_meta | wp-includes/class-wp-term-query.php | not started |  |
-| method | WP_Term_Query::parse_query | wp-includes/class-wp-term-query.php | not started |  |
-| method | WP_Term_Query::populate_terms | wp-includes/class-wp-term-query.php | not started |  |
-| method | WP_Term_Query::query | wp-includes/class-wp-term-query.php | not started |  |
+| method | WP_Term_Query::__construct | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::with_query; taxonomy-api:term-query
+| method | WP_Term_Query::format_terms | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::format_terms; taxonomy-api:term-query
+| method | WP_Term_Query::generate_cache_key | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::generate_cache_key; taxonomy-api:term-query
+| method | WP_Term_Query::get_search_sql | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items search; wprs-query::term_query::TermQuery::get_search_sql; http:rest-categories-search, http:rest-categories-search-miss, http:rest-tags-search-desc, taxonomy-api:term-query, taxonomy-api:slug-link
+| method | WP_Term_Query::get_terms | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items SQL (REST parameter subset: no meta queries, child_of, name or fields variants); wprs-query::term_query::TermQuery::get_terms; http:rest-categories-search, http:rest-categories-search-miss, http:rest-categories-include-order, http:rest-categories-include-desc, http:rest-categories-exclude, http:rest-categories-orderby-id, http:rest-categories-orderby-count, http:rest-categories-orderby-slug, http:rest-categories-orderby-description, http:rest-categories-hide-empty, http:rest-categories-parent-top, http:rest-categories-parent-leaf, http:rest-categories-include-slugs, http:rest-categories-slug-sanitized, http:rest-categories-search-paged, http:rest-categories-post-ordered, http:rest-tags-offset, http:rest-tags-hide-empty, http:rest-tags-search-desc, http:rest-tags-include-missing, taxonomy-api:term-query
+| method | WP_Term_Query::parse_order | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items order; wprs-query::term_query::TermQuery::parse_order; http:rest-categories-include-desc, http:rest-tags-search-desc, taxonomy-api:term-query, taxonomy-api:slug-link
+| method | WP_Term_Query::parse_orderby | wp-includes/class-wp-term-query.php | verified | wprs-rest::terms::get_items orderby (no meta orderby); wprs-query::term_query::TermQuery::parse_orderby; http:rest-categories-include-order, http:rest-categories-orderby-id, http:rest-categories-orderby-count, http:rest-categories-orderby-slug, http:rest-categories-orderby-description, http:rest-categories-include-slugs, taxonomy-api:term-query
+| method | WP_Term_Query::parse_orderby_meta | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::parse_orderby_meta; taxonomy-api:term-query
+| method | WP_Term_Query::parse_query | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::parse_query; taxonomy-api:term-query
+| method | WP_Term_Query::populate_terms | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::populate_terms; taxonomy-api:term-query
+| method | WP_Term_Query::query | wp-includes/class-wp-term-query.php | verified | wprs-query::term_query::TermQuery::query; taxonomy-api:term-query
 | method | WP_Term::__construct | wp-includes/class-wp-term.php | verified | wprs-model::taxonomy_api::new_wp_term; taxonomy-api:term-class |
 | method | WP_Term::__get | wp-includes/class-wp-term.php | verified | wprs-model::taxonomy_api::wp_term_get_property; taxonomy-api:term-class |
 | method | WP_Term::filter | wp-includes/class-wp-term.php | verified | wprs-model::taxonomy_api::wp_term_filter; taxonomy-api:term-class |

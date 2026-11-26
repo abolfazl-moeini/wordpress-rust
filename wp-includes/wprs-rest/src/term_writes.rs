@@ -1158,6 +1158,11 @@ pub fn wp_delete_term<C: RestContext>(
     delete_term(ctx, tax, id)
 }
 
+/// `wp-includes/taxonomy.php::wp_delete_category( $cat_id )`.
+pub fn wp_delete_category<C: RestContext>(ctx: &mut C, cat_id: i64) -> Result<Deleted, RestError> {
+    wp_delete_term(ctx, "category", cat_id)
+}
+
 fn force(args: &PhpArray) -> Result<bool, RestError> {
     match param(args, "force") {
         None => Ok(false),

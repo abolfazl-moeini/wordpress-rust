@@ -64,8 +64,8 @@ pub use menu_items::{nav_menu_item_menu, save_nav_menu_item_move, wp_update_nav_
 pub mod navigation_fallback;
 mod object_terms;
 pub use object_terms::{
-    ObjectTerm, term_exists, wp_delete_object_term_relationships, wp_remove_object_terms,
-    wp_set_object_terms_mixed,
+    ObjectTerm, term_exists, wp_add_object_terms, wp_delete_object_term_relationships,
+    wp_remove_object_terms, wp_set_object_terms_mixed,
 };
 pub mod oembed;
 mod options;
@@ -100,9 +100,9 @@ mod widget_writes;
 mod widgets;
 pub use term_writes::wp_get_nav_menu_object_id;
 pub use term_writes::{
-    Deleted, TermError, TermUpdate, clean_term_cache, delete_menu_item_post, wp_delete_nav_menu,
-    wp_delete_term, wp_insert_term, wp_insert_term_suspended, wp_update_nav_menu_name,
-    wp_update_term,
+    Deleted, TermError, TermUpdate, clean_term_cache, delete_menu_item_post, wp_delete_category,
+    wp_delete_nav_menu, wp_delete_term, wp_insert_term, wp_insert_term_suspended,
+    wp_update_nav_menu_name, wp_update_term,
 };
 mod block_directory;
 mod terms;

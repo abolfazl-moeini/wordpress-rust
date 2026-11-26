@@ -20,6 +20,26 @@ impl wprs_query::QueryContext for Ctx {
         wprs_query::cache::invalidate_sql_write(&mut self.cache, sql);
         Ok(result)
     }
+    fn query_execute(&mut self, sql: &str) -> Result<u64, wprs_query::QueryError> {
+        let affected = self
+            .database
+            .execute(&mut self.connection, sql)
+            .map_err(|_| wprs_query::QueryError::Database)?;
+        wprs_query::cache::invalidate_sql_write(&mut self.cache, sql);
+        Ok(affected)
+    }
+    fn query_insert_row(
+        &mut self,
+        table: &str,
+        fields: &[(&str, wprs_db::Field)],
+    ) -> Result<u64, wprs_query::QueryError> {
+        let id = self
+            .database
+            .insert_row(&mut self.connection, table, fields)
+            .map_err(|_| wprs_query::QueryError::Database)?;
+        wprs_query::cache::invalidate_table_write(&mut self.cache, table);
+        Ok(id)
+    }
     fn table_prefix(&self) -> String {
         self.database.prefix().to_string()
     }

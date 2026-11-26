@@ -119,6 +119,8 @@ pub struct TermQuery {
     pub request: String,
     pub sql_clauses: PhpArray,
     pub meta_query: MetaQuery,
+    /// `$this->meta_query` is `false` until `get_terms()` sets up the `WP_Meta_Query`.
+    pub meta_query_ready: bool,
     pub meta_table: Option<String>,
     pub query_vars: PhpArray,
     pub query_var_defaults: PhpArray,
@@ -144,6 +146,7 @@ impl TermQuery {
             request: String::new(),
             sql_clauses,
             meta_query: MetaQuery::default(),
+            meta_query_ready: false,
             meta_table: None,
             query_vars: PhpArray::new(),
             query_var_defaults: default_query_vars(),
@@ -222,8 +225,24 @@ impl TermQuery {
         };
 
         let mut props = PhpArray::new();
-        put(&mut props, "request", text(&self.request));
-        put(&mut props, "meta_query", mq_obj);
+        put(
+            &mut props,
+            "request",
+            if self.request.is_empty() {
+                Value::Null
+            } else {
+                text(&self.request)
+            },
+        );
+        put(
+            &mut props,
+            "meta_query",
+            if self.meta_query_ready {
+                mq_obj
+            } else {
+                Value::Bool(false)
+            },
+        );
         put(
             &mut props,
             "query_vars",
@@ -328,6 +347,7 @@ impl TermQuery {
         let initial = Value::Array(self.query_vars.clone());
         self.parse_query(ctx, &initial);
         self.meta_query = MetaQuery::parse_query_vars(&self.query_vars)?;
+        self.meta_query_ready = true;
 
         let q_obj = self.to_value();
         do_action_ref_array(ctx, "pre_get_terms", &[q_obj]);

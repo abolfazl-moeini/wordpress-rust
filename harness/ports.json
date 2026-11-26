@@ -2169,10 +2169,11 @@
     ]
   },
   "function:wp-includes/taxonomy.php:get_term_link": {
-    "rust": "wprs-rest::terms::term_link (plain permalinks)",
+    "rust": "wprs-rest::terms::term_link (plain permalinks); wprs-query::taxonomy_functions::get_term_link",
     "cases": [
       "http:rest-categories",
-      "http:rest-tags"
+      "http:rest-tags",
+      "taxonomy-api:slug-link"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_item_permissions_check": {
@@ -2521,9 +2522,10 @@
     ]
   },
   "function:wp-includes/taxonomy.php:wp_get_object_terms": {
-    "rust": "wprs-rest::terms::get_items object filter (single object, name order)",
+    "rust": "wprs-rest::terms::get_items object filter (single object, name order); wprs-query::taxonomy_functions::wp_get_object_terms",
     "cases": [
-      "http:rest-categories-post"
+      "http:rest-categories-post",
+      "taxonomy-api:object-terms"
     ]
   },
   "rest-route:wp-includes/rest-api/:GET /wp/v2/types": {
@@ -5328,7 +5330,7 @@
     ]
   },
   "method:wp-includes/class-wp-term-query.php:WP_Term_Query::get_terms": {
-    "rust": "wprs-rest::terms::get_items SQL (REST parameter subset: no meta queries, child_of, name or fields variants)",
+    "rust": "wprs-rest::terms::get_items SQL (REST parameter subset: no meta queries, child_of, name or fields variants); wprs-query::term_query::TermQuery::get_terms",
     "cases": [
       "http:rest-categories-search",
       "http:rest-categories-search-miss",
@@ -5349,33 +5351,39 @@
       "http:rest-tags-offset",
       "http:rest-tags-hide-empty",
       "http:rest-tags-search-desc",
-      "http:rest-tags-include-missing"
+      "http:rest-tags-include-missing",
+      "taxonomy-api:term-query"
     ]
   },
   "method:wp-includes/class-wp-term-query.php:WP_Term_Query::parse_orderby": {
-    "rust": "wprs-rest::terms::get_items orderby (no meta orderby)",
+    "rust": "wprs-rest::terms::get_items orderby (no meta orderby); wprs-query::term_query::TermQuery::parse_orderby",
     "cases": [
       "http:rest-categories-include-order",
       "http:rest-categories-orderby-id",
       "http:rest-categories-orderby-count",
       "http:rest-categories-orderby-slug",
       "http:rest-categories-orderby-description",
-      "http:rest-categories-include-slugs"
+      "http:rest-categories-include-slugs",
+      "taxonomy-api:term-query"
     ]
   },
   "method:wp-includes/class-wp-term-query.php:WP_Term_Query::parse_order": {
-    "rust": "wprs-rest::terms::get_items order",
+    "rust": "wprs-rest::terms::get_items order; wprs-query::term_query::TermQuery::parse_order",
     "cases": [
       "http:rest-categories-include-desc",
-      "http:rest-tags-search-desc"
+      "http:rest-tags-search-desc",
+      "taxonomy-api:term-query",
+      "taxonomy-api:slug-link"
     ]
   },
   "method:wp-includes/class-wp-term-query.php:WP_Term_Query::get_search_sql": {
-    "rust": "wprs-rest::terms::get_items search",
+    "rust": "wprs-rest::terms::get_items search; wprs-query::term_query::TermQuery::get_search_sql",
     "cases": [
       "http:rest-categories-search",
       "http:rest-categories-search-miss",
-      "http:rest-tags-search-desc"
+      "http:rest-tags-search-desc",
+      "taxonomy-api:term-query",
+      "taxonomy-api:slug-link"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_count_terms": {
@@ -13661,11 +13669,12 @@
     ]
   },
   "function:wp-includes/taxonomy.php:term_exists": {
-    "rust": "wp-includes/wprs-rest/src/object_terms.rs (term_exists)",
+    "rust": "wp-includes/wprs-rest/src/object_terms.rs (term_exists); wprs-query::taxonomy_functions::term_exists",
     "cases": [
       "http:rest-create-draft",
       "http:rest-publish-create",
-      "cli:post-term:manage"
+      "cli:post-term:manage",
+      "taxonomy-api:slug-link"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_set_object_terms": {
@@ -37983,6 +37992,252 @@
     "rust": "wprs-query::taxonomy_functions::get_term",
     "cases": [
       "taxonomy-api:category"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_term_is_shared": {
+    "rust": "wprs-query::taxonomy_functions::wp_term_is_shared",
+    "cases": [
+      "taxonomy-api:term-meta"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:has_term_meta": {
+    "rust": "wprs-query::taxonomy_functions::has_term_meta",
+    "cases": [
+      "taxonomy-api:term-meta"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:update_termmeta_cache": {
+    "rust": "wprs-query::taxonomy_functions::update_termmeta_cache",
+    "cases": [
+      "taxonomy-api:term-meta"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:get_term_meta": {
+    "rust": "wprs-query::taxonomy_functions::get_term_meta",
+    "cases": [
+      "taxonomy-api:term-meta"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:add_term_meta": {
+    "rust": "wprs-query::taxonomy_functions::add_term_meta",
+    "cases": [
+      "taxonomy-api:term-meta"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:update_term_meta": {
+    "rust": "wprs-query::taxonomy_functions::update_term_meta",
+    "cases": [
+      "taxonomy-api:term-meta"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:delete_term_meta": {
+    "rust": "wprs-query::taxonomy_functions::delete_term_meta",
+    "cases": [
+      "taxonomy-api:term-meta"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:get_objects_in_term": {
+    "rust": "wprs-query::taxonomy_functions::get_objects_in_term",
+    "cases": [
+      "taxonomy-api:object-terms"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:is_object_in_term": {
+    "rust": "wprs-query::taxonomy_functions::is_object_in_term",
+    "cases": [
+      "taxonomy-api:object-terms"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_unique_term_slug": {
+    "rust": "wprs-query::taxonomy_functions::wp_unique_term_slug",
+    "cases": [
+      "taxonomy-api:slug-link"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:get_post_taxonomies": {
+    "rust": "wprs-query::taxonomy_functions::get_post_taxonomies",
+    "cases": [
+      "taxonomy-api:slug-link"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:get_the_taxonomies": {
+    "rust": "wprs-query::taxonomy_functions::get_the_taxonomies",
+    "cases": [
+      "taxonomy-api:slug-link"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:the_taxonomies": {
+    "rust": "wprs-query::taxonomy_functions::the_taxonomies",
+    "cases": [
+      "taxonomy-api:slug-link"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:_update_generic_term_count": {
+    "rust": "wprs-query::taxonomy_functions::_update_generic_term_count",
+    "cases": [
+      "taxonomy-api:writes"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_add_object_terms": {
+    "rust": "wprs-rest::object_terms::wp_add_object_terms",
+    "cases": [
+      "taxonomy-api:writes"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:wp_delete_category": {
+    "rust": "wprs-rest::term_writes::wp_delete_category",
+    "cases": [
+      "taxonomy-api:writes"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:get_object_terms": {
+    "rust": "wprs-query::taxonomy_functions::wp_get_object_terms",
+    "cases": [
+      "taxonomy-api:object-terms"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:wp_get_object_terms": {
+    "rust": "wprs-query::taxonomy_functions::wp_get_object_terms",
+    "cases": [
+      "taxonomy-api:object-terms"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:wp_get_object_terms_args": {
+    "rust": "wprs-query::taxonomy_functions::wp_get_object_terms",
+    "cases": [
+      "taxonomy-api:object-terms"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:term_exists_default_query_args": {
+    "rust": "wprs-query::taxonomy_functions::term_exists",
+    "cases": [
+      "taxonomy-api:slug-link"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:pre_term_link": {
+    "rust": "wprs-query::taxonomy_functions::get_term_link",
+    "cases": [
+      "taxonomy-api:slug-link"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:tag_link": {
+    "rust": "wprs-query::taxonomy_functions::get_term_link",
+    "cases": [
+      "taxonomy-api:slug-link"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:category_link": {
+    "rust": "wprs-query::taxonomy_functions::get_term_link",
+    "cases": [
+      "taxonomy-api:slug-link"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:wp_unique_term_slug": {
+    "rust": "wprs-query::taxonomy_functions::wp_unique_term_slug",
+    "cases": [
+      "taxonomy-api:slug-link"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:wp_unique_term_slug_is_bad_slug": {
+    "rust": "wprs-query::taxonomy_functions::wp_unique_term_slug",
+    "cases": [
+      "taxonomy-api:slug-link"
+    ]
+  },
+  "hook:wp-includes/class-wp-term-query.php:get_terms_args": {
+    "rust": "wprs-query::term_query::TermQuery::get_terms",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "hook:wp-includes/class-wp-term-query.php:get_terms_defaults": {
+    "rust": "wprs-query::term_query::TermQuery::parse_query",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "hook:wp-includes/class-wp-term-query.php:get_terms_fields": {
+    "rust": "wprs-query::term_query::TermQuery::get_terms",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "hook:wp-includes/class-wp-term-query.php:get_terms_orderby": {
+    "rust": "wprs-query::term_query::TermQuery::get_terms",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "hook:wp-includes/class-wp-term-query.php:list_terms_exclusions": {
+    "rust": "wprs-query::term_query::TermQuery::get_terms",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "hook:wp-includes/class-wp-term-query.php:parse_term_query": {
+    "rust": "wprs-query::term_query::TermQuery::parse_query",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "hook:wp-includes/class-wp-term-query.php:pre_get_terms": {
+    "rust": "wprs-query::term_query::TermQuery::get_terms",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "hook:wp-includes/class-wp-term-query.php:terms_clauses": {
+    "rust": "wprs-query::term_query::TermQuery::get_terms",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "hook:wp-includes/class-wp-term-query.php:terms_pre_query": {
+    "rust": "wprs-query::term_query::TermQuery::get_terms",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::__construct": {
+    "rust": "wprs-query::term_query::TermQuery::with_query",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::format_terms": {
+    "rust": "wprs-query::term_query::TermQuery::format_terms",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::generate_cache_key": {
+    "rust": "wprs-query::term_query::TermQuery::generate_cache_key",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::parse_orderby_meta": {
+    "rust": "wprs-query::term_query::TermQuery::parse_orderby_meta",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::parse_query": {
+    "rust": "wprs-query::term_query::TermQuery::parse_query",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::populate_terms": {
+    "rust": "wprs-query::term_query::TermQuery::populate_terms",
+    "cases": [
+      "taxonomy-api:term-query"
+    ]
+  },
+  "method:wp-includes/class-wp-term-query.php:WP_Term_Query::query": {
+    "rust": "wprs-query::term_query::TermQuery::query",
+    "cases": [
+      "taxonomy-api:term-query"
     ]
   }
 }

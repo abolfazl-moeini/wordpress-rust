@@ -68,6 +68,18 @@ pub trait QueryContext: HookContext + OptionsWriteContext {
     fn query_column(&mut self, sql: &str) -> Result<Vec<Vec<u8>>, QueryError>;
     /// wpdb::get_results(ARRAY_A) for core-built SQL.
     fn query_rows(&mut self, sql: &str) -> Result<Vec<Row>, QueryError>;
+    /// Execute a write SQL statement (INSERT/UPDATE/DELETE), returning affected rows.
+    fn query_execute(&mut self, _sql: &str) -> Result<u64, QueryError> {
+        Err(QueryError::Unsupported("write SQL in query context"))
+    }
+    /// Insert a single row with bound parameters, returning `last_insert_id()`.
+    fn query_insert_row(
+        &mut self,
+        _table: &str,
+        _fields: &[(&str, wprs_db::Field)],
+    ) -> Result<u64, QueryError> {
+        Err(QueryError::Unsupported("insert_row in query context"))
+    }
     /// `$wpdb->prefix`.
     fn table_prefix(&self) -> String;
     /// Capability checks used by WP_Query's logged-in visibility branches.
