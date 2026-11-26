@@ -1177,6 +1177,28 @@ def user_calls(rng):
     call('wp_insert_user', fresh(), filters={'illegal_user_logins': ['ins%d' % (inserted + 1)]}, uids=[])
     call('wp_insert_user', fresh(), filters={'pre_option_default_role': 'author'}, uids=[])
     call('wp_insert_user', fresh(), filters={'pre_option_default_role': ''}, uids=[])
+    # Generic $userdata keys: profile flags, meta_input, activation key, backslashes, hooks.
+    for extra in ({'rich_editing': 'false'}, {'syntax_highlighting': 'false', 'infinite_scrolling': 'false'}, {'comment_shortcuts': 'true'},
+                  {'comment_shortcuts': 'false'}, {'admin_color': 'Midnight!<>'}, {'use_ssl': 1}, {'show_admin_bar_front': 'false'},
+                  {'meta_input': {'custom_one': 'a', 'custom_two': ['x', 'y']}}, {'meta_input': {'nickname': 'Overridden'}},
+                  {'user_activation_key': 'abc123'}, {'user_url': 'http://example.test/with\\slash'}, {'display_name': 'Back\\slash'},
+                  {'user_nicename': 'Nice Name 2'}, {'user_login': 'a' * 60}, {'user_email': 'MiXed@Example.TEST'}, {'user_pass': 'x', 'role': 'subscriber'},
+                  {'spam': 1}, {'spam': 0}, {'user_registered': ''}, {'first_name': '0', 'last_name': 'Z'}, {'nickname': '0'}):
+        call('wp_insert_user', fresh(**extra), uids=[])
+    for hook in ('wp_pre_insert_user_data', 'insert_user_meta', 'insert_custom_user_meta', 'user_contactmethods'):
+        call('wp_insert_user', fresh(), filters={hook: {'k': 'v'}}, uids=[])
+    call('wp_insert_user', fresh(), filters={'wp_pre_insert_user_data': []}, uids=[])
+    call('wp_insert_user', fresh(), filters={'pre_user_nicename': ''}, uids=[])
+    call('wp_insert_user', fresh(), filters={'pre_user_email': 'forced@example.test'}, uids=[])
+    call('wp_insert_user', fresh(), filters={'pre_user_url': 'http://forced.test'}, uids=[])
+    # The update path through an ID.
+    for target in (U + 2, U + 3):
+        for extra in ({'first_name': 'Upd'}, {'user_email': 'changed%d@example.test' % target}, {'role': 'editor'},
+                      {'meta_input': {'upd_key': 'v1'}}, {'user_activation_key': 'k'}, {'display_name': ''}, {'user_nicename': 'upd-nice-%d' % target},
+                      {'spam': 0}, {'user_login': 'ignored-login'}):
+            call('wp_insert_user', dict(extra, ID=target, user_login=extra.get('user_login', 'ignored')), uids=[target])
+    call('wp_insert_user', {'ID': 999999, 'user_login': 'x'}, uids=[])
+    call('wp_insert_user', {'ID': U + 2, 'user_email': 'alice1@example.test', 'user_login': 'x'}, uids=[U + 2])
     # wp_update_user over the generated users.
     for uid in (U + 3, U + 4, U + 5):
         for fields in ({'display_name': 'Updated'}, {'first_name': 'Fn', 'last_name': 'Ln'}, {'nickname': 'NN'}, {'user_url': 'http://u.test/p'},

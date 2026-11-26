@@ -2456,70 +2456,8 @@ fn wp_insert_user_case(
     let Value::Array(data) = data else {
         return Err(wprs_query::QueryError::Unsupported("non-array userdata"));
     };
-    let text = |name: &str| -> Option<Vec<u8>> {
-        data.get(&Key::from_bytes(name.as_bytes().to_vec()))
-            .map(Value::to_string_bytes)
-    };
-    for (key, _) in data.iter() {
-        let name = match key {
-            Key::String(b) => String::from_utf8_lossy(b).into_owned(),
-            Key::Int(i) => i.to_string(),
-        };
-        if ![
-            "user_login",
-            "user_pass",
-            "user_email",
-            "user_nicename",
-            "user_url",
-            "nickname",
-            "first_name",
-            "last_name",
-            "display_name",
-            "description",
-            "locale",
-            "role",
-            "user_registered",
-        ]
-        .contains(&name.as_str())
-        {
-            return Err(wprs_query::QueryError::Unsupported("unported userdata key"));
-        }
-    }
-    let (login, password, email) = (
-        text("user_login").unwrap_or_default(),
-        text("user_pass").unwrap_or_default(),
-        text("user_email").unwrap_or_default(),
-    );
-    let (nicename, url, nickname, first, last, display, description, locale, role, registered) = (
-        text("user_nicename"),
-        text("user_url"),
-        text("nickname"),
-        text("first_name"),
-        text("last_name"),
-        text("display_name"),
-        text("description"),
-        text("locale"),
-        text("role"),
-        text("user_registered"),
-    );
-    let new_user = wprs_model::user::NewUser {
-        login: &login,
-        password: &password,
-        email: &email,
-        nicename: nicename.as_deref(),
-        url: url.as_deref(),
-        nickname: nickname.as_deref(),
-        first_name: first.as_deref(),
-        last_name: last.as_deref(),
-        display_name: display.as_deref(),
-        description: description.as_deref(),
-        locale: locale.as_deref(),
-        role: role.as_deref(),
-        user_registered: registered.as_deref(),
-        ..wprs_model::user::NewUser::default()
-    };
     let mut out = PhpArray::new();
-    let id = match wprs_model::user::insert_new_user(ctx, &new_user) {
+    let id = match wprs_model::user_save::wp_insert_user(ctx, data) {
         Ok(id) => id,
         Err(wprs_model::ModelError::Invalid(code, _)) => {
             out.insert(
@@ -2559,10 +2497,11 @@ fn wp_insert_user_case(
     out.insert(Key::Int(0), Value::Int(id as i64));
     out.insert(
         Key::Int(1),
+        // $wpdb->get_row() is null when the user row does not exist.
         rows_to_list(user)
             .get(&Key::Int(0))
             .cloned()
-            .unwrap_or(Value::Array(PhpArray::new())),
+            .unwrap_or(Value::Null),
     );
     out.insert(Key::Int(2), Value::Array(rows_to_list(meta)));
     Ok(Value::Array(out))

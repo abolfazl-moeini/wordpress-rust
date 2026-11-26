@@ -942,10 +942,10 @@
     ]
   },
   "function:wp-includes/user.php:wp_insert_user": {
-    "rust": "wprs-model::user::insert_user (new-user path with login/password/email; updates, meta_input, contact methods and free-text name filters pending)",
+    "rust": "wp-includes/wprs-model/src/user_save.rs::wp_insert_user (userdata array: insert and ID update paths, profile flags, meta_input, contact methods, activation key, wp_pre_insert_user_data / insert_user_meta / insert_custom_user_meta filters; empty password and multisite spam refused)",
     "cases": [
-      "installer:fresh-site",
-      "post-api:users"
+      "post-api:users",
+      "installer:fresh-site"
     ]
   },
   "function:wp-includes/user.php:username_exists": {
@@ -52592,6 +52592,12 @@
   },
   "hook:wp-includes/user.php:wp_privacy_additional_user_profile_data": {
     "rust": "src/user_privacy_api.rs::wp_user_personal_data_exporter (applies wp_privacy_additional_user_profile_data)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:make_ham_user": {
+    "rust": "wp-includes/wprs-model/src/user_save.rs::wp_insert_user (update path with a set spam entry)",
     "cases": [
       "post-api:users"
     ]
