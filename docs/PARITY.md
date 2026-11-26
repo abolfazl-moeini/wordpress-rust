@@ -12,8 +12,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 23 |
 | cli-command | 415 | 0 |
-| function | 4383 | 314 |
-| hook | 3110 | 47 |
+| function | 4383 | 320 |
+| hook | 3110 | 51 |
 | method | 7528 | 221 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
@@ -2753,13 +2753,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _build_block_template_object_from_post_object | wp-includes/block-template-utils.php | not started |  |
 | function | _build_block_template_result_from_file | wp-includes/block-template-utils.php | not started |  |
 | function | _build_block_template_result_from_post | wp-includes/block-template-utils.php | not started |  |
-| function | _filter_block_template_part_area | wp-includes/block-template-utils.php | not started |  |
-| function | _flatten_blocks | wp-includes/block-template-utils.php | not started |  |
+| function | _filter_block_template_part_area | wp-includes/block-template-utils.php | verified | src/block_template_helpers.rs::filter_block_template_part_area; suite:_filter_block_template_part_area |
+| function | _flatten_blocks | wp-includes/block-template-utils.php | verified | src/block_template_helpers.rs::flatten_blocks; suite:_flatten_blocks |
 | function | _get_block_template_file | wp-includes/block-template-utils.php | not started |  |
 | function | _get_block_templates_files | wp-includes/block-template-utils.php | not started |  |
 | function | _get_block_templates_paths | wp-includes/block-template-utils.php | not started |  |
-| function | _inject_theme_attribute_in_template_part_block | wp-includes/block-template-utils.php | not started |  |
-| function | _remove_theme_attribute_from_template_part_block | wp-includes/block-template-utils.php | not started |  |
+| function | _inject_theme_attribute_in_template_part_block | wp-includes/block-template-utils.php | verified | src/block_template_helpers.rs::inject_theme_attribute_in_template_part_block; suite:_inject_theme_attribute_in_template_part_block |
+| function | _remove_theme_attribute_from_template_part_block | wp-includes/block-template-utils.php | verified | src/block_template_helpers.rs::remove_theme_attribute_from_template_part_block; suite:_remove_theme_attribute_from_template_part_block |
 | function | _wp_build_title_and_description_for_single_post_type_block_template | wp-includes/block-template-utils.php | not started |  |
 | function | _wp_build_title_and_description_for_taxonomy_block_template | wp-includes/block-template-utils.php | not started |  |
 | function | block_footer_area | wp-includes/block-template-utils.php | not started |  |
@@ -2771,10 +2771,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_block_templates | wp-includes/block-template-utils.php | not started |  |
 | function | get_block_theme_folders | wp-includes/block-template-utils.php | not started |  |
 | function | get_default_block_template_types | wp-includes/block-template-utils.php | implemented | wp-includes/wprs-rest/src/themes.rs::default_template_types; http:rest-themes-all, http:rest-themes-active-item |
-| function | get_template_hierarchy | wp-includes/block-template-utils.php | not started |  |
+| function | get_template_hierarchy | wp-includes/block-template-utils.php | verified | src/block_template_helpers.rs::get_template_hierarchy; suite:get_template_hierarchy |
 | function | inject_ignored_hooked_blocks_metadata_attributes | wp-includes/block-template-utils.php | not started |  |
 | function | wp_generate_block_templates_export_file | wp-includes/block-template-utils.php | not started |  |
-| function | wp_is_theme_directory_ignored | wp-includes/block-template-utils.php | not started |  |
+| function | wp_is_theme_directory_ignored | wp-includes/block-template-utils.php | verified | src/block_template_helpers.rs::wp_is_theme_directory_ignored; suite:wp_is_theme_directory_ignored |
 | function | _add_template_loader_filters | wp-includes/block-template.php | implemented | wprs-theme::block_templates::add_template_loader_filters; theme:block-template-api |
 | function | _block_template_add_skip_link | wp-includes/block-template.php | implemented | wprs-theme::canvas::add_skip_link; theme:canvas-body |
 | function | _block_template_render_title_tag | wp-includes/block-template.php | implemented | wprs-theme::block_templates::block_template_render_title_tag; theme:block-template-api |
@@ -6956,14 +6956,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | should_load_remote_block_patterns | wp-includes/block-patterns.php | not started |  |
 | hook | block_default_classname | wp-includes/block-supports/generated-classname.php | not started |  |
 | hook | default_template_types | wp-includes/block-template-utils.php | not started |  |
-| hook | default_wp_template_part_areas | wp-includes/block-template-utils.php | not started |  |
+| hook | default_wp_template_part_areas | wp-includes/block-template-utils.php | verified | src/block_template_helpers.rs::filter_block_template_part_area; suite:_filter_block_template_part_area |
 | hook | dynamic: "{$template_type}_template_hierarchy", $template_hierarchy ); } return $template_hierarchy; } /** * Inject ignoredHookedBlocks metadata attributes into a template or template part. * * Given an object that represents a `wp_template` or `wp_template_part` post object * prepared for inserting or updating the database, locate all blocks that have * hooked blocks, and inject a `metadata.ignoredHookedBlocks` attribute into the anchor * blocks to reflect the latter. * * @since 6.5.0 * @access private * * @param stdClass $changes An object representing a template or template part * prepared for inserting or updating the database. * @param WP_REST_Request $deprecated Deprecated. Not used. * @return stdClass\|WP_Error The updated object representing a template or template part. */ function inject_ignored_hooked_blocks_metadata_attributes( $changes, $deprecated = null ) { if ( null !== $deprecated ) { _deprecated_argument( __FUNCTION__, '6.5.3' ); } if ( ! isset( $changes->post_content ) ) { return $changes; } $hooked_blocks = get_hooked_blocks(); if ( empty( $hooked_blocks ) && ! has_filter( 'hooked_block_types' ) ) { return $changes; } $meta = $changes->meta_input ?? array(); $terms = $changes->tax_input ?? array(); if ( empty( $changes->ID ) ) { // There's no post object for this template in the database for this template yet. $post = $changes; } else { // Find the existing post object. $post = get_post( $changes->ID ); // If the post is a revision, use the parent post's post_name and post_type. $post_id = wp_is_post_revision( $post ); if ( $post_id ) { $parent_post = get_post( $post_id | wp-includes/block-template-utils.php | not started |  |
-| hook | frontpage_template_hierarchy | wp-includes/block-template-utils.php | not started |  |
+| hook | frontpage_template_hierarchy | wp-includes/block-template-utils.php | verified | src/block_template_helpers.rs::get_template_hierarchy; suite:get_template_hierarchy |
 | hook | get_block_file_template | wp-includes/block-template-utils.php | not started |  |
 | hook | get_block_template | wp-includes/block-template-utils.php | not started |  |
 | hook | get_block_templates | wp-includes/block-template-utils.php | not started |  |
-| hook | index_template_hierarchy | wp-includes/block-template-utils.php | not started |  |
-| hook | page_template_hierarchy | wp-includes/block-template-utils.php | not started |  |
+| hook | index_template_hierarchy | wp-includes/block-template-utils.php | verified | src/block_template_helpers.rs::get_template_hierarchy; suite:get_template_hierarchy |
+| hook | page_template_hierarchy | wp-includes/block-template-utils.php | verified | src/block_template_helpers.rs::get_template_hierarchy; suite:get_template_hierarchy |
 | hook | pre_get_block_file_template | wp-includes/block-template-utils.php | not started |  |
 | hook | pre_get_block_template | wp-includes/block-template-utils.php | not started |  |
 | hook | pre_get_block_templates | wp-includes/block-template-utils.php | not started |  |

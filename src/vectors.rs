@@ -3409,6 +3409,18 @@ const VECTORS: &[(&str, Replay)] = &[
         "block_core_navigation_parse_blocks_from_menu_items",
         block_helpers,
     ),
+    ("get_template_hierarchy", block_template_helpers),
+    ("wp_is_theme_directory_ignored", block_template_helpers),
+    ("_flatten_blocks", block_template_helpers),
+    (
+        "_inject_theme_attribute_in_template_part_block",
+        block_template_helpers,
+    ),
+    (
+        "_remove_theme_attribute_from_template_part_block",
+        block_template_helpers,
+    ),
+    ("_filter_block_template_part_area", block_template_helpers),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),
@@ -3595,6 +3607,10 @@ fn interactivity_directives(function: &str, input: Json) -> Result<Json> {
 
 fn interactivity_api(function: &str, input: Json) -> Result<Json> {
     crate::interactivity_api_vectors::evaluate(function, &input)
+}
+
+fn block_template_helpers(function: &str, input: Json) -> Result<Json> {
+    crate::block_template_helpers_vectors::evaluate(function, &input)
 }
 
 fn tinymce(function: &str, input: Json) -> Result<Json> {

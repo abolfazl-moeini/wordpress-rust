@@ -48500,5 +48500,65 @@
     "cases": [
       "suite:block_core_navigation_parse_blocks_from_menu_items"
     ]
+  },
+  "function:wp-includes/block-template-utils.php:get_template_hierarchy": {
+    "rust": "src/block_template_helpers.rs::get_template_hierarchy",
+    "cases": [
+      "suite:get_template_hierarchy"
+    ]
+  },
+  "function:wp-includes/block-template-utils.php:wp_is_theme_directory_ignored": {
+    "rust": "src/block_template_helpers.rs::wp_is_theme_directory_ignored",
+    "cases": [
+      "suite:wp_is_theme_directory_ignored"
+    ]
+  },
+  "function:wp-includes/block-template-utils.php:_flatten_blocks": {
+    "rust": "src/block_template_helpers.rs::flatten_blocks",
+    "cases": [
+      "suite:_flatten_blocks"
+    ]
+  },
+  "function:wp-includes/block-template-utils.php:_inject_theme_attribute_in_template_part_block": {
+    "rust": "src/block_template_helpers.rs::inject_theme_attribute_in_template_part_block",
+    "cases": [
+      "suite:_inject_theme_attribute_in_template_part_block"
+    ]
+  },
+  "function:wp-includes/block-template-utils.php:_remove_theme_attribute_from_template_part_block": {
+    "rust": "src/block_template_helpers.rs::remove_theme_attribute_from_template_part_block",
+    "cases": [
+      "suite:_remove_theme_attribute_from_template_part_block"
+    ]
+  },
+  "function:wp-includes/block-template-utils.php:_filter_block_template_part_area": {
+    "rust": "src/block_template_helpers.rs::filter_block_template_part_area",
+    "cases": [
+      "suite:_filter_block_template_part_area"
+    ]
+  },
+  "hook:wp-includes/block-template-utils.php:index_template_hierarchy": {
+    "rust": "src/block_template_helpers.rs::get_template_hierarchy",
+    "cases": [
+      "suite:get_template_hierarchy"
+    ]
+  },
+  "hook:wp-includes/block-template-utils.php:page_template_hierarchy": {
+    "rust": "src/block_template_helpers.rs::get_template_hierarchy",
+    "cases": [
+      "suite:get_template_hierarchy"
+    ]
+  },
+  "hook:wp-includes/block-template-utils.php:frontpage_template_hierarchy": {
+    "rust": "src/block_template_helpers.rs::get_template_hierarchy",
+    "cases": [
+      "suite:get_template_hierarchy"
+    ]
+  },
+  "hook:wp-includes/block-template-utils.php:default_wp_template_part_areas": {
+    "rust": "src/block_template_helpers.rs::filter_block_template_part_area",
+    "cases": [
+      "suite:_filter_block_template_part_area"
+    ]
   }
 }
