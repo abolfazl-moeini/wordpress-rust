@@ -13,8 +13,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | 824 | 19 |
 | cli-command | 415 | 0 |
 | function | 4383 | 53 |
-| hook | 3110 | 6 |
-| method | 7528 | 161 |
+| hook | 3110 | 8 |
+| method | 7528 | 168 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -7182,11 +7182,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | the_editor_content | wp-includes/class-wp-editor.php | not started |  |
 | hook | tiny_mce_before_init | wp-includes/class-wp-editor.php | not started |  |
 | hook | tiny_mce_plugins | wp-includes/class-wp-editor.php | not started |  |
-| hook | wp_editor_settings | wp-includes/class-wp-editor.php | not started |  |
+| hook | wp_editor_settings | wp-includes/class-wp-editor.php | verified | src/editor.rs::parse_settings; suite:_WP_Editors::parse_settings |
 | hook | wp_enqueue_editor | wp-includes/class-wp-editor.php | not started |  |
 | hook | wp_link_query | wp-includes/class-wp-editor.php | not started |  |
 | hook | wp_link_query_args | wp-includes/class-wp-editor.php | not started |  |
-| hook | wp_mce_translation | wp-includes/class-wp-editor.php | not started |  |
+| hook | wp_mce_translation | wp-includes/class-wp-editor.php | verified | src/editor.rs::wp_mce_translation; suite:_WP_Editors::wp_mce_translation |
 | hook | wp_tiny_mce_init | wp-includes/class-wp-editor.php | not started |  |
 | hook | embed_cache_oembed_types | wp-includes/class-wp-embed.php | not started |  |
 | hook | embed_handler_html | wp-includes/class-wp-embed.php | not started |  |
@@ -12345,24 +12345,24 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Duotone::render_duotone_support | wp-includes/class-wp-duotone.php | implemented | wp-includes/wprs-blocks/src/render.rs::render_duotone_support; suite:do_blocks |
 | method | WP_Duotone::restore_image_outer_container | wp-includes/class-wp-duotone.php | implemented | wprs-theme::duotone::restore_image_outer_container; theme:duotone-methods |
 | method | _WP_Editors::__construct | wp-includes/class-wp-editor.php | not started |  |
-| method | _WP_Editors::_parse_init | wp-includes/class-wp-editor.php | not started |  |
-| method | _WP_Editors::default_settings | wp-includes/class-wp-editor.php | not started |  |
+| method | _WP_Editors::_parse_init | wp-includes/class-wp-editor.php | verified | src/editor.rs::parse_init; suite:_WP_Editors::_parse_init |
+| method | _WP_Editors::default_settings | wp-includes/class-wp-editor.php | verified | src/editor.rs::default_settings; suite:_WP_Editors::default_settings |
 | method | _WP_Editors::editor | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::editor_js | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::editor_settings | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::enqueue_default_editor | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::enqueue_scripts | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::force_uncompressed_tinymce | wp-includes/class-wp-editor.php | not started |  |
-| method | _WP_Editors::get_baseurl | wp-includes/class-wp-editor.php | not started |  |
-| method | _WP_Editors::get_mce_locale | wp-includes/class-wp-editor.php | not started |  |
-| method | _WP_Editors::get_translation | wp-includes/class-wp-editor.php | not started |  |
-| method | _WP_Editors::parse_settings | wp-includes/class-wp-editor.php | not started |  |
+| method | _WP_Editors::get_baseurl | wp-includes/class-wp-editor.php | verified | src/editor.rs::get_baseurl; suite:_WP_Editors::get_baseurl |
+| method | _WP_Editors::get_mce_locale | wp-includes/class-wp-editor.php | verified | src/editor.rs::get_mce_locale; suite:_WP_Editors::get_mce_locale |
+| method | _WP_Editors::get_translation | wp-includes/class-wp-editor.php | verified | src/editor.rs::get_translation; suite:_WP_Editors::get_translation |
+| method | _WP_Editors::parse_settings | wp-includes/class-wp-editor.php | verified | src/editor.rs::parse_settings; suite:_WP_Editors::parse_settings |
 | method | _WP_Editors::print_default_editor_scripts | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::print_tinymce_scripts | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::wp_fullscreen_html | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::wp_link_dialog | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::wp_link_query | wp-includes/class-wp-editor.php | not started |  |
-| method | _WP_Editors::wp_mce_translation | wp-includes/class-wp-editor.php | not started |  |
+| method | _WP_Editors::wp_mce_translation | wp-includes/class-wp-editor.php | verified | src/editor.rs::wp_mce_translation; suite:_WP_Editors::wp_mce_translation |
 | method | WP_Embed::__construct | wp-includes/class-wp-embed.php | not started |  |
 | method | WP_Embed::autoembed | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::autoembed; media:upload:front-media-autoembed-files, media:upload:front-media-oembed-offline, media:upload:front-media-oembed-local |
 | method | WP_Embed::autoembed_callback | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::autoembed; media:upload:front-media-autoembed-files, media:upload:front-media-oembed-local |

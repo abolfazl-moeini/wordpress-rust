@@ -2592,6 +2592,14 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Block_Editor_Context::__construct", block_registries),
     ("WP_Block_Parser::freeform", block_registries),
     ("WP_Block_Type_Registry::register", block_registries),
+    // _WP_Editors helpers.
+    ("_WP_Editors::get_translation", editor),
+    ("_WP_Editors::wp_mce_translation", editor),
+    ("_WP_Editors::parse_settings", editor),
+    ("_WP_Editors::_parse_init", editor),
+    ("_WP_Editors::default_settings", editor),
+    ("_WP_Editors::get_mce_locale", editor),
+    ("_WP_Editors::get_baseurl", editor),
     // WP_Scripts wrappers.
     ("WP_Scripts::print_inline_script", scripts_wrappers),
     ("WP_Scripts::print_scripts_l10n", scripts_wrappers),
@@ -2735,6 +2743,10 @@ fn requests(function: &str, input: Json) -> Result<Json> {
 
 fn block_registries(function: &str, input: Json) -> Result<Json> {
     crate::block_registries_vectors::evaluate(function, &input)
+}
+
+fn editor(function: &str, input: Json) -> Result<Json> {
+    crate::editor_vectors::evaluate(function, &input)
 }
 
 fn scripts_wrappers(function: &str, input: Json) -> Result<Json> {
