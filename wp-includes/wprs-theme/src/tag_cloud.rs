@@ -94,7 +94,7 @@ fn natcasecmp(a: &[u8], b: &[u8]) -> Ordering {
 }
 
 /// PHP `(string)` of a float at the default precision (14).
-pub(crate) fn php_float(f: f64) -> Result<String, ThemeError> {
+pub fn php_float(f: f64) -> Result<String, ThemeError> {
     if !f.is_finite() {
         return unsupported("non-finite float string conversion");
     }

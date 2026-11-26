@@ -3,14 +3,21 @@
 //! Behaviour and exception types/messages match the pinned PHP 7.1.4
 //! `sodium_compat` implementation (with `ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = true`).
 
+pub mod aegis;
+pub mod aes;
 pub mod base64;
 pub mod blake2b;
 pub mod chacha20;
+pub mod curve25519;
+pub mod curve25519_ge;
+pub mod curve25519_h;
+pub mod ed25519;
 pub mod poly1305;
 pub mod salsa20;
 pub mod secretstream;
 pub mod siphash;
 pub mod util;
+pub mod x25519;
 
 use wprs_php::Value;
 
@@ -46,6 +53,13 @@ impl SodiumError {
     pub fn invalid_argument(message: impl Into<String>) -> Self {
         Self {
             class: "InvalidArgumentException",
+            message: message.into(),
+        }
+    }
+
+    pub fn out_of_bounds(message: impl Into<String>) -> Self {
+        Self {
+            class: "OutOfBoundsException",
             message: message.into(),
         }
     }

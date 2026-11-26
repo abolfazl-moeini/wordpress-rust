@@ -11,7 +11,9 @@
 //! strategies, conditional or alternate items, inline styles, script
 //! translations and non-concatenated style tags are refused explicitly.
 pub mod defaults;
+pub mod deps;
 pub mod loader_functions;
+pub mod module_registry;
 pub mod modules;
 
 use std::collections::HashMap;
