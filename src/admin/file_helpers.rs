@@ -2,6 +2,8 @@
 //! lists, trusted signing keys, upload error array, checksum verification and
 //! directory listing.
 
+use super::page;
+use crate::{Ctx, login};
 use wprs_hooks::{HookContext, apply_filters};
 use wprs_php::{Key, PhpArray, Value};
 
@@ -359,4 +361,108 @@ fn php_trim_bytes(value: &[u8]) -> Vec<u8> {
         .rposition(|c| !is_ws(c))
         .map_or(start, |i| i + 1);
     value[start..end].to_vec()
+}
+
+/// `wp_print_file_editor_templates()` (echoed output).
+pub(crate) fn wp_print_file_editor_templates() -> Vec<u8> {
+    r#"	<script type="text/html" id="tmpl-wp-file-editor-notice">
+		<div class="notice inline notice-{{ data.type || 'info' }} {{ data.alt ? 'notice-alt' : '' }} {{ data.dismissible ? 'is-dismissible' : '' }} {{ data.classes || '' }}">
+			<# if ( 'php_error' === data.code ) { #>
+				<p>
+					Your PHP code changes were not applied due to an error on line {{ data.line }} of file {{ data.file }}. Please fix and try saving again.				</p>
+				<pre>{{ data.message }}</pre>
+			<# } else if ( 'file_not_writable' === data.code ) { #>
+				<p>
+					You need to make this file writable before you can save your changes. See <a href="https://developer.wordpress.org/advanced-administration/server/file-permissions/">Changing File Permissions</a> for more information.				</p>
+			<# } else { #>
+				<p>{{ data.message || data.code }}</p>
+
+				<# if ( 'lint_errors' === data.code ) { #>
+					<p>
+						<# var elementId = 'el-' + String( Math.random() ); #>
+						<input id="{{ elementId }}"  type="checkbox">
+						<label for="{{ elementId }}">Update anyway, even though it might break your site?</label>
+					</p>
+				<# } #>
+			<# } #>
+			<# if ( data.dismissible ) { #>
+				<button type="button" class="notice-dismiss"><span class="screen-reader-text">
+					Dismiss				</span></button>
+			<# } #>
+		</div>
+	</script>
+	"#
+    .as_bytes()
+    .to_vec()
+}
+
+/// ASCII case-insensitive position of the last occurrence of `needle` in `haystack` (`strripos`).
+fn strripos(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || needle.len() > haystack.len() {
+        return None;
+    }
+    (0..=haystack.len() - needle.len())
+        .rev()
+        .find(|&at| haystack[at..at + needle.len()].eq_ignore_ascii_case(needle))
+}
+
+/// `str_ireplace( $search, '', $subject )`.
+fn str_ireplace_remove(search: &[u8], subject: &[u8]) -> Vec<u8> {
+    if search.is_empty() {
+        return subject.to_vec();
+    }
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < subject.len() {
+        if subject.len() - at >= search.len()
+            && subject[at..at + search.len()].eq_ignore_ascii_case(search)
+        {
+            at += search.len();
+        } else {
+            out.push(subject[at]);
+            at += 1;
+        }
+    }
+    out
+}
+
+/// `get_home_path()`; `abspath` is `ABSPATH` and `script_filename` is `$_SERVER['SCRIPT_FILENAME']`.
+pub(crate) fn get_home_path(
+    ctx: &mut Ctx,
+    abspath: &[u8],
+    script_filename: &[u8],
+) -> super::Result<Vec<u8>> {
+    let home = page::option_bytes(ctx, "home")?;
+    let home = login::set_url_scheme(ctx, &home, Some("http"))?;
+    let siteurl = page::option_bytes(ctx, "siteurl")?;
+    let siteurl = login::set_url_scheme(ctx, &siteurl, Some("http"))?;
+    let home_path = if !home.is_empty() && !home.eq_ignore_ascii_case(&siteurl) {
+        let rel = str_ireplace_remove(&home, &siteurl);
+        let normalised: Vec<u8> = script_filename
+            .iter()
+            .map(|&b| if b == b'\\' { b'/' } else { b })
+            .collect();
+        let needle = wprs_formatting::strings::trailingslashit(&rel);
+        let head = strripos(&normalised, &needle).map_or(&[][..], |pos| &script_filename[..pos]);
+        wprs_formatting::strings::trailingslashit(head)
+    } else {
+        abspath.to_vec()
+    };
+    Ok(home_path
+        .iter()
+        .map(|&b| if b == b'\\' { b'/' } else { b })
+        .collect())
+}
+
+/// `validate_file_to_edit( $file, $allowed_files )`: the file, `None` for an absolute Windows drive
+/// path, or the `wp_die()` message when the file may not be edited.
+pub(crate) fn validate_file_to_edit(
+    file: &[u8],
+    allowed_files: &[Vec<u8>],
+) -> std::result::Result<Option<Vec<u8>>, Vec<u8>> {
+    match wprs_php::functions_php::validate_file(file, allowed_files) {
+        0 => Ok(Some(file.to_vec())),
+        1 | 3 => Err(b"Sorry, that file cannot be edited.".to_vec()),
+        _ => Ok(None),
+    }
 }

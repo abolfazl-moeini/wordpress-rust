@@ -1286,13 +1286,14 @@ pub fn wp_attachment_is_image<C: ThemeContext>(ctx: &mut C, id: i64) -> Result<b
     }
 }
 
-/// wp_get_attachment_image_src( $id, $size ) without the icon fallback.
-pub fn wp_get_attachment_image_src<C: ThemeContext>(
+/// `image_downsize( $id, $size )` for a named size: the `[ url, width, height ]` triple, or
+/// `None` when it returns `false`.
+fn image_downsize_by_id<C: ThemeContext>(
     ctx: &mut C,
     id: i64,
     size: &[u8],
 ) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
-    let image = match attachment(ctx, id)? {
+    Ok(match attachment(ctx, id)? {
         Some(attachment) => image_downsize(ctx, &attachment, size)?,
         None => {
             // image_downsize() still applies its filter for an id that is not an attachment.
@@ -1314,7 +1315,32 @@ pub fn wp_get_attachment_image_src<C: ThemeContext>(
                 _ => None,
             }
         }
+    })
+}
+
+/// `image_downsize()` result: `[ url, width, height, is_intermediate ]`.
+pub type DownsizeInfo = (Vec<u8>, i64, i64, bool);
+
+/// `image_downsize( $id, $size )` as PHP returns it: `[ url, width, height, is_intermediate ]`.
+pub fn image_downsize_info<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &[u8],
+) -> Result<Option<DownsizeInfo>, ThemeError> {
+    let Some((url, w, h)) = image_downsize_by_id(ctx, id, size)? else {
+        return Ok(None);
     };
+    let intermediate = !size.is_empty() && attachment_has_intermediate(ctx, id, size)?;
+    Ok(Some((url, w, h, intermediate)))
+}
+
+/// wp_get_attachment_image_src( $id, $size ) without the icon fallback.
+pub fn wp_get_attachment_image_src<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &[u8],
+) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
+    let image = image_downsize_by_id(ctx, id, size)?;
     // The filter receives array( $url, $width, $height, $is_intermediate ) or false.
     let value = match &image {
         Some((url, w, h)) => {
@@ -2549,7 +2575,6 @@ pub fn get_adjacent_image_link<C: ThemeContext>(
     } else {
         "next_image_link"
     };
-    require_unhooked(ctx, &[filter_name])?;
     let Some(post) = ctx.feed_state().post.clone() else {
         return Ok(Vec::new());
     };
@@ -2573,10 +2598,8 @@ pub fn get_adjacent_image_link<C: ThemeContext>(
         .query(ctx, vars)
         .map_err(|e| ThemeError::Unsupported(format!("get_adjacent_image_link query: {e}")))?;
     let attachments = query.posts;
-    if attachments.is_empty() {
-        return Ok(Vec::new());
-    }
-
+    let mut output = Vec::new();
+    let mut attachment_id = 0;
     let mut k: isize = 0;
     for (idx, attachment) in attachments.iter().enumerate() {
         k = idx as isize;
@@ -2584,20 +2607,29 @@ pub fn get_adjacent_image_link<C: ThemeContext>(
             break;
         }
     }
-    let target = if prev { k - 1 } else { k + 1 };
-    if target < 0 || (target as usize) >= attachments.len() {
-        return Ok(Vec::new());
+    if !attachments.is_empty() {
+        let target = if prev { k - 1 } else { k + 1 };
+        if target >= 0 && (target as usize) < attachments.len() {
+            let target_att = &attachments[target as usize];
+            attachment_id = wprs_query::wp_query::post_id(target_att);
+            let alt = crate::classic::post::get_the_title_of(ctx, target_att)?;
+            output = crate::gallery_shortcode::attachment_link_with_text(
+                ctx,
+                target_att,
+                size,
+                true,
+                link_text,
+                &[(b"alt".to_vec(), Value::String(alt))],
+            )?;
+        }
     }
-    let target_att = &attachments[target as usize];
-    let alt = crate::classic::post::get_the_title_of(ctx, target_att)?;
-    crate::gallery_shortcode::attachment_link_with_text(
+    Ok(wprs_hooks::apply_filters(
         ctx,
-        target_att,
-        size,
-        true,
-        link_text,
-        &[(b"alt".to_vec(), Value::String(alt))],
+        filter_name,
+        Value::String(output),
+        &[Value::Int(attachment_id), size.clone(), link_text.clone()],
     )
+    .to_string_bytes())
 }
 
 /// wp-includes/media.php::adjacent_image_link( $prev = true, $size = 'thumbnail', $text = false ).
