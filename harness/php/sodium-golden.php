@@ -910,6 +910,160 @@ function wprs_sodium_curve(array $spec): array {
     }
 }
 
+function wprs_sodium_file(array $spec): array {
+    $op = $spec['op'];
+    $F = ParagonIE_Sodium_File::class;
+    $K = ParagonIE_Sodium_Crypto::class;
+    $tmpDir = sys_get_temp_dir();
+    $inFile = null;
+    $outFile = null;
+    $decFile = null;
+    $fpIn = null;
+    $fpOut = null;
+    try {
+        $inBytes = null;
+        if (array_key_exists('in_hex', $spec)) {
+            $inBytes = hex2bin($spec['in_hex']);
+            $mode = $spec['in_mode'] ?? 'raw';
+            if ($mode === 'box') {
+                $inBytes = $K::box($inBytes, hex2bin($spec['enc_nonce']), hex2bin($spec['enc_kp']));
+            } elseif ($mode === 'secretbox') {
+                $inBytes = $K::secretbox($inBytes, hex2bin($spec['enc_nonce']), hex2bin($spec['enc_key']));
+            } elseif ($mode === 'box_seal') {
+                $ephSk = hex2bin($spec['eph_sk']);
+                $ephPk = $K::scalarmult_base($ephSk);
+                $recPk = hex2bin($spec['rec_pk']);
+                $nonce = ParagonIE_Sodium_Compat::crypto_generichash($ephPk . $recPk, '', 24);
+                $inBytes = $ephPk . $K::box($inBytes, $nonce, $ephSk . $recPk);
+            }
+            if (isset($spec['flip_in']) && strlen($inBytes) > $spec['flip_in']) {
+                $p = (int) $spec['flip_in'];
+                $inBytes[$p] = chr(ord($inBytes[$p]) ^ 1);
+            }
+            $inFile = tempnam($tmpDir, 'wprs_sf_in_');
+            file_put_contents($inFile, $inBytes);
+        }
+        if (!empty($spec['need_out'])) {
+            $outFile = tempnam($tmpDir, 'wprs_sf_out_');
+        }
+        if (!empty($spec['open_kp'])) {
+            $decFile = tempnam($tmpDir, 'wprs_sf_dec_');
+        }
+        $resolve = static function ($v) use ($inFile, $outFile, $inBytes, $K) {
+            if (is_array($v) && isset($v['tmp'])) {
+                return $v['tmp'] === 'in' ? $inFile : $outFile;
+            }
+            if (is_array($v) && isset($v['ed_sig_seed'])) {
+                $kp = ParagonIE_Sodium_Compat::crypto_sign_seed_keypair(hex2bin($v['ed_sig_seed']));
+                $sig = $K::sign_detached($inBytes ?? '', substr($kp, 0, 64));
+                if (isset($v['flip'])) {
+                    $p = (int) $v['flip'];
+                    $sig[$p] = chr(ord($sig[$p]) ^ 1);
+                }
+                return $sig;
+            }
+            if (is_array($v) && isset($v['ed_pk_seed'])) {
+                $kp = ParagonIE_Sodium_Compat::crypto_sign_seed_keypair(hex2bin($v['ed_pk_seed']));
+                return substr($kp, 64, 32);
+            }
+            if (is_array($v) && isset($v['ed_sk_seed'])) {
+                $kp = ParagonIE_Sodium_Compat::crypto_sign_seed_keypair(hex2bin($v['ed_sk_seed']));
+                return substr($kp, 0, 64);
+            }
+            if (is_array($v) && isset($v['box_kp_seed'])) {
+                return $K::box_seed_keypair(hex2bin($v['box_kp_seed']));
+            }
+            if (is_array($v) && isset($v['box_pk_seed'])) {
+                return substr($K::box_seed_keypair(hex2bin($v['box_pk_seed'])), 32, 32);
+            }
+            return wprs_sodium_in($v);
+        };
+        $args = array_map($resolve, $spec['args'] ?? []);
+
+        return wprs_sodium_run(static function () use ($F, $op, $args, $spec, $inFile, $outFile, $decFile, $inBytes, &$fpIn, &$fpOut) {
+            switch ($op) {
+                case 'box':
+                case 'box_open':
+                case 'box_seal_open':
+                case 'secretbox':
+                case 'secretbox_open':
+                    $res = $F::$op(...$args);
+                    return ['res' => $res, 'out' => file_get_contents($outFile)];
+                case 'box_seal':
+                    $res = $F::box_seal(...$args);
+                    $sealed = file_get_contents($outFile);
+                    $out = ['res' => $res, 'len' => strlen($sealed)];
+                    if (!empty($spec['open_kp'])) {
+                        $opened = $F::box_seal_open($outFile, $decFile, hex2bin($spec['open_kp']));
+                        $out['opens'] = $opened && file_get_contents($decFile) === hex2bin($spec['in_hex']);
+                    }
+                    return $out;
+                case 'generichash':
+                case 'sign':
+                case 'verify':
+                case 'verify_core32':
+                    return $F::$op(...$args);
+                case 'sign_core32':
+                    return Closure::bind(static fn() => $F::sign_core32(...$args), null, $F)();
+                case 'box_encrypt':
+                case 'box_decrypt':
+                case 'secretbox_encrypt':
+                case 'secretbox_decrypt':
+                case 'secretbox_encrypt_core32':
+                case 'secretbox_decrypt_core32':
+                    $fpIn = fopen($inFile, 'rb');
+                    $fpOut = fopen($outFile, 'wb');
+                    $mlen = (int) ($spec['mlen'] ?? strlen($inBytes ?? ''));
+                    $res = Closure::bind(static fn() => $F::$op($fpIn, $fpOut, $mlen, ...$args), null, $F)();
+                    fclose($fpIn); $fpIn = null;
+                    fclose($fpOut); $fpOut = null;
+                    return ['res' => $res, 'out' => file_get_contents($outFile)];
+                case 'onetimeauth_verify':
+                case 'onetimeauth_verify_core32':
+                    $fpIn = fopen($inFile, 'rb');
+                    $key = hex2bin($spec['key']);
+                    $mlen = (int) ($spec['mlen'] ?? strlen($inBytes ?? ''));
+                    if (isset($spec['tag'])) {
+                        $tag = hex2bin($spec['tag']);
+                    } else {
+                        $tag = ParagonIE_Sodium_Core_Poly1305::onetimeauth(substr($inBytes ?? '', 0, $mlen), $key);
+                        if (!empty($spec['flip_tag'])) {
+                            $tag[0] = chr(ord($tag[0]) ^ 1);
+                        }
+                    }
+                    $st = $op === 'onetimeauth_verify_core32'
+                        ? new ParagonIE_Sodium_Core32_Poly1305_State($key)
+                        : new ParagonIE_Sodium_Core_Poly1305_State($key);
+                    $res = Closure::bind(static fn() => $F::$op($st, $fpIn, $tag, $mlen), null, $F)();
+                    $pos = ftell($fpIn);
+                    fclose($fpIn); $fpIn = null;
+                    return ['res' => $res, 'pos' => $pos];
+                case 'updateHashWithFile':
+                    $fpIn = fopen($inFile, 'rb');
+                    fseek($fpIn, (int) ($spec['seek'] ?? 0), SEEK_SET);
+                    $hs = hash_init('sha512');
+                    $F::updateHashWithFile($hs, $fpIn, (int) $spec['size']);
+                    $pos = ftell($fpIn);
+                    fclose($fpIn); $fpIn = null;
+                    return ['hash' => hash_final($hs, true), 'pos' => $pos];
+                case 'ftell':
+                    $fpIn = fopen($inFile, 'rb');
+                    fseek($fpIn, (int) ($spec['seek'] ?? 0), SEEK_SET);
+                    $pos = Closure::bind(static fn() => $F::ftell($fpIn), null, $F)();
+                    fclose($fpIn); $fpIn = null;
+                    return $pos;
+            }
+            throw new RuntimeException('unknown file op ' . $op);
+        });
+    } finally {
+        if (is_resource($fpIn)) { @fclose($fpIn); }
+        if (is_resource($fpOut)) { @fclose($fpOut); }
+        if ($inFile && file_exists($inFile)) { @unlink($inFile); }
+        if ($outFile && file_exists($outFile)) { @unlink($outFile); }
+        if ($decFile && file_exists($decFile)) { @unlink($decFile); }
+    }
+}
+
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
 $is_method = str_contains($function, '::');
@@ -920,6 +1074,8 @@ foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
     if (isset($in['smtp'])) {
         $value = ['ok' => wprs_smtp_program($in['smtp'])];
+    } elseif (isset($in['file'])) {
+        $value = wprs_sodium_file($in['file']);
     } elseif (isset($in['curve'])) {
         $value = wprs_sodium_curve($in['curve']);
     } elseif (isset($in['aegis'])) {

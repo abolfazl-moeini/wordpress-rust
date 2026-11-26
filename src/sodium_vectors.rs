@@ -12,7 +12,7 @@ use wprs_auth::sodium::{
     compat::{self as compat, Ret},
     crypto as cr,
     curve25519::{self as curve, Fe, GeArg, GeCached, GeP1p1, GeP2, GeP3, GePrecomp},
-    curve25519_ge as ge, ed25519 as ed,
+    curve25519_ge as ge, ed25519 as ed, file as sf,
     poly1305::{self, Poly1305State},
     polyfill, require_string, ristretto255 as ri, salsa20,
     secretstream::SecretStreamState,
@@ -2306,7 +2306,320 @@ fn replay_smtp(spec: &Json) -> Result<Json, String> {
     Ok(json!({"ok": {"results": results}}))
 }
 
+fn replay_file(spec: &Json) -> Result<Json, String> {
+    use std::fs::File;
+    use std::io::{Seek, SeekFrom};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let id = SEQ.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let tmp = std::env::temp_dir();
+
+    let op = spec.get("op").and_then(Json::as_str).ok_or("missing op")?;
+    let mut in_path: Option<std::path::PathBuf> = None;
+    let mut out_path: Option<std::path::PathBuf> = None;
+    let mut dec_path: Option<std::path::PathBuf> = None;
+    let mut in_bytes: Option<Vec<u8>> = None;
+
+    if let Some(in_hex) = spec.get("in_hex").and_then(Json::as_str) {
+        let mut bytes = hex_decode(in_hex)?;
+        let mode = spec.get("in_mode").and_then(Json::as_str).unwrap_or("raw");
+        if mode == "box" {
+            let n = hex_decode(
+                spec.get("enc_nonce")
+                    .and_then(Json::as_str)
+                    .ok_or("enc_nonce")?,
+            )?;
+            let kp = hex_decode(spec.get("enc_kp").and_then(Json::as_str).ok_or("enc_kp")?)?;
+            bytes = cr::box_(&bytes, &n, &kp).map_err(|e| e.message)?;
+        } else if mode == "secretbox" {
+            let n = hex_decode(
+                spec.get("enc_nonce")
+                    .and_then(Json::as_str)
+                    .ok_or("enc_nonce")?,
+            )?;
+            let k = hex_decode(
+                spec.get("enc_key")
+                    .and_then(Json::as_str)
+                    .ok_or("enc_key")?,
+            )?;
+            bytes = cr::secretbox(&bytes, &n, &k).map_err(|e| e.message)?;
+        } else if mode == "box_seal" {
+            let eph_sk = hex_decode(spec.get("eph_sk").and_then(Json::as_str).ok_or("eph_sk")?)?;
+            let eph_pk = cr::scalarmult_base(&eph_sk).map_err(|e| e.message)?;
+            let rec_pk = hex_decode(spec.get("rec_pk").and_then(Json::as_str).ok_or("rec_pk")?)?;
+            let mut ctx = Blake2bContext::init(None, 24, None, None).map_err(|e| e.message)?;
+            ctx.update(&[eph_pk.as_slice(), &rec_pk].concat())
+                .map_err(|e| e.message)?;
+            let nonce = ctx.finish(24).map_err(|e| e.message)?;
+            let msg_kp = [eph_sk.as_slice(), &rec_pk].concat();
+            let ct = cr::box_(&bytes, &nonce, &msg_kp).map_err(|e| e.message)?;
+            bytes = [eph_pk.as_slice(), &ct].concat();
+        }
+        if let Some(p) = spec.get("flip_in").and_then(Json::as_u64) {
+            let p = p as usize;
+            if p < bytes.len() {
+                bytes[p] ^= 1;
+            }
+        }
+        let p = tmp.join(format!("wprs_rs_sf_in_{pid}_{id}"));
+        std::fs::write(&p, &bytes).map_err(|e| e.to_string())?;
+        in_path = Some(p);
+        in_bytes = Some(bytes);
+    }
+    if spec
+        .get("need_out")
+        .and_then(Json::as_bool)
+        .unwrap_or(false)
+    {
+        let p = tmp.join(format!("wprs_rs_sf_out_{pid}_{id}"));
+        std::fs::write(&p, b"").map_err(|e| e.to_string())?;
+        out_path = Some(p);
+    }
+    if spec.get("open_kp").and_then(Json::as_str).is_some() {
+        let p = tmp.join(format!("wprs_rs_sf_dec_{pid}_{id}"));
+        std::fs::write(&p, b"").map_err(|e| e.to_string())?;
+        dec_path = Some(p);
+    }
+
+    let resolve = |v: &Json| -> Result<Value, String> {
+        if let Some(kind) = v.get("tmp").and_then(Json::as_str) {
+            let p = if kind == "in" {
+                in_path.as_ref().ok_or("missing in_path")?
+            } else {
+                out_path.as_ref().ok_or("missing out_path")?
+            };
+            return Ok(Value::String(p.to_string_lossy().as_bytes().to_vec()));
+        }
+        if let Some(seed_hex) = v.get("ed_sig_seed").and_then(Json::as_str) {
+            let seed = hex_decode(seed_hex)?;
+            let (_, sk) = ed::seed_keypair(&seed).map_err(|e| e.message)?;
+            let mut sig = ed::sign_detached(in_bytes.as_deref().unwrap_or(&[]), &sk)
+                .map_err(|e| e.message)?;
+            if let Some(p) = v.get("flip").and_then(Json::as_u64) {
+                let p = p as usize;
+                if p < sig.len() {
+                    sig[p] ^= 1;
+                }
+            }
+            return Ok(Value::String(sig));
+        }
+        if let Some(seed_hex) = v.get("ed_pk_seed").and_then(Json::as_str) {
+            let seed = hex_decode(seed_hex)?;
+            let (pk, _) = ed::seed_keypair(&seed).map_err(|e| e.message)?;
+            return Ok(Value::String(pk));
+        }
+        if let Some(seed_hex) = v.get("ed_sk_seed").and_then(Json::as_str) {
+            let seed = hex_decode(seed_hex)?;
+            let (_, sk) = ed::seed_keypair(&seed).map_err(|e| e.message)?;
+            return Ok(Value::String(sk));
+        }
+        if let Some(seed_hex) = v.get("box_kp_seed").and_then(Json::as_str) {
+            let seed = hex_decode(seed_hex)?;
+            let kp = cr::box_seed_keypair(&seed).map_err(|e| e.message)?;
+            return Ok(Value::String(kp));
+        }
+        if let Some(seed_hex) = v.get("box_pk_seed").and_then(Json::as_str) {
+            let seed = hex_decode(seed_hex)?;
+            let kp = cr::box_seed_keypair(&seed).map_err(|e| e.message)?;
+            return Ok(Value::String(kp[32..64].to_vec()));
+        }
+        value_in(v)
+    };
+
+    let raw_args = spec
+        .get("args")
+        .and_then(Json::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut args = Vec::with_capacity(raw_args.len());
+    for a in &raw_args {
+        args.push(resolve(a)?);
+    }
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+
+    let result: Result<Value, SodiumError> = (|| match op {
+        "box" | "box_open" | "box_seal_open" | "secretbox" | "secretbox_open" => {
+            let res = match op {
+                "box" => sf::box_file(&arg(0), &arg(1), &arg(2), &arg(3))?,
+                "box_open" => sf::box_open_file(&arg(0), &arg(1), &arg(2), &arg(3))?,
+                "box_seal_open" => sf::box_seal_open_file(&arg(0), &arg(1), &arg(2))?,
+                "secretbox" => sf::secretbox(&arg(0), &arg(1), &arg(2), &arg(3))?,
+                _ => sf::secretbox_open(&arg(0), &arg(1), &arg(2), &arg(3))?,
+            };
+            let out_bytes = std::fs::read(out_path.as_ref().unwrap()).unwrap_or_default();
+            let mut arr = PhpArray::new();
+            arr.insert(Key::String(b"res".to_vec()), Value::Bool(res));
+            arr.insert(Key::String(b"out".to_vec()), Value::String(out_bytes));
+            Ok(Value::Array(arr))
+        }
+        "box_seal" => {
+            let res = sf::box_seal_file(&arg(0), &arg(1), &arg(2))?;
+            let sealed = std::fs::read(out_path.as_ref().unwrap()).unwrap_or_default();
+            let mut arr = PhpArray::new();
+            arr.insert(Key::String(b"res".to_vec()), Value::Bool(res));
+            arr.insert(
+                Key::String(b"len".to_vec()),
+                Value::Int(sealed.len() as i64),
+            );
+            if let Some(kp_hex) = spec.get("open_kp").and_then(Json::as_str) {
+                let kp = hex_decode(kp_hex).unwrap_or_default();
+                let out_s = Value::String(
+                    out_path
+                        .as_ref()
+                        .unwrap()
+                        .to_string_lossy()
+                        .as_bytes()
+                        .to_vec(),
+                );
+                let dec_s = Value::String(
+                    dec_path
+                        .as_ref()
+                        .unwrap()
+                        .to_string_lossy()
+                        .as_bytes()
+                        .to_vec(),
+                );
+                let opened = sf::box_seal_open_file(&out_s, &dec_s, &Value::String(kp))?;
+                let dec_bytes = std::fs::read(dec_path.as_ref().unwrap()).unwrap_or_default();
+                let orig = hex_decode(spec.get("in_hex").and_then(Json::as_str).unwrap_or(""))
+                    .unwrap_or_default();
+                arr.insert(
+                    Key::String(b"opens".to_vec()),
+                    Value::Bool(opened && dec_bytes == orig),
+                );
+            }
+            Ok(Value::Array(arr))
+        }
+        "generichash" => {
+            let key = args
+                .get(1)
+                .cloned()
+                .unwrap_or_else(|| Value::String(Vec::new()));
+            let out_len = args.get(2).cloned().unwrap_or(Value::Int(32));
+            sf::generichash(&arg(0), &key, &out_len).map(Value::String)
+        }
+        "sign" => sf::sign(&arg(0), &arg(1)).map(Value::String),
+        "sign_core32" => {
+            sf::sign_core32(&arg(0).to_string_bytes(), &arg(1).to_string_bytes()).map(Value::String)
+        }
+        "verify" => sf::verify(&arg(0), &arg(1), &arg(2)).map(Value::Bool),
+        "verify_core32" => sf::verify_core32(
+            &arg(0).to_string_bytes(),
+            &arg(1).to_string_bytes(),
+            &arg(2).to_string_bytes(),
+        )
+        .map(Value::Bool),
+        "box_encrypt"
+        | "box_decrypt"
+        | "secretbox_encrypt"
+        | "secretbox_decrypt"
+        | "secretbox_encrypt_core32"
+        | "secretbox_decrypt_core32" => {
+            let mut ifp = File::open(in_path.as_ref().unwrap())
+                .map_err(|_| SodiumError::sodium("Could not open input file for reading"))?;
+            let mut ofp = File::create(out_path.as_ref().unwrap())
+                .map_err(|_| SodiumError::sodium("Could not open output file for writing"))?;
+            let mlen = spec
+                .get("mlen")
+                .and_then(Json::as_i64)
+                .unwrap_or_else(|| in_bytes.as_ref().map_or(0, |b| b.len() as i64));
+            let a0 = arg(0).to_string_bytes();
+            let a1 = arg(1).to_string_bytes();
+            let res = match op {
+                "box_encrypt" => sf::box_encrypt(&mut ifp, &mut ofp, mlen, &a0, &a1)?,
+                "box_decrypt" => sf::box_decrypt(&mut ifp, &mut ofp, mlen, &a0, &a1)?,
+                "secretbox_encrypt" => sf::secretbox_encrypt(&mut ifp, &mut ofp, mlen, &a0, &a1)?,
+                "secretbox_encrypt_core32" => {
+                    sf::secretbox_encrypt_core32(&mut ifp, &mut ofp, mlen, &a0, &a1)?
+                }
+                "secretbox_decrypt" => sf::secretbox_decrypt(&mut ifp, &mut ofp, mlen, &a0, &a1)?,
+                _ => sf::secretbox_decrypt_core32(&mut ifp, &mut ofp, mlen, &a0, &a1)?,
+            };
+            drop(ofp);
+            let out_bytes = std::fs::read(out_path.as_ref().unwrap()).unwrap_or_default();
+            let mut arr = PhpArray::new();
+            arr.insert(Key::String(b"res".to_vec()), Value::Bool(res));
+            arr.insert(Key::String(b"out".to_vec()), Value::String(out_bytes));
+            Ok(Value::Array(arr))
+        }
+        "onetimeauth_verify" | "onetimeauth_verify_core32" => {
+            let mut ifp = File::open(in_path.as_ref().unwrap())
+                .map_err(|_| SodiumError::sodium("Could not open input file for reading"))?;
+            let key = hex_decode(spec.get("key").and_then(Json::as_str).unwrap_or(""))
+                .unwrap_or_default();
+            let mlen = spec
+                .get("mlen")
+                .and_then(Json::as_i64)
+                .unwrap_or_else(|| in_bytes.as_ref().map_or(0, |b| b.len() as i64));
+            let tag = if let Some(t) = spec.get("tag").and_then(Json::as_str) {
+                hex_decode(t).unwrap_or_default()
+            } else {
+                let slice = in_bytes.as_deref().unwrap_or(&[]);
+                let end = (mlen.max(0) as usize).min(slice.len());
+                let mut t = poly1305::onetimeauth_bytes(&slice[..end], &key)?;
+                if spec
+                    .get("flip_tag")
+                    .and_then(Json::as_bool)
+                    .unwrap_or(false)
+                {
+                    t[0] ^= 1;
+                }
+                t.to_vec()
+            };
+            let mut state = Poly1305State::new(&key)?;
+            let res = if op == "onetimeauth_verify_core32" {
+                sf::onetimeauth_verify_core32(&mut state, &mut ifp, &tag, mlen)?
+            } else {
+                sf::onetimeauth_verify(&mut state, &mut ifp, &tag, mlen)?
+            };
+            let pos = sf::ftell(&mut ifp)?;
+            let mut arr = PhpArray::new();
+            arr.insert(Key::String(b"res".to_vec()), Value::Bool(res));
+            arr.insert(Key::String(b"pos".to_vec()), Value::Int(pos));
+            Ok(Value::Array(arr))
+        }
+        "updateHashWithFile" => {
+            let mut ifp = File::open(in_path.as_ref().unwrap())
+                .map_err(|_| SodiumError::sodium("Could not open input file for reading"))?;
+            let seek = spec.get("seek").and_then(Json::as_u64).unwrap_or(0);
+            let _ = ifp.seek(SeekFrom::Start(seek));
+            let size = spec.get("size").and_then(Json::as_i64).unwrap_or(0);
+            let hash = sf::sha512_with_file(&mut ifp, size)?;
+            let pos = sf::ftell(&mut ifp)?;
+            let mut arr = PhpArray::new();
+            arr.insert(Key::String(b"hash".to_vec()), Value::String(hash));
+            arr.insert(Key::String(b"pos".to_vec()), Value::Int(pos));
+            Ok(Value::Array(arr))
+        }
+        "ftell" => {
+            let mut ifp = File::open(in_path.as_ref().unwrap())
+                .map_err(|_| SodiumError::sodium("Could not open input file for reading"))?;
+            let seek = spec.get("seek").and_then(Json::as_u64).unwrap_or(0);
+            let _ = ifp.seek(SeekFrom::Start(seek));
+            sf::ftell(&mut ifp).map(Value::Int)
+        }
+        other => Err(SodiumError::runtime(format!("unknown file op {other}"))),
+    })();
+
+    if let Some(p) = in_path {
+        let _ = std::fs::remove_file(p);
+    }
+    if let Some(p) = out_path {
+        let _ = std::fs::remove_file(p);
+    }
+    if let Some(p) = dec_path {
+        let _ = std::fs::remove_file(p);
+    }
+
+    Ok(finish(result))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if let Some(spec) = input.get("file") {
+        return replay_file(spec);
+    }
     if let Some(spec) = input.get("smtp") {
         return replay_smtp(spec);
     }

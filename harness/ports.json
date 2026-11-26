@@ -49699,5 +49699,157 @@
     "cases": [
       "suite:PHPMailer\\PHPMailer\\PHPMailer::edebug"
     ]
+  },
+  "class:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File": {
+    "rust": "wprs_auth::sodium::file",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::box",
+      "suite:ParagonIE_Sodium_File::box_decrypt",
+      "suite:ParagonIE_Sodium_File::box_encrypt",
+      "suite:ParagonIE_Sodium_File::box_open",
+      "suite:ParagonIE_Sodium_File::box_seal",
+      "suite:ParagonIE_Sodium_File::box_seal_open",
+      "suite:ParagonIE_Sodium_File::ftell",
+      "suite:ParagonIE_Sodium_File::generichash",
+      "suite:ParagonIE_Sodium_File::onetimeauth_verify",
+      "suite:ParagonIE_Sodium_File::onetimeauth_verify_core32",
+      "suite:ParagonIE_Sodium_File::secretbox",
+      "suite:ParagonIE_Sodium_File::secretbox_decrypt",
+      "suite:ParagonIE_Sodium_File::secretbox_decrypt_core32",
+      "suite:ParagonIE_Sodium_File::secretbox_encrypt",
+      "suite:ParagonIE_Sodium_File::secretbox_encrypt_core32",
+      "suite:ParagonIE_Sodium_File::secretbox_open",
+      "suite:ParagonIE_Sodium_File::sign",
+      "suite:ParagonIE_Sodium_File::sign_core32",
+      "suite:ParagonIE_Sodium_File::updateHashWithFile",
+      "suite:ParagonIE_Sodium_File::verify",
+      "suite:ParagonIE_Sodium_File::verify_core32"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::box": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::box)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::box"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::box_decrypt": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::box_decrypt)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::box_decrypt"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::box_encrypt": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::box_encrypt)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::box_encrypt"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::box_open": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::box_open)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::box_open"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::box_seal": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::box_seal)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::box_seal"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::box_seal_open": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::box_seal_open)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::box_seal_open"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::ftell": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::ftell)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::ftell"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::generichash": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::generichash)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::generichash"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::onetimeauth_verify": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::onetimeauth_verify)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::onetimeauth_verify"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::onetimeauth_verify_core32": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::onetimeauth_verify_core32)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::onetimeauth_verify_core32"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::secretbox": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::secretbox)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::secretbox"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::secretbox_decrypt": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::secretbox_decrypt)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::secretbox_decrypt"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::secretbox_decrypt_core32": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::secretbox_decrypt_core32)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::secretbox_decrypt_core32"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::secretbox_encrypt": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::secretbox_encrypt)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::secretbox_encrypt"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::secretbox_encrypt_core32": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::secretbox_encrypt_core32)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::secretbox_encrypt_core32"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::secretbox_open": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::secretbox_open)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::secretbox_open"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::sign": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::sign)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::sign"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::sign_core32": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::sign_core32)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::sign_core32"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::updateHashWithFile": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::updateHashWithFile)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::updateHashWithFile"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::verify": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::verify)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::verify"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/File.php:ParagonIE_Sodium_File::verify_core32": {
+    "rust": "wprs_auth::sodium::file (ParagonIE_Sodium_File::verify_core32)",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::verify_core32"
+    ]
   }
 }
