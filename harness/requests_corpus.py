@@ -96,11 +96,159 @@ for _m in ['uncompress', 'compress', 'check_ipv6', 'checkIPv6']:
     COUNTS[f'SimplePie\\Net\\IPv6::{_m}'] = 160
     SOURCES[f'SimplePie\\Net\\IPv6::{_m}'] = 'wp-includes/SimplePie/src/Net/IPv6.php'
 register('Utility\\FilteredIterator', 'Utility/FilteredIterator.php', ['__construct', '__unserialize', '__wakeup', 'current', 'unserialize'], 64)
-MISC_FUNCS = ['codepoint_to_utf8', 'is_remote_uri', 'space_separated_tokens', 'strip_comments', 'time_hms', 'uncomment_rfc822', 'atom_03_construct_type', 'atom_10_construct_type',
+MISC_FUNCS = ['absolutize_url', 'parse_url', 'compress_parse_url', 'normalize_url', 'fix_protocol', 'array_merge_recursive', 'element_implode', 'atom_10_content_construct_type',
+              'is_isegment_nz_nc', 'url_remove_credentials', 'encoding', 'codepoint_to_utf8', 'is_remote_uri', 'space_separated_tokens', 'strip_comments', 'time_hms', 'uncomment_rfc822', 'atom_03_construct_type', 'atom_10_construct_type',
               'parse_mime', 'percent_encoding_normalization', 'parse_str', 'windows_1252_to_utf8']
 for _m in MISC_FUNCS:
     COUNTS[f'SimplePie\\Misc::{_m}'] = 128
     SOURCES[f'SimplePie\\Misc::{_m}'] = 'wp-includes/SimplePie/src/Misc.php'
+SP_IRI_METHODS = ['__construct', '__toString', '__set', '__get', '__isset', '__unset', 'absolutize', 'get_authority', 'get_iauthority', 'get_iri', 'get_uri', 'is_valid',
+                  'parse_iri', 'remove_dot_segments', 'remove_iunreserved_percent_encoded', 'replace_invalid_with_pct_encoding', 'scheme_normalization', 'set_authority',
+                  'set_fragment', 'set_host', 'set_iri', 'set_path', 'set_port', 'set_query', 'set_scheme', 'set_userinfo', 'to_uri']
+for _m in SP_IRI_METHODS:
+    COUNTS[f'SimplePie\\IRI::{_m}'] = 128
+    SOURCES[f'SimplePie\\IRI::{_m}'] = 'wp-includes/SimplePie/src/IRI.php'
+GETID3_FUNCS = ['BigEndian2Int', 'LittleEndian2Int', 'BigEndian2String', 'LittleEndian2String', 'CastAsInt', 'trunc', 'intValueSupported',
+                'iconv_fallback_int_utf8', 'iconv_fallback_iso88591_utf8', 'iconv_fallback_iso88591_utf16be', 'iconv_fallback_iso88591_utf16le',
+                'iconv_fallback_iso88591_utf16', 'iconv_fallback_utf8_iso88591', 'iconv_fallback_utf8_utf16be', 'iconv_fallback_utf8_utf16le',
+                'iconv_fallback_utf8_utf16', 'iconv_fallback_utf16be_utf8', 'iconv_fallback_utf16le_utf8', 'iconv_fallback_utf16be_iso88591',
+                'iconv_fallback_utf16le_iso88591', 'iconv_fallback_utf16_iso88591', 'iconv_fallback_utf16_utf8',
+                'Bin2Dec', 'Dec2Bin', 'Bin2String', 'BigEndian2Bin', 'LittleEndian2Bin', 'SafeDiv', 'DecimalizeFraction', 'DecimalBinary2Float', 'FixedPoint8_8',
+                'FixedPoint16_16', 'FixedPoint2_30', 'DateMac2Unix', 'PlaytimeString', 'RGADnameLookup', 'RGADoriginatorLookup', 'RGADadjustmentLookup',
+                'RGADgainString', 'RGADamplitude2dB', 'trimNullByte', 'ImageExtFromMime', 'BigEndian2Float', 'LittleEndian2Float']
+for _m in GETID3_FUNCS:
+    COUNTS[f'getid3_lib::{_m}'] = 192
+    SOURCES[f'getid3_lib::{_m}'] = 'wp-includes/ID3/getid3.lib.php'
+PHPMAILER_FUNCS = ['normalizeBreaks', 'stripTrailingWSP', 'stripTrailingBreaks', 'getLE', 'hasLineLongerThanMax', 'quotedString', 'isPermittedPath', 'isShellSafe',
+                   'mb_pathinfo', '_mime_types', 'filenameToType', 'secureHeader', 'has8bitChars', 'headerLine', 'textLine', 'encodeQP', 'encodeQ', 'encodeString',
+                   'hasMultiBytes', 'utf8CharBoundary', 'wrapText', 'base64EncodeWrapMB', 'encodeHeader', 'addrFormat', 'addrAppend', 'DKIM_QP', 'DKIM_HeaderC', 'DKIM_BodyC']
+PHPMAILER_INSTANCE = {'secureHeader', 'has8bitChars', 'headerLine', 'textLine', 'encodeQP', 'encodeQ', 'encodeString', 'hasMultiBytes', 'utf8CharBoundary', 'wrapText',
+                      'base64EncodeWrapMB', 'encodeHeader', 'addrFormat', 'addrAppend', 'DKIM_QP', 'DKIM_HeaderC', 'DKIM_BodyC'}
+for _m in PHPMAILER_FUNCS:
+    COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
+    SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
+SP_OBJ = {
+    'SimplePie\\XML\\Declaration\\Parser': ('XML/Declaration/Parser.php', 'xmldecl', ['__construct', 'before_version_name', 'encoding_equals', 'encoding_name', 'encoding_value', 'get_value',
+                                                                           'has_data', 'parse', 'skip_whitespace', 'standalone_equals', 'standalone_name', 'standalone_value',
+                                                                           'version_equals', 'version_name', 'version_value']),
+    'SimplePie\\HTTP\\Parser': ('HTTP/Parser.php', 'httpparser', ['__construct', 'add_header', 'body', 'chunked', 'has_data', 'http_version', 'is_linear_whitespace', 'linear_whitespace',
+                                                                'name', 'new_line', 'parse', 'prepareHeaders', 'quote', 'quote_char', 'quote_escaped', 'reason', 'replace_header',
+                                                                'status', 'value', 'value_char']),
+    'SimplePie\\Gzdecode': ('Gzdecode.php', 'gzdecode', ['__construct', '__set', 'parse']),
+    'SimplePie\\Content\\Type\\Sniffer': ('Content/Type/Sniffer.php', 'sniffer', ['__construct', 'feed_or_html', 'get_type', 'image', 'text_or_binary', 'unknown']),
+}
+for _cls, (_path, _kind, _methods) in SP_OBJ.items():
+    for _m in _methods:
+        COUNTS[f'{_cls}::{_m}'] = 128
+        SOURCES[f'{_cls}::{_m}'] = f'wp-includes/SimplePie/src/{_path}'
+VALUE_CLASSES = {
+    'Author': ('Author.php', ['__construct', '__toString', 'get_name', 'get_link', 'get_email']),
+    'Category': ('Category.php', ['__construct', '__toString', 'get_term', 'get_scheme', 'get_label', 'get_type']),
+    'Caption': ('Caption.php', ['__construct', '__toString', 'get_endtime', 'get_language', 'get_starttime', 'get_text', 'get_type']),
+    'Credit': ('Credit.php', ['__construct', '__toString', 'get_role', 'get_scheme', 'get_name']),
+    'Copyright': ('Copyright.php', ['__construct', '__toString', 'get_url', 'get_attribution']),
+    'Rating': ('Rating.php', ['__construct', '__toString', 'get_scheme', 'get_value']),
+    'Restriction': ('Restriction.php', ['__construct', '__toString', 'get_relationship', 'get_type', 'get_value']),
+}
+for _cls, (_path, _methods) in VALUE_CLASSES.items():
+    for _m in _methods:
+        COUNTS[f'SimplePie\\{_cls}::{_m}'] = 64
+        SOURCES[f'SimplePie\\{_cls}::{_m}'] = f'wp-includes/SimplePie/src/{_path}'
+IXR_CLASSES = {
+    'IXR_Value': ('class-IXR-value.php', ['__construct', 'IXR_Value', 'calculateType', 'getXml', 'isStruct']),
+    'IXR_Base64': ('class-IXR-base64.php', ['__construct', 'IXR_Base64', 'getXml']),
+    'IXR_Error': ('class-IXR-error.php', ['__construct', 'IXR_Error', 'getXml']),
+    'IXR_Date': ('class-IXR-date.php', ['__construct', 'IXR_Date', 'parseTimestamp', 'parseIso', 'getIso', 'getXml', 'getTimestamp']),
+    'IXR_Request': ('class-IXR-request.php', ['__construct', 'IXR_Request', 'getLength', 'getXml']),
+    'IXR_Message': ('class-IXR-message.php', ['__construct', 'IXR_Message', 'parse', 'tag_open', 'cdata', 'tag_close']),
+}
+for _cls, (_path, _methods) in IXR_CLASSES.items():
+    for _m in _methods:
+        COUNTS[f'{_cls}::{_m}'] = 128
+        SOURCES[f'{_cls}::{_m}'] = f'wp-includes/IXR/{_path}'
+URI_CLASS = 'WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Uri'
+URI_METHODS = ['__construct', '__toString', 'getScheme', 'getAuthority', 'getUserInfo', 'getHost', 'getPort', 'getPath', 'getQuery', 'getFragment', 'withScheme', 'withUserInfo', 'withHost',
+               'withPort', 'withPath', 'withQuery', 'withFragment', 'createUriString', 'isNonStandardPort', 'filterPort', 'filterPath', 'filterQueryAndFragment', 'rawurlencodeMatchZero']
+for _m in URI_METHODS:
+    COUNTS[f'{URI_CLASS}::{_m}'] = 128
+    SOURCES[f'{URI_CLASS}::{_m}'] = 'wp-includes/php-ai-client/third-party/Nyholm/Psr7/Uri.php'
+PSR7_NS = 'WordPress\\AiClientDependencies\\Nyholm\\Psr7\\'
+PSR7_CLASSES = {
+    'MessageTrait': ('MessageTrait.php', ['getProtocolVersion', 'withProtocolVersion', 'getHeaders', 'hasHeader', 'getHeader', 'getHeaderLine', 'withHeader', 'withAddedHeader', 'withoutHeader',
+                                          'getBody', 'withBody', 'setHeaders', 'validateAndTrimHeader']),
+    'RequestTrait': ('RequestTrait.php', ['getRequestTarget', 'withRequestTarget', 'getMethod', 'withMethod', 'getUri', 'withUri', 'updateHostFromUri']),
+    'Request': ('Request.php', ['__construct']),
+    'Response': ('Response.php', ['__construct', 'getStatusCode', 'getReasonPhrase', 'withStatus']),
+}
+for _cls, (_path, _methods) in PSR7_CLASSES.items():
+    for _m in _methods:
+        COUNTS[f'{PSR7_NS}{_cls}::{_m}'] = 128
+        SOURCES[f'{PSR7_NS}{_cls}::{_m}'] = f'wp-includes/php-ai-client/third-party/Nyholm/Psr7/{_path}'
+PSR7_EXTRA_CLASSES = {
+    'ServerRequest': ('ServerRequest.php', [
+        '__construct', 'getServerParams', 'getUploadedFiles', 'withUploadedFiles',
+        'getCookieParams', 'withCookieParams', 'getQueryParams', 'withQueryParams',
+        'getParsedBody', 'withParsedBody', 'getAttributes', 'getAttribute',
+        'withAttribute', 'withoutAttribute',
+    ]),
+    'Stream': ('Stream.php', [
+        '__construct', 'create', '__destruct', 'close', 'detach', 'getUri',
+        'getSize', 'tell', 'eof', 'isSeekable', 'seek', 'rewind', 'isWritable',
+        'write', 'isReadable', 'read', 'getContents', 'getMetadata', 'openZvalStream',
+    ]),
+    'StreamTrait': ('StreamTrait.php', ['__toString']),
+    'UploadedFile': ('UploadedFile.php', [
+        '__construct', 'validateActive', 'getStream', 'moveTo',
+        'getSize', 'getError', 'getClientFilename', 'getClientMediaType',
+    ]),
+    'Factory\\Psr17Factory': ('Factory/Psr17Factory.php', [
+        'createRequest', 'createResponse', 'createServerRequest', 'createStream',
+        'createStreamFromFile', 'createStreamFromResource', 'createUploadedFile', 'createUri',
+    ]),
+}
+for _cls, (_path, _methods) in PSR7_EXTRA_CLASSES.items():
+    for _m in _methods:
+        COUNTS[f'{PSR7_NS}{_cls}::{_m}'] = 128
+        SOURCES[f'{PSR7_NS}{_cls}::{_m}'] = f'wp-includes/php-ai-client/third-party/Nyholm/Psr7/{_path}'
+SP_ENCLOSURE_CLASS = 'SimplePie\\Enclosure'
+SP_ENCLOSURE_METHODS = [
+    '__construct', '__toString', 'get_bitrate', 'get_caption', 'get_captions',
+    'get_category', 'get_categories', 'get_channels', 'get_copyright', 'get_credit',
+    'get_credits', 'get_description', 'get_duration', 'get_expression', 'get_extension',
+    'get_framerate', 'get_handler', 'get_hash', 'get_hashes', 'get_height', 'get_language',
+    'get_keyword', 'get_keywords', 'get_length', 'get_link', 'get_medium', 'get_player',
+    'get_rating', 'get_ratings', 'get_restriction', 'get_restrictions', 'get_sampling_rate',
+    'get_size', 'get_thumbnail', 'get_thumbnails', 'get_title', 'get_type', 'get_width',
+    'native_embed', 'embed', 'get_real_type',
+]
+for _m in SP_ENCLOSURE_METHODS:
+    COUNTS[f'{SP_ENCLOSURE_CLASS}::{_m}'] = 128
+    SOURCES[f'{SP_ENCLOSURE_CLASS}::{_m}'] = 'wp-includes/SimplePie/src/Enclosure.php'
+AI_NS = 'WordPress\\AiClient\\'
+AI_COMMON_ENUM_METHODS = [
+    '__construct', '__get', '__set', 'from', 'tryFrom', 'cases', 'equals', 'is',
+    'getValues', 'isValidValue', 'getInstance', 'getConstants', 'determineClassEnumerations',
+    '__call', '__callStatic', 'camelCaseToConstant', '__toString', 'jsonSerialize',
+]
+AI_COMMON_DTO_METHODS = [
+    'validateFromArrayData', 'isArrayShape', 'jsonSerialize', 'convertEmptyArraysToObjects',
+]
+AI_EXTRA_METHODS = {
+    f'{AI_NS}Common\\AbstractEnum': ('Common/AbstractEnum.php', AI_COMMON_ENUM_METHODS),
+    f'{AI_NS}Common\\AbstractDataTransferObject': ('Common/AbstractDataTransferObject.php', AI_COMMON_DTO_METHODS),
+    f'{AI_NS}Common\\Exception\\TokenLimitReachedException': ('Common/Exception/TokenLimitReachedException.php', ['__construct', 'getMaxTokens']),
+    f'{AI_NS}Providers\\Http\\Enums\\HttpMethodEnum': ('Providers/Http/Enums/HttpMethodEnum.php', ['isIdempotent', 'hasBody']),
+    f'{AI_NS}Providers\\Http\\Enums\\RequestAuthenticationMethod': ('Providers/Http/Enums/RequestAuthenticationMethod.php', ['getImplementationClass']),
+    f'{AI_NS}Providers\\Models\\Enums\\OptionEnum': ('Providers/Models/Enums/OptionEnum.php', ['determineClassEnumerations']),
+    f'{AI_NS}Tools\\DTO\\FunctionDeclaration': ('Tools/DTO/FunctionDeclaration.php', ['__construct', 'getName', 'getDescription', 'getParameters', 'getJsonSchema', 'toArray', 'fromArray']),
+    f'{AI_NS}Tools\\DTO\\FunctionCall': ('Tools/DTO/FunctionCall.php', ['__construct', 'getId', 'getName', 'getArgs', 'getJsonSchema', 'toArray', 'fromArray']),
+    f'{AI_NS}Tools\\DTO\\FunctionResponse': ('Tools/DTO/FunctionResponse.php', ['__construct', 'getId', 'getName', 'getResponse', 'getJsonSchema', 'toArray', 'fromArray']),
+    f'{AI_NS}Tools\\DTO\\WebSearch': ('Tools/DTO/WebSearch.php', ['__construct', 'getAllowedDomains', 'getDisallowedDomains', 'getJsonSchema', 'toArray', 'fromArray']),
+}
+for _cls, (_path, _methods) in AI_EXTRA_METHODS.items():
+    for _m in _methods:
+        COUNTS[f'{_cls}::{_m}'] = 128
+        SOURCES[f'{_cls}::{_m}'] = f'wp-includes/php-ai-client/src/{_path}'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -768,8 +916,96 @@ MISC_TEXT = ['', ' ', 'a', ' a  b\tc\nd\x0be\x0cf\rg ', 'plain text', 'x<!-- c -
 PERCENT = ['%41', '%7e', '%7E', '%5f', '%2f', '%2F', '%30', '%20', '%7f', '%ff', '%2d', '%2e', '%5a', '%61', '%7a', '%00']
 
 
+URL_BASES = ['http://example.com/a/b/c?x=1#f', 'https://user:pw@example.org:8080/dir/file.html?q=1', 'http://example.com', 'http://example.com/', 'ftp://ftp.example.net/pub/file.txt', 'file:///etc/hosts',
+             'http://EXAMPLE.com/%7Euser/a%2fb?q=%7e', 'mailto:someone@example.com', '/relative/only', 'no-scheme.example.com/path', '', 'http://[::1]/x', 'http://[2001:db8::1]:80/y', 'urn:isbn:0451450523',
+             'http://example.com/a/./b/../c', 'http://xn--bcher-kva.example/', 'http://bücher.example/ü?é#è', 'HTTP://Example.COM:80/', 'http://example.com:/p', 'tel:+1-816-555-1212',
+             'http://example.com/a b', 'javascript:alert(1)', '//cdn.example.com/lib.js', 'http://a.b/c?d', 'http://a.b/c#', 'http://user@host/', 'http://@host/', 'http://:pw@host/', 'http://host:99999/']
+URL_RELS = ['', 'x', '../x', './x', '/abs', '//other.example/y', '?q=2', '#frag', 'http://other.example/z', 'sub/dir/../file', '../../../../toohigh', 'a/b/c/../../d', '.', '..', 'x?y#z', 'mailto:a@b.c',
+            '%7Euser', 'café', 'a b', 'HTTP://UP.example/PATH', 'ftp://f/g', 'x:y', '1x:y', ':x', '[bad', 'a%zz', '//host', '//host:8080/p?q#f', 'g;x=1/../y', '/a/./b', '/a/../b', 'http:g', 'http:?y']
+
+
+def url_value(rng, pool=None):
+    pool = pool or URL_BASES + URL_RELS
+    return hx(rng.choice(pool))
+
+
+def misc_url_program(rng, name):
+    n = lambda: rng.choice(NON_STRINGS)
+    if name == 'absolutize_url':
+        if rng.random() < .06:
+            return {'args': [n(), url_value(rng)] if rng.random() < .5 else [url_value(rng), n()]}
+        return {'args': [url_value(rng, URL_RELS + URL_BASES), url_value(rng, URL_BASES)]}
+    if name in ('parse_url', 'normalize_url'):
+        return {'args': [url_value(rng) if rng.random() < .94 else n()]}
+    if name == 'compress_parse_url':
+        parts = [hx(rng.choice(['', 'http', 'https', 'HTTP', 'ftp', 'feed', '1x', 'a b', 'mailto'])), hx(rng.choice(['', 'example.com', 'user:pw@host:80', 'HOST:8080', '[::1]', 'bücher.example', 'a b', ':'])),
+                 hx(rng.choice(['', '/a/b', 'rel/path', '/a/./b/../c', '/%7e', '/a b', '//x', '/'])), hx(rng.choice(['', 'x=1', 'q=%7e&r', 'a b'])), rng.choice([hx(''), hx('frag'), None, hx('a b'), hx('%7e')])]
+        return {'args': parts[:rng.choice([0, 1, 2, 3, 4, 5, 5, 5])] if rng.random() < .95 else [n()]}
+    if name == 'fix_protocol':
+        urls = ['http://example.com/feed', 'https://example.com/feed.xml', 'feed://example.com/rss', 'feed:http://example.com/rss', 'example.com/feed', 'ftp://example.com/x', 'podcast://example.com/p',
+                'itpc://example.com/p', 'webcal://example.com/c', '', '/no-such-wprs-path-xyz', '/', 'no-such-wprs-file.xml', 'HTTP://UPPER.example.com/', 'localhost', 'example.com:8080/feed?x=1#f',
+                'http://example.com/feed?x=1#f', '//example.com/feed', 'feed://', 'x', 'urn:x:y', 'a b/c', 'ü.example/f']
+        args = [hx(rng.choice(urls))]
+        if rng.random() < .75:
+            args.append(rng.choice([1, 2, 3, 4, 0, 5, -1, hx('2'), 2.0, 3.0, True, None, hx('x'), seq([])]))
+        return {'args': args}
+    if name == 'array_merge_recursive':
+        def tree(depth):
+            out = []
+            for _ in range(rng.randint(0, 3)):
+                key = rng.choice([hx('a'), hx('b'), hx('c'), 0, 1, 2, hx('0'), hx('10'), hx('')])
+                if depth < 2 and rng.random() < .35:
+                    out.append((key, tree(depth + 1)))
+                else:
+                    out.append((key, rng.choice([hx('v'), 1, 2.5, True, None, hx(''), seq([hx('x')])])))
+            return arr(out)
+        if rng.random() < .07:
+            return {'args': [n(), tree(0)] if rng.random() < .5 else [tree(0), n()]}
+        return {'args': [tree(0), tree(0)]}
+    if name == 'element_implode':
+        def attribs():
+            items = []
+            for _ in range(rng.randint(0, 3)):
+                key = rng.choice([hx('href'), hx('CLASS'), hx('Title'), hx('data-x'), hx('')]) if rng.random() < .95 else rng.choice([0, 1])
+                data = rng.choice([hx('v'), hx('a "q" <b> & c'), hx(''), hx("it's"), hx('café'), hx(b'\xff\xfe'), hx('x&amp;y')]) if rng.random() < .93 else rng.choice([None, 5, 1.5, True])
+                items.append((key, arr([('data', data)]) if rng.random() < .95 else arr([])))
+            return arr(items)
+        element = [('tag', hx(rng.choice(['a', 'div', 'IMG', 'x-y', '']))), ('attribs', attribs()), ('self_closing', rng.choice([True, False, None, 0, 1, hx(''), hx('0'), hx('x')])),
+                   ('content', rng.choice([hx(''), hx('inner <b>text</b>'), hx('café'), None, 5]))]
+        if rng.random() < .1:
+            element = rng.sample(element, rng.randint(0, 3))
+        return {'args': [arr(element) if rng.random() < .95 else n()]}
+    if name == 'atom_10_content_construct_type':
+        types = ['text', 'html', 'xhtml', 'TEXT', ' Html ', 'text/plain', 'text/html', 'application/xhtml+xml', 'application/xml', 'image/svg+xml', 'application/json', '', 'x/xml', '+xml', '/xml', 'xml', 'Text/X', 'a+XML']
+        inner = [('type', hx(rng.choice(types)))] if rng.random() < .85 else ([('type', rng.choice([None, 5, 1.5, True, seq([])]))] if rng.random() < .5 else [])
+        attribs = arr([('', arr(inner))] if rng.random() < .93 else [('x', arr(inner))])
+        return {'args': [attribs if rng.random() < .96 else rng.choice([hx('str'), None, 5, seq([])])]}
+    if name == 'is_isegment_nz_nc':
+        pool = ['abc', 'a-b_c.d~e', 'café', '%41', '%4', '%zz', '%4a', '%4A', '', 'a b', 'a/b', 'a:b', 'a?b', 'a#b', ' ', '\u009f', '퟿' if False else '퟾', '豈', '﷏', '﷐', 'ﷰ', '￯', '￰',
+                '\U00010000', '\U0001fffd', '\U0001fffe', '\U000e0000', '\U000e1000', '\U000efffd', '\U000effff', 'a\n', 'a\n\n', '\n', 'a@b', "a'b", 'a!b$c&d(e)f*g+h,i;j=k', '[x]', '{x}', 'a\\b', '%41%42', 'a%', '%%41']
+        if rng.random() < .1:
+            return {'args': [hx(rng.choice([b'\xff', b'a\xc3', b'\xed\xa0\x80', b'abc\xff']))]}
+        return {'args': [hx(rng.choice(pool))]}
+    if name == 'url_remove_credentials':
+        pool = ['http://user:pw@example.com/x', 'https://u:p@h/', 'HTTP://U:P@H/', 'http://user@example.com/', 'http://:pw@example.com/', 'http://user:@example.com/', 'ftp://u:p@h/', 'http://u:p@h:80@x/', 'http://u:p/q@h/',
+                'http://a:b:c@h/', 'http://a:b@c@h/', 'http://u:p@', 'http://u:p@@h', 'no url', '', 'https://user:pass@sub.example.com:8080/path?x=y#z', ' http://u:p@h/', 'http://u:p@h/\nhttp://v:q@i/', 'httpx://u:p@h/', 'http//u:p@h']
+        return {'args': [hx(rng.choice(pool)) if rng.random() < .95 else n()]}
+    if name == 'encoding':
+        pool = ['UTF-8', 'utf8', 'ISO-8859-1', 'iso_8859_1', 'latin1', 'Latin-1', 'ISO 8859-15', 'windows-1252', 'CP1252', 'cp-1252', 'us-ascii', 'ASCII', 'Shift_JIS', 'sjis', 'EUC-KR', 'GB2312', 'Big5', 'KOI8-R',
+                'UTF-16LE', 'utf16', 'iso-8859-01', 'iso-8859-001', 'x-sjis', 'ISO-2022-JP', 'macintosh', 'mac roman', 'bogus-charset', '', '0', '00', 'a0', 'a00b', 'windows-1250', 'windows1250', 'Windows 125 0', 'ibm037',
+                'IBM-037', 'cp037', 'ebcdic-cp-us', 'adobe standard encoding', 'T.61', 'koi8_r', 'tis-620', 'viscii', 'é', 'utf-8é', 'unicode-1-1-utf-7', 'utf7']
+        return {'args': [hx(rng.choice(pool)) if rng.random() < .96 else n()]}
+    raise KeyError(name)
+
+
+MISC_URL_FUNCS = {'absolutize_url', 'parse_url', 'compress_parse_url', 'normalize_url', 'fix_protocol', 'array_merge_recursive', 'element_implode', 'atom_10_content_construct_type', 'is_isegment_nz_nc',
+                  'url_remove_credentials', 'encoding'}
+
+
 def misc_program(rng, function):
     name = function.split('::')[1]
+    if name in MISC_URL_FUNCS:
+        return misc_url_program(rng, name)
     n = lambda: rng.choice(NON_STRINGS)
     if name == 'codepoint_to_utf8':
         pool = [0, 1, 0x41, 0x7f, 0x80, 0x7ff, 0x800, 0xd7ff, 0xd800, 0xffff, 0x10000, 0x10ffff, 0x110000, -1, -1000, 2**31, hx('65'), hx('x'), None, 1.5, 65.0, True, seq([])]
@@ -796,11 +1032,1494 @@ def misc_program(rng, function):
     return {'args': [hx(rng.choice(MISC_TEXT))]}
 
 
+GETID3_UTF8 = ['', 'a', 'AZ', 'Hello', 'caf\u00e9', '\u20ac', '\U0001f600', 'a\u00e9\u20ac\U0001f600z', '\u0100\u07ff\u0800\uffff', '\x7f\x00']
+GETID3_RAW = [b'\x80', b'\xbf', b'\xc3', b'\xe2\x82', b'\xf0\x9f\x98', b'\xf8\x88\x80\x80\x80', b'\xff', b'\xfe\xff', b'\xff\xfe', b'\xc0\x80', b'\xed\xa0\x80']
+GETID3_UTF16 = [b'\xfe\xff\x00A\x00B', b'\xff\xfeA\x00B\x00', b'\x00A\x00B', b'A\x00B\x00', b'\xfe\xff', b'\xff\xfe', b'\xfe\xff\x00', b'\xff\xfeA', b'\xfe\xff\x20\xac\xd8\x3d\xde\x00',
+                b'\xff\xfe\xac\x20\x3d\xd8\x00\xde', b'\xfe\xff\x01\x00\x00\xe9\xff\xff', b'\xfe\xfe\xff\xff', b'\xff\xff\xfe\xfe', b'\xfe\xff\xfe\xff', b'\xff\xfe\xff\xfe']
+GETID3_ODD = [None, True, False, 0, 5, -3, 65, 1.5, 12345, 99999, hx('12'), hx('abc'), hx('0'), seq([]), seq([hx('a')])]
+GETID3_NUMS = [0, 1, 2, 7, 65, 127, 128, 255, 256, 257, 1000, 2047, 2048, 65535, 65536, 70000, 0x10ffff, 0x110000, 16777215, 16777216, 2**31 - 1, 2**31, 2**32 - 1, 2**32, 2**32 + 7,
+               2**40 + 12345, 2**53, 2**53 + 1, 2**62, 2**62 + 2**61, 2**63 - 1, -1, -2, -128, -255, -256, -65536, -2**31, -2**62]
+GETID3_FLOATS = [0.0, 0.5, -0.5, 1.5, -1.5, 65.0, 65.5, 255.9, 256.0, 1e5, 1e10, 123456789.75, 4.5e15, 9007199254740992.0, 1e18, 9.2e18, 9.223372036854775808e18, 1.5e19, 1.8446744073709552e19,
+                 1e20, 1e30, 1e300, -1e5, -9.223372036854775808e18, -1e19, -1e300, 1e-9, -1e-9]
+
+
+def getid3_string(rng):
+    kind = rng.random()
+    if kind < .25:
+        return hx(rng.choice(GETID3_UTF8))
+    if kind < .35:
+        return hx(rng.choice(GETID3_RAW))
+    if kind < .55:
+        return hx(rng.choice(GETID3_UTF16))
+    if kind < .65:
+        return hx(rng.choice(GETID3_RAW) + rng.choice(GETID3_UTF16))
+    return hx(bytes(rng.choice([0, 0xff, 0x80, 0x7f, rng.randrange(256)]) for _ in range(rng.choice([0, 1, 2, 2, 3, 4, 5, 8, 8, 9, 10]))))
+
+
+def getid3_flag(rng):
+    return rng.choice([False, True, 0, 1, None, hx(''), hx('0'), hx('x'), 2, 0.0, 1.5])
+
+
+def getid3_number(rng, floats=True):
+    kind = rng.random()
+    if kind < .6:
+        return rng.choice(GETID3_NUMS)
+    if kind < .85 and floats:
+        return rng.choice(GETID3_FLOATS)
+    return rng.choice([None, True, False, hx('300'), hx('65.5'), hx(' 7'), hx('1e3')])
+
+
+def getid3_program(rng, function):
+    name = function.split('::')[1]
+    if name in ('BigEndian2Int', 'LittleEndian2Int'):
+        value = getid3_string(rng) if rng.random() < .93 else rng.choice(GETID3_ODD)
+        args = [value] + ([getid3_flag(rng), getid3_flag(rng)] if name == 'BigEndian2Int' else [getid3_flag(rng)])
+        return {'args': args[:rng.choice([1, 2, len(args), len(args)])]}
+    if name in ('BigEndian2String', 'LittleEndian2String'):
+        args = [getid3_number(rng), rng.choice([1, 2, 3, 4, 8, 9, 0, -1, 16]), getid3_flag(rng)]
+        if name == 'BigEndian2String':
+            args.append(getid3_flag(rng))
+        return {'args': args[:rng.choice([1, 2, len(args), len(args)])]}
+    if name in ('CastAsInt', 'trunc', 'intValueSupported'):
+        pool = GETID3_NUMS + GETID3_FLOATS + [None, True, False, hx('12'), hx('12.7'), hx('1e3'), hx(' 5'), hx('9223372036854775807'), hx('9223372036854775808'), hx('-9223372036854775808')]
+        if name != 'trunc':
+            pool += [hx('abc'), hx(''), seq([]), seq([1])]
+        return {'args': [rng.choice(pool)]}
+    if name == 'iconv_fallback_int_utf8':
+        pool = GETID3_NUMS[:30] + [-1, -128, 2**31, 2**40, 2**62] + [65.0, 65.5, 300.7, 1e5, None, True, False, hx('65'), hx('300'), hx('70000')]
+        return {'args': [rng.choice(pool)]}
+    if name in ('Bin2Dec', 'Bin2String', 'DecimalBinary2Float'):
+        bits = hx(''.join(rng.choice('01') for _ in range(rng.choice([0, 1, 2, 3, 7, 8, 9, 15, 16, 24, 32, 52, 62, 63, 64, 65, 70, 100]))))
+        odd = rng.random()
+        if odd < .1:
+            value = rng.choice([hx('102'), hx('9'), hx('99999999'), hx('1x1'), hx('-1'), hx(' 1'), hx('1.1'), hx('\x01'), 0, 1, 101, 5.5, None, True, False, seq([]), seq([hx('1')])])
+        elif odd < .2:
+            value = hx('1' * rng.choice([62, 63, 64, 65, 70]))
+        else:
+            value = bits
+        if name == 'Bin2Dec':
+            return {'args': [value] + ([getid3_flag(rng)] if rng.random() < .6 else [])}
+        return {'args': [value]}
+    if name == 'Dec2Bin':
+        pool = GETID3_NUMS + GETID3_FLOATS + [None, True, False, hx('300'), hx('65.5'), hx(' 7'), hx('7 '), hx('1e3'), hx('abc'), hx(''), hx('0x1f'), hx('5x'), seq([]), seq([1]), obj('plain')]
+        pool = [v for v in pool if v not in (1e300, -1e300, 1e30)] + [1e300, 1e30]
+        return {'args': [rng.choice(pool)]}
+    if name in ('BigEndian2Bin', 'LittleEndian2Bin', 'trimNullByte', 'FixedPoint8_8', 'FixedPoint16_16', 'FixedPoint2_30'):
+        value = getid3_string(rng) if rng.random() < .9 else rng.choice(GETID3_ODD)
+        if name == 'trimNullByte' and rng.random() < .5:
+            value = hx(b'\x00' * rng.randint(0, 3) + bytes(rng.choice([0, 65, 66, 0xff]) for _ in range(rng.randint(0, 4))) + b'\x00' * rng.randint(0, 3))
+        return {'args': [value]}
+    if name == 'SafeDiv':
+        pool = [0, 1, -1, 7, 10, 255, 2**31, 2**62, -2**62, 1.5, -2.5, 0.0, 1e300, 0.1, hx('4'), hx('0'), hx('0.0'), hx(' 0'), hx('2.5'), hx('1e2'), hx('abc'), hx(''), hx('5x'),
+                None, True, False, seq([]), seq([1]), hx('-9223372036854775808'), -2**63 + 1]
+        args = [rng.choice(pool), rng.choice(pool)]
+        if rng.random() < .4:
+            args.append(rng.choice([None, hx('fallback'), -1, 1.5, seq([1]), False]))
+        return {'args': args}
+    if name == 'DecimalizeFraction':
+        pool = ['1/2', '3/4', '10/0', '10/1', '7', '', '/', '5/', '/5', '1/2/3', 'a/b', '12abc/4', '9/0.0', '9/ 0', '1.5/2', '-3/4', ' 8/2', '4/-2', '1/0.5', '9223372036854775807/1', '1/1e1', '0/0']
+        return {'args': [hx(rng.choice(pool)) if rng.random() < .9 else rng.choice([None, 5, 1.5, True, seq([])])]}
+    if name == 'DateMac2Unix':
+        pool = [0, 2082844800, 2082844801, 3000000000, 1, -1, 2**31, 2**62, 2**63 - 1, -2**62, -2**63 + 1, 1.5, 2082844800.5, 1e10, 1e19, -1e19, None, True, False, hx('2082844900'), hx('1.5'), hx('5x'),
+                hx('abc'), hx(''), hx(' 7'), seq([])]
+        return {'args': [rng.choice(pool)]}
+    if name == 'PlaytimeString':
+        pool = [0, 1, 59, 60, 61, 3599, 3600, 3601, 3661, 86399, 86400, 100000, 359999, 1e6, 12345678, 0.4, 0.5, 0.6, 59.5, 59.4, 3599.5, 3599.4, 3600.5, 61.49, 90.5, 119.5, 1.5, 2.5, -1, -60, -3661, -0.4, -0.5, -0.6,
+                -59.5, -3599.5, 1e12, 1e15, 1e18, 1e19, 2**62, -2**62, 2**63 - 1, None, True, False, hx('3661'), hx('59.5'), hx('-61'), hx(' 5'), hx('abc'), hx('5x'), hx(''), seq([])]
+        return {'args': [rng.choice(pool)]}
+    if name in ('RGADnameLookup', 'RGADoriginatorLookup'):
+        pool = [0, 1, 2, 3, 4, -1, 100, 1.0, 1.5, 2.9, -0.5, True, False, None, hx('0'), hx('1'), hx('2'), hx('3'), hx('01'), hx(' 1'), hx('1 '), hx('-1'), hx('-0'), hx('1.0'), hx('abc'), hx(''), 2**40]
+        return {'args': [rng.choice(pool)]}
+    if name == 'RGADadjustmentLookup':
+        raws = [0, 1, 5, 10, 123, 511, 512, -5, 1.5, 99.99, 1e20, None, True, False, hx('45'), hx('4.5'), hx('x'), hx(''), hx('12abc'), seq([]), seq([1])]
+        signs = [0, 1, 2, -1, 1.0, 1.5, None, True, False, hx('1'), hx('1.0'), hx(' 1'), hx('1 '), hx('0'), hx('x'), hx(''), hx('01'), seq([]), seq([1])]
+        return {'args': [rng.choice(raws), rng.choice(signs)]}
+    if name == 'RGADgainString':
+        codes = [0, 1, 2, 3, 4, 7, 8, -1, 1.0, 1.5, None, True, False, hx('1'), hx('2'), hx('x'), hx(''), hx('3x'), seq([]), 1e30]
+        gains = [0, 1, -1, 0.1, -0.1, 0.05, -0.05, 0.04, -0.04, 6.0, -6.0, 51.1, -51.1, 51.15, 100, -100, 1e5, 1e20, 0.123456, None, True, False, hx('2.5'), hx('-2.5'), hx('x'), hx('3x'), hx(''), seq([]), seq([1])]
+        return {'args': [rng.choice(codes) if rng.random() < .7 else rng.choice([0, 1, 2]), rng.choice(codes) if rng.random() < .7 else rng.choice([0, 1, 2, 3]), rng.choice(gains)]}
+    if name == 'RGADamplitude2dB':
+        pool = [1, 0, 0.5, 2, 10, 100, 0.1, 0.001, 1e-300, 1e300, 32768, 1.5, -1, -0.5, 3, 7, 12345.678, None, True, False, hx('10'), hx('0.5'), hx(' 4'), hx('4 '), hx('x'), hx('5x'), hx(''), seq([]), seq([1])]
+        return {'args': [rng.choice(pool)]}
+    if name == 'ImageExtFromMime':
+        pool = ['image/jpeg', 'image/png', 'image/x-icon', 'image/x-ms-bmp', 'image/gif', 'jpeg', 'x-', 'image/', 'image/image/xx-x-jpegjpeg', 'IMAGE/JPEG', 'audio/x-wav', '', 'image/jpeg2000', 'x-image/x-x-', 'ximage/jpeg', 'imagex-/']
+        if rng.random() < .1:
+            return {'args': [rng.choice([None, 5, 1.5, True, False, seq([hx('image/jpeg'), 5, hx('x-y')]), seq([seq([hx('image/jpeg')]), hx('image/x-a')]), arr([('k', hx('x-image/jpeg'))])])]}
+        return {'args': [hx(rng.choice(pool))]}
+    if name in ('BigEndian2Float', 'LittleEndian2Float'):
+        import struct
+        r = rng.random()
+        if r < .45:
+            value = rng.choice([0.0, -0.0, 1.0, -1.0, 0.5, 3.14159, 1e10, 1e-10, 1e38, 1e-38, 3.4e38, 1.4e-45, 1e300, 5e-324, 2.2250738585072014e-308, float('inf'), float('-inf'), float('nan'), 123456.789, -0.1])
+            fmt = rng.choice(['>f', '>d'])
+            try:
+                raw = struct.pack(fmt, value)
+            except OverflowError:
+                raw = struct.pack('>f', float('inf'))
+            if name == 'LittleEndian2Float':
+                raw = raw[::-1]
+            return {'args': [hx(raw)]}
+        if r < .6:
+            exp = rng.choice([0, 1, 0x3fff, 0x4000, 0x7fff, 0x3ffe, 0x4010, 0x0001, 0x8000 | 0x3fff, 0x7ffe, 0x0000])
+            frac = rng.choice([0, 1, 0x8000000000000000, 0xc000000000000000, 0xffffffffffffffff, rng.getrandbits(64), 0x7fffffffffffffff])
+            raw = struct.pack('>H', exp) + struct.pack('>Q', frac)
+            if name == 'LittleEndian2Float':
+                raw = raw[::-1]
+            return {'args': [hx(raw)]}
+        if r < .9:
+            return {'args': [hx(bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 1, 2, 3, 4, 4, 5, 8, 8, 8, 10, 10, 12]))))]}
+        return {'args': [rng.choice(GETID3_ODD)]}
+    value = getid3_string(rng) if rng.random() < .92 else rng.choice(GETID3_ODD)
+    args = [value]
+    if name in ('iconv_fallback_iso88591_utf8', 'iconv_fallback_iso88591_utf16be', 'iconv_fallback_iso88591_utf16le', 'iconv_fallback_utf8_utf16be',
+                'iconv_fallback_utf8_utf16le') and rng.random() < .6:
+        args.append(getid3_flag(rng))
+    return {'args': args}
+
+
+MAIL_TEXT = ['', 'plain', 'a\r\nb', 'a\rb', 'a\nb', 'a\n\rb', '\r\n\r\n', '\r\r\n\n', 'trail \r\n\t ', ' \t\r\nlead', 'x\n', 'x\r', 'x\r\n', 'mix\r\nof\rbreaks\nall', 'caf\u00e9 \u20ac', 'tab\there',
+             'a=b', 'sp ace', 'q?m_u=d', 'null\x00byte', '\x01\x02ctl', '\x7f', 'a' * 74, 'a' * 76, 'a' * 77, 'b' * 150, 'line1\n' + 'c' * 1000, 'd' * 998, 'd' * 999 + '\r\n', 'd' * 1000, 'e' * 998 + '\r\n' + 'f' * 5,
+             'ok\r\n' + 'g' * 999 + '\r\nok', 'h' * 1001 + '\n', 'name <a@b.c>', '"quoted"', "it's", '(x)', '[y]', 'z/w', 'a@b', 'a,b', 'a;b', 'a:b', '<tag>', 'p?q', '\\back', '=?utf-8?B?x?=', 'all !*+/- ok', '#$%&', '~`{|}^']
+
+
+def mail_text(rng):
+    r = rng.random()
+    if r < .75:
+        return hx(rng.choice(MAIL_TEXT))
+    if r < .88:
+        return hx(bytes(rng.choice([0, 9, 10, 13, 32, 61, 63, 95, 65, 0x7f, 0x80, 0xe9, 0xff, rng.randrange(256)]) for _ in range(rng.randint(0, 24))))
+    return rng.choice([None, True, False, 0, 5, -3, 1.5, 12345])
+
+
+MAIL_PATHS = ['', 'file.txt', '/a/b/c.tar.gz', 'dir/', 'dir\\sub\\file.docx', 'noext', '.hidden', 'a.b.c', '/', '//', 'a//b', 'C:\\x\\y.PDF', 'file.', 'dir.d/file', '/a/b.c/', 'a/b/.', 'a/b/..', '.', '..',
+              'x.JPG', 'x.Jpeg', 'img.png?v=1', 'doc.pdf?download=1&x=2', 'path/to/file.xlsx#frag', 'caf\u00e9/\u00fc.txt', 'a\nb.txt', 'a.txt\nb.pdf', 'trailing/slash/file.zip/', 'a.', 'a..b', 'a b.gif', 'x.tar.GZ', 'x.unknownext',
+              'http://example.com/dir/file.mp3', 's3://bucket/key.csv', 'file:///etc/passwd', 'phar://x.phar/y', 'HTTP://x/y', 'a+b.c://x', '1http://x', '://x', 'http:/x', 'http//x', 'x-y.z://q', 'ftp://']
+
+
+def mail_path(rng):
+    r = rng.random()
+    if r < .85:
+        return hx(rng.choice(MAIL_PATHS))
+    return rng.choice([None, True, 0, 5, 1.5, seq([])])
+
+
+def mail_ext(rng):
+    exts = ['', 'jpg', 'JPG', 'png', 'pdf', 'doc', 'docx', 'xlsx', 'zip', 'mp3', 'mp4', 'txt', 'html', 'htm', 'xl', 'js', 'xyz', 'tar', 'gz', ' png', 'png ', '0', '1', 'eml', 'ics', 'svg', 'webp', 'wav', 'avi', 'csv', 'ttf', 'woff2', 'JSON', 'json', 'php', 'exe']
+    r = rng.random()
+    if r < .9:
+        return hx(rng.choice(exts))
+    return rng.choice([None, True, 0, 5, seq([])])
+
+
+def phpmailer_program(rng, function):
+    name = function.split('::')[1]
+    charsets = ['utf-8', 'UTF-8', 'utf8', 'UTF8', 'iso-8859-1', 'ISO-8859-1', 'latin1', 'us-ascii', 'ASCII', 'windows-1252', 'cp1252', 'bogus', '']
+    if name == 'normalizeBreaks':
+        args = [mail_text(rng)]
+        if rng.random() < .6:
+            args.append(rng.choice([hx('\r\n'), hx('\n'), hx('\r'), hx('<br>'), hx(''), None, 5, True, False, 1.5, hx('\n\n')]))
+        return {'args': args}
+    if name in ('stripTrailingWSP', 'stripTrailingBreaks', 'hasLineLongerThanMax', 'isPermittedPath'):
+        if name == 'isPermittedPath':
+            return {'args': [mail_path(rng)]}
+        return {'args': [mail_text(rng) if rng.random() < .93 else seq([hx('a')])]}
+    if name == 'getLE':
+        return {'args': []}
+    if name == 'quotedString':
+        return {'args': [mail_text(rng) if rng.random() < .96 else seq([hx('a')])]}
+    if name == 'isShellSafe':
+        pool = ['', 'abc', 'a.b-c_d@e', 'with space', 'semi;colon', 'back`tick', '$var', 'a|b', 'a&b', 'a>b', "it's", 'quote"d', 'caf\u00e9', 'ABC123', '/usr/sbin/sendmail', '-bs', 'a\\b', 'tab\t', 'nl\n', '*', '?', '~', '#', '!', '(', ')', '{', '}', '[', ']', '<', '=', '+', ',', ':', '%', '^']
+        if rng.random() < .1:
+            return {'args': [rng.choice([None, True, 0, 5, 1.5, hx('a\x00b'), seq([]), hx('\x00')])]}
+        return {'args': [hx(rng.choice(pool))]}
+    if name == 'mb_pathinfo':
+        args = [mail_path(rng)]
+        if rng.random() < .8:
+            args.append(rng.choice([1, 2, 4, 8, 15, 0, 3, None, True, False, hx('dirname'), hx('basename'), hx('extension'), hx('filename'), hx('DIRNAME'), hx('x'), hx('1'), hx('4'), 1.0, 4.0, 5, -1, seq([])]))
+        return {'args': args}
+    if name == '_mime_types':
+        return {'args': [mail_ext(rng)] if rng.random() < .95 else []}
+    if name == 'filenameToType':
+        return {'args': [mail_path(rng)]}
+    inst = {}
+    if name == 'hasMultiBytes':
+        inst['CharSet'] = hx(rng.choice(charsets))
+        return {'inst': inst, 'args': [mail_text(rng)]}
+    if name == 'headerLine':
+        return {'inst': inst, 'args': [mail_text(rng), mail_text(rng)]}
+    if name == 'encodeQ':
+        args = [mail_text(rng)]
+        if rng.random() < .85:
+            args.append(rng.choice([hx('text'), hx('phrase'), hx('comment'), hx('PHRASE'), hx('Comment'), hx(''), hx('other'), None, 5, seq([])]))
+        return {'inst': inst, 'args': args}
+    if name == 'encodeString':
+        args = [mail_text(rng) if rng.random() < .95 else seq([hx('a')])]
+        if rng.random() < .9:
+            args.append(rng.choice([hx('base64'), hx('BASE64'), hx('7bit'), hx('8bit'), hx('binary'), hx('quoted-printable'), hx('Quoted-Printable'), hx('xyz'), hx(''), None, 5, True]))
+        return {'inst': inst, 'args': args}
+    return {'inst': inst, 'args': [mail_text(rng) if rng.random() < .96 else seq([hx('a')])]}
+
+
+# Characters for Q-encoded text: ASCII, Latin-1, BMP and astral.
+MAIL_CHARS = ['a', 'b', 'Z', '0', '9', ' ', '.', '-', '!', '*', '+', '/', '=', '?', '_', '(', ')', '"', '\u00e9', '\u00fc', '\u00df', '\u20ac', '\u4e2d', '\u6587', '\U0001f600', '\U0001f4a9', '\u0416']
+
+
+def q_text(rng, min_chars=1, max_chars=60, spaces=True):
+    """Valid UTF-8 text, Q-encoded the way PHPMailer encodes it: every byte of a non-ASCII character as =XX."""
+    out = []
+    for _ in range(rng.randint(min_chars, max_chars)):
+        ch = rng.choice(MAIL_CHARS) if rng.random() < .5 else rng.choice('abcdefghijklmnopqrstuvwxyz')
+        if ch == ' ' and not spaces:
+            ch = '_'
+        if ord(ch) > 127 or ch in '=?_':
+            out.append(''.join('=%02X' % b for b in ch.encode()))
+        else:
+            out.append(ch)
+    return ''.join(out)
+
+
+def mail_header_text(rng, charset):
+    """Header text valid for the charset."""
+    r = rng.random()
+    utf8 = charset.lower() in ('utf-8', 'utf8')
+    if r < .25:
+        return rng.choice(['', 'Hello', 'Subject line', 'A "quoted" name', 'Back\\slash', 'a@b.c', 'Plain, with: punctuation;', 'semi;colon', 'tab\there', 'a\r\nb', 'x(y)z', '!#$%&\'*+/=?^_`{|}~ -', 'caf\u00e9',
+                           'Ren\u00e9e O\'Brien', '\u4e2d\u6587 title', '\U0001f600 party', 'null\x00char', 'ctl\x01\x02', '\x7f'] if utf8 else
+                          ['', 'Hello', 'Subject line', 'A "quoted" name', 'Back\\slash', 'a@b.c', 'tab\there', 'a\r\nb', 'x(y)z', '!#$%&\'*+/=?^_`{|}~ -', 'ctl\x01\x02', '\x7f']).encode(charset if utf8 else 'latin-1', 'replace')
+    if r < .5:
+        n = rng.choice([10, 40, 60, 62, 63, 64, 70, 100, 200, 500, 990, 1000, 1200])
+        base = rng.choice(['abcdefghij', 'word ', 'x', 'caf\u00e9 ' if utf8 else 'xx ', '\u4e2d' if utf8 else 'y'])
+        return (base * n)[:n].encode('utf-8' if utf8 else 'latin-1', 'replace')
+    if r < .8:
+        chars = [rng.choice(MAIL_CHARS) for _ in range(rng.randint(1, 40))]
+        text = ''.join(chars)
+        return text.encode('utf-8') if utf8 else text.encode('latin-1', 'replace')
+    if utf8:
+        return ''.join(rng.choice(MAIL_CHARS + ['\x00', '\x07', '\x1f', '\x7f']) for _ in range(rng.randint(1, 30))).encode()
+    return bytes(rng.choice([0, 7, 9, 10, 13, 32, 34, 40, 65, 0x7f, 0x80, 0xe9, 0xff, rng.randrange(256)]) for _ in range(rng.randint(1, 30)))
+
+
+MAIL_CHARSETS = ['utf-8', 'UTF-8', 'iso-8859-1', 'us-ascii', 'windows-1252']
+MAIL_POSITIONS = ['text', 'phrase', 'comment', 'TEXT', 'Phrase', 'COMMENT', '', 'other']
+
+
+def phpmailer_program2(rng, function):
+    name = function.split('::')[1]
+    if name == 'utf8CharBoundary':
+        text = q_text(rng, 0, 40) if rng.random() < .85 else rng.choice(['', 'plain text without equals', '=ZZ', 'ab=4', '=', 'a=41b', '=7F=80', 'x=41'])
+        return {'inst': {}, 'args': [hx(text), rng.choice([0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 50, 75, 100, 500, -1, -5, -50])]}
+    if name == 'wrapText':
+        qp = rng.random() < .65
+        charset = rng.choice(MAIL_CHARSETS)
+        if qp:
+            utf8 = charset.lower() == 'utf-8'
+            length = rng.choice([20, 22, 25, 30, 45, 50, 63, 75, 76, 100, 998] if utf8 else [5, 6, 8, 10, 20, 30, 50, 75])
+            words = [q_text(rng, 1, 70, spaces=False) for _ in range(rng.randint(1, 4))]
+            text = rng.choice([' ', ' ', '\r\n', '\n']).join(words)
+            if rng.random() < .3:
+                text += rng.choice(['\r\n', '\n', ''])
+        else:
+            length = rng.choice([0, 1, 5, 10, 20, 40, 76, 998, -3])
+            words = [rng.choice(['alpha', 'beta', 'gamma', 'x', 'delta' * 4, '', 'a' * 30, 'caf\u00e9', '=41', 'end.']) for _ in range(rng.randint(0, 12))]
+            text = rng.choice([' ', ' ', '  ', '\r\n', '\n', '\r']).join(words)
+        args = [hx(text), length] + ([qp] if qp or rng.random() < .5 else [])
+        return {'inst': {'CharSet': hx(charset)}, 'args': args}
+    if name == 'base64EncodeWrapMB':
+        charset = rng.choice(['utf-8', 'UTF-8', 'iso-8859-1', 'windows-1252', 'us-ascii'])
+        utf8 = charset.lower() == 'utf-8'
+        if charset == 'us-ascii':
+            text = ''.join(rng.choice('abcXYZ 0123456789.,;!') for _ in range(rng.randint(1, 120))).encode()
+        elif utf8:
+            n = rng.choice([1, 5, 20, 40, 60, 100, 200])
+            text = ''.join(rng.choice(MAIL_CHARS) for _ in range(n)).encode()
+        else:
+            text = bytes(rng.randrange(256) for _ in range(rng.choice([1, 5, 30, 61, 62, 100, 300])))
+        args = [hx(text)]
+        if rng.random() < .8:
+            args.append(rng.choice([hx('\n'), hx('\r\n'), hx(''), hx('<br>'), None, hx(' | '), 5]))
+        return {'inst': {'CharSet': hx(charset)}, 'args': args}
+    if name in ('encodeHeader', 'addrFormat', 'addrAppend'):
+        charset = rng.choice(MAIL_CHARSETS)
+        inst = {'CharSet': hx(charset), 'Mailer': hx(rng.choice(['mail', 'smtp', 'sendmail', 'mail', 'smtp'])), 'UseSMTPUTF8': rng.random() < .15}
+        if name == 'encodeHeader':
+            args = [hx(mail_header_text(rng, charset))]
+            if rng.random() < .85:
+                args.append(hx(rng.choice(MAIL_POSITIONS)))
+            return {'inst': inst, 'args': args}
+        def addr():
+            a = hx(rng.choice(['a@example.com', 'x.y@z.org', ' padded@x.y ', 'a\r\n@b.c', '', 'user+tag@sub.example.co.uk']))
+            r = rng.random()
+            if r < .2:
+                return seq([a])
+            if r < .3:
+                return seq([a, hx('')])
+            if r < .35:
+                return seq([])
+            if r < .4:
+                return seq([a, rng.choice([None, 5, 0])])
+            return seq([a, hx(mail_header_text(rng, charset))])
+        if name == 'addrFormat':
+            return {'inst': inst, 'args': [addr()]}
+        items = [addr() for _ in range(rng.randint(0, 3))]
+        return {'inst': inst, 'args': [hx(rng.choice(['To', 'Cc', 'Bcc', 'Reply-To', ''])), seq(items) if rng.random() < .93 else None]}
+    if name == 'DKIM_QP':
+        pool = ['', 'plain', 'a b', 'a=b', 'a;b', 'a|b', 'caf\u00e9', '\r\n', '~!\x7f', '\x21\x3a\x3b\x3c\x3d\x3e\x7e']
+        if rng.random() < .15:
+            return {'inst': {}, 'args': [rng.choice([None, 5, 1.5, True, hx(''), seq([])])]}
+        if rng.random() < .3:
+            return {'inst': {}, 'args': [hx(bytes(rng.randrange(256) for _ in range(rng.randint(0, 20))))]}
+        return {'inst': {}, 'args': [hx(rng.choice(pool))]}
+    if name == 'DKIM_HeaderC':
+        pool = ['From: a@b.c\r\nTo: d@e.f\r\nSubject: Hi', 'Subject: a\r\n\tfolded\r\n  more\r\nX-Y:   spaced   out  ', 'NoColon\r\nStill: here', 'A:b:c', ':empty', 'Mixed-CASE:   VALUE\t\twith\ttabs',
+                'a\rb: c\nd: e', '', ':', 'x: y\r\n', '\r\nlead: 1', 'h : v ', ' h: v', 'h\t:\tv', 'a: b\r\n \r\n c: d', 'caf\u00e9: \u00fc']
+        if rng.random() < .1:
+            return {'inst': {}, 'args': [rng.choice([None, 5, 1.5, True, seq([hx('a: b')])])]}
+        return {'inst': {}, 'args': [hx(rng.choice(pool))]}
+    if name == 'DKIM_BodyC':
+        pool = ['', '0', 'Body text', 'Body\r\n', 'Body\r\n\r\n\r\n', 'a\nb\n\n', 'a\rb\r', ' \r\n', '\r\n', 'x', 'trailing spaces   \r\n', 'caf\u00e9\r\n\r\n']
+        if rng.random() < .2:
+            return {'inst': {}, 'args': [rng.choice([None, 0, 5, 1.5, True, False, 0.0, seq([]), seq([hx('a')])])]}
+        return {'inst': {}, 'args': [hx(rng.choice(pool))]}
+    raise KeyError(function)
+
+
+XML_DECL_ENC = ['UTF-8', 'utf-8', 'ISO-8859-1', 'windows-1252', '', '0', 'x y', 'UTF-16']
+
+
+def xml_decl_data(rng):
+    quote = lambda: rng.choice(['"', "'"])
+    sp = lambda: rng.choice([' ', ' ', '  ', '\t', '\r\n', '\n', ''])
+    out = rng.choice([' ', ' ', ' ', '\t', '\n', '  ', ''])
+    out += rng.choice(['version'] * 8 + ['versio', 'Version', 'VERSION', 'ver'])
+    out += sp() + rng.choice(['='] * 9 + [':', '']) + sp()
+    q = quote()
+    out += q + rng.choice(['1.0', '1.0', '1.1', '2.0', '', '0', '1.0x']) + (q if rng.random() < .93 else '')
+    out += sp()
+    if rng.random() < .7:
+        out += rng.choice(['encoding'] * 8 + ['Encoding', 'encodin'])
+        out += sp() + rng.choice(['='] * 9 + ['']) + sp()
+        q = quote()
+        out += q + rng.choice(XML_DECL_ENC) + (q if rng.random() < .93 else '') + sp()
+    if rng.random() < .55:
+        out += rng.choice(['standalone'] * 8 + ['standalon', 'Standalone'])
+        out += sp() + rng.choice(['='] * 9 + ['']) + sp()
+        q = quote()
+        out += q + rng.choice(['yes', 'yes', 'no', 'no', 'maybe', '', 'YES', '0']) + (q if rng.random() < .93 else '') + sp()
+    if rng.random() < .12:
+        out += rng.choice(['junk', '?', ' extra="1"', 'x'])
+    return out
+
+
+def xmldecl_program(rng, method):
+    data = xml_decl_data(rng)
+    ctor = [hx(data)] if rng.random() < .93 else [rng.choice([None, 5, 1.5, True, seq([]), seq([hx('a')])])]
+    if method == '__construct':
+        return {'spobj': 'xmldecl', 'ctor': ctor, 'ops': []}
+    preset = {}
+    n = len(data.encode())
+    if method != 'parse' or rng.random() < .3:
+        preset['position'] = rng.randint(0, n + 1)
+    if method == 'parse' and rng.random() < .3:
+        preset['state'] = rng.choice(['before_version_name', 'version_name', 'version_equals', 'version_value', 'encoding_name', 'encoding_equals', 'encoding_value', 'standalone_name',
+                                      'standalone_equals', 'standalone_value', 'emit', False])
+    if method not in ('parse', 'has_data', 'skip_whitespace', 'get_value') and rng.random() < .5:
+        # Start the step at the word it reads when the data has one.
+        word = {'version_name': 'version', 'encoding_name': 'encoding', 'standalone_name': 'standalone'}.get(method)
+        if word and word in data:
+            preset['position'] = data.index(word)
+    ops = [[method]]
+    if rng.random() < .35:
+        ops.append([rng.choice(['parse', 'has_data', 'skip_whitespace', 'get_value'])])
+    return {'spobj': 'xmldecl', 'ctor': ctor, 'preset': preset, 'ops': ops}
+
+
+HTTP_STATUS = ['HTTP/1.1 200 OK', 'HTTP/1.0 404 Not Found', 'http/1.1 301 Moved Permanently', 'HTTP/2 200', 'HTTP/1.1.1 200 OK', 'HTTP/1.1  200   OK  ', 'HTTP/1.1 abc', 'HTTP/ 200 OK',
+               'HTTP/1.1 200', 'HTTP/1.1 99999999999999999999 X', 'HTTP/. 200 OK', 'HTTP/1. 200 OK', 'HTTP/.5 200 OK', 'HTTP/1.1\t200\tOK', 'HTTP/1.1 200 OK \t']
+HTTP_HEADERS = ['Content-Type: text/html; charset=UTF-8', 'Content-Type: a', 'Set-Cookie: a=1', 'Set-Cookie: b=2', 'X-Folded: one\r\n two\r\n\tthree', 'ETag: "abc"', 'ETag: W/"x y"',
+                'X-Quoted: "quoted value"', 'X-Quoted2: "esc \\" aped \\\\ x"', 'X-Empty:', 'X-Spaces:   value   ', 'NoColon', 'Transfer-Encoding: chunked', 'Transfer-Encoding: 0',
+                'TRANSFER-ENCODING: Chunked', 'Content-Length: 5', '123: numeric name', 'X-Multi: a, b', 'Location: http://x/y?z="1"', 'X-Tab:\tvalue\twith\ttab', 'Cache-Control: no-cache',
+                'Cache-Control: max-age=0', 'X-A: 1\n 2', 'Content-Type: text/xml', 'X-Unterminated: "open quote', 'X-Mixed: a "b c" d', 'X:y:z']
+HTTP_BODY = ['', 'Body text', '5\r\nhello\r\n0\r\n\r\n', 'ff\r\n' + 'x' * 255 + '\r\n0\r\n\r\n', '3;ext=1\r\nabc\r\n3\r\ndef\r\n0\r\n\r\n', 'zz\r\nbad', '5\nhello\n0\n', ' 5\r\nhello\r\n0\r\n',
+             'ffffffffffffffff\r\nx', '7fffffffffffffff\r\nx', '0\r\n\r\n', '5\r\nhel', '5\r\nhello\r\n', '5\r\nhello\r\n3\r\nabc', 'A\r\n0123456789\r\n0', '1\r\nx\r\n0\r\nTrailer: y\r\n\r\n',
+             'a\r\n' + '0' * 10 + '\r\n5\r\nabcde\r\n0\r\n\r\n', '\r\n5\r\nhello\r\n0\r\n']
+
+
+def http_data(rng):
+    eol = rng.choice(['\r\n', '\r\n', '\r\n', '\n'])
+    lines = [rng.choice(HTTP_STATUS)] + [rng.choice(HTTP_HEADERS) for _ in range(rng.choice([0, 1, 2, 3, 3, 4, 6]))]
+    text = eol.join(lines) + eol
+    if rng.random() < .93:
+        text += eol
+    return text + rng.choice(HTTP_BODY)
+
+
+def httpparser_program(rng, method):
+    if method == 'prepareHeaders':
+        blocks = ['HTTP/1.1 200 Connection established\r\nProxy-Agent: x', 'HTTP/1.0 200 Connection established\r\nA: b', 'HTTP/1.1 200 OK\r\nContent-Type: a', 'HTTP/1.1 100 Continue']
+        text = '\r\n\r\n'.join(rng.choice(blocks) + ('\r\n' if rng.random() < .7 else '') for _ in range(rng.choice([1, 1, 2, 3, 4])))
+        if rng.random() < .3:
+            text = text.lower() if rng.random() < .5 else text.replace('HTTP', 'http')
+        args = [hx(text)]
+        if rng.random() < .8:
+            args.append(rng.choice([1, 2, 3, 4, 0, -1, -2, -3, 10, hx('2'), 2.0, 1.5, True, None, hx('x'), seq([])]))
+        if rng.random() < .05:
+            args[0] = rng.choice([None, 5, seq([])])
+        return {'args': args}
+    data = http_data(rng)
+    ctor = [hx(data)] + ([rng.choice([True, False, 1, 0, hx(''), hx('x')])] if rng.random() < .55 else [])
+    if rng.random() < .05:
+        ctor[0] = rng.choice([None, 5, 1.5, True, seq([])])
+    if rng.random() < .03 and len(ctor) > 1:
+        ctor[1] = rng.choice([None, seq([])])
+    if method == '__construct':
+        return {'spobj': 'httpparser', 'ctor': ctor, 'ops': []}
+    raw = data.encode()
+    n = len(raw)
+    preset = {}
+    ops = [[method]]
+    if method in ('parse',):
+        if rng.random() < .15:
+            preset['position'] = rng.randint(0, n)
+        if rng.random() < .1:
+            preset['state'] = rng.choice(['http_version', 'status', 'reason', 'new_line', 'body', 'name', 'value', 'value_char', 'quote', 'quote_escaped', 'quote_char', 'chunked', 'emit', False])
+    elif method in ('add_header', 'replace_header'):
+        ops = [['parse'], [method, hx(rng.choice(['set-cookie', 'content-type', 'x-new', '123', 'ETag', ''])), hx(rng.choice(['v', 'two words', '', '0']))]]
+        if rng.random() < .3:
+            ops = [ops[1], ops[1]]
+    elif method in ('body', 'chunked'):
+        body_at = raw.find(b'\r\n\r\n')
+        preset['position'] = body_at + 4 if body_at >= 0 else rng.randint(0, n)
+        if method == 'chunked':
+            preset['body'] = hx(rng.choice(HTTP_BODY))
+        else:
+            ops = [['parse']] if rng.random() < .3 else [[method]]
+    elif method in ('http_version',):
+        preset['position'] = 0 if rng.random() < .8 else rng.randint(0, n)
+    elif method in ('status', 'reason', 'name', 'new_line', 'value', 'value_char', 'quote', 'quote_char', 'quote_escaped', 'linear_whitespace', 'is_linear_whitespace', 'has_data'):
+        starts = [i for i in range(n) if i == 0 or raw[i - 1:i] in (b'\n', b' ', b':', b'"', b'\\', b'\t')] or [0]
+        preset['position'] = rng.choice(starts) if rng.random() < .85 else rng.randint(0, n + 1)
+        if method in ('value', 'quote', 'value_char', 'quote_char', 'quote_escaped'):
+            preset['name'] = hx(rng.choice(['etag', 'ETag', 'x', 'content-type', '']))
+            preset['value'] = hx(rng.choice(['', 'abc', 'x y']))
+        if method == 'new_line':
+            preset['name'] = hx(rng.choice(['Name', 'content-type', 'set-cookie', '', 'x']))
+            preset['value'] = hx(rng.choice(['', ' v ', 'val\r', 'a b', 'x']))
+    if method not in ('add_header', 'replace_header') and rng.random() < .3:
+        ops.append([rng.choice(['parse', 'body', 'has_data', 'is_linear_whitespace', 'status', 'reason', 'new_line', 'name', 'value'])])
+    return {'spobj': 'httpparser', 'ctor': ctor, 'preset': preset, 'ops': ops}
+
+
+def gz_member(rng):
+    import struct
+    import zlib
+    body = rng.choice([b'', b'hello', b'hello world ' * 20, bytes(range(256)) * 2, b'\x00' * 100])
+    comp = zlib.compressobj(wbits=-15)
+    raw = comp.compress(body) + comp.flush()
+    flags = rng.choice([0, 0, 0, 1, 2, 4, 8, 16, 2 | 8, 4 | 8 | 16, 4 | 2, 31, 8 | 16 | 2])
+    mtime = rng.choice([0, 1, 1700000000, 0xffffffff, 0x80000000])
+    header = b'\x1f\x8b\x08' + bytes([flags]) + struct.pack('<I', mtime) + bytes([rng.choice([0, 2, 4]), rng.choice([0, 3, 255])])
+    if flags & 4:
+        extra = rng.choice([b'', b'ab', b'\x01\x02\x03' * 5])
+        header += bytes([rng.choice([65, 0x41, 66]), rng.choice([65, 0, 3])]) + struct.pack('<H', len(extra) + (rng.choice([0, 0, 0, 5]))) + extra
+    if flags & 8:
+        header += rng.choice([b'file.txt', b'', b'a.b.c']) + b'\x00'
+    if flags & 16:
+        header += rng.choice([b'a comment', b'', b'x']) + b'\x00'
+    if flags & 2:
+        crc = zlib.crc32(header) & 0xffff
+        if rng.random() < .25:
+            crc ^= 1
+        header += struct.pack('<H', crc)
+    trailer = struct.pack('<II', zlib.crc32(body) & 0xffffffff, (len(body) + (1 if rng.random() < .1 else 0)) & 0xffffffff)
+    data = header + raw + trailer
+    r = rng.random()
+    if r < .08:
+        data = data[:rng.randint(0, len(data))]
+    elif r < .14:
+        data = b'\x1f\x8b\x09' + data[3:]
+    elif r < .18:
+        data = bytes([data[0] ^ 1]) + data[1:]
+    elif r < .22:
+        data = data[:3] + bytes([0x20 | data[3]]) + data[4:]
+    elif r < .27:
+        data = data + b'junk'
+    elif r < .32:
+        data = data[:-3]
+    return data
+
+
+def gzdecode_program(rng, method):
+    r = rng.random()
+    data = gz_member(rng) if r < .93 else bytes(rng.randrange(256) for _ in range(rng.randint(0, 30)))
+    ctor = [hx(data)] if rng.random() < .96 else [rng.choice([None, 5, seq([])])]
+    if method == '__construct':
+        return {'spobj': 'gzdecode', 'ctor': ctor, 'ops': []}
+    if method == '__set':
+        return {'spobj': 'gzdecode', 'ctor': ctor, 'ops': [['set_undefined', hx(rng.choice(['foo', 'compressed_dat', 'Flags', '', 'x y']))]]}
+    ops = [['parse']] if rng.random() < .9 else [['parse'], ['parse']]
+    return {'spobj': 'gzdecode', 'ctor': ctor, 'ops': ops}
+
+
+SNIFF_TYPES = ['text/plain', 'text/plain; charset=UTF-8', 'text/plain; charset=utf-8', 'text/plain; charset=ISO-8859-1', 'text/plain; charset=iso-8859-1', 'text/html', 'text/html; charset=utf-8',
+               'application/xml', 'text/xml', 'application/rss+xml', 'application/atom+xml; charset=UTF-8', 'image/png', 'image/x-icon', 'IMAGE/JPEG', 'image/svg+xml', 'unknown/unknown',
+               'application/unknown', 'Application/Octet-Stream', '', ' text/html ', 'text/plain ;', ';x', 'application/foo+xml', 'TEXT/HTML', 'text/html;charset=x', 'image/', 'application/json']
+SNIFF_BODIES = [b'', b'plain text', b'\xfe\xffabc', b'\xff\xfeabc', b'\x00\x00\xfe\xffabc', b'\xef\xbb\xbfabc', b'a\x00b', b'a\x01b', b'a\x09b\x0a', b'a\x0eb', b'a\x1ab', b'a\x1bb', b'a\x1cb',
+                b'  <!DOCTYPE html><html>', b'<!doctype HTML>', b'\n\t<HTML>', b'<script>x</script>', b'%PDF-1.4', b'%!PS-Adobe-3.0', b'GIF87a...', b'GIF89a', b'\x89PNG\r\n\x1a\n...',
+                b'\xff\xd8\xff\xe0', b'BM6\x00', b'\x00\x00\x01\x00\x01', b'<?xml version="1.0"?><rss version="2.0">', b'<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">',
+                b'<rdf:RDF xmlns:rdf="x">', b'<!-- c --><rss>', b'<!-- unterminated <rss>', b'<!DOCTYPE html><html><body>', b'<!x><feed>', b'<!x', b'<?php echo 1 ?><rss>', b'<? unterminated',
+                b'\xef\xbb\xbf<feed>', b' \t\r\n<feed>', b'<rssx>', b'<atom:feed>', b'<html><rss>', b'  ', b'<', b'<!--', b'<!-->', b'<!-->-->']
+
+
+def sniffer_program(rng, method):
+    if method == '__construct':
+        if rng.random() < .35:
+            return {'spobj': 'sniffer', 'bad': rng.choice([None, 5, 1.5, True, hx('str'), seq([]), obj('plain')]), 'ops': []}
+        return {'spobj': 'sniffer', 'headers': [], 'body': hx(b''), 'ops': []}
+    headers = []
+    if rng.random() < .9:
+        headers.append([hx('content-type'), hx(rng.choice(SNIFF_TYPES))])
+    if rng.random() < .25:
+        headers.append([hx('content-encoding'), hx(rng.choice(['gzip', 'identity', '']))])
+    body = rng.choice(SNIFF_BODIES)
+    if rng.random() < .2:
+        body = rng.choice(SNIFF_BODIES) + rng.choice(SNIFF_BODIES)
+    ops = [[method]]
+    if method == 'get_type' and rng.random() < .3:
+        ops.append(['get_type'])
+    return {'spobj': 'sniffer', 'headers': headers, 'body': hx(body), 'ops': ops}
+
+
+VALUE_FIELDS = {'Author': 3, 'Category': 4, 'Caption': 5, 'Credit': 3, 'Copyright': 2, 'Rating': 2, 'Restriction': 3}
+VALUE_METHODS = {cls: [m for m in methods if m != '__construct'] for cls, (path, methods) in VALUE_CLASSES.items()}
+
+
+def valueobj_program(rng, function):
+    cls, method = function.split('::')
+    short = cls.split('\\')[-1]
+    n = VALUE_FIELDS[short]
+    pool = [None, hx(''), hx('0'), hx('text'), hx('http://example.com/x'), hx('a@b.c'), hx('café'), hx('allow'), hx('deny'), hx('1.5'), 5, 0, 1.5, True, False, hx('with "quotes" and \\ back')]
+    count = rng.choice([0, 1, 2, n, n, n, n + 1])
+    ctor = [rng.choice(pool) if rng.random() < .9 else rng.choice([seq([]), seq([hx('a')])]) for _ in range(count)]
+    if method == '__construct':
+        return {'spobj': 'valueobj', 'class': cls, 'ctor': ctor, 'ops': []}
+    ops = [[method]]
+    if method == 'get_label':
+        ops = [['get_label']] if rng.random() < .3 else [['get_label', rng.choice([True, False, 1, 0, hx(''), hx('x'), None, 1.5, seq([])])]]
+    if rng.random() < .3:
+        ops.append([rng.choice(VALUE_METHODS[short])])
+    return {'spobj': 'valueobj', 'class': cls, 'ctor': ctor, 'ops': ops}
+
+
+IXR_STRINGS = ['', 'plain', '0', 'a < b & c > "d" \'e\'', 'café € \U0001f600', 'line\nbreak', '<tag>', '&amp;', '5', '1.5', ' ', 'null\x00byte']
+IXR_ISO = ['20240102T03:04:05', '20240102T03:04:05Z', '20240102T03:04:05+0100', '19991231T23:59:59', '', 'abc', '2024', '2024-01-02T03:04:05', '20240102', '99991231T23:59:59', '00000101T00:00:00',
+           '20241301T25:61:61', '20240230T00:00:00', '19700101T00:00:00', '20240102T03:04:05.123', '20240102 03:04:05', 'ab240102T03:04:05', '2024010aT03:04:05']
+IXR_TIMES = [0, 1, 86399, 86400, 1700000000, 1704164645, -1, -86400, -1e9, 2147483647, 2147483648, 4102444800, 253402300799, 1.0, 1700000000.0, hx('0'), hx('1700000000'), hx(' 42'), hx('1e3'), hx('-5'), hx('12.0'), 951782400]
+
+
+def ixr_date_value(rng):
+    if rng.random() < .55:
+        return {'ixr_date': rng.choice(IXR_TIMES)}
+    return {'ixr_date': hx(rng.choice(IXR_ISO))}
+
+
+def ixr_data(rng, depth=0):
+    r = rng.random()
+    if r < .12:
+        return rng.choice([True, False, None])
+    if r < .24:
+        return rng.choice([0, 1, -1, 42, 2**31, 2**53, 9223372036854775807, -9223372036854775807])
+    if r < .34:
+        return rng.choice([0.0, 1.5, -2.25, 0.30000000000000004, 1e25, 3.0, 1 / 3, 1e-10, 123456789.123456789, -0.0])
+    if r < .52:
+        return hx(rng.choice(IXR_STRINGS)) if rng.random() < .93 else hx(rng.choice([b'\xff', b'a\xc3', b'\xe2\x82', b'x\x80y']))
+    if depth < 2 and r < .72:
+        return seq([ixr_data(rng, depth + 1) for _ in range(rng.randint(0, 3))])
+    if depth < 2 and r < .86:
+        keys = [hx('a'), hx('b<c'), hx('1'), 1, 0, hx(''), hx('k&v')]
+        return arr([(rng.choice(keys), ixr_data(rng, depth + 1)) for _ in range(rng.randint(0, 3))])
+    if depth < 2 and r < .91:
+        return {'stdclass': [[hx(rng.choice(['x', 'y', 'name'])), ixr_data(rng, depth + 1)] for _ in range(rng.randint(0, 3))]}
+    if r < .96:
+        return ixr_date_value(rng)
+    return {'ixr_base64': hx(rng.choice(['', 'binary\x00data', 'café', 'abc']))}
+
+
+def ixr_program(rng, function):
+    cls, method = function.split('::')
+    ops = [[method]]
+    if cls == 'IXR_Value':
+        data = ixr_data(rng)
+        ctor = [data]
+        if rng.random() < .2:
+            ctor.append(rng.choice([hx('string'), hx('int'), hx('double'), hx('boolean'), hx('struct'), hx('array'), hx('date'), hx('base64'), hx('bogus'), False, None, 0]))
+        if method in ('__construct',):
+            return {'spobj': 'ixr', 'class': cls, 'ctor': ctor, 'ops': [['getXml']] if rng.random() < .6 else []}
+        if method == 'IXR_Value':
+            ops = [['IXR_Value', ixr_data(rng)], ['getXml']]
+        elif method == 'isStruct':
+            ops = [['isStruct', ixr_data(rng)]]
+        elif method == 'calculateType':
+            ops = [['calculateType'], ['getXml']]
+        return {'spobj': 'ixr', 'class': cls, 'ctor': ctor, 'ops': ops}
+    if cls == 'IXR_Base64':
+        data = hx(rng.choice(['', 'a', 'binary\x00\xff', 'café', 'x' * 100, '0'])) if rng.random() < .9 else rng.choice([None, 5, 1.5, True, seq([hx('a')])])
+        if method == 'IXR_Base64':
+            ops = [['IXR_Base64', hx(rng.choice(['', 'a', 'binary\x00\xff', 'caf\u00e9', 'x' * 50, '0']))], ['getXml']]
+        return {'spobj': 'ixr', 'class': cls, 'ctor': [data], 'ops': ops if method != '__construct' else ([['getXml']] if rng.random() < .5 else [])}
+    if cls == 'IXR_Error':
+        code = rng.choice([-32700, -32601, 0, 403, hx('4'), 1.5, None, True, hx('x<y'), seq([])])
+        message = hx(rng.choice(['', 'Bad <thing> & "quote" \'s', 'café', 'plain'])) if rng.random() < .9 else rng.choice([None, 5, 1.5, True, hx(b'\xff\xfe'), hx(b'a\xc3b'), seq([])])
+        if method == 'IXR_Error':
+            ops = [['IXR_Error', rng.choice([-32700, 0, 403, hx('4'), 1.5, None, True, hx('x<y')]), hx(rng.choice(['', 'Bad <thing> & "quote" \'s', 'caf\u00e9', 'plain']))], ['getXml']]
+        return {'spobj': 'ixr', 'class': cls, 'ctor': [code, message], 'ops': ops if method != '__construct' else ([['getXml']] if rng.random() < .5 else [])}
+    if cls == 'IXR_Date':
+        time = rng.choice(IXR_TIMES) if rng.random() < .5 else hx(rng.choice(IXR_ISO))
+        if rng.random() < .04:
+            time = rng.choice([None, True, False])
+        ctor = [time]
+        if method == 'IXR_Date':
+            ops = [['IXR_Date', rng.choice(IXR_TIMES) if rng.random() < .5 else hx(rng.choice(IXR_ISO))], ['getIso']]
+        elif method == 'parseTimestamp':
+            ops = [['parseTimestamp', rng.choice(IXR_TIMES)], ['getIso']]
+        elif method == 'parseIso':
+            ops = [['parseIso', hx(rng.choice(IXR_ISO))], ['getIso']]
+        elif method == '__construct':
+            ops = [['getIso']] if rng.random() < .6 else []
+        elif method == 'getTimestamp' and rng.random() < .3:
+            ops = [['getTimestamp'], ['parseIso', hx(rng.choice(IXR_ISO))], ['getTimestamp']]
+        return {'spobj': 'ixr', 'class': cls, 'ctor': ctor, 'ops': ops}
+    if cls == 'IXR_Request':
+        method_name = hx(rng.choice(['demo.sayHello', 'wp.getPosts', '', 'a<b>&c', 'méthode', 'x.y.z']))
+        args = seq([ixr_data(rng) for _ in range(rng.randint(0, 3))]) if rng.random() < .9 else rng.choice([None, hx('str'), 5])
+        if method == 'IXR_Request':
+            ops = [['IXR_Request', hx(rng.choice(['re.run', '', 'a<b>&c', 'm\u00e9thode'])), seq([ixr_data(rng) for _ in range(rng.randint(0, 3))])], ['getXml']]
+        elif method == '__construct':
+            ops = [['getXml']] if rng.random() < .5 else []
+        return {'spobj': 'ixr', 'class': cls, 'ctor': [method_name, args], 'ops': ops}
+    raise KeyError(function)
+
+
+def ixr_xml_value(rng, depth=0):
+    r = rng.random()
+    if r < .1:
+        return '<int>%s</int>' % rng.choice(['0', '42', ' -7 ', '9223372036854775807', '99999999999999999999', 'abc', '', '1.9', '0x1f', '1e3', '+5'])
+    if r < .15:
+        return '<i4>%s</i4>' % rng.choice(['1', '-2', '3x'])
+    if r < .22:
+        return '<double>%s</double>' % rng.choice(['1.5', '-0.25', '1e10', ' 3 ', 'x', '', '.5', '1.', 'INF', '0.1'])
+    if r < .38:
+        return '<string>%s</string>' % rng.choice(['hello', '  padded  ', '', 'a &lt; b &amp; c', 'café', 'line\nbreak', 'cr\r\nlf', 'tab\t', '&#65;&#x42;', '<![CDATA[raw <b> & text]]>', '0'])
+    if r < .46:
+        return '<boolean>%s</boolean>' % rng.choice(['1', '0', 'true', 'false', ' ', '', '0.0', '00'])
+    if r < .52:
+        return '<dateTime.iso8601>%s</dateTime.iso8601>' % rng.choice(['20240102T03:04:05', ' 19991231T23:59:59 ', '', 'garbage', '1700000000', '20240102T03:04:05+0100'])
+    if r < .58:
+        return '<base64>%s</base64>' % rng.choice(['aGVsbG8=', 'aGVsbG8', 'a G V s\nbG8=', '', '!!!!', 'YQ==', 'YQ=', '=YQ==', 'YWJj\nZGVm'])
+    if r < .64:
+        return rng.choice(['bare text', ' ', '', ' spaced ', '0', '12'])
+    if depth < 3 and r < .82:
+        items = ''.join('<value>%s</value>' % ixr_xml_value(rng, depth + 1) for _ in range(rng.randint(0, 3)))
+        return '<array><data>%s</data></array>' % items
+    if depth < 3:
+        members = ''.join('<member><name>%s</name><value>%s</value></member>' % (rng.choice(['a', 'b', ' padded ', '1', '', 'x&amp;y', 'k']), ixr_xml_value(rng, depth + 1)) for _ in range(rng.randint(0, 3)))
+        return '<struct>%s</struct>' % members
+    return '<string>deep</string>'
+
+
+def ixr_message_text(rng):
+    r = rng.random()
+    decl = rng.choice(['', '', '<?xml version="1.0"?>\n', '<?xml version="1.0" encoding="UTF-8"?>', '  <?xml version="1.0"?>  ', '\n\n'])
+    if r < .5:
+        params = ''.join('<param><value>%s</value></param>' % ixr_xml_value(rng) for _ in range(rng.randint(0, 3)))
+        root = rng.choice(['methodCall', 'methodCall', 'methodResponse'])
+        name = '<methodName>%s</methodName>' % rng.choice(['demo.sayHello', ' wp.getPosts ', '', 'a&lt;b']) if root == 'methodCall' else ''
+        return decl + '<%s>%s<params>%s</params></%s>' % (root, name, params, root) + rng.choice(['', '\n', '  '])
+    if r < .62:
+        fault = '<fault><value><struct><member><name>faultCode</name><value><int>%s</int></value></member><member><name>faultString</name><value><string>%s</string></value></member></struct></value></fault>' % (rng.choice(['4', '-32700', 'x']), rng.choice(['Too many parameters.', '', 'a &amp; b']))
+        return decl + rng.choice(['<methodResponse>%s</methodResponse>', '%s']) % fault if False else decl + '<methodResponse>%s</methodResponse>' % fault
+    if r < .68:
+        return decl + '<fault><value><string>not a struct</string></value></fault>'
+    if r < .72:
+        return decl + '<methodResponse><fault><value><string>x</string></value></fault></methodResponse>'
+    if r < .74:
+        return decl + '<methodResponse><fault></fault></methodResponse>'
+    if r < .8:
+        return rng.choice(['', ' ', '<?xml version="1.0"?>', '<?xml version="1.0"?>\n<!DOCTYPE methodResponse>', '<!DOCTYPE methodResponse SYSTEM "x.dtd"><methodResponse/>', '<response/>', '<methodResponse', '<methodResponse>',
+                            '<methodResponse></methodCall>', '<methodResponse/><methodResponse/>', 'junk<methodResponse/>', '<!-- c --><methodResponse/>', '<methodResponse>&nbsp;</methodResponse>',
+                            '<methodResponse>a<b</methodResponse>', '<methodResponse a="1" a="2"/>', '<methodResponse/>trailing', '<methodResponseX/>', '<methodCall/>', '<methodCall><methodName>x</methodName></methodCall>',
+                            '<methodResponse><params><param><value><int>1</int></value></param></params></methodResponse>' * 2, '<methodResponse>\xff</methodResponse>', '<methodResponse>café</methodResponse>'])
+    if r < .85:
+        return decl + '<methodResponse><params>' + '<param><value><i4>1</i4></value></param>' * rng.randint(1, 5) + '</params></methodResponse>'
+    return decl + '<methodResponse><params><param><value><struct><member><name>x</name><value><array><data><value><string>deep</string></value><value><int>2</int></value></data></array></value></member></struct></value></param></params></methodResponse>'
+
+
+def ixrmsg_program(rng, method):
+    msg = ixr_message_text(rng)
+    ctor = [hx(msg.encode('utf-8', 'surrogateescape') if isinstance(msg, str) else msg)] if rng.random() < .96 else [rng.choice([None, 5, 1.5, True, seq([]), seq([hx('x')])])]
+    if method == '__construct':
+        return {'spobj': 'ixr', 'class': 'IXR_Message', 'ctor': ctor, 'ops': []}
+    if method == 'IXR_Message':
+        return {'spobj': 'ixr', 'class': 'IXR_Message', 'ctor': ctor, 'ops': [['IXR_Message', hx(ixr_message_text(rng))], ['parse']]}
+    if method == 'parse':
+        return {'spobj': 'ixr', 'class': 'IXR_Message', 'ctor': ctor, 'ops': [['parse']] if rng.random() < .9 else [['parse'], ['parse']]}
+    tags = ['int', 'i4', 'double', 'string', 'dateTime.iso8601', 'value', 'boolean', 'base64', 'data', 'struct', 'member', 'name', 'methodName', 'methodCall', 'methodResponse', 'fault', 'param', 'params', 'other']
+    texts = ['42', ' 7 ', '1.5', 'text', '', '0', 'aGk=', '20240102T03:04:05', ' spaced ', 'abc']
+    ops = []
+    for _ in range(rng.randint(1, 8)):
+        kind = rng.choice(['tag_open', 'cdata', 'tag_close', method, method])
+        if kind == 'cdata':
+            ops.append(['cdata', None, hx(rng.choice(texts))])
+        else:
+            ops.append([kind, None, hx(rng.choice(tags)), seq([])])
+    if method == 'cdata':
+        ops.insert(0, ['tag_open', None, hx(rng.choice(tags)), seq([])])
+    return {'spobj': 'ixr', 'class': 'IXR_Message', 'ctor': [hx('')], 'ops': ops}
+
+
+URI_STRINGS = ['http://user:pass@Example.COM:8080/a b/c?x=1 2#frag ment', 'HTTPS://h:443/', 'http://h:80', 'ftp://h:21/x', '//host/path', '/just/path', 'mailto:a@b.c', 'http://[::1]:8080/', 'http:///x',
+               'http://h:99999/', 'a:b', '?q=1&r=2', '#f', 'http://u@h', 'http://:p@h', 'http://h?q#f', 'http://h/%zz%41%4', 'http://h/\u00fcn\u00ef', 'x://a/b%C3%A9', '//h//x', '///x', 'http://h//a//b',
+               'http://h', 'https://h:80', 'http://h:0/', 'relative/path', 'rel/path?x', 'http://user%40x:p%3Aw@h/', "http://h/a'b(c)d*e+f,g;h=i", 'http://h/a#b#c', 'http://h/?a?b', 'file:///etc/hosts',
+               'HTTP://HOST', 'urn:isbn:0451450523', 'http://h/ ', 'http://h/%', 'http://h/%2', '//', 'http://', 'http://h:/p', 'x', '0', 'http://h/0', 'http://u:p@h:1/a?b#c']
+URI_PARTS = ['', 'http', 'HTTPS', 'ftp', 'a b', 'h', 'EXAMPLE.org', 'user', 'us er', 'p:w', 'a@b', '/a/b', 'a b/c', '//x', '/', 'x=1&y=2', 'a b', 'q?r', 'frag', 'f#g', '%41', '%zz', '%', '\u00e9', '!$&\'()*+,;=', ':@/', '[::1]']
+
+
+def uri_value(rng):
+    return hx(rng.choice(URI_STRINGS))
+
+
+def uri_arg(rng):
+    r = rng.random()
+    if r < .86:
+        return hx(rng.choice(URI_PARTS))
+    return rng.choice([None, 5, 1.5, True, seq([hx('a')]), hx('0')])
+
+
+def uri_program(rng, function):
+    method = function.split('::')[1]
+    ctor = [uri_value(rng)] if rng.random() < .95 else rng.choice([[], [None], [5], [seq([])], [hx('')]])
+    if method == '__construct':
+        return {'uri': 1, 'ctor': ctor, 'ops': [['__toString']] if rng.random() < .5 else []}
+    ports = [None, 0, 80, 443, 8080, 65535, 65536, -1, hx('8080'), hx('x'), 1.5, True, False, seq([]), hx(''), hx('443')]
+    def call(name):
+        if name == 'withUserInfo':
+            return [name, uri_arg(rng)] + ([uri_arg(rng)] if rng.random() < .7 else [])
+        if name == 'withPort':
+            return [name, rng.choice(ports)]
+        if name in ('withScheme', 'withHost', 'withPath', 'withQuery', 'withFragment', 'filterPath', 'filterQueryAndFragment'):
+            return [name, uri_arg(rng)]
+        if name == 'filterPort':
+            return [name, rng.choice(ports)]
+        if name == 'createUriString':
+            return [name] + [hx(rng.choice(URI_PARTS + ['http:', '//a'])) if rng.random() < .93 else rng.choice([None, 5, seq([])]) for _ in range(5)]
+        if name == 'isNonStandardPort':
+            return [name, hx(rng.choice(['http', 'https', 'ftp', ''])), rng.choice([80, 443, 21, 0, -1, hx('80'), hx('x'), 1.5, None])]
+        if name == 'rawurlencodeMatchZero':
+            return [name, seq([hx(rng.choice(URI_PARTS))]) if rng.random() < .85 else rng.choice([hx('a'), None, seq([]), seq([5]), seq([None]), arr([('x', hx('y'))])])]
+        return [name]
+    if method in ('createUriString', 'isNonStandardPort', 'rawurlencodeMatchZero'):
+        return {'uri': 1, 'ctor': ctor, 'ops': [call(method)]}
+    ops = [call(method)]
+    if method.startswith('with') or method.startswith('filter'):
+        ops = [call(method)] + ([call(rng.choice(['withScheme', 'withHost', 'withPort', 'withPath']))] if rng.random() < .5 else []) + ([[rng.choice(['__toString', 'getAuthority', 'getPath'])]] if rng.random() < .5 else [])
+    elif rng.random() < .35:
+        ops = [call(rng.choice(['withScheme', 'withHost', 'withPort', 'withPath', 'withUserInfo', 'withQuery', 'withFragment'])), call(method)]
+    return {'uri': 1, 'ctor': ctor, 'ops': ops}
+
+
+PSR_HEADER_NAMES = ['Content-Type', 'X-Custom', 'Host', 'host', 'ACCEPT', 'accept', '123', 'X Bad', '', 'a:b', 'Set-Cookie', 'X-Multi', 'caf\u00e9', "x'y", 'a_b', '~!#$%&*+.^`|-', 'X-Trail\n']
+PSR_HEADER_VALUES = ['text/html', ' padded \t', 'a\nb', 'tab\tx', 'caf\u00e9', 'x\n', '', '0', '1.5', 'ctl\x01', 'del\x7f', 'it\'s', 'x' * 30, '\x80\xff', ' ', '\t', 'a, b']
+
+
+def psr_header_value(rng):
+    r = rng.random()
+    if r < .6:
+        return hx(rng.choice(PSR_HEADER_VALUES))
+    if r < .75:
+        return seq([hx(rng.choice(PSR_HEADER_VALUES)) for _ in range(rng.randint(1, 3))])
+    if r < .8:
+        return seq([])
+    return rng.choice([5, 1.5, 0, None, True, False, seq([5, hx('a')]), seq([None]), seq([seq([])]), arr([('a', hx('b'))])])
+
+
+def psr_headers(rng):
+    items = []
+    for _ in range(rng.randint(0, 3)):
+        name = rng.choice(PSR_HEADER_NAMES) if rng.random() < .93 else rng.choice([5, 0])
+        items.append((hx(name) if isinstance(name, str) else name, psr_header_value(rng)))
+    return arr(items)
+
+
+PSR_URIS = ['http://example.com/path?x=1', 'https://h:8443/a b', 'http://u:p@Host:80/', '/relative', '', 'http://h', 'http://[::1]/x', '//h/p', 'mailto:a@b.c', 'http://h:99999/', 'x://y:0/z', 'http://h/%zz']
+
+
+def psr_uri_arg(rng, allow_bad=True):
+    r = rng.random()
+    if r < .55:
+        return hx(rng.choice(PSR_URIS))
+    if r < .92:
+        return {'psr_uri': hx(rng.choice([u for u in PSR_URIS if u != 'http://h:99999/']))}
+    return rng.choice([None, 5, seq([]), True]) if allow_bad else hx('http://h')
+
+
+def psr_body_arg(rng):
+    r = rng.random()
+    if r < .25:
+        return None
+    if r < .4:
+        return hx('')
+    if r < .7:
+        return hx(rng.choice(['body text', 'caf\u00e9', '0', 'x' * 50]))
+    if r < .85:
+        return {'psr_stream': hx(rng.choice(['stream body', '']))}
+    return rng.choice([5, 0, False, 1.5, seq([]), True])
+
+
+def psr7_program(rng, function):
+    cls, method = function[len(PSR7_NS):].split('::')
+    is_request = cls in ('Request', 'RequestTrait') or (cls == 'MessageTrait' and rng.random() < .5)
+    if is_request:
+        class_name = 'Request'
+        ctor = [hx(rng.choice(['GET', 'post', 'PUT', '', 'ge t']))] if rng.random() < .97 else [rng.choice([None, 5, seq([])])]
+        ctor += [psr_uri_arg(rng)]
+        if rng.random() < .8:
+            ctor += [psr_headers(rng) if rng.random() < .95 else rng.choice([hx('x'), None, 5])]
+            if rng.random() < .6:
+                ctor += [psr_body_arg(rng)]
+                if rng.random() < .4:
+                    ctor += [hx(rng.choice(['1.0', '1.1', '2', ''])) if rng.random() < .9 else rng.choice([None, seq([])])]
+    else:
+        class_name = 'Response'
+        ctor = []
+        if rng.random() < .9:
+            ctor = [rng.choice([200, 404, 100, 599, 0, 600, 418, 511, hx('201'), hx('x'), 2.0, True, None, seq([])])]
+            if rng.random() < .8:
+                ctor += [psr_headers(rng) if rng.random() < .95 else rng.choice([hx('x'), None, 5])]
+                if rng.random() < .6:
+                    ctor += [psr_body_arg(rng)]
+                    if rng.random() < .5:
+                        ctor += [hx(rng.choice(['1.0', '1.1', '2', ''])) if rng.random() < .9 else rng.choice([None, seq([])])]
+                        if rng.random() < .6:
+                            ctor += [rng.choice([hx('Custom'), hx(''), None, 5, seq([])])]
+    if method == '__construct':
+        return {'psr7': 1, 'class': class_name, 'ctor': ctor, 'ops': [['getHeaders']] if rng.random() < .3 else []}
+    name_arg = lambda: hx(rng.choice(PSR_HEADER_NAMES)) if rng.random() < .93 else rng.choice([None, 5, seq([])])
+    def call(m):
+        if m == 'withProtocolVersion':
+            return [m, rng.choice([hx('1.0'), hx('1.1'), hx('2'), 2, 1.1, True, None, seq([]), hx('')])]
+        if m in ('hasHeader', 'getHeader', 'getHeaderLine', 'withoutHeader'):
+            return [m, name_arg()]
+        if m in ('withHeader', 'withAddedHeader', 'validateAndTrimHeader'):
+            return [m, name_arg(), psr_header_value(rng)]
+        if m == 'setHeaders':
+            return [m, psr_headers(rng) if rng.random() < .95 else None]
+        if m == 'withBody':
+            return [m, rng.choice([{'psr_stream': hx('new body')}, {'psr_current': 'stream'}, {'psr_current': 'stream'}, hx('text'), None])]
+        if m == 'withRequestTarget':
+            return [m, hx(rng.choice(['/path', '*', 'http://h/x', '', 'a b', 'tab\t', 'nl\n', '/p?q=1'])) if rng.random() < .93 else rng.choice([None, 5])]
+        if m == 'withMethod':
+            return [m, hx(rng.choice(['GET', 'post', '', 'a b'])) if rng.random() < .93 else rng.choice([None, 5])]
+        if m == 'withUri':
+            uri = rng.choice([{'psr_uri': hx(rng.choice(PSR_URIS[:6]))}, {'psr_current': 'uri'}, hx('http://x'), None])
+            return [m, uri] + ([rng.choice([True, False, 1, 0, None, hx('')])] if rng.random() < .7 else [])
+        if m == 'withStatus':
+            return [m, rng.choice([200, 404, 99, 600, 301, hx('500'), hx('abc'), hx('200x'), 2.5, True, None, seq([])])] + ([rng.choice([hx(''), hx('Custom'), None, 5, seq([])])] if rng.random() < .7 else [])
+        return [m]
+    ops = [call(method)]
+    if rng.random() < .5:
+        ops = [call(rng.choice(['withHeader', 'withAddedHeader', 'withProtocolVersion'] + (['withUri', 'withMethod'] if class_name == 'Request' else ['withStatus'])))] + ops
+    if rng.random() < .3:
+        ops.append(['getHeaders'])
+    return {'psr7': 1, 'class': class_name, 'ctor': ctor, 'ops': ops}
+
+
+SR_QUERIES = ['', 'a=1&b=2', 'a.b=1&a%20c=2&x[]=1&x[]=2', 'k=&=v&noval', 'a[b][c]=1', '0=zero&1=one']
+SR_ATTR_NAMES = ['id', 'user', '0', '', 'null_val', 'café', 'missing']
+SR_ARRAY_POOL = [
+    arr([]),
+    arr([('k', hx('v'))]),
+    arr([('a', 1), ('b', None), ('c', True)]),
+    seq([hx('x'), hx('y')]),
+    arr([('nested', arr([('inner', hx('ok'))]))]),
+]
+
+
+def psr7_server_program(rng, method):
+    uri_str = rng.choice([
+        'http://example.com/path?' + rng.choice(SR_QUERIES),
+        'https://h:8443/p?' + rng.choice(SR_QUERIES),
+        '/rel?' + rng.choice(SR_QUERIES),
+        'http://h:99999/',
+    ])
+    uri = hx(uri_str) if rng.random() < .7 else {'psr_uri': hx('http://example.com/p?' + rng.choice(SR_QUERIES))}
+    ctor = [
+        hx(rng.choice(['GET', 'POST', 'PUT', ''])) if rng.random() < .94 else rng.choice([None, 5, seq([])]),
+        uri if rng.random() < .95 else rng.choice([None, 5]),
+    ]
+    if rng.random() < .85:
+        ctor += [psr_headers(rng) if rng.random() < .94 else rng.choice([hx('bad'), None])]
+        if rng.random() < .75:
+            ctor += [psr_body_arg(rng)]
+            if rng.random() < .65:
+                ctor += [hx(rng.choice(['1.0', '1.1', '2'])) if rng.random() < .92 else rng.choice([None, seq([])])]
+                if rng.random() < .8:
+                    ctor += [rng.choice(SR_ARRAY_POOL) if rng.random() < .88 else rng.choice([hx('bad'), 5, None])]
+    if method == '__construct':
+        return {'psr7_server': 1, 'ctor': ctor, 'ops': [['getServerParams'], ['getQueryParams']]}
+    attr_name = lambda: hx(rng.choice(SR_ATTR_NAMES)) if rng.random() < .88 else rng.choice([None, 5, seq([])])
+    attr_val = lambda: rng.choice([hx('val'), 42, None, True, False, seq([1, 2]), arr([('x', hx('y'))])])
+    arr_or_bad = lambda: rng.choice(SR_ARRAY_POOL) if rng.random() < .85 else rng.choice([hx('x'), 5, None, True])
+    def call(m):
+        if m in ('withUploadedFiles', 'withCookieParams', 'withQueryParams'):
+            return [m, arr_or_bad()]
+        if m == 'withParsedBody':
+            return [m, rng.choice([arr([('a', 1)]), None, obj('plain'), hx('str'), 5, True, 1.5])]
+        if m == 'getAttribute':
+            return [m, attr_name()] + ([attr_val()] if rng.random() < .6 else [])
+        if m == 'withAttribute':
+            return [m, attr_name(), attr_val()]
+        if m == 'withoutAttribute':
+            return [m, attr_name()]
+        return [m]
+    ops = []
+    if rng.random() < .65:
+        ops.append(['withAttribute', hx(rng.choice(['id', 'null_val', '0'])), rng.choice([hx('v1'), None, 99])])
+    if rng.random() < .4:
+        ops.append(call(rng.choice(['withCookieParams', 'withQueryParams', 'withParsedBody', 'withUploadedFiles'])))
+    ops.append(call(method))
+    if method.startswith('with') and rng.random() < .5:
+        getter = {'withUploadedFiles': 'getUploadedFiles', 'withCookieParams': 'getCookieParams',
+                  'withQueryParams': 'getQueryParams', 'withParsedBody': 'getParsedBody',
+                  'withAttribute': 'getAttributes', 'withoutAttribute': 'getAttributes'}[method]
+        ops.append([getter])
+    return {'psr7_server': 1, 'ctor': ctor, 'ops': ops}
+
+
+STREAM_BODIES = ['', 'hello', 'abcdef', 'line1\nline2', 'café', '0', 'x' * 64, '\x00\x01\xff']
+STREAM_META_KEYS = ['wrapper_type', 'stream_type', 'mode', 'seekable', 'eof', 'unread_bytes', 'timed_out', 'blocked', 'nonexistent']
+
+
+def psr7_stream_program(rng, method):
+    if method == 'openZvalStream':
+        body = hx(rng.choice(STREAM_BODIES))
+        ops = [
+            ['getSize'],
+            ['tell'],
+            ['eof'],
+            ['read', rng.choice([1, 2, 4, 10, 0, -1, hx('2')])],
+            ['tell'],
+            ['eof'],
+            ['seek', rng.choice([0, 2, -1, 100, -2]), rng.choice([0, 1, 2, 99])],
+            ['write', rng.choice([hx('XY'), hx(''), hx('12345'), 99])],
+            ['fstat_size'],
+            ['set_blocking', rng.choice([True, False])],
+            ['ftruncate', rng.choice([0, 2, 4, 10])],
+            ['getSize'],
+            ['getMetadata', hx(rng.choice(STREAM_META_KEYS + ['uri']))],
+            ['__toString'],
+        ]
+        return {'psr7_stream': 1, 'mode': 'zval', 'ctor': [body], 'ops': ops}
+    if method == '__construct':
+        if rng.random() < .6:
+            ctor = [{'psr_res': {'kind': 'mem', 'data': hx(rng.choice(STREAM_BODIES))}}]
+        elif rng.random() < .5:
+            return {'psr7_stream': 1, 'mode': 'new', 'files': {'f.txt': hx(rng.choice(STREAM_BODIES))},
+                    'ctor': [{'psr_res': {'kind': 'file', 'file': 'f.txt', 'mode': rng.choice(['r', 'r+', 'w', 'w+', 'a', 'a+'])}}],
+                    'ops': [['isReadable'], ['isWritable'], ['isSeekable'], ['getSize']]}
+        else:
+            ctor = [rng.choice([hx('not-a-res'), 5, None, True, seq([])])]
+        return {'psr7_stream': 1, 'mode': 'new', 'ctor': ctor, 'ops': [['isReadable'], ['isWritable'], ['isSeekable'], ['tell'], ['getSize']]}
+    if method == 'create':
+        r = rng.random()
+        if r < .35:
+            ctor = [hx(rng.choice(STREAM_BODIES))]
+            ops = [['getSize'], ['__toString'], ['create_check', {'psr_current': 1}]]
+        elif r < .55:
+            ctor = [{'psr_res': {'kind': 'mem', 'data': hx(rng.choice(STREAM_BODIES))}}]
+            ops = [['getSize'], ['getContents']]
+        elif r < .7:
+            ctor = [{'psr_stream': hx(rng.choice(STREAM_BODIES))}]
+            ops = [['getSize'], ['__toString']]
+        elif r < .8:
+            ctor = []
+            ops = [['getSize'], ['__toString']]
+        else:
+            ctor = [rng.choice([5, None, True, False, 1.5, seq([])])]
+            ops = []
+        return {'psr7_stream': 1, 'mode': 'create', 'ctor': ctor, 'ops': ops}
+    # For all other Stream / StreamTrait methods, pick memory, zval, or file backing.
+    r = rng.random()
+    extra = {}
+    if r < .6:
+        mode = 'create'
+        ctor = [hx(rng.choice(STREAM_BODIES))]
+    elif r < .8:
+        mode = 'zval'
+        ctor = [hx(rng.choice(STREAM_BODIES))]
+    else:
+        mode = 'file'
+        ctor = []
+        extra = {'files': {'f.txt': hx(rng.choice(STREAM_BODIES))}, 'file': 'f.txt',
+                 'fmode': rng.choice(['r', 'r+', 'w', 'w+'])}
+    def call(m):
+        if m == 'seek':
+            return ['seek', rng.choice([0, 1, 3, -1, 10, -2, hx('1'), None]), rng.choice([0, 1, 2, 99, hx('0')])]
+        if m == 'write':
+            return ['write', rng.choice([hx('AB'), hx(''), hx('hello'), 123, None])]
+        if m == 'read':
+            return ['read', rng.choice([1, 2, 5, 100, 0, -1, hx('2'), None])]
+        if m == 'getMetadata':
+            if mode == 'create':
+                return ['getMetadata', rng.choice([None, hx(''), hx('0'), hx('uri'), hx(rng.choice(STREAM_META_KEYS)), 5, True])]
+            return ['getMetadata', rng.choice([hx(rng.choice(STREAM_META_KEYS)), 5, True])]
+        if m == 'getUri':
+            if mode == 'file':
+                return ['getSize']
+            return ['getUri']
+        return [m]
+    ops = []
+    if rng.random() < .35:
+        ops.append(call(rng.choice(['read', 'seek', 'write', 'getSize'])))
+    if rng.random() < .25 and method not in ('close', '__destruct', 'detach'):
+        ops.append(rng.choice([['detach'], ['close']]))
+    ops.append(call(method))
+    if rng.random() < .4:
+        ops.append(rng.choice([['eof'], ['tell'], ['getSize']]))
+    return {'psr7_stream': 1, 'mode': mode, 'ctor': ctor, 'ops': ops, **extra}
+
+
+def psr7_upload_program(rng, method):
+    files = {'src.txt': hx(rng.choice(['hello upload', '', 'binary\x00data', 'café']))}
+    err = rng.choice([0, 0, 0, 0, 1, 2, 3, 4, 6, 7, 8, 5, -1, hx('0'), None]) if (method == '__construct' or rng.random() < .3) else 0
+    size = rng.choice([12, 0, 100, -1, hx('12'), None, 1.5]) if (method == '__construct' and rng.random() < .35) else rng.choice([0, 12, 42])
+    cname = rng.choice([None, hx('file.txt'), hx(''), 5, seq([])]) if (method == '__construct' and rng.random() < .3) else rng.choice([None, hx('doc.pdf'), hx('')])
+    ctype = rng.choice([None, hx('text/plain'), hx(''), 5]) if (method == '__construct' and rng.random() < .3) else rng.choice([None, hx('image/png')])
+    src_kind = rng.random()
+    if src_kind < .45:
+        src = {'psr_stream': hx(rng.choice(['stream payload', '', 'café']))}
+    elif src_kind < .75:
+        src = {'tmp_path': 'src.txt'}
+    elif src_kind < .85:
+        src = {'psr_res': {'kind': 'mem', 'data': hx('res payload')}}
+    else:
+        src = rng.choice([hx(''), None, 5, seq([])])
+    ctor = [src, size, err, cname, ctype]
+    watch = ['src.txt', 'dst.txt', 'dst2.txt']
+    if method == '__construct':
+        return {'psr7_upload': 1, 'files': files, 'ctor': ctor, 'ops': [['getError'], ['getSize'], ['getClientFilename'], ['getClientMediaType']], 'watch': watch}
+    ops = []
+    if method == 'moveTo':
+        target = rng.choice([{'tmp_path': 'dst.txt'}, {'tmp_path': 'dst.txt'}, hx(''), None, 5])
+        ops.append(['moveTo', target])
+        if rng.random() < .5:
+            ops.append(['moveTo', {'tmp_path': 'dst2.txt'}])
+        if rng.random() < .4:
+            ops.append(['getStream'])
+    elif method in ('getStream', 'validateActive'):
+        if rng.random() < .35:
+            ops.append(['moveTo', {'tmp_path': 'dst.txt'}])
+        ops.append([method])
+    else:
+        ops.append([method])
+    return {'psr7_upload': 1, 'files': files, 'ctor': ctor, 'ops': ops, 'watch': watch}
+
+
+def psr7_factory_program(rng, method):
+    files = {'a.txt': hx('alpha beta'), 'empty.txt': hx('')}
+    if method == 'createRequest':
+        args = [
+            hx(rng.choice(['GET', 'POST', ''])) if rng.random() < .9 else rng.choice([None, seq([])]),
+            psr_uri_arg(rng),
+        ]
+    elif method == 'createResponse':
+        r = rng.random()
+        if r < .2:
+            args = []
+        elif r < .55:
+            args = [rng.choice([200, 404, 201, 418, 999, hx('204'), hx('bad'), None, seq([])])]
+        else:
+            args = [rng.choice([200, 404, 500, 418, 999]), rng.choice([hx(''), hx('Custom'), 5, None, seq([])])]
+    elif method == 'createServerRequest':
+        args = [
+            hx(rng.choice(['GET', 'POST'])) if rng.random() < .9 else rng.choice([None, seq([])]),
+            psr_uri_arg(rng),
+        ]
+        if rng.random() < .7:
+            args.append(rng.choice(SR_ARRAY_POOL) if rng.random() < .85 else rng.choice([hx('bad'), None, 5]))
+    elif method == 'createStream':
+        args = [] if rng.random() < .25 else [rng.choice([hx(''), hx('hello'), hx('café'), 123, None, seq([])])]
+    elif method == 'createStreamFromFile':
+        r = rng.random()
+        if r < .45:
+            args = [{'tmp_path': rng.choice(['a.txt', 'empty.txt'])}] + ([hx(rng.choice(['r', 'r+', 'rb', 'w', 'w+', 'a', 'a+']))] if rng.random() < .7 else [])
+        elif r < .65:
+            args = [hx(''), hx('r')]
+        elif r < .8:
+            args = [hx('/nonexistent_wprs_factory_xyz'), hx(rng.choice(['z', '', 'r', 'q']))]
+        else:
+            args = [rng.choice([None, seq([])]), hx('r')]
+    elif method == 'createStreamFromResource':
+        r = rng.random()
+        if r < .55:
+            args = [{'psr_res': {'kind': 'mem', 'data': hx(rng.choice(STREAM_BODIES))}}]
+        elif r < .75:
+            args = [{'psr_res': {'kind': 'file', 'file': 'a.txt', 'mode': rng.choice(['r', 'r+'])}}]
+        else:
+            args = [rng.choice([hx('str'), 5, None, seq([])])]
+    elif method == 'createUploadedFile':
+        st = {'psr_stream': hx(rng.choice(['payload', '', '12345']))} if rng.random() < .85 else rng.choice([hx('bad'), None, 5])
+        args = [st]
+        if rng.random() < .8:
+            args.append(rng.choice([None, 10, 0, hx('5'), seq([])]))
+            if rng.random() < .75:
+                args.append(rng.choice([0, 4, 5, hx('0'), seq([])]))
+                if rng.random() < .65:
+                    args.append(rng.choice([None, hx('a.txt'), seq([])]))
+                    if rng.random() < .6:
+                        args.append(rng.choice([None, hx('text/plain'), seq([])]))
+    else:  # createUri
+        args = [] if rng.random() < .2 else [rng.choice([hx(rng.choice(PSR_URIS)), None, seq([])])]
+    return {'psr7_factory': 1, 'files': files, 'ops': [[method] + args]}
+
+
+SP_ENC_LINKS = [
+    None, hx(''), hx('http://example.com/a.mp3'), hx('https://example.com/v/clip.MP4?q=1'),
+    hx('http://example.com/movie.flv'), hx('http://example.com/anim.swf'),
+    hx('http://example.com/clip.wmv'), hx('http://example.com/song.aac'),
+    hx('http://example.com/track.wav'), hx('http://example.com/noext'),
+    hx('http://example.com/dir/'), hx('http://example.com/a.tar.gz'),
+    hx('http://example.com/foo.spl'), hx('http://example.com/bar.mov'),
+    hx('http://example.com/baz.m4a'), hx('http://example.com/x.3gp'),
+]
+SP_ENC_TYPES = [
+    None, hx('audio/mpeg'), hx('AUDIO/MP3'), hx('video/mp4'), hx('video/x-flv'),
+    hx('application/x-shockwave-flash'), hx('video/x-ms-wmv'), hx('audio/wav'),
+    hx('image/png'), hx('text/plain'), hx(''),
+]
+
+
+def sp_val(cls, args):
+    return {'sp_val': [cls, args]}
+
+
+def sp_enclosure_program(rng, method):
+    opt_s = lambda pool: rng.choice([None] + [hx(x) for x in pool])
+    captions = rng.choice([None, seq([]), seq([sp_val('SimplePie\\Caption', [hx('text/plain'), hx('en'), hx('0'), hx('10'), hx('hi')])])])
+    categories = rng.choice([None, seq([]), seq([sp_val('SimplePie\\Category', [hx('news'), None, hx('News')])])])
+    copyright_obj = rng.choice([None, sp_val('SimplePie\\Copyright', [hx('http://c.example'), hx('CC')])])
+    credits = rng.choice([None, seq([]), seq([sp_val('SimplePie\\Credit', [hx('author'), None, hx('Alice')])])])
+    hashes = rng.choice([None, seq([]), seq([hx('md5:abc'), hx('sha1:def')])])
+    keywords = rng.choice([None, seq([]), seq([hx('rust'), hx('rss')])])
+    ratings = rng.choice([None, seq([]), seq([sp_val('SimplePie\\Rating', [hx('urn:simple'), hx('nonadult')])])])
+    restrictions = rng.choice([None, seq([]), seq([sp_val('SimplePie\\Restriction', [hx('allow'), hx('country'), hx('us')])])])
+    thumbnails = rng.choice([None, seq([]), seq([hx('http://example.com/t1.jpg'), hx('http://example.com/t2.jpg')])])
+    ctor = [
+        rng.choice(SP_ENC_LINKS),
+        rng.choice(SP_ENC_TYPES),
+        rng.choice([None, 0, 1, 524288, 1048576, 2500000, -100]),
+        None,
+        opt_s(['128', '320']),
+        captions,
+        categories,
+        rng.choice([None, 1, 2, 6]),
+        copyright_obj,
+        credits,
+        opt_s(['A clip', '']),
+        rng.choice([None, 0, 65, 3661]),
+        opt_s(['sample', 'full', 'nonstop', 'clip']),
+        opt_s(['24', '29.97']),
+        hashes,
+        opt_s(['360', '720']),
+        keywords,
+        opt_s(['en', 'fr']),
+        opt_s(['audio', 'video', 'image']),
+        opt_s(['http://example.com/player']),
+        ratings,
+        restrictions,
+        opt_s(['44.1', '48']),
+        thumbnails,
+        opt_s(['Episode 1', '']),
+        opt_s(['640', '1280']),
+    ]
+    if method == '__construct' and rng.random() < .2:
+        idx = rng.choice([0, 2, 5, 8])
+        ctor[idx] = rng.choice([seq([]), obj('plain'), hx('not-int')])
+    if method == '__construct':
+        return {'sp_enclosure': 1, 'ctor': ctor, 'ops': [['get_link'], ['get_handler'], ['get_real_type'], ['__toString']]}
+    if method in ('get_caption', 'get_category', 'get_credit', 'get_hash', 'get_keyword', 'get_rating', 'get_restriction', 'get_thumbnail'):
+        arg = rng.choice([[], [0], [1], [-1], [5], [hx('0')], [hx('bad')], [None]])
+        ops = [[method] + arg]
+    elif method == 'get_duration':
+        ops = [['get_duration'] + rng.choice([[], [False], [True], [1], [0], [seq([])]])]
+    elif method == 'get_real_type':
+        ops = [['get_real_type'] + rng.choice([[], [False], [True], [1], [seq([])]])]
+    elif method in ('embed', 'native_embed'):
+        opt_choices = [
+            hx(''),
+            hx('width:640,height:360,loop:true,bgcolor:#000000,alt:Download,altclass:dl'),
+            hx('width:auto,height:auto,widescreen:true,mediaplayer:/mp.swf,audio:/a.png,video:/v.png'),
+            hx('width:auto,height:360,widescreen:true'),
+            hx('width:auto,height:360'),
+            hx('width:480,height:auto,widescreen:true'),
+            hx('width:480,height:auto'),
+            arr([('width', 320), ('height', 240), ('loop', hx('true')), ('mediaplayer', hx('/p.swf')), ('alt', hx('Click')), ('altclass', hx('btn'))]),
+            arr([('width', hx('auto')), ('height', hx('auto')), ('widescreen', True), ('audio', hx('/a.jpg')), ('video', hx('/v.jpg'))]),
+            arr([('width', hx('auto')), ('height', 180), ('widescreen', False)]),
+            5,
+            None,
+        ]
+        opt = rng.choice(opt_choices)
+        if method == 'native_embed':
+            ops = [['native_embed'] + ([] if rng.random() < .2 else [opt])]
+        else:
+            native_arg = [] if rng.random() < .35 else [rng.choice([False, True, 1, 0, seq([])])]
+            ops = [['embed', opt] + native_arg]
+    else:
+        ops = [[method]]
+    return {'sp_enclosure': 1, 'ctor': ctor, 'ops': ops}
+
+
+AI_ENUM_CLASSES = [
+    (f'{AI_NS}Files\\Enums\\FileTypeEnum', [('INLINE', 'inline', 'inline'), ('REMOTE', 'remote', 'remote')]),
+    (f'{AI_NS}Files\\Enums\\MediaOrientationEnum', [('SQUARE', 'square', 'square'), ('LANDSCAPE', 'landscape', 'landscape'), ('PORTRAIT', 'portrait', 'portrait')]),
+    (f'{AI_NS}Messages\\Enums\\MessagePartChannelEnum', [('CONTENT', 'content', 'content'), ('THOUGHT', 'thought', 'thought')]),
+    (f'{AI_NS}Messages\\Enums\\MessagePartTypeEnum', [('TEXT', 'text', 'text'), ('FILE', 'file', 'file'), ('FUNCTION_CALL', 'function_call', 'functionCall'), ('FUNCTION_RESPONSE', 'function_response', 'functionResponse')]),
+    (f'{AI_NS}Messages\\Enums\\MessageRoleEnum', [('USER', 'user', 'user'), ('MODEL', 'model', 'model')]),
+    (f'{AI_NS}Messages\\Enums\\ModalityEnum', [('TEXT', 'text', 'text'), ('DOCUMENT', 'document', 'document'), ('IMAGE', 'image', 'image'), ('AUDIO', 'audio', 'audio'), ('VIDEO', 'video', 'video')]),
+    (f'{AI_NS}Operations\\Enums\\OperationStateEnum', [('STARTING', 'starting', 'starting'), ('PROCESSING', 'processing', 'processing'), ('SUCCEEDED', 'succeeded', 'succeeded'), ('FAILED', 'failed', 'failed'), ('CANCELED', 'canceled', 'canceled')]),
+    (f'{AI_NS}Providers\\Enums\\ProviderTypeEnum', [('CLOUD', 'cloud', 'cloud'), ('SERVER', 'server', 'server'), ('CLIENT', 'client', 'client')]),
+    (f'{AI_NS}Providers\\Enums\\ToolTypeEnum', [('FUNCTION_DECLARATIONS', 'function_declarations', 'functionDeclarations'), ('WEB_SEARCH', 'web_search', 'webSearch')]),
+    (f'{AI_NS}Providers\\Http\\Enums\\HttpMethodEnum', [('GET', 'GET', 'GET'), ('POST', 'POST', 'POST'), ('PUT', 'PUT', 'PUT'), ('PATCH', 'PATCH', 'PATCH'), ('DELETE', 'DELETE', 'DELETE'), ('HEAD', 'HEAD', 'HEAD'), ('OPTIONS', 'OPTIONS', 'OPTIONS'), ('CONNECT', 'CONNECT', 'CONNECT'), ('TRACE', 'TRACE', 'TRACE')]),
+    (f'{AI_NS}Providers\\Http\\Enums\\RequestAuthenticationMethod', [('API_KEY', 'api_key', 'apiKey')]),
+    (f'{AI_NS}Providers\\Models\\Enums\\CapabilityEnum', [('TEXT_GENERATION', 'text_generation', 'textGeneration'), ('IMAGE_GENERATION', 'image_generation', 'imageGeneration'), ('CHAT_HISTORY', 'chat_history', 'chatHistory')]),
+    (f'{AI_NS}Providers\\Models\\Enums\\OptionEnum', [('INPUT_MODALITIES', 'inputModalities', 'inputModalities'), ('TEMPERATURE', 'temperature', 'temperature'), ('MAX_TOKENS', 'maxTokens', 'maxTokens')]),
+    (f'{AI_NS}Results\\Enums\\FinishReasonEnum', [('STOP', 'stop', 'stop'), ('LENGTH', 'length', 'length'), ('TOOL_CALLS', 'tool_calls', 'toolCalls'), ('ERROR', 'error', 'error')]),
+]
+
+
+def ai_enum_program(rng, full_class, method):
+    if full_class.endswith('HttpMethodEnum'):
+        cls, items = AI_ENUM_CLASSES[9]
+    elif full_class.endswith('RequestAuthenticationMethod'):
+        cls, items = AI_ENUM_CLASSES[10]
+    elif full_class.endswith('OptionEnum'):
+        cls, items = AI_ENUM_CLASSES[12]
+    else:
+        cls, items = rng.choice(AI_ENUM_CLASSES)
+    const_name, val, camel = rng.choice(items)
+    other_cls, other_items = rng.choice(AI_ENUM_CLASSES)
+    _, other_val, _ = rng.choice(other_items)
+    if method == '__construct':
+        return {'ai_enum': 1, 'class': cls, 'init': ['construct', hx(val), hx(const_name)], 'ops': [['__get', hx('value')], ['__get', hx('name')], ['__toString']]}
+    if method == 'determineClassEnumerations':
+        return {'ai_enum': 1, 'class': cls, 'ops': [['determineClassEnumerations', hx(cls)]]}
+    if method == 'getConstants':
+        return {'ai_enum': 1, 'class': cls, 'ops': [['getConstants']]}
+    if method == 'cases':
+        return {'ai_enum': 1, 'class': cls, 'ops': [['cases']]}
+    if method == 'getValues':
+        return {'ai_enum': 1, 'class': cls, 'ops': [['getValues']]}
+    if method == 'camelCaseToConstant':
+        sample = rng.choice([hx('textGeneration'), hx('GET'), hx('apiKey'), hx('outputMediaAspectRatio'), hx('aBC'), hx(''), hx('foo_bar'), hx('x'), 5, None, seq([])])
+        return {'ai_enum': 1, 'class': cls, 'ops': [['camelCaseToConstant', sample]]}
+    if method == 'getInstance':
+        a0 = rng.choice([hx(val), hx('custom'), None, seq([])])
+        a1 = rng.choice([hx(const_name), hx('CUSTOM'), None, seq([])])
+        return {'ai_enum': 1, 'class': cls, 'ops': [['getInstance', a0, a1]]}
+    if method in ('from', 'tryFrom', 'isValidValue'):
+        arg = rng.choice([hx(val), hx(val), hx('invalid'), hx(''), hx(const_name), 5, None, seq([])])
+        return {'ai_enum': 1, 'class': cls, 'ops': [[method, arg]]}
+    if method == '__callStatic':
+        mname = rng.choice([hx(camel), hx(camel), hx('nonExistent'), hx(''), None, seq([])])
+        margs = rng.choice([seq([]), seq([1]), None])
+        return {'ai_enum': 1, 'class': cls, 'ops': [['__callStatic', mname, margs]]}
+    init = ['from', hx(val)]
+    if method == '__get':
+        prop = rng.choice([hx('value'), hx('name'), hx('other'), hx(''), None, seq([])])
+        ops = [['__get', prop]]
+    elif method == '__set':
+        prop = rng.choice([hx('value'), hx('name'), hx('other'), None])
+        ops = [['__set', prop, hx('x')]]
+    elif method == '__call':
+        _, _, camel2 = rng.choice(items)
+        is_name = 'is' + camel2[0].upper() + camel2[1:]
+        mname = rng.choice([hx(is_name), hx(is_name), hx('isNope'), hx('nope'), hx('is'), None, seq([])])
+        margs = rng.choice([seq([]), None])
+        ops = [['__call', mname, margs]]
+    elif method == 'equals':
+        other = rng.choice([
+            {'ai_enum': [cls, hx(val)]},
+            {'ai_enum': [other_cls, hx(other_val)]},
+            hx(val),
+            hx('other'),
+            5,
+            None,
+            True,
+        ])
+        ops = [['equals', other]]
+    elif method == 'is':
+        other = rng.choice([
+            {'ai_enum': [cls, hx(val)]},
+            {'ai_enum': [other_cls, hx(other_val)]},
+            hx(val),
+            None,
+            5,
+        ])
+        ops = [['is', other]]
+    else:
+        ops = [[method]]
+    return {'ai_enum': 1, 'class': cls, 'init': init, 'ops': ops}
+
+
+def ai_dto_program(rng, full_class, method):
+    dto_classes = [
+        f'{AI_NS}Tools\\DTO\\FunctionDeclaration',
+        f'{AI_NS}Tools\\DTO\\FunctionCall',
+        f'{AI_NS}Tools\\DTO\\FunctionResponse',
+        f'{AI_NS}Tools\\DTO\\WebSearch',
+    ]
+    cls = rng.choice(dto_classes) if full_class.endswith('AbstractDataTransferObject') else full_class
+    short = cls.rsplit('\\', 1)[-1]
+    def valid_ctor():
+        if short == 'FunctionDeclaration':
+            p = rng.choice([None, arr([]), arr([('type', hx('object')), ('properties', arr([]))])])
+            return [hx(rng.choice(['get_weather', 'fn', ''])), hx(rng.choice(['Gets weather', ''])), p]
+        if short == 'FunctionCall':
+            id_v, name_v = rng.choice([(hx('call_1'), hx('fn')), (hx('call_2'), None), (None, hx('fn'))])
+            return [id_v, name_v, rng.choice([None, arr([]), arr([('x', 1)]), hx('raw'), 42, True])]
+        if short == 'FunctionResponse':
+            id_v, name_v = rng.choice([(hx('call_1'), hx('fn')), (hx('call_2'), None), (None, hx('fn'))])
+            return [id_v, name_v, rng.choice([None, arr([]), arr([('ok', True)]), hx('done'), 0])]
+        return [rng.choice([seq([]), seq([hx('a.com'), hx('b.org')])]), rng.choice([seq([]), seq([hx('bad.com')])])]
+    if method == '__construct':
+        if rng.random() < .35:
+            if short == 'FunctionDeclaration':
+                ctor = rng.choice([[None, hx('d')], [hx('n'), None], [hx('n'), hx('d'), hx('bad')], [123, 456, None]])
+            elif short == 'FunctionCall':
+                ctor = rng.choice([[None, None], [None, None, arr([])], [seq([]), hx('fn')], [hx('id'), seq([])]])
+            elif short == 'FunctionResponse':
+                ctor = rng.choice([[None, None, hx('r')], [seq([]), hx('fn'), 1], [hx('id'), seq([]), 1]])
+            else:
+                ctor = rng.choice([[hx('bad')], [seq([]), hx('bad')], [None, seq([])]])
+        else:
+            ctor = valid_ctor()
+        return {'ai_dto': 1, 'class': cls, 'ctor': ctor, 'ops': [['toArray'], ['jsonSerialize']]}
+    if method == 'getJsonSchema':
+        return {'ai_dto': 1, 'class': cls, 'ops': [['getJsonSchema']]}
+    if method in ('fromArray', 'isArrayShape'):
+        if short == 'FunctionDeclaration':
+            payload = rng.choice([
+                arr([('name', hx('f')), ('description', hx('d'))]),
+                arr([('name', hx('f')), ('description', hx('d')), ('parameters', arr([]))]),
+                arr([('name', hx('f')), ('description', hx('d')), ('parameters', arr([('type', hx('object'))]))]),
+                arr([('name', hx('f'))]),
+                arr([]),
+                arr([('name', 123), ('description', hx('d'))]),
+                hx('not-array'),
+            ])
+        elif short == 'FunctionCall':
+            payload = rng.choice([
+                arr([('id', hx('1')), ('name', hx('f')), ('args', arr([('k', 1)]))]),
+                arr([('id', hx('1'))]),
+                arr([('name', hx('f'))]),
+                arr([]),
+                arr([('id', 123)]),
+                hx('not-array'),
+            ])
+        elif short == 'FunctionResponse':
+            payload = rng.choice([
+                arr([('id', hx('1')), ('name', hx('f')), ('response', hx('ok'))]),
+                arr([('name', hx('f')), ('response', None)]),
+                arr([('id', hx('1'))]),
+                arr([('response', hx('ok'))]),
+                arr([]),
+                hx('not-array'),
+            ])
+        else:
+            payload = rng.choice([
+                arr([]),
+                arr([('allowedDomains', seq([hx('a.com')]))]),
+                arr([('allowedDomains', seq([hx('a.com')])), ('disallowedDomains', seq([hx('b.com')]))]),
+                arr([('allowedDomains', hx('bad'))]),
+                hx('not-array'),
+            ])
+        return {'ai_dto': 1, 'class': cls, 'ops': [[method, payload]]}
+    if method == 'validateFromArrayData':
+        data = rng.choice([arr([('a', 1), ('b', None)]), arr([('a', 1)]), arr([]), hx('bad')])
+        req = rng.choice([seq([hx('a'), hx('b')]), seq([hx('a')]), seq([]), seq([hx('x'), hx('y')]), hx('bad')])
+        return {'ai_dto': 1, 'class': cls, 'ops': [['validateFromArrayData', data, req]]}
+    if method == 'convertEmptyArraysToObjects':
+        data = rng.choice([
+            arr([]),
+            arr([('p', arr([])), ('a', arr([]))]),
+            seq([arr([]), arr([('k', 1)])]),
+            hx('scalar'),
+            5,
+        ])
+        schema = rng.choice([
+            arr([('type', hx('object'))]),
+            arr([('type', hx('array')), ('items', arr([('type', hx('object'))]))]),
+            arr([('type', hx('object')), ('properties', arr([('p', arr([('type', hx('object'))])), ('a', arr([('type', hx('array'))]))]))]),
+            arr([('oneOf', seq([arr([('type', hx('object'))]), arr([('type', hx('string'))])]))]),
+            arr([('anyOf', seq([arr([('type', hx('object')), ('properties', arr([('p', arr([('type', hx('object'))]))]))])]))]),
+            hx('bad'),
+        ])
+        return {'ai_dto': 1, 'class': cls, 'ctor': valid_ctor(), 'ops': [['convertEmptyArraysToObjects', data, schema]]}
+    return {'ai_dto': 1, 'class': cls, 'ctor': valid_ctor(), 'ops': [[method]]}
+
+
+def ai_tok_exc_program(rng):
+    r = rng.random()
+    if r < .2:
+        ctor = []
+    elif r < .45:
+        ctor = [rng.choice([hx('limit reached'), hx(''), 42, None, seq([])])]
+    elif r < .85:
+        ctor = [hx('limit reached'), rng.choice([None, 0, 4096, -1, hx('100'), hx('bad'), seq([])])]
+    else:
+        ctor = [hx('msg'), 100, rng.choice([None, hx('bad'), 5])]
+    return {'ai_tok_exc': 1, 'ctor': ctor}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
+    if function.startswith(AI_NS):
+        full_cls = function.rsplit('::', 1)[0]
+        if full_cls.endswith('TokenLimitReachedException'):
+            return [ai_tok_exc_program(rng) for _ in range(n)]
+        if full_cls.endswith(('AbstractEnum', 'HttpMethodEnum', 'RequestAuthenticationMethod', 'OptionEnum')):
+            return [ai_enum_program(rng, full_cls, method) for _ in range(n)]
+        return [ai_dto_program(rng, full_cls, method) for _ in range(n)]
+    if function.startswith(SP_ENCLOSURE_CLASS + '::'):
+        return [sp_enclosure_program(rng, method) for _ in range(n)]
+    if function.startswith(PSR7_NS):
+        sub = function[len(PSR7_NS):].split('::')[0]
+        if sub in PSR7_CLASSES:
+            return [psr7_program(rng, function) for _ in range(n)]
+        if sub == 'ServerRequest':
+            return [psr7_server_program(rng, method) for _ in range(n)]
+        if sub in ('Stream', 'StreamTrait'):
+            return [psr7_stream_program(rng, method) for _ in range(n)]
+        if sub == 'UploadedFile':
+            return [psr7_upload_program(rng, method) for _ in range(n)]
+        if sub == 'Factory\\Psr17Factory':
+            return [psr7_factory_program(rng, method) for _ in range(n)]
+    if function.startswith(URI_CLASS + '::'):
+        return [uri_program(rng, function) for _ in range(n)]
+    if function.startswith('IXR_Message::'):
+        return [ixrmsg_program(rng, function.split('::')[1]) for _ in range(n)]
+    for _ic in IXR_CLASSES:
+        if function.startswith(f'{_ic}::'):
+            return [ixr_program(rng, function) for _ in range(n)]
+    for _vc in VALUE_CLASSES:
+        if function.startswith(f'SimplePie\\{_vc}::'):
+            return [valueobj_program(rng, function) for _ in range(n)]
+    for _cls, (_path, _kind, _methods) in SP_OBJ.items():
+        if function.startswith(_cls + '::'):
+            maker = {'xmldecl': xmldecl_program, 'httpparser': httpparser_program, 'gzdecode': gzdecode_program, 'sniffer': sniffer_program}[_kind]
+            return [maker(rng, method) for _ in range(n)]
     if cls in ('Ipv6', 'IPv6'):
         items = mixed(rng, IPV6, n)
         return [{'args': [item]} for item in items]
@@ -808,6 +2527,12 @@ def programs_for(function):
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls == 'PHPMailer' and function.split('::')[1] in ('utf8CharBoundary', 'wrapText', 'base64EncodeWrapMB', 'encodeHeader', 'addrFormat', 'addrAppend', 'DKIM_QP', 'DKIM_HeaderC', 'DKIM_BodyC'):
+        return [phpmailer_program2(rng, function) for _ in range(n)]
+    if cls == 'PHPMailer':
+        return [phpmailer_program(rng, function) for _ in range(n)]
+    if cls == 'getid3_lib':
+        return [getid3_program(rng, function) for _ in range(n)]
     if cls == 'Misc':
         return [misc_program(rng, function) for _ in range(n)]
     if cls == 'Utility\\FilteredIterator':
@@ -842,6 +2567,8 @@ def programs_for(function):
             return [{'args': [rng.choice([0, 1, 5, 100, 700, 1400, 5000, 100000, 123456789, 38, 455, 456, 2**31]), rng.choice([0, 1, 2, 3, 5, 10, 100]), rng.choice([True, False])]} for _ in range(n)]
     if cls == 'Iri':
         return [iri_program(rng, function) for _ in range(n)]
+    if cls == 'IRI':
+        return [dict(iri_program(rng, function), sp=True) for _ in range(n)]
     if cls == 'Utility\\CaseInsensitiveDictionary':
         return [dict_program(rng, function, False) for _ in range(n)]
     if cls == 'Response\\Headers':

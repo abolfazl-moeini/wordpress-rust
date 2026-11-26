@@ -401,7 +401,7 @@ fn gz_decode(data: &[u8]) -> Option<Vec<u8>> {
     inflate(data, Mode::Gzip)
 }
 
-fn gz_inflate(data: &[u8]) -> Option<Vec<u8>> {
+pub fn gz_inflate(data: &[u8]) -> Option<Vec<u8>> {
     inflate(data, Mode::Raw)
 }
 

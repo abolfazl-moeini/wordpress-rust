@@ -351,3 +351,19 @@ wprs instance run from different directories, so the bytes can never agree and
 the harness has no normalisation for them. They are not ported as comparable
 functions; `get_theme_file_uri()` and `get_parent_theme_file_uri()` are, and are
 verified by `link-template:site-urls`.
+
+## PHPMailer loops that PHP never leaves
+
+`PHPMailer::wrapText()` in quoted-printable mode (a length of 2 or less, or a
+UTF-8 boundary search that backs up to zero), `PHPMailer::utf8CharBoundary()`
+(a text whose first `=` is followed by a UTF-8 continuation byte) and
+`PHPMailer::base64EncodeWrapMB()` (a line limit that rounds to zero) run
+forever in PHP, growing a string until the process is killed. The ports in
+`wprs-mail::phpmailer_lib` give up after a million steps and raise an `Error`
+("Maximum execution time exceeded"), so a request cannot hang the server. The
+goldens avoid inputs that make the pinned PHP hang, so no case compares the
+two behaviours.
+
+Likewise `SimplePie\HTTP\Parser::chunked()` raises `AssertionError` for a chunk
+size above `PHP_INT_MAX` only when assertions are on (`zend.assertions=1`, the
+reference's setting); the port always raises it.
