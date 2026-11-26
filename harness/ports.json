@@ -38633,5 +38633,23 @@
     "cases": [
       "suite:wpdb::prepare"
     ]
+  },
+  "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::mod_rewrite_rules": {
+    "rust": "wprs_model::rewrite_state::RewriteState::mod_rewrite_rules (use_verbose_rules is never set by core)",
+    "cases": [
+      "suite:WP_Rewrite::mod_rewrite_rules"
+    ]
+  },
+  "hook:wp-includes/class-wp-rewrite.php:mod_rewrite_rules": {
+    "rust": "wprs_model::rewrite_state::RewriteState::mod_rewrite_rules",
+    "cases": [
+      "suite:WP_Rewrite::mod_rewrite_rules"
+    ]
+  },
+  "hook:wp-includes/class-wp-rewrite.php:rewrite_rules": {
+    "rust": "wprs_model::rewrite_state::RewriteState::mod_rewrite_rules",
+    "cases": [
+      "suite:WP_Rewrite::mod_rewrite_rules"
+    ]
   }
 }

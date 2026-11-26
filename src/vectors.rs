@@ -760,6 +760,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wpdb::check_ascii", post_type_api),
     ("wpdb::parse_db_host", post_type_api),
     ("add_rewrite_endpoint", post_type_api),
+    ("WP_Rewrite::mod_rewrite_rules", post_type_api),
     ("_wp_filter_taxonomy_base", post_type_api),
     ("_post_type_meta_capabilities", post_api),
     // Core Taxonomy API (wp-includes/taxonomy.php) + _get_custom_object_labels (post.php).

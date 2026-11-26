@@ -3913,6 +3913,18 @@ foreach ($inputs['cases'] as $case) {
             return (object) $out;
         })(),
         'is_object_in_taxonomy' => is_object_in_taxonomy(wprs_value_in($in['object_type']), wprs_value_in($in['taxonomy'])),
+        'WP_Rewrite::mod_rewrite_rules' => wprs_pt_run($in, static function () use ($in) {
+            $home = hex2bin($in['home']);
+            add_filter('pre_option_home', static fn() => $home);
+            add_filter('pre_option_siteurl', static fn() => $home);
+            foreach ($in['external'] as [$regex, $query]) { $GLOBALS['wp_rewrite']->add_external_rule(hex2bin($regex), hex2bin($query)); }
+            if (null !== $in['filter']) { $suffix = hex2bin($in['filter']); add_filter('mod_rewrite_rules', static fn($rules) => $rules . $suffix); }
+            if ($in['deprecated']) {
+                add_filter('deprecated_hook_trigger_error', '__return_false');
+                add_filter('rewrite_rules', static fn($rules) => $rules . '#dep');
+            }
+            return bin2hex($GLOBALS['wp_rewrite']->mod_rewrite_rules());
+        }),
         'add_rewrite_endpoint' => wprs_pt_run($in, static function () use ($in) {
             $results = [];
             $feeds = [];
@@ -4558,6 +4570,7 @@ $post_fns = [
     'register_post_type', 'unregister_post_type', 'create_initial_post_types', 'wp_queue_posts_for_term_meta_lazyload',
 ];
 $rewrite_fns = ['add_rewrite_endpoint', '_wp_filter_taxonomy_base'];
+$rewrite_class_fns = ['WP_Rewrite::mod_rewrite_rules'];
 $wpdb_fns = ['wpdb::prepare', 'wpdb::esc_like', 'wpdb::quote_identifier', 'wpdb::_escape_identifier_value', 'wpdb::_weak_escape', 'wpdb::check_ascii', 'wpdb::parse_db_host'];
 $taxonomy_fns = [
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
@@ -4580,9 +4593,10 @@ $ref_file = in_array($function, $plugin_fns, true) ? 'wp-includes/plugin.php::'
     : (in_array($function, $load_fns, true) ? 'wp-includes/load.php::'
     : (in_array($function, $post_fns, true) ? 'wp-includes/post.php::'
     : (in_array($function, $wpdb_fns, true) ? 'wp-includes/class-wpdb.php::'
+    : (in_array($function, $rewrite_class_fns, true) ? 'wp-includes/class-wp-rewrite.php::'
     : (in_array($function, $rewrite_fns, true) ? 'wp-includes/rewrite.php::'
     : (in_array($function, $taxonomy_fns, true) ? 'wp-includes/taxonomy.php::'
-    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::'))))))))));
+    : ('plugins_url' === $function ? 'wp-includes/link-template.php::' : 'wp-includes/functions.php::')))))))))));
 
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
     'reference' => $ref_file . $function, 'cases' => $output]);

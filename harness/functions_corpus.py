@@ -153,6 +153,7 @@ COUNTS = {
     'add_rewrite_endpoint': 64, '_wp_filter_taxonomy_base': 64, 'wp_queue_posts_for_term_meta_lazyload': 64,
     'wpdb::esc_like': 64, 'wpdb::quote_identifier': 64, 'wpdb::_escape_identifier_value': 64, 'wpdb::_weak_escape': 64,
     'wpdb::check_ascii': 64, 'wpdb::parse_db_host': 128, 'wpdb::prepare': 400,
+    'WP_Rewrite::mod_rewrite_rules': 64,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -221,6 +222,7 @@ POST = {
 }
 WPDB = {'wpdb::prepare', 'wpdb::esc_like', 'wpdb::quote_identifier', 'wpdb::_escape_identifier_value', 'wpdb::_weak_escape', 'wpdb::check_ascii', 'wpdb::parse_db_host'}
 REWRITE = {'add_rewrite_endpoint', '_wp_filter_taxonomy_base'}
+REWRITE_CLASS = {'WP_Rewrite::mod_rewrite_rules'}
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
     'get_taxonomies', 'is_object_in_taxonomy', 'register_taxonomy',
@@ -244,6 +246,7 @@ FUNCTIONS = {
            'wp-includes/load.php' if name in LOAD else
            'wp-includes/post.php' if name in POST else
            'wp-includes/class-wpdb.php' if name in WPDB else
+           'wp-includes/class-wp-rewrite.php' if name in REWRITE_CLASS else
            'wp-includes/rewrite.php' if name in REWRITE else
            'wp-includes/taxonomy.php' if name in TAXONOMY else SOURCE, count)
     for name, count in COUNTS.items()
@@ -3050,6 +3053,13 @@ def programs(function):
                         terms = [rng.choice([rng.randint(1, 30), {'s': str(rng.randint(1, 30))}, {'o': rng.randint(1, 30)}, 'junk']) for _ in range(rng.randint(0, 3))]
                         cache.append({'taxonomy': tax.encode().hex(), 'post_id': post['id'], 'terms': terms, 'raw': rng.random() < .1})
             item = {'posts': posts, 'cache': cache}
+        elif function == 'WP_Rewrite::mod_rewrite_rules':
+            h = lambda text: text.encode().hex()
+            item = {'structure': h(rng.choice(PT_STRUCTURES)),
+                    'home': h(rng.choice(['http://example.test', 'http://example.test/', 'http://example.test/blog', 'http://example.test/blog/', 'https://example.test:8080/a/b',
+                                          'http://example.test/x?y=1', 'http://example.test/sub/dir/'])),
+                    'external': [[h(rng.choice(['^x/(.+?)/y$', 'wp-content/.+?/z', '^plain$'])), h(rng.choice(['x.php?a=$1', 'y.php', 'wp-admin/z.php?q=1']))] for _ in range(rng.choice([0, 0, 1, 2]))],
+                    'filter': rng.choice([None, None, h('#extra\n')]), 'deprecated': rng.random() < .25}
         elif function == 'add_rewrite_endpoint':
             item = rewrite_program(rng)
         elif function == '_wp_filter_taxonomy_base':

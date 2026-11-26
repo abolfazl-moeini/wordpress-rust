@@ -277,4 +277,93 @@ impl RewriteState {
             Value::String(query.to_vec()),
         );
     }
+
+    /// `WP_Rewrite::using_permalinks()`.
+    pub fn using_permalinks(&self) -> bool {
+        !self.permalink_structure.is_empty() && self.permalink_structure != b"0"
+    }
+
+    /// `WP_Rewrite::mod_rewrite_rules()` for `use_verbose_rules` false (core
+    /// never sets it), given `home_url()`: the `.htaccess` rules text.
+    pub fn mod_rewrite_rules<C: wprs_hooks::HookContext>(
+        &self,
+        ctx: &mut C,
+        home_url: &[u8],
+    ) -> Vec<u8> {
+        if !self.using_permalinks() {
+            return Vec::new();
+        }
+        // parse_url( home_url() )['path'], trailingslashit()ed, else '/'.
+        let home_root = match url_path(home_url) {
+            Some(path) => wprs_formatting::strings::trailingslashit(path),
+            None => b"/".to_vec(),
+        };
+        let mut rules: Vec<u8> = b"<IfModule mod_rewrite.c>\nRewriteEngine On\n".to_vec();
+        rules.extend_from_slice(b"RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]\n");
+        rules.extend_from_slice(b"RewriteBase ");
+        rules.extend_from_slice(&home_root);
+        rules.extend_from_slice(b"\n");
+        rules.extend_from_slice(b"RewriteRule ^index\\.php$ - [L]\n");
+        for (match_, query) in self.non_wp_rules.iter() {
+            let key = match match_ {
+                Key::Int(i) => i.to_string().into_bytes(),
+                Key::String(b) => b.clone(),
+            };
+            let key = replace_bytes(&key, b".+?", b".+");
+            rules.extend_from_slice(b"RewriteRule ^");
+            rules.extend_from_slice(&key);
+            rules.push(b' ');
+            rules.extend_from_slice(&home_root);
+            rules.extend_from_slice(&query.to_string_bytes());
+            rules.extend_from_slice(b" [QSA,L]\n");
+        }
+        rules.extend_from_slice(
+            b"RewriteCond %{REQUEST_FILENAME} !-f\nRewriteCond %{REQUEST_FILENAME} !-d\nRewriteRule . ",
+        );
+        rules.extend_from_slice(&home_root);
+        rules.extend_from_slice(&self.index);
+        rules.extend_from_slice(b" [L]\n</IfModule>\n");
+        let filtered =
+            wprs_hooks::apply_filters(ctx, "mod_rewrite_rules", Value::String(rules), &[]);
+        wprs_hooks::apply_filters_deprecated(
+            ctx,
+            "rewrite_rules",
+            &[filtered],
+            b"1.5.0",
+            b"mod_rewrite_rules",
+            b"",
+            false,
+        )
+        .to_string_bytes()
+    }
+}
+
+fn replace_bytes(subject: &[u8], search: &[u8], replace: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(subject.len());
+    let mut at = 0;
+    while at < subject.len() {
+        if subject[at..].starts_with(search) {
+            out.extend_from_slice(replace);
+            at += search.len();
+        } else {
+            out.push(subject[at]);
+            at += 1;
+        }
+    }
+    out
+}
+
+/// The `path` of `parse_url( $url )` for `scheme://authority/path?query#fragment`.
+fn url_path(url: &[u8]) -> Option<&[u8]> {
+    let after_scheme = url
+        .windows(3)
+        .position(|w| w == b"://")
+        .map_or(url, |at| &url[at + 3..]);
+    let start = after_scheme.iter().position(|b| *b == b'/')?;
+    let rest = &after_scheme[start..];
+    let end = rest
+        .iter()
+        .position(|b| *b == b'?' || *b == b'#')
+        .unwrap_or(rest.len());
+    Some(&rest[..end])
 }

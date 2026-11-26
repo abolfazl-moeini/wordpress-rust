@@ -378,6 +378,57 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
                 "state": snapshot(&mut ctx, &state, &names),
             }))
         }
+        "WP_Rewrite::mod_rewrite_rules" => {
+            let mut rewrite = wprs_model::rewrite_state::RewriteState::new(&structure);
+            for pair in input
+                .get("external")
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let pair = pair.as_array().ok_or("external pair")?;
+                rewrite.add_external_rule(&hex_bytes(&pair[0])?, &hex_bytes(&pair[1])?);
+            }
+            if let Some(suffix) = input.get("filter").filter(|v| !v.is_null()) {
+                let suffix = hex_bytes(suffix)?;
+                ctx.hooks.add(
+                    "mod_rewrite_rules",
+                    "suffix",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_, args| {
+                            let mut text =
+                                args.first().map(Value::to_string_bytes).unwrap_or_default();
+                            text.extend_from_slice(&suffix);
+                            Value::String(text)
+                        }),
+                        accepted_args: 1,
+                    },
+                );
+            }
+            if input
+                .get("deprecated")
+                .and_then(Json::as_bool)
+                .unwrap_or(false)
+            {
+                ctx.hooks.add(
+                    "rewrite_rules",
+                    "dep",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_, args| {
+                            let mut text =
+                                args.first().map(Value::to_string_bytes).unwrap_or_default();
+                            text.extend_from_slice(b"#dep");
+                            Value::String(text)
+                        }),
+                        accepted_args: 1,
+                    },
+                );
+            }
+            let home = hex_bytes(input.get("home").ok_or("missing home")?)?;
+            Ok(json!(hex_out(&rewrite.mod_rewrite_rules(&mut ctx, &home))))
+        }
         "add_rewrite_endpoint" => {
             let steps = input
                 .get("steps")
