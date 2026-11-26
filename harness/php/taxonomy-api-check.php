@@ -604,6 +604,52 @@ foreach ($input['calls'] as $case) {
         case 'wp_calculate_image_sizes':
             $val = wp_calculate_image_sizes($cargs[0], $cargs[1] ?? null, $cargs[2] ?? null, $cargs[3] ?? 0);
             break;
+        case 'get_image_tag':
+            $val = get_image_tag($cargs[0], $cargs[1] ?? '', $cargs[2] ?? '', $cargs[3] ?? '', $cargs[4] ?? 'medium');
+            break;
+        case 'wp_get_attachment_image':
+            $val = wp_get_attachment_image($cargs[0], $cargs[1] ?? 'thumbnail', $cargs[2] ?? false, $cargs[3] ?? '');
+            break;
+        case 'image_get_intermediate_size':
+            $val = image_get_intermediate_size($cargs[0], $cargs[1] ?? 'thumbnail');
+            break;
+        case 'get_attached_media': {
+            $res = get_attached_media($cargs[0], $cargs[1] ?? 0);
+            if (is_array($res)) {
+                $mapped = [];
+                foreach ($res as $k => $v) {
+                    $mapped[$k] = ($v instanceof WP_Post) ? (int) $v->ID : $v;
+                }
+                $val = $mapped;
+            } else {
+                $val = $res;
+            }
+            break;
+        }
+        case 'get_intermediate_image_sizes':
+            $val = get_intermediate_image_sizes();
+            break;
+        case 'attachment_url_to_postid':
+            $val = attachment_url_to_postid($cargs[0]);
+            break;
+        case 'wp_audio_shortcode':
+            $val = wp_audio_shortcode($cargs[0], $cargs[1] ?? '');
+            break;
+        case 'wp_video_shortcode':
+            $val = wp_video_shortcode($cargs[0], $cargs[1] ?? '');
+            break;
+        case 'gallery_shortcode':
+            $val = gallery_shortcode($cargs[0]);
+            break;
+        case 'get_post_galleries':
+            $val = get_post_galleries($cargs[0], $cargs[1] ?? true);
+            break;
+        case 'get_post_gallery':
+            $val = get_post_gallery($cargs[0], $cargs[1] ?? true);
+            break;
+        case 'wp_playlist_shortcode':
+            $val = wp_playlist_shortcode($cargs[0]);
+            break;
         case 'wp_mediaelement_fallback':
             $val = wp_mediaelement_fallback($cargs[0]);
             break;

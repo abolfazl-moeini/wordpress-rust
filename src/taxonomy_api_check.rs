@@ -1708,6 +1708,205 @@ fn dispatch(
                 }
             }
         }
+        "get_image_tag" => {
+            let size = if args.len() > 4 {
+                arg(4)
+            } else {
+                text("medium")
+            };
+            match wprs_theme::attachment::get_image_tag(
+                ctx,
+                arg(0).to_int(),
+                &bytes_arg(args, 1, ""),
+                &bytes_arg(args, 2, ""),
+                &bytes_arg(args, 3, ""),
+                &size,
+            ) {
+                Ok(html) => Value::String(html),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_get_attachment_image" => {
+            let size = if args.len() > 1 {
+                arg(1)
+            } else {
+                text("thumbnail")
+            };
+            let icon = arg(2).to_bool();
+            let mut attr_vec = Vec::new();
+            if let Value::Array(arr) = arg(3) {
+                for (k, v) in arr.iter() {
+                    let kb = match k {
+                        Key::String(s) => s.clone(),
+                        Key::Int(n) => n.to_string().into_bytes(),
+                    };
+                    attr_vec.push((kb, v.clone()));
+                }
+            }
+            match wprs_theme::attachment::wp_get_attachment_image_full(
+                ctx,
+                arg(0).to_int(),
+                &size,
+                icon,
+                &attr_vec,
+                false,
+            ) {
+                Ok(html) => Value::String(html),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "image_get_intermediate_size" => {
+            let size = if args.len() > 1 {
+                arg(1)
+            } else {
+                text("thumbnail")
+            };
+            match wprs_theme::attachment::image_get_intermediate_size(ctx, arg(0).to_int(), &size) {
+                Ok(v) => v,
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "get_attached_media" => {
+            let mtype = String::from_utf8_lossy(&bytes_arg(args, 0, "")).into_owned();
+            match wprs_theme::attachment::get_attached_media_value(ctx, &mtype, arg(1).to_int()) {
+                Ok(Value::Array(arr)) => {
+                    let mut out = PhpArray::new();
+                    for (k, v) in arr.iter() {
+                        let mapped = match v {
+                            Value::Array(post) => post
+                                .get(&Key::String(b"ID".to_vec()))
+                                .map(|id| Value::Int(id.to_int()))
+                                .unwrap_or_else(|| v.clone()),
+                            Value::Object { properties, .. } => properties
+                                .get(&Key::String(b"ID".to_vec()))
+                                .map(|id| Value::Int(id.to_int()))
+                                .unwrap_or_else(|| v.clone()),
+                            other => other.clone(),
+                        };
+                        out.insert(k.clone(), mapped);
+                    }
+                    Value::Array(out)
+                }
+                Ok(other) => other,
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "get_intermediate_image_sizes" => {
+            wprs_theme::media_filters::get_intermediate_image_sizes(ctx)
+        }
+        "attachment_url_to_postid" => {
+            match crate::admin::post_ajax::attachment_url_to_postid(ctx, &bytes_arg(args, 0, "")) {
+                Ok(id) => Value::Int(id),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_error", text(&error));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_audio_shortcode" => {
+            let attr = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            match wprs_feeds::content::shortcodes::wp_audio_shortcode(ctx, &attr) {
+                Ok(Some(html)) => Value::String(html),
+                Ok(None) => Value::Null,
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_feed_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_video_shortcode" => {
+            let attr = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            match wprs_feeds::content::shortcodes::wp_video_shortcode(ctx, &attr) {
+                Ok(Some(html)) => Value::String(html),
+                Ok(None) => Value::Null,
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_feed_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "gallery_shortcode" => {
+            let attr = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let inst = {
+                let st = wprs_feeds::FeedContext::feed_state(ctx);
+                st.shortcodes.gallery_instance += 1;
+                st.shortcodes.gallery_instance
+            };
+            match wprs_theme::gallery_shortcode::render(ctx, &attr, inst) {
+                Ok(html) => Value::String(html),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "get_post_galleries" => {
+            let html = if args.len() > 1 {
+                arg(1).to_bool()
+            } else {
+                true
+            };
+            match wprs_theme::gallery_shortcode::get_post_galleries(ctx, arg(0).to_int(), html) {
+                Ok(list) => {
+                    let mut out = PhpArray::new();
+                    for (i, v) in list.into_iter().enumerate() {
+                        out.insert(Key::Int(i as i64), v);
+                    }
+                    Value::Array(out)
+                }
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "get_post_gallery" => {
+            let html = if args.len() > 1 {
+                arg(1).to_bool()
+            } else {
+                true
+            };
+            match wprs_theme::gallery_shortcode::get_post_gallery(ctx, arg(0).to_int(), html) {
+                Ok(v) => v,
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_playlist_shortcode" => {
+            let attr = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            match wprs_theme::playlist_shortcode::render(ctx, &attr) {
+                Ok(html) => Value::String(html),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
         "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
             ctx,
             arg(0).to_int(),

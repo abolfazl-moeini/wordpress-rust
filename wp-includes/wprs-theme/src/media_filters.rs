@@ -318,3 +318,30 @@ pub fn file_is_displayable_image<C: ThemeContext>(ctx: &mut C, path: &[u8]) -> V
         &[Value::String(path.to_vec())],
     )
 }
+
+/// `get_intermediate_image_sizes()` (wp-includes/media.php).
+pub fn get_intermediate_image_sizes<C: ThemeContext>(ctx: &mut C) -> Value {
+    let mut sizes = PhpArray::new();
+    let mut idx = 0i64;
+    for name in [
+        "thumbnail",
+        "medium",
+        "medium_large",
+        "large",
+        "1536x1536",
+        "2048x2048",
+    ] {
+        sizes.insert(Key::Int(idx), text(name));
+        idx += 1;
+    }
+    for (name, ..) in &ctx.theme_state().classic.image_sizes {
+        if !matches!(
+            name.as_str(),
+            "thumbnail" | "medium" | "medium_large" | "large" | "1536x1536" | "2048x2048"
+        ) {
+            sizes.insert(Key::Int(idx), text(name));
+            idx += 1;
+        }
+    }
+    apply_filters(ctx, "intermediate_image_sizes", Value::Array(sizes), &[])
+}

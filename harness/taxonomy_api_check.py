@@ -138,18 +138,19 @@ def dataset():
         'medium_large': {'file': 'a-768x614.jpg', 'width': 768, 'height': 614, 'mime-type': 'image/jpeg'}},
         'image_meta': {'aperture': '0', 'credit': ''}}
     png_meta = {'width': 64, 'height': 48, 'file': '2025/01/b.png', 'sizes': {}}
-    att_rows = [(2001, 'a', 'image/jpeg', '2025/01/a.jpg', jpeg_meta), (2002, 'b', 'image/png', '2025/01/b.png', png_meta),
-                (2003, 'c', 'application/pdf', '2025/01/c.pdf', None), (2004, 'd', 'image/jpeg', '2025/01/d.jpg', None)]
+    att_rows = [(2001, 'a', 'image/jpeg', '2025/01/a.jpg', jpeg_meta, 1001), (2002, 'b', 'image/png', '2025/01/b.png', png_meta, 0),
+                (2003, 'c', 'application/pdf', '2025/01/c.pdf', None, 1001), (2004, 'd', 'image/jpeg', '2025/01/d.jpg', None, 0)]
     setup.append(
         'INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,'
         'post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,'
         'post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES '
         + ','.join(
-            f"({pid},1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Att {nm}','','inherit','open','closed','','att-{nm}','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'http://127.0.0.1:8081/wp-content/uploads/{rel}',0,'attachment',{esc(mime)},0)"
-            for pid, nm, mime, rel, _ in att_rows
+            f"({pid},1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Att {nm}','','inherit','open','closed','','att-{nm}','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',{parent},'http://127.0.0.1:8081/wp-content/uploads/{rel}',0,'attachment',{esc(mime)},0)"
+            for pid, nm, mime, rel, _, parent in att_rows
         )
+        + ",(2009,1,'2025-01-01 00:00:00','2025-01-01 00:00:00','[gallery ids=\"2001\"]','Gallery Post','','publish','open','open','','gallery-post','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'',0,'post','',0)"
     )
-    for pid, nm, mime, rel, meta in att_rows:
+    for pid, nm, mime, rel, meta, _ in att_rows:
         setup.append(f"-- both:INSERT INTO {{prefix}}postmeta (post_id, meta_key, meta_value) VALUES ({pid}, '_wp_attached_file', {esc(rel)})")
         if meta is not None:
             setup.append(f"-- php:INSERT INTO {{prefix}}postmeta (post_id, meta_key, meta_value) VALUES ({pid}, '_wp_attachment_metadata', {esc(php_ser(meta))})")
@@ -1240,6 +1241,98 @@ def media_filter_calls():
         calls.append({'fn': 'wp_calculate_image_sizes_db', 'args': [size, 'a.jpg', None, 2001], 'filters': {'wp_calculate_image_sizes': '100vw'}})
         calls.append({'fn': 'wp_calculate_image_sizes_db', 'args': [size, None, {'width': 50, 'height': 40, 'sizes': {'medium': {'width': 20, 'height': 10}}}, 2001],
                       'record_hooks': ['wp_calculate_image_sizes']})
+    # get_image_tag + get_image_tag_class / get_image_tag filters
+    for aid in (2001, 2002, 2003, 99999):
+        calls.append({'fn': 'get_image_tag', 'args': [aid, 'Alt text', 'Title text', 'left', 'medium']})
+    calls.append({'fn': 'get_image_tag', 'args': [2001, 'Alt', '', 'none', [300, 240]]})
+    calls.append({'fn': 'get_image_tag', 'args': [2001, 'Alt', 'Tit', 'right', 'medium'], 'record_hooks': ['get_image_tag_class', 'get_image_tag']})
+    calls.append({'fn': 'get_image_tag', 'args': [2001, 'Alt', 'Tit', 'right', 'medium'], 'filters': {'get_image_tag_class': 'custom-cls'}})
+    calls.append({'fn': 'get_image_tag', 'args': [2001, 'Alt', 'Tit', 'right', 'medium'], 'filters': {'get_image_tag': '<figure/>'}})
+    # wp_get_attachment_image + wp_get_attachment_image filter
+    for aid, size in ((2001, 'medium'), (2001, 'full'), (2002, 'thumbnail'), (2003, 'full'), (99999, 'medium')):
+        calls.append({'fn': 'wp_get_attachment_image', 'args': [aid, size]})
+        calls.append({'fn': 'wp_get_attachment_image', 'args': [aid, size], 'record_hooks': ['wp_get_attachment_image']})
+    calls.append({'fn': 'wp_get_attachment_image', 'args': [2001, 'medium', False, {'class': 'my-img', 'alt': 'A & B'}],
+                  'record_hooks': ['wp_get_attachment_image']})
+    calls.append({'fn': 'wp_get_attachment_image', 'args': [2001, 'medium'], 'filters': {'wp_get_attachment_image': '<picture/>'}})
+    calls.append({'fn': 'wp_get_attachment_image', 'args': [99999, 'medium'], 'filters': {'wp_get_attachment_image': '<fallback/>'}})
+    # image_get_intermediate_size + filter
+    for aid in (2001, 2002, 2003, 99999):
+        for size in ('thumbnail', 'medium', 'large', 'bogus', [300, 240], [100, 100]):
+            calls.append({'fn': 'image_get_intermediate_size', 'args': [aid, size]})
+    calls.append({'fn': 'image_get_intermediate_size', 'args': [2001, 'medium'], 'record_hooks': ['image_get_intermediate_size']})
+    calls.append({'fn': 'image_get_intermediate_size', 'args': [2001, [300, 240]], 'record_hooks': ['image_get_intermediate_size']})
+    calls.append({'fn': 'image_get_intermediate_size', 'args': [2001, 'medium'],
+                  'filters': {'image_get_intermediate_size': {'file': 'x.jpg', 'width': 12, 'height': 34}}})
+    calls.append({'fn': 'wp_get_attachment_image_src', 'args': [2001, 'medium'],
+                  'filters': {'image_get_intermediate_size': {'file': 'x.jpg', 'width': 12, 'height': 34}}})
+    # get_attached_media + get_attached_media_args / get_attached_media filters
+    for mtype, pid in (('image', 1001), ('', 1001), ('application/pdf', 1001), ('audio', 1001), ('image', 99999), ('image', 0)):
+        calls.append({'fn': 'get_attached_media', 'args': [mtype, pid]})
+    calls.append({'fn': 'get_attached_media', 'args': ['image', 1001], 'record_hooks': ['get_attached_media_args', 'get_attached_media']})
+    calls.append({'fn': 'get_attached_media', 'args': ['image', 1001], 'filters': {'get_attached_media': []}})
+    calls.append({'fn': 'get_attached_media', 'args': ['image', 1001],
+                  'filters': {'get_attached_media_args': {'post_parent': 1001, 'post_type': 'attachment', 'post_mime_type': 'application/pdf', 'posts_per_page': -1, 'orderby': 'menu_order', 'order': 'ASC'}}})
+    # get_intermediate_image_sizes + intermediate_image_sizes filter
+    calls.append({'fn': 'get_intermediate_image_sizes', 'args': []})
+    calls.append({'fn': 'get_intermediate_image_sizes', 'args': [], 'record_hooks': ['intermediate_image_sizes']})
+    calls.append({'fn': 'get_intermediate_image_sizes', 'args': [], 'filters': {'intermediate_image_sizes': ['thumb', 'custom']}})
+    # attachment_url_to_postid + pre_attachment_url_to_postid / attachment_url_to_postid filters
+    for url in ('http://127.0.0.1:8081/wp-content/uploads/2025/01/a.jpg',
+                'https://127.0.0.1:8081/wp-content/uploads/2025/01/b.png',
+                'http://127.0.0.1:8081/wp-content/uploads/2025/01/missing.jpg',
+                '2025/01/c.pdf', ''):
+        calls.append({'fn': 'attachment_url_to_postid', 'args': [url]})
+    calls.append({'fn': 'attachment_url_to_postid', 'args': ['http://127.0.0.1:8081/wp-content/uploads/2025/01/a.jpg'],
+                  'record_hooks': ['pre_attachment_url_to_postid', 'attachment_url_to_postid']})
+    calls.append({'fn': 'attachment_url_to_postid', 'args': ['http://127.0.0.1:8081/wp-content/uploads/2025/01/missing.jpg'],
+                  'record_hooks': ['pre_attachment_url_to_postid', 'attachment_url_to_postid']})
+    calls.append({'fn': 'attachment_url_to_postid', 'args': ['http://127.0.0.1:8081/wp-content/uploads/2025/01/a.jpg'],
+                  'filters': {'pre_attachment_url_to_postid': 777}})
+    calls.append({'fn': 'attachment_url_to_postid', 'args': ['http://127.0.0.1:8081/wp-content/uploads/2025/01/a.jpg'],
+                  'filters': {'pre_attachment_url_to_postid': 0}})
+    calls.append({'fn': 'attachment_url_to_postid', 'args': ['http://127.0.0.1:8081/wp-content/uploads/2025/01/missing.jpg'],
+                  'filters': {'attachment_url_to_postid': 888}})
+    # wp_audio_shortcode + 4 hooks
+    calls.append({'fn': 'wp_audio_shortcode', 'args': [{'src': 'http://example.com/a.mp3'}]})
+    calls.append({'fn': 'wp_audio_shortcode', 'args': [{'src': 'http://example.com/a.mp3'}],
+                  'record_hooks': ['wp_audio_shortcode_override', 'wp_audio_shortcode_library', 'wp_audio_shortcode_class', 'wp_audio_shortcode']})
+    calls.append({'fn': 'wp_audio_shortcode', 'args': [{'src': 'http://example.com/a.mp3'}],
+                  'filters': {'wp_audio_shortcode_override': '<custom-audio/>'}})
+    calls.append({'fn': 'wp_audio_shortcode', 'args': [{'src': 'http://example.com/a.mp3'}],
+                  'filters': {'wp_audio_shortcode_library': 'custom', 'wp_audio_shortcode_class': 'my-audio'}})
+    calls.append({'fn': 'wp_audio_shortcode', 'args': [{'src': 'http://example.com/a.mp3'}],
+                  'filters': {'wp_audio_shortcode': '<wrapped-audio/>'}})
+    # wp_video_shortcode + 4 hooks
+    calls.append({'fn': 'wp_video_shortcode', 'args': [{'src': 'http://example.com/v.mp4'}]})
+    calls.append({'fn': 'wp_video_shortcode', 'args': [{'src': 'http://example.com/v.mp4'}],
+                  'record_hooks': ['wp_video_shortcode_override', 'wp_video_shortcode_library', 'wp_video_shortcode_class', 'wp_video_shortcode']})
+    calls.append({'fn': 'wp_video_shortcode', 'args': [{'src': 'http://example.com/v.mp4'}],
+                  'filters': {'wp_video_shortcode_override': '<custom-video/>'}})
+    calls.append({'fn': 'wp_video_shortcode', 'args': [{'src': 'http://example.com/v.mp4'}],
+                  'filters': {'wp_video_shortcode_library': 'custom', 'wp_video_shortcode_class': 'my-video'}})
+    calls.append({'fn': 'wp_video_shortcode', 'args': [{'src': 'http://example.com/v.mp4'}],
+                  'filters': {'wp_video_shortcode': '<wrapped-video/>'}})
+    # gallery_shortcode + post_gallery / use_default_gallery_style / gallery_style
+    calls.append({'fn': 'gallery_shortcode', 'args': [{'ids': '2001'}],
+                  'record_hooks': ['post_gallery', 'use_default_gallery_style', 'gallery_style']})
+    calls.append({'fn': 'gallery_shortcode', 'args': [{'ids': '2001'}],
+                  'filters': {'post_gallery': '<custom-gallery/>'}})
+    calls.append({'fn': 'gallery_shortcode', 'args': [{'ids': '2001'}],
+                  'filters': {'use_default_gallery_style': True}})
+    calls.append({'fn': 'gallery_shortcode', 'args': [{'ids': '2001'}],
+                  'filters': {'use_default_gallery_style': False, 'gallery_style': '<div class="g">'}})
+    # get_post_galleries + get_post_gallery (post 2009 has [gallery ids="2001"])
+    calls.append({'fn': 'get_post_galleries', 'args': [1001, False]})
+    calls.append({'fn': 'get_post_galleries', 'args': [2009, False], 'record_hooks': ['get_post_galleries']})
+    calls.append({'fn': 'get_post_galleries', 'args': [2009, False], 'filters': {'get_post_galleries': ['custom']}})
+    calls.append({'fn': 'get_post_gallery', 'args': [2009, False], 'record_hooks': ['get_post_gallery']})
+    calls.append({'fn': 'get_post_gallery', 'args': [2009, False], 'filters': {'get_post_gallery': '<g/>'}})
+    # wp_playlist_shortcode + post_playlist / wp_playlist_scripts
+    calls.append({'fn': 'wp_playlist_shortcode', 'args': [{'ids': '2001'}],
+                  'record_hooks': ['post_playlist', 'wp_playlist_scripts']})
+    calls.append({'fn': 'wp_playlist_shortcode', 'args': [{'ids': '2001'}],
+                  'filters': {'post_playlist': '<custom-playlist/>'}})
     for url in ('https://example.com/a.mp3', 'a b.mp3?x=1&y=2', '', "http://x/'q\"'"):
         calls.append({'fn': 'wp_mediaelement_fallback', 'args': [url]})
     calls.append({'fn': 'wp_mediaelement_fallback', 'args': ['https://example.com/a.mp3'], 'record_hooks': ['wp_mediaelement_fallback']})
