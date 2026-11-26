@@ -1411,7 +1411,7 @@ pub fn wp_calculate_image_sizes<C: ThemeContext>(
     image_meta: Option<&PhpArray>,
     attachment_id: i64,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    require_unhooked(ctx, &["wp_calculate_image_sizes"])?;
+    let mut meta_for_filter: Option<PhpArray> = image_meta.cloned();
     let width = match size {
         Value::Array(arr) => arr.get(&Key::Int(0)).map_or(0, |v| v.to_int().abs()),
         Value::String(s) => {
@@ -1424,13 +1424,28 @@ pub fn wp_calculate_image_sizes<C: ThemeContext>(
                 }
                 _ => image_meta,
             };
+            meta_for_filter = meta.cloned();
             meta.and_then(|m| get_image_size_from_meta(s, m))
                 .map_or(0, |(w, _)| w.abs())
         }
         _ => 0,
     };
-    let _ = image_src;
-    Ok((width != 0).then(|| format!("(max-width: {width}px) 100vw, {width}px").into_bytes()))
+    if width == 0 {
+        return Ok(None);
+    }
+    let sizes = format!("(max-width: {width}px) 100vw, {width}px").into_bytes();
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_calculate_image_sizes",
+        Value::String(sizes),
+        &[
+            size.clone(),
+            image_src.map_or(Value::Null, |s| Value::String(s.to_vec())),
+            meta_for_filter.map_or(Value::Null, Value::Array),
+            Value::Int(attachment_id),
+        ],
+    );
+    Ok(Some(filtered.to_string_bytes()))
 }
 
 /// post.php::wp_mime_type_icon( $attachment_id, '.svg' ) for an attachment.

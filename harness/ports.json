@@ -23746,7 +23746,7 @@
     ]
   },
   "function:wp-includes/media.php:wp_calculate_image_sizes": {
-    "rust": "wprs-media::srcset::calculate_sizes and wprs-theme::attachment::wp_calculate_image_sizes; wprs-theme::media_filters::wp_calculate_image_sizes",
+    "rust": "wprs-theme::attachment::wp_calculate_image_sizes",
     "cases": [
       "media:content-tags",
       "media:upload",
@@ -46336,7 +46336,7 @@
     ]
   },
   "hook:wp-includes/media.php:wp_calculate_image_sizes": {
-    "rust": "wprs-theme::media_filters::wp_calculate_image_sizes",
+    "rust": "wprs-theme::media_filters::wp_calculate_image_sizes; wprs-theme::attachment::wp_calculate_image_sizes",
     "cases": [
       "taxonomy-api:media-filters"
     ]

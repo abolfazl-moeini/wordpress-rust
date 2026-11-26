@@ -1232,6 +1232,14 @@ def media_filter_calls():
                 {'wp_calculate_image_srcset_meta': {'width': 1, 'height': 1, 'file': 'x/y.jpg', 'sizes': {}}},
                 {'wp_calculate_image_srcset_meta': smeta}, {'wp_calculate_image_srcset_meta': 'junk'}):
         calls.append({'fn': 'wp_calculate_image_srcset', 'args': [[300, 240], base + 'a-300x240.jpg', smeta, 7], 'filters': flt})
+    for aid in (2001, 2002, 2003, 2004, 99999):
+        for size in ('medium', 'full', 'thumbnail', 'bogus', [320, 200]):
+            calls.append({'fn': 'wp_calculate_image_sizes_db', 'args': [size, 'a.jpg', None, aid]})
+    for size in ('medium', 'full'):
+        calls.append({'fn': 'wp_calculate_image_sizes_db', 'args': [size, 'a.jpg', None, 2001], 'record_hooks': ['wp_calculate_image_sizes']})
+        calls.append({'fn': 'wp_calculate_image_sizes_db', 'args': [size, 'a.jpg', None, 2001], 'filters': {'wp_calculate_image_sizes': '100vw'}})
+        calls.append({'fn': 'wp_calculate_image_sizes_db', 'args': [size, None, {'width': 50, 'height': 40, 'sizes': {'medium': {'width': 20, 'height': 10}}}, 2001],
+                      'record_hooks': ['wp_calculate_image_sizes']})
     for url in ('https://example.com/a.mp3', 'a b.mp3?x=1&y=2', '', "http://x/'q\"'"):
         calls.append({'fn': 'wp_mediaelement_fallback', 'args': [url]})
     calls.append({'fn': 'wp_mediaelement_fallback', 'args': ['https://example.com/a.mp3'], 'record_hooks': ['wp_mediaelement_fallback']})

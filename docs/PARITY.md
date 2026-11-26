@@ -4663,7 +4663,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | set_post_thumbnail_size | wp-includes/media.php | verified | wprs-theme::classic::set_post_thumbnail_size; media:content-tags |
 | function | wp_add_crossorigin_attributes | wp-includes/media.php | verified | src/admin/cross_origin.rs::add_crossorigin_attributes; media:content-tags |
 | function | wp_audio_shortcode | wp-includes/media.php | verified | wp-includes/wprs-feeds/src/shortcodes.rs::wp_audio_shortcode; media:content-tags |
-| function | wp_calculate_image_sizes | wp-includes/media.php | verified | wprs-media::srcset::calculate_sizes and wprs-theme::attachment::wp_calculate_image_sizes; wprs-theme::media_filters::wp_calculate_image_sizes; media:content-tags, media:upload, taxonomy-api:media-filters
+| function | wp_calculate_image_sizes | wp-includes/media.php | verified | wprs-theme::attachment::wp_calculate_image_sizes; media:content-tags, media:upload, taxonomy-api:media-filters
 | function | wp_calculate_image_srcset | wp-includes/media.php | verified | wprs-media::srcset::calculate_srcset and wprs-theme::attachment::wp_calculate_image_srcset; wprs-theme::attachment::calculate_srcset_for; media:content-tags, media:upload, taxonomy-api:media-filters
 | function | wp_constrain_dimensions | wp-includes/media.php | verified | wprs-media::editor::constrain_dimensions and wprs-theme::attachment::constrain_dimensions; wprs-theme::media_filters::wp_constrain_dimensions; media:upload, taxonomy-api:media-filters
 | function | wp_enqueue_img_auto_sizes_contain_css_fix | wp-includes/media.php | verified | wprs-theme::page and wprs-theme::classic::head (wp-img-auto-sizes-contain); media:upload |
@@ -8127,7 +8127,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_audio_shortcode_class | wp-includes/media.php | not started |  |
 | hook | wp_audio_shortcode_library | wp-includes/media.php | not started |  |
 | hook | wp_audio_shortcode_override | wp-includes/media.php | not started |  |
-| hook | wp_calculate_image_sizes | wp-includes/media.php | verified | wprs-theme::media_filters::wp_calculate_image_sizes; taxonomy-api:media-filters
+| hook | wp_calculate_image_sizes | wp-includes/media.php | verified | wprs-theme::media_filters::wp_calculate_image_sizes; wprs-theme::attachment::wp_calculate_image_sizes; taxonomy-api:media-filters
 | hook | wp_calculate_image_srcset | wp-includes/media.php | verified | wprs-theme::attachment::calculate_srcset_for; taxonomy-api:media-filters
 | hook | wp_calculate_image_srcset_meta | wp-includes/media.php | verified | wprs-theme::attachment::calculate_srcset_for; taxonomy-api:media-filters
 | hook | wp_client_side_media_processing_enabled | wp-includes/media.php | not started |  |

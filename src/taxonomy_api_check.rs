@@ -1683,6 +1683,31 @@ fn dispatch(
                 }
             }
         }
+        "wp_calculate_image_sizes_db" => {
+            let meta = match arg(2) {
+                Value::Array(a) => Some(a),
+                _ => None,
+            };
+            let src = match arg(1) {
+                Value::String(s) => Some(s),
+                _ => None,
+            };
+            match wprs_theme::attachment::wp_calculate_image_sizes(
+                ctx,
+                &arg(0),
+                src.as_deref(),
+                meta.as_ref(),
+                arg(3).to_int(),
+            ) {
+                Ok(Some(sizes)) => Value::String(sizes),
+                Ok(None) => Value::Bool(false),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
+        }
         "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
             ctx,
             arg(0).to_int(),

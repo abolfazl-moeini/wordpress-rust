@@ -600,6 +600,7 @@ foreach ($input['calls'] as $case) {
         case 'get_media_embedded_in_content':
             $val = get_media_embedded_in_content($cargs[0], $cargs[1] ?? null);
             break;
+        case 'wp_calculate_image_sizes_db':
         case 'wp_calculate_image_sizes':
             $val = wp_calculate_image_sizes($cargs[0], $cargs[1] ?? null, $cargs[2] ?? null, $cargs[3] ?? 0);
             break;
