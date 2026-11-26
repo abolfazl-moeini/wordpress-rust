@@ -1454,8 +1454,15 @@ fn set_post_thumbnail_ajax(ctx: &mut Ctx, request: &Request) -> Result<Response>
 
 /// `attachment_url_to_postid( $url )`.
 pub(crate) fn attachment_url_to_postid(ctx: &mut Ctx, url: &[u8]) -> Result<i64> {
-    require_unhooked(ctx, "pre_attachment_url_to_postid")?;
-    require_unhooked(ctx, "attachment_url_to_postid")?;
+    let pre = wprs_hooks::apply_filters(
+        ctx,
+        "pre_attachment_url_to_postid",
+        Value::Null,
+        &[Value::String(url.to_vec())],
+    );
+    if !matches!(pre, Value::Null) {
+        return Ok(pre.to_int());
+    }
     let siteurl = option_bytes(ctx, "siteurl")?;
     let site_trimmed = siteurl.strip_suffix(b"/").unwrap_or(&siteurl);
     let mut baseurl = site_trimmed.to_vec();
@@ -1505,19 +1512,27 @@ pub(crate) fn attachment_url_to_postid(ctx: &mut Ctx, url: &[u8]) -> Result<i64>
             "SELECT post_id, meta_value FROM {p}postmeta WHERE meta_key = '_wp_attached_file' AND meta_value = '{esc}'"
         ))
         .map_err(|e| e.to_string())?;
-    let Some(first) = rows.first() else {
-        return Ok(0);
-    };
-    let mut best = int(&field(first, "post_id"));
-    if rows.len() > 1 {
-        for row in &rows {
-            if field(row, "meta_value") == path {
-                best = int(&field(row, "post_id"));
-                break;
+    let post_id_val = if let Some(first) = rows.first() {
+        let mut best_bytes = field(first, "post_id");
+        if rows.len() > 1 {
+            for row in &rows {
+                if field(row, "meta_value") == path {
+                    best_bytes = field(row, "post_id");
+                    break;
+                }
             }
         }
-    }
-    Ok(best)
+        Value::String(best_bytes)
+    } else {
+        Value::Null
+    };
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "attachment_url_to_postid",
+        post_id_val,
+        &[Value::String(url.to_vec())],
+    );
+    Ok(filtered.to_int())
 }
 
 /// wp_ajax_set_attachment_thumbnail().

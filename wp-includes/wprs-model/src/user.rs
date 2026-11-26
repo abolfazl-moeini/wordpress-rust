@@ -101,7 +101,7 @@ pub fn pre_user_email<C: UserContext>(ctx: &mut C, email: &[u8]) -> Result<Vec<u
     )
 }
 
-fn pre_user_name<C: UserContext>(
+pub(crate) fn pre_user_name<C: UserContext>(
     ctx: &mut C,
     hook: &'static str,
     value: &[u8],
@@ -474,7 +474,7 @@ pub fn insert_new_user<C: UserContext>(
     Ok(user_id)
 }
 
-const USER_COLUMNS: &[&str] = &[
+pub(crate) const USER_COLUMNS: &[&str] = &[
     "user_login",
     "user_pass",
     "user_nicename",
@@ -796,7 +796,7 @@ fn update_user_level_from_caps<C: UserContext>(
 
 /// The default `pre_user_url` callbacks (wp_strip_all_tags, sanitize_url,
 /// wp_filter_kses) then registered filters.
-fn pre_user_url<C: UserContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, ModelError> {
+pub(crate) fn pre_user_url<C: UserContext>(ctx: &mut C, url: &[u8]) -> Result<Vec<u8>, ModelError> {
     let stripped =
         wprs_formatting::text::strip_all_tags::<std::convert::Infallible>(&text(url), false)?;
     let sanitized = wprs_formatting::url::esc_url_raw(ctx, text(&stripped), Value::Null)

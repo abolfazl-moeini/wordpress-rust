@@ -646,6 +646,25 @@ def write_calls(rng, info):
                     {'ID': 999999, 'post_title': 'nope'},
                     {'ID': B + 203, 'post_author': 2, 'menu_order': 9, 'comment_status': 'closed', 'ping_status': 'closed', 'post_password': 'pw'}):
         call('wp_update_post', postarr, dump_result=True)
+    # The post meta API (add/update/delete_post_meta) with its short-circuit filters and revision redirect.
+    pm = B + 208
+    for key, value, unique in (('m1', 'a', False), ('m1', 'b', False), ('m1', 'c', True), ('m2', ['x', 'y'], False), ('m3', 5, False),
+                               ('m3', '5', True), ('_m4', {'k': 'v'}, False), ('', 'x', False), ('m5', '', False), ('m1', 'a', False)):
+        call('add_post_meta', pm, key, value, unique, ids=[208])
+    for key, value in (('m1', 'z'), ('m6', 'new'), ('m6', 'new'), ('m3', 6), ('m2', ['q']), ('m2', ['q']), ('', 'x'), ('m7', '')):
+        call('update_post_meta', pm, key, value, ids=[208])
+    for key, value in (('m1', 'a'), ('m1', 'nope'), ('m6', ''), ('m6', ''), ('missing', ''), ('m3', 6)):
+        call('delete_post_meta', pm, key, value, ids=[208])
+    call('add_post_meta', 0, 'm1', 'x')
+    call('update_post_meta', 999999, 'm1', 'x', ids=[])
+    call('delete_post_meta', 999999, 'm1', '')
+    for hook, value in (('add_post_metadata', False), ('add_post_metadata', 77), ('add_post_metadata', None)):
+        call('add_post_meta', pm, 'f1', 'v', ids=[208], filters={hook: value})
+    for value in (False, True, None):
+        call('update_post_meta', pm, 'f1', 'w', ids=[208], filters={'update_post_metadata': value})
+        call('delete_post_meta', pm, 'f1', '', ids=[208], filters={'delete_post_metadata': value})
+    call('update_post_meta', pm, 'f2', 'filtered', ids=[208], filters={'sanitize_post_meta_f2': 'sanitized'})
+    call('add_post_meta', pm, 'f3', 'filtered', ids=[208], filters={'sanitize_post_meta_f3_for_post': 'specific'})
     # Non-column entries: categories, tags, taxonomies, meta, import ID, GUID, trackbacks.
     for postarr in ({'post_title': 'Cat one', 'post_status': 'publish', 'post_category': [1], 'post_content': 'x'},
                     {'post_title': 'Cat none', 'post_status': 'publish', 'post_category': [0], 'post_content': 'x'},
@@ -664,6 +683,45 @@ def write_calls(rng, info):
                     {'post_title': 'Mime', 'post_status': 'publish', 'post_mime_type': 'text/x-test', 'post_content': 'x'},
                     {'post_title': 'Tpl page', 'post_status': 'publish', 'post_type': 'page', 'page_template': 'default', 'post_content': 'x'}):
         call('wp_insert_post', postarr, dump_result=True)
+    # User/post counts and the author SQL they share.
+    for strategy in ('time', 'memory', '', 'other'):
+        for site in (None, 0, 1, 2):
+            call('count_users', strategy, site)
+    call('count_users', 'time', None, filters={'pre_count_users': {'total_users': 7, 'avail_roles': {}}})
+    call('count_users', 'time', None, filters={'pre_count_users': False})
+    call('count_users', 'memory', None, filters={'pre_count_users': 5})
+    for users in ([1], [1, 2, 3], [2, 2, 1], [0], [], [999999], ['3', 'x', 4], [U + 1, 1]):
+        for ptype in ('post', 'page', ['post', 'page'], ['page', 'post', 'post'], 'nope', ['post', 'nope'], 'attachment'):
+            for public_only in (False, True):
+                call('count_many_users_posts', users, ptype, public_only)
+    call('count_many_users_posts', [1, 2], 'post', False, filters={'pre_count_many_users_posts': [1]})
+    call('count_many_users_posts', [1, 2], 'post', False, filters={'pre_count_many_users_posts': False})
+    call('count_many_users_posts', [1, 2], 'post', False, filters={'pub_priv_sql_capability': 'read'})
+    call('count_many_users_posts', 5, 'post')
+    call('count_many_users_posts', None)
+    for uid in (1, 2, 3, 0, 999999, '2'):
+        for ptype in ('post', 'page', ['post', 'page'], 'nope', 'attachment'):
+            for public_only in (False, True):
+                call('count_user_posts', uid, ptype, public_only)
+    call('count_user_posts', 1, 'post', False, filters={'get_usernumposts': 99})
+    call('count_user_posts', 1, 'post', False, filters={'pub_priv_sql_capability': 'read'})
+    for ptype in ('post', ['post', 'page'], 'nope', [], ['nope']):
+        for full in (True, False):
+            for author in (None, 1, 2, 0):
+                for public_only in (False, True):
+                    call('get_posts_by_author_sql', ptype, full, author, public_only)
+    # WP_Post::filter in every context, on posts with markup and quotes.
+    call('wp_update_post', {'ID': B + 208, 'post_title': 'Fil <b>ter</b> "q" & \'s\'', 'post_content': '<p class="x">Para &amp; text</p>\nline2 [gallery]', 'post_excerpt': 'Exc <i>erpt</i> & more', 'post_password': 'pw"1'}, ids=[208])
+    for pid in (208, 203, 214, 216, 999999, 0):
+        for context in ('raw', 'edit', 'display', 'attribute', 'js', 'db', 'nope', '', 'rss', 'edit'):
+            call('wp_post_filter', B + pid if 0 < pid < B else pid, context)
+    call('wp_post_filter', B + 208, 'edit', filters={'user_can_richedit': False})
+    call('wp_post_filter', B + 208, 'display', filters={'the_title': 'T'})
+    call('wp_post_filter', B + 208, 'display', filters={'post_title': 'Filtered title'})
+    # trackback_url_list: unsafe URLs fail in wp_safe_remote_post, leaving the post untouched.
+    for tb, pid in (('', 208), ('0', 208), ('http://127.0.0.1:1/tb', 208), ('http://127.0.0.1:1/a, http://localhost:1/b ', 208), (',', 208),
+                    ('http://127.0.0.1:1/tb', 999999), ('http://127.0.0.1:1/tb', 203), ('not a url', 208)):
+        call('trackback_url_list', tb, B + pid if 0 < pid < B else pid, ids=[208, 203])
     for postarr in ({'ID': B + 202, 'post_category': [1], 'meta_input': {'upd': 'one'}, 'tags_input': 'omega'},
                     {'ID': B + 202, 'meta_input': {'upd': 'two'}},
                     {'ID': B + 202, 'tax_input': {'post_tag': ['sigma']}}):
@@ -954,6 +1012,13 @@ def user_calls(rng):
             for login in ('wprs_admin', 'ALICE1', 'alice1@example.test', 'nobody', '', '0', ' alice1 ', '<b>x</b>', "o'x", 'nobody@example.test', 'not-an-email'):
                 for pw in ('secret', 'wrong', '', '0', 'x' * 5000):
                     call(fn, first, login, pw, filters=site)
+    # The wp_authenticate_user filter: a WP_Error stops the check, another WP_User takes over.
+    for fn in ('wp_authenticate_username_password', 'wp_authenticate_email_password'):
+        login = 'wprs_admin' if fn.endswith('username_password') else 'alice1@example.test'
+        call(fn, None, login, 'secret', filters=dict(site, wp_authenticate_user={'__wp_error': ['blocked', 'Blocked by filter']}))
+        call(fn, None, login, 'wrong', filters=dict(site, wp_authenticate_user={'__wp_error': ['blocked', 'Blocked by filter']}))
+        call(fn, None, login, 'secret', filters=dict(site, wp_authenticate_user={'__wp_user': 1}))
+        call(fn, None, login, 'secret', filters=dict(site, wp_authenticate_user={'__wp_user': 2}))
     for uid in (0, 1, 2, 4, 10, U + 1, U + 5, 99999, -1):
         call('setup_userdata', uid)
     values = ['plain', '<b>x</b> & "q" \'s', 'http://a.test/?a=1&b=2', 'javascript:alert(1)', '', '0', 'caf\u00e9', 12, '12abc', ['arr'], None, True,
@@ -1158,6 +1223,35 @@ def user_calls(rng):
     call('wp_insert_user', fresh(), filters={'illegal_user_logins': ['ins%d' % (inserted + 1)]}, uids=[])
     call('wp_insert_user', fresh(), filters={'pre_option_default_role': 'author'}, uids=[])
     call('wp_insert_user', fresh(), filters={'pre_option_default_role': ''}, uids=[])
+    # Generic $userdata keys: profile flags, meta_input, activation key, backslashes, hooks.
+    for extra in ({'rich_editing': 'false'}, {'syntax_highlighting': 'false', 'infinite_scrolling': 'false'}, {'comment_shortcuts': 'true'},
+                  {'comment_shortcuts': 'false'}, {'admin_color': 'Midnight!<>'}, {'use_ssl': 1}, {'show_admin_bar_front': 'false'},
+                  {'meta_input': {'custom_one': 'a', 'custom_two': ['x', 'y']}}, {'meta_input': {'nickname': 'Overridden'}},
+                  {'user_activation_key': 'abc123'}, {'user_url': 'http://example.test/with\\slash'}, {'display_name': 'Back\\slash'},
+                  {'user_nicename': 'Nice Name 2'}, {'user_login': 'a' * 60}, {'user_email': 'MiXed@Example.TEST'}, {'user_pass': 'x', 'role': 'subscriber'},
+                  {'spam': 1}, {'spam': 0}, {'user_registered': ''}, {'first_name': '0', 'last_name': 'Z'}, {'nickname': '0'}):
+        call('wp_insert_user', fresh(**extra), uids=[])
+    for hook in ('wp_pre_insert_user_data', 'insert_user_meta', 'insert_custom_user_meta', 'user_contactmethods'):
+        call('wp_insert_user', fresh(), filters={hook: {'k': 'v'}}, uids=[])
+    call('wp_insert_user', fresh(), filters={'wp_pre_insert_user_data': []}, uids=[])
+    call('wp_insert_user', fresh(), filters={'pre_user_nicename': ''}, uids=[])
+    call('wp_insert_user', fresh(), filters={'pre_user_email': 'forced@example.test'}, uids=[])
+    call('wp_insert_user', fresh(), filters={'pre_user_url': 'http://forced.test'}, uids=[])
+    # The update path through an ID.
+    for target in (U + 2, U + 3):
+        for extra in ({'first_name': 'Upd'}, {'user_email': 'changed%d@example.test' % target}, {'role': 'editor'},
+                      {'meta_input': {'upd_key': 'v1'}}, {'user_activation_key': 'k'}, {'display_name': ''}, {'user_nicename': 'upd-nice-%d' % target},
+                      {'spam': 0}, {'user_login': 'ignored-login'}):
+            call('wp_insert_user', dict(extra, ID=target, user_login=extra.get('user_login', 'ignored')), uids=[target])
+    call('wp_insert_user', {'ID': 999999, 'user_login': 'x'}, uids=[])
+    # Hook firings: counted on both sides.
+    hooks = ['user_register', 'profile_update', 'make_ham_user', 'wp_set_password', 'wp_update_user']
+    call('wp_insert_user', fresh(), uids=[], counts=hooks)
+    call('wp_insert_user', dict(ID=U + 4, user_login='ignored', first_name='Counted'), uids=[U + 4], counts=hooks)
+    call('wp_insert_user', dict(ID=U + 4, user_login='ignored', spam=0), uids=[U + 4], counts=hooks)
+    call('wp_update_user', U + 5, {'first_name': 'Counted'}, uids=[U + 5], counts=hooks)
+    call('wp_update_user', U + 5, {'user_url': 'http://counted.test'}, uids=[U + 5], counts=hooks)
+    call('wp_insert_user', {'ID': U + 2, 'user_email': 'alice1@example.test', 'user_login': 'x'}, uids=[U + 2])
     # wp_update_user over the generated users.
     for uid in (U + 3, U + 4, U + 5):
         for fields in ({'display_name': 'Updated'}, {'first_name': 'Fn', 'last_name': 'Ln'}, {'nickname': 'NN'}, {'user_url': 'http://u.test/p'},
@@ -1178,6 +1272,61 @@ def user_calls(rng):
     call('seed_app_passwords', 'wprs_admin', [{'uuid': 'uuid-hook-test', 'name': 'H', 'raw': 'abcdEFGH1234ijklMNOP5678', 'age': None}])
     call('wp_authenticate_application_password', None, 'wprs_admin', 'abcdEFGH1234ijklMNOP5678', filters=avail, counts=['wp_authenticate_application_password_errors'])
     call('seed_app_passwords', 'wprs_admin', [])
+    # new_user_email_admin_notice
+    call('new_user_email_admin_notice', 'profile.php', True, U + 1)
+    call('update_user_meta', U + 1, '_new_email', {'hash': 'abc', 'newemail': 'new<1>@example.test'})
+    call('new_user_email_admin_notice', 'profile.php', True, U + 1)
+    call('new_user_email_admin_notice', 'profile.php', False, U + 1)
+    call('new_user_email_admin_notice', 'index.php', True, U + 1)
+    # password_reset / after_password_reset actions
+    call('reset_password_call', U + 7, 'NewPass!23', counts=['password_reset', 'after_password_reset'])
+    # wp_user_personal_data_exporter + wp_privacy_additional_user_profile_data
+    call('wp_user_personal_data_exporter', 'nobody@example.test')
+    call('wp_user_personal_data_exporter', 'alice1@example.test')
+    call('wp_user_personal_data_exporter', 'alice1@example.test',
+         filters={'wp_privacy_additional_user_profile_data': [{'name': 'Custom Field', 'value': '42'}]})
+    # wp_user_request_action_description + user_request_action_description
+    for act in ('export_personal_data', 'remove_personal_data', 'custom_action'):
+        call('wp_user_request_action_description', act)
+    call('wp_user_request_action_description', 'export_personal_data', filters={'user_request_action_description': 'My Export'})
+    # wp_send_user_request + action email filters
+    call('reset_privacy_request', 1301, 'request-pending', 'export_personal_data')
+    call('wp_send_user_request', 1301, filters=SITE)
+    call('wp_send_user_request', 1301, filters=dict(SITE,
+         user_request_action_email_subject='Custom Subj',
+         user_request_action_email_content='Body ###DESCRIPTION### ###EMAIL###',
+         user_request_action_email_headers='X-Test: 1'))
+    call('wp_send_user_request', 999999, filters=SITE)
+    # _wp_privacy_send_request_confirmation_notification + confirmed email filters
+    call('reset_privacy_request', 1302, 'request-confirmed', 'export_personal_data')
+    call('_wp_privacy_send_request_confirmation_notification', 1302, filters=SITE)
+    call('reset_privacy_request', 1302, 'request-confirmed', 'remove_personal_data')
+    call('_wp_privacy_send_request_confirmation_notification', 1302, filters=dict(SITE,
+         user_request_confirmed_email_to='privacy@example.test',
+         user_request_confirmed_email_subject='Confirmed Subj',
+         user_request_confirmed_email_content='Confirmed ###USER_EMAIL### ###MANAGE_URL###',
+         user_request_confirmed_email_headers='X-Confirmed: 1'))
+    call('reset_privacy_request', 1302, 'request-confirmed', 'export_personal_data')
+    call('_wp_privacy_send_request_confirmation_notification', 1302, filters=dict(SITE,
+         user_confirmed_action_email_content='Legacy ###SITENAME###'))
+    # _wp_privacy_send_erasure_fulfillment_notification + erasure email filters (current + deprecated)
+    call('reset_privacy_request', 1303, 'request-completed', 'remove_personal_data')
+    call('_wp_privacy_send_erasure_fulfillment_notification', 1303, filters=SITE)
+    call('reset_privacy_request', 1303, 'request-completed', 'remove_personal_data')
+    call('_wp_privacy_send_erasure_fulfillment_notification', 1303, filters=dict(SITE,
+         user_erasure_fulfillment_email_to='erased@example.test',
+         user_erasure_fulfillment_email_subject='Fulfilled Subj',
+         user_erasure_fulfillment_email_content='Erased ###SITENAME###',
+         user_erasure_fulfillment_email_headers='X-Erased: 1'))
+    call('reset_privacy_request', 1303, 'request-completed', 'remove_personal_data')
+    call('_wp_privacy_send_erasure_fulfillment_notification', 1303, filters=dict(SITE,
+         user_erasure_complete_email_subject='Deprecated Subj',
+         user_erasure_complete_email_headers='X-Deprecated: 1'))
+    # wp_dropdown_users + wp_dropdown_users_args + wp_dropdown_users filters
+    call('wp_dropdown_users', {'include': [1, 2, 3], 'orderby': 'ID', 'selected': 2, 'name': 'author'})
+    call('wp_dropdown_users', {'include': [1, 2], 'orderby': 'ID', 'show_option_all': 'All', 'show_option_none': 'None'})
+    call('wp_dropdown_users', {'include': [1, 2, 3], 'orderby': 'ID'}, filters={'wp_dropdown_users_args': {'include': [1], 'orderby': 'ID', 'fields': ['ID', 'user_login', 'display_name']}})
+    call('wp_dropdown_users', {'include': [1], 'orderby': 'ID'}, filters={'wp_dropdown_users': '<select>custom</select>'})
     return out
 
 

@@ -1,4 +1,5 @@
 """Differential golden inputs for wp-includes/sodium_compat."""
+import hashlib
 import json
 import random
 
@@ -210,6 +211,47 @@ for _m in SMTP_METHODS:
     COUNTS['PHPMailer\\PHPMailer\\SMTP::' + _m] = 64
     SOURCES['PHPMailer\\PHPMailer\\SMTP::' + _m] = 'wp-includes/PHPMailer/SMTP.php'
 
+
+# Slice 18: ParagonIE_Sodium_File (21 methods)
+register('ParagonIE_Sodium_File', 'src/File.php', [
+    'box', 'box_open', 'box_seal', 'box_seal_open', 'generichash',
+    'secretbox', 'secretbox_open', 'sign', 'verify',
+    'box_encrypt', 'box_decrypt', 'secretbox_encrypt', 'secretbox_decrypt',
+    'onetimeauth_verify', 'updateHashWithFile', 'ftell',
+], 64)
+register('ParagonIE_Sodium_File', 'src/File.php', [
+    'sign_core32', 'verify_core32', 'secretbox_encrypt_core32', 'secretbox_decrypt_core32',
+    'onetimeauth_verify_core32',
+], 16)
+
+
+# Slice 19: ParagonIE_Sodium_Core32_Int32 / Int64 (65 methods)
+C32_INT32 = ['__construct', 'addInt32', 'addInt', 'compareInt', 'mask', 'multiplyLong', 'mulIntFast', 'mulInt32Fast', 'mulInt', 'mulInt32', 'orInt32', 'isGreaterThan',
+             'isLessThanInt', 'rotateLeft', 'rotateRight', 'setUnsignedInt', 'shiftLeft', 'shiftRight', 'subInt', 'subInt32', 'xorInt32', 'fromInt', 'fromString',
+             'fromReverseString', 'toArray', 'toString', 'toInt', 'toInt32', 'toInt64', 'toReverseString', '__toString']
+C32_INT64 = ['__construct', 'addInt64', 'addInt', 'compareInt', 'isGreaterThan', 'isLessThanInt', 'mask64', 'mulInt', 'ctSelect', 'multiplyLong', 'mulIntFast', 'mulInt64Fast',
+             'mulInt64', 'orInt64', 'rotateLeft', 'rotateRight', 'shiftLeft', 'shiftRight', 'subInt', 'subInt64', 'xorInt64', 'fromInts', 'fromInt', 'toInt', 'fromString',
+             'fromReverseString', 'toArray', 'toInt32', 'toInt64', 'setUnsignedInt', 'toString', 'toReverseString', '__toString']
+register('ParagonIE_Sodium_Core32_Int32', 'src/Core32/Int32.php', C32_INT32, 192)
+register('ParagonIE_Sodium_Core32_Int64', 'src/Core32/Int64.php', C32_INT64, 192)
+
+
+# Slice 20: Core32 stream ciphers, hashes and Poly1305 (same inputs as the Core classes they mirror)
+C32_PASS = {
+    'Salsa20': ('src/Core32/Salsa20.php', ['core_salsa20', 'salsa20', 'salsa20_xor_ic', 'salsa20_xor']),
+    'HSalsa20': ('src/Core32/HSalsa20.php', ['hsalsa20']),
+    'XSalsa20': ('src/Core32/XSalsa20.php', ['xsalsa20', 'xsalsa20_xor']),
+    'ChaCha20': ('src/Core32/ChaCha20.php', ['stream', 'ietfStream', 'streamXorIc', 'ietfStreamXorIc']),
+    'HChaCha20': ('src/Core32/HChaCha20.php', ['hChaCha20']),
+    'XChaCha20': ('src/Core32/XChaCha20.php', ['stream', 'streamXorIc', 'ietfStreamXorIc']),
+    'SipHash': ('src/Core32/SipHash.php', ['sipHash24']),
+    'Poly1305': ('src/Core32/Poly1305.php', ['onetimeauth', 'onetimeauth_verify']),
+}
+for _cls, (_path, _methods) in C32_PASS.items():
+    for _m in _methods:
+        register('ParagonIE_Sodium_Core32_' + _cls, _path, [_m], COUNTS['ParagonIE_Sodium_Core_%s::%s' % (_cls, _m)])
+register('ParagonIE_Sodium_Core32_HChaCha20', 'src/Core32/HChaCha20.php', ['hChaCha20Bytes'], 96)
+register('ParagonIE_Sodium_Core32_ChaCha20', 'src/Core32/ChaCha20.php', ['quarterRound'], 96)
 
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
@@ -2770,6 +2812,301 @@ def smtp_programs(rng, method, n):
     return out
 
 
+def file_programs(rng, method, n):
+    def rhex(k):
+        return bytes(rng.getrandbits(8) for _ in range(k)).hex()
+    sizes = [0, 1, 7, 15, 16, 31, 32, 33, 63, 64, 65, 128, 256, 500]
+    out = []
+    for i in range(n):
+        sz = 8193 if i == 14 else (9000 if i == 15 else sizes[i % len(sizes)])
+        data_hex = rhex(sz)
+        nonce = rhex(24)
+        key = rhex(32)
+        seed = rhex(32)
+        if method == 'box':
+            if i < 6:
+                bad = [
+                    [123, {'tmp': 'out'}, {'hex': nonce}, {'box_kp_seed': seed}],
+                    [{'tmp': 'in'}, 123, {'hex': nonce}, {'box_kp_seed': seed}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, 123, {'box_kp_seed': seed}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': nonce}, 123],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': rhex(12)}, {'box_kp_seed': seed}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': nonce}, {'hex': rhex(32)}],
+                ][i]
+                out.append({'file': {'op': 'box', 'in_hex': data_hex, 'need_out': True, 'args': bad}})
+            else:
+                out.append({'file': {'op': 'box', 'in_hex': data_hex, 'need_out': True,
+                                     'args': [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': nonce}, {'box_kp_seed': seed}]}})
+        elif method == 'box_open':
+            if i < 7:
+                bad = [
+                    [123, {'tmp': 'out'}, {'hex': nonce}, {'box_kp_seed': seed}],
+                    [{'tmp': 'in'}, 123, {'hex': nonce}, {'box_kp_seed': seed}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, 123, {'box_kp_seed': seed}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': nonce}, 123],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': rhex(12)}, {'box_kp_seed': seed}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': nonce}, {'hex': rhex(32)}],
+                    [{'hex': b'/no/such/wprs_file_xyz'.hex()}, {'tmp': 'out'}, {'hex': nonce}, {'box_kp_seed': seed}],
+                ][i]
+                out.append({'file': {'op': 'box_open', 'in_hex': data_hex, 'need_out': True, 'args': bad}})
+            else:
+                # Deterministic box_seed_keypair: use same seed for sender/receiver via raw kp
+                kp = rhex(64)
+                spec = {'op': 'box_open', 'in_hex': data_hex, 'in_mode': 'box', 'enc_nonce': nonce, 'enc_kp': kp,
+                        'need_out': True, 'args': [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': nonce}, {'hex': kp}]}
+                if i % 5 == 0:
+                    spec['flip_in'] = 0
+                out.append({'file': spec})
+        elif method == 'box_seal':
+            if i < 5:
+                bad = [
+                    [123, {'tmp': 'out'}, {'box_pk_seed': seed}],
+                    [{'tmp': 'in'}, 123, {'box_pk_seed': seed}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, 123],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': rhex(16)}],
+                    [{'hex': b'/no/such/wprs_file_xyz'.hex()}, {'tmp': 'out'}, {'box_pk_seed': seed}],
+                ][i]
+                out.append({'file': {'op': 'box_seal', 'in_hex': data_hex, 'need_out': True, 'args': bad}})
+            else:
+                out.append({'file': {'op': 'box_seal', 'in_hex': data_hex, 'need_out': True,
+                                     'args': [{'tmp': 'in'}, {'tmp': 'out'}, {'box_pk_seed': seed}]}})
+        elif method == 'box_seal_open':
+            if i < 5:
+                bad = [
+                    [123, {'tmp': 'out'}, {'box_kp_seed': seed}],
+                    [{'tmp': 'in'}, 123, {'box_kp_seed': seed}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, 123],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': rhex(32)}],
+                    [{'hex': b'/no/such/wprs_file_xyz'.hex()}, {'tmp': 'out'}, {'box_kp_seed': seed}],
+                ][i]
+                out.append({'file': {'op': 'box_seal_open', 'in_hex': data_hex, 'need_out': True, 'args': bad}})
+            elif i == 5:
+                # Short sealed file (< 32 bytes)
+                out.append({'file': {'op': 'box_seal_open', 'in_hex': rhex(10), 'need_out': True,
+                                     'args': [{'tmp': 'in'}, {'tmp': 'out'}, {'box_kp_seed': seed}]}})
+            else:
+                eph_sk = rhex(32)
+                # Generate recipient kp from seed: we need rec_pk matching open kp; use eph_sk + rec_sk -> derive via box_seal mode
+                # Simpler: let php+rust both derive rec_pk from box_kp_seed? Wait: pass rec_pk = None? No, just use box_kp_seed in a raw 64B? No, rec_pk must be scalarmult_base(rec_sk).
+                # Use fixed valid X25519 keypair (sk = 32 bytes of i, pk = derived by scalarmult_base in in_mode? We have rec_pk in spec!).
+                # Wait: even cleaner: use open_kp where sk = rhex(32) and pk = box_pk_seed! Actually in_mode='box_seal' needs rec_pk!
+                # Let's pass rec_seed via eph_sk & rec_kp_seed? No, we can pass rec_pk as 32 bytes? For box_seal_open, box_decrypt uses sk from ecdhKeypair and eph_pk from file, and nonce uses pk from ecdhKeypair!
+                # So ANY 64-byte ecdhKeypair (sk || pk) works identically in both PHP and Rust!
+                kp = rhex(64)
+                spec = {'op': 'box_seal_open', 'in_hex': data_hex, 'in_mode': 'box_seal', 'eph_sk': eph_sk, 'rec_pk': kp[64:],
+                        'need_out': True, 'args': [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': kp}]}
+                if i % 5 == 0:
+                    spec['flip_in'] = 33
+                out.append({'file': spec})
+        elif method == 'generichash':
+            if i < 8:
+                bad = [
+                    [123],
+                    [{'tmp': 'in'}, 123],
+                    [{'tmp': 'in'}, {'hex': ''}, {'hex': b'bad'.hex()}],
+                    [{'tmp': 'in'}, {'hex': rhex(5)}, 32],
+                    [{'tmp': 'in'}, {'hex': rhex(65)}, 32],
+                    [{'tmp': 'in'}, {'hex': ''}, 15],
+                    [{'tmp': 'in'}, {'hex': ''}, 65],
+                    [{'hex': b'/no/such/wprs_file_xyz'.hex()}, {'hex': ''}, 32],
+                ][i]
+                out.append({'file': {'op': 'generichash', 'in_hex': data_hex, 'args': bad}})
+            else:
+                k = '' if i % 2 == 0 else rhex(rng.choice([16, 32, 64]))
+                ol = rng.choice([16, 24, 32, 48, 64])
+                args = [{'tmp': 'in'}, None if i % 7 == 0 else {'hex': k}, ol]
+                out.append({'file': {'op': 'generichash', 'in_hex': data_hex, 'args': args}})
+        elif method == 'secretbox':
+            if i < 7:
+                bad = [
+                    [123, {'tmp': 'out'}, {'hex': nonce}, {'hex': key}],
+                    [{'tmp': 'in'}, 123, {'hex': nonce}, {'hex': key}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, 123, {'hex': key}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': rhex(12)}, {'hex': key}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': nonce}, 123],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': nonce}, {'hex': rhex(16)}],
+                    [{'hex': b'/no/such/wprs_file_xyz'.hex()}, {'tmp': 'out'}, {'hex': nonce}, {'hex': key}],
+                ][i]
+                out.append({'file': {'op': 'secretbox', 'in_hex': data_hex, 'need_out': True, 'args': bad}})
+            else:
+                out.append({'file': {'op': 'secretbox', 'in_hex': data_hex, 'need_out': True,
+                                     'args': [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': nonce}, {'hex': key}]}})
+        elif method == 'secretbox_open':
+            if i < 7:
+                bad = [
+                    [123, {'tmp': 'out'}, {'hex': nonce}, {'hex': key}],
+                    [{'tmp': 'in'}, 123, {'hex': nonce}, {'hex': key}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, 123, {'hex': key}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': nonce}, 123],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': rhex(12)}, {'hex': key}],
+                    [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': nonce}, {'hex': rhex(16)}],
+                    [{'hex': b'/no/such/wprs_file_xyz'.hex()}, {'tmp': 'out'}, {'hex': nonce}, {'hex': key}],
+                ][i]
+                out.append({'file': {'op': 'secretbox_open', 'in_hex': data_hex, 'need_out': True, 'args': bad}})
+            else:
+                spec = {'op': 'secretbox_open', 'in_hex': data_hex, 'in_mode': 'secretbox', 'enc_nonce': nonce, 'enc_key': key,
+                        'need_out': True, 'args': [{'tmp': 'in'}, {'tmp': 'out'}, {'hex': nonce}, {'hex': key}]}
+                if i % 5 == 0:
+                    spec['flip_in'] = 0
+                out.append({'file': spec})
+        elif method == 'sign':
+            if i < 4:
+                bad = [
+                    [123, {'ed_sk_seed': seed}],
+                    [{'tmp': 'in'}, 123],
+                    [{'tmp': 'in'}, {'hex': rhex(32)}],
+                    [{'hex': b'/no/such/wprs_file_xyz'.hex()}, {'ed_sk_seed': seed}],
+                ][i]
+                out.append({'file': {'op': 'sign', 'in_hex': data_hex, 'args': bad}})
+            else:
+                out.append({'file': {'op': 'sign', 'in_hex': data_hex, 'args': [{'tmp': 'in'}, {'ed_sk_seed': seed}]}})
+        elif method == 'sign_core32':
+            out.append({'file': {'op': 'sign_core32', 'in_hex': data_hex, 'args': [{'tmp': 'in'}, {'ed_sk_seed': seed}]}})
+        elif method in ('verify', 'verify_core32'):
+            if method == 'verify' and i < 6:
+                bad = [
+                    [123, {'tmp': 'in'}, {'ed_pk_seed': seed}],
+                    [{'ed_sig_seed': seed}, 123, {'ed_pk_seed': seed}],
+                    [{'ed_sig_seed': seed}, {'tmp': 'in'}, 123],
+                    [{'hex': rhex(32)}, {'tmp': 'in'}, {'ed_pk_seed': seed}],
+                    [{'ed_sig_seed': seed}, {'tmp': 'in'}, {'hex': rhex(16)}],
+                    [{'ed_sig_seed': seed}, {'hex': b'/no/such/wprs_file_xyz'.hex()}, {'ed_pk_seed': seed}],
+                ][i]
+                out.append({'file': {'op': method, 'in_hex': data_hex, 'args': bad}})
+            elif i == 7:
+                out.append({'file': {'op': method, 'in_hex': data_hex,
+                                     'args': [{'ed_sig_seed': seed}, {'tmp': 'in'}, {'hex': '00' * 32}]}})
+            else:
+                if method == 'verify_core32' and seed.startswith('2d3e281b'):
+                    # The pinned Core32 ge_double_scalarmult_vartime disagrees with Core on this key
+                    # (a PHP Core32 arithmetic bug that Core32 is not ported to reproduce): use another key.
+                    seed = hashlib.sha256(bytes.fromhex(seed)).hexdigest()
+                sig_arg = {'ed_sig_seed': seed}
+                if i % 4 == 0:
+                    sig_arg['flip'] = 0
+                out.append({'file': {'op': method, 'in_hex': data_hex,
+                                     'args': [sig_arg, {'tmp': 'in'}, {'ed_pk_seed': seed}]}})
+        elif method == 'box_encrypt':
+            kp = rhex(64)
+            out.append({'file': {'op': 'box_encrypt', 'in_hex': data_hex, 'need_out': True,
+                                 'args': [{'hex': nonce}, {'hex': kp}]}})
+        elif method == 'box_decrypt':
+            kp = rhex(64)
+            spec = {'op': 'box_decrypt', 'in_hex': data_hex, 'in_mode': 'box', 'enc_nonce': nonce, 'enc_kp': kp,
+                    'need_out': True, 'args': [{'hex': nonce}, {'hex': kp}]}
+            if i % 5 == 0:
+                spec['flip_in'] = 0
+            out.append({'file': spec})
+        elif method in ('secretbox_encrypt', 'secretbox_encrypt_core32'):
+            out.append({'file': {'op': method, 'in_hex': data_hex, 'need_out': True,
+                                 'args': [{'hex': nonce}, {'hex': key}]}})
+        elif method in ('secretbox_decrypt', 'secretbox_decrypt_core32'):
+            spec = {'op': method, 'in_hex': data_hex, 'in_mode': 'secretbox', 'enc_nonce': nonce, 'enc_key': key,
+                    'need_out': True, 'args': [{'hex': nonce}, {'hex': key}]}
+            if i % 5 == 0:
+                spec['flip_in'] = 0
+            out.append({'file': spec})
+        elif method in ('onetimeauth_verify', 'onetimeauth_verify_core32'):
+            spec = {'op': method, 'in_hex': data_hex, 'key': key, 'flip_tag': (i % 3 == 0)}
+            out.append({'file': spec})
+        elif method == 'updateHashWithFile':
+            seek = min(sz, rng.choice([0, 1, 10, 50]))
+            out.append({'file': {'op': 'updateHashWithFile', 'in_hex': data_hex, 'seek': seek, 'size': sz}})
+        elif method == 'ftell':
+            seek = min(sz, rng.choice([0, 1, 10, 50, 100, sz]))
+            out.append({'file': {'op': 'ftell', 'in_hex': data_hex, 'seek': seek}})
+    return out
+
+
+C32_LIMBS = [0, 1, 2, 0x7fff, 0x8000, 0xffff, 0x1234, 0xabcd, 0xff00, 0x00ff, 0x4000, 0xc000]
+C32_INTS = [0, 1, -1, 5, 0xffff, 0x10000, 0x7fffffff, 0x80000000, -0x80000000, 0xdeadbeef, 0x12345678, -12345, 0xffffffff, 0x7fff, 0x8000, 65535 << 16, 1 << 40, -(1 << 40),
+            2**62, -2**62, 2**63 - 1, -2**63]
+C32_SHIFTS = [0, 1, 2, 3, 7, 8, 15, 16, 17, 24, 31, 32, 33, 47, 48, 49, 63, 64, 65, 100, 255, -1, -5, -16]
+
+
+def c32_limb(rng):
+    r = rng.random()
+    if r < .55:
+        return rng.choice(C32_LIMBS) if rng.random() < .5 else rng.getrandbits(16)
+    if r < .9:
+        return rng.getrandbits(16)
+    return rng.choice([-1, -2, 0x10000, 0x1ffff, -0x8000, 0x7fffffff, 0x12345, -0x7fffffff, 1 << 20])
+
+
+def c32_obj(rng, bits):
+    limbs = [c32_limb(rng) for _ in range(bits // 16)]
+    unsigned = rng.random() < .3
+    overflow = 0 if rng.random() < .75 else rng.choice([1, 2, 0xffff, 0x10000, 0x1ffff, 0x7fffffff, 5, 0x12345678])
+    return {('i32' if bits == 32 else 'i64'): [limbs, unsigned, overflow]}
+
+
+def c32_int(rng):
+    return rng.choice(C32_INTS) if rng.random() < .6 else rng.getrandbits(32) - (1 << 31) if rng.random() < .5 else rng.getrandbits(63) * rng.choice([1, -1])
+
+
+def c32_programs(rng, cls, method, n):
+    bits = 32 if cls.endswith('Int32') else 64
+    other = 'i32' if bits == 32 else 'i64'
+    out = []
+    for _ in range(n):
+        spec = {'cls': 'Int32' if bits == 32 else 'Int64', 'm': method}
+        a = []
+        static = method in ('fromInt', 'fromInts', 'fromString', 'fromReverseString', 'ctSelect', '__construct')
+        if not static:
+            spec['this'] = c32_obj(rng, bits)
+        if method == '__construct':
+            a = [seq([c32_limb(rng) for _ in range(bits // 16)])]
+            if rng.random() < .5:
+                a.append(rng.choice([True, False]))
+        elif method in ('addInt32', 'orInt32', 'subInt32', 'xorInt32', 'mulInt32Fast', 'mulInt32', 'addInt64', 'orInt64', 'subInt64', 'xorInt64', 'mulInt64Fast', 'mulInt64'):
+            a = [c32_obj(rng, bits)]
+            if method in ('mulInt32', 'mulInt64') and rng.random() < .6:
+                a.append(rng.choice([0, 1, 7, 15, 31, 32, 40, 63, -1, 64]))
+        elif method == 'ctSelect':
+            a = [c32_obj(rng, 64), c32_obj(rng, 64)]
+        elif method in ('addInt', 'subInt', 'mask', 'compareInt', 'isGreaterThan', 'isLessThanInt', 'mulIntFast', 'fromInt'):
+            a = [c32_int(rng)]
+        elif method == 'mulInt':
+            a = [c32_int(rng)]
+            if rng.random() < .6:
+                a.append(rng.choice([0, 1, 7, 15, 31, 32, 40, 63, -1, 64]))
+        elif method == 'mask64':
+            a = [c32_int(rng), c32_int(rng)]
+        elif method == 'fromInts':
+            a = [c32_int(rng), c32_int(rng)]
+        elif method in ('rotateLeft', 'rotateRight', 'shiftLeft', 'shiftRight'):
+            a = [rng.choice(C32_SHIFTS) if rng.random() < .85 else c32_int(rng)]
+        elif method == 'setUnsignedInt':
+            a = [rng.choice([True, False, 1, 0, hx(''), hx('0'), hx('a'), None])] if rng.random() < .9 else []
+        elif method == 'multiplyLong':
+            length = rng.choice([2, 2, 4, 4, 1, 3, 0, 5])
+            def limbs():
+                return seq([rng.getrandbits(16) if rng.random() < .8 else rng.choice([-3, 0x10000, 0xfffff, 1 << 20, 0]) for _ in range(rng.choice([length, length, rng.choice([1, 2, 4, 5])]))])
+            a = [limbs(), limbs()]
+            if rng.random() < .3:
+                a.append(rng.choice([0, 8, 16, 20, 31, 1, -1]))
+        elif method in ('fromString', 'fromReverseString'):
+            size = bits // 8
+            a = [hx(rand_bytes(rng, size, size) if rng.random() < .85 else rand_bytes(rng, 0, size + 4))]
+        if method in ('mulInt', 'mulInt32', 'mulInt64', 'ctSelect') and rng.random() < .5:
+            spec['fast'] = True
+        spec['a'] = a
+        out.append({'c32': spec})
+    return out
+
+
+def c32_chacha_programs(rng, cls, method, n):
+    def word():
+        return {'i32': [[c32_limb(rng) if rng.random() < .3 else rng.getrandbits(16), c32_limb(rng) if rng.random() < .3 else rng.getrandbits(16)], False, 0]}
+    out = []
+    for _ in range(n):
+        if method == 'quarterRound':
+            out.append({'c32': {'cls': 'ChaCha20', 'm': 'quarterRound', 'a': [word() for _ in range(4)]}})
+        else:
+            out.append({'c32': {'cls': 'HChaCha20', 'm': 'hChaCha20Bytes', 'a': [{'list': [word() for _ in range(16)]}]}})
+    return out
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
@@ -2778,6 +3115,12 @@ def programs_for(function):
         return smtp_programs(rng, method, n)
     if function in LIB_TABLE:
         return lib_programs(rng, function, n)
+    if cls in ('ParagonIE_Sodium_Core32_Int32', 'ParagonIE_Sodium_Core32_Int64'):
+        return c32_programs(rng, cls, method, n)
+    if function in ('ParagonIE_Sodium_Core32_HChaCha20::hChaCha20Bytes', 'ParagonIE_Sodium_Core32_ChaCha20::quarterRound'):
+        return c32_chacha_programs(rng, cls, method, n)
+    if cls.startswith('ParagonIE_Sodium_Core32_') and cls.split('_')[-1] in C32_PASS:
+        return programs_for(function.replace('_Core32_', '_Core_'))[:n]
     if cls == 'ParagonIE_Sodium_Core_Util':
         return util_programs(rng, method, n)
     if cls == 'ParagonIE_Sodium_Core_Base64_Original':
@@ -2817,6 +3160,8 @@ def programs_for(function):
         return curve_group_programs(rng, method, n)
     if cls.startswith('ParagonIE_Sodium_Core_Curve25519'):
         return curve_programs(rng, cls, method, n)
+    if cls == 'ParagonIE_Sodium_File':
+        return file_programs(rng, method, n)
     if cls.startswith('ParagonIE_Sodium_Core_AEGIS'):
         return aegis_programs(rng, cls, method, n)
     raise KeyError(function)

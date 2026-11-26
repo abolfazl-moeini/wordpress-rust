@@ -30,6 +30,7 @@ pub mod response;
 pub mod rest_misc;
 pub mod schema;
 pub mod server_registry;
+pub mod user_counts;
 pub use cron::wp_cron;
 pub use cron::{
     clear_hook as cron_clear_hook, scheduled_events as cron_scheduled_events,

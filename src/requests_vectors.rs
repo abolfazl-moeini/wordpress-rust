@@ -1063,6 +1063,435 @@ fn phpmailer(name: &str, input: &Json, args: &[Value]) -> Result<Json, String> {
     Ok(reply(result))
 }
 
+/// A call whose arguments include by-reference parameters: the result and the
+/// arguments as they are afterwards.
+fn byref_program(function: &str, spec: &Json) -> Result<Json, String> {
+    use wprs_media::{getid3_lib, getid3_modules as m};
+    let mut args: Vec<Value> = spec
+        .get("args")
+        .and_then(Json::as_array)
+        .ok_or("args")?
+        .iter()
+        .map(value_in)
+        .collect::<Result<_, _>>()?;
+    let arg = |args: &[Value], i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let conv = |e: getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let result: Result<Value, Thrown> = match function {
+        "getid3_lib::ksort_recursive" => m::ksort_recursive(&arg(&args, 0))
+            .map(|sorted| {
+                args[0] = sorted;
+                Value::Bool(true)
+            })
+            .map_err(conv),
+        "getid3_lib::safe_inc" => {
+            let inc = args.get(1).cloned().unwrap_or(Value::Int(1));
+            m::safe_inc(&arg(&args, 0), &inc)
+                .map(|updated| {
+                    args[0] = updated;
+                    Value::Bool(true)
+                })
+                .map_err(conv)
+        }
+        "getid3_riff::parseComments" => m::riff_parse_comments(&arg(&args, 0), &arg(&args, 1))
+            .map(|target| {
+                if args.len() < 2 {
+                    args.resize(2, Value::Null);
+                }
+                args[1] = target;
+                Value::Bool(true)
+            })
+            .map_err(conv),
+        other => return Err(format!("unknown by-reference vector {other}")),
+    };
+    let mut after = wprs_php::PhpArray::new();
+    for (i, v) in args.into_iter().enumerate() {
+        after.insert(wprs_php::Key::Int(i as i64), v);
+    }
+    Ok(json!({"result": reply(result), "args": value_out(&Value::Array(after))}))
+}
+
+/// An FLV helper object: each op is a method call, then the object state.
+fn flv_program(spec: &Json) -> Result<Json, String> {
+    use wprs_media::getid3_flv::{AmfReader, AmfStream, AvcReader};
+    enum Obj {
+        Stream(AmfStream),
+        Reader(AmfReader),
+        Avc(AvcReader),
+    }
+    let bytes = value_in(spec.get("bytes").ok_or("bytes")?)?.to_string_bytes();
+    let mut obj = match spec.get("kind").and_then(Json::as_str).ok_or("kind")? {
+        "stream" => Obj::Stream(AmfStream::new(bytes)),
+        "reader" => Obj::Reader(AmfReader::new(AmfStream::new(bytes))),
+        _ => Obj::Avc(AvcReader::new(bytes)),
+    };
+    let conv = |e: wprs_media::getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let mut results = Vec::new();
+    for op in spec.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let name = op.get("m").and_then(Json::as_str).ok_or("m")?;
+        let args: Vec<Value> = match op.get("a").and_then(Json::as_array) {
+            Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        let int = |i: usize| args.get(i).map_or(0, Value::to_int);
+        let text = |b: Vec<u8>| Ok(Value::String(b));
+        let result: Result<Value, Thrown> = match &mut obj {
+            Obj::Stream(st) => match name {
+                "readByte" => Ok(Value::Int(st.read_byte())),
+                "readInt" => Ok(Value::Int(st.read_int())),
+                "readLong" => Ok(Value::Int(st.read_long())),
+                "readDouble" => st.read_double().map_err(conv),
+                "readUTF" => text(st.read_utf()),
+                "readLongUTF" => text(st.read_long_utf()),
+                "read" => text(st.read(int(0))),
+                "peekByte" => Ok(Value::Int(st.peek_byte())),
+                "peekInt" => Ok(Value::Int(st.peek_int())),
+                "peekLong" => Ok(Value::Int(st.peek_long())),
+                "peekDouble" => st.peek_double().map_err(conv),
+                "peekUTF" => text(st.peek_utf()),
+                "peekLongUTF" => text(st.peek_long_utf()),
+                other => return Err(format!("unknown AMFStream method {other}")),
+            },
+            Obj::Reader(r) => match name {
+                "readData" => r.read_data().map_err(conv),
+                "readDouble" => r.read_double().map_err(conv),
+                "readBoolean" => Ok(r.read_boolean()),
+                "readString" => Ok(r.read_string()),
+                "readObject" => r.read_object().map_err(conv),
+                "readMixedArray" => r.read_mixed_array().map_err(conv),
+                "readArray" => r.read_array().map_err(conv),
+                "readDate" => r.read_date().map_err(conv),
+                "readLongString" => Ok(r.read_long_string()),
+                "readXML" => Ok(r.read_xml()),
+                "readTypedObject" => r.read_typed_object().map_err(conv),
+                other => return Err(format!("unknown AMFReader method {other}")),
+            },
+            Obj::Avc(a) => match name {
+                "readData" => {
+                    a.read_data();
+                    Ok(Value::Null)
+                }
+                "skipBits" => {
+                    a.skip_bits(int(0));
+                    Ok(Value::Null)
+                }
+                "getBit" => Ok(Value::Int(a.get_bit())),
+                "getBits" => Ok(Value::Int(a.get_bits(int(0)))),
+                "expGolombUe" => Ok(Value::Int(a.exp_golomb_ue())),
+                "expGolombSe" => Ok(Value::Int(a.exp_golomb_se())),
+                "getWidth" => Ok(a.width.clone()),
+                "getHeight" => Ok(a.height.clone()),
+                other => return Err(format!("unknown AVC method {other}")),
+            },
+        };
+        results.push(reply(result));
+    }
+    let state = match &obj {
+        Obj::Stream(st) => st.properties(),
+        Obj::Reader(r) => {
+            let mut out = wprs_php::PhpArray::new();
+            out.insert(
+                wprs_php::Key::String(b"stream".to_vec()),
+                Value::Array(r.stream.properties()),
+            );
+            out
+        }
+        Obj::Avc(a) => a.properties(),
+    };
+    Ok(json!({"results": results, "state": value_out(&Value::Array(state))}))
+}
+
+/// A global PclZip helper function.
+fn pclzip_fn(function: &str, input: &Json) -> Result<Json, String> {
+    use wprs_media::pclzip as p;
+    let args: Vec<Value> = input
+        .get("args")
+        .and_then(Json::as_array)
+        .ok_or("args")?
+        .iter()
+        .map(value_in)
+        .collect::<Result<_, _>>()?;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let conv = |e: wprs_media::getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let result: Result<Value, Thrown> = match function {
+        "PclZipUtilPathReduction" => p::path_reduction(&arg(0)).map_err(conv),
+        "PclZipUtilPathInclusion" => p::path_inclusion(&arg(0), &arg(1)).map_err(conv),
+        "PclZipUtilTranslateWinPath" => Ok(p::translate_win_path(&arg(0))),
+        "PclZipUtilOptionText" => p::option_text(&arg(0)).map_err(conv),
+        other => return Err(format!("unknown PclZip function {other}")),
+    };
+    Ok(reply(result))
+}
+
+/// A PclZip object: every op is a method call; each reports its result and its
+/// arguments afterwards (the by-reference ones change).
+fn pclzip_program(spec: &Json) -> Result<Json, String> {
+    use wprs_media::pclzip::PclZip;
+    let ctor: Vec<Value> = match spec.get("ctor").and_then(Json::as_array) {
+        Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+        None => vec![Value::String(Vec::new())],
+    };
+    let mut zip = PclZip::new(&ctor.first().cloned().unwrap_or(Value::Null));
+    if let Some(limit) = spec.get("memory_limit") {
+        zip.memory_limit = value_in(limit)?.to_string_bytes();
+    }
+    let conv = |e: wprs_media::getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let mut results = Vec::new();
+    for op in spec.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let name = op.get("m").and_then(Json::as_str).ok_or("m")?;
+        let mut args: Vec<Value> = match op.get("a").and_then(Json::as_array) {
+            Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        let arg = |args: &[Value], i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        let result: Result<Value, Thrown> = match name {
+            "errorCode" => Ok(zip.error_code()),
+            "errorName" => Ok(zip.error_name(&arg(&args, 0))),
+            "errorInfo" => Ok(zip.error_info(&arg(&args, 0))),
+            "privErrorLog" => {
+                let code = args.first().cloned().unwrap_or(Value::Int(0));
+                let string = args.get(1).cloned().unwrap_or(Value::String(Vec::new()));
+                zip.error_log(&code, &string);
+                Ok(Value::Null)
+            }
+            "privErrorReset" => {
+                zip.error_reset();
+                Ok(Value::Null)
+            }
+            "PclZip" | "__construct" => {
+                zip.construct(&arg(&args, 0));
+                Ok(Value::Null)
+            }
+            "privConvertHeader2FileInfo" => zip
+                .convert_header2file_info(&arg(&args, 0), &arg(&args, 1))
+                .map(|info| {
+                    if args.len() < 2 {
+                        args.resize(2, Value::Null);
+                    }
+                    args[1] = info;
+                    Value::Int(1)
+                })
+                .map_err(conv),
+            "privOptionDefaultThreshold" => {
+                if args.is_empty() {
+                    args.push(Value::Null);
+                }
+                args[0] = zip.option_default_threshold(&args[0]);
+                Ok(Value::Int(1))
+            }
+            "privCalculateStoredFilename" => zip
+                .calculate_stored_filename(&arg(&args, 0), &arg(&args, 1))
+                .map(|descr| {
+                    args[0] = descr;
+                    Value::Int(1)
+                })
+                .map_err(conv),
+            other => return Err(format!("unknown PclZip method {other}")),
+        };
+        let mut after = wprs_php::PhpArray::new();
+        for (i, v) in args.iter().enumerate() {
+            after.insert(wprs_php::Key::Int(i as i64), v.clone());
+        }
+        results.push(json!({"result": reply(result), "args": value_out(&Value::Array(after))}));
+    }
+    let mut state = zip.properties();
+    state.insert(
+        wprs_php::Key::String(b"::memory_limit".to_vec()),
+        Value::String(zip.memory_limit.clone()),
+    );
+    Ok(json!({"results": results, "state": value_out(&Value::Array(state))}))
+}
+
+/// The pure static helpers of the getID3 modules.
+fn getid3_module(name: &str, args: &[Value]) -> Result<Json, String> {
+    use wprs_media::getid3_modules as m;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let or = |i: usize, default: Value| args.get(i).cloned().unwrap_or(default);
+    let conv = |e: wprs_media::getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let result: Result<Value, Thrown> = match name {
+        "getid3_ac3::sampleRateCodeLookup" => m::ac3_sample_rate_code_lookup(&arg(0)),
+        "getid3_ac3::sampleRateCodeLookup2" => m::ac3_sample_rate_code_lookup2(&arg(0)),
+        "getid3_ac3::serviceTypeLookup" => m::ac3_service_type_lookup(&arg(0), &arg(1)),
+        "getid3_ac3::audioCodingModeLookup" => m::ac3_audio_coding_mode_lookup(&arg(0)),
+        "getid3_ac3::centerMixLevelLookup" => m::ac3_center_mix_level_lookup(&arg(0)),
+        "getid3_ac3::surroundMixLevelLookup" => m::ac3_surround_mix_level_lookup(&arg(0)),
+        "getid3_ac3::dolbySurroundModeLookup" => m::ac3_dolby_surround_mode_lookup(&arg(0)),
+        "getid3_ac3::channelsEnabledLookup" => m::ac3_channels_enabled_lookup(&arg(0), &arg(1)),
+        "getid3_ac3::heavyCompression" => m::ac3_heavy_compression(&arg(0)),
+        "getid3_ac3::roomTypeLookup" => m::ac3_room_type_lookup(&arg(0)),
+        "getid3_ac3::frameSizeLookup" => m::ac3_frame_size_lookup(&arg(0), &arg(1)),
+        "getid3_ac3::bitrateLookup" => m::ac3_bitrate_lookup(&arg(0)),
+        "getid3_ac3::blocksPerSyncFrame" => m::ac3_blocks_per_sync_frame(&arg(0)),
+        "getid3_dts::bitrateLookup" => m::dts_bitrate_lookup(&arg(0)),
+        "getid3_dts::sampleRateLookup" => m::dts_sample_rate_lookup(&arg(0)),
+        "getid3_dts::bitPerSampleLookup" => m::dts_bit_per_sample_lookup(&arg(0)),
+        "getid3_dts::numChannelsLookup" => Ok(m::dts_num_channels_lookup(&arg(0))),
+        "getid3_dts::channelArrangementLookup" => m::dts_channel_arrangement_lookup(&arg(0)),
+        "getid3_dts::dialogNormalization" => m::dts_dialog_normalization(&arg(0), &arg(1)),
+        "getid3_flac::metaBlockTypeLookup" => m::flac_meta_block_type_lookup(&arg(0)),
+        "getid3_flac::applicationIDLookup" => m::flac_application_id_lookup(&arg(0)),
+        "getid3_flac::pictureTypeLookup" => m::flac_picture_type_lookup(&arg(0)),
+        "getid3_ogg::SpeexBandModeLookup" => m::ogg_speex_band_mode_lookup(&arg(0)),
+        "getid3_ogg::OggPageSegmentLength" => {
+            m::ogg_page_segment_length(&arg(0), &or(1, Value::Int(1)))
+        }
+        "getid3_ogg::get_quality_from_nominal_bitrate" => {
+            m::ogg_get_quality_from_nominal_bitrate(&arg(0))
+        }
+        "getid3_ogg::TheoraColorSpace" => m::ogg_theora_color_space(&arg(0)),
+        "getid3_ogg::TheoraPixelFormat" => m::ogg_theora_pixel_format(&arg(0)),
+        "getid3_flv::audioFormatLookup" => m::flv_audio_format_lookup(&arg(0)),
+        "getid3_flv::audioRateLookup" => m::flv_audio_rate_lookup(&arg(0)),
+        "getid3_flv::audioBitDepthLookup" => m::flv_audio_bit_depth_lookup(&arg(0)),
+        "getid3_flv::videoCodecLookup" => m::flv_video_codec_lookup(&arg(0)),
+        "getid3_id3v2::LanguageLookup" => {
+            m::id3v2_language_lookup(&arg(0), &or(1, Value::Bool(false)))
+        }
+        "getid3_id3v2::ETCOEventLookup" => m::id3v2_etco_event_lookup(&arg(0)),
+        "getid3_id3v2::SYTLContentTypeLookup" => m::id3v2_sytl_content_type_lookup(&arg(0)),
+        "getid3_id3v2::APICPictureTypeLookup" => {
+            m::id3v2_apic_picture_type_lookup(&arg(0), &or(1, Value::Bool(false)))
+        }
+        "getid3_id3v2::COMRReceivedAsLookup" => m::id3v2_comr_received_as_lookup(&arg(0)),
+        "getid3_id3v2::RVA2ChannelTypeLookup" => m::id3v2_rva2_channel_type_lookup(&arg(0)),
+        "getid3_id3v2::FrameNameLongLookup" => m::id3v2_frame_name_long_lookup(&arg(0)),
+        "getid3_id3v2::FrameNameShortLookup" => m::id3v2_frame_name_short_lookup(&arg(0)),
+        "getid3_id3v2::TextEncodingTerminatorLookup" => {
+            m::id3v2_text_encoding_terminator_lookup(&arg(0))
+        }
+        "getid3_id3v2::TextEncodingNameLookup" => m::id3v2_text_encoding_name_lookup(&arg(0)),
+        "getid3_id3v2::RemoveStringTerminator" => {
+            m::id3v2_remove_string_terminator(&arg(0), &arg(1))
+        }
+        "getid3_id3v2::MakeUTF16emptyStringEmpty" => {
+            Ok(m::id3v2_make_utf16_empty_string_empty(&arg(0)))
+        }
+        "getid3_id3v2::IsValidID3v2FrameName" => m::id3v2_is_valid_frame_name(&arg(0), &arg(1)),
+        "getid3_id3v2::IsANumber" => m::id3v2_is_a_number(
+            &arg(0),
+            &or(1, Value::Bool(false)),
+            &or(2, Value::Bool(false)),
+        ),
+        "getid3_id3v2::IsValidDateStampString" => m::id3v2_is_valid_date_stamp_string(&arg(0)),
+        "getid3_id3v2::ID3v2HeaderLength" => Ok(m::id3v2_header_length(&arg(0))),
+        "getid3_id3v2::ID3v22iTunesBrokenFrameName" => m::id3v2_itunes_broken_frame_name(&arg(0)),
+        "getid3_mp3::MPEGaudioVersionArray" => Ok(m::mp3_version_array()),
+        "getid3_mp3::MPEGaudioLayerArray" => Ok(m::mp3_layer_array()),
+        "getid3_mp3::MPEGaudioBitrateArray" => Ok(m::mp3_bitrate_array()),
+        "getid3_mp3::MPEGaudioFrequencyArray" => Ok(m::mp3_frequency_array()),
+        "getid3_mp3::MPEGaudioChannelModeArray" => Ok(m::mp3_channel_mode_array()),
+        "getid3_mp3::MPEGaudioModeExtensionArray" => Ok(m::mp3_mode_extension_array()),
+        "getid3_mp3::MPEGaudioEmphasisArray" => Ok(m::mp3_emphasis_array()),
+        "getid3_mp3::MPEGaudioHeaderBytesValid" => {
+            m::mp3_header_bytes_valid(&arg(0), &or(1, Value::Bool(false)))
+        }
+        "getid3_mp3::MPEGaudioHeaderValid" => m::mp3_header_valid(
+            &arg(0),
+            &or(1, Value::Bool(false)),
+            &or(2, Value::Bool(false)),
+        ),
+        "getid3_mp3::MPEGaudioHeaderDecode" => m::mp3_header_decode(&arg(0)),
+        "getid3_mp3::MPEGaudioFrameLength" => {
+            m::mp3_frame_length(&arg(0), &arg(1), &arg(2), &arg(3), &arg(4))
+        }
+        "getid3_mp3::ClosestStandardMP3Bitrate" => m::mp3_closest_standard_bitrate(&arg(0)),
+        "getid3_mp3::XingVBRidOffset" => m::mp3_xing_vbr_id_offset(&arg(0), &arg(1)),
+        "getid3_mp3::LAMEvbrMethodLookup" => m::mp3_lame_vbr_method_lookup(&arg(0)),
+        "getid3_mp3::LAMEmiscStereoModeLookup" => m::mp3_lame_misc_stereo_mode_lookup(&arg(0)),
+        "getid3_mp3::LAMEmiscSourceSampleFrequencyLookup" => {
+            m::mp3_lame_misc_source_sample_frequency_lookup(&arg(0))
+        }
+        "getid3_mp3::LAMEsurroundInfoLookup" => m::mp3_lame_surround_info_lookup(&arg(0)),
+        "getid3_mp3::LAMEpresetUsedLookup" => m::mp3_lame_preset_used_lookup(&arg(0)),
+        "getid3_matroska::TargetTypeValue" => m::mkv_target_type_value(&arg(0)),
+        "getid3_matroska::BlockLacingType" => m::mkv_block_lacing_type(&arg(0)),
+        "getid3_matroska::CodecIDtoCommonName" => m::mkv_codec_id_to_common_name(&arg(0)),
+        "getid3_matroska::displayUnit" => m::mkv_display_unit(&arg(0)),
+        "getid3_riff::waveSNDMtagLookup" => m::riff_wave_sndm_tag_lookup(&arg(0)),
+        "getid3_riff::wFormatTagLookup" => m::riff_wformat_tag_lookup(&arg(0)),
+        "getid3_riff::fourccLookup" => m::riff_fourcc_lookup(&arg(0)),
+        "getid3_asf::codecListObjectTypeLookup" => m::asf_codec_list_object_type_lookup(&arg(0)),
+        "getid3_asf::KnownGUIDs" => Ok(m::asf_known_guids()),
+        "getid3_asf::GUIDname" => Ok(m::asf_guid_name(&arg(0))),
+        "getid3_asf::ASFIndexObjectIndexTypeLookup" => {
+            m::asf_index_object_index_type_lookup(&arg(0))
+        }
+        "getid3_asf::GUIDtoBytestring" => m::asf_guid_to_bytestring(&arg(0)),
+        "getid3_asf::BytestringToGUID" => m::asf_bytestring_to_guid(&arg(0)),
+        "getid3_asf::FILETIMEtoUNIXtime" => {
+            m::asf_filetime_to_unix_time(&arg(0), &or(1, Value::Bool(true)))
+        }
+        "getid3_asf::WMpictureTypeLookup" => m::asf_wm_picture_type_lookup(&arg(0)),
+        "getid3_asf::metadataLibraryObjectDataTypeLookup" => {
+            m::asf_metadata_library_object_data_type_lookup(&arg(0))
+        }
+        "getid3_asf::TrimTerm" => m::asf_trim_term(&arg(0)),
+        "getid3_riff::parseWAVEFORMATex" => m::riff_parse_waveformatex(&arg(0)),
+        "getid3_riff::ParseBITMAPINFOHEADER" => {
+            m::riff_parse_bitmapinfoheader(&arg(0), &or(1, Value::Bool(true)))
+        }
+        "getid3_riff::ParseDIVXTAG" => m::riff_parse_divxtag(&arg(0), &or(1, Value::Bool(false))),
+        "getID3::GetFileFormatArray" => Ok(m::getid3_get_file_format_array()),
+        "getID3::GetFileFormat" => {
+            m::getid3_get_file_format(&arg(0), &or(1, Value::String(Vec::new())))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits" => {
+            m::id3v2_lookup_ext_header_tag_size_limits(&arg(0))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings" => {
+            m::id3v2_lookup_ext_header_text_encodings(&arg(0))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize" => {
+            m::id3v2_lookup_ext_header_text_field_size(&arg(0))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding" => {
+            m::id3v2_lookup_ext_header_image_encoding(&arg(0))
+        }
+        "getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize" => {
+            m::id3v2_lookup_ext_header_image_size_size(&arg(0))
+        }
+        "getid3_id3v2::LookupCurrencyUnits" => m::id3v2_lookup_currency_units(&arg(0)),
+        "getid3_id3v2::LookupCurrencyCountry" => m::id3v2_lookup_currency_country(&arg(0)),
+        "getid3_flac::parseSTREAMINFOdata" => m::flac_parse_streaminfo_data(&arg(0)),
+        "getid3_id3v1::cutfield" => m::id3v1_cutfield(&arg(0)).map(Value::String),
+        "getid3_id3v1::ArrayOfGenres" => Ok(m::id3v1_array_of_genres(&or(0, Value::Bool(false)))),
+        "getid3_id3v1::LookupGenreName" => {
+            m::id3v1_lookup_genre_name(&arg(0), &or(1, Value::Bool(true)))
+        }
+        "getid3_id3v1::LookupGenreID" => {
+            m::id3v1_lookup_genre_id(&arg(0), &or(1, Value::Bool(false)))
+        }
+        "getid3_id3v1::StandardiseID3v1GenreName" => m::id3v1_standardise_genre_name(&arg(0)),
+        "getid3_id3v1::GenerateID3v1Tag" => m::id3v1_generate_tag(
+            &arg(0),
+            &arg(1),
+            &arg(2),
+            &arg(3),
+            &arg(4),
+            &arg(5),
+            &or(6, Value::String(Vec::new())),
+        )
+        .map(Value::String),
+        other => return Err(format!("unknown getID3 module vector {other}")),
+    }
+    .map_err(conv);
+    Ok(reply(result))
+}
+
 /// `getid3_lib` helpers.
 fn getid3(name: &str, args: &[Value]) -> Result<Json, String> {
     use wprs_media::getid3_lib as g;
@@ -3030,6 +3459,7 @@ fn mailer_program(spec: &Json) -> Result<Json, String> {
     };
     let mut mailer = MailerObject::new(&exceptions);
     let mut results = Vec::new();
+    let mut any_norm = false;
     for op in spec.get("ops").and_then(Json::as_array).ok_or("ops")? {
         if let Some(prop) = op.get("prop").and_then(Json::as_str) {
             mailer.assign(prop, value_in(op.get("value").ok_or("value")?)?);
@@ -3041,13 +3471,95 @@ fn mailer_program(spec: &Json) -> Result<Json, String> {
             Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
             None => Vec::new(),
         };
-        let result = mailer.call(name, &args).map_err(|e| Thrown {
+        let mut result = mailer.call(name, &args).map_err(|e| Thrown {
             class: e.class,
             message: e.message,
         });
+        if op.get("norm").and_then(Json::as_bool).unwrap_or(false) {
+            // A random value (unique id, current date): its shape, with the unique id masked.
+            any_norm = true;
+            let shape = |pattern: &[u8], v: &Value| {
+                wprs_php::pcre::preg_match(pattern, &v.to_string_bytes())
+                    .map(|m| m.is_some())
+                    .unwrap_or(false)
+            };
+            result = result.map(|v| match name {
+                "generateId" => Value::Bool(shape(br"/^[A-Za-z0-9]{30,43}\z/", &v)),
+                "rfcDate" => Value::Bool(shape(
+                    br"/^[A-Z][a-z]{2}, \d{1,2} [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d [+-]\d{4}\z/",
+                    &v,
+                )),
+                _ => mask_uid(&v, &mailer.get("uniqueid").to_string_bytes()),
+            });
+        }
         results.push(reply(result));
     }
-    Ok(json!({"results": results, "state": mailer_state(&mailer)}))
+    let state = if any_norm {
+        let uid = mailer.get("uniqueid").to_string_bytes();
+        let ok = wprs_php::pcre::preg_match(br"/^[A-Za-z0-9]{30,43}\z/", &uid)
+            .map(|m| m.is_some())
+            .unwrap_or(false);
+        mailer_state_norm(&mailer, &uid, ok)
+    } else {
+        mailer_state(&mailer)
+    };
+    Ok(json!({"results": results, "state": state}))
+}
+
+/// `$v` with the unique id replaced by `UNIQ` in every string.
+fn mask_uid(v: &Value, uid: &[u8]) -> Value {
+    if uid.is_empty() {
+        return v.clone();
+    }
+    match v {
+        Value::String(text) => {
+            let mut out = Vec::with_capacity(text.len());
+            let mut i = 0;
+            while i < text.len() {
+                if text[i..].starts_with(uid) {
+                    out.extend_from_slice(b"UNIQ");
+                    i += uid.len();
+                } else {
+                    out.push(text[i]);
+                    i += 1;
+                }
+            }
+            Value::String(out)
+        }
+        Value::Array(items) => {
+            let mut out = wprs_php::PhpArray::new();
+            for (k, item) in items.iter() {
+                out.insert(k.clone(), mask_uid(item, uid));
+            }
+            Value::Array(out)
+        }
+        other => other.clone(),
+    }
+}
+
+fn mailer_state_norm(mailer: &wprs_mail::mailer_obj::MailerObject, uid: &[u8], ok: bool) -> Json {
+    let mut state = match mask_uid(&Value::Array(mailer.properties()), uid) {
+        Value::Array(a) => a,
+        _ => wprs_php::PhpArray::new(),
+    };
+    let put = |state: &mut wprs_php::PhpArray, name: &str, value: Value| {
+        state.insert(wprs_php::Key::String(name.as_bytes().to_vec()), value);
+    };
+    put(&mut state, "::uid_ok", Value::Bool(ok));
+    put(&mut state, "::validator", mailer.validator.clone());
+    put(
+        &mut state,
+        "::language_count",
+        Value::Int(mailer.language_count()),
+    );
+    put(
+        &mut state,
+        "::invalid_address",
+        mailer
+            .language_entry(b"invalid_address")
+            .map_or(Value::Null, Value::String),
+    );
+    value_out(&Value::Array(state))
 }
 
 /// The object's properties plus the static validator/language summary.
@@ -4133,6 +4645,18 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     if let Some(spec) = input.get("pop3") {
         return pop3_program(spec);
     }
+    if let Some(spec) = input.get("byref") {
+        return byref_program(function, spec);
+    }
+    if let Some(spec) = input.get("pclzip") {
+        return pclzip_program(spec);
+    }
+    if let Some(spec) = input.get("flv") {
+        return flv_program(spec);
+    }
+    if input.get("fn").is_some() {
+        return pclzip_fn(function, input);
+    }
     if input.get("mailexc").is_some() {
         return mailexc_program(input);
     }
@@ -4230,6 +4754,11 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         "Ipv6::check_ipv6" => reply(ipv6::check_ipv6(&arg(0)).map(Value::Bool)),
         name if name.starts_with("Misc::") => return misc(name, &args),
         name if name.starts_with("getid3_lib::") => return getid3(name, &args),
+        name if (name.starts_with("getid3_") || name.starts_with("getID3::"))
+            && name.contains("::") =>
+        {
+            return getid3_module(name, &args);
+        }
         name if name.starts_with("PHPMailer::") => return phpmailer(name, input, &args),
         "Parser::prepareHeaders" => {
             let function = "SimplePie\\HTTP\\Parser::prepareHeaders";

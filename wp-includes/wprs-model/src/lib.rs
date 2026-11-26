@@ -23,6 +23,7 @@ pub mod rewrite_state;
 pub mod taxonomy_api;
 pub mod user;
 pub mod user_object;
+pub mod user_save;
 pub mod widget_class;
 pub mod widget_factory;
 pub mod widget_runtime;
