@@ -1150,16 +1150,25 @@ pub(crate) fn image_add_caption(
     _size: &wprs_php::Value,
     _alt: &str,
 ) -> Result<String> {
-    for hook in [
+    let caption = wprs_hooks::apply_filters(
+        ctx,
         "image_add_caption_text",
-        "disable_captions",
-        "image_add_caption_shortcode",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    if caption.is_empty() || caption == "0" {
+        wprs_php::Value::String(caption.as_bytes().to_vec()),
+        &[wprs_php::Value::Int(id)],
+    );
+    if !caption.to_bool()
+        || wprs_hooks::apply_filters(
+            ctx,
+            "disable_captions",
+            wprs_php::Value::String(Vec::new()),
+            &[],
+        )
+        .to_bool()
+    {
         return Ok(html.to_string());
     }
+    let caption = lossy(&caption.to_string_bytes());
+    let caption = caption.as_str();
     let id_attr = if id > 0 {
         format!("attachment_{id}")
     } else {
@@ -1177,9 +1186,16 @@ pub(crate) fn image_add_caption(
     } else {
         align
     };
-    Ok(format!(
+    let shortcode = format!(
         "[caption id=\"{id_attr}\" align=\"align{align}\" width=\"{width}\"]{html} {caption}[/caption]"
-    ))
+    );
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "image_add_caption_shortcode",
+        wprs_php::Value::String(shortcode.into_bytes()),
+        &[wprs_php::Value::String(html.as_bytes().to_vec())],
+    );
+    Ok(lossy(&filtered.to_string_bytes()))
 }
 
 /// `get_image_send_to_editor( $id, $caption, $title, $align, $url = '', $rel = false, $size = 'medium', $alt = '' )`

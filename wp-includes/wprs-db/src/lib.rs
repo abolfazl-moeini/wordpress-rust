@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod date;
+pub mod helpers;
 pub mod schema;
 pub mod session;
 

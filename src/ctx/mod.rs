@@ -13,5 +13,6 @@ mod http_client;
 mod mail;
 mod model;
 mod options;
+mod post_api;
 mod query;
 mod theme;

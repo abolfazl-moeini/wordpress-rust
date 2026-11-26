@@ -1,0 +1,602 @@
+//! Differential dispatch for the php-ai-client DTO classes beyond `Providers\Http`
+//! (called from `requests_vectors::ai_http_program`).
+use wprs_http_client::ai_client::files::File;
+use wprs_http_client::ai_client::messages::{Candidate, Message, MessagePart};
+use wprs_http_client::ai_client::model_config::ModelConfig;
+use wprs_http_client::ai_client::prompt_builder::{
+    DISPATCHER_CLASS, PromptBuilder, REGISTRY_CLASS,
+};
+use wprs_http_client::ai_client::providers::{
+    ModelMetadata, ProviderMetadata, ProviderModelsMetadata, RequiredOption, SupportedOption,
+    TokenUsage,
+};
+use wprs_http_client::ai_client::requirements::{
+    AfterGenerateResultEvent, BeforeGenerateResultEvent, MessageBuilder, ModelRequirements,
+    new_dummy_model,
+};
+use wprs_http_client::ai_client::results::{GenerativeAiOperation, GenerativeAiResult};
+use wprs_http_client::ai_client::tools::{
+    FunctionCall, FunctionDeclaration, FunctionResponse, WebSearch,
+};
+use wprs_http_client::requests::Thrown;
+use wprs_http_client::simplepie::file::{CLASS as SP_FILE_CLASS, File as SpFile};
+use wprs_http_client::simplepie::http_response::{
+    PSR7_CLASS, Psr7Response, RAW_CLASS, RawTextResponse,
+};
+use wprs_php::{PhpArray, Value};
+
+fn undefined(class: &str, method: &str) -> Thrown {
+    Thrown {
+        class: "Error",
+        message: format!("Call to undefined method {class}::{method}()"),
+    }
+}
+
+fn plain_object(class: &str) -> Value {
+    Value::Object {
+        class: class.to_owned(),
+        properties: PhpArray::new(),
+    }
+}
+
+fn arr(a: PhpArray) -> Value {
+    Value::Array(a)
+}
+
+/// `clone $obj` for a class this module owns; `None` when it is not one.
+pub fn clone_object(obj: &Value) -> Option<Result<Value, Thrown>> {
+    let Value::Object { class, .. } = obj else {
+        return None;
+    };
+    Some(match class.as_str() {
+        ModelMetadata::CLASS => match ModelMetadata::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        ProviderModelsMetadata::CLASS => match ProviderModelsMetadata::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        Message::CLASS | Message::MODEL_CLASS | Message::USER_CLASS => {
+            match Message::from_value(obj) {
+                Some(o) => o.clone_php().map(|c| c.to_value()),
+                None => Ok(obj.clone()),
+            }
+        }
+        Candidate::CLASS => match Candidate::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        GenerativeAiResult::CLASS => match GenerativeAiResult::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        GenerativeAiOperation::CLASS => match GenerativeAiOperation::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        MessageBuilder::CLASS => match MessageBuilder::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        PromptBuilder::CLASS => match PromptBuilder::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        BeforeGenerateResultEvent::CLASS => match BeforeGenerateResultEvent::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        AfterGenerateResultEvent::CLASS => match AfterGenerateResultEvent::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        _ => return None,
+    })
+}
+
+/// `new Class( ...$args )` for a class this module owns; `None` when it is not one.
+pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> {
+    Some(match class {
+        "RequiredOption" => RequiredOption::new(args).map(|o| o.to_value()),
+        "SupportedOption" => SupportedOption::new(args).map(|o| o.to_value()),
+        "ModelMetadata" => ModelMetadata::new(args, false).map(|o| o.to_value()),
+        "ProviderMetadata" => ProviderMetadata::new(args, false).map(|o| o.to_value()),
+        "ProviderModelsMetadata" => ProviderModelsMetadata::new(args).map(|o| o.to_value()),
+        "TokenUsage" => TokenUsage::new(args, false).map(|o| o.to_value()),
+        "File" => File::new(args, false).map(|o| o.to_value()),
+        "FunctionCall" => FunctionCall::new(args, false).map(|o| o.to_value()),
+        "FunctionResponse" => FunctionResponse::new(args, false).map(|o| o.to_value()),
+        "MessagePart" => MessagePart::new(args, false).map(|o| o.to_value()),
+        "Message" => Message::new(args).map(|o| o.to_value()),
+        "ModelMessage" => Message::new_model(args).map(|o| o.to_value()),
+        "UserMessage" => Message::new_user(args).map(|o| o.to_value()),
+        "Candidate" => Candidate::new(args).map(|o| o.to_value()),
+        "GenerativeAiResult" => GenerativeAiResult::new(args, false).map(|o| o.to_value()),
+        "GenerativeAiOperation" => GenerativeAiOperation::new(args, false).map(|o| o.to_value()),
+        "ModelConfig" => Ok(ModelConfig::default().to_value()),
+        "ModelRequirements" => ModelRequirements::new(args).map(|o| o.to_value()),
+        "MessageBuilder" => MessageBuilder::new(args).map(|o| o.to_value()),
+        "BeforeGenerateResultEvent" => BeforeGenerateResultEvent::new(args).map(|o| o.to_value()),
+        "AfterGenerateResultEvent" => AfterGenerateResultEvent::new(args).map(|o| o.to_value()),
+        "DummyModel" => new_dummy_model(args),
+        "FunctionDeclaration" => FunctionDeclaration::new(args, false).map(|o| o.to_value()),
+        "WebSearch" => WebSearch::new(args).map(|o| o.to_value()),
+        "SpFile" => SpFile::new(args).map(|o| o.to_value()),
+        "RawTextResponse" => RawTextResponse::new(args).map(|o| o.to_value()),
+        "Psr7Response" => Psr7Response::new(args).map(|o| o.to_value()),
+        "ProviderRegistry" => Ok(plain_object(REGISTRY_CLASS)),
+        "DummyDispatcher" => Ok(plain_object(DISPATCHER_CLASS)),
+        "PromptBuilder" => PromptBuilder::new(args).map(|o| o.to_value()),
+        _ => return None,
+    })
+}
+
+/// An instance call; `None` when the object's class is not one of ours.
+pub fn call_object(
+    obj: &mut Value,
+    class: &str,
+    method: &str,
+    args: &[Value],
+) -> Option<Result<Value, Thrown>> {
+    let bad = || undefined(class, method);
+    Some(match class {
+        RequiredOption::CLASS => {
+            let o = RequiredOption::from_value(obj)?;
+            match method {
+                "getName" => Ok(o.get_name()),
+                "getValue" => Ok(o.get_value()),
+                "toArray" => Ok(arr(o.to_array())),
+                _ => Err(bad()),
+            }
+        }
+        SupportedOption::CLASS => {
+            let o = SupportedOption::from_value(obj)?;
+            match method {
+                "getName" => Ok(o.get_name()),
+                "isSupportedValue" => o.is_supported_value_method(args).map(Value::Bool),
+                "getSupportedValues" => Ok(o.get_supported_values()),
+                "toArray" => Ok(arr(o.to_array())),
+                _ => Err(bad()),
+            }
+        }
+        ModelMetadata::CLASS => {
+            let o = ModelMetadata::from_value(obj)?;
+            match method {
+                "getId" => Ok(Value::String(o.get_id())),
+                "getName" => Ok(Value::String(o.get_name())),
+                "getSupportedCapabilities" => Ok(o.get_supported_capabilities()),
+                "getSupportedOptions" => Ok(o.get_supported_options()),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        ProviderMetadata::CLASS => {
+            let o = ProviderMetadata::from_value(obj)?;
+            match method {
+                "getId" => Ok(Value::String(o.get_id())),
+                "getName" => Ok(Value::String(o.get_name())),
+                "getDescription" => Ok(o.get_description()),
+                "getType" => Ok(o.get_type()),
+                "getCredentialsUrl" => Ok(o.get_credentials_url()),
+                "getAuthenticationMethod" => Ok(o.get_authentication_method()),
+                "getLogoPath" => Ok(o.get_logo_path()),
+                "toArray" => Ok(arr(o.to_array())),
+                _ => Err(bad()),
+            }
+        }
+        ProviderModelsMetadata::CLASS => {
+            let o = ProviderModelsMetadata::from_value(obj)?;
+            match method {
+                "getProvider" => Ok(o.get_provider()),
+                "getModels" => Ok(o.get_models()),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        TokenUsage::CLASS => {
+            let o = TokenUsage::from_value(obj)?;
+            match method {
+                "getPromptTokens" => Ok(Value::Int(o.get_prompt_tokens())),
+                "getCompletionTokens" => Ok(Value::Int(o.get_completion_tokens())),
+                "getTotalTokens" => Ok(Value::Int(o.get_total_tokens())),
+                "getThoughtTokens" => Ok(o.get_thought_tokens()),
+                "toArray" => Ok(arr(o.to_array())),
+                _ => Err(bad()),
+            }
+        }
+        MessagePart::CLASS => {
+            let o = MessagePart::from_value(obj)?;
+            match method {
+                "getChannel" => Ok(o.get_channel()),
+                "getType" => Ok(o.get_type()),
+                "getThoughtSignature" => Ok(o.get_thought_signature()),
+                "getText" => Ok(o.get_text()),
+                "getFile" => Ok(o.get_file()),
+                "getFunctionCall" => Ok(o.get_function_call()),
+                "getFunctionResponse" => Ok(o.get_function_response()),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        Message::CLASS | Message::MODEL_CLASS | Message::USER_CLASS => {
+            let o = Message::from_value(obj)?;
+            match method {
+                "getRole" => Ok(o.get_role()),
+                "getParts" => Ok(o.get_parts()),
+                "withPart" => o.with_part(args).map(|m| m.to_value()),
+                "validateParts" => o.validate_parts().map(|()| Value::Null),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        Candidate::CLASS => {
+            let o = Candidate::from_value(obj)?;
+            match method {
+                "getMessage" => Ok(o.get_message()),
+                "getFinishReason" => Ok(o.get_finish_reason()),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        GenerativeAiResult::CLASS => {
+            let o = GenerativeAiResult::from_value(obj)?;
+            match method {
+                "getId" => Ok(Value::String(o.get_id())),
+                "getCandidates" => Ok(o.get_candidates()),
+                "getTokenUsage" => Ok(o.get_token_usage()),
+                "getProviderMetadata" => Ok(o.get_provider_metadata()),
+                "getModelMetadata" => Ok(o.get_model_metadata()),
+                "getAdditionalData" => Ok(o.get_additional_data()),
+                "getCandidateCount" => Ok(Value::Int(o.get_candidate_count())),
+                "hasMultipleCandidates" => Ok(Value::Bool(o.has_multiple_candidates())),
+                "toText" => o.to_text().map(Value::String),
+                "toFile" => o.to_file().map(|f| f.to_value()),
+                "toImageFile" => o.to_image_file().map(|f| f.to_value()),
+                "toAudioFile" => o.to_audio_file().map(|f| f.to_value()),
+                "toVideoFile" => o.to_video_file().map(|f| f.to_value()),
+                "toMessage" => o.to_message().map(|m| m.to_value()),
+                "toTexts" => o.to_texts().map(arr),
+                "toFiles" => o.to_files().map(arr),
+                "toImageFiles" => o.to_image_files().map(arr),
+                "toAudioFiles" => o.to_audio_files().map(arr),
+                "toVideoFiles" => o.to_video_files().map(arr),
+                "toMessages" => o.to_messages().map(arr),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        GenerativeAiOperation::CLASS => {
+            let o = GenerativeAiOperation::from_value(obj)?;
+            match method {
+                "getId" => Ok(Value::String(o.get_id())),
+                "getState" => Ok(o.get_state()),
+                "getResult" => Ok(o.get_result()),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        ModelRequirements::CLASS => {
+            let o = ModelRequirements::from_value(obj)?;
+            match method {
+                "getRequiredCapabilities" => Ok(o.get_required_capabilities()),
+                "getRequiredOptions" => Ok(o.get_required_options()),
+                "areMetBy" => o.are_met_by(args).map(Value::Bool),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        MessageBuilder::CLASS => {
+            let mut o = MessageBuilder::from_value(obj)?;
+            let res = match method {
+                "usingRole" => o.using_role(args).map(|()| o.to_value()),
+                "usingUserRole" => {
+                    o.using_user_role();
+                    Ok(o.to_value())
+                }
+                "usingModelRole" => {
+                    o.using_model_role();
+                    Ok(o.to_value())
+                }
+                "withText" => o.with_text(args, false).map(|()| o.to_value()),
+                "withFile" => o.with_file(args, false).map(|()| o.to_value()),
+                "withFunctionCall" => o.with_function_call(args).map(|()| o.to_value()),
+                "withFunctionResponse" => o.with_function_response(args).map(|()| o.to_value()),
+                "withMessageParts" => o.with_message_parts(args).map(|()| o.to_value()),
+                "get" => o.get().map(|m| m.to_value()),
+                _ => Err(bad()),
+            };
+            if res.is_ok() {
+                *obj = o.to_value();
+            }
+            res
+        }
+        SP_FILE_CLASS => {
+            let mut o = SpFile::from_value(obj)?;
+            let res = match method {
+                "get_permanent_uri" => Ok(Value::String(o.get_permanent_uri())),
+                "get_final_requested_uri" => Ok(Value::String(o.get_final_requested_uri())),
+                "get_status_code" => Ok(Value::Int(o.get_status_code())),
+                "get_headers" => o.get_headers(),
+                "has_header" => o.has_header(args).map(Value::Bool),
+                "get_header" => o.get_header(args),
+                "with_header" => o.with_header(args).map(|n| n.to_value()),
+                "get_header_line" => o.get_header_line(args).map(Value::String),
+                "get_body_content" => Ok(Value::String(o.get_body_content())),
+                "maybe_update_headers" => o.maybe_update_headers().map(|()| Value::Null),
+                "set_headers" => o
+                    .set_headers_method(args.first().unwrap_or(&Value::Null))
+                    .map(|()| Value::Null),
+                "flatten_headers" => {
+                    SpFile::flatten_headers_method(args.first().unwrap_or(&Value::Null))
+                        .map(Value::Array)
+                }
+                _ => Err(bad()),
+            };
+            // maybe_update_headers() and set_headers() change the object even when a later step throws.
+            *obj = o.to_value();
+            res
+        }
+        RAW_CLASS => {
+            let o = RawTextResponse::from_value(obj)?;
+            match method {
+                "get_permanent_uri" => Ok(Value::String(o.get_permanent_uri())),
+                "get_final_requested_uri" => Ok(Value::String(o.get_final_requested_uri())),
+                "get_status_code" => Ok(Value::Int(o.get_status_code())),
+                "get_headers" => Ok(o.get_headers()),
+                "has_header" => o.has_header(args).map(Value::Bool),
+                "get_header" => o.get_header(args),
+                "with_header" => o.with_header(args).map(|n| n.to_value()),
+                "get_header_line" => o.get_header_line(args).map(Value::String),
+                "get_body_content" => Ok(Value::String(o.get_body_content())),
+                _ => Err(bad()),
+            }
+        }
+        PSR7_CLASS => {
+            let o = Psr7Response::from_value(obj)?;
+            match method {
+                "get_permanent_uri" => Ok(Value::String(o.get_permanent_uri())),
+                "get_final_requested_uri" => Ok(Value::String(o.get_final_requested_uri())),
+                "get_status_code" => Ok(Value::Int(o.get_status_code())),
+                "get_headers" => Ok(o.get_headers()),
+                "has_header" => o.has_header(args).map(Value::Bool),
+                "get_header" => o.get_header(args),
+                "with_header" => o.with_header(args).map(|n| n.to_value()),
+                "get_header_line" => o.get_header_line(args).map(Value::String),
+                "get_body_content" => Ok(Value::String(o.get_body_content())),
+                _ => Err(bad()),
+            }
+        }
+        PromptBuilder::CLASS => {
+            let mut o = PromptBuilder::from_value(obj)?;
+            let this = |o: &PromptBuilder| Ok(o.to_value());
+            let res = match method {
+                "withText" => o.with_text(args).and_then(|()| this(&o)),
+                "withFile" => o.with_file(args).and_then(|()| this(&o)),
+                "withFunctionResponse" => o.with_function_response(args).and_then(|()| this(&o)),
+                "withMessageParts" => o.with_message_parts(args).and_then(|()| this(&o)),
+                "withHistory" => o.with_history(args).and_then(|()| this(&o)),
+                "usingModel" => o.using_model(args).and_then(|()| this(&o)),
+                "usingModelPreference" => o.using_model_preference(args).and_then(|()| this(&o)),
+                "usingModelConfig" => o.using_model_config(args).and_then(|()| this(&o)),
+                "usingProvider" => o.using_provider(args).and_then(|()| this(&o)),
+                "usingSystemInstruction" => {
+                    o.using_system_instruction(args).and_then(|()| this(&o))
+                }
+                "usingMaxTokens" => o.using_max_tokens(args).and_then(|()| this(&o)),
+                "usingTemperature" => o.using_temperature(args).and_then(|()| this(&o)),
+                "usingTopP" => o.using_top_p(args).and_then(|()| this(&o)),
+                "usingTopK" => o.using_top_k(args).and_then(|()| this(&o)),
+                "usingStopSequences" => o.using_stop_sequences(args).and_then(|()| this(&o)),
+                "usingCandidateCount" => o.using_candidate_count(args).and_then(|()| this(&o)),
+                "usingFunctionDeclarations" => {
+                    o.using_function_declarations(args).and_then(|()| this(&o))
+                }
+                "usingPresencePenalty" => o.using_presence_penalty(args).and_then(|()| this(&o)),
+                "usingFrequencyPenalty" => o.using_frequency_penalty(args).and_then(|()| this(&o)),
+                "usingWebSearch" => o.using_web_search(args).and_then(|()| this(&o)),
+                "usingRequestOptions" => o.using_request_options(args).and_then(|()| this(&o)),
+                "usingTopLogprobs" => o.using_top_logprobs(args).and_then(|()| this(&o)),
+                "asOutputMimeType" => o.as_output_mime_type(args).and_then(|()| this(&o)),
+                "asOutputSchema" => o.as_output_schema(args).and_then(|()| this(&o)),
+                "asOutputModalities" => o.as_output_modalities(args).and_then(|()| this(&o)),
+                "asOutputFileType" => o.as_output_file_type(args).and_then(|()| this(&o)),
+                "asOutputMediaOrientation" => {
+                    o.as_output_media_orientation(args).and_then(|()| this(&o))
+                }
+                "asOutputMediaAspectRatio" => {
+                    o.as_output_media_aspect_ratio(args).and_then(|()| this(&o))
+                }
+                "asOutputSpeechVoice" => o.as_output_speech_voice(args).and_then(|()| this(&o)),
+                "asJsonResponse" => o.as_json_response(args).and_then(|()| this(&o)),
+                "appendPartToMessages" => o
+                    .append_part_to_messages(args.first().unwrap_or(&Value::Null))
+                    .map(|()| Value::Null),
+                "inferCapabilityFromOutputModalities" => {
+                    o.infer_capability_from_output_modalities()
+                }
+                "normalizePreferenceIdentifier" => {
+                    PromptBuilder::normalize_method(args).map(Value::String)
+                }
+                "createProviderModelPreferenceKey" => {
+                    PromptBuilder::create_provider_model_preference_key(args).map(Value::String)
+                }
+                "createModelPreferenceKey" => {
+                    PromptBuilder::create_model_preference_key(args).map(Value::String)
+                }
+                "parseMessage" => PromptBuilder::parse_message_method(args).map(|m| m.to_value()),
+                "validateMessages" => o.validate_messages().map(|()| Value::Null),
+                "isMessagesList" => Ok(Value::Bool(PromptBuilder::is_messages_list(
+                    args.first().unwrap_or(&Value::Null),
+                ))),
+                "includeOutputModalities" => {
+                    o.include_output_modalities(args).map(|()| Value::Null)
+                }
+                _ => Err(bad()),
+            };
+            // PHP keeps assignments made before a throw.
+            *obj = o.to_value();
+            res
+        }
+        BeforeGenerateResultEvent::CLASS => {
+            let o = BeforeGenerateResultEvent::from_value(obj)?;
+            match method {
+                "getMessages" => Ok(o.get_messages()),
+                "getModel" => Ok(o.get_model()),
+                "getCapability" => Ok(o.get_capability()),
+                _ => Err(bad()),
+            }
+        }
+        AfterGenerateResultEvent::CLASS => {
+            let o = AfterGenerateResultEvent::from_value(obj)?;
+            match method {
+                "getMessages" => Ok(o.get_messages()),
+                "getModel" => Ok(o.get_model()),
+                "getCapability" => Ok(o.get_capability()),
+                "getResult" => Ok(o.get_result()),
+                _ => Err(bad()),
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// A static call; `None` when the class is not one of ours.
+pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<Value, Thrown>> {
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let bad = || undefined(class, method);
+    Some(match (class, method) {
+        ("RequiredOption", "fromArray") => {
+            RequiredOption::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("RequiredOption", "getJsonSchema") => Ok(arr(RequiredOption::get_json_schema())),
+        ("RequiredOption", "isArrayShape") => {
+            RequiredOption::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("SupportedOption", "fromArray") => {
+            SupportedOption::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("SupportedOption", "getJsonSchema") => Ok(arr(SupportedOption::get_json_schema())),
+        ("SupportedOption", "isArrayShape") => {
+            SupportedOption::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("SupportedOption", "normalizeValue") => Ok(SupportedOption::normalize_value(&arg(0))),
+        ("SupportedOption", "normalizeArrayForComparison") => {
+            SupportedOption::normalize_array_method(&arg(0)).map(arr)
+        }
+        ("ModelMetadata", "fromArray") => {
+            ModelMetadata::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("ModelMetadata", "getJsonSchema") => Ok(arr(ModelMetadata::get_json_schema())),
+        ("ModelMetadata", "isArrayShape") => {
+            ModelMetadata::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("ProviderMetadata", "fromArray") => {
+            ProviderMetadata::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("ProviderMetadata", "getJsonSchema") => Ok(arr(ProviderMetadata::get_json_schema())),
+        ("ProviderMetadata", "isArrayShape") => {
+            ProviderMetadata::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("ProviderModelsMetadata", "fromArray") => {
+            ProviderModelsMetadata::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("ProviderModelsMetadata", "getJsonSchema") => {
+            Ok(arr(ProviderModelsMetadata::get_json_schema()))
+        }
+        ("ProviderModelsMetadata", "isArrayShape") => {
+            ProviderModelsMetadata::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("SpFile", "fromResponse") => SpFile::from_response(&arg(0)).map(|o| o.to_value()),
+        ("TokenUsage", "fromArray") => TokenUsage::from_array_value(&arg(0)).map(|o| o.to_value()),
+        ("TokenUsage", "getJsonSchema") => Ok(arr(TokenUsage::get_json_schema())),
+        ("TokenUsage", "isArrayShape") => TokenUsage::is_array_shape(&arg(0)).map(Value::Bool),
+        ("MessagePart", "fromArray") => {
+            MessagePart::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("MessagePart", "getJsonSchema") => Ok(arr(MessagePart::get_json_schema())),
+        ("MessagePart", "isArrayShape") => MessagePart::is_array_shape(&arg(0)).map(Value::Bool),
+        ("Message", "fromArray") => {
+            Message::from_array_value(Message::CLASS, &arg(0)).map(|o| o.to_value())
+        }
+        ("ModelMessage", "fromArray") => {
+            Message::from_array_value(Message::MODEL_CLASS, &arg(0)).map(|o| o.to_value())
+        }
+        ("UserMessage", "fromArray") => {
+            Message::from_array_value(Message::USER_CLASS, &arg(0)).map(|o| o.to_value())
+        }
+        ("Message" | "ModelMessage" | "UserMessage", "getJsonSchema") => {
+            Ok(arr(Message::get_json_schema()))
+        }
+        ("Message", "isArrayShape") => {
+            Message::is_array_shape(Message::CLASS, &arg(0)).map(Value::Bool)
+        }
+        ("ModelMessage", "isArrayShape") => {
+            Message::is_array_shape(Message::MODEL_CLASS, &arg(0)).map(Value::Bool)
+        }
+        ("UserMessage", "isArrayShape") => {
+            Message::is_array_shape(Message::USER_CLASS, &arg(0)).map(Value::Bool)
+        }
+        ("Candidate", "fromArray") => Candidate::from_array_value(&arg(0)).map(|o| o.to_value()),
+        ("Candidate", "getJsonSchema") => Ok(arr(Candidate::get_json_schema())),
+        ("Candidate", "isArrayShape") => Candidate::is_array_shape(&arg(0)).map(Value::Bool),
+        ("GenerativeAiResult", "fromArray") => {
+            GenerativeAiResult::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("GenerativeAiResult", "getJsonSchema") => Ok(arr(GenerativeAiResult::get_json_schema())),
+        ("GenerativeAiResult", "isArrayShape") => {
+            GenerativeAiResult::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("GenerativeAiOperation", "fromArray") => {
+            GenerativeAiOperation::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("GenerativeAiOperation", "getJsonSchema") => {
+            Ok(arr(GenerativeAiOperation::get_json_schema()))
+        }
+        ("GenerativeAiOperation", "isArrayShape") => {
+            GenerativeAiOperation::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("ModelConfig", "fromArray") => ModelConfig::from_array(&arg(0)).map(|o| o.to_value()),
+        ("ModelRequirements", "fromArray") => {
+            ModelRequirements::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("ModelRequirements", "getJsonSchema") => Ok(arr(ModelRequirements::get_json_schema())),
+        ("ModelRequirements", "isArrayShape") => {
+            ModelRequirements::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("ModelRequirements", "fromPromptData") => {
+            ModelRequirements::from_prompt_data(args).map(|o| o.to_value())
+        }
+        ("ModelRequirements", "toRequiredOptions") => {
+            ModelRequirements::to_required_options_method(args).map(arr)
+        }
+        ("ModelRequirements", "includeInRequiredOptions") => {
+            ModelRequirements::include_in_required_options_method(args).map(arr)
+        }
+        (
+            "RequiredOption"
+            | "SupportedOption"
+            | "ModelMetadata"
+            | "ProviderMetadata"
+            | "ProviderModelsMetadata"
+            | "TokenUsage"
+            | "MessagePart"
+            | "Message"
+            | "ModelMessage"
+            | "UserMessage"
+            | "Candidate"
+            | "GenerativeAiResult"
+            | "GenerativeAiOperation"
+            | "ModelConfig"
+            | "ModelRequirements"
+            | "MessageBuilder"
+            | "BeforeGenerateResultEvent"
+            | "AfterGenerateResultEvent"
+            | "DummyModel"
+            | "PromptBuilder"
+            | "SpFile",
+            _,
+        ) => Err(bad()),
+        _ => return None,
+    })
+}

@@ -49,7 +49,10 @@ fn trim_slashes(value: &[u8]) -> &[u8] {
 
 /// url_to_postid( $url ) with plain permalinks and static front page support.
 pub fn url_to_postid<C: RestContext>(ctx: &mut C, url: &[u8]) -> Result<i64, RestError> {
-    require_unhooked(ctx, "url_to_postid")?;
+    let filtered =
+        wprs_hooks::apply_filters(ctx, "url_to_postid", Value::String(url.to_vec()), &[])
+            .to_string_bytes();
+    let url = filtered.as_slice();
     let home = crate::string_of(wprs_options::get(ctx, "home", None)?, "home")?;
     if let Some(url_host) = host(url)
         && Some(url_host) != host(&home)

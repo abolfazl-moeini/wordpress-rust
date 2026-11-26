@@ -115,7 +115,10 @@ GETID3_FUNCS = ['BigEndian2Int', 'LittleEndian2Int', 'BigEndian2String', 'Little
                 'iconv_fallback_utf16le_iso88591', 'iconv_fallback_utf16_iso88591', 'iconv_fallback_utf16_utf8',
                 'Bin2Dec', 'Dec2Bin', 'Bin2String', 'BigEndian2Bin', 'LittleEndian2Bin', 'SafeDiv', 'DecimalizeFraction', 'DecimalBinary2Float', 'FixedPoint8_8',
                 'FixedPoint16_16', 'FixedPoint2_30', 'DateMac2Unix', 'PlaytimeString', 'RGADnameLookup', 'RGADoriginatorLookup', 'RGADadjustmentLookup',
-                'RGADgainString', 'RGADamplitude2dB', 'trimNullByte', 'ImageExtFromMime', 'BigEndian2Float', 'LittleEndian2Float']
+                'RGADgainString', 'RGADamplitude2dB', 'trimNullByte', 'ImageExtFromMime', 'BigEndian2Float', 'LittleEndian2Float', 'ksort_recursive', 'safe_inc',
+                'array_max', 'array_min', 'array_merge_clobber', 'array_merge_noclobber', 'flipped_array_merge_noclobber', 'CreateDeepArray', 'fileextension',
+                'mb_basename', 'PrintHexBytes', 'MultiByteCharString2HTML', 'recursiveMultiByteCharString2HTML', 'Float2BinaryDecimal', 'NormalizeBinaryPoint',
+                'Float2String']
 for _m in GETID3_FUNCS:
     COUNTS[f'getid3_lib::{_m}'] = 192
     SOURCES[f'getid3_lib::{_m}'] = 'wp-includes/ID3/getid3.lib.php'
@@ -127,6 +130,71 @@ PHPMAILER_INSTANCE = {'secureHeader', 'has8bitChars', 'headerLine', 'textLine', 
 for _m in PHPMAILER_FUNCS:
     COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
     SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
+MAILER_METHODS = ['isHTML', 'isSMTP', 'isMail', 'isSendmail', 'isQmail', 'parseSendmailPath', 'addAddress', 'addCC', 'addBCC', 'addReplyTo', 'addOrEnqueueAnAddress', 'addAnAddress',
+                  'setFrom', 'getLastMessageID', 'validateAddress', 'idnSupported', 'punyencodeAddress', 'addressHasUnicodeLocalPart', 'anyAddressHasUnicodeLocalPart',
+                  'needsSMTPUTF8', 'clearQueuedAddresses', 'clearAddresses', 'clearCCs', 'clearBCCs', 'clearReplyTos', 'clearAllRecipients', 'clearAttachments',
+                  'clearCustomHeaders', 'clearCustomHeader', 'replaceCustomHeader', 'addCustomHeader', 'getCustomHeaders', 'getToAddresses', 'getCcAddresses',
+                  'getBccAddresses', 'getReplyToAddresses', 'getAllRecipientAddresses', 'setError', 'isError', 'lang', 'setLanguage', 'getTranslations', 'validateEncoding',
+                  'cidExists', 'inlineImageExists', 'attachmentExists', 'alternativeExists', 'setMessageType', 'getBoundary', 'endBoundary', 'set', 'setWordWrap',
+                  'getAttachments', 'addAttachment', 'addStringAttachment', 'addEmbeddedImage', 'addStringEmbeddedImage',
+                  '__construct', 'setLE', 'fileIsAccessible', 'isValidHost', 'serverHostname', 'setSMTPXclientAttribute', 'getSMTPXclientAttributes',
+                  'sign', 'getBoundaries', 'getMailMIME', 'getSentMIMEMessage', 'encodeFile', 'attachAll', 'sanitiseDate', 'createHeader',
+                  'decodeHeader', 'parseEmailString', 'parseSimplerAddresses', 'parseAddresses', 'html2text', 'msgHTML', 'getOAuth', 'doCallback', 'edebug',
+                  'createBody', 'generateId', 'setBoundaries', 'rfcDate']
+for _m in MAILER_METHODS:
+    COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
+    SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
+FLV_CLASSES = {
+    'AMFStream': ['__construct', 'readByte', 'readInt', 'readLong', 'readDouble', 'readUTF', 'readLongUTF', 'read', 'peekByte', 'peekInt', 'peekLong', 'peekDouble', 'peekUTF', 'peekLongUTF'],
+    'AMFReader': ['__construct', 'readData', 'readDouble', 'readBoolean', 'readString', 'readObject', 'readMixedArray', 'readArray', 'readDate', 'readLongString', 'readXML', 'readTypedObject'],
+    'AVCSequenceParameterSetReader': ['__construct', 'readData', 'skipBits', 'getBit', 'getBits', 'expGolombUe', 'expGolombSe', 'getWidth', 'getHeight'],
+}
+for _c, _ms in FLV_CLASSES.items():
+    for _m in _ms:
+        COUNTS[f'{_c}::{_m}'] = 192
+        SOURCES[f'{_c}::{_m}'] = 'wp-includes/ID3/module.audio-video.flv.php'
+PCLZIP_FUNCS = ['PclZipUtilPathReduction', 'PclZipUtilPathInclusion', 'PclZipUtilTranslateWinPath', 'PclZipUtilOptionText',
+                'PclZip::errorCode', 'PclZip::errorName', 'PclZip::errorInfo', 'PclZip::privErrorLog', 'PclZip::privErrorReset', 'PclZip::__construct', 'PclZip::PclZip',
+                'PclZip::privConvertHeader2FileInfo', 'PclZip::privOptionDefaultThreshold', 'PclZip::privCalculateStoredFilename']
+for _f in PCLZIP_FUNCS:
+    COUNTS[_f] = 192
+    SOURCES[_f] = 'wp-admin/includes/class-pclzip.php'
+GETID3_MODULES = {
+    'getid3_ac3': ('module.audio.ac3.php', ['sampleRateCodeLookup', 'sampleRateCodeLookup2', 'serviceTypeLookup', 'audioCodingModeLookup', 'centerMixLevelLookup',
+                                            'surroundMixLevelLookup', 'dolbySurroundModeLookup', 'channelsEnabledLookup', 'heavyCompression', 'roomTypeLookup',
+                                            'frameSizeLookup', 'bitrateLookup', 'blocksPerSyncFrame']),
+    'getid3_dts': ('module.audio.dts.php', ['bitrateLookup', 'sampleRateLookup', 'bitPerSampleLookup', 'numChannelsLookup', 'channelArrangementLookup', 'dialogNormalization']),
+    'getid3_flac': ('module.audio.flac.php', ['metaBlockTypeLookup', 'applicationIDLookup', 'pictureTypeLookup', 'parseSTREAMINFOdata']),
+    'getid3_ogg': ('module.audio.ogg.php', ['SpeexBandModeLookup', 'OggPageSegmentLength', 'get_quality_from_nominal_bitrate', 'TheoraColorSpace', 'TheoraPixelFormat']),
+    'getid3_flv': ('module.audio-video.flv.php', ['audioFormatLookup', 'audioRateLookup', 'audioBitDepthLookup', 'videoCodecLookup']),
+    'getid3_id3v2': ('module.tag.id3v2.php', ['LanguageLookup', 'ETCOEventLookup', 'SYTLContentTypeLookup', 'APICPictureTypeLookup', 'COMRReceivedAsLookup', 'RVA2ChannelTypeLookup',
+                                              'FrameNameLongLookup', 'FrameNameShortLookup', 'TextEncodingTerminatorLookup', 'TextEncodingNameLookup', 'RemoveStringTerminator',
+                                              'MakeUTF16emptyStringEmpty', 'IsValidID3v2FrameName', 'IsANumber', 'IsValidDateStampString', 'ID3v2HeaderLength',
+                                              'ID3v22iTunesBrokenFrameName', 'LookupExtendedHeaderRestrictionsTagSizeLimits', 'LookupExtendedHeaderRestrictionsTextEncodings',
+                                              'LookupExtendedHeaderRestrictionsTextFieldSize', 'LookupExtendedHeaderRestrictionsImageEncoding',
+                                              'LookupExtendedHeaderRestrictionsImageSizeSize', 'LookupCurrencyUnits', 'LookupCurrencyCountry']),
+    'getid3_mp3': ('module.audio.mp3.php', ['MPEGaudioVersionArray', 'MPEGaudioLayerArray', 'MPEGaudioBitrateArray', 'MPEGaudioFrequencyArray', 'MPEGaudioChannelModeArray',
+                                            'MPEGaudioModeExtensionArray', 'MPEGaudioEmphasisArray', 'MPEGaudioHeaderBytesValid', 'MPEGaudioHeaderValid', 'MPEGaudioHeaderDecode',
+                                            'MPEGaudioFrameLength', 'ClosestStandardMP3Bitrate', 'XingVBRidOffset', 'LAMEvbrMethodLookup', 'LAMEmiscStereoModeLookup',
+                                            'LAMEmiscSourceSampleFrequencyLookup', 'LAMEsurroundInfoLookup', 'LAMEpresetUsedLookup']),
+    'getid3_matroska': ('module.audio-video.matroska.php', ['TargetTypeValue', 'BlockLacingType', 'CodecIDtoCommonName', 'displayUnit']),
+    'getid3_riff': ('module.audio-video.riff.php', ['waveSNDMtagLookup', 'wFormatTagLookup', 'fourccLookup', 'parseWAVEFORMATex', 'ParseBITMAPINFOHEADER', 'ParseDIVXTAG', 'parseComments']),
+    'getid3_asf': ('module.audio-video.asf.php', ['codecListObjectTypeLookup', 'KnownGUIDs', 'GUIDname', 'ASFIndexObjectIndexTypeLookup', 'GUIDtoBytestring', 'BytestringToGUID',
+                                                  'FILETIMEtoUNIXtime', 'WMpictureTypeLookup', 'metadataLibraryObjectDataTypeLookup', 'TrimTerm']),
+    'getID3': ('getid3.php', ['GetFileFormatArray', 'GetFileFormat']),
+    'getid3_id3v1': ('module.tag.id3v1.php', ['cutfield', 'ArrayOfGenres', 'LookupGenreName', 'LookupGenreID', 'StandardiseID3v1GenreName', 'GenerateID3v1Tag']),
+}
+for _c, (_f, _ms) in GETID3_MODULES.items():
+    for _m in _ms:
+        COUNTS[f'{_c}::{_m}'] = 192
+        SOURCES[f'{_c}::{_m}'] = 'wp-includes/ID3/' + _f
+MAIL_EXTRA = ['PHPMailer\\PHPMailer\\POP3::setError', 'PHPMailer\\PHPMailer\\POP3::getErrors', 'PHPMailer\\PHPMailer\\POP3::checkResponse', 'PHPMailer\\PHPMailer\\POP3::catchWarning',
+              'PHPMailer\\PHPMailer\\POP3::stripControls', 'PHPMailer\\PHPMailer\\DSNConfigurator::mailer', 'PHPMailer\\PHPMailer\\DSNConfigurator::configure', 'PHPMailer\\PHPMailer\\DSNConfigurator::parseDSN',
+              'PHPMailer\\PHPMailer\\DSNConfigurator::applyConfig', 'PHPMailer\\PHPMailer\\DSNConfigurator::configureSMTP', 'PHPMailer\\PHPMailer\\DSNConfigurator::configureOptions',
+              'PHPMailer\\PHPMailer\\DSNConfigurator::parseUrl', 'PHPMailer\\PHPMailer\\Exception::errorMessage']
+for _m in MAIL_EXTRA:
+    COUNTS[_m] = 192
+    SOURCES[_m] = 'wp-includes/PHPMailer/' + _m.split('\\')[2].split('::')[0] + '.php'
 SP_OBJ = {
     'SimplePie\\XML\\Declaration\\Parser': ('XML/Declaration/Parser.php', 'xmldecl', ['__construct', 'before_version_name', 'encoding_equals', 'encoding_name', 'encoding_value', 'get_value',
                                                                            'has_data', 'parse', 'skip_whitespace', 'standalone_equals', 'standalone_name', 'standalone_value',
@@ -244,11 +312,51 @@ AI_EXTRA_METHODS = {
     f'{AI_NS}Tools\\DTO\\FunctionCall': ('Tools/DTO/FunctionCall.php', ['__construct', 'getId', 'getName', 'getArgs', 'getJsonSchema', 'toArray', 'fromArray']),
     f'{AI_NS}Tools\\DTO\\FunctionResponse': ('Tools/DTO/FunctionResponse.php', ['__construct', 'getId', 'getName', 'getResponse', 'getJsonSchema', 'toArray', 'fromArray']),
     f'{AI_NS}Tools\\DTO\\WebSearch': ('Tools/DTO/WebSearch.php', ['__construct', 'getAllowedDomains', 'getDisallowedDomains', 'getJsonSchema', 'toArray', 'fromArray']),
+    f'{AI_NS}Files\\ValueObjects\\MimeType': ('Files/ValueObjects/MimeType.php', [
+        '__construct', 'isValid', 'fromExtension', 'toExtension', 'isType',
+        'isImage', 'isAudio', 'isVideo', 'isText', 'isDocument', 'equals', '__toString',
+    ]),
+    f'{AI_NS}Files\\DTO\\File': ('Files/DTO/File.php', [
+        '__construct', 'detectAndProcessFile', 'isUrl', 'convertFileToBase64',
+        'getFileType', 'isInline', 'isRemote', 'getUrl', 'getBase64Data',
+        'getDataUri', 'getMimeType', 'getMimeTypeObject', 'isVideo', 'isImage',
+        'isAudio', 'isText', 'isDocument', 'isMimeType', 'determineMimeType',
+        'getJsonSchema', 'toArray', 'fromArray', '__clone',
+    ]),
+    f'{AI_NS}Providers\\Models\\DTO\\ModelConfig': ('Providers/Models/DTO/ModelConfig.php', [
+        'setOutputModalities', 'getOutputModalities',
+        'setSystemInstruction', 'getSystemInstruction',
+        'setCandidateCount', 'getCandidateCount',
+        'setMaxTokens', 'getMaxTokens',
+        'setTemperature', 'getTemperature',
+        'setTopP', 'getTopP',
+        'setTopK', 'getTopK',
+        'setStopSequences', 'getStopSequences',
+        'setPresencePenalty', 'getPresencePenalty',
+        'setFrequencyPenalty', 'getFrequencyPenalty',
+        'setLogprobs', 'getLogprobs',
+        'setTopLogprobs', 'getTopLogprobs',
+        'setFunctionDeclarations', 'getFunctionDeclarations',
+        'setWebSearch', 'getWebSearch',
+        'setOutputFileType', 'getOutputFileType',
+        'setOutputMimeType', 'getOutputMimeType',
+        'setOutputSchema', 'getOutputSchema',
+        'validateMediaOrientationAspectRatioCompatibility',
+        'setOutputMediaOrientation', 'getOutputMediaOrientation',
+        'setOutputMediaAspectRatio', 'getOutputMediaAspectRatio',
+        'setOutputSpeechVoice', 'getOutputSpeechVoice',
+        'setCustomOption', 'setCustomOptions', 'getCustomOptions',
+        'getJsonSchema', 'toArray', 'fromArray', '__clone',
+    ]),
 }
 for _cls, (_path, _methods) in AI_EXTRA_METHODS.items():
     for _m in _methods:
         COUNTS[f'{_cls}::{_m}'] = 128
         SOURCES[f'{_cls}::{_m}'] = f'wp-includes/php-ai-client/src/{_path}'
+import ai_http_corpus
+for _cls, _m in ai_http_corpus.all_methods():
+    COUNTS[f'{_cls}::{_m}'] = 128
+    SOURCES[f'{_cls}::{_m}'] = ai_http_corpus.source(_cls)
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -562,6 +670,8 @@ def response_value(rng):
 
 
 def misc_program(rng, function):
+    if function in PCLZIP_FUNCS and '::' not in function:
+        return [pclzip_program(rng, function) for _ in range(COUNTS[function])]
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2]
     if cls == 'Exception':
@@ -1071,6 +1181,27 @@ def getid3_number(rng, floats=True):
 
 def getid3_program(rng, function):
     name = function.split('::')[1]
+    if name == 'ksort_recursive':
+        def tree(depth):
+            keys = rng.sample(['b', 'a', 'c', 'B', 'A', '10', '9', 'x1', 'x10', 'x2', '', '1.5', '05', ' 1', 'abc', 'Z', 'z'], rng.randint(0, 5))
+            if rng.random() < .5:
+                keys = [int(k) if k.isdigit() and str(int(k)) == k else k for k in keys]
+            if rng.random() < .3:
+                keys += rng.sample([3, 1, 2, 7, 0, -1], rng.randint(0, 3))
+            out = []
+            for k in dict.fromkeys(keys):
+                v = tree(depth + 1) if depth < 2 and rng.random() < .35 else rng.choice([1, hx('v'), None, True, 1.5])
+                out.append((k, v))
+            return arr(out)
+        value = tree(0) if rng.random() < .94 else rng.choice([None, 5, hx('abc'), True])
+        return {'byref': {'args': [value]}}
+    if name == 'safe_inc':
+        var = rng.choice([None, 0, 5, -3, 2**62, 2**63 - 1, 1.5, True, False, hx('7'), hx('1.5'), hx(''), hx('abc'), hx(' 3'), seq([]), 'unset'])
+        inc = rng.choice([1, 2, -1, 0, 2**62, 1.5, hx('3'), None, True, hx('x'), seq([1])])
+        args = [None if var == 'unset' else var]
+        if rng.random() < .7:
+            args.append(inc)
+        return {'byref': {'args': args}}
     if name in ('BigEndian2Int', 'LittleEndian2Int'):
         value = getid3_string(rng) if rng.random() < .93 else rng.choice(GETID3_ODD)
         args = [value] + ([getid3_flag(rng), getid3_flag(rng)] if name == 'BigEndian2Int' else [getid3_flag(rng)])
@@ -1169,6 +1300,125 @@ def getid3_program(rng, function):
         if r < .9:
             return {'args': [hx(bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 1, 2, 3, 4, 4, 5, 8, 8, 8, 10, 10, 12]))))]}
         return {'args': [rng.choice(GETID3_ODD)]}
+    if name in ('array_max', 'array_min'):
+        keys = ['a', 'b', 'c', 0, 1, 2, 5, 'x', '7', 'k']
+        items = []
+        for _ in range(rng.choice([0, 1, 2, 3, 4, 6])):
+            v = rng.choice([0, 1, -1, 5, 5, 7, 100, -100, 2**40, -2**40, 1.5, -0.5, 7.0, 5.0, 3.25, 1e10, seq([1, 2]), seq([]), arr([('z', 9)])])
+            items.append((rng.choice(keys), v))
+        data = arr(items) if rng.random() < .5 else seq([v for _, v in items])
+        if rng.random() < .04:
+            data = rng.choice([None, 5, hx('abc'), False])
+        return {'args': [data] + ([rng.choice([True, False, 1, 0])] if rng.random() < .6 else [])}
+    if name in ('array_merge_clobber', 'array_merge_noclobber'):
+        def mk(depth):
+            pairs = []
+            for _ in range(rng.choice([0, 1, 2, 3, 4])):
+                k = rng.choice(['a', 'b', 'c', 'd', 0, 1, 2, '3', 'x'])
+                r = rng.random()
+                if depth < 2 and r < .3:
+                    v = mk(depth + 1)
+                elif r < .4:
+                    v = None
+                else:
+                    v = rng.choice([1, 2, 'one', 'two', 1.5, True, False, 0, '', 's'])
+                    if isinstance(v, str):
+                        v = hx(v)
+                pairs.append((k, v))
+            return arr(pairs)
+        args = [mk(0), mk(0)]
+        if rng.random() < .05:
+            args[rng.randrange(2)] = rng.choice([None, 5, hx('a'), False, True])
+        return {'args': args}
+    if name == 'flipped_array_merge_noclobber':
+        def mk():
+            vals = [rng.choice(['a', 'b', 'c', 'd', 'e', '1', '2', '10', 'x y', 0, 1, 2, 3, 5, 7, 10]) for _ in range(rng.choice([0, 1, 2, 3, 5]))]
+            vals = [hx(v) if isinstance(v, str) else v for v in vals]
+            if rng.random() < .5:
+                return seq(vals)
+            return arr([(rng.choice(['p', 'q', 'r', 4, 5, 6, 'z']), v) for v in vals])
+        args = [mk(), mk()]
+        if rng.random() < .05:
+            args[rng.randrange(2)] = rng.choice([None, 5, hx('a'), False])
+        return {'args': args}
+    if name == 'CreateDeepArray':
+        path = rng.choice(['/path/to/my', 'path/to/my', '///a//b', 'solo', '', '/', '//', 'a/b/', '1/2/3', 'a/0/b', '/10/x', 'p::q::r', '::a::b', 'a.b.c', '.a.b', 'ab|cd|ef', '/a/.b'])
+        sep = rng.choice(['/', '/', '/', '.', '::', '|', '/.', ':'])
+        if sep == '/.' and '..' in path:
+            sep = '/'
+        value = rng.choice([hx('file.txt'), 5, 1.5, None, True, seq([1, 2]), hx('')])
+        return {'args': [hx(path), hx(sep), value]}
+    if name == 'fileextension':
+        fn = rng.choice(['file.txt', 'archive.tar.gz', 'noext', '', '.hidden', 'a.', 'a.b.c.d', '...', 'dir.d/file', 'x.TXT', '.', 'one.two.three.four.five', 'a..b'])
+        args = [hx(fn)]
+        if rng.random() < .6:
+            args.append(rng.choice([0, 1, 2, 3, 4, 5, 6]))
+        return {'args': args}
+    if name == 'mb_basename':
+        path = rng.choice(['/a/b/c.txt', 'c.txt', '/a/b/', '/a/b/ ', 'a/b/c.mp3 ', '', '/', '//', ' ', 'dir/', 'x', 'a.b.c', '/a b/c d.e', 'C:\\x\\y', 'a//b//', 'caf\u00e9/\u00fcber.ogg', '/.hidden', 'a/ b'])
+        args = [hx(path)]
+        if rng.random() < .6:
+            args.append(hx(rng.choice(['', '.txt', '.mp3', 'c.txt', 'txt', 'x', '.b.c', 'ber.ogg'])))
+        return {'args': args}
+    if name == 'PrintHexBytes':
+        raw = bytes(rng.choice([0, 1, 9, 10, 31, 32, 38, 39, 34, 60, 62, 65, 97, 126, 127, 128, 200, 255, rng.randrange(256)]) for _ in range(rng.choice([0, 1, 2, 3, 6, 10])))
+        args = [hx(raw)]
+        if rng.random() < .8:
+            args.append(rng.choice([True, False, 1, 0]))
+            if rng.random() < .8:
+                args.append(rng.choice([True, False, 1, 0]))
+                if rng.random() < .8:
+                    args.append(rng.choice([hx('UTF-8'), hx('utf-8'), hx('ISO-8859-1'), True, False, hx(''), None, 0, hx('0')]))
+        return {'args': args}
+    if name in ('MultiByteCharString2HTML', 'recursiveMultiByteCharString2HTML'):
+        charset = rng.choice(['ISO-8859-1', 'iso-8859-1', 'utf-8', 'UTF-8', 'utf-16le', 'utf-16be', 'UTF-16BE', 'cp1252', 'windows-1251', 'koi8-r', 'big5', 'euc-jp', 'sjis', '866', 'nope', '', 'ascii'])
+        ascii_pool = ['plain', 'a&b', '<tag attr="v">', "it's", 'x > y', '', ' ', '"q"', 'tab\there', 'del\x7f', 'ctl\x01\x1f', 'a b c', '&amp;']
+        if charset.lower() == 'utf-8':
+            texts = ascii_pool + ['caf\u00e9', '\u20ac100', 'emoji \U0001f600!', '\u00a4', '\u0000x', 'mixed \u00e9\u00e8 <b>', '\u4e2d\u6587']
+            texts = [t.encode('utf-8') for t in texts] + [b'\xc3', b'\xe2\x82', b'\xf0\x9f\x98', b'\x80', b'a\xffb', b'\xc3(']
+        elif charset.lower() in ('utf-16le', 'utf-16be'):
+            texts = [bytes(rng.choice([0, 0x20, 0x41, 0x7e, 0x7f, 0x80, 0xff, rng.randrange(256)]) for _ in range(rng.choice([0, 1, 2, 3, 4, 5, 8]))) for _ in range(4)]
+        else:
+            texts = [t.encode('latin-1') for t in ascii_pool]
+            if charset.lower() in ('iso-8859-1', 'iso8859-1'):
+                texts += [bytes([0xa0, 0xa9, 0xe9, 0xff, 0x41, 0x80, 0x9f, 0xc0, 0xd7, 0xf7]), b'caf\xe9 <\xa4> &\xa0']
+        text = rng.choice(texts)
+        if name == 'MultiByteCharString2HTML':
+            first = hx(text)
+            if rng.random() < .08 and charset.lower() not in ('utf-16le', 'utf-16be'):
+                first = rng.choice([5, 1.5, -3, 100])
+            args = [first]
+        else:
+            leaf = lambda: rng.choice([hx(text), hx(rng.choice(texts)), 5, 1.5, None, True])
+            data = rng.choice([hx(text), seq([leaf(), leaf()]), arr([('a', leaf()), ('b', seq([leaf(), arr([('c', leaf())])]))]), 5, None, seq([])])
+            args = [data]
+        if rng.random() < .85:
+            args.append(hx(charset))
+        return {'args': args}
+    if name == 'Float2BinaryDecimal':
+        return {'args': [rng.choice([1.5, -1.5, 0.5, -0.5, 0.1, 0.75, 3.0, 10.0, 255.5, 1234.5678, 1e-5, 0.3, 1e10, 123456789.125, -7.25, 0.001, 2.5, 1e15, 5, -5, 0, 100, 4503599627370496.0, 0.2, -0.1, 1e-10])]}
+    if name == 'NormalizeBinaryPoint':
+        bits = ''.join(rng.choice('01') for _ in range(rng.choice([1, 2, 3, 5, 8, 12, 30, 60, 80])))
+        if '1' not in bits:
+            bits += '1'
+        dot = rng.random()
+        if dot < .1:
+            text = bits
+        elif dot < .2:
+            text = '.' + bits
+        elif dot < .3:
+            text = bits + '.'
+        else:
+            cut = rng.randrange(len(bits) + 1)
+            text = bits[:cut] + '.' + bits[cut:]
+        args = [hx(text)]
+        if rng.random() < .8:
+            args.append(rng.choice([0, 1, 2, 7, 10, 23, 52, 64, 100]))
+        return {'args': args}
+    if name == 'Float2String':
+        value = rng.choice([1.5, -1.5, 0.5, 0.1, 3.0, 10.0, 255.5, 1234.5678, 1e-5, 0.3, 123456.789, 2.0, 1.0, 100.25, 1e10, 0.007, 8.0, 3.14159, 5, 7, 100, -2, -0.25, -100.5, 1e-3, 65536.0])
+        bits = rng.choice([32, 32, 64, 64, 16, 8, 0, hx('32'), hx('64'), True, hx('abc'), None, 128])
+        return {'args': [value, bits]}
     value = getid3_string(rng) if rng.random() < .92 else rng.choice(GETID3_ODD)
     args = [value]
     if name in ('iconv_fallback_iso88591_utf8', 'iconv_fallback_iso88591_utf16be', 'iconv_fallback_iso88591_utf16le', 'iconv_fallback_utf8_utf16be',
@@ -1301,6 +1551,900 @@ def mail_header_text(rng, charset):
 
 MAIL_CHARSETS = ['utf-8', 'UTF-8', 'iso-8859-1', 'us-ascii', 'windows-1252']
 MAIL_POSITIONS = ['text', 'phrase', 'comment', 'TEXT', 'Phrase', 'COMMENT', '', 'other']
+
+
+MAILER_ADDR_OK = ['a@example.com', 'User@Example.COM', 'first.last@sub.example.org', '"quoted local"@example.com', 'a+b@example.co.uk', 'x@[192.168.0.1]', 'x@[IPv6:2001:db8::1]',
+                  'a_b-c@d-e.fr', 'a@b.cc', 'o\'brien@example.ie', 'A@EXAMPLE.COM', 'a@example.com', 'test@xn--nxasmq6b.example', '!#$%&*+/=?^_`{|}~-@example.org', 'a.b@c.d.e.fg']
+MAILER_ADDR_BAD = ['', 'no-at', '@x.com', 'a@', 'a@b', 'a b@c.com', 'a@b..com', '.a@b.com', 'a.@b.com', 'a@-b.com', 'a@b-.com', 'a\nb@c.com', 'a@c.com\r\n', 'a@b.c1', 'x@[999.1.1.1]',
+                   'a@' + 'b' * 64 + '.com', 'a' * 65 + '@x.com', ' a@example.com ', '  ', 'a@@b.com', 'a@b@c.com', '"unterminated@example.com', 'a@example.com.', '<a@b.com>']
+MAILER_ADDR_UNICODE = ['\u00e4@example.com', 'a@ex\u00e4mple.com', 'j\u00fcrgen@m\u00fcnchen.de', '\u7528\u6237@\u4f8b\u3048.jp', 'a@\u00e9.com', 'x@y.\u4e2d\u6587']
+MAILER_NAMES = ['', 'Joe', 'Joe\r\nBcc: x', '  Spaced  ', 'Jos\u00e9', 'a"b', 'x\ny', 'N', '0', None, 5, True, 1.5]
+MAILER_HEADER_NAMES = ['X-Custom', 'X-A: val', 'X-B:', ':v', '', '0', ' X-Pad : v ', 'Bad\r\nName', 'N', 'a:b:c', 'X-Num: 5', 'x-custom', 'X-C : v1', 'X-C']
+MAILER_HEADER_VALUES = [None, 'v', ' padded ', 'a\r\nb', '', '0', 'v1', 'V1', '5', '05', '1e1', '10']
+MAILER_KINDS = ['to', 'cc', 'bcc', 'Reply-To', 'TO', 'reply-to', 'x', '', 'Cc']
+MAILER_ENCODINGS = ['base64', '7bit', '8bit', 'binary', 'quoted-printable', 'BASE64', 'Quoted-Printable', 'x', '', '7BIT', ' base64', 'base64 ']
+MAILER_PATHS = ['/etc/hosts', '/etc/hosts', '/nonexistent/file.txt', 'http://example.com/a.txt', 'ftp://x/y', 'file:///etc/hosts', '', '\\\\server\\share\\a.txt', '/tmp', 'relative/missing.png',
+                'C:\\x\\y.gif', '/etc/hosts\x00x', 'a+b.c-d://x', '1http://x']
+MAILER_FILES = ['a.txt', 'b.PDF', 'archive.tar.gz', 'noext', '', 'dir/sub/c.png', 'x.unknownext', 'a?b.jpg', '/p/q/r.jpeg', '.hidden', 'logo.GIF', 'a.b.c.html']
+MAILER_TYPES = ['', '', 'text/plain', 'application/x-custom', 'image/png']
+MAILER_DISPOSITIONS = ['attachment', 'inline', 'x', '', 'ATTACHMENT']
+MAILER_CIDS = ['cid1', '', 'a@b', 'logo', 'cid1', 0, None]
+MAILER_LANGS = ['en', 'de', 'EN', 'pt_br', 'br', 'cz', 'zh_cn', 'xx', '', 'english', 'en_US', 'de\n', 'fr_ca', 'sr_latn_rs', 'nb', 'no', 'am', 'a', 'abc', 'dk', 'zh-cn']
+MAILER_SENDMAIL = ['/usr/sbin/sendmail -t -i', '/usr/local/bin/msmtp -t', '/usr/sbin/sendmail -oi -t -f me@x.com', '/var/qmail/bin/qmail-inject -a', 'sendmail -f', 'sendmail -f -t',
+                   'sendmail -fx@y.z -i', '', ' ', '/x/y/SENDMAIL -t', 'qmail-inject', '/bin/true -f a -f b', 'sendmail\t-t  -i', 'sendmail -f -x', ' sendmail -t ', 'cmd -i -oi -t', 'cmd -x -y z',
+                   'cmd -f', 'cmd -f  addr', 'cmd\x0cx', '\x0cx y', 'a -f', 'a -fq -f']
+MAILER_PROPS = ['CharSet', 'Encoding', 'ContentType', 'Mailer', 'WordWrap', 'AltBody', 'Body', 'Subject', 'Sender', 'From', 'message_type', 'UseSMTPUTF8', 'XMailer', 'nonexistent', 'Port',
+                'exceptions', 'error_count', 'validator', 'LE', 'ErrorInfo', 'boundary']
+
+
+def mailer_text(rng, pool):
+    v = rng.choice(pool)
+    return hx(v) if isinstance(v, str) else v
+
+
+def mailer_addr(rng, ok=.6):
+    r = rng.random()
+    if r < ok:
+        return hx(rng.choice(MAILER_ADDR_OK))
+    if r < ok + .25:
+        return hx(rng.choice(MAILER_ADDR_BAD))
+    if r < ok + .35:
+        return hx(rng.choice(MAILER_ADDR_UNICODE))
+    return rng.choice([None, 5, True, False, seq([]), hx('A@B.COM')])
+
+
+def mailer_op(rng, name, final=False):
+    """One op: method `name` with random arguments."""
+    def a(*vals):
+        return {'m': name, 'a': list(vals)}
+    if name in ('isHTML',):
+        return a(*([rng.choice([True, False, 0, 1, hx(''), hx('0'), None])] if rng.random() < .8 else []))
+    if name in ('isSMTP', 'isMail', 'isSendmail', 'isQmail', 'getLastMessageID', 'idnSupported', 'needsSMTPUTF8', 'clearAddresses', 'clearCCs', 'clearBCCs', 'clearReplyTos', 'clearAllRecipients',
+                'clearAttachments', 'clearCustomHeaders', 'getCustomHeaders', 'getToAddresses', 'getCcAddresses', 'getBccAddresses', 'getReplyToAddresses', 'getAllRecipientAddresses', 'isError',
+                'getTranslations', 'inlineImageExists', 'attachmentExists', 'alternativeExists', 'setMessageType', 'setWordWrap', 'getAttachments'):
+        return a()
+    if name == 'parseSendmailPath':
+        return a(hx(rng.choice(MAILER_SENDMAIL)) if rng.random() < .95 else rng.choice([None, 5, seq([])]))
+    if name in ('addAddress', 'addCC', 'addBCC', 'addReplyTo'):
+        args = [mailer_addr(rng)]
+        if rng.random() < .7:
+            args.append(mailer_text(rng, MAILER_NAMES))
+        return a(*args)
+    if name == 'addOrEnqueueAnAddress':
+        return a(hx(rng.choice(['to', 'cc', 'bcc', 'Reply-To', 'x'])), mailer_addr(rng), mailer_text(rng, MAILER_NAMES))
+    if name == 'addAnAddress':
+        args = [hx(rng.choice(MAILER_KINDS)), mailer_addr(rng)]
+        if rng.random() < .7:
+            args.append(mailer_text(rng, MAILER_NAMES))
+        return a(*args)
+    if name == 'setFrom':
+        args = [mailer_addr(rng, .7)]
+        if rng.random() < .7:
+            args.append(mailer_text(rng, MAILER_NAMES))
+            if rng.random() < .4:
+                args.append(rng.choice([True, False, 0, 1]))
+        return a(*args)
+    if name == 'validateAddress':
+        args = [mailer_addr(rng, .5)]
+        if rng.random() < .7:
+            args.append(rng.choice([None, hx('php'), hx('html5'), hx('eai'), hx('pcre'), hx('pcre8'), hx('noregex'), hx('PHP'), hx(''), hx('other'), True]))
+        return a(*args)
+    if name == 'punyencodeAddress':
+        return a(hx(rng.choice(MAILER_ADDR_OK + MAILER_ADDR_BAD)))
+    if name == 'addressHasUnicodeLocalPart':
+        return a(hx(rng.choice(MAILER_ADDR_OK + MAILER_ADDR_UNICODE + ['\u00e4\n@x', 'a\n\u00e4@x', '\u00e4 x', 'abc@\u00e4'])))
+    if name == 'anyAddressHasUnicodeLocalPart':
+        items = []
+        for _ in range(rng.choice([0, 1, 2, 3])):
+            addr = hx(rng.choice(MAILER_ADDR_OK + MAILER_ADDR_UNICODE))
+            items.append(seq([addr, hx('Name')]) if rng.random() < .4 else addr)
+        return a(seq(items))
+    if name == 'clearQueuedAddresses':
+        return a(hx(rng.choice(['to', 'cc', 'bcc', 'Reply-To', 'x'])))
+    if name in ('clearCustomHeader', 'replaceCustomHeader', 'addCustomHeader'):
+        args = [mailer_text(rng, MAILER_HEADER_NAMES)]
+        if rng.random() < .6:
+            args.append(mailer_text(rng, MAILER_HEADER_VALUES))
+        return a(*args)
+    if name == 'setError':
+        return a(hx(rng.choice(['boom', '', 'Oops: x', '0'])))
+    if name == 'lang':
+        return a(hx(rng.choice(['invalid_address', 'encoding', 'smtp_connect_failed', 'file_access', 'nope', '', 'variable_set', 'Invalid recipient kind', 'invalid_header'])))
+    if name == 'setLanguage':
+        args = []
+        if rng.random() < .9:
+            args.append(hx(rng.choice(MAILER_LANGS)))
+        return a(*args)
+    if name == 'validateEncoding':
+        return a(hx(rng.choice(MAILER_ENCODINGS)) if rng.random() < .95 else rng.choice([None, 5, True]))
+    if name == 'cidExists':
+        return a(mailer_text(rng, MAILER_CIDS))
+    if name == 'getBoundary':
+        return a(hx(rng.choice(['b1=_x', 'bound', ''])), hx(rng.choice(['', 'utf-8', 'iso-8859-1'])), hx(rng.choice(['', 'text/html', 'text/plain'])), hx(rng.choice(['', '7bit', 'base64', '8bit', 'quoted-printable'])))
+    if name == 'endBoundary':
+        return a(hx(rng.choice(['b1=_x', 'bound', ''])))
+    if name == 'set':
+        return a(hx(rng.choice(MAILER_PROPS)), rng.choice([hx('v'), 5, True, None, seq([hx('x')]), hx('')]))
+    if name in ('addAttachment', 'addEmbeddedImage'):
+        args = [hx(rng.choice(MAILER_PATHS))]
+        if name == 'addEmbeddedImage':
+            args.append(mailer_text(rng, MAILER_CIDS))
+        if rng.random() < .6:
+            args.append(hx(rng.choice(['', 'name.txt', 'My File.pdf'])))
+            if rng.random() < .6:
+                args.append(hx(rng.choice(MAILER_ENCODINGS)))
+                if rng.random() < .6:
+                    args.append(hx(rng.choice(MAILER_TYPES)))
+                    if rng.random() < .6:
+                        args.append(hx(rng.choice(MAILER_DISPOSITIONS)))
+        return a(*args)
+    if name in ('addStringAttachment', 'addStringEmbeddedImage'):
+        args = [hx(rng.choice(['data', '', 'bin\x00\xff', 'x' * 20]))]
+        if name == 'addStringAttachment':
+            args.append(hx(rng.choice(MAILER_FILES)))
+        else:
+            args.append(mailer_text(rng, MAILER_CIDS))
+            args.append(hx(rng.choice(MAILER_FILES)))
+        if rng.random() < .6:
+            args.append(hx(rng.choice(MAILER_ENCODINGS)))
+            if rng.random() < .6:
+                args.append(hx(rng.choice(MAILER_TYPES)))
+                if rng.random() < .6:
+                    args.append(hx(rng.choice(MAILER_DISPOSITIONS)))
+        if name == 'addStringEmbeddedImage' and len(args) > 3:
+            pass
+        return a(*args)
+    if name == '__construct':
+        return a(*([rng.choice([None, True, False, 1, 0])] if rng.random() < .8 else []))
+    if name in ('getLE', 'serverHostname', 'getSMTPXclientAttributes', 'getBoundaries', 'getMailMIME', 'getSentMIMEMessage', 'createHeader', 'getOAuth'):
+        return a()
+    if name == 'setLE':
+        return a(hx(rng.choice(['\r\n', '\n', '\r', '\n\n'])))
+    if name == 'fileIsAccessible':
+        return a(hx(rng.choice(MAILER_PATHS + ['/etc/hosts', 'phar://x', '/no/such/file'])))
+    if name == 'isValidHost':
+        return a(rng.choice([hx(x) for x in [
+            'localhost', 'example.com', 'a-b.c', '-a.b', 'a-.b', 'a..b', 'a.b.', '.a.b',
+            '127.0.0.1', '999.0.0.0', '1.2.3', '[::1]', '[2001:db8::1]', '[::g]', '[]',
+            '0', '', 'host name', 'a' * 64 + '.com', 'a' * 260, 'sub.domain-1.example.org',
+        ]] + [None, 123, True]))
+    if name == 'setSMTPXclientAttribute':
+        k = hx(rng.choice(['NAME', 'ADDR', 'PORT', 'PROTO', 'HELO', 'LOGIN', 'DESTADDR', 'DESTPORT', 'BAD', 'name', '']))
+        v = rng.choice([hx('val'), hx('127.0.0.1'), hx('25'), None, hx('')])
+        return a(k, v)
+    if name == 'sign':
+        args = [hx(rng.choice(['cert.pem', ''])), hx(rng.choice(['key.pem', ''])), hx(rng.choice(['secret', '']))]
+        if rng.random() < .5:
+            args.append(hx(rng.choice(['chain.pem', ''])))
+        return a(*args)
+    if name == 'encodeFile':
+        args = [hx(rng.choice(MAILER_PATHS + ['/no/such/file', 'phar://x']))]
+        if rng.random() < .7:
+            args.append(hx(rng.choice(MAILER_ENCODINGS)))
+        return a(*args)
+    if name in ('createBody', 'generateId', 'setBoundaries', 'rfcDate'):
+        return {'m': name, 'a': [], 'norm': True}
+    if name == 'attachAll':
+        return a(hx(rng.choice(['attachment', 'inline', ''])), hx(rng.choice(['b1=_fixed', 'bound123'])))
+    if name == 'sanitiseDate':
+        return a(hx(rng.choice([
+            '2020-01-15 12:30:45 UTC', '2023-06-01T08:15:00+02:00', '2022-11-30T23:59:59Z',
+            'Mon, 1 Jan 2024 00:00:00 +0000', 'Wed, 15 Jan 2020 12:30:45 -0500',
+            '@1700000000', '@0', '2019-03-04', '2021-07-04 00:00:00 +0000',
+        ])))
+    if name == 'decodeHeader':
+        args = [rng.choice([hx(x) for x in [
+            '', 'plain text', '=?UTF-8?B?SGVsbG8gV29ybGQ=?=', '=?UTF-8?Q?Hello_World=21?=',
+            '=?UTF-8?Q?Caf=C3=A9?= =?UTF-8?Q?_Cr=C3=A8me?=', '=?ISO-8859-1?Q?Caf=E9?=',
+            'prefix =?utf-8?q?a_b?= suffix', '=?UTF-8?B?invalid?=', 'no encoding =?broken',
+        ]] + [None, 5])]
+        if rng.random() < .7:
+            args.append(hx(rng.choice(['utf-8', 'iso-8859-1'])))
+        return a(*args)
+    if name == 'parseEmailString':
+        return a(hx(rng.choice([
+            '', '  ', 'user@example.com', 'Alice <alice@example.com>', '"Alice Smith" <alice@example.com>',
+            "'Bob' <bob@example.com>", '<bare@example.com>', '  Spaced Name  <  s@example.com  > ',
+            '"Quoted, Name" <q@example.com>', 'not-an-email',
+        ])))
+    if name in ('parseSimplerAddresses', 'parseAddresses'):
+        s_val = hx(rng.choice([
+            '', 'alice@example.com', 'Alice <alice@example.com>, Bob <bob@example.com>',
+            '"=?UTF-8?Q?Caf=C3=A9?=" <cafe@example.com>, bad-addr, ok@test.org',
+            "'Single' <s@example.com>, <bare@example.com>", 'invalid, also-invalid',
+        ]))
+        if name == 'parseAddresses':
+            args = [s_val]
+            if rng.random() < .7:
+                args.append(rng.choice([None, False]))
+                if rng.random() < .7:
+                    args.append(hx(rng.choice(['utf-8', 'iso-8859-1'])))
+            return a(*args)
+        return a(s_val, hx(rng.choice(['utf-8', 'iso-8859-1'])))
+    if name == 'html2text':
+        return a(hx(rng.choice([
+            '', '<p>Hello &amp; <b>world</b>!</p>', '<head><title>T</title></head><style>p{}</style><script>x()</script><p>Hi &eacute; &#39; &quot; &euro;</p>',
+            '   <div>Line 1</div><div>Line 2</div>   ', 'Plain text &lt;3',
+        ])), False)
+    if name == 'msgHTML':
+        html = hx(rng.choice([
+            '<p>Hello <b>world</b></p>',
+            '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><p>Pic</p>',
+            '<body background="data:image/png,abc%20def"><p>BG</p></body>',
+            '<img src="https://example.com/a.png"><img src="cid:existing"><img src="../secret.png">',
+            '<style>body{}</style><script>alert(1)</script>',
+        ]))
+        args = [html]
+        if rng.random() < .5:
+            args.append(hx(rng.choice(['', '/no/such/dir'])))
+        return a(*args)
+    if name == 'doCallback':
+        return a(True, seq([]), seq([]), seq([]), hx('Sub'), hx('Body'), hx('a@b.com'), seq([]))
+    if name == 'edebug':
+        return a(hx(rng.choice(['debug line', '', 'line1\r\nline2'])))
+    raise ValueError(name)
+
+
+MAILER_SETUP = ['addAddress', 'addCC', 'addBCC', 'addReplyTo', 'setFrom', 'addCustomHeader', 'addCustomHeader', 'addStringAttachment', 'addStringEmbeddedImage', 'clearCustomHeader',
+                'clearAddresses', 'isHTML', 'addAnAddress']
+
+
+def mailer_program(rng, function):
+    name = function.split('::')[1]
+    ops = []
+    for _ in range(rng.choice([0, 0, 1, 2, 3, 5, 8])):
+        r = rng.random()
+        if r < .12:
+            ops.append({'prop': rng.choice(['AltBody', 'WordWrap', 'Body', 'CharSet', 'Mailer', 'Sender', 'SMTPDebug']), 'value': rng.choice([hx('alt text'), 40, hx('x'), hx('utf-8'), hx('smtp'), 0])})
+            if ops[-1]['prop'] == 'WordWrap' or ops[-1]['prop'] == 'SMTPDebug':
+                ops[-1]['value'] = rng.choice([0, 5, 40, 76])
+                if ops[-1]['prop'] == 'SMTPDebug':
+                    ops[-1]['value'] = 0
+            elif ops[-1]['prop'] in ('AltBody', 'Body', 'Sender'):
+                ops[-1]['value'] = hx(rng.choice(['alt text', '', '0', 'a long line of words that should wrap at a small column width ok']))
+            elif ops[-1]['prop'] == 'CharSet':
+                ops[-1]['value'] = hx(rng.choice(['utf-8', 'iso-8859-1', 'us-ascii']))
+            else:
+                ops[-1]['value'] = hx(rng.choice(['smtp', 'mail', 'sendmail']))
+        else:
+            ops.append(mailer_op(rng, rng.choice(MAILER_SETUP)))
+    if rng.random() < .15 and name not in ('lang', 'setLanguage', 'getTranslations'):
+        ops.append(mailer_op(rng, rng.choice(['setMessageType', 'setError', 'addAttachment'])))
+    if name in ('createHeader', 'getBoundaries', 'getMailMIME'):
+        ops.append({'prop': 'boundary', 'value': {'array': [[1, hx('b1=_fixed01')], [2, hx('b2=_fixed01')], [3, hx('b3=_fixed01')]]}})
+    if name in ('createHeader', 'serverHostname'):
+        ops.append({'prop': 'Hostname', 'value': hx(rng.choice(['mail.example.com', 'localhost', 'bad host!', '127.0.0.1', '[::1]']))})
+    if name == 'createHeader':
+        ops.append({'prop': 'MessageDate', 'value': hx(rng.choice(['2020-01-15 12:30:45 UTC', 'Mon, 1 Jan 2024 00:00:00 +0000', '@1700000000', '2023-06-01T08:15:00+02:00']))})
+        ops.append({'prop': 'uniqueid', 'value': hx('fixeduid123456')})
+        if rng.random() < .5:
+            ops.append({'prop': 'Subject', 'value': hx(rng.choice(['Hello', 'Caf\u00e9', 'Subject\r\nInjected', '']))})
+        if rng.random() < .4:
+            ops.append({'prop': 'MessageID', 'value': hx(rng.choice(['', '<custom@example.com>', 'bad-id']))})
+        if rng.random() < .4:
+            ops.append({'prop': 'Priority', 'value': rng.choice([None, 1, 3, hx('5')])})
+        if rng.random() < .4:
+            ops.append({'prop': 'XMailer', 'value': rng.choice([hx(''), hx('CustomMailer 1.0'), hx('   '), False])})
+        if rng.random() < .3:
+            ops.append({'prop': 'ConfirmReadingTo', 'value': hx(rng.choice(['', 'read@example.com']))})
+        if rng.random() < .3:
+            ops.append({'prop': 'SingleTo', 'value': rng.choice([True, False])})
+        ops.append(mailer_op(rng, 'setMessageType'))
+    if name == 'getMailMIME':
+        ops.append({'prop': 'Encoding', 'value': hx(rng.choice(['8bit', '7bit', 'base64', 'quoted-printable', 'binary', 'bogus']))})
+        ops.append(mailer_op(rng, 'setMessageType'))
+    if name == 'getSentMIMEMessage':
+        ops.append({'prop': 'MIMEHeader', 'value': hx(rng.choice(['From: a@b.com\r\n', 'X-A: 1   \r\n']))})
+        ops.append({'prop': 'mailHeader', 'value': hx(rng.choice(['', 'To: c@d.com\r\n  ']))})
+        ops.append({'prop': 'MIMEBody', 'value': hx(rng.choice(['', 'Hello body\r\n']))})
+    if name == 'getSMTPXclientAttributes':
+        for _ in range(rng.choice([0, 1, 2])):
+            ops.append(mailer_op(rng, 'setSMTPXclientAttribute'))
+    if name == 'createBody':
+        if rng.random() < .7:
+            ops = []
+        long_line = 'word ' * 220
+        ops.append({'prop': 'Body', 'value': hx(rng.choice(['Hello body', '<p>Hi there</p>', 'caf\u00e9 body', '', 'x', 'line1\nline2\r\nline3', long_line, 'tab\tsep']))})
+        if rng.random() < .6:
+            ops.append({'prop': 'AltBody', 'value': hx(rng.choice(['Plain alt', 'caf\u00e9 alt', long_line, 'alt\nbody']))})
+        ops.append({'prop': 'Encoding', 'value': hx(rng.choice(['8bit', '8bit', '8bit', '7bit', '7bit', 'base64', 'quoted-printable', 'binary', 'bogus']))})
+        if rng.random() < .3:
+            ops.append({'prop': 'Ical', 'value': hx(rng.choice(['BEGIN:VCALENDAR\nMETHOD:PUBLISH\nEND:VCALENDAR', 'BEGIN:VCALENDAR\nmethod:cancel\nEND:VCALENDAR', 'BEGIN:VCALENDAR\nEND:VCALENDAR', '0']))})
+        if rng.random() < .25:
+            ops.append({'prop': 'UseSMTPUTF8', 'value': rng.choice([True, False])})
+        if rng.random() < .2:
+            ops.append({'prop': 'CharSet', 'value': hx(rng.choice(['utf-8', 'iso-8859-1', 'us-ascii']))})
+        if rng.random() < .2:
+            ops.append({'prop': 'WordWrap', 'value': rng.choice([20, 40, 76])})
+        if rng.random() < .15:
+            ops.append({'prop': 'Mailer', 'value': hx(rng.choice(['smtp', 'sendmail', 'mail']))})
+        for _ in range(rng.choice([0, 0, 1, 2, 3])):
+            ops.append(mailer_op(rng, rng.choice(['addStringAttachment', 'addStringEmbeddedImage', 'addStringAttachment', 'addStringAttachment', 'addAttachment'])))
+        ops.append(mailer_op(rng, 'setMessageType'))
+    if name == 'attachAll':
+        ops.append(mailer_op(rng, 'addStringAttachment'))
+        if rng.random() < .5:
+            ops.append(mailer_op(rng, 'addStringEmbeddedImage'))
+    ops.append(mailer_op(rng, name, True))
+    if name == 'setLE':
+        ops.append(mailer_op(rng, 'getLE'))
+    if rng.random() < .25:
+        ops.append(mailer_op(rng, rng.choice(['getToAddresses', 'getAttachments', 'getCustomHeaders', 'isError'])))
+    exceptions = rng.choice([None, None, True, True, False, 1, 0])
+    return {'mailer': {'exceptions': exceptions, 'ops': ops}}
+
+
+MAIL_DSNS = ['smtp://user:pass@smtp.example.com:587', 'smtps://smtp.example.com', 'smtps://u:p@host:2525?SMTPAutoTLS=0', 'mail://localhost', 'sendmail://localhost', 'qmail://x',
+             'smtp://host?CharSet=utf-8&WordWrap=70&Priority=1&SMTPDebug=2', 'smtp://host?Unknown=1', 'smtp://host?Mailer=x', 'ftp://host', 'smtp:/nohost', 'nohost', '',
+             'smtp://host:99999999', 'smtp://:pass@host', 'smtp://user@host', 'smtp://host?AllowEmpty=true&SingleTo=0&do_verp=1', 'smtp://host?a[]=1',
+             'smtp://host?SMTPOptions[ssl][verify_peer]=0', 'smtp://host?Subject=a%20b&XMailer=', 'smtp://host?CustomHeader=x', 'smtp://host?0=1', 'smtp://host?',
+             'smtp://host?WordWrap[]=1', 'sendmail://h?Sender=x', 'smtp://user:p%40ss@h:25/path?x', '//host', 'smtp://[::1]:25', 'SMTP://host', 'smtp://host#frag', 'mail://u@h',
+             'smtp://h?Priority=abc', 'smtp://h?SMTPDebug=3x', 'smtp://h?Hostname=x&Port=1&Username=u&Password=p&ErrorInfo=e&SMTPAuth=1', 'smtp://h?ContentType=text/html&Encoding=base64',
+             'smtp://h?UseSendmailOptions=0&DKIM_copyHeaderFields=false&SMTPKeepAlive=yes', 'smtp://h?exceptions=1', 'smtp://h?Priority[]=5', 'smtp://h?SMTPSecure=ssl&SMTPAutoTLS=',
+             'smtp://h?CharSet=%C3%A9', 'smtp://h?a=1&a=2', 'smtp://h?%53%75bject=x', 'smtp://h?Sub ject=x', 'smtp://h?WordWrap=-5', 'smtp://h?Priority=9999999999999999999',
+             'mail://h?Mailer=smtp', 'x://h', 'smtp://h:0', 'smtp://h:65535', 'smtps://h:25', 'smtps://u@h', 'smtps://h?SMTPDebug=1', ' smtp://h', 'smtp://h ', 'smtp:///x', 'smtp://h?XMailer=%20', 'smtp://h?CharSet=utf-8', 'smtp://h?WordWrap=50&Subject=Hi', 'smtp://h?SMTPAutoTLS=0&do_verp=1', 'smtp://u:p@h:587?SMTPSecure=tls&Timeout=30', 'smtps://h?Encoding=base64&XMailer=Mine',
+             'smtp://h?Priority=3', 'smtp://h?AllowEmpty=1&SingleTo=1', 'sendmail://h?CharSet=iso-8859-1', 'mail://h?WordWrap=76', 'smtp://h?Host=other&AuthType=LOGIN&Helo=me.example']
+MAIL_OPTION_KEYS = ['CharSet', 'WordWrap', 'Priority', 'SMTPDebug', 'AllowEmpty', 'SingleTo', 'Subject', 'XMailer', 'Hostname', 'Mailer', 'Port', 'Nope', 'Body', 'SMTPSecure', 'do_verp',
+                    'UseSendmailOptions', 'DKIM_copyHeaderFields', 'SMTPKeepAlive', 'SMTPAutoTLS', 'ContentType', 'smtp', 'exceptions', 'ErrorInfo', 'Username']
+MAIL_OPTION_KEYS_OK = ['CharSet', 'WordWrap', 'Priority', 'SMTPDebug', 'AllowEmpty', 'SingleTo', 'Subject', 'XMailer', 'Body', 'SMTPSecure', 'do_verp', 'UseSendmailOptions',
+                       'DKIM_copyHeaderFields', 'SMTPKeepAlive', 'SMTPAutoTLS', 'ContentType', 'Encoding', 'Host', 'Timeout', 'AuthType', 'Helo', 'Sender', 'From', 'Debugoutput']
+MAIL_OPTION_VALUES = ['1', '0', '', 'abc', '70', 'false', 'true', 'x y', '5x', '-3', '1e2', ' 7']
+
+
+def mail_extra_program(rng, function):
+    name = function.split('::')[1]
+    if '\\POP3::' in function:
+        return pop3_program(rng, name)
+    if name == 'errorMessage':
+        pool = ['plain', '<b>bold</b> & "quoted" \'single\'', '', 'caf\u00e9 \u20ac', 'a&amp;b', 'tab\there\nnewline', '0']
+        if rng.random() < .25:
+            return {'mailexc': hx(bytes(rng.choice([0x41, 0xff, 0xc3, 0x28, 0x80, 0xe2, 0x82, 0xac, 0x3c, 0x26]) for _ in range(rng.randint(1, 8))))}
+        return {'mailexc': hx(rng.choice(pool))}
+    exceptions = rng.choice([None, None, True, False, 1, 0])
+    mailer = {'mailer_obj': 1}
+    dsn = hx(rng.choice(MAIL_DSNS)) if rng.random() < .96 else rng.choice([None, 5, True, seq([])])
+    if name == 'mailer':
+        args = [dsn] + ([rng.choice([None, True, False, 1, 0])] if rng.random() < .5 else [])
+    elif name == 'configure':
+        args = [mailer, dsn]
+    elif name in ('parseDSN', 'parseUrl'):
+        args = [dsn]
+    else:
+        def config():
+            pairs = []
+            if rng.random() < .93:
+                pairs.append(('scheme', hx(rng.choice(['smtp', 'smtps', 'mail', 'sendmail', 'qmail', 'ftp', '', '0', 'SMTP']))))
+            if rng.random() < .9:
+                pairs.append(('host', hx(rng.choice(['h.example.com', 'localhost', '', '0']))))
+            if rng.random() < .4:
+                pairs.append(('port', rng.choice([25, 465, 587, 0, 99999])))
+            if rng.random() < .4:
+                pairs.append(('user', hx(rng.choice(['u', '', '0', 'me@x']))))
+            if rng.random() < .4:
+                pairs.append(('pass', hx(rng.choice(['p', '', '0', 'secret']))))
+            if rng.random() < .4:
+                pairs.append(('query', options()))
+            return arr(pairs)
+
+        def options():
+            pairs = []
+            for _ in range(rng.choice([0, 1, 2, 3])):
+                key = rng.choice(MAIL_OPTION_KEYS_OK) if rng.random() < .75 else (rng.choice(MAIL_OPTION_KEYS) if rng.random() < .85 else rng.choice([0, 1]))
+                value = hx(rng.choice(MAIL_OPTION_VALUES)) if rng.random() < .85 else rng.choice([seq([hx('1')]), seq([]), None, True])
+                pairs.append((key, value))
+            return arr(pairs)
+        if name == 'configureOptions':
+            args = [mailer, options()]
+        else:
+            args = [mailer, config()]
+    return {'dsn': {'m': name, 'exceptions': exceptions, 'args': args}}
+
+
+POP3_TEXTS = ['+OK POP3 ready', '-ERR bad', '', '+OK', '+OKAY', ' +OK', 'ok', 'x+OK', '+ok', "+OK\r\n", 'Err: <x>', '0', 'caf\u00e9']
+
+
+def pop3_program(rng, name):
+    ops = []
+    for _ in range(rng.choice([0, 0, 1, 2, 3, 5])):
+        r = rng.random()
+        if r < .5:
+            ops.append({'m': 'checkResponse', 'a': [hx(rng.choice(POP3_TEXTS))]})
+        elif r < .8:
+            ops.append({'m': 'setError', 'a': [rng.choice([hx('boom'), hx(''), 5, None, True, seq([hx('x')])])]})
+        else:
+            ops.append({'m': 'catchWarning', 'a': [rng.choice([2, 8, 0, hx('x')]), hx(rng.choice(['fsockopen(): failed', '', 'a;b'])), hx('/p/f.php'), rng.choice([1, 99, 0])]})
+    if name == 'setError':
+        a = [rng.choice([hx('boom'), hx(''), hx('Not connected to POP3 server'), 5, 1.5, None, True, False, seq([hx('x')]), seq([])])]
+    elif name == 'getErrors':
+        a = []
+    elif name == 'checkResponse':
+        a = [hx(rng.choice(POP3_TEXTS)) if rng.random() < .93 else rng.choice([None, 5, True, seq([])])]
+    elif name == 'catchWarning':
+        a = [rng.choice([2, 8, 0, 256, hx('2'), None]), rng.choice([hx('fsockopen(): Unable'), hx(''), hx('a b'), 5, None]), rng.choice([hx('/p/f.php'), hx(''), None]), rng.choice([1, 99, 0, hx('7'), None])]
+    else:
+        text = rng.choice(['plain', 'a\x00b\x1fc\x7fd', '', 'caf\u00e9\n\t', '\r\n', 'x\x7f', '\x01\x02'])
+        if rng.random() < .2:
+            a = [hx(bytes(rng.choice([0x41, 0x00, 0xff, 0xc3, 0x28, 0x1f, 0x7f]) for _ in range(rng.randint(0, 6))))]
+        elif rng.random() < .1:
+            a = [rng.choice([None, 5, True, seq([])])]
+        else:
+            a = [hx(text)]
+    ops.append({'m': name, 'a': a})
+    if rng.random() < .4:
+        ops.append({'m': 'getErrors', 'a': []})
+    return {'pop3': ops}
+
+
+def id3_key(rng, extra=()):
+    r = rng.random()
+    if r < .6:
+        return rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 29, 30, 31, 32, 63, 147, 148, 255, 256, -1, 1000] + list(extra))
+    if r < .8:
+        return hx(rng.choice(['0', '1', '2', '3', '03', '7', '12', 'abc', '', ' 1', '1 ', '1.5', '1e1', '0x1', '-1', 'RX', 'CR', 'rx'] + [str(e) for e in extra[:2]]))
+    if r < .93:
+        return rng.choice([1.5, 2.0, 0.0, -0.5, 1e3, True, False, None])
+    return rng.choice([seq([]), seq([1])])
+
+
+def getid3_module_program(rng, function):
+    name = function.split('::')[1]
+    flac_ids = [0x41544348, 0x42534F4C, 0x7065656D, 0x786D6364, 0x72696666, 0, 0x41544349]
+    if name == 'serviceTypeLookup':
+        return {'args': [id3_key(rng), id3_key(rng)]}
+    if name == 'channelsEnabledLookup':
+        return {'args': [rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, -1, 1.5, hx('3'), hx('0'), hx('7'), None, True, False, hx('x')]), rng.choice([0, 1, True, False, None, hx('x'), 5])]}
+    if name == 'heavyCompression':
+        return {'args': [rng.choice([0, 1, 15, 16, 0x80, 0xF0, 0xFF, 0x7F, 0x100, -1, -128, rng.getrandbits(8), rng.getrandbits(8), rng.getrandbits(12), 3.7, hx('200'), hx('0x10'), None, True, False])]}
+    if name == 'frameSizeLookup':
+        return {'args': [rng.choice([rng.randrange(0, 80), rng.randrange(0, 40), -1, 255, hx('5'), 3.5, None, True]), rng.choice([0, 1, 2, 3, 4, hx('1'), hx('2'), True, False, None, 1.0, -1])]}
+    if name == 'bitrateLookup' and function.startswith('getid3_ac3'):
+        return {'args': [rng.choice([rng.randrange(0, 80), rng.randrange(0, 40), -1, 255, hx('5'), 3.5, None, True])]}
+    if name == 'dialogNormalization':
+        return {'args': [rng.choice([0, 1, 15, 31, -5, 100, 2**62, -2**62, 1.5, hx('7'), hx(' 3'), hx('3 '), hx('1e1'), None, True, False]),
+                         rng.choice([6, 7, 5, 8, 0, hx('7'), hx('6'), 7.0, 6.0, True, False, None, hx('x'), -7])]}
+    if name == 'numChannelsLookup':
+        return {'args': [id3_key(rng)]}
+    if name == 'OggPageSegmentLength':
+        table = [rng.choice([0, 1, 100, 254, 255, 255, 255, 7, 255]) for _ in range(rng.choice([0, 1, 2, 3, 5, 8]))]
+        info = arr([('segment_table', seq(table))]) if rng.random() < .93 else rng.choice([arr([]), seq([]), None, arr([('segment_table', None)]), arr([('segment_table', hx('x'))])])
+        args = [info]
+        if rng.random() < .8:
+            args.append(rng.choice([0, 1, 2, 3, 4, -1, 10, hx('2'), 2.0, None, True]))
+        return {'args': args}
+    if name == 'get_quality_from_nominal_bitrate':
+        return {'args': [rng.choice([0, 1000, 32000, 64000, 96000, 112000, 127999, 128000, 160000, 192000, 255999, 256000, 288000, 319999, 320000, 500000, 700000, -64000, 1500, 12345678,
+                                      128000.5, hx('160000'), hx('1e5'), None, True, rng.randrange(0, 600000)])]}
+    if name == 'cutfield':
+        pool = ['plain', '  padded  ', 'nul\x00after', '\x00', '', 'a\x00b\x00c', ' \t\n\x0b x \x00', 'café', '0', '  0  ', '\x00 lead']
+        return {'args': [hx(rng.choice(pool)) if rng.random() < .93 else rng.choice([None, 5, 1.5, True, seq([hx('a')])])]}
+    if name == 'ArrayOfGenres':
+        return {'args': [] if rng.random() < .3 else [rng.choice([True, False, 1, 0, None, hx(''), hx('0'), hx('a')])]}
+    if name == 'LookupGenreName':
+        args = [id3_key(rng, [17, 79, 80, 191, 192, 240, 255]) if rng.random() < .85 else hx(rng.choice(['RX', 'CR']))]
+        if rng.random() < .6:
+            args.append(rng.choice([True, False, 1, 0, None]))
+        return {'args': args}
+    if name in ('LookupGenreID', 'StandardiseID3v1GenreName'):
+        names = ['Blues', 'blues', 'Classic Rock', 'classicrock', 'CLASSIC  ROCK', 'Hip-Hop', 'hiphop', 'Cover', 'Remix', 'Unknown', 'Psybient', 'Japanese Sky', 'Irish & Scottish',
+                 'nonexistent genre', '', ' ', '0', '5', 'Rock', 'Pop', 'POP', 'Drum & Bass', "Children's Song", 'Neue Deutsche Welle']
+        arg = hx(rng.choice(names)) if rng.random() < .92 else rng.choice([None, 5, 1.5, True, False, seq([hx('x')])])
+        args = [arg]
+        if name == 'LookupGenreID' and rng.random() < .5:
+            args.append(rng.choice([True, False, 1, 0, None]))
+        return {'args': args}
+    if name == 'GenerateID3v1Tag':
+        def txt(n):
+            return hx(rng.choice(['', 'Title', 'A long title that is certainly longer than thirty bytes', '  spaced  ', 'café café café café café café', 'nul\x00x', '0', 'x' * n]))
+        track = rng.choice(['', '', 0, 1, 5, 255, 256, -1, hx('7'), hx('0'), hx('300'), hx(''), 5.5, None, True, False, hx('3x')])
+        genre = rng.choice([0, 1, 12, 147, 148, 255, -1, 300, hx('17'), hx('abc'), hx(''), 5.5, None, True, False, hx('200')])
+        year = rng.choice([hx('2024'), hx('99'), hx('12345'), hx(''), 2024, 99, None, hx(' 24 ')])
+        args = [txt(30), txt(30), txt(30), year, genre, txt(30)]
+        if rng.random() < .7:
+            args.append(track)
+        return {'args': args}
+    # plain key lookups
+    extra = flac_ids if name == 'applicationIDLookup' else []
+    return {'args': [id3_key(rng, extra)]}
+
+
+def getid3_module_program2(rng, function):
+    name = function.split('::')[1]
+    cls = function.split('::')[0]
+    scalar = lambda: rng.choice([0, 1, 2, 3, 4, 5, 15, 16, 255, -1, hx(''), hx('1'), 1.5, None, True, False])
+    if name == 'parseSTREAMINFOdata':
+        raw = bytes(rng.getrandbits(8) for _ in range(rng.choice([34, 34, 34, 20, 10, 0, 40])))
+        if rng.random() < .3:
+            raw = bytes([0x10, 0, 0x10, 0, 0, 0, 0, 0, 0, 0]) + bytes([0x0a, 0xc4, 0x42, 0xf0, 0, 0x01, 0x51, 0x80]) + raw[18:]
+        return {'args': [hx(raw) if rng.random() < .95 else rng.choice([None, 5])]}
+    if name.startswith('LookupExtendedHeaderRestrictions'):
+        return {'gid3': True, 'args': [rng.choice([0, 1, 2, 3, 4, -1, 255, hx('1'), hx('x'), 1.5, None, True, False])]}
+    if name in ('LookupCurrencyUnits', 'LookupCurrencyCountry'):
+        return {'gid3': True, 'args': [hx(rng.choice(['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'ZZZ', '', 'usd', 'AED', 'ZWD', 'YER', 'CHF', 'xyz'])) if rng.random() < .94 else rng.choice([None, 5, True])]}
+    if cls == 'getid3_id3v2':
+        if name == 'LanguageLookup':
+            codes = ['eng', 'ENG', 'xxx', 'XXX', 'deu', 'fre', 'zho', 'abc', '', 'e', 'engl', 'Afar', 'aar', 'zul', 'tlh', 'mis', 'und']
+            return {'args': [hx(rng.choice(codes))] + ([rng.choice([True, False, 1, 0])] if rng.random() < .4 else [])} if rng.random() < .9 else {'args': [rng.choice([5, None, True, 1.5])]}
+        if name in ('FrameNameLongLookup', 'FrameNameShortLookup'):
+            frames = ['APIC', 'TIT2', 'TPE1', 'COMM', 'USLT', 'rgad', 'TFEA', 'TSTU', 'COM', 'WXX', 'WXXX', 'ZZZZ', '', 'apic', 'TALB', 'PRIV', 'CHAP', 'TXXX', 'UFID', 'A', 'RVA2', 'XXX']
+            return {'args': [hx(rng.choice(frames)) if rng.random() < .93 else rng.choice([None, 5, True, 1.5])]}
+        if name == 'RemoveStringTerminator':
+            strings = ['abc\x00', 'abc', '', '\x00', 'a\x00\x00', 'abc\x00\x00', 'x', '0', 'abcd']
+            terms = ['\x00', '\x00\x00', '', 'c', 'bc', 'abcd', 'abcde', '0']
+            return {'args': [hx(rng.choice(strings)), hx(rng.choice(terms))]}
+        if name == 'MakeUTF16emptyStringEmpty':
+            return {'args': [rng.choice([hx('\x00'), hx('\x00\x00'), hx(b'\xff\xfe'), hx(b'\xfe\xff'), hx(''), hx('a'), hx('0'), hx(' '), 0, None, True, False, 1.5, hx('\x00\x00\x00')])]}
+        if name == 'IsValidID3v2FrameName':
+            frames = ['TIT2', 'TIT', 'tit2', 'T1T2', '1IT2', 'TI', '', 'XTIT2X', 'ab', 'AB', 'ABC', 'ABCD', 'A1B2', 'a\nABC', 'TÄT2']
+            return {'args': [hx(rng.choice(frames)), rng.choice([2, 3, 4, 5, 0, hx('2'), hx('3'), 2.0, True, None, hx('x')])]}
+        if name == 'IsANumber':
+            nums = ['0', '12', '-5', '1.5', '-1.5', '.5', '5.', '', '1e3', ' 1', '1 ', '12\n', '1.5\n', '--1', '+1', '007', '1.2.3', 'abc', '-']
+            args = [hx(rng.choice(nums)) if rng.random() < .94 else rng.choice([5, 1.5, None, True])]
+            if rng.random() < .8:
+                args.append(rng.choice([True, False, 1, 0]))
+                if rng.random() < .8:
+                    args.append(rng.choice([True, False, 1, 0]))
+            return {'args': args}
+        if name == 'IsValidDateStampString':
+            dates = ['20240115', '19991231', '20240230', '20240231', '20240431', '20241301', '20240001', '20240100', '00000000', '30240115', '2024011', '202401155', '20240115\n', '2024-01-15',
+                     '20240229', '20240332', '20240631', '20241131', '20240930', 'abcdefgh', '', '11111111', '29990909', '20001010']
+            return {'args': [hx(rng.choice(dates)) if rng.random() < .94 else rng.choice([20240115, None, True, 1.5])]}
+        if name == 'ID3v2HeaderLength':
+            return {'args': [rng.choice([2, 3, 4, 5, 0, hx('2'), hx('3'), 2.0, True, None, hx('x'), -2])]}
+        if name == 'ID3v22iTunesBrokenFrameName':
+            names = ['BUF ', 'CNT\x00', 'COM ', 'TT2 ', 'TYE\x00', 'WXX ', 'XXX ', 'BUFF', 'BUF', 'TIT2', 'TAL ', '    ', '123 ', 'PIC\x00', '', 'ULT ', 'bUF ', 'WCP\x00']
+            return {'args': [hx(rng.choice(names)) if rng.random() < .94 else rng.choice([None, 5, True])]}
+        if name == 'APICPictureTypeLookup':
+            args = [rng.choice([0, 3, 20, 21, -1, hx('3'), None, True, 1.5, hx('x')])]
+            if rng.random() < .4:
+                args.append(rng.choice([True, False, 1, 0]))
+            return {'args': args}
+        if name == 'ETCOEventLookup':
+            return {'args': [rng.choice([0, 1, 0x16, 0x17, 0x18, 0xDF, 0xE0, 0xEF, 0xF0, 0xFC, 0xFD, 0xFE, 0xFF, 0x100, -1, hx('23'), hx('224'), hx('abc'), 22.5, 0xDF + 0.5, None, True, False, hx('')])]}
+        return {'args': [rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 255, -1, hx('2'), hx(''), 1.5, None, True, False])]}
+    if cls == 'getid3_mp3':
+        if name == 'MPEGaudioHeaderDecode':
+            raw = rng.choice([bytes([0xFF, 0xFB, 0x90, 0x00]), bytes([0xFF, 0xFA, 0x92, 0x44]), bytes([0xFF, 0xE3, 0x18, 0xC4]), bytes([0xFF, 0xF3, 0xA0, 0x0F]), bytes(rng.getrandbits(8) for _ in range(4)),
+                              bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 1, 3, 4, 5]))), b'\xff\xfb\x90'])
+            return {'args': [hx(raw)] if rng.random() < .95 else [rng.choice([None, 5, True])]}
+        if name == 'MPEGaudioHeaderBytesValid':
+            raw = rng.choice([bytes([0xFF, 0xFB, 0x90, 0x00]), bytes([0xFF, 0xFA, 0x92, 0x44]), bytes([0xFF, 0xE3, 0x18, 0xC4]), bytes([0xFF, 0xFB, 0xF0, 0x00]), bytes([0xFF, 0xF3, 0xA0, 0x0F]),
+                              bytes([0xFF, 0xFB, 0x90, 0x00]), bytes(rng.getrandbits(8) for _ in range(4)), bytes([0xFF, 0xEB, 0x00, 0x00]), b'\xff\xfb'])
+            args = [hx(raw)]
+            if rng.random() < .5:
+                args.append(rng.choice([True, False]))
+            return {'args': args}
+        if name == 'MPEGaudioHeaderValid':
+            def num(lo, hi):
+                return rng.choice([rng.randrange(lo, hi + 1), rng.randrange(lo, hi + 1), -1, hx(str(rng.randrange(lo, hi + 1))), None, 1.5])
+            pairs = [('synch', rng.choice([0x0FFE, 0x0FFF, 0x0FFF, 0x0FFE | 0x1000, 0, 0x0FFC, 0xFFE, None, hx('4094')])),
+                     ('version', num(0, 4)), ('layer', num(0, 4)), ('bitrate', num(0, 16)), ('sample_rate', num(0, 3)), ('channelmode', num(0, 4)), ('modeextension', num(0, 4)),
+                     ('emphasis', num(0, 4))]
+            if rng.random() < .85:
+                pairs = [(k, (v if k != 'synch' else 0x0FFF)) for k, v in pairs]
+            if rng.random() < .6:
+                good = {'synch': rng.choice([0x0FFF, 0x0FFE]), 'version': rng.choice([0, 2, 3]), 'layer': rng.choice([1, 2, 3]), 'bitrate': rng.choice([1, 5, 9, 14, 14, 15, 0]),
+                        'sample_rate': rng.choice([0, 1, 2]), 'channelmode': rng.choice([0, 1, 2, 3]), 'modeextension': rng.choice([0, 1, 2, 3]), 'emphasis': rng.choice([0, 1, 3])}
+                pairs = [(k, good[k]) for k, _ in pairs]
+                if rng.random() < .3:
+                    k = rng.choice(list(good))
+                    pairs = [(kk, (rng.choice([-1, 4, 7, 15, None]) if kk == k else vv)) for kk, vv in pairs]
+            if rng.random() < .1:
+                pairs = pairs[:rng.randrange(len(pairs))]
+            args = [arr(pairs) if rng.random() < .96 else rng.choice([None, 5, hx('x'), seq([])])]
+            if rng.random() < .5:
+                args.append(False)
+                if rng.random() < .7:
+                    args.append(rng.choice([True, False]))
+            return {'args': args}
+        if name == 'MPEGaudioFrameLength':
+            bitrate = rng.choice([32000, 64000, 128000, 192000, 320000, 8000, 0, -1, hx('free'), hx('128000'), 448000, 160000])
+            version = rng.choice([hx('1'), hx('2'), hx('2.5'), 1, 2, hx('x'), 1.0])
+            layer = rng.choice([1, 2, 3, hx('1'), hx('2'), hx('3'), 0, hx('x')])
+            return {'args': [bitrate, version, layer, rng.choice([0, 1, True, False, None]), rng.choice([44100, 48000, 32000, 22050, 24000, 16000, 11025, 8000, 0, -1, hx('44100')])]}
+        if name == 'ClosestStandardMP3Bitrate':
+            return {'args': [rng.choice([0, 1000, 8000, 7999, 8500, 31999, 33000, 40000, 44100, 48000, 50000, 64000, 100000, 127999, 128000, 129000, 190000, 250000, 300000, 319000, 320000, 321000, 400000, 500000,
+                                          1000000, 12345, 128000.5, 96123.7, hx('160000'), rng.randrange(0, 600000), rng.randrange(0, 400000) + rng.random()])]}
+        if name == 'XingVBRidOffset':
+            return {'args': [rng.choice([hx('1'), hx('2'), hx('2.5'), 1, 2, 2.5, hx('3'), None, True, hx('x')]), rng.choice([hx('mono'), hx('stereo'), hx('joint stereo'), hx('dual channel'), hx('x'), 0, None])]}
+        if name == 'LAMEpresetUsedLookup':
+            def tag():
+                pid = rng.choice([0, 8, 100, 128, 319, 320, 321, 410, 420, 430, 440, 450, 460, 470, 480, 490, 500, 1000, 1001, 1005, 1007, 1010, 1015, 1008, 999, 5, 9999, -1, hx('450'), hx('abc'), hx(''), None, 1.5, True])
+                vm = rng.choice([hx('cbr'), hx('abr'), hx('vbr-old / vbr-rh'), hx(''), 0, 3, None, True, hx('CBR')])
+                raw = rng.choice([4, 3, 0, hx('4'), None, 4.0])
+                pairs = [('preset_used_id', pid), ('vbr_method', vm), ('raw', arr([('vbr_method', raw)]))]
+                if rng.random() < .1:
+                    pairs = pairs[:2]
+                return arr(pairs)
+            return {'args': [tag() if rng.random() < .95 else rng.choice([None, 5, hx('x'), seq([])])]}
+        if name.endswith('Array'):
+            return {'args': []}
+        return {'args': [rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 255, -1, hx('2'), hx(''), 1.5, None, True, False])]}
+    if cls == 'getid3_matroska':
+        return {'args': [rng.choice([10, 20, 30, 40, 50, 60, 70, 0, 1, 2, 3, 4, 100, -1, hx('A_AAC'), hx('A_AC3'), hx('V_MPEG4/ISO/AVC'), hx('V_VP9'), hx('S_TEXT/UTF8'), hx('x'), hx(''), hx('10'), 1.5, None, True,
+                                  hx('A_MPEG/L3'), hx('A_PCM/INT/LIT')])]}
+
+    if cls == 'getid3_asf':
+        if name in ('KnownGUIDs',):
+            return {'args': []}
+        if name == 'GUIDname':
+            guids = ['14E6A5CB-C672-4332-8399-A96952065B5A', '75B22630-668E-11CF-A6D9-00AA0062CE6C', '8CABDCA1-A947-11CF-8EE4-00C00C205365', 'nope', '', '75b22630-668e-11cf-a6d9-00aa0062ce6c',
+                     'B7DC0791-A9B7-11CF-8EE6-00C00C205365', '0', 'F8699E40-5B4D-11CF-A8FD-00805F5C442B']
+            return {'args': [hx(rng.choice(guids)) if rng.random() < .93 else rng.choice([None, 0, 5, True, 1.5])]}
+        if name == 'GUIDtoBytestring':
+            guids = ['75B22630-668E-11CF-A6D9-00AA0062CE6C', '14E6A5CB-C672-4332-8399-A96952065B5A', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '00000000-0000-0000-0000-000000000000', '', 'short',
+                     '75B22630668E11CFA6D900AA0062CE6C', 'ZZZZZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZZ', '12345678-1234-1234-1234-1234567890AB', '75B22630-668E-11CF-A6D9-00AA0062CE6C-extra']
+            return {'args': [hx(rng.choice(guids)) if rng.random() < .94 else rng.choice([None, 5, True])]}
+        if name == 'BytestringToGUID':
+            raw = bytes(rng.getrandbits(8) for _ in range(rng.choice([16, 16, 16, 0, 1, 8, 15, 17, 20])))
+            return {'args': [hx(raw) if rng.random() < .94 else rng.choice([None, 5, True])]}
+        if name == 'FILETIMEtoUNIXtime':
+            ft = rng.choice([116444736000000000, 116444736000000001, 116444736005000000, 133000000000000000, 0, 116444735999999999, 129000000000000000, 2**62, 1.33e17, hx('133000000000000000'),
+                             hx('abc'), None, True, -5, 132999999999999999, 116444736000000000 + 5000000, 116444736000000000 + 15000000, 116444736000000000 + 25000000])
+            args = [ft]
+            if rng.random() < .6:
+                args.append(rng.choice([True, False, 1, 0]))
+            return {'args': args}
+        if name == 'TrimTerm':
+            return {'args': [hx(rng.choice(['abc\x00\x00', 'abc', '', '\x00\x00', '\x00', 'a\x00b\x00', 'x\x00\x00\x00\x00', 'ab\x00', b'a\x00\x00\x00'.decode('latin-1')]))]}
+        return {'args': [rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 0xFFFF, 0x10, 255, -1, hx('1'), hx(''), 1.5, None, True, False])]}
+    if cls == 'getid3_riff':
+        if name == 'parseWAVEFORMATex':
+            raw = bytes(rng.getrandbits(8) for _ in range(rng.choice([16, 18, 16, 20, 14, 2, 0, 17, 30])))
+            if rng.random() < .4:
+                raw = bytes([rng.choice([1, 2, 3, 0x11, 0x55, 0x161, 0xFFFE, 0xFFFF, 7, 0] ) & 0xff, rng.choice([0, 1, 2])]) + raw[2:]
+            return {'args': [hx(raw) if rng.random() < .96 else rng.choice([None, 5, True])]}
+        if name == 'ParseBITMAPINFOHEADER':
+            raw = bytes(rng.getrandbits(8) for _ in range(rng.choice([40, 40, 40, 36, 20, 0, 44, 16])))
+            args = [hx(raw) if rng.random() < .96 else rng.choice([None, 5, True])]
+            if rng.random() < .6:
+                args.append(rng.choice([True, False, 1, 0, None, hx('0')]))
+            return {'args': args}
+        if name == 'ParseDIVXTAG':
+            def tag():
+                parts = [rng.choice(['Title', '  padded  ', '', 'T' * 40]).ljust(32, ' ')[:32], rng.choice(['Artist', '', 'A' * 30]).ljust(28, '\x00')[:28],
+                         rng.choice(['2024', '99', '', 'abcd', '0000', ' 12 ']).ljust(4, ' ')[:4], rng.choice(['A comment', '', 'C' * 60]).ljust(48, ' ')[:48],
+                         rng.choice(['0', '7', '21', '22', '255', '', 'abc', ' 3']).ljust(3, ' ')[:3]]
+                return ''.join(parts).encode('latin-1') + bytes([rng.choice([0, 1, 3, 5, 6, 200])])
+            raw = tag() if rng.random() < .92 else bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 10, 100, 116, 130])))
+            args = [hx(raw) if rng.random() < .97 else rng.choice([None, 5])]
+            if rng.random() < .6:
+                args.append(rng.choice([True, False, 1, 0]))
+            return {'args': args}
+        if name == 'parseComments':
+            keys = ['IART', 'INAM', 'ICMT', 'IGNR', '____', 'IXXX', 'ISFT', 'ICRD']
+            info = []
+            for k in rng.sample(keys, rng.randint(0, 5)):
+                entries = [(rng.choice([0, 1, 'a']), arr([('data', hx(rng.choice(['Song', '  padded  ', '', '0', ' ', 'café', 'x\x00y'])))]) if rng.random() < .9 else arr([('size', 3)])) for _ in range(rng.randint(0, 3))]
+                info.append((k, arr(entries)))
+            target = []
+            for k in rng.sample(['artist', 'title', 'comment', 'genre', 'other'], rng.randint(0, 3)):
+                target.append((k, seq([hx('old')]) if rng.random() < .8 else seq([])))
+            return {'byref': {'args': [arr(info) if rng.random() < .96 else rng.choice([None, 5, hx('x'), seq([])]), arr(target) if rng.random() < .95 else None]}}
+        if name == 'wFormatTagLookup':
+            return {'args': [rng.choice([0, 1, 2, 3, 6, 7, 0x11, 0x55, 0x161, 0x2000, 0xFFFE, 0xFFFF, 0x10000, -1, 0x1234, 85, rng.randrange(0, 0x20000), 1.0, True, None])]}
+        if name == 'fourccLookup':
+            return {'args': [hx(rng.choice(['MJPG', 'DIVX', 'XVID', 'H264', 'avc1', 'swot', '____', 'ZPEG', 'YV12', 'cvid', 'mp4v', 'MSVC', 'nope', '', 'DIV', 'Mjpg', 'ébcd', 'WMV1', 'VP80'])) if rng.random() < .94 else rng.choice([None, 5, True])]}
+        return {'args': [hx(rng.choice(['©kwd', '©BPM', '©trt', 'kwd', 'nope', '', '©ZZZ', '©des', '©alb'])) if rng.random() < .94 else rng.choice([None, 5, True])]}
+    return {'args': [scalar()]}
+
+
+GETID3_SIGNATURES = [b'\x0b\x77', b'ADIF', b'\xff\xf1', b'\xff\xf9', b'\xff\xfb', b'\xff\xfa', b'\xff\xe3', b'ID3', b'OggS', b'fLaC', b'RIFF\x00\x00\x00\x00WAVE', b'RIFF\x00\x00\x00\x00AVI ',
+                     b'MThd', b'\x1a\x45\xdf\xa3', b'\x00\x00\x00\x18ftypmp42', b'\x00\x00\x00\x14ftypqt  ', b'FLV\x01', b'GIF89a', b'GIF87a', b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff\xe0',
+                     b'BM', b'PK\x03\x04', b'%PDF-1.4', b'7z\xbc\xaf\x27\x1c', b'MAC ', b'wvpk', b'TTA1', b'TTA2', b'FORM\x00\x00\x00\x00AIFF', b'.snd', b'MP+', b'MPCK', b'\x30\x26\xb2\x75\x8e\x66\xcf\x11',
+                     b'RIFX', b'\x00\x00\x01\xba', b'\x00\x00\x01\xb3', b'\x1f\x8b', b'Rar!\x1a\x07', b'\x7fELF', b'MZ', b'II*\x00', b'MM\x00*', b'RIFF\x00\x00\x00\x00WEBP', b'\x00\x00\x01\x00',
+                     b'%!PS', b'OggS\x00\x02', b'FWS', b'CWS', b'\x4d\x41\x43\x20', b'Creative Voice File', b'DTSHDHDR', b'\x7f\xfe\x80\x01', b'\xfe\x7f\x01\x80', b'SIT!', b'BZh', b'SZDD', b'\xd0\xcf\x11\xe0']
+
+
+def getid3_format_program(rng, function):
+    name = function.split('::')[1]
+    if name == 'GetFileFormatArray':
+        return {'inst': {}, 'args': []}
+    sig = rng.choice(GETID3_SIGNATURES)
+    r = rng.random()
+    if r < .55:
+        data = sig + bytes(rng.getrandbits(8) for _ in range(rng.randint(0, 40)))
+    elif r < .7:
+        data = bytes(rng.getrandbits(8) for _ in range(rng.randint(0, 20))) + sig
+    elif r < .85:
+        data = bytes(rng.getrandbits(8) for _ in range(rng.randint(0, 40)))
+    elif r < .92:
+        data = b'FILE "track.wav" WAVE\nTRACK 01 AUDIO'
+    else:
+        data = rng.choice([b'', b'\x00', b'\x40\x30\x20', b'\x51\x22\x60', b'\x01\x2a\x00'])
+    args = [hx(data)]
+    if rng.random() < .8:
+        args.append(hx(rng.choice(['', 'song.mp3', 'a.MP2', 'b.mp1', 'c.mpa', 'x.mpc', 'y.mpp', 'z.mp+', 'd.cue', 'e.CUE', 'f.txt', 'g.mp3\n', 'h.mp4', 'mp3', '.mp3', 'a.cue\n'])))
+    return {'inst': {}, 'args': args}
+
+
+PCLZIP_PATHS = ['a/b/c', '/a/b', 'a/./b', 'a/../b', '../a', 'a/b/..', '/', '', '.', '..', 'a//b', 'a/b/', '/../a', '/a/../../b', 'a/../..', 'a/b/../../..', '/a/b/c/..', 'x', '//a', 'a/.',
+                '0', 'dir/sub/file.txt', 'dir/', '../../x/y', 'a/b/../c/./d', '/a/b/../../../c', 'one/two/../../..', 'a/0/b', 'caf\u00e9/x']
+PCLZIP_CODES = [0, 1, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14, -15, -16, -17, -18, -19, -20, -21, 2, 99, -99, hx('-3'), hx('x'), None, True, 1.5]
+
+
+def pclzip_program(rng, function):
+    cls, name = function.split('::') if '::' in function else ('pclzip_fn', function)
+    path = lambda: hx(rng.choice(PCLZIP_PATHS)) if rng.random() < .94 else rng.choice([None, 0, 5, True])
+    if cls == 'pclzip_fn':
+        if name == 'PclZipUtilPathReduction':
+            return {'fn': True, 'args': [path()]}
+        if name == 'PclZipUtilPathInclusion':
+            plain = [p for p in PCLZIP_PATHS if p != '.' and not p.startswith('./')]
+            pair = rng.choice([('a/b', 'a/b/c'), ('a/b/', 'a/b'), ('/x', '/x/y'), ('a', 'b'), ('', 'x'), ('x', ''), ('a/b', 'a'), ('//a', '/a/b'), ('a//b', 'a/b/c'), ('1', '01'), ('a/b/c', 'a/b/c/'), ('/', '/a')])
+            if rng.random() < .5:
+                pair = (rng.choice(plain), rng.choice(plain))
+            return {'fn': True, 'args': [hx(pair[0]), hx(pair[1])]}
+        if name == 'PclZipUtilTranslateWinPath':
+            args = [hx(rng.choice(['C:\\dir\\file', 'a/b', '\\\\srv\\share', 'x:y', '', 'a\\b'])) if rng.random() < .94 else rng.choice([None, 5])]
+            if rng.random() < .5:
+                args.append(rng.choice([True, False]))
+            return {'fn': True, 'args': args}
+        return {'fn': True, 'args': [rng.choice([77001, 77002, 77003, 77004, 77008, 77012, 77019, 77020, 77021, 77022, 78001, 78004, 78008, 79001, 79003, 79006, 77000, 78000, 79007, 0, 1, -1, hx('77001'), hx('78002'),
+                                              77001.0, 77020.5, True, False, None, hx(''), hx('abc'), hx('PCLZIP_OPT_PATH'), 77023, 99999])]}
+    ops = []
+    for _ in range(rng.choice([0, 0, 1, 2])):
+        if rng.random() < .8:
+            ops.append({'m': 'privErrorLog', 'a': [rng.choice(PCLZIP_CODES), hx(rng.choice(['boom', '', 'Unable to open', 'x [y]']))]})
+        else:
+            ops.append({'m': 'privErrorReset', 'a': []})
+    spec = {'ctor': [hx(rng.choice(['test.zip', '', '/tmp/a.zip', 'x']))], 'ops': ops, 'memory_limit': hx('-1')}
+    if name == '__construct':
+        spec['ops'] = []
+        spec['ctor'] = [rng.choice([hx('a.zip'), hx(''), 5, None, True, seq([hx('x')])])]
+    elif name == 'PclZip':
+        spec['ops'] = ops + [{'m': 'PclZip', 'a': [rng.choice([hx('b.zip'), hx(''), 5, None])]}]
+    elif name in ('errorName', 'errorInfo'):
+        spec['ops'] = ops + [{'m': name, 'a': ([rng.choice([True, False, 1, 0, None, hx('x')])] if rng.random() < .75 else [])}]
+    elif name in ('errorCode', 'privErrorReset'):
+        spec['ops'] = ops + [{'m': name, 'a': []}]
+    elif name == 'privErrorLog':
+        args = []
+        if rng.random() < .85:
+            args.append(rng.choice(PCLZIP_CODES))
+            if rng.random() < .8:
+                args.append(hx(rng.choice(['boom', '', 'Unable to open', 'x [y]'])))
+        spec['ops'] = ops + [{'m': 'privErrorLog', 'a': args}, {'m': 'errorInfo', 'a': [rng.choice([True, False])]}]
+    elif name == 'privConvertHeader2FileInfo':
+        header = arr([('filename', path()), ('stored_filename', path()), ('size', rng.choice([0, 100, 2**33])), ('compressed_size', rng.choice([0, 50])), ('mtime', rng.choice([0, 1700000000])),
+                      ('comment', hx(rng.choice(['', 'c']))), ('external', rng.choice([0, 0x10, 0x20, 0x30, 0x41ED0010, 0x81A40000, 16, hx('16')])), ('index', rng.choice([0, 3])),
+                      ('status', hx(rng.choice(['ok', 'skipped']))), ('crc', rng.choice([0, 123456789]))])
+        if rng.random() < .15:
+            header = arr([('filename', path())])
+        info = arr([]) if rng.random() < .7 else arr([('old', 1), ('filename', hx('x'))])
+        spec['ops'] = ops + [{'m': name, 'a': [header, info]}]
+    elif name == 'privOptionDefaultThreshold':
+        spec['memory_limit'] = hx(rng.choice(['512M', '1G', '1024M', '2G', '2048m', '3g', '4194304k', '2000000K', '1073741824', '2147483648', '-1', '1g', ' 1G ', '1500M', '999999K', '8G']))
+        options = arr([]) if rng.random() < .6 else rng.choice([arr([(77020, 5)]), arr([(77022, 1)]), arr([(77001, hx('x'))]), arr([(77020, None)]), arr([(77021, 1)])])
+        spec['ops'] = ops + [{'m': name, 'a': [options]}]
+    else:
+        descr = [('filename', path())]
+        if rng.random() < .25:
+            descr.append(('new_short_name', hx(rng.choice(['short.txt', 'x', ''])))) if rng.random() < .6 else descr.append(('new_full_name', hx(rng.choice(['full/name.txt', '../x', 'a\\b']))))
+        options = []
+        if rng.random() < .45:
+            options.append((77002, hx(rng.choice(['add', 'add/', '/abs', '', 'a/b']))))
+        if rng.random() < .45:
+            options.append((77003, hx(rng.choice(['dir', 'dir/', './dir', 'a/b', '/a', '', 'a/b/c.txt', '0']))))
+        if rng.random() < .2:
+            options.append((77004, rng.choice([1, 0, True, hx('1'), hx('0')])))
+        spec['ops'] = ops + [{'m': name, 'a': [arr(descr), arr(options)]}]
+    return {'pclzip': spec}
+
+
+def amf_value(rng, depth=0, arrays=True):
+    import struct
+    def utf(text):
+        raw = text.encode()
+        return struct.pack('>H', len(raw)) + raw
+    kinds = ['double', 'bool', 'string', 'null', 'date', 'long', 'xml']
+    if depth < 2:
+        kinds += ['object', 'typed'] + (['mixed', 'array'] if arrays else [])
+    kind = rng.choice(kinds)
+    if kind == 'double':
+        return b'\x00' + struct.pack('>d', rng.choice([0.0, 1.5, -2.25, 1e10, 3.14159, 100.0, 1700000000.0]))
+    if kind == 'bool':
+        return b'\x01' + bytes([rng.choice([0, 1, 2])])
+    if kind == 'string':
+        return b'\x02' + utf(rng.choice(['', 'hello', 'café', 'a b', '0', 'long string ' * 3]))
+    if kind == 'null':
+        return b'\x06'
+    if kind == 'date':
+        return b'\x0b' + struct.pack('>d', 1700000000000.0) + struct.pack('>h', rng.choice([0, 60, -60]))
+    if kind == 'long':
+        raw = b'long text ' * rng.randint(0, 3)
+        return b'\x0d' + struct.pack('>I', len(raw)) + raw
+    if kind == 'xml':
+        raw = b'<x/>'
+        return b'\x0f' + struct.pack('>I', len(raw)) + raw
+    def entries(keys):
+        out = b''
+        for k in keys:
+            out += utf(k) + amf_value(rng, depth + 1, arrays)
+        return out
+    if kind in ('object', 'typed'):
+        keys = rng.sample(['a', 'b', 'c', 'duration', 'width', '1', 'x y', '5'], rng.randint(0, 3))
+        body = entries(keys) + b'\x00\x00\x09'
+        if kind == 'typed':
+            return b'\x10' + utf(rng.choice(['Cls', ''])) + body
+        return b'\x03' + body
+    if kind == 'mixed':
+        keys = rng.sample(['0', '1', '2', 'x', '1.5', '10', 'name', '-1'], rng.randint(0, 3))
+        return b'\x08' + struct.pack('>I', len(keys)) + entries(keys) + b'\x00\x00\x09'
+    count = rng.randint(0, 3)
+    return b'\x0a' + struct.pack('>I', count) + b''.join(amf_value(rng, depth + 1, arrays) for _ in range(count))
+
+
+def flv_program(rng, function):
+    cls, name = function.split('::')
+    if cls == 'AVCSequenceParameterSetReader':
+        r = rng.random()
+        if r < .55:
+            data = bytes([0x67, 0x42, rng.choice([0, 0x80]), 0x1e]) + bytes(rng.getrandbits(8) for _ in range(rng.randint(0, 20)))
+        elif r < .65:
+            data = bytes([0x67, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff])
+        else:
+            data = bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 1, 2, 5, 12, 30])))
+        kind = 'avc'
+        pool = [('skipBits', [rng.choice([0, 1, 3, 8, 9, 17, -1, -9])]), ('getBit', []), ('getBits', [rng.choice([1, 3, 8, 16, 0])]), ('expGolombUe', []), ('expGolombSe', []), ('readData', [])]
+    elif cls == 'AMFReader':
+        import struct
+
+        def utf(text):
+            raw = text.encode()
+            return struct.pack('>H', len(raw)) + raw
+        entries = b''.join(utf(k) + amf_value(rng, 1, False) for k in rng.sample(['a', 'b', 'c', '1', 'x y', '5', '0'], rng.randint(0, 3)))
+        end = b'\x00\x00\x09' if rng.random() < .8 else rng.choice([b'\x00\x00', b'', b'\x00\x00\x08'])
+        if name == 'readArray':
+            count = rng.randint(0, 3)
+            data = struct.pack('>I', count) + b''.join(amf_value(rng, 1, False) for _ in range(count))
+        elif name == 'readMixedArray':
+            keys = rng.sample(['0', '1', '2', 'x', '1.5', '10', 'name', '-1', '1e2'], rng.randint(0, 3))
+            data = struct.pack('>I', len(keys)) + b''.join(utf(k) + amf_value(rng, 1, False) for k in keys) + end
+        elif name == 'readObject':
+            data = entries + end
+        elif name == 'readTypedObject':
+            data = utf(rng.choice(['Cls', ''])) + entries + end
+        elif name == 'readDate':
+            data = struct.pack('>d', rng.choice([0.0, 1700000000000.0, -1.5])) + struct.pack('>h', rng.choice([0, 60, -60]))
+        elif name in ('readLongString', 'readXML'):
+            raw = rng.choice([b'', b'abc', b'long text ' * 3])
+            data = struct.pack('>I', len(raw)) + raw
+        elif name == 'readString':
+            data = utf(rng.choice(['', 'hello', 'caf\u00e9', '0']))
+        elif name == 'readBoolean':
+            data = bytes([rng.choice([0, 1, 2, 255])])
+        elif name == 'readDouble':
+            data = struct.pack('>d', rng.choice([0.0, 1.5, -2.25, 1e300])) if rng.random() < .8 else bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 3, 8])))
+        else:
+            arrays_ok = rng.random() < .7
+            data = b''.join(amf_value(rng, 0, arrays_ok) for _ in range(rng.randint(1, 2)))
+            if not arrays_ok and rng.random() < .25:
+                data = data[:rng.randint(0, len(data))]
+            if rng.random() < .1:
+                data = bytes([rng.choice([4, 5, 7, 9, 12, 14, 17, 99, 255])]) + data
+        kind = 'reader'
+        pool = [('readData', []), ('readBoolean', []), ('readString', []), ('readDouble', [])]
+    else:
+        import struct
+        data = bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 1, 3, 8, 12, 20])))
+        if rng.random() < .4:
+            data = struct.pack('>H', 5) + b'hello' + struct.pack('>I', 3) + b'abc' + struct.pack('>d', 2.5)
+        kind = 'stream'
+        pool = [('readByte', []), ('readInt', []), ('readLong', []), ('read', [rng.choice([0, 2, 5])]), ('peekByte', []), ('readUTF', [])]
+    ops = []
+    if name != '__construct':
+        for _ in range(rng.choice([0, 0, 1, 2]) if kind != 'reader' else 0):
+            m, a = rng.choice(pool)
+            ops.append({'m': m, 'a': a})
+        args = []
+        if name == 'read':
+            args = [rng.choice([0, 1, 2, 5, 8, 100, -1, -3, hx('3')])]
+        elif name == 'skipBits':
+            args = [rng.choice([0, 1, 3, 8, 9, 17, 100, -1, -9])]
+        elif name == 'getBits':
+            args = [rng.choice([0, 1, 3, 8, 16, 20, 32])]
+        ops.append({'m': name, 'a': args})
+    return {'flv': {'kind': kind, 'bytes': hx(data), 'ops': ops}}
 
 
 def phpmailer_program2(rng, function):
@@ -2480,8 +3624,292 @@ def ai_tok_exc_program(rng):
     return {'ai_tok_exc': 1, 'ctor': ctor}
 
 
+AI_VALID_MIMES = [
+    'text/plain', 'text/html', 'text/csv', 'text/markdown', 'image/png', 'image/jpeg',
+    'image/svg+xml', 'audio/mpeg', 'audio/wav', 'video/mp4', 'video/quicktime',
+    'application/pdf', 'application/json', 'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/zip', 'font/woff2', 'application/octet-stream', 'IMAGE/PNG',
+    'Text/Plain', 'application/x-custom',
+]
+AI_BAD_MIMES = [
+    '', 'text', 'text/', '/plain', 'text/plain; charset=utf-8', 'text/plain ',
+    ' text/plain', 'a/b/c', '-bad/type', 'bad/-type', 'text/pla in', 'text/plain\n',
+]
+AI_EXTS = [
+    'txt', 'TXT', '.png', 'jpg', 'jpeg', 'pdf', 'docx', 'mp3', 'mp4', 'woff2',
+    'svg', 'json', 'csv', 'unknownext', '', '.html', '7z',
+]
+
+
+def ai_mime_program(rng, method):
+    if method == '__construct':
+        arg = rng.choice([hx(x) for x in AI_VALID_MIMES + AI_BAD_MIMES] + [5, None, seq([])])
+        return {'ai_mime': 1, 'init': ['construct', arg], 'ops': [['__toString'], ['isImage'], ['isDocument']]}
+    if method == 'isValid':
+        arg = rng.choice([hx(x) for x in AI_VALID_MIMES + AI_BAD_MIMES] + [5, None, seq([])])
+        return {'ai_mime': 1, 'ops': [['isValid', arg]]}
+    if method == 'fromExtension':
+        arg = rng.choice([hx(x) for x in AI_EXTS] + [5, None, seq([])])
+        return {'ai_mime': 1, 'ops': [['fromExtension', arg]]}
+    base = hx(rng.choice(AI_VALID_MIMES))
+    if method == 'isType':
+        p = rng.choice([hx('image'), hx('text'), hx('audio'), hx('video'), hx('application'), hx('IMAGE'), hx(''), 5, None, seq([])])
+        ops = [['isType', p]]
+    elif method == 'equals':
+        other = rng.choice([
+            {'ai_mime': hx(rng.choice(AI_VALID_MIMES[:8]))},
+            hx(rng.choice(AI_VALID_MIMES[:8] + AI_BAD_MIMES[:4])),
+            5, 1.5, True, None, seq([]), obj('plain'),
+        ])
+        ops = [['equals', other]]
+    else:
+        ops = [[method]]
+    return {'ai_mime': 1, 'init': ['construct', base], 'ops': ops}
+
+
+def ai_file_program(rng, method):
+    files = {
+        'note.txt': hx('hello file'),
+        'pic.png': hx('fakepngdata'),
+        'noext': hx('plain'),
+        'doc.pdf': hx('%PDF-1.4'),
+    }
+    def valid_ctor():
+        k = rng.random()
+        if k < .35:
+            url = rng.choice([
+                'https://example.com/a.png', 'http://example.com/song.mp3?x=1',
+                'https://example.com/clip.mp4#frag', 'https://example.com/doc.pdf',
+                'https://example.com/noext',
+            ])
+            mime = hx(rng.choice(['image/png', 'audio/mpeg', 'application/pdf', 'text/plain'])) if url.endswith('noext') or rng.random() < .4 else None
+            return [hx(url)] + ([mime] if mime is not None else [])
+        if k < .65:
+            uri = rng.choice([
+                'data:image/png;base64,aGVsbG8=',
+                'data:text/plain;charset=utf-8;base64,d29ybGQ=',
+                'data:audio/mpeg;base64,AAAA',
+                'data:video/mp4;base64,BBBB',
+                'data:application/pdf;base64,Q0ND',
+                'data:base64,aGVsbG8=',
+            ])
+            mime = hx('text/plain') if uri == 'data:base64,aGVsbG8=' else (hx('image/jpeg') if rng.random() < .25 else None)
+            return [hx(uri)] + ([mime] if mime is not None else [])
+        if k < .85:
+            f = rng.choice(['note.txt', 'pic.png', 'doc.pdf', 'noext'])
+            mime = hx('text/plain') if f == 'noext' else (hx('text/markdown') if rng.random() < .2 else None)
+            return [{'tmp_path': f}] + ([mime] if mime is not None else [])
+        b64 = rng.choice(['aGVsbG8=', 'd29ybGQ=', ''])
+        return [hx(b64), hx(rng.choice(['text/plain', 'image/png', 'audio/wav', 'video/mp4', 'application/pdf']))]
+
+    if method == '__construct':
+        if rng.random() < .35:
+            ctor = rng.choice([
+                [hx('https://example.com/noext')],
+                [hx('ftp://example.com/a.png')],
+                [hx('not valid base64!!!')],
+                [hx('aGVsbG8=')],
+                [hx('data:base64,aGVsbG8=')],
+                [hx('data:image/png;base64,aGVsbG8='), hx('bad-mime')],
+                [{'tmp_path': 'noext'}],
+                [None],
+                [hx('https://example.com/a.png'), seq([])],
+            ])
+        else:
+            ctor = valid_ctor()
+        return {'ai_file': 1, 'files': files, 'ctor': ctor, 'ops': [['toArray'], ['getDataUri'], ['isInline'], ['isRemote']]}
+    if method == 'getJsonSchema':
+        return {'ai_file': 1, 'ops': [['getJsonSchema']]}
+    if method in ('fromArray', 'isArrayShape'):
+        payload = rng.choice([
+            arr([('fileType', hx('remote')), ('mimeType', hx('image/png')), ('url', hx('https://example.com/a.png'))]),
+            arr([('fileType', hx('remote')), ('url', hx('https://example.com/a.png'))]),
+            arr([('fileType', hx('inline')), ('mimeType', hx('text/plain')), ('base64Data', hx('aGVsbG8='))]),
+            arr([('fileType', hx('inline')), ('base64Data', hx('data:image/png;base64,aGVsbG8='))]),
+            arr([('fileType', hx('inline'))]),
+            arr([('mimeType', hx('image/png')), ('url', hx('https://example.com/a.png'))]),
+            arr([]),
+            hx('not-array'),
+        ])
+        return {'ai_file': 1, 'ops': [[method, payload]]}
+    if method == 'isUrl':
+        cand = rng.choice([
+            hx('https://example.com/a.png'), hx('HTTP://EXAMPLE.COM/x'), hx('ftp://example.com/x'),
+            hx('not a url'), hx(''), hx('http://'), hx('https://ex.com:8080/a?b=1#c'),
+            hx('javascript:alert(1)'), hx('data:text/plain;base64,YQ=='), None, seq([]),
+        ])
+        return {'ai_file': 1, 'ctor': [hx('https://example.com/a.png')], 'ops': [['isUrl', cand]]}
+    if method == 'convertFileToBase64':
+        cand = rng.choice([
+            {'tmp_path': 'note.txt'}, {'tmp_path': 'pic.png'}, {'tmp_path': 'doc.pdf'},
+            hx('/nonexistent_wprs_ai_file_xyz.txt'), hx(''), None, seq([]),
+        ])
+        return {'ai_file': 1, 'files': files, 'ctor': [hx('https://example.com/a.png')], 'ops': [['convertFileToBase64', cand]]}
+    if method == 'determineMimeType':
+        p = rng.choice([None, hx('image/png'), hx('bad'), hx('text/plain'), seq([])])
+        e = rng.choice([None, hx('audio/mpeg'), hx('text/plain;charset=utf-8'), hx('invalid')])
+        u = rng.choice([None, hx('https://example.com/a.jpg?q=1'), hx('/tmp/file.PDF'), hx('https://example.com/noext'), hx('https://example.com/a.unknown')])
+        return {'ai_file': 1, 'ctor': [hx('https://example.com/a.png')], 'ops': [['determineMimeType', p, e, u]]}
+    if method == 'detectAndProcessFile':
+        c = valid_ctor() if rng.random() < .7 else rng.choice([
+            [hx('not-valid!!!')], [hx('aGVsbG8=')], [hx('https://example.com/noext')], [None],
+        ])
+        c = c + [None] if len(c) == 1 else c  # private method: two required parameters
+        return {'ai_file': 1, 'files': files, 'ctor': valid_ctor(), 'ops': [['detectAndProcessFile'] + c, ['toArray']]}
+    if method == 'isMimeType':
+        arg = rng.choice([hx('image'), hx('text'), hx('audio'), hx('video'), hx('application'), hx(''), 5, None, seq([])])
+        return {'ai_file': 1, 'files': files, 'ctor': valid_ctor(), 'ops': [['isMimeType', arg]]}
+    return {'ai_file': 1, 'files': files, 'ctor': valid_ctor(), 'ops': [[method]]}
+
+
+def ai_model_config_program(rng, method):
+    mod_cls = f'{AI_NS}Messages\\Enums\\ModalityEnum'
+    ft_cls = f'{AI_NS}Files\\Enums\\FileTypeEnum'
+    or_cls = f'{AI_NS}Files\\Enums\\MediaOrientationEnum'
+    mod_enum = lambda v: {'ai_enum': [mod_cls, hx(v)]}
+    ft_enum = lambda v: {'ai_enum': [ft_cls, hx(v)]}
+    or_enum = lambda v: {'ai_enum': [or_cls, hx(v)]}
+    fn_decl = lambda n, d, p=None: {'ai_fn_decl': [hx(n), hx(d)] + ([p] if p is not None else [])}
+    ws_obj = lambda a=None, d=None: {'ai_web_search': [a if a is not None else seq([]), d if d is not None else seq([])]}
+
+    if method == 'getJsonSchema':
+        return {'ai_model_config': 1, 'ops': [['getJsonSchema']]}
+    if method in ('fromArray', 'isArrayShape'):
+        payload = rng.choice([
+            arr([]),
+            arr([
+                ('outputModalities', seq([hx('text'), hx('image')])),
+                ('systemInstruction', hx('be helpful')),
+                ('candidateCount', 2),
+                ('maxTokens', 512),
+                ('temperature', 0.7),
+                ('topP', 0.9),
+                ('topK', 40),
+                ('stopSequences', seq([hx('END'), hx('STOP')])),
+                ('presencePenalty', 0.1),
+                ('frequencyPenalty', -0.2),
+                ('logprobs', True),
+                ('topLogprobs', 5),
+                ('functionDeclarations', seq([arr([('name', hx('f1')), ('description', hx('d1'))])])),
+                ('webSearch', arr([('allowedDomains', seq([hx('a.com')]))])),
+                ('outputFileType', hx('inline')),
+                ('outputMimeType', hx('application/json')),
+                ('outputSchema', arr([('type', hx('object'))])),
+                ('outputMediaOrientation', hx('landscape')),
+                ('outputMediaAspectRatio', hx('16:9')),
+                ('outputSpeechVoice', hx('alloy')),
+                ('customOptions', arr([('k', hx('v'))])),
+            ]),
+            arr([('outputMediaOrientation', hx('square')), ('outputMediaAspectRatio', hx('16:9'))]),
+            arr([('outputMediaOrientation', hx('portrait')), ('outputMediaAspectRatio', hx('3:4'))]),
+            arr([('outputMediaAspectRatio', hx('bad'))]),
+            arr([('outputModalities', seq([hx('invalid')]))]),
+            arr([('outputFileType', hx('bad'))]),
+            arr([('temperature', hx('not-float'))]),
+            arr([('maxTokens', hx('100'))]),
+            arr([('outputSchema', arr([('type', hx('object'))]))]),
+            arr([('customOptions', arr([]))]),
+            hx('not-array'),
+        ])
+        return {'ai_model_config': 1, 'ops': [[method, payload]]}
+
+    def sample_setter(m):
+        if m == 'setOutputModalities':
+            return [m, rng.choice([seq([mod_enum('text'), mod_enum('image')]), seq([]), arr([('a', mod_enum('text'))]), hx('bad'), None])]
+        if m == 'setSystemInstruction':
+            return [m, rng.choice([hx('sys prompt'), hx(''), 42, None, seq([])])]
+        if m in ('setCandidateCount', 'setMaxTokens', 'setTopK', 'setTopLogprobs'):
+            return [m, rng.choice([1, 0, 100, -5, hx('10'), hx('bad'), 1.5, None, seq([])])]
+        if m in ('setTemperature', 'setTopP', 'setPresencePenalty', 'setFrequencyPenalty'):
+            return [m, rng.choice([0.0, 0.7, 1, -0.5, hx('0.5'), hx('bad'), True, None, seq([])])]
+        if m == 'setStopSequences':
+            return [m, rng.choice([seq([hx('END')]), seq([]), arr([('a', hx('x'))]), hx('bad'), None])]
+        if m == 'setLogprobs':
+            return [m, rng.choice([True, False, 1, 0, hx('yes'), None, seq([])])]
+        if m == 'setFunctionDeclarations':
+            return [m, rng.choice([seq([fn_decl('f', 'desc'), fn_decl('g', 'desc2', arr([('type', hx('object'))]))]), seq([]), arr([('a', fn_decl('f', 'd'))]), hx('bad'), None])]
+        if m == 'setWebSearch':
+            return [m, rng.choice([ws_obj(seq([hx('a.com')]), seq([hx('b.com')])), ws_obj(), hx('bad'), None, arr([])])]
+        if m == 'setOutputFileType':
+            return [m, rng.choice([ft_enum('inline'), ft_enum('remote'), mod_enum('text'), hx('inline'), None])]
+        if m == 'setOutputMimeType':
+            return [m, rng.choice([hx('application/json'), hx('text/plain'), hx(''), 5, None, seq([])])]
+        if m == 'setOutputSchema':
+            return [m, rng.choice([arr([('type', hx('object'))]), arr([]), hx('bad'), None])]
+        if m == 'setOutputMediaOrientation':
+            return [m, rng.choice([or_enum('square'), or_enum('landscape'), or_enum('portrait'), mod_enum('text'), hx('square'), None])]
+        if m == 'setOutputMediaAspectRatio':
+            return [m, rng.choice([hx('16:9'), hx('1:1'), hx('4:4'), hx('04:4'), hx('3:4'), hx('10:2'), hx('2:10'), hx('16:9\n'), hx('bad'), hx('16:'), hx(':9'), hx('16:9:1'), 5, None, seq([])])]
+        if m == 'setOutputSpeechVoice':
+            return [m, rng.choice([hx('alloy'), hx(''), 5, None, seq([])])]
+        if m == 'setCustomOption':
+            return [m, rng.choice([hx('k1'), hx('k2'), hx(''), 5, None, seq([])]), rng.choice([hx('v'), 1, True, None, arr([('a', 1)])])]
+        if m == 'setCustomOptions':
+            return [m, rng.choice([arr([('a', 1), ('b', hx('x'))]), arr([]), hx('bad'), None])]
+        return [m]
+
+    ops = []
+    if method == 'validateMediaOrientationAspectRatioCompatibility':
+        if rng.random() < .8:
+            ops.append(['setOutputMediaOrientation', rng.choice([or_enum('square'), or_enum('landscape'), or_enum('portrait')])])
+        if rng.random() < .8:
+            ops.append(['setOutputMediaAspectRatio', rng.choice([hx('1:1'), hx('4:4'), hx('04:4'), hx('16:9'), hx('9:16'), hx('10:2'), hx('2:10')])])
+        ops.append(['validateMediaOrientationAspectRatioCompatibility'])
+        return {'ai_model_config': 1, 'ops': ops}
+    if method in ('setOutputMediaOrientation', 'setOutputMediaAspectRatio'):
+        if rng.random() < .55:
+            other = 'setOutputMediaAspectRatio' if method == 'setOutputMediaOrientation' else 'setOutputMediaOrientation'
+            ops.append(sample_setter(other))
+        ops.append(sample_setter(method))
+        ops.append(['toArray'])
+        return {'ai_model_config': 1, 'ops': ops}
+    if method == 'setOutputSchema':
+        if rng.random() < .4:
+            ops.append(['setOutputMimeType', hx('text/plain')])
+        ops.append(sample_setter(method))
+        ops.append(['getOutputMimeType'])
+        ops.append(['getOutputSchema'])
+        return {'ai_model_config': 1, 'ops': ops}
+    if method in ('toArray', '__clone'):
+        for s_m in rng.sample([
+            'setOutputModalities', 'setSystemInstruction', 'setCandidateCount', 'setMaxTokens',
+            'setTemperature', 'setTopP', 'setTopK', 'setStopSequences', 'setPresencePenalty',
+            'setFrequencyPenalty', 'setLogprobs', 'setTopLogprobs', 'setFunctionDeclarations',
+            'setWebSearch', 'setOutputFileType', 'setOutputMimeType', 'setOutputSchema',
+            'setOutputMediaOrientation', 'setOutputSpeechVoice', 'setCustomOptions',
+        ], rng.randint(0, 6)):
+            ops.append(sample_setter(s_m))
+        ops.append([method])
+        if method == 'toArray':
+            ops.append(['jsonSerialize'])
+        return {'ai_model_config': 1, 'ops': ops}
+    if method.startswith('get'):
+        setter = 'set' + method[3:]
+        if rng.random() < .7:
+            ops.append(sample_setter(setter))
+        ops.append([method])
+        return {'ai_model_config': 1, 'ops': ops}
+    ops.append(sample_setter(method))
+    getter = 'get' + method[3:] if method != 'setCustomOption' else 'getCustomOptions'
+    ops.append([getter])
+    return {'ai_model_config': 1, 'ops': ops}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
+    if function.split('::')[0] in FLV_CLASSES:
+        return [flv_program(rng, function) for _ in range(COUNTS[function])]
+    if function in PCLZIP_FUNCS:
+        return [pclzip_program(rng, function) for _ in range(COUNTS[function])]
+    if function.startswith('getID3::'):
+        return [getid3_format_program(rng, function) for _ in range(COUNTS[function])]
+    if function.split('::')[0] in ('getid3_id3v2', 'getid3_mp3', 'getid3_matroska', 'getid3_riff', 'getid3_asf'):
+        return [getid3_module_program2(rng, function) for _ in range(COUNTS[function])]
+    if function.split('::')[0] in GETID3_MODULES:
+        return [getid3_module_program(rng, function) for _ in range(COUNTS[function])]
+    if function in MAIL_EXTRA:
+        return [mail_extra_program(rng, function) for _ in range(COUNTS[function])]
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
@@ -2491,7 +3919,17 @@ def programs_for(function):
             return [ai_tok_exc_program(rng) for _ in range(n)]
         if full_cls.endswith(('AbstractEnum', 'HttpMethodEnum', 'RequestAuthenticationMethod', 'OptionEnum')):
             return [ai_enum_program(rng, full_cls, method) for _ in range(n)]
+        if full_cls.endswith('ValueObjects\\MimeType'):
+            return [ai_mime_program(rng, method) for _ in range(n)]
+        if full_cls.endswith('Files\\DTO\\File'):
+            return [ai_file_program(rng, method) for _ in range(n)]
+        if full_cls.endswith('Models\\DTO\\ModelConfig'):
+            return [ai_model_config_program(rng, method) for _ in range(n)]
+        if full_cls in ai_http_corpus.SHORT:
+            return [ai_http_corpus.program(rng, full_cls, method) for _ in range(n)]
         return [ai_dto_program(rng, full_cls, method) for _ in range(n)]
+    if function.rsplit('::', 1)[0] in ai_http_corpus.SHORT:
+        return [ai_http_corpus.program(rng, function.rsplit('::', 1)[0], method) for _ in range(n)]
     if function.startswith(SP_ENCLOSURE_CLASS + '::'):
         return [sp_enclosure_program(rng, method) for _ in range(n)]
     if function.startswith(PSR7_NS):
@@ -2527,6 +3965,8 @@ def programs_for(function):
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls == 'PHPMailer' and function.split('::')[1] in MAILER_METHODS:
+        return [mailer_program(rng, function) for _ in range(n)]
     if cls == 'PHPMailer' and function.split('::')[1] in ('utf8CharBoundary', 'wrapText', 'base64EncodeWrapMB', 'encodeHeader', 'addrFormat', 'addrAppend', 'DKIM_QP', 'DKIM_HeaderC', 'DKIM_BodyC'):
         return [phpmailer_program2(rng, function) for _ in range(n)]
     if cls == 'PHPMailer':

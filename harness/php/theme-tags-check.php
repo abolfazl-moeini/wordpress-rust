@@ -51,12 +51,20 @@ function wprs_trackback($sc) {
 }
 /** One weblog_ping() / generic_ping() scenario (see comment_pings.rs). */
 function wprs_weblog_ping($sc) {
+    // The scenario's blogname and ping_sites are restored afterwards: the reference database keeps
+    // them otherwise and every later case on the instance (the Customizer templates print the
+    // blog name) then differs from the wprs binary.
+    $saved = [];
     foreach (['blogname' => 'blogname', 'ping_sites' => 'sites'] as $option => $key) {
-        if (isset($sc[$key])) { update_option($option, $sc[$key]); }
+        if (isset($sc[$key])) { $saved[$option] = get_option($option); update_option($option, $sc[$key]); }
     }
-    if (!empty($sc['generic'])) { return ['ret' => generic_ping($sc['post'] ?? 0)]; }
-    weblog_ping($sc['server'] ?? '', $sc['path'] ?? '');
-    return ['ret' => null];
+    try {
+        if (!empty($sc['generic'])) { return ['ret' => generic_ping($sc['post'] ?? 0)]; }
+        weblog_ping($sc['server'] ?? '', $sc['path'] ?? '');
+        return ['ret' => null];
+    } finally {
+        foreach ($saved as $option => $value) { update_option($option, $value); }
+    }
 }
 function wprs_wp_comment_magic($id, $names) {
     $c = WP_Comment::get_instance($id);
