@@ -3351,6 +3351,29 @@ const VECTORS: &[(&str, Replay)] = &[
     // WP_Theme block patterns.
     ("WP_Theme::get_block_patterns", theme_patterns),
     ("WP_Theme::cache_add", theme_patterns),
+    // Block render helpers.
+    (
+        "get_border_color_classes_for_block_core_search",
+        block_helpers,
+    ),
+    ("get_color_classes_for_block_core_search", block_helpers),
+    (
+        "get_typography_classes_for_block_core_search",
+        block_helpers,
+    ),
+    ("apply_block_core_search_border_styles", block_helpers),
+    ("block_core_social_link_get_color_classes", block_helpers),
+    ("block_core_social_link_get_color_styles", block_helpers),
+    ("block_core_social_link_services", block_helpers),
+    ("block_core_home_link_build_css_colors", block_helpers),
+    ("block_core_navigation_link_build_css_colors", block_helpers),
+    ("block_core_gallery_get_column_gap_value", block_helpers),
+    (
+        "block_core_gallery_data_id_backcompatibility",
+        block_helpers,
+    ),
+    ("block_core_page_list_get_submenu_visibility", block_helpers),
+    ("block_core_page_list_nest_pages", block_helpers),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),
@@ -3525,6 +3548,10 @@ fn block_registries(function: &str, input: Json) -> Result<Json> {
 
 fn theme_patterns(function: &str, input: Json) -> Result<Json> {
     crate::theme_patterns_vectors::evaluate(function, &input)
+}
+
+fn block_helpers(function: &str, input: Json) -> Result<Json> {
+    crate::block_helpers_vectors::evaluate(function, &input)
 }
 
 fn tinymce(function: &str, input: Json) -> Result<Json> {

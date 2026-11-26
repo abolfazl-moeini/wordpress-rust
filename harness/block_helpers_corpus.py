@@ -1,0 +1,188 @@
+"""Golden inputs for pure helpers of the core block render files."""
+import random
+
+COUNTS = {
+    'get_border_color_classes_for_block_core_search': 32,
+    'get_color_classes_for_block_core_search': 32,
+    'get_typography_classes_for_block_core_search': 32,
+    'apply_block_core_search_border_styles': 64,
+    'block_core_social_link_get_color_classes': 16,
+    'block_core_social_link_get_color_styles': 16,
+    'block_core_social_link_services': 40,
+    'block_core_home_link_build_css_colors': 32,
+    'block_core_navigation_link_build_css_colors': 64,
+    'block_core_gallery_get_column_gap_value': 48,
+    'block_core_gallery_data_id_backcompatibility': 24,
+    'block_core_page_list_get_submenu_visibility': 16,
+    'block_core_page_list_nest_pages': 24,
+}
+SRC = {
+    'get_border_color_classes_for_block_core_search': 'search', 'get_color_classes_for_block_core_search': 'search',
+    'get_typography_classes_for_block_core_search': 'search', 'apply_block_core_search_border_styles': 'search',
+    'block_core_social_link_get_color_classes': 'social-link', 'block_core_social_link_get_color_styles': 'social-link',
+    'block_core_social_link_services': 'social-link', 'block_core_home_link_build_css_colors': 'home-link',
+    'block_core_navigation_link_build_css_colors': 'navigation-link', 'block_core_gallery_get_column_gap_value': 'gallery',
+    'block_core_gallery_data_id_backcompatibility': 'gallery', 'block_core_page_list_get_submenu_visibility': 'page-list',
+    'block_core_page_list_nest_pages': 'page-list',
+}
+GOLDENS = {n: (f'wp-includes/blocks/{SRC[n]}.php', c) for n, c in COUNTS.items()}
+
+
+def hx(text):
+    return {'hex': text.encode('utf-8').hex()}
+
+
+def conv(v):
+    if isinstance(v, str):
+        return hx(v)
+    if isinstance(v, dict):
+        if len(v) == 1 and ('array' in v or 'hex' in v):
+            return v
+        return arr(list(v.items()))
+    if isinstance(v, list):
+        return arr(list(enumerate(v)))
+    return v
+
+
+def arr(pairs):
+    return {'array': [[conv(k), conv(v)] for k, v in pairs]}
+
+
+COLORS = ['red', 'vivid-cyan-blue', '', '0', 'a"b', 'x y']
+VALUES = ['#ff0000', 'var:preset|color|accent', 'red', '', '0', '1px solid', '<b>', 'rgb(0,0,0)', 5, None, False, True]
+
+
+def nested(rng, paths):
+    out = {}
+    for path in paths:
+        if rng.random() < 0.4:
+            d = out
+            for step in path[:-1]:
+                d = d.setdefault(step, {})
+            d[path[-1]] = rng.choice(VALUES)
+    return out
+
+
+def attrs_for(rng, flat, paths):
+    a = nested(rng, paths)
+    for k in flat:
+        if rng.random() < 0.4:
+            a[k] = rng.choice(COLORS)
+    return a
+
+
+def search_border(rng, n):
+    out = []
+    for _ in range(n):
+        border = {}
+        for key in ['color', 'width', 'radius', 'style']:
+            if rng.random() < 0.3:
+                border[key] = rng.choice(VALUES)
+        for side in ['top', 'right', 'bottom', 'left']:
+            if rng.random() < 0.25:
+                border[side] = {k: rng.choice(VALUES) for k in ['color', 'width', 'style'] if rng.random() < 0.6}
+        a = {'style': {'border': border}}
+        if rng.random() < 0.5:
+            a['buttonPosition'] = rng.choice(['button-inside', 'button-outside', 'no-button', 5])
+        out.append({'attrs': a, 'property': rng.choice(['color', 'width', 'radius', 'style'])})
+    return out
+
+
+def services(rng, n):
+    out = []
+    names = ['facebook', 'x', 'share', 'nope', '', 'mail', 'chain', 'WordPress', 'github']
+    for _ in range(n):
+        op = rng.choice(['icon', 'name', 'services', 'services', 'services'])
+        out.append({'op': op, 'service': rng.choice(names), 'field': rng.choice(['', 'icon', 'name', 'other']),
+                    'hook': rng.choice([False, False, True])})
+    return out
+
+
+def gaps(rng, n):
+    gaps = ['', '0', '1rem', 'var:preset|spacing|30', 'var:preset|spacing|Large Gap', 'calc(1px)', 'a/*b', 'x=y', 'a&b', 'a}', 'a\\b',
+            {'left': '2em', 'top': '1em'}, {'top': '1em'}, {'left': '0'}, {'left': 'var:preset|spacing|40'}, None, 5, False, [], '10px 20px']
+    fall = ['0', '1em', '', 'x', 0, None, 'var(--a)']
+    return [{'gap': rng.choice(gaps), 'fallback': rng.choice(fall)} for _ in range(n)]
+
+
+def gallery_blocks(rng, n):
+    out = []
+    for _ in range(n):
+        inner = []
+        for _ in range(rng.randrange(0, 4)):
+            attrs = {}
+            if rng.random() < 0.7:
+                attrs['id'] = rng.choice([5, '7', 'a"b', 0])
+            if rng.random() < 0.3:
+                attrs['data-id'] = 'keep'
+            inner.append({'blockName': rng.choice(['core/image', 'core/image', 'core/paragraph']), 'attrs': attrs, 'innerBlocks': []})
+        out.append({'block': {'blockName': rng.choice(['core/gallery', 'core/gallery', 'core/group']), 'attrs': {}, 'innerBlocks': inner}})
+    return out
+
+
+def pages(rng, n):
+    out = []
+    for _ in range(n):
+        level = {i: {'id': i, 'title': f't{i}'} for i in rng.sample(range(1, 7), rng.randrange(0, 4))}
+        children = {}
+        for k in rng.sample(range(1, 9), rng.randrange(0, 5)):
+            children[k] = {j: {'id': 10 * k + j} for j in rng.sample(range(k + 1, 10), min(rng.randrange(0, 3), 9 - k))}
+        out.append({'level': level, 'children': children})
+    return out
+
+
+RAW = {'property', 'op'}
+
+
+def programs_for(name):
+    return [{k: (v if k in RAW else conv(v)) for k, v in item.items()} for item in raw_programs(name)]
+
+
+def raw_programs(name):
+    rng = random.Random(f'block-helpers:{name}:v1')
+    n = COUNTS[name]
+    if name == 'get_border_color_classes_for_block_core_search':
+        return [{'attrs': attrs_for(rng, ['borderColor'], [['style', 'border', 'color']])} for _ in range(n)]
+    if name == 'get_color_classes_for_block_core_search':
+        return [{'attrs': attrs_for(rng, ['textColor', 'backgroundColor', 'gradient'],
+                                    [['style', 'color', 'text'], ['style', 'color', 'background'], ['style', 'color', 'gradient']])} for _ in range(n)]
+    if name == 'get_typography_classes_for_block_core_search':
+        return [{'attrs': attrs_for(rng, ['fontSize', 'fontFamily'], [])} for _ in range(n)]
+    if name == 'apply_block_core_search_border_styles':
+        return search_border(rng, n)
+    if name in ('block_core_social_link_get_color_classes', 'block_core_social_link_get_color_styles'):
+        keys = ['iconColor', 'iconBackgroundColor', 'iconColorValue', 'iconBackgroundColorValue']
+        return [{'context': {k: rng.choice(['x', '#fff', '', None, 5]) for k in keys if rng.random() < 0.5}} for _ in range(n)]
+    if name == 'block_core_social_link_services':
+        return services(rng, n)
+    if name in ('block_core_home_link_build_css_colors', 'block_core_navigation_link_build_css_colors'):
+        keys = ['textColor', 'backgroundColor']
+        if name.startswith('block_core_navigation'):
+            keys += ['customTextColor', 'customBackgroundColor', 'overlayTextColor', 'overlayBackgroundColor',
+                     'customOverlayTextColor', 'customOverlayBackgroundColor']
+        out = []
+        for _ in range(n):
+            ctx = {k: rng.choice(['x', '#fff', '', None, 5]) for k in keys if rng.random() < 0.35}
+            ctx.update(nested(rng, [['style', 'color', 'text'], ['style', 'color', 'background']]))
+            item = {'context': ctx}
+            if name.startswith('block_core_navigation'):
+                item['sub'] = rng.choice([False, True])
+            out.append(item)
+        return out
+    if name == 'block_core_gallery_get_column_gap_value':
+        return gaps(rng, n)
+    if name == 'block_core_gallery_data_id_backcompatibility':
+        return gallery_blocks(rng, n)
+    if name == 'block_core_page_list_get_submenu_visibility':
+        out = []
+        for _ in range(n):
+            ctx = {}
+            if rng.random() < 0.5:
+                ctx['openSubmenusOnClick'] = rng.choice([True, False, 0, 1, None, '', 'x'])
+            if rng.random() < 0.5:
+                ctx['submenuVisibility'] = rng.choice(['click', 'always', None, 'hover'])
+            out.append({'context': ctx})
+        return out
+    if name == 'block_core_page_list_nest_pages':
+        return pages(rng, n)
+    raise KeyError(name)

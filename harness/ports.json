@@ -47354,5 +47354,107 @@
     "cases": [
       "suite:get_header"
     ]
+  },
+  "function:wp-includes/blocks/search.php:get_border_color_classes_for_block_core_search": {
+    "rust": "src/block_helpers.rs::get_border_color_classes_for_block_core_search",
+    "cases": [
+      "suite:get_border_color_classes_for_block_core_search"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:get_color_classes_for_block_core_search": {
+    "rust": "src/block_helpers.rs::get_color_classes_for_block_core_search",
+    "cases": [
+      "suite:get_color_classes_for_block_core_search"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:get_typography_classes_for_block_core_search": {
+    "rust": "src/block_helpers.rs::get_typography_classes_for_block_core_search",
+    "cases": [
+      "suite:get_typography_classes_for_block_core_search"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:apply_block_core_search_border_styles": {
+    "rust": "src/block_helpers.rs::apply_block_core_search_border_styles",
+    "cases": [
+      "suite:apply_block_core_search_border_styles"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:block_core_social_link_get_color_classes": {
+    "rust": "src/block_helpers.rs::block_core_social_link_get_color_classes",
+    "cases": [
+      "suite:block_core_social_link_get_color_classes"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:block_core_social_link_get_color_styles": {
+    "rust": "src/block_helpers.rs::block_core_social_link_get_color_styles",
+    "cases": [
+      "suite:block_core_social_link_get_color_styles"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:block_core_social_link_services": {
+    "rust": "src/block_helpers.rs::block_core_social_link_services",
+    "cases": [
+      "suite:block_core_social_link_services"
+    ]
+  },
+  "function:wp-includes/blocks/home-link.php:block_core_home_link_build_css_colors": {
+    "rust": "src/block_helpers.rs::block_core_home_link_build_css_colors",
+    "cases": [
+      "suite:block_core_home_link_build_css_colors"
+    ]
+  },
+  "function:wp-includes/blocks/navigation-link.php:block_core_navigation_link_build_css_colors": {
+    "rust": "src/block_helpers.rs::block_core_navigation_link_build_css_colors",
+    "cases": [
+      "suite:block_core_navigation_link_build_css_colors"
+    ]
+  },
+  "function:wp-includes/blocks/gallery.php:block_core_gallery_get_column_gap_value": {
+    "rust": "src/block_helpers.rs::block_core_gallery_get_column_gap_value",
+    "cases": [
+      "suite:block_core_gallery_get_column_gap_value"
+    ]
+  },
+  "function:wp-includes/blocks/gallery.php:block_core_gallery_data_id_backcompatibility": {
+    "rust": "src/block_helpers.rs::block_core_gallery_data_id_backcompatibility",
+    "cases": [
+      "suite:block_core_gallery_data_id_backcompatibility"
+    ]
+  },
+  "function:wp-includes/blocks/page-list.php:block_core_page_list_get_submenu_visibility": {
+    "rust": "src/block_helpers.rs::block_core_page_list_get_submenu_visibility",
+    "cases": [
+      "suite:block_core_page_list_get_submenu_visibility"
+    ]
+  },
+  "function:wp-includes/blocks/page-list.php:block_core_page_list_nest_pages": {
+    "rust": "src/block_helpers.rs::block_core_page_list_nest_pages",
+    "cases": [
+      "suite:block_core_page_list_nest_pages"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:apply_block_core_search_border_style": {
+    "rust": "src/block_helpers.rs::apply_block_core_search_border_style",
+    "cases": [
+      "suite:apply_block_core_search_border_styles"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:block_core_social_link_get_icon": {
+    "rust": "src/block_helpers.rs::block_core_social_link_get_icon",
+    "cases": [
+      "suite:block_core_social_link_services"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:block_core_social_link_get_name": {
+    "rust": "src/block_helpers.rs::block_core_social_link_get_name",
+    "cases": [
+      "suite:block_core_social_link_services"
+    ]
+  },
+  "hook:wp-includes/blocks/social-link.php:block_core_social_link_get_services": {
+    "rust": "src/block_helpers.rs::block_core_social_link_services",
+    "cases": [
+      "suite:block_core_social_link_services"
+    ]
   }
 }

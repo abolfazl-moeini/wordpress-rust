@@ -4,6 +4,8 @@ mod admin;
 mod assets;
 mod author_template_vectors;
 mod autoload_vectors;
+mod block_helpers;
+mod block_helpers_vectors;
 mod block_objects_vectors;
 mod block_processor_vectors;
 mod block_registries_vectors;
