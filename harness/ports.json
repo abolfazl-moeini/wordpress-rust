@@ -53641,5 +53641,11 @@
     "cases": [
       "taxonomy-api:adjacent-image"
     ]
+  },
+  "function:wp-admin/includes/media.php:wp_media_insert_url_form": {
+    "rust": "src/admin/media_helpers.rs::wp_media_insert_url_form",
+    "cases": [
+      "taxonomy-api:insert-url-form"
+    ]
   }
 }

@@ -1300,6 +1300,19 @@ def adjacent_image_calls():
     return calls
 
 
+def insert_url_form_calls():
+    calls = []
+    for view in ('image', 'generic', 'audio', ''):
+        calls.append({'fn': 'wp_media_insert_url_form', 'args': [view]})
+    calls.append({'fn': 'wp_media_insert_url_form', 'args': []})
+    for hook in ('disable_captions', 'wp_required_field_indicator', 'wp_required_field_message'):
+        calls.append({'fn': 'wp_media_insert_url_form', 'args': ['image'], 'record_hooks': [hook]})
+    calls.append({'fn': 'wp_media_insert_url_form', 'args': ['image'], 'filters': {'disable_captions': True}})
+    calls.append({'fn': 'wp_media_insert_url_form', 'args': ['generic'], 'filters': {'wp_required_field_indicator': '<b>REQ</b>'}})
+    calls.append({'fn': 'wp_media_insert_url_form', 'args': ['image'], 'filters': {'wp_required_field_message': '<i>msg</i>'}})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -1732,6 +1745,7 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:sanitize-register-hooks', native, root, local, binary, config, selected, sanitize_register_hook_calls())
         + run_suite('taxonomy-api:walker-category', native, root, local, binary, config, selected, walker_category_calls())
         + run_suite('taxonomy-api:adjacent-image', native, root, local, binary, config, selected, adjacent_image_calls())
+        + run_suite('taxonomy-api:insert-url-form', native, root, local, binary, config, selected, insert_url_form_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

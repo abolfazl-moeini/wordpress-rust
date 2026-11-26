@@ -759,6 +759,9 @@ foreach ($input['calls'] as $case) {
             $val = get_adjacent_image_link($cargs[1], $cargs[2], $cargs[3]);
             unset($GLOBALS['post']);
             break;
+        case 'wp_media_insert_url_form':
+            $val = wp_media_insert_url_form(...$cargs);
+            break;
         case 'get_upload_iframe_src':
             $val = get_upload_iframe_src(...$cargs);
             break;

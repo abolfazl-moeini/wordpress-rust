@@ -282,3 +282,160 @@ pub(crate) fn media_upload_max_image_resize(
     )
     .into_bytes())
 }
+
+/// `wp_media_insert_url_form( $default_view )`; `default_align` is `get_option( 'image_default_align' )`.
+pub(crate) fn wp_media_insert_url_form(
+    ctx: &mut Ctx,
+    default_view: &[u8],
+    default_align: &Value,
+) -> Vec<u8> {
+    let caption_enabled =
+        !wprs_hooks::apply_filters(ctx, "disable_captions", Value::String(Vec::new()), &[])
+            .to_bool();
+    let default_align = if default_align.to_bool() {
+        default_align.to_string_bytes()
+    } else {
+        b"none".to_vec()
+    };
+    let (view, table_class): (&str, &str) = if default_view == b"image" {
+        ("image-only", "")
+    } else {
+        ("not-image", "not-image")
+    };
+    let required_indicator = |ctx: &mut Ctx| -> String {
+        let value = wprs_hooks::apply_filters(
+            ctx,
+            "wp_required_field_indicator",
+            Value::String(b"<span class=\"required\">*</span>".to_vec()),
+            &[],
+        );
+        String::from_utf8_lossy(&value.to_string_bytes()).into_owned()
+    };
+    let indicator = required_indicator(ctx);
+    let message = wprs_hooks::apply_filters(
+        ctx,
+        "wp_required_field_message",
+        Value::String(
+            format!("<span class=\"required-field-message\">Required fields are marked {indicator}</span>").into_bytes(),
+        ),
+        &[],
+    );
+    let message = String::from_utf8_lossy(&message.to_string_bytes()).into_owned();
+    let ind1 = required_indicator(ctx);
+    let ind2 = required_indicator(ctx);
+    let ind3 = required_indicator(ctx);
+    let mut text = String::from(
+        r#"
+	<p class="media-types"><label><input type="radio" name="media_type" value="image" id="image-only"@@CHK_image-only@@ /> Image</label> &nbsp; &nbsp; <label><input type="radio" name="media_type" value="generic" id="not-image"@@NOCHK_not-image@@ /> Audio, Video, or Other File</label></p>
+	<p class="media-types media-types-required-info">@@MSG@@</p>
+	<table class="describe "><tbody>
+		<tr>
+			<th scope="row" class="label" style="width:130px;">
+				<label for="src"><span class="alignleft">URL</span> @@IND1@@</label>
+				<span class="alignright" id="status_img"></span>
+			</th>
+			<td class="field"><input id="src" name="src" value="" type="text" required onblur="addExtImage.getImageData()" /></td>
+		</tr>
+
+		<tr>
+			<th scope="row" class="label">
+				<label for="title"><span class="alignleft">Title</span> @@IND2@@</label>
+			</th>
+			<td class="field"><input id="title" name="title" value="" type="text" required /></td>
+		</tr>
+
+		<tr class="not-image"><td></td><td><p class="help">Link text, e.g. &#8220;Ransom Demands (PDF)&#8221;</p></td></tr>
+
+		<tr class="image-only">
+			<th scope="row" class="label">
+				<label for="alt"><span class="alignleft">Alternative Text</span> @@IND3@@</label>
+			</th>
+			<td class="field"><input id="alt" name="alt" value="" type="text" required />
+			<p class="help">Alt text for the image, e.g. &#8220;The Mona Lisa&#8221;</p></td>
+		</tr>
+		"#,
+    );
+    if caption_enabled {
+        text.push_str(
+            r#"
+		<tr class="image-only">
+			<th scope="row" class="label">
+				<label for="caption"><span class="alignleft">Image Caption</span></label>
+			</th>
+			<td class="field"><textarea id="caption" name="caption"></textarea></td>
+		</tr>"#,
+        );
+    }
+    text.push_str(r#"
+		<tr class="align image-only">
+			<th scope="row" class="label"><p><label for="align">Alignment</label></p></th>
+			<td class="field">
+				<input name="align" id="align-none" value="none" onclick="addExtImage.align='align'+this.value" type="radio" />
+				<label for="align-none" class="align image-align-none-label">None</label>
+				<input name="align" id="align-left" value="left" onclick="addExtImage.align='align'+this.value" type="radio" />
+				<label for="align-left" class="align image-align-left-label">Left</label>
+				<input name="align" id="align-center" value="center" onclick="addExtImage.align='align'+this.value" type="radio" />
+				<label for="align-center" class="align image-align-center-label">Center</label>
+				<input name="align" id="align-right" value="right" onclick="addExtImage.align='align'+this.value" type="radio" />
+				<label for="align-right" class="align image-align-right-label">Right</label>
+			</td>
+		</tr>
+
+		<tr class="image-only">
+			<th scope="row" class="label">
+				<label for="url"><span class="alignleft">Link Image To:</span></label>
+			</th>
+			<td class="field"><input id="url" name="url" value="" type="text" /><br />
+
+			<button type="button" class="button" value="" onclick="document.forms[0].url.value=null">None</button>
+			<button type="button" class="button" value="" onclick="document.forms[0].url.value=document.forms[0].src.value">Link to image</button>
+			<p class="help">Enter a link URL or click above for presets.</p></td>
+		</tr>
+		<tr class="image-only">
+			<td></td>
+			<td>
+				<input type="button" class="button" id="go_button" style="color:#bbb;" onclick="addExtImage.insert()" value="Insert into Post" />
+			</td>
+		</tr>
+		<tr class="not-image">
+			<td></td>
+			<td>
+				@@SUBMIT@@
+			</td>
+		</tr>
+	</tbody></table>"#);
+    let checked = |wanted: &str| {
+        if wanted == view {
+            " checked='checked'"
+        } else {
+            ""
+        }
+    };
+    let mut text = text
+        .replace("@@CHK_image-only@@", checked("image-only"))
+        .replace("@@NOCHK_not-image@@", checked("not-image"))
+        .replace("@@MSG@@", &message)
+        .replace("@@IND1@@", &ind1)
+        .replace("@@IND2@@", &ind2)
+        .replace("@@IND3@@", &ind3)
+        .replace(
+            "@@SUBMIT@@",
+            "<input type=\"submit\" name=\"insertonlybutton\" id=\"insertonlybutton\" class=\"button\" value=\"Insert into Post\"  />",
+        );
+    text = text.replace(
+        "<table class=\"describe \">",
+        &format!("<table class=\"describe {table_class}\">"),
+    );
+    for name in ["none", "left", "center", "right"] {
+        let marker = format!(
+            "id=\"align-{name}\" value=\"{name}\" onclick=\"addExtImage.align='align'+this.value\" type=\"radio\""
+        );
+        let tail = if default_align == name.as_bytes() {
+            " checked=\"checked\""
+        } else {
+            ""
+        };
+        text = text.replace(&marker, &format!("{marker}{tail}"));
+    }
+    text.into_bytes()
+}

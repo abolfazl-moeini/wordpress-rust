@@ -1020,6 +1020,14 @@ fn dispatch(
                 Err(error) => error_entry(&format!("{error:?}")),
             }
         }
+        "wp_media_insert_url_form" => {
+            let align = wprs_options::get(ctx, "image_default_align", None)?;
+            Value::String(crate::admin::media_helpers::wp_media_insert_url_form(
+                ctx,
+                &bytes_arg(args, 0, "image"),
+                &align,
+            ))
+        }
         "sanitize_category_field" => {
             let field = bytes_arg(args, 0, "");
             let val = arg(1);
