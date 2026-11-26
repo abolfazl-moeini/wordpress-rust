@@ -115,7 +115,7 @@ GETID3_FUNCS = ['BigEndian2Int', 'LittleEndian2Int', 'BigEndian2String', 'Little
                 'iconv_fallback_utf16le_iso88591', 'iconv_fallback_utf16_iso88591', 'iconv_fallback_utf16_utf8',
                 'Bin2Dec', 'Dec2Bin', 'Bin2String', 'BigEndian2Bin', 'LittleEndian2Bin', 'SafeDiv', 'DecimalizeFraction', 'DecimalBinary2Float', 'FixedPoint8_8',
                 'FixedPoint16_16', 'FixedPoint2_30', 'DateMac2Unix', 'PlaytimeString', 'RGADnameLookup', 'RGADoriginatorLookup', 'RGADadjustmentLookup',
-                'RGADgainString', 'RGADamplitude2dB', 'trimNullByte', 'ImageExtFromMime', 'BigEndian2Float', 'LittleEndian2Float',
+                'RGADgainString', 'RGADamplitude2dB', 'trimNullByte', 'ImageExtFromMime', 'BigEndian2Float', 'LittleEndian2Float', 'ksort_recursive', 'safe_inc',
                 'array_max', 'array_min', 'array_merge_clobber', 'array_merge_noclobber', 'flipped_array_merge_noclobber', 'CreateDeepArray', 'fileextension',
                 'mb_basename', 'PrintHexBytes', 'MultiByteCharString2HTML', 'recursiveMultiByteCharString2HTML', 'Float2BinaryDecimal', 'NormalizeBinaryPoint',
                 'Float2String']
@@ -160,7 +160,9 @@ GETID3_MODULES = {
                                             'MPEGaudioFrameLength', 'ClosestStandardMP3Bitrate', 'XingVBRidOffset', 'LAMEvbrMethodLookup', 'LAMEmiscStereoModeLookup',
                                             'LAMEmiscSourceSampleFrequencyLookup', 'LAMEsurroundInfoLookup', 'LAMEpresetUsedLookup']),
     'getid3_matroska': ('module.audio-video.matroska.php', ['TargetTypeValue', 'BlockLacingType', 'CodecIDtoCommonName', 'displayUnit']),
-    'getid3_riff': ('module.audio-video.riff.php', ['waveSNDMtagLookup', 'wFormatTagLookup', 'fourccLookup']),
+    'getid3_riff': ('module.audio-video.riff.php', ['waveSNDMtagLookup', 'wFormatTagLookup', 'fourccLookup', 'parseWAVEFORMATex', 'ParseBITMAPINFOHEADER', 'ParseDIVXTAG', 'parseComments']),
+    'getid3_asf': ('module.audio-video.asf.php', ['codecListObjectTypeLookup', 'KnownGUIDs', 'GUIDname', 'ASFIndexObjectIndexTypeLookup', 'GUIDtoBytestring', 'BytestringToGUID',
+                                                  'FILETIMEtoUNIXtime', 'WMpictureTypeLookup', 'metadataLibraryObjectDataTypeLookup', 'TrimTerm']),
     'getid3_id3v1': ('module.tag.id3v1.php', ['cutfield', 'ArrayOfGenres', 'LookupGenreName', 'LookupGenreID', 'StandardiseID3v1GenreName', 'GenerateID3v1Tag']),
 }
 for _c, (_f, _ms) in GETID3_MODULES.items():
@@ -1158,6 +1160,27 @@ def getid3_number(rng, floats=True):
 
 def getid3_program(rng, function):
     name = function.split('::')[1]
+    if name == 'ksort_recursive':
+        def tree(depth):
+            keys = rng.sample(['b', 'a', 'c', 'B', 'A', '10', '9', 'x1', 'x10', 'x2', '', '1.5', '05', ' 1', 'abc', 'Z', 'z'], rng.randint(0, 5))
+            if rng.random() < .5:
+                keys = [int(k) if k.isdigit() and str(int(k)) == k else k for k in keys]
+            if rng.random() < .3:
+                keys += rng.sample([3, 1, 2, 7, 0, -1], rng.randint(0, 3))
+            out = []
+            for k in dict.fromkeys(keys):
+                v = tree(depth + 1) if depth < 2 and rng.random() < .35 else rng.choice([1, hx('v'), None, True, 1.5])
+                out.append((k, v))
+            return arr(out)
+        value = tree(0) if rng.random() < .94 else rng.choice([None, 5, hx('abc'), True])
+        return {'byref': {'args': [value]}}
+    if name == 'safe_inc':
+        var = rng.choice([None, 0, 5, -3, 2**62, 2**63 - 1, 1.5, True, False, hx('7'), hx('1.5'), hx(''), hx('abc'), hx(' 3'), seq([]), 'unset'])
+        inc = rng.choice([1, 2, -1, 0, 2**62, 1.5, hx('3'), None, True, hx('x'), seq([1])])
+        args = [None if var == 'unset' else var]
+        if rng.random() < .7:
+            args.append(inc)
+        return {'byref': {'args': args}}
     if name in ('BigEndian2Int', 'LittleEndian2Int'):
         value = getid3_string(rng) if rng.random() < .93 else rng.choice(GETID3_ODD)
         args = [value] + ([getid3_flag(rng), getid3_flag(rng)] if name == 'BigEndian2Int' else [getid3_flag(rng)])
@@ -2086,7 +2109,64 @@ def getid3_module_program2(rng, function):
     if cls == 'getid3_matroska':
         return {'args': [rng.choice([10, 20, 30, 40, 50, 60, 70, 0, 1, 2, 3, 4, 100, -1, hx('A_AAC'), hx('A_AC3'), hx('V_MPEG4/ISO/AVC'), hx('V_VP9'), hx('S_TEXT/UTF8'), hx('x'), hx(''), hx('10'), 1.5, None, True,
                                   hx('A_MPEG/L3'), hx('A_PCM/INT/LIT')])]}
+
+    if cls == 'getid3_asf':
+        if name in ('KnownGUIDs',):
+            return {'args': []}
+        if name == 'GUIDname':
+            guids = ['14E6A5CB-C672-4332-8399-A96952065B5A', '75B22630-668E-11CF-A6D9-00AA0062CE6C', '8CABDCA1-A947-11CF-8EE4-00C00C205365', 'nope', '', '75b22630-668e-11cf-a6d9-00aa0062ce6c',
+                     'B7DC0791-A9B7-11CF-8EE6-00C00C205365', '0', 'F8699E40-5B4D-11CF-A8FD-00805F5C442B']
+            return {'args': [hx(rng.choice(guids)) if rng.random() < .93 else rng.choice([None, 0, 5, True, 1.5])]}
+        if name == 'GUIDtoBytestring':
+            guids = ['75B22630-668E-11CF-A6D9-00AA0062CE6C', '14E6A5CB-C672-4332-8399-A96952065B5A', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '00000000-0000-0000-0000-000000000000', '', 'short',
+                     '75B22630668E11CFA6D900AA0062CE6C', 'ZZZZZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZZ', '12345678-1234-1234-1234-1234567890AB', '75B22630-668E-11CF-A6D9-00AA0062CE6C-extra']
+            return {'args': [hx(rng.choice(guids)) if rng.random() < .94 else rng.choice([None, 5, True])]}
+        if name == 'BytestringToGUID':
+            raw = bytes(rng.getrandbits(8) for _ in range(rng.choice([16, 16, 16, 0, 1, 8, 15, 17, 20])))
+            return {'args': [hx(raw) if rng.random() < .94 else rng.choice([None, 5, True])]}
+        if name == 'FILETIMEtoUNIXtime':
+            ft = rng.choice([116444736000000000, 116444736000000001, 116444736005000000, 133000000000000000, 0, 116444735999999999, 129000000000000000, 2**62, 1.33e17, hx('133000000000000000'),
+                             hx('abc'), None, True, -5, 132999999999999999, 116444736000000000 + 5000000, 116444736000000000 + 15000000, 116444736000000000 + 25000000])
+            args = [ft]
+            if rng.random() < .6:
+                args.append(rng.choice([True, False, 1, 0]))
+            return {'args': args}
+        if name == 'TrimTerm':
+            return {'args': [hx(rng.choice(['abc\x00\x00', 'abc', '', '\x00\x00', '\x00', 'a\x00b\x00', 'x\x00\x00\x00\x00', 'ab\x00', b'a\x00\x00\x00'.decode('latin-1')]))]}
+        return {'args': [rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 0xFFFF, 0x10, 255, -1, hx('1'), hx(''), 1.5, None, True, False])]}
     if cls == 'getid3_riff':
+        if name == 'parseWAVEFORMATex':
+            raw = bytes(rng.getrandbits(8) for _ in range(rng.choice([16, 18, 16, 20, 14, 2, 0, 17, 30])))
+            if rng.random() < .4:
+                raw = bytes([rng.choice([1, 2, 3, 0x11, 0x55, 0x161, 0xFFFE, 0xFFFF, 7, 0] ) & 0xff, rng.choice([0, 1, 2])]) + raw[2:]
+            return {'args': [hx(raw) if rng.random() < .96 else rng.choice([None, 5, True])]}
+        if name == 'ParseBITMAPINFOHEADER':
+            raw = bytes(rng.getrandbits(8) for _ in range(rng.choice([40, 40, 40, 36, 20, 0, 44, 16])))
+            args = [hx(raw) if rng.random() < .96 else rng.choice([None, 5, True])]
+            if rng.random() < .6:
+                args.append(rng.choice([True, False, 1, 0, None, hx('0')]))
+            return {'args': args}
+        if name == 'ParseDIVXTAG':
+            def tag():
+                parts = [rng.choice(['Title', '  padded  ', '', 'T' * 40]).ljust(32, ' ')[:32], rng.choice(['Artist', '', 'A' * 30]).ljust(28, '\x00')[:28],
+                         rng.choice(['2024', '99', '', 'abcd', '0000', ' 12 ']).ljust(4, ' ')[:4], rng.choice(['A comment', '', 'C' * 60]).ljust(48, ' ')[:48],
+                         rng.choice(['0', '7', '21', '22', '255', '', 'abc', ' 3']).ljust(3, ' ')[:3]]
+                return ''.join(parts).encode('latin-1') + bytes([rng.choice([0, 1, 3, 5, 6, 200])])
+            raw = tag() if rng.random() < .92 else bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 10, 100, 116, 130])))
+            args = [hx(raw) if rng.random() < .97 else rng.choice([None, 5])]
+            if rng.random() < .6:
+                args.append(rng.choice([True, False, 1, 0]))
+            return {'args': args}
+        if name == 'parseComments':
+            keys = ['IART', 'INAM', 'ICMT', 'IGNR', '____', 'IXXX', 'ISFT', 'ICRD']
+            info = []
+            for k in rng.sample(keys, rng.randint(0, 5)):
+                entries = [(rng.choice([0, 1, 'a']), arr([('data', hx(rng.choice(['Song', '  padded  ', '', '0', ' ', 'café', 'x\x00y'])))]) if rng.random() < .9 else arr([('size', 3)])) for _ in range(rng.randint(0, 3))]
+                info.append((k, arr(entries)))
+            target = []
+            for k in rng.sample(['artist', 'title', 'comment', 'genre', 'other'], rng.randint(0, 3)):
+                target.append((k, seq([hx('old')]) if rng.random() < .8 else seq([])))
+            return {'byref': {'args': [arr(info) if rng.random() < .96 else rng.choice([None, 5, hx('x'), seq([])]), arr(target) if rng.random() < .95 else None]}}
         if name == 'wFormatTagLookup':
             return {'args': [rng.choice([0, 1, 2, 3, 6, 7, 0x11, 0x55, 0x161, 0x2000, 0xFFFE, 0xFFFF, 0x10000, -1, 0x1234, 85, rng.randrange(0, 0x20000), 1.0, True, None])]}
         if name == 'fourccLookup':
@@ -3546,7 +3626,7 @@ def ai_model_config_program(rng, method):
 
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
-    if function.split('::')[0] in ('getid3_id3v2', 'getid3_mp3', 'getid3_matroska', 'getid3_riff'):
+    if function.split('::')[0] in ('getid3_id3v2', 'getid3_mp3', 'getid3_matroska', 'getid3_riff', 'getid3_asf'):
         return [getid3_module_program2(rng, function) for _ in range(COUNTS[function])]
     if function.split('::')[0] in GETID3_MODULES:
         return [getid3_module_program(rng, function) for _ in range(COUNTS[function])]

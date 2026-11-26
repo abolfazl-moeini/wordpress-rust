@@ -1063,6 +1063,56 @@ fn phpmailer(name: &str, input: &Json, args: &[Value]) -> Result<Json, String> {
     Ok(reply(result))
 }
 
+/// A call whose arguments include by-reference parameters: the result and the
+/// arguments as they are afterwards.
+fn byref_program(function: &str, spec: &Json) -> Result<Json, String> {
+    use wprs_media::{getid3_lib, getid3_modules as m};
+    let mut args: Vec<Value> = spec
+        .get("args")
+        .and_then(Json::as_array)
+        .ok_or("args")?
+        .iter()
+        .map(value_in)
+        .collect::<Result<_, _>>()?;
+    let arg = |args: &[Value], i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let conv = |e: getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let result: Result<Value, Thrown> = match function {
+        "getid3_lib::ksort_recursive" => m::ksort_recursive(&arg(&args, 0))
+            .map(|sorted| {
+                args[0] = sorted;
+                Value::Bool(true)
+            })
+            .map_err(conv),
+        "getid3_lib::safe_inc" => {
+            let inc = args.get(1).cloned().unwrap_or(Value::Int(1));
+            m::safe_inc(&arg(&args, 0), &inc)
+                .map(|updated| {
+                    args[0] = updated;
+                    Value::Bool(true)
+                })
+                .map_err(conv)
+        }
+        "getid3_riff::parseComments" => m::riff_parse_comments(&arg(&args, 0), &arg(&args, 1))
+            .map(|target| {
+                if args.len() < 2 {
+                    args.resize(2, Value::Null);
+                }
+                args[1] = target;
+                Value::Bool(true)
+            })
+            .map_err(conv),
+        other => return Err(format!("unknown by-reference vector {other}")),
+    };
+    let mut after = wprs_php::PhpArray::new();
+    for (i, v) in args.into_iter().enumerate() {
+        after.insert(wprs_php::Key::Int(i as i64), v);
+    }
+    Ok(json!({"result": reply(result), "args": value_out(&Value::Array(after))}))
+}
+
 /// The pure static helpers of the getID3 modules.
 fn getid3_module(name: &str, args: &[Value]) -> Result<Json, String> {
     use wprs_media::getid3_modules as m;
@@ -1174,6 +1224,27 @@ fn getid3_module(name: &str, args: &[Value]) -> Result<Json, String> {
         "getid3_riff::waveSNDMtagLookup" => m::riff_wave_sndm_tag_lookup(&arg(0)),
         "getid3_riff::wFormatTagLookup" => m::riff_wformat_tag_lookup(&arg(0)),
         "getid3_riff::fourccLookup" => m::riff_fourcc_lookup(&arg(0)),
+        "getid3_asf::codecListObjectTypeLookup" => m::asf_codec_list_object_type_lookup(&arg(0)),
+        "getid3_asf::KnownGUIDs" => Ok(m::asf_known_guids()),
+        "getid3_asf::GUIDname" => Ok(m::asf_guid_name(&arg(0))),
+        "getid3_asf::ASFIndexObjectIndexTypeLookup" => {
+            m::asf_index_object_index_type_lookup(&arg(0))
+        }
+        "getid3_asf::GUIDtoBytestring" => m::asf_guid_to_bytestring(&arg(0)),
+        "getid3_asf::BytestringToGUID" => m::asf_bytestring_to_guid(&arg(0)),
+        "getid3_asf::FILETIMEtoUNIXtime" => {
+            m::asf_filetime_to_unix_time(&arg(0), &or(1, Value::Bool(true)))
+        }
+        "getid3_asf::WMpictureTypeLookup" => m::asf_wm_picture_type_lookup(&arg(0)),
+        "getid3_asf::metadataLibraryObjectDataTypeLookup" => {
+            m::asf_metadata_library_object_data_type_lookup(&arg(0))
+        }
+        "getid3_asf::TrimTerm" => m::asf_trim_term(&arg(0)),
+        "getid3_riff::parseWAVEFORMATex" => m::riff_parse_waveformatex(&arg(0)),
+        "getid3_riff::ParseBITMAPINFOHEADER" => {
+            m::riff_parse_bitmapinfoheader(&arg(0), &or(1, Value::Bool(true)))
+        }
+        "getid3_riff::ParseDIVXTAG" => m::riff_parse_divxtag(&arg(0), &or(1, Value::Bool(false))),
         "getid3_id3v1::cutfield" => m::id3v1_cutfield(&arg(0)).map(Value::String),
         "getid3_id3v1::ArrayOfGenres" => Ok(m::id3v1_array_of_genres(&or(0, Value::Bool(false)))),
         "getid3_id3v1::LookupGenreName" => {
@@ -4190,6 +4261,9 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     }
     if let Some(spec) = input.get("pop3") {
         return pop3_program(spec);
+    }
+    if let Some(spec) = input.get("byref") {
+        return byref_program(function, spec);
     }
     if input.get("mailexc").is_some() {
         return mailexc_program(input);

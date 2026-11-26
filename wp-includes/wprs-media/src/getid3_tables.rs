@@ -3013,3 +3013,519 @@ pub static MKV_DISPLAY_UNIT: &[(K, T)] = &[
     (K::I(2), T::S(b"inches")),
     (K::I(3), T::S(b"Display Aspect Ratio")),
 ];
+
+pub static ASF_CODEC_LIST_TYPE: &[(K, T)] = &[
+    (K::I(1), T::S(b"Video Codec")),
+    (K::I(2), T::S(b"Audio Codec")),
+    (K::I(65535), T::S(b"Unknown Codec")),
+];
+
+pub static ASF_KNOWN_GUIDS: &[(K, T)] = &[
+    (
+        K::S(b"GETID3_ASF_Extended_Stream_Properties_Object"),
+        T::S(b"14E6A5CB-C672-4332-8399-A96952065B5A"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Padding_Object"),
+        T::S(b"1806D474-CADF-4509-A4BA-9AABCB96AAE8"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Payload_Ext_Syst_Pixel_Aspect_Ratio"),
+        T::S(b"1B1EE554-F9EA-4BC8-821A-376B74E4C4B8"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Script_Command_Object"),
+        T::S(b"1EFB1A30-0B62-11D0-A39B-00A0C90348F6"),
+    ),
+    (
+        K::S(b"GETID3_ASF_No_Error_Correction"),
+        T::S(b"20FB5700-5B55-11CF-A8FD-00805F5C442B"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Content_Branding_Object"),
+        T::S(b"2211B3FA-BD23-11D2-B4B7-00A0C955FC6E"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Content_Encryption_Object"),
+        T::S(b"2211B3FB-BD23-11D2-B4B7-00A0C955FC6E"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Digital_Signature_Object"),
+        T::S(b"2211B3FC-BD23-11D2-B4B7-00A0C955FC6E"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Extended_Content_Encryption_Object"),
+        T::S(b"298AE614-2622-4C17-B935-DAE07EE9289C"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Simple_Index_Object"),
+        T::S(b"33000890-E5B1-11CF-89F4-00A0C90349CB"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Degradable_JPEG_Media"),
+        T::S(b"35907DE0-E415-11CF-A917-00805F5C442B"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Payload_Extension_System_Timecode"),
+        T::S(b"399595EC-8667-4E2D-8FDB-98814CE76C1E"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Binary_Media"),
+        T::S(b"3AFB65E2-47EF-40F2-AC2C-70A90D71D343"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Timecode_Index_Object"),
+        T::S(b"3CB73FD0-0C4A-4803-953D-EDF7B6228F0C"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Metadata_Library_Object"),
+        T::S(b"44231C94-9498-49D1-A141-1D134E457054"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Reserved_3"),
+        T::S(b"4B1ACBE3-100B-11D0-A39B-00A0C90348F6"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Reserved_4"),
+        T::S(b"4CFEDB20-75F6-11CF-9C0F-00A0C90349CB"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Command_Media"),
+        T::S(b"59DACFC0-59E6-11D0-A3AC-00A0C90348F6"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Header_Extension_Object"),
+        T::S(b"5FBF03B5-A92E-11CF-8EE3-00C00C205365"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Media_Object_Index_Parameters_Obj"),
+        T::S(b"6B203BAD-3F11-4E84-ACA8-D7613DE2CFA7"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Header_Object"),
+        T::S(b"75B22630-668E-11CF-A6D9-00AA0062CE6C"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Content_Description_Object"),
+        T::S(b"75B22633-668E-11CF-A6D9-00AA0062CE6C"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Error_Correction_Object"),
+        T::S(b"75B22635-668E-11CF-A6D9-00AA0062CE6C"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Data_Object"),
+        T::S(b"75B22636-668E-11CF-A6D9-00AA0062CE6C"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Web_Stream_Media_Subtype"),
+        T::S(b"776257D4-C627-41CB-8F81-7AC7FF1C40CC"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Stream_Bitrate_Properties_Object"),
+        T::S(b"7BF875CE-468D-11D1-8D82-006097C9A2B2"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Language_List_Object"),
+        T::S(b"7C4346A9-EFE0-4BFC-B229-393EDE415C85"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Codec_List_Object"),
+        T::S(b"86D15240-311D-11D0-A3A4-00A0C90348F6"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Reserved_2"),
+        T::S(b"86D15241-311D-11D0-A3A4-00A0C90348F6"),
+    ),
+    (
+        K::S(b"GETID3_ASF_File_Properties_Object"),
+        T::S(b"8CABDCA1-A947-11CF-8EE4-00C00C205365"),
+    ),
+    (
+        K::S(b"GETID3_ASF_File_Transfer_Media"),
+        T::S(b"91BD222C-F21C-497A-8B6D-5AA86BFC0185"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_RTP_Extension_Data"),
+        T::S(b"96800C63-4C94-11D1-837B-0080C7A37F95"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Advanced_Mutual_Exclusion_Object"),
+        T::S(b"A08649CF-4775-4670-8A16-6E35357566CD"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Bandwidth_Sharing_Object"),
+        T::S(b"A69609E6-517B-11D2-B6AF-00C04FD908E9"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Reserved_1"),
+        T::S(b"ABD3D211-A9BA-11cf-8EE6-00C00C205365"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Bandwidth_Sharing_Exclusive"),
+        T::S(b"AF6060AA-5197-11D2-B6AF-00C04FD908E9"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Bandwidth_Sharing_Partial"),
+        T::S(b"AF6060AB-5197-11D2-B6AF-00C04FD908E9"),
+    ),
+    (
+        K::S(b"GETID3_ASF_JFIF_Media"),
+        T::S(b"B61BE100-5B4E-11CF-A8FD-00805F5C442B"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Stream_Properties_Object"),
+        T::S(b"B7DC0791-A9B7-11CF-8EE6-00C00C205365"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Video_Media"),
+        T::S(b"BC19EFC0-5B4D-11CF-A8FD-00805F5C442B"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Audio_Spread"),
+        T::S(b"BFC3CD50-618F-11CF-8BB2-00AA00B4E220"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Metadata_Object"),
+        T::S(b"C5F8CBEA-5BAF-4877-8467-AA8C44FA4CCA"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Payload_Ext_Syst_Sample_Duration"),
+        T::S(b"C6BD9450-867F-4907-83A3-C77921B733AD"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Group_Mutual_Exclusion_Object"),
+        T::S(b"D1465A40-5A79-4338-B71B-E36B8FD6C249"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Extended_Content_Description_Object"),
+        T::S(b"D2D0A440-E307-11D2-97F0-00A0C95EA850"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Stream_Prioritization_Object"),
+        T::S(b"D4FED15B-88D3-454F-81F0-ED5C45999E24"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Payload_Ext_System_Content_Type"),
+        T::S(b"D590DC20-07BC-436C-9CF7-F3BBFBF1A4DC"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_File_Properties_Object"),
+        T::S(b"D6E229D0-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_ASF_Header_Object"),
+        T::S(b"D6E229D1-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_ASF_Data_Object"),
+        T::S(b"D6E229D2-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Index_Object"),
+        T::S(b"D6E229D3-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Stream_Properties_Object"),
+        T::S(b"D6E229D4-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Content_Description_Object"),
+        T::S(b"D6E229D5-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Script_Command_Object"),
+        T::S(b"D6E229D6-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Marker_Object"),
+        T::S(b"D6E229D7-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Component_Download_Object"),
+        T::S(b"D6E229D8-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Stream_Group_Object"),
+        T::S(b"D6E229D9-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Scalable_Object"),
+        T::S(b"D6E229DA-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Prioritization_Object"),
+        T::S(b"D6E229DB-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Bitrate_Mutual_Exclusion_Object"),
+        T::S(b"D6E229DC-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Inter_Media_Dependency_Object"),
+        T::S(b"D6E229DD-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Rating_Object"),
+        T::S(b"D6E229DE-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Index_Parameters_Object"),
+        T::S(b"D6E229DF-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Color_Table_Object"),
+        T::S(b"D6E229E0-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Language_List_Object"),
+        T::S(b"D6E229E1-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Audio_Media"),
+        T::S(b"D6E229E2-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Video_Media"),
+        T::S(b"D6E229E3-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Image_Media"),
+        T::S(b"D6E229E4-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Timecode_Media"),
+        T::S(b"D6E229E5-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Text_Media"),
+        T::S(b"D6E229E6-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_MIDI_Media"),
+        T::S(b"D6E229E7-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Command_Media"),
+        T::S(b"D6E229E8-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_No_Error_Concealment"),
+        T::S(b"D6E229EA-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Scrambled_Audio"),
+        T::S(b"D6E229EB-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_No_Color_Table"),
+        T::S(b"D6E229EC-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_SMPTE_Time"),
+        T::S(b"D6E229ED-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_ASCII_Text"),
+        T::S(b"D6E229EE-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Unicode_Text"),
+        T::S(b"D6E229EF-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_HTML_Text"),
+        T::S(b"D6E229F0-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_URL_Command"),
+        T::S(b"D6E229F1-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Filename_Command"),
+        T::S(b"D6E229F2-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_ACM_Codec"),
+        T::S(b"D6E229F3-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_VCM_Codec"),
+        T::S(b"D6E229F4-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_QuickTime_Codec"),
+        T::S(b"D6E229F5-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_DirectShow_Transform_Filter"),
+        T::S(b"D6E229F6-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_DirectShow_Rendering_Filter"),
+        T::S(b"D6E229F7-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_No_Enhancement"),
+        T::S(b"D6E229F8-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Unknown_Enhancement_Type"),
+        T::S(b"D6E229F9-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Temporal_Enhancement"),
+        T::S(b"D6E229FA-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Spatial_Enhancement"),
+        T::S(b"D6E229FB-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Quality_Enhancement"),
+        T::S(b"D6E229FC-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Number_of_Channels_Enhancement"),
+        T::S(b"D6E229FD-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Frequency_Response_Enhancement"),
+        T::S(b"D6E229FE-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Media_Object"),
+        T::S(b"D6E229FF-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Mutex_Language"),
+        T::S(b"D6E22A00-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Mutex_Bitrate"),
+        T::S(b"D6E22A01-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Mutex_Unknown"),
+        T::S(b"D6E22A02-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_ASF_Placeholder_Object"),
+        T::S(b"D6E22A0E-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Old_Data_Unit_Extension_Object"),
+        T::S(b"D6E22A0F-35DA-11D1-9034-00A0C90349BE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Web_Stream_Format"),
+        T::S(b"DA1E6B13-8359-4050-B398-388E965BF00C"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Payload_Ext_System_File_Name"),
+        T::S(b"E165EC0E-19ED-45D7-B4A7-25CBD1E28E9B"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Marker_Object"),
+        T::S(b"F487CD01-A951-11CF-8EE6-00C00C205365"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Timecode_Index_Parameters_Object"),
+        T::S(b"F55E496D-9797-4B5D-8C8B-604DFE9BFB24"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Audio_Media"),
+        T::S(b"F8699E40-5B4D-11CF-A8FD-00805F5C442B"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Media_Object_Index_Object"),
+        T::S(b"FEB103F8-12AD-4C64-840F-2A1D2F7AD48C"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Alt_Extended_Content_Encryption_Obj"),
+        T::S(b"FF889EF1-ADEE-40DA-9E71-98704BB928CE"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Index_Placeholder_Object"),
+        T::S(b"D9AADE20-7C17-4F9C-BC28-8555DD98E2A2"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Compatibility_Object"),
+        T::S(b"26F18B5D-4584-47EC-9F5F-0E651F0452C9"),
+    ),
+    (
+        K::S(b"GETID3_ASF_Media_Object_Index_Parameters_Object"),
+        T::S(b"6B203BAD-3F11-48E4-ACA8-D7613DE2CFA7"),
+    ),
+];
+
+pub static ASF_INDEX_TYPE: &[(K, T)] = &[
+    (K::I(1), T::S(b"Nearest Past Data Packet")),
+    (K::I(2), T::S(b"Nearest Past Media Object")),
+    (K::I(3), T::S(b"Nearest Past Cleanpoint")),
+];
+
+pub static ASF_WM_PICTURE_TYPE: &[(K, T)] = &[
+    (K::I(3), T::S(b"F\x00r\x00o\x00n\x00t\x00 \x00C\x00o\x00v\x00e\x00r\x00")),
+    (K::I(4), T::S(b"B\x00a\x00c\x00k\x00 \x00C\x00o\x00v\x00e\x00r\x00")),
+    (K::I(0), T::S(b"U\x00s\x00e\x00r\x00 \x00D\x00e\x00f\x00i\x00n\x00e\x00d\x00")),
+    (K::I(5), T::S(b"L\x00e\x00a\x00f\x00l\x00e\x00t\x00 \x00P\x00a\x00g\x00e\x00")),
+    (K::I(6), T::S(b"M\x00e\x00d\x00i\x00a\x00 \x00L\x00a\x00b\x00e\x00l\x00")),
+    (K::I(7), T::S(b"L\x00e\x00a\x00d\x00 \x00A\x00r\x00t\x00i\x00s\x00t\x00")),
+    (K::I(8), T::S(b"A\x00r\x00t\x00i\x00s\x00t\x00")),
+    (K::I(9), T::S(b"C\x00o\x00n\x00d\x00u\x00c\x00t\x00o\x00r\x00")),
+    (K::I(10), T::S(b"B\x00a\x00n\x00d\x00")),
+    (K::I(11), T::S(b"C\x00o\x00m\x00p\x00o\x00s\x00e\x00r\x00")),
+    (K::I(12), T::S(b"L\x00y\x00r\x00i\x00c\x00i\x00s\x00t\x00")),
+    (K::I(13), T::S(b"R\x00e\x00c\x00o\x00r\x00d\x00i\x00n\x00g\x00 \x00L\x00o\x00c\x00a\x00t\x00i\x00o\x00n\x00")),
+    (K::I(14), T::S(b"D\x00u\x00r\x00i\x00n\x00g\x00 \x00R\x00e\x00c\x00o\x00r\x00d\x00i\x00n\x00g\x00")),
+    (K::I(15), T::S(b"D\x00u\x00r\x00i\x00n\x00g\x00 \x00P\x00e\x00r\x00f\x00o\x00r\x00m\x00a\x00n\x00c\x00e\x00")),
+    (K::I(16), T::S(b"V\x00i\x00d\x00e\x00o\x00 \x00S\x00c\x00r\x00e\x00e\x00n\x00 \x00C\x00a\x00p\x00t\x00u\x00r\x00e\x00")),
+    (K::I(18), T::S(b"I\x00l\x00l\x00u\x00s\x00t\x00r\x00a\x00t\x00i\x00o\x00n\x00")),
+    (K::I(19), T::S(b"B\x00a\x00n\x00d\x00 \x00L\x00o\x00g\x00o\x00t\x00y\x00p\x00e\x00")),
+    (K::I(20), T::S(b"P\x00u\x00b\x00l\x00i\x00s\x00h\x00e\x00r\x00 \x00L\x00o\x00g\x00o\x00t\x00y\x00p\x00e\x00")),
+];
+
+pub static ASF_METADATA_LIBRARY_TYPE: &[(K, T)] = &[
+    (K::I(0), T::S(b"Unicode string")),
+    (K::I(1), T::S(b"BYTE array")),
+    (K::I(2), T::S(b"BOOL")),
+    (K::I(3), T::S(b"DWORD")),
+    (K::I(4), T::S(b"QWORD")),
+    (K::I(5), T::S(b"WORD")),
+    (K::I(6), T::S(b"GUID")),
+];
+
+pub static RIFF_DIVX_GENRE: &[(K, T)] = &[
+    (K::I(0), T::S(b"Action")),
+    (K::I(1), T::S(b"Action/Adventure")),
+    (K::I(2), T::S(b"Adventure")),
+    (K::I(3), T::S(b"Adult")),
+    (K::I(4), T::S(b"Anime")),
+    (K::I(5), T::S(b"Cartoon")),
+    (K::I(6), T::S(b"Claymation")),
+    (K::I(7), T::S(b"Comedy")),
+    (K::I(8), T::S(b"Commercial")),
+    (K::I(9), T::S(b"Documentary")),
+    (K::I(10), T::S(b"Drama")),
+    (K::I(11), T::S(b"Home Video")),
+    (K::I(12), T::S(b"Horror")),
+    (K::I(13), T::S(b"Infomercial")),
+    (K::I(14), T::S(b"Interactive")),
+    (K::I(15), T::S(b"Mystery")),
+    (K::I(16), T::S(b"Music Video")),
+    (K::I(17), T::S(b"Other")),
+    (K::I(18), T::S(b"Religion")),
+    (K::I(19), T::S(b"Sci Fi")),
+    (K::I(20), T::S(b"Thriller")),
+    (K::I(21), T::S(b"Western")),
+];
+
+pub static RIFF_DIVX_RATING: &[(K, T)] = &[
+    (K::I(0), T::S(b"Unrated")),
+    (K::I(1), T::S(b"G")),
+    (K::I(2), T::S(b"PG")),
+    (K::I(3), T::S(b"PG-13")),
+    (K::I(4), T::S(b"R")),
+    (K::I(5), T::S(b"NC-17")),
+];

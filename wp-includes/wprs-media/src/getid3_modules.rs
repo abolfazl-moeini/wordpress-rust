@@ -139,6 +139,33 @@ pub fn ac3_dolby_surround_mode_lookup(dsurmod: &Value) -> R<Value> {
     lookup(tables::AC3_DOLBY_SURROUND, dsurmod, no())
 }
 
+/// Arithmetic operand check: a non-numeric string (no leading number) throws.
+fn arith_operand(value: &Value, left: &str, op: &str, right: &str) -> R<()> {
+    if let Value::String(_) = value {
+        let t = value.to_string_bytes();
+        let t: Vec<u8> = t
+            .iter()
+            .copied()
+            .skip_while(u8::is_ascii_whitespace)
+            .collect();
+        let rest = if matches!(t.first(), Some(b'+' | b'-')) {
+            &t[1..]
+        } else {
+            &t[..]
+        };
+        let leading = rest
+            .first()
+            .is_some_and(|b| b.is_ascii_digit() || *b == b'.');
+        if value.numeric_value().is_none() && !leading {
+            return Err(Thrown {
+                class: "TypeError",
+                message: format!("Unsupported operand types: {left} {op} {right}"),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// `$value & $int`'s operand check: a string must be numeric or start with a number.
 fn bitand_operand(value: &Value) -> R<i64> {
     if let Value::String(s) = value {
@@ -1206,4 +1233,432 @@ pub fn riff_wformat_tag_lookup(tag: &Value) -> R<Value> {
 
 pub fn riff_fourcc_lookup(fourcc: &Value) -> R<Value> {
     embedded_lookup(fourcc, "riff-fourcc")
+}
+
+// ---- ASF (module.audio-video.asf.php) ----
+
+pub fn asf_codec_list_object_type_lookup(v: &Value) -> R<Value> {
+    lookup(tables::ASF_CODEC_LIST_TYPE, v, text("Invalid Codec Type"))
+}
+
+pub fn asf_known_guids() -> Value {
+    table_value(tables::ASF_KNOWN_GUIDS)
+}
+
+/// `getid3_asf::GUIDname( $GUIDstring )`: `array_search()`, a loose search.
+pub fn asf_guid_name(guid: &Value) -> Value {
+    for (key, value) in tables::ASF_KNOWN_GUIDS.iter() {
+        if let T::S(text) = value
+            && Value::String(text.to_vec()).loose_eq(guid)
+        {
+            return key_value(key);
+        }
+    }
+    no()
+}
+
+pub fn asf_index_object_index_type_lookup(v: &Value) -> R<Value> {
+    lookup(tables::ASF_INDEX_TYPE, v, text("invalid"))
+}
+
+/// `hexdec()`: non-hex characters are ignored.
+fn hexdec(bytes: &[u8]) -> i64 {
+    bytes
+        .iter()
+        .filter_map(|b| (*b as char).to_digit(16))
+        .fold(0i64, |acc, d| {
+            acc.wrapping_mul(16).wrapping_add(i64::from(d))
+        })
+}
+
+/// `getid3_asf::GUIDtoBytestring( $GUIDstring )`.
+pub fn asf_guid_to_bytestring(guid: &Value) -> R<Value> {
+    let bytes = string_arg("substr", 1, "string", guid)?;
+    let piece = |at: usize| -> u8 {
+        let start = at.min(bytes.len());
+        let end = (at + 2).min(bytes.len());
+        (hexdec(&bytes[start..end]) & 0xff) as u8
+    };
+    let order = [6, 4, 2, 0, 11, 9, 16, 14, 19, 21, 24, 26, 28, 30, 32, 34];
+    Ok(Value::String(order.iter().map(|at| piece(*at)).collect()))
+}
+
+/// `getid3_asf::BytestringToGUID( $Bytestring )`: a missing byte reads as 0.
+pub fn asf_bytestring_to_guid(bytes: &Value) -> R<Value> {
+    let raw = match bytes {
+        Value::String(s) => s.clone(),
+        _ => Vec::new(),
+    };
+    let at = |i: usize| raw.get(i).copied().unwrap_or(0);
+    let hex = |i: usize| format!("{:02x}", at(i));
+    let groups: [&[usize]; 5] = [
+        &[3, 2, 1, 0],
+        &[5, 4],
+        &[7, 6],
+        &[8, 9],
+        &[10, 11, 12, 13, 14, 15],
+    ];
+    let out: Vec<String> = groups
+        .iter()
+        .map(|g| g.iter().map(|i| hex(*i)).collect::<String>())
+        .collect();
+    Ok(text(&out.join("-").to_uppercase()))
+}
+
+/// Numeric `$a - $b`.
+fn numeric_sub(a: &Value, b: i64) -> R<Value> {
+    arith_operand(a, "string", "-", "int")?;
+    if matches!(a, Value::Array(_)) {
+        return Err(Thrown {
+            class: "TypeError",
+            message: "Unsupported operand types: array - int".into(),
+        });
+    }
+    Ok(match a.to_number() {
+        Value::Int(i) => match i.checked_sub(b) {
+            Some(r) => Value::Int(r),
+            None => Value::Float(i as f64 - b as f64),
+        },
+        other => Value::Float(other.to_float() - b as f64),
+    })
+}
+
+/// Numeric `$a / 10000000`.
+fn numeric_div(a: &Value, divisor: i64) -> Value {
+    match a {
+        Value::Int(i) if i % divisor == 0 => Value::Int(i / divisor),
+        Value::Int(i) => Value::Float(*i as f64 / divisor as f64),
+        other => Value::Float(other.to_float() / divisor as f64),
+    }
+}
+
+/// `getid3_asf::FILETIMEtoUNIXtime( $FILETIME, $round )`.
+pub fn asf_filetime_to_unix_time(filetime: &Value, round: &Value) -> R<Value> {
+    let shifted = numeric_div(&numeric_sub(filetime, 116_444_736_000_000_000)?, 10_000_000);
+    if round.to_bool() {
+        return Ok(Value::Int(
+            wprs_php::functions::round(shifted.to_float(), 0) as i64,
+        ));
+    }
+    Ok(shifted)
+}
+
+pub fn asf_wm_picture_type_lookup(v: &Value) -> R<Value> {
+    lookup(tables::ASF_WM_PICTURE_TYPE, v, text(""))
+}
+
+pub fn asf_metadata_library_object_data_type_lookup(v: &Value) -> R<Value> {
+    lookup(tables::ASF_METADATA_LIBRARY_TYPE, v, text("invalid"))
+}
+
+/// `getid3_asf::TrimTerm( $string )`.
+pub fn asf_trim_term(string: &Value) -> R<Value> {
+    let bytes = string_arg("substr", 1, "string", string)?;
+    if bytes.len() >= 2 && bytes[bytes.len() - 2..] == [0, 0] {
+        return Ok(Value::String(bytes[..bytes.len() - 2].to_vec()));
+    }
+    Ok(Value::String(bytes))
+}
+
+// ---- RIFF parsers (module.audio-video.riff.php) ----
+
+fn php_substr(bytes: &[u8], start: usize, len: usize) -> Vec<u8> {
+    if start >= bytes.len() {
+        return Vec::new();
+    }
+    bytes[start..(start + len).min(bytes.len())].to_vec()
+}
+
+fn int_value(r: R<Value>) -> R<Value> {
+    r
+}
+
+/// `getid3_riff::parseWAVEFORMATex( $WaveFormatExData )`.
+pub fn riff_parse_waveformatex(data: &Value) -> R<Value> {
+    let bytes = string_arg("substr", 1, "string", data)?;
+    let mut fields: Vec<(&str, Vec<u8>)> = vec![
+        ("wFormatTag", php_substr(&bytes, 0, 2)),
+        ("nChannels", php_substr(&bytes, 2, 2)),
+        ("nSamplesPerSec", php_substr(&bytes, 4, 4)),
+        ("nAvgBytesPerSec", php_substr(&bytes, 8, 4)),
+        ("nBlockAlign", php_substr(&bytes, 12, 2)),
+        ("wBitsPerSample", php_substr(&bytes, 14, 2)),
+    ];
+    if bytes.len() > 16 {
+        fields.push(("cbSize", php_substr(&bytes, 16, 2)));
+    }
+    let mut raw_array = PhpArray::new();
+    for (name, piece) in &fields {
+        let v = int_value(lib::little_endian2int(
+            &Value::String(piece.clone()),
+            &Value::Bool(false),
+        ))?;
+        raw_array.insert(Key::String(name.as_bytes().to_vec()), v);
+    }
+    let get = |name: &str| {
+        raw_array
+            .get_bytes(name.as_bytes())
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let mut out = PhpArray::new();
+    let mut put = |name: &str, v: Value| out.insert(Key::String(name.as_bytes().to_vec()), v);
+    put("raw", Value::Array(raw_array.clone()));
+    put("codec", riff_wformat_tag_lookup(&get("wFormatTag"))?);
+    put("channels", get("nChannels"));
+    put("sample_rate", get("nSamplesPerSec"));
+    put("bitrate", mul_int(&get("nAvgBytesPerSec"), 8));
+    put("bits_per_sample", get("wBitsPerSample"));
+    Ok(Value::Array(out))
+}
+
+fn mul_int(a: &Value, n: i64) -> Value {
+    match a.to_number() {
+        Value::Int(i) => match i.checked_mul(n) {
+            Some(r) => Value::Int(r),
+            None => Value::Float(i as f64 * n as f64),
+        },
+        other => Value::Float(other.to_float() * n as f64),
+    }
+}
+
+/// `getid3_riff::ParseBITMAPINFOHEADER( $BITMAPINFOHEADER, $littleEndian )`.
+pub fn riff_parse_bitmapinfoheader(data: &Value, little_endian: &Value) -> R<Value> {
+    let bytes = string_arg("substr", 1, "string", data)?;
+    let fields: [(&str, usize, usize); 10] = [
+        ("biSize", 0, 4),
+        ("biWidth", 4, 4),
+        ("biHeight", 8, 4),
+        ("biPlanes", 12, 2),
+        ("biBitCount", 14, 2),
+        ("biSizeImage", 20, 4),
+        ("biXPelsPerMeter", 24, 4),
+        ("biYPelsPerMeter", 28, 4),
+        ("biClrUsed", 32, 4),
+        ("biClrImportant", 36, 4),
+    ];
+    let mut out = PhpArray::new();
+    for (name, start, len) in fields {
+        let piece = Value::String(php_substr(&bytes, start, len));
+        let v = if little_endian.to_bool() {
+            lib::little_endian2int(&piece, &Value::Bool(false))?
+        } else {
+            lib::big_endian2int(&piece, &Value::Bool(false), &Value::Bool(false))?
+        };
+        out.insert(Key::String(name.as_bytes().to_vec()), v);
+    }
+    out.insert(
+        Key::String(b"fourcc".to_vec()),
+        Value::String(php_substr(&bytes, 16, 4)),
+    );
+    Ok(Value::Array(out))
+}
+
+/// `getid3_riff::ParseDIVXTAG( $DIVXTAG, $raw )`.
+pub fn riff_parse_divxtag(data: &Value, raw: &Value) -> R<Value> {
+    let bytes = string_arg("substr", 1, "string", data)?;
+    let field = |start: usize, len: usize| php_trim(&php_substr(&bytes, start, len));
+    let int_of = |b: Vec<u8>| Value::Int(Value::String(b).to_int());
+    let genre_id = int_of(field(112, 3)).to_int();
+    let rating_id = php_substr(&bytes, 115, 1)
+        .first()
+        .copied()
+        .map_or(0, i64::from);
+    let name = |table: &'static [(K, T)], id: i64| match find(table, &Key::Int(id)) {
+        Some(t) => t_to_value(t),
+        None => Value::Int(id),
+    };
+    let mut entries: Vec<(&str, Value)> = vec![
+        ("title", Value::String(field(0, 32))),
+        ("artist", Value::String(field(32, 28))),
+        ("year", int_of(field(60, 4))),
+        ("comment", Value::String(field(64, 48))),
+        ("genre_id", Value::Int(genre_id)),
+        ("rating_id", Value::Int(rating_id)),
+        ("genre", name(tables::RIFF_DIVX_GENRE, genre_id)),
+        ("rating", name(tables::RIFF_DIVX_RATING, rating_id)),
+    ];
+    if !raw.to_bool() {
+        entries.retain(|(k, _)| *k != "genre_id" && *k != "rating_id");
+        entries.retain(|(_, v)| v.to_bool());
+    }
+    let mut out = PhpArray::new();
+    for (k, v) in entries {
+        let mut wrapped = PhpArray::new();
+        wrapped.insert(Key::Int(0), v);
+        out.insert(Key::String(k.as_bytes().to_vec()), Value::Array(wrapped));
+    }
+    Ok(Value::Array(out))
+}
+
+/// `getid3_riff::parseComments( &$RIFFinfoArray, &$CommentsTargetArray )`: returns the
+/// updated target array.
+pub fn riff_parse_comments(info: &Value, target: &Value) -> R<Value> {
+    const KEYS: [(&str, &str); 41] = [
+        ("IARL", "archivallocation"),
+        ("IART", "artist"),
+        ("ICDS", "costumedesigner"),
+        ("ICMS", "commissionedby"),
+        ("ICMT", "comment"),
+        ("ICNT", "country"),
+        ("ICOP", "copyright"),
+        ("ICRD", "creationdate"),
+        ("IDIM", "dimensions"),
+        ("IDIT", "digitizationdate"),
+        ("IDPI", "resolution"),
+        ("IDST", "distributor"),
+        ("IEDT", "editor"),
+        ("IENG", "engineers"),
+        ("IFRM", "accountofparts"),
+        ("IGNR", "genre"),
+        ("IKEY", "keywords"),
+        ("ILGT", "lightness"),
+        ("ILNG", "language"),
+        ("IMED", "orignalmedium"),
+        ("IMUS", "composer"),
+        ("INAM", "title"),
+        ("IPDS", "productiondesigner"),
+        ("IPLT", "palette"),
+        ("IPRD", "product"),
+        ("IPRO", "producer"),
+        ("IPRT", "part"),
+        ("IRTD", "rating"),
+        ("ISBJ", "subject"),
+        ("ISFT", "software"),
+        ("ISGN", "secondarygenre"),
+        ("ISHP", "sharpness"),
+        ("ISRC", "sourcesupplier"),
+        ("ISRF", "digitizationsource"),
+        ("ISTD", "productionstudio"),
+        ("ISTR", "starring"),
+        ("ITCH", "encoded_by"),
+        ("IWEB", "url"),
+        ("IWRI", "writer"),
+        ("____", "comment"),
+        ("", ""),
+    ];
+    let mut target_array = match target {
+        Value::Array(a) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    let mut changed = false;
+    let Value::Array(info_array) = info else {
+        return Ok(target.clone());
+    };
+    for (key, name) in KEYS.iter().take(40) {
+        let Some(Value::Array(comments)) = info_array.get_bytes(key.as_bytes()) else {
+            continue;
+        };
+        for (_, commentdata) in comments.iter() {
+            let data = match commentdata {
+                Value::Array(a) => a.get_bytes(b"data").cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            let bytes = data.to_string_bytes();
+            if data.to_bool() && !php_trim(&bytes).is_empty() {
+                changed = true;
+                let trimmed = Value::String(php_trim(&bytes));
+                let name_key = Key::from_bytes(name.as_bytes().to_vec());
+                match target_array.get(&name_key) {
+                    Some(Value::Array(existing)) => {
+                        let mut list = existing.clone();
+                        let next = list
+                            .iter()
+                            .filter_map(|(k, _)| match k {
+                                Key::Int(i) => Some(*i),
+                                Key::String(_) => None,
+                            })
+                            .max()
+                            .map_or(0, |m| m + 1);
+                        list.insert(Key::Int(next), trimmed);
+                        target_array.insert(name_key, Value::Array(list));
+                    }
+                    _ => {
+                        let mut list = PhpArray::new();
+                        list.insert(Key::Int(0), trimmed);
+                        target_array.insert(name_key, Value::Array(list));
+                    }
+                }
+            }
+        }
+    }
+    if !changed {
+        return Ok(target.clone());
+    }
+    Ok(Value::Array(target_array))
+}
+
+// ---- getid3_lib by-reference helpers ----
+
+/// `getid3_lib::ksort_recursive( &$theArray )`: the sorted array.
+pub fn ksort_recursive(array: &Value) -> R<Value> {
+    let Value::Array(items) = array else {
+        return Err(Thrown {
+            class: "TypeError",
+            message: format!(
+                "ksort(): Argument #1 ($array) must be of type array, {} given",
+                lib_type_name(array)
+            ),
+        });
+    };
+    let mut sorted = items.clone();
+    wprs_php::functions_php::wp_recursive_ksort(&mut sorted);
+    Ok(Value::Array(sorted))
+}
+
+fn lib_type_name(v: &Value) -> &'static str {
+    match v {
+        Value::Null => "null",
+        Value::Bool(true) => "true",
+        Value::Bool(false) => "false",
+        Value::Int(_) => "int",
+        Value::Float(_) => "float",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object { .. } => "object",
+    }
+}
+
+/// `getid3_lib::safe_inc( &$variable, $increment )`: the updated variable.
+pub fn safe_inc(variable: &Value, increment: &Value) -> R<Value> {
+    if matches!(variable, Value::Null) {
+        return Ok(increment.clone());
+    }
+    if let (Value::Array(left), Value::Array(right)) = (variable, increment) {
+        let mut union = left.clone();
+        for (k, v) in right.iter() {
+            if union.get(k).is_none() {
+                union.insert(k.clone(), v.clone());
+            }
+        }
+        return Ok(Value::Array(union));
+    }
+    if matches!(variable, Value::Array(_)) || matches!(increment, Value::Array(_)) {
+        return Err(Thrown {
+            class: "TypeError",
+            message: format!(
+                "Unsupported operand types: {} + {}",
+                php_type(variable),
+                php_type(increment)
+            ),
+        });
+    }
+    arith_operand(variable, "string", "+", &php_type(increment))?;
+    arith_operand(increment, &php_type(variable), "+", "string")?;
+    let (a, b) = (variable.to_number(), increment.to_number());
+    Ok(match (a, b) {
+        (Value::Int(x), Value::Int(y)) => match x.checked_add(y) {
+            Some(r) => Value::Int(r),
+            None => Value::Float(x as f64 + y as f64),
+        },
+        (x, y) => Value::Float(x.to_float() + y.to_float()),
+    })
+}
+
+/// The operand type name PHP prints in "Unsupported operand types".
+fn php_type(v: &Value) -> String {
+    match v {
+        Value::Bool(_) => "bool".into(),
+        other => lib_type_name(other).into(),
+    }
 }
