@@ -200,6 +200,14 @@ impl RowId for Value {
     }
 }
 
+/// `name@priority` in a filters map: the hook and the priority (10 by default).
+fn hook_spec(spec: &str) -> (&str, i64) {
+    match spec.rsplit_once('@') {
+        Some((name, priority)) => (name, priority.parse().unwrap_or(10)),
+        None => (spec, 10),
+    }
+}
+
 fn user_arg(value: Option<&Json>) -> crate::user_auth::UserArg {
     match value {
         Some(Json::Null) | None => crate::user_auth::UserArg::None,
@@ -867,6 +875,57 @@ fn write_call(
             done.map_err(|_| wprs_query::QueryError::Database)?;
             Value::Null
         }
+        "rewrite_rules_op" => {
+            let rw = wprs_query::rewrite::Rewrite::load(ctx)?;
+            let rules = wprs_query::rewrite::rewrite_rules_filtered(ctx, &rw)?;
+            wprs_query::rewrite::rules_to_value(&rules)
+        }
+        "get_pages" => match wprs_query::post_functions::get_pages(ctx, &arg(0))? {
+            Value::Array(list) => {
+                let mut out = PhpArray::new();
+                for (k, v) in list.iter() {
+                    let id = match v {
+                        Value::Object { properties, .. } => properties
+                            .get(&Key::from_bytes(b"ID".to_vec()))
+                            .map_or(0, Value::to_int),
+                        other => other.to_int(),
+                    };
+                    out.insert(k.clone(), Value::Int(id));
+                }
+                Value::Array(out)
+            }
+            other => other,
+        },
+        "wp_count_posts" => {
+            let mut counts = wprs_rest::post_api_writes::wp_count_posts(
+                ctx,
+                &bytes_arg(args, 0, ""),
+                &bytes_arg(args, 1, ""),
+            )
+            .map_err(rest)?;
+            if args.get(2).and_then(Json::as_bool).unwrap_or(false) {
+                counts = wprs_rest::post_api_writes::wp_count_posts(
+                    ctx,
+                    &bytes_arg(args, 0, ""),
+                    &bytes_arg(args, 1, ""),
+                )
+                .map_err(rest)?;
+            }
+            match counts {
+                Value::Object { properties, .. } => Value::Array(properties),
+                other => other,
+            }
+        }
+        "update_post_status" => match wprs_rest::wp_update_post_fields(
+            ctx,
+            id,
+            vec![("post_status", bytes_arg(args, 1, ""))],
+        )
+        .map_err(rest)?
+        {
+            Ok(id) => Value::Int(id),
+            Err(_) => Value::Bool(false),
+        },
         "wp_unique_post_slug" => wprs_rest::wp_unique_post_slug_value(
             ctx,
             &bytes_arg(args, 0, ""),
@@ -1185,10 +1244,11 @@ fn run(
         let mut registry = wprs_hooks::Registry::<Ctx>::default();
         for (hook, constant) in case["filters"].as_object().into_iter().flatten() {
             let constant = Value::from_json(constant.clone());
+            let (hook, priority) = hook_spec(hook);
             registry.add(
                 hook,
                 "constant",
-                10,
+                priority,
                 wprs_hooks::Callback {
                     function: Arc::new(move |_, _: &[Value]| constant.clone()),
                     accepted_args: 9,
@@ -1231,10 +1291,11 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
         let mut registry = wprs_hooks::Registry::<Ctx>::default();
         for (hook, constant) in case["filters"].as_object().into_iter().flatten() {
             let constant = Value::from_json(constant.clone());
+            let (hook, priority) = hook_spec(hook);
             registry.add(
                 hook,
                 "constant",
-                10,
+                priority,
                 wprs_hooks::Callback {
                     function: Arc::new(move |_, _: &[Value]| constant.clone()),
                     accepted_args: 9,
@@ -1362,6 +1423,56 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
                     tags::set_query_var(&mut query, &arg(0), arg(1));
                     Ok(Value::Null)
                 }
+                "get_the_ID" => Ok(wprs_query::post_template::get_the_id(data.post.as_ref())),
+                "has_excerpt" => {
+                    wprs_query::post_template::has_excerpt(ctx, &arg(0), data.post.as_ref())
+                        .map(Value::Bool)
+                }
+                "get_post_parent" => {
+                    wprs_query::post_template::get_post_parent(ctx, &arg(0), data.post.as_ref())
+                        .map(|p| {
+                            p.map_or(Value::Null, |row| {
+                                Value::Int(wprs_query::wp_query::post_id(&row))
+                            })
+                        })
+                }
+                "has_post_parent" => {
+                    wprs_query::post_template::has_post_parent(ctx, &arg(0), data.post.as_ref())
+                        .map(Value::Bool)
+                }
+                "get_page_template_slug" => wprs_query::post_template::get_page_template_slug(
+                    ctx,
+                    &arg(0),
+                    data.post.as_ref(),
+                ),
+                "is_page_template" => {
+                    wprs_query::post_template::is_page_template(ctx, &query, &arg(0))
+                        .map(Value::Bool)
+                }
+                "post_custom" => wprs_query::post_template::post_custom(
+                    ctx,
+                    &arg(0).to_string_bytes(),
+                    data.post.as_ref(),
+                ),
+                "query_request" => Ok(query.request.as_ref().map_or(Value::Null, |r| {
+                    Value::String(
+                        r.split_whitespace()
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                            .into_bytes(),
+                    )
+                })),
+                "query_post_ids" => {
+                    let mut out = PhpArray::new();
+                    for (i, post) in query.posts.iter().enumerate() {
+                        out.insert(
+                            Key::Int(i as i64),
+                            Value::Int(wprs_query::wp_query::post_id(post)),
+                        );
+                    }
+                    Ok(Value::Array(out))
+                }
+                "query_found_posts" => Ok(Value::Int(query.found_posts)),
                 "query_vars_serialized" => Ok(Value::String(
                     wprs_php::storage::php_serialize(&Value::Array(query.vars.clone()))
                         .unwrap_or_default(),

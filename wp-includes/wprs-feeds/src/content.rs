@@ -637,7 +637,7 @@ pub fn wp_link_pages_with<C: FeedContext>(
 }
 
 /// post-template.php::_wp_link_page for the global `$post` (`post`).
-fn wp_link_page<C: FeedContext>(ctx: &mut C, post: &Row, i: i64) -> Result<Vec<u8>, FeedError> {
+pub fn wp_link_page<C: FeedContext>(ctx: &mut C, post: &Row, i: i64) -> Result<Vec<u8>, FeedError> {
     let url = if i == 1 {
         get_permalink(ctx, post)?
     } else {

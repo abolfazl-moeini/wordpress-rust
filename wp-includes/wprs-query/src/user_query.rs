@@ -1,6 +1,8 @@
 //! wp-includes/class-wp-user-query.php: fill_query_vars, prepare_query,
 //! query, parse_orderby, parse_order and get_search_sql on a single site
 //! (blog_id 1), for `fields` 'all' or 'ID' (the IDs of the matching users).
+//! The query hooks fire without the query object (callbacks cannot change
+//! the query vars); `users_pre_query` results refuse.
 //!
 //! The role and capability clauses and the deprecated `who=authors` clause
 //! are assigned to WP_Meta_Query::$queries unsanitized, as in PHP: the
@@ -180,17 +182,9 @@ fn append_queries(meta: &mut MetaQuery, extra: Value) {
 
 /// new WP_User_Query( $args ) on the current (only) site.
 pub fn query<C: QueryContext>(ctx: &mut C, args: &PhpArray) -> Result<UserQueryResult, QueryError> {
-    for hook in [
-        "pre_get_users",
-        "pre_user_query",
-        "users_pre_query",
-        "found_users_query",
-        "user_search_columns",
-    ] {
-        if ctx.hooks().has(hook, None, None).to_bool() {
-            return Err(QueryError::Unsupported("WP_User_Query hook callbacks"));
-        }
-    }
+    // `pre_get_users` (the query object by reference; its query vars are
+    // filled again afterwards, which this fill stands for).
+    wprs_hooks::do_action(ctx, "pre_get_users", &[]);
     // fill_query_vars: wp_parse_args over the defaults.
     let mut qv = PhpArray::new();
     let empty = || Value::Array(PhpArray::new());
@@ -561,6 +555,25 @@ pub fn query<C: QueryContext>(ctx: &mut C, args: &PhpArray) -> Result<UserQueryR
                 ]
             };
         }
+        let mut defaults = PhpArray::new();
+        for column in &columns {
+            push(&mut defaults, text(column));
+        }
+        let filtered = wprs_hooks::apply_filters(
+            ctx,
+            "user_search_columns",
+            Value::Array(defaults),
+            &[Value::String(term.clone())],
+        );
+        let Value::Array(filtered) = filtered else {
+            return Err(QueryError::Unsupported(
+                "non-array user_search_columns results",
+            ));
+        };
+        let mut columns: Vec<Vec<u8>> = Vec::new();
+        for (_, column) in filtered.iter() {
+            columns.push(scalar(column, "non-scalar search columns")?);
+        }
         let mut escaped = Vec::new();
         for c in &term {
             if matches!(c, b'_' | b'%' | b'\\') {
@@ -577,10 +590,11 @@ pub fn query<C: QueryContext>(ctx: &mut C, args: &PhpArray) -> Result<UserQueryR
         let searches = columns
             .iter()
             .map(|column| {
-                if *column == "ID" {
-                    Ok(format!("{column} = {}", quote(&term)?))
+                let name = sql_text(column)?;
+                if column == b"ID" {
+                    Ok(format!("{name} = {}", quote(&term)?))
                 } else {
-                    Ok(format!("{column} LIKE {}", quote(&like)?))
+                    Ok(format!("{name} LIKE {}", quote(&like)?))
                 }
             })
             .collect::<Result<Vec<_>, QueryError>>()?;
@@ -604,13 +618,35 @@ pub fn query<C: QueryContext>(ctx: &mut C, args: &PhpArray) -> Result<UserQueryR
     let request = format!(
         "SELECT {fields}\n\t\t\t\t {from}\n\t\t\t\t {wheres}\n\t\t\t\t {orderby_sql}\n\t\t\t\t {limit}"
     );
+    // `pre_user_query` ends prepare_query; query() asks `users_pre_query`
+    // for short-circuited results first.
+    wprs_hooks::do_action(ctx, "pre_user_query", &[]);
+    if !matches!(
+        wprs_hooks::apply_filters(ctx, "users_pre_query", Value::Null, &[]),
+        Value::Null
+    ) {
+        return Err(QueryError::Unsupported("users_pre_query results"));
+    }
     let ids = ctx
         .query_column(&request)?
         .into_iter()
         .map(|id| Value::String(id).to_int())
         .collect();
     let total = if get(&qv, "count_total").to_bool() {
-        ctx.query_column("SELECT FOUND_ROWS()")?
+        let found = match wprs_hooks::apply_filters(
+            ctx,
+            "found_users_query",
+            text("SELECT FOUND_ROWS()"),
+            &[],
+        ) {
+            Value::String(sql) => sql_text(&sql)?,
+            _ => {
+                return Err(QueryError::Unsupported(
+                    "non-string found_users_query results",
+                ));
+            }
+        };
+        ctx.query_column(&found)?
             .first()
             .map_or(0, |n| Value::String(n.clone()).to_int())
     } else {

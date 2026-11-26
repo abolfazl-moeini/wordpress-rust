@@ -881,36 +881,10 @@ fn unique_attachment_slug<C: RestContext>(
     slug: Vec<u8>,
     id: i64,
 ) -> Result<Vec<u8>, RestError> {
-    let prefix = ctx.table_prefix();
-    let taken = |ctx: &mut C, candidate: &[u8]| -> Result<bool, RestError> {
-        Ok(!ctx
-            .query_column(&format!(
-                "SELECT post_name FROM {prefix}posts WHERE post_name = {} AND ID != {id} LIMIT 1",
-                quoted(candidate)
-            ))?
-            .is_empty())
-    };
-    let feeds: [&[u8]; 5] = [b"feed", b"rdf", b"rss", b"rss2", b"atom"];
-    if !(taken(ctx, &slug)? || feeds.contains(&slug.as_slice()) || slug == b"embed") {
-        return Ok(slug);
-    }
-    let mut suffix = 2;
-    loop {
-        let suffix_text = suffix.to_string();
-        let limit = 200 - (suffix_text.len() + 1);
-        let mut base = slug[..slug.len().min(limit)].to_vec();
-        if slug.len() > limit {
-            while base.last() == Some(&b'-') {
-                base.pop();
-            }
-        }
-        base.push(b'-');
-        base.extend_from_slice(suffix_text.as_bytes());
-        if !taken(ctx, &base)? {
-            return Ok(base);
-        }
-        suffix += 1;
-    }
+    Ok(
+        crate::post_save::wp_unique_post_slug_value(ctx, &slug, id, b"inherit", b"attachment", 0)?
+            .to_string_bytes(),
+    )
 }
 
 /// (title, caption) defaults from an upload's image metadata.
@@ -1011,8 +985,46 @@ fn insert_attachment_post_with_status<C: RestContext>(
             return unsupported("attachment writes without unfiltered_html (kses save filters)");
         }
     }
+    // apply_filters( 'wp_insert_post_empty_content', false, $postarr ): an
+    // attachment is never empty unless a callback says so.
+    if wprs_hooks::apply_filters(
+        ctx,
+        "wp_insert_post_empty_content",
+        Value::Bool(false),
+        &[Value::Array(PhpArray::new())],
+    )
+    .to_bool()
+    {
+        return unsupported("wp_insert_post_empty_content refusing an attachment");
+    }
     let slug = title_slug(ctx, &title, b"")?;
     let parent = fields.parent.unwrap_or(0);
+    // wp_insert_post_parent, with its core callback wp_check_post_hierarchy_for_loops().
+    let parent = crate::post_api_writes::wp_check_post_hierarchy_for_loops(ctx, parent, 0)?;
+    let parent = wprs_hooks::apply_filters(
+        ctx,
+        "wp_insert_post_parent",
+        Value::Int(parent),
+        &[
+            Value::Int(0),
+            Value::Array(PhpArray::new()),
+            Value::Array(PhpArray::new()),
+        ],
+    )
+    .to_int();
+    if !slug.is_empty() {
+        let add = wprs_hooks::apply_filters(
+            ctx,
+            "add_trashed_suffix_to_trashed_posts",
+            Value::Bool(true),
+            &[Value::String(slug.clone()), Value::Int(0)],
+        );
+        if add.to_bool() {
+            crate::post_api_writes::wp_add_trashed_suffix_to_post_name_for_trashed_posts(
+                ctx, &slug, 0,
+            )?;
+        }
+    }
     let post_date = site_time(ctx, now)?;
     let post_date_gmt = wprs_php::date::gmdate_mysql(now).into_bytes();
     let comment_status = crate::string_of(
@@ -1048,6 +1060,44 @@ fn insert_attachment_post_with_status<C: RestContext>(
         ("post_mime_type", Field::text(mime)),
         ("guid", Field::Text(guid.clone())),
     ];
+    // apply_filters( 'wp_insert_attachment_data', $data, ... ), then pre_post_insert.
+    let mut data = PhpArray::new();
+    for (name, value) in &row {
+        data.insert(
+            Key::from_bytes(name.as_bytes().to_vec()),
+            match value {
+                Field::Int(n) => Value::Int(*n),
+                Field::Text(t) => Value::String(t.clone()),
+            },
+        );
+    }
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_insert_attachment_data",
+        Value::Array(data.clone()),
+        &[
+            Value::Array(PhpArray::new()),
+            Value::Array(PhpArray::new()),
+            Value::Bool(false),
+        ],
+    );
+    let Value::Array(filtered) = filtered else {
+        return unsupported("wp_insert_attachment_data returning a non-array");
+    };
+    let mut row = row;
+    for (name, value) in row.iter_mut() {
+        let Some(new) = filtered.get(&Key::from_bytes(name.as_bytes().to_vec())) else {
+            return unsupported("wp_insert_attachment_data dropping a column");
+        };
+        *value = match value {
+            Field::Int(_) => Field::Int(new.to_int()),
+            _ => Field::Text(new.to_string_bytes()),
+        };
+    }
+    if filtered.iter().count() != row.len() {
+        return unsupported("wp_insert_attachment_data adding a column");
+    }
+    wprs_hooks::do_action(ctx, "pre_post_insert", &[Value::Array(filtered)]);
     let id = ctx.insert_row("posts", &row).map_err(model_error)? as i64;
     if guid.is_empty() {
         // wp_insert_post: a new post without a GUID gets its permalink.
@@ -1075,6 +1125,16 @@ fn insert_attachment_post_with_status<C: RestContext>(
     if !relative.is_empty() {
         update_meta(ctx, id, "_wp_attached_file", &Value::String(relative))?;
     }
+    let post = crate::posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let post_value = wprs_query::post_functions::wp_post_value(&post);
+    wprs_hooks::do_action(ctx, "add_attachment", &[Value::Int(id)]);
+    let three = [Value::Int(id), post_value, Value::Bool(false)];
+    wprs_hooks::do_action(ctx, "save_post_attachment", &three);
+    let _ = ctx
+        .cache()
+        .delete(&Value::String(b"get_calendar".to_vec()), b"calendar");
+    wprs_hooks::do_action(ctx, "save_post", &three);
+    wprs_hooks::do_action(ctx, "wp_insert_post", &three);
     Ok(id)
 }
 
@@ -2841,8 +2901,24 @@ fn delete_attachment_backups(basedir: &Path, meta: &PhpArray, backups: &PhpArray
 
 /// wp_delete_attachment( $id, true ) once checked: the rows, then
 /// wp_delete_attachment_files().
-fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+/// `Ok(false)` when `pre_delete_attachment` short-circuits.
+fn delete_attachment_rows_and_files<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+) -> Result<bool, RestError> {
     let prefix = ctx.table_prefix();
+    let post_value = posts::get_post(ctx, id)?.map_or(Value::Null, |row| {
+        wprs_query::post_functions::wp_post_value(&row)
+    });
+    let check = wprs_hooks::apply_filters(
+        ctx,
+        "pre_delete_attachment",
+        Value::Null,
+        &[post_value.clone(), Value::Bool(true)],
+    );
+    if !matches!(check, Value::Null) {
+        return Ok(false);
+    }
     let file = meta_rows(ctx, id, "_wp_attached_file")?
         .into_iter()
         .next()
@@ -2861,7 +2937,13 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
     if recount {
         require_unhooked(ctx, "edit_post_attachment")?;
     }
+    // delete_attachment, with its core callback _delete_attachment_theme_mod().
     delete_attachment_theme_mods(ctx, id)?;
+    wprs_hooks::do_action(
+        ctx,
+        "delete_attachment",
+        &[Value::Int(id), post_value.clone()],
+    );
     // wp_delete_object_term_relationships( $post_id, array( 'category', 'post_tag' ) )
     // and get_object_taxonomies( 'attachment' ) (empty in core).
     for taxonomy in ["category", "post_tag"] {
@@ -2896,7 +2978,9 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
     ))?;
     // delete_post runs _wp_delete_post_menu_item before the attachment row goes.
     crate::term_writes::delete_post_menu_items(ctx, id)?;
+    wprs_hooks::do_action(ctx, "delete_post", &[Value::Int(id), post_value.clone()]);
     ctx.query_column(&format!("DELETE FROM {prefix}posts WHERE ID = {id}"))?;
+    wprs_hooks::do_action(ctx, "deleted_post", &[Value::Int(id), post_value.clone()]);
     // wp_delete_attachment_files.
     let basedir = ctx.uploads_basedir();
     let main = if !file.is_empty() && !file.starts_with(b"/") && !file.contains(&b'\\') {
@@ -2944,7 +3028,7 @@ fn delete_attachment_rows_and_files<C: RestContext>(ctx: &mut C, id: i64) -> Res
     if let Some(main) = main {
         let _ = std::fs::remove_file(main);
     }
-    Ok(())
+    Ok(true)
 }
 
 /// wp_delete_attachment( $id, true ): pre-flight checks before deleting.
@@ -2957,16 +3041,13 @@ pub fn wp_delete_attachment_check<C: RestContext>(ctx: &mut C, id: i64) -> Resul
 
 /// wp_delete_attachment( $id, true ) for an existing attachment, with the
 /// hooks it runs required to be unhooked.
-pub fn wp_delete_attachment<C: RestContext>(ctx: &mut C, id: i64) -> Result<(), RestError> {
+/// Returns `Ok(false)` when `pre_delete_attachment` short-circuits.
+pub fn wp_delete_attachment<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestError> {
     wp_delete_attachment_check(ctx, id)?;
     delete_attachment_rows_and_files(ctx, id)
 }
 
-const DELETE_HOOKS: [&str; 13] = [
-    "pre_delete_attachment",
-    "delete_attachment",
-    "delete_post",
-    "deleted_post",
+const DELETE_HOOKS: [&str; 9] = [
     "delete_postmeta",
     "deleted_postmeta",
     "delete_post_meta",
@@ -2998,10 +3079,6 @@ pub(crate) fn delete<C: RestContext + 'static>(
     for hook in [
         "rest_attachment_trashable",
         "rest_delete_attachment",
-        "pre_delete_attachment",
-        "delete_attachment",
-        "delete_post",
-        "deleted_post",
         "delete_postmeta",
         "deleted_postmeta",
         "delete_post_meta",
@@ -3030,7 +3107,9 @@ pub(crate) fn delete<C: RestContext + 'static>(
     }
     delete_attachment_checks(ctx, id)?;
     let previous = posts::written_response(ctx, &posts::ATTACHMENT, id)?.data;
-    delete_attachment_rows_and_files(ctx, id)?;
+    if !delete_attachment_rows_and_files(ctx, id)? {
+        return unsupported("REST attachment deletion short-circuited by pre_delete_attachment");
+    }
     Ok(Ok(crate::RestResponse::new(crate::assoc(vec![
         ("deleted", Value::Bool(true)),
         ("previous", previous),

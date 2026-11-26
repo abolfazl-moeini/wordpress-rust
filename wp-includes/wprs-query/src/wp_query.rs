@@ -815,16 +815,28 @@ impl WpQuery {
         }
         // apply_filters( 'wp_allow_query_attachment_by_filename', false ),
         // then remove_all_filters().
+        let mut by_filename = std::mem::take(&mut self.allow_query_attachment_by_filename);
         if ctx
             .hooks()
             .has("wp_allow_query_attachment_by_filename", None, None)
             .to_bool()
         {
-            return Err(QueryError::Unsupported(
-                "wp_allow_query_attachment_by_filename callbacks",
-            ));
+            if by_filename {
+                // The caller's __return_true sits among other callbacks.
+                return Err(QueryError::Unsupported(
+                    "wp_allow_query_attachment_by_filename callbacks",
+                ));
+            }
+            by_filename = apply_filters(
+                ctx,
+                "wp_allow_query_attachment_by_filename",
+                Value::Bool(false),
+                &[],
+            )
+            .to_bool();
+            ctx.hooks()
+                .remove_all("wp_allow_query_attachment_by_filename", None);
         }
-        let by_filename = std::mem::take(&mut self.allow_query_attachment_by_filename);
         // Parse meta query.
         self.meta_query = MetaQuery::parse_query_vars(&self.vars)?;
         // Set a flag if a 'pre_get_posts' hook changed the query vars.
@@ -1808,6 +1820,11 @@ impl WpQuery {
             where_ += &post_type_where;
         }
 
+        // Filters on WHERE and JOIN prior to paging.
+        if !get(&self.vars, "suppress_filters").is_some_and(Value::to_bool) {
+            where_ = filter_clause(ctx, "posts_where", where_)?;
+            join = filter_clause(ctx, "posts_join", join)?;
+        }
         let q = &self.vars;
         let mut limits = String::new();
         if !get(q, "nopaging").is_some_and(Value::to_bool) && !self.flags.is_singular {
@@ -1891,6 +1908,75 @@ impl WpQuery {
             };
         }
 
+        let mut distinct = String::new();
+        let mut fields = fields;
+        let pieces = |where_: &str,
+                      groupby: &str,
+                      join: &str,
+                      orderby: &str,
+                      distinct: &str,
+                      fields: &str,
+                      limits: &str| {
+            let mut a = PhpArray::new();
+            for (name, value) in [
+                ("where", where_),
+                ("groupby", groupby),
+                ("join", join),
+                ("orderby", orderby),
+                ("distinct", distinct),
+                ("fields", fields),
+                ("limits", limits),
+            ] {
+                a.insert(
+                    Key::from_bytes(name.as_bytes().to_vec()),
+                    text(value.as_bytes()),
+                );
+            }
+            Value::Array(a)
+        };
+        if !get(&self.vars, "suppress_filters").is_some_and(Value::to_bool) {
+            where_ = filter_clause(ctx, "posts_where_paged", where_)?;
+            groupby = filter_clause(ctx, "posts_groupby", groupby)?;
+            join = filter_clause(ctx, "posts_join_paged", join)?;
+            orderby = filter_clause(ctx, "posts_orderby", orderby)?;
+            distinct = filter_clause(ctx, "posts_distinct", distinct)?;
+            limits = filter_clause(ctx, "post_limits", limits)?;
+            fields = filter_clause(ctx, "posts_fields", fields)?;
+            let clauses = apply_filters(
+                ctx,
+                "posts_clauses",
+                pieces(
+                    &where_, &groupby, &join, &orderby, &distinct, &fields, &limits,
+                ),
+                &[],
+            );
+            [where_, groupby, join, orderby, distinct, fields, limits] = read_clauses(clauses)?;
+        }
+        do_action(
+            ctx,
+            "posts_selection",
+            &[text(
+                format!("{where_}{groupby}{orderby}{limits}{join}").as_bytes(),
+            )],
+        );
+        if !get(&self.vars, "suppress_filters").is_some_and(Value::to_bool) {
+            where_ = filter_clause(ctx, "posts_where_request", where_)?;
+            groupby = filter_clause(ctx, "posts_groupby_request", groupby)?;
+            join = filter_clause(ctx, "posts_join_request", join)?;
+            orderby = filter_clause(ctx, "posts_orderby_request", orderby)?;
+            distinct = filter_clause(ctx, "posts_distinct_request", distinct)?;
+            fields = filter_clause(ctx, "posts_fields_request", fields)?;
+            limits = filter_clause(ctx, "post_limits_request", limits)?;
+            let clauses = apply_filters(
+                ctx,
+                "posts_clauses_request",
+                pieces(
+                    &where_, &groupby, &join, &orderby, &distinct, &fields, &limits,
+                ),
+                &[],
+            );
+            [where_, groupby, join, orderby, distinct, fields, limits] = read_clauses(clauses)?;
+        }
         let groupby = if groupby.is_empty() {
             groupby
         } else {
@@ -1906,7 +1992,6 @@ impl WpQuery {
         } else {
             ""
         };
-        let distinct = "";
         let old_request = format!(
             "SELECT {found_rows} {distinct} {fields}\n\t\t\t\t\t FROM {posts} {join}\n\t\t\t\t\t WHERE 1=1 {where_}\n\t\t\t\t\t {groupby}\n\t\t\t\t\t {orderby}\n\t\t\t\t\t {limits}"
         );
@@ -1917,6 +2002,13 @@ impl WpQuery {
                 Value::String(v) => sql_text(&v)?,
                 _ => return Err(QueryError::Unsupported("non-string posts_request")),
             };
+        }
+        // posts_pre_query: a callback returning posts replaces the query.
+        if !matches!(
+            apply_filters(ctx, "posts_pre_query", Value::Null, &[]),
+            Value::Null
+        ) {
+            return Err(QueryError::Unsupported("posts_pre_query results"));
         }
         if fields_var == b"id=>parent" {
             // Rows keep their ID and post_parent columns.
@@ -1951,6 +2043,7 @@ impl WpQuery {
             let ids_request = format!(
                 "SELECT {found_rows} {distinct} {posts}.ID\n\t\t\t\t\t FROM {posts} {join}\n\t\t\t\t\t WHERE 1=1 {where_}\n\t\t\t\t\t {groupby}\n\t\t\t\t\t {orderby}\n\t\t\t\t\t {limits}"
             );
+            let ids_request = filter_clause(ctx, "posts_request_ids", ids_request)?;
             self.request = Some(ids_request.clone());
             let ids = ctx.query_column(&ids_request)?;
             if ids.is_empty() {
@@ -1968,6 +2061,17 @@ impl WpQuery {
             self.posts = ctx.query_rows(&request)?;
             let count = self.posts.len();
             self.set_found_posts(ctx, &limits, count, no_found_rows, ppp)?;
+        }
+        if !suppress && ctx.hooks().has("posts_results", None, None).to_bool() {
+            let mut list = PhpArray::new();
+            for (i, post) in self.posts.iter().enumerate() {
+                list.insert(
+                    Key::Int(i as i64),
+                    crate::post_functions::wp_post_value(post),
+                );
+            }
+            let filtered = apply_filters(ctx, "posts_results", Value::Array(list), &[]);
+            self.posts = rows_from_posts(&filtered)?;
         }
 
         // Singular visibility for anonymous users.
@@ -2138,7 +2242,15 @@ impl WpQuery {
             }
         }
         if !suppress && ctx.hooks().has("the_posts", None, None).to_bool() {
-            return Err(QueryError::Unsupported("the_posts filter adapters"));
+            let mut list = PhpArray::new();
+            for (i, post) in self.posts.iter().enumerate() {
+                list.insert(
+                    Key::Int(i as i64),
+                    crate::post_functions::wp_post_value(post),
+                );
+            }
+            let filtered = apply_filters(ctx, "the_posts", Value::Array(list), &[]);
+            self.posts = rows_from_posts(&filtered)?;
         }
         // update_post_caches(): prime 'posts' and 'post_meta' caches when
         // cache_results is enabled (default true).
@@ -2168,7 +2280,8 @@ impl WpQuery {
             return Ok(());
         }
         self.found_posts = if !limits.is_empty() {
-            let rows = ctx.query_column("SELECT FOUND_ROWS()")?;
+            let sql = filter_clause(ctx, "found_posts_query", "SELECT FOUND_ROWS()".to_owned())?;
+            let rows = ctx.query_column(&sql)?;
             rows.first()
                 .map_or(0, |v| Value::String(v.clone()).to_int())
         } else {
@@ -2247,9 +2360,35 @@ impl WpQuery {
             columns = defaults.to_vec();
         }
         if ctx.hooks().has("post_search_columns", None, None).to_bool() {
-            return Err(QueryError::Unsupported(
-                "post_search_columns filter adapters",
-            ));
+            let mut list = PhpArray::new();
+            for (i, c) in columns.iter().enumerate() {
+                list.insert(Key::Int(i as i64), text(c.as_bytes()));
+            }
+            let search_term = get(q, "s").cloned().unwrap_or(Value::Null);
+            let filtered = apply_filters(
+                ctx,
+                "post_search_columns",
+                Value::Array(list),
+                &[search_term],
+            );
+            let items: Vec<Value> = match filtered {
+                Value::Array(items) => items.iter().map(|(_, v)| v.clone()).collect(),
+                Value::Null => Vec::new(),
+                other => vec![other],
+            };
+            // array_intersect() with the supported columns, in the filtered order.
+            columns = Vec::new();
+            for item in &items {
+                let name = item.to_string_bytes();
+                if let Some(column) = defaults.iter().find(|d| d.as_bytes() == name.as_slice())
+                    && !columns.contains(column)
+                {
+                    columns.push(column);
+                }
+            }
+            if columns.is_empty() {
+                columns = defaults.to_vec();
+            }
         }
         let prefix_value = apply_filters(ctx, "wp_query_search_exclusion_prefix", text(b"-"), &[]);
         let exclusion = php_string(Some(&prefix_value))?;
@@ -2344,6 +2483,66 @@ impl WpQuery {
             format!("(CASE {order}ELSE 6 END)")
         })
     }
+}
+
+/// apply_filters_ref_array( $name, array( $clause, &$this ) ) on an SQL clause.
+fn filter_clause<C: QueryContext>(
+    ctx: &mut C,
+    name: &str,
+    clause: String,
+) -> Result<String, QueryError> {
+    match apply_filters(ctx, name, text(clause.as_bytes()), &[]) {
+        Value::String(v) => sql_text(&v),
+        Value::Int(n) => Ok(n.to_string()),
+        Value::Null | Value::Bool(false) => Ok(String::new()),
+        _ => Err(QueryError::Unsupported("non-string SQL clause filters")),
+    }
+}
+
+/// Post objects (or arrays) a filter returned, back as `posts` rows.
+fn rows_from_posts(value: &Value) -> Result<Vec<Row>, QueryError> {
+    let Value::Array(list) = value else {
+        return Err(QueryError::Unsupported("non-array post lists from filters"));
+    };
+    let mut rows = Vec::new();
+    for (_, post) in list.iter() {
+        let props = match post {
+            Value::Object { properties, .. } => properties,
+            Value::Array(properties) => properties,
+            _ => return Err(QueryError::Unsupported("non-object posts from filters")),
+        };
+        let mut row: Row = Vec::new();
+        for (key, value) in props.iter() {
+            let name = match key {
+                Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                Key::Int(n) => n.to_string(),
+            };
+            if name == "filter" {
+                continue;
+            }
+            row.push((name, Some(value.to_string_bytes())));
+        }
+        rows.push(row);
+    }
+    Ok(rows)
+}
+
+/// `(array) posts_clauses` read back as `$clauses['where'] ?? ''` and so on.
+fn read_clauses(clauses: Value) -> Result<[String; 7], QueryError> {
+    let Value::Array(clauses) = clauses else {
+        return Err(QueryError::Unsupported("non-array posts_clauses"));
+    };
+    let mut out: [String; 7] = Default::default();
+    for (slot, name) in out.iter_mut().zip([
+        "where", "groupby", "join", "orderby", "distinct", "fields", "limits",
+    ]) {
+        *slot = match clauses.get(&Key::from_bytes(name.as_bytes().to_vec())) {
+            Some(Value::String(v)) => sql_text(v)?,
+            Some(Value::Null) | None => String::new(),
+            Some(other) => sql_text(&other.to_string_bytes())?,
+        };
+    }
+    Ok(out)
 }
 
 /// The comment_feed_* filters WP_Query applies unless filters are suppressed.

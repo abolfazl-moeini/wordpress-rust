@@ -17,7 +17,7 @@ def esc(s):
     return "'" + s.replace('\\', '\\\\').replace("'", "\\'") + "'"
 
 
-def dataset(rng):
+def dataset(rng, templates=False):
     def stamp(lo=2018, hi=2025):
         return '%04d-%02d-%02d %02d:%02d:%02d' % (rng.randint(lo, hi), rng.randint(1, 12), rng.randint(1, 28),
                                                 rng.randint(0, 23), rng.randint(0, 59), rng.randint(0, 59))
@@ -70,6 +70,9 @@ def dataset(rng):
             meta.append(f"({B + pid},'_wp_old_slug',{esc(rng.choice(['old-a', 'old-b', 'post-%d' % (pid + 1)]))})")
         if rng.random() < .6:
             meta.append(f"({B + pid},'_wp_old_date',{esc('%04d-%02d-%02d' % (rng.choice([2020, 2021]), rng.choice([1, 2]), rng.choice([1, 5, 9])))})")
+    if templates:  # page templates; the write suite trashes pages, which a template would refuse
+        meta.append(f"({B + 2},'_wp_page_template','tpl/wide.php')")
+        meta.append(f"({B + 4},'_wp_page_template','default')")
     setup = []
     for table in ('posts', 'postmeta'):
         setup.append(f'CREATE TEMPORARY TABLE {{prefix}}api_probe_{table} LIKE {{prefix}}{table}')
@@ -87,19 +90,19 @@ def mask(value):
     import datetime
     import re
     today = datetime.datetime.utcnow()
-    near = {(today + datetime.timedelta(days=d)).strftime('%Y-%m-%d') for d in (-1, 0, 1)}
+    near = {(today + datetime.timedelta(days=d)).strftime('%Y-%m-%d') for d in (-4, -3, -2, -1, 0, 1)}
     text = json.dumps(value, sort_keys=True)
     # transported strings are hex: decode, mask, re-encode only for datetime-looking cells
     def cell(match):
         raw = bytes.fromhex(match.group(1)).decode('utf8', 'replace')
         if re.fullmatch(r'(\d{4}-\d\d-\d\d) \d\d:\d\d:\d\d', raw) and raw[:10] in near:
             return '"bytes": "<now>"'
-        if re.fullmatch(r'\d{10}', raw) and abs(int(raw) - today.timestamp()) < 172800:
+        if re.fullmatch(r'\d{10}', raw) and abs(int(raw) - today.timestamp()) < 400000:
             return '"bytes": "<now>"'
         if re.fullmatch(r'\$wp\$2y\$10\$[./A-Za-z0-9]{53}', raw) and raw != '$wp$2y$10$y4l6RoXqKeFhxsLK/f6s0uMEsB9qWaLEYZSBwfyUeR.ctKZMTr10W':
             return '"bytes": "<hash>"'
         m = re.fullmatch(r'(\d{10}):(\$generic\$[A-Za-z0-9_-]+)', raw)
-        if m and abs(int(m.group(1)) - today.timestamp()) < 172800:
+        if m and abs(int(m.group(1)) - today.timestamp()) < 400000:
             return '"bytes": "<now>:' + m.group(2) + '"'
         return match.group(0)
     return re.sub(r'"bytes": "([0-9a-f]*)"', cell, text)
@@ -228,7 +231,14 @@ def write_setup(rng):
              (212, 'Dup', 'dup-slug', 'trash', 'attachment'), (213, 'Done', 'gone__trashed', 'trash', 'post'),
              (214, 'Pic', 'pic', 'inherit', 'attachment', 'image/jpeg'), (215, 'Pdf', 'pdf', 'inherit', 'attachment', 'application/pdf'),
              (216, 'Fut', 'fut', 'future', 'post'), (217, 'Ping', 'ping', 'draft', 'post'), (218, 'Guid', 'guid-empty', 'draft', 'post'),
-             (219, 'Talk', 'talk', 'publish', 'post'), (220, 'Talk2', 'talk-2', 'draft', 'post'), (221, 'Talk3', 'talk-3', 'publish', 'page'), (222, 'Keep', 'keep', 'publish', 'post')]
+             (900, 'Twin', 'twin', 'publish', 'post'), (904, 'Soon', 'soon', 'draft', 'post'), (905, 'Soon page', 'soon-page', 'draft', 'page'), (901, 'Twin', 'twin', 'trash', 'post'), (902, 'Pair', 'pair', 'publish', 'post'), (903, 'Pair', 'pair', 'trash', 'post'),
+             (219, 'Talk', 'talk', 'publish', 'post'), (220, 'Talk2', 'talk-2', 'draft', 'post'), (221, 'Talk3', 'talk-3', 'publish', 'page'), (222, 'Keep', 'keep', 'publish', 'post'),
+             (223, 'Target', 'target', 'publish', 'post'), (224, 'Target2', 'target-2', 'publish', 'post'), (225, 'Target3', 'target-3', 'publish', 'post'),
+             (230, 'Link', 'link', 'publish', 'nav_menu_item'), (231, 'To post', '231', 'publish', 'nav_menu_item'),
+             (232, 'To post b', '232', 'publish', 'nav_menu_item'), (233, 'To item', '233', 'publish', 'nav_menu_item'),
+             (234, 'To post c', '234', 'draft', 'nav_menu_item'), (235, 'To cat', '235', 'publish', 'nav_menu_item'),
+             (236, 'Link b', '236', 'publish', 'nav_menu_item'), (237, 'Link c', '237', 'publish', 'nav_menu_item'),
+             (238, 'Link d', '238', 'publish', 'nav_menu_item')]
     values = ','.join(
         f"({B + pid},1,'2022-01-01 00:00:00','2022-01-01 00:00:00','',{esc(title)},'',{esc(status)},'open','open','',"
         f"{esc(name)},'','','2022-01-02 00:00:00','2022-01-02 00:00:00','',0,{esc('http://example.test/?p=%d' % (B + pid))},0,"
@@ -242,6 +252,19 @@ def write_setup(rng):
     setup.append("UPDATE {prefix}posts SET guid = '' WHERE ID IN (%d, %d)" % (B + 216, B + 218))
     setup.append("INSERT INTO {prefix}postmeta (post_id,meta_key,meta_value) VALUES (%d,'_wp_page_template','templates/wide.php'),(%d,'_wp_page_template','default'),"
                  "(%d,'extra','one'),(%d,'extra','two'),(%d,'Mixed','c')" % (B + 215, B + 214, B + 215, B + 215, B + 214))
+    # A nav_menu with menu items: custom links, items pointing at posts, at a menu item and at a term.
+    setup.append("INSERT INTO {prefix}terms (term_id,name,slug,term_group) VALUES (7001,'Probe Menu','probe-menu',0)")
+    setup.append("INSERT INTO {prefix}term_taxonomy (term_taxonomy_id,term_id,taxonomy,description,parent,count) VALUES (7001,7001,'nav_menu','',0,9)")
+    menu = [(230, 'custom', 'custom', 230, 0), (231, 'post_type', 'post', 223, 0), (232, 'post_type', 'post', 223, 231),
+            (233, 'post_type', 'nav_menu_item', 230, 230), (234, 'post_type', 'post', 224, 0), (235, 'taxonomy', 'category', 1, 0),
+            (236, 'custom', 'custom', 236, 0), (237, 'custom', 'custom', 237, 0), (238, 'custom', 'custom', 238, 0)]
+    for pid, kind, obj, obj_id, parent in menu:
+        for key, value in (('_menu_item_type', kind), ('_menu_item_menu_item_parent', str(parent)), ('_menu_item_object_id', str(obj_id)),
+                           ('_menu_item_object', obj), ('_menu_item_target', ''), ('_menu_item_classes', '[""]'),
+                           ('_menu_item_url', 'http://example.test/%d' % pid)):
+            setup.append("INSERT INTO {prefix}postmeta (post_id,meta_key,meta_value) VALUES (%d,%s,%s)" % (B + pid, esc(key), esc(value)))
+        setup.append("INSERT INTO {prefix}term_relationships (object_id,term_taxonomy_id,term_order) VALUES (%d,7001,0)" % (B + pid))
+    setup.append("UPDATE {prefix}posts SET menu_order = id - %d WHERE ID BETWEEN %d AND %d" % (B + 229, B + 230, B + 238))
     comments = [(1, 200, '1'), (2, 200, '0'), (3, 200, 'spam'), (4, 201, '1'), (5, 201, 'trash'), (6, 202, 'post-trashed'),
                 (7, 202, '1'), (8, 203, '0'), (9, 219, '1'), (10, 219, '0'), (11, 219, 'spam'), (12, 220, '1'), (13, 221, '1'), (14, 221, 'trash')]
     setup.append('INSERT INTO {prefix}comments (comment_ID,comment_post_ID,comment_author,comment_author_email,'
@@ -315,7 +338,12 @@ def write_calls(rng, info):
             call('transition_op', '_transition_post_status', new, old, p, {'seed': seeds}, ids=[pid], filters=SITE)
             call('transition_op', '_update_term_count_on_transition_post_status', new, old, p, {}, ids=[pid])
             call('cron_events', 'publish_future_post')
+    counted = {'update_post_term_count_statuses': ['publish', 'draft']}
+    for new, old in (('draft', 'pending'), ('publish', 'draft'), ('pending', 'publish'), ('draft', 'draft')):
+        call('transition_op', '_update_term_count_on_transition_post_status', new, old, B + 217, {}, ids=[217], filters=counted)
+    call('wp_set_post_tags', B + 217, 'gamma', True, ids=[217], filters=counted)
     for pid in (216, 217, 218):
+        call('transition_op', '_transition_post_status', 'publish', 'private', B + pid, {}, ids=[pid], filters=dict(SITE, private_to_published=1))
         call('transition_op', '_future_post_hook', 'future', 'draft', B + pid if pid < B else pid, {}, ids=[pid], filters=SITE)
         call('cron_events', 'publish_future_post')
     for clear in (False, True, False, True, True, False):
@@ -341,6 +369,8 @@ def write_calls(rng, info):
                 call('wp_mime_type_icon', m, filters=SITE)
             else:
                 call('wp_mime_type_icon', m, ext, filters=SITE)
+    for m in ('image/png', B + 214, 999999):
+        call('wp_mime_type_icon', m, '.svg', filters=dict(SITE, wp_mime_type_icon='http://x.test/i.svg'))
     for pid in (B + 20, B + 1, pic, 999999, 0):
         call('get_page', pid)
     for url in ('http://site.test/?attachment_id=%d' % pic, 'http://site.test/?p=%d' % (B + 20), 'http://site.test/?p=%d' % pic,
@@ -396,6 +426,10 @@ def write_calls(rng, info):
         call('wp_trash_post_comments', B + pid if pid < B else pid, ids=[pid] if pid < 999999 else [])
     for pid in (200, 201, 202, 203):
         call('wp_untrash_post_comments', B + pid, ids=[pid])
+    call('wp_trash_post', B + 900, ids=[900, 901])
+    call('wp_untrash_post', B + 900, ids=[900, 901])
+    call('wp_trash_post', B + 902, ids=[902, 903])
+    call('wp_untrash_post', B + 902, ids=[902, 903], filters={'add_trashed_suffix_to_trashed_posts': False})
     # The trash/delete flows with comments and their short-circuit filters.
     call('wp_trash_post', B + 222, ids=[222], filters={'pre_trash_post': False})
     call('wp_delete_post', B + 222, True, ids=[222], filters={'pre_delete_post': False})
@@ -418,6 +452,9 @@ def write_calls(rng, info):
         call('get_private_posts_cap_sql', pt)
     for pt in (['post', 'page'], ['post', 'nope'], ['nope'], [], 'wp_block', 'attachment'):
         call('get_private_posts_cap_sql', pt)
+    for pt in ('post', ['post', 'page'], 'nope'):
+        call('get_private_posts_cap_sql', pt, filters={'pub_priv_sql_capability': 'read'})
+        call('get_private_posts_cap_sql', pt, filters={'pub_priv_sql_capability': ''})
     for pid in [B + 20, B + 1, B + 60, B + 85, 999999, 0]:
         call('use_block_editor_for_post', pid)
         call('is_post_embeddable', pid)
@@ -444,6 +481,11 @@ def write_calls(rng, info):
         call('set_option', 'sticky_posts', start)
         for op, pid in (('stick', 5), ('stick', 8), ('stick', '8'), ('unstick', 7), ('unstick', 99), ('stick', 0), ('unstick', 5), ('unstick', 3), ('stick', 3)):
             call('sticky_op', op, pid)
+    # Transition hooks: callbacks after the core ones run; earlier ones are refused.
+    hooked = {'transition_post_status@25': 1, 'draft_to_publish': 1, 'publish_post@15': 1, 'publish_page@10': 1, 'post_updated@20': 1, 'wp_after_insert_post': 1}
+    call('update_post_status', B + 904, 'publish', ids=[904], filters=dict(SITE, **hooked))
+    call('update_post_status', B + 905, 'publish', ids=[905], filters=dict(SITE, **hooked))
+    call('update_post_status', B + 904, 'draft', ids=[904], filters=dict(SITE, publish_to_draft=1, draft_post=1))
     # wp_insert_post() for a draft page, with the insert filters (new IDs follow the fixed posts).
     nid = 223
     for title, content, flt in (('Fresh page', 'Body', {}), ('Parented', 'Body', {'wp_insert_post_parent': B + 1}), ('', '', {}),
@@ -459,6 +501,25 @@ def write_calls(rng, info):
                                                               ('Feed', None, None, 'text/plain', '', None, 'feed.txt'), ('Über Bild', None, None, 'image/gif', '', 0, 'u.gif')):
         call('insert_attachment', title, content, excerpt, mime, guid, parent, file, ids=[nid])
         nid += 1
+    call('insert_attachment', 'Parented', None, None, 'image/png', 'http://site.test/p.png', None, 'p.png', filters={'wp_insert_post_parent': B + 4})
+    call('insert_attachment', 'dup-slug', None, None, 'image/png', 'http://site.test/d.png', None, 'd.png')
+    call('insert_attachment', 'Twin', None, None, 'image/png', 'http://site.test/t.png', None, 't.png', filters={'add_trashed_suffix_to_trashed_posts': False})
+    page_args = [{}, {'child_of': B + 1}, {'child_of': B + 4}, {'parent': 0}, {'parent': B + 1}, {'parent': [B + 1, B + 4]}, {'hierarchical': 0},
+                 {'sort_column': 'menu_order'}, {'sort_column': 'menu_order, post_title', 'sort_order': 'DESC'}, {'sort_column': 'post_modified_gmt, ID'},
+                 {'exclude': [B + 2]}, {'exclude': '%d,%d' % (B + 2, B + 3), 'hierarchical': 0}, {'include': [B + 1, B + 5]}, {'include': '%d' % (B + 6), 'child_of': B + 1},
+                 {'authors': '1'}, {'authors': 'wprs_admin,2'}, {'authors': 'nobody'}, {'number': 3}, {'number': 2, 'offset': 1, 'hierarchical': 0},
+                 {'exclude_tree': B + 1}, {'exclude_tree': [B + 4, B + 14]}, {'post_status': 'publish,private'}, {'post_status': ['draft']},
+                 {'post_status': 'bogus'}, {'post_type': 'post'}, {'post_type': 'nope'}, {'post_type': ['page']}, {'meta_key': 'color'},
+                 'child_of=%d&sort_column=post_name' % (B + 1), {'sort_column': 'ID', 'hierarchical': 0}]
+    for pt in ('post', 'page', 'attachment', 'book', 'nope', 'revision', 'nav_menu_item', ''):
+        for perm in ('', 'readable'):
+            call('wp_count_posts', pt, perm, False)
+            call('wp_count_posts', pt, perm, True)
+    call('wp_count_posts', 'post', '', False, filters={'wp_count_posts': {'publish': 1}})
+    for args in page_args:
+        call('get_pages', args)
+    call('get_pages', {}, filters={'get_pages_query_args': {'post_type': 'page', 'posts_per_page': 1, 'orderby': 'ID'}})
+    call('get_pages', {}, filters={'get_pages': []})
     slugs = ['post-21', 'post-22', 'POST-21', 'about', 'team', 'bio', 'img-60', 'img-61', 'book-85', 'feed', 'rss2', 'embed', 'atom', '123', '2', '13', '32',
              'page2', 'page', 'fresh', 'trash-page__trashed', '%c3%bcn%c3%af-c%c3%b6d%c3%a9', 'x' * 199, 'x' * 205, 'post-21-2', 'cmt-200', '']
     for slug in slugs:
@@ -482,6 +543,32 @@ def write_calls(rng, info):
             if key in ('', '0') and pid == 214:
                 continue  # raw values: PHP serializes arrays, Rust stores JSON
             call('wp_post_get', p, key)
+    menu_ids = [230, 231, 232, 233, 234, 235, 236, 237, 238]
+    call('wp_delete_post', B + 236, True, ids=menu_ids)
+    call('wp_delete_post', B + 236, False, ids=menu_ids)
+    call('wp_delete_post', B + 237, True, ids=menu_ids, filters={'pre_delete_post': False})
+    call('wp_delete_post', B + 237, True, ids=menu_ids, filters={'pre_delete_post': True})
+    call('wp_delete_post', B + 237, True, ids=menu_ids, filters={'before_delete_post': 1, 'delete_post': 1, 'deleted_post': 1, 'after_delete_post': 1})
+    call('wp_delete_post', B + 238, True, ids=menu_ids, filters={'delete_post_nav_menu_item': 1, 'deleted_post_nav_menu_item': 1})
+    call('wp_delete_post', B + 232, True, ids=menu_ids)
+    call('wp_delete_post', B + 235, True, ids=menu_ids)
+    call('wp_delete_post', B + 234, False, ids=menu_ids)
+    call('wp_delete_post', B + 223, True, ids=[223] + menu_ids, filters={'delete_post_nav_menu_item': 1, 'deleted_post': 1})
+    call('wp_delete_post', B + 230, True, ids=[223] + menu_ids)
+    call('wp_delete_post', B + 224, True, ids=[224] + menu_ids)
+    call('wp_delete_post', 999999 + 230, True, ids=[])
+    call('wp_delete_post', B + 215, True, ids=[215], filters={'pre_delete_attachment': False})
+    call('wp_delete_post', B + 215, True, ids=[215], filters={'delete_attachment': 1, 'delete_post': 1, 'deleted_post': 1})
+    # WP_Rewrite::rewrite_rules with a permalink structure from pre_option_permalink_structure.
+    one = {'^x/?$': 'index.php?x=1'}
+    for structure in ('/%year%/%monthnum%/%postname%/', '/%postname%/', '/%post_id%', ''):
+        pre = {'pre_option_permalink_structure': structure}
+        call('rewrite_rules_op', filters=pre)
+        for hook in ('post_rewrite_rules', 'date_rewrite_rules', 'root_rewrite_rules', 'comments_rewrite_rules', 'search_rewrite_rules',
+                     'author_rewrite_rules', 'page_rewrite_rules', 'category_rewrite_rules', 'post_tag_rewrite_rules',
+                     'post_format_rewrite_rules', 'rewrite_rules_array'):
+            call('rewrite_rules_op', filters=dict(pre, **{hook: one}))
+        call('rewrite_rules_op', filters=dict(pre, generate_rewrite_rules=1, post_rewrite_rules={}))
     return out
 
 
@@ -547,6 +634,31 @@ def query_cases(rng):
                   {'fn': 'is_main_query', 'args': []}]
         out.append({'vars': vars_, 'main': True, 'calls': calls})
     out.append({'vars': {'p': 1}, 'main': False, 'calls': [{'fn': 'is_main_query', 'args': []}, {'fn': 'is_single', 'args': []}]})
+    out.append({'vars': {'s': 'img', 'post_type': 'attachment', 'post_status': 'inherit'}, 'main': False, 'filters': {'wp_allow_query_attachment_by_filename': True},
+                'calls': [{'fn': 'query_request', 'args': []}, {'fn': 'query_post_ids', 'args': []}]})
+    for flt in ({'post_search_columns': ['post_title']}, {'post_search_columns': ['post_excerpt', 'nope']}, {'post_search_columns': []}, {'post_search_columns': 'post_content'}):
+        out.append({'vars': {'s': 'alpha', 'post_type': 'post'}, 'main': False, 'filters': flt, 'calls': [{'fn': 'query_post_ids', 'args': []}, {'fn': 'query_found_posts', 'args': []}]})
+    feed_calls = [{'fn': 'have_comments', 'args': []}, {'fn': 'the_comment', 'args': []}, {'fn': 'have_comments', 'args': []}, {'fn': 'the_comment', 'args': []}]
+    for flt in ({'comment_feed_limits': 'LIMIT 1'}, {'comment_feed_orderby': 'comment_ID ASC'}, {'comment_feed_where': "WHERE comment_approved = '1'"},
+                {'comment_feed_join': ''}, {'comment_feed_groupby': 'comment_ID'}):
+        for vars_ in ({'feed': 'comments-rss2'}, {'p': 1, 'feed': 'comments-rss2'}):
+            if ('comment_feed_where' in flt or 'comment_feed_join' in flt) and 'p' not in vars_:
+                continue  # a replaced WHERE without the post join's table names fails on both sides
+            out.append({'vars': vars_, 'main': True, 'snapshot': True, 'filters': flt, 'calls': feed_calls})
+    clause_calls = [{'fn': 'query_request', 'args': []}, {'fn': 'query_post_ids', 'args': []}, {'fn': 'query_found_posts', 'args': []}]
+    base = {'post_type': 'post', 'posts_per_page': 3, 'orderby': 'ID', 'order': 'ASC'}
+    for flt in ({'posts_where': ' AND wp_posts.ID > 100025'}, {'posts_join': ''}, {'posts_where_paged': " AND wp_posts.post_status = 'publish'"},
+                {'posts_groupby': 'wp_posts.ID'}, {'posts_join_paged': ''}, {'posts_orderby': 'wp_posts.ID DESC'}, {'posts_distinct': 'DISTINCT'},
+                {'post_limits': 'LIMIT 2'}, {'posts_fields': 'wp_posts.*'}, {'posts_where_request': ' AND wp_posts.ID < 100030'},
+                {'posts_groupby_request': ''}, {'posts_join_request': ''}, {'posts_orderby_request': 'wp_posts.post_title ASC'},
+                {'posts_distinct_request': ''}, {'posts_fields_request': 'wp_posts.*'}, {'post_limits_request': 'LIMIT 0, 1'},
+                {'posts_clauses': {'where': " AND wp_posts.post_type = 'page'", 'join': '', 'orderby': 'wp_posts.ID DESC', 'limits': 'LIMIT 4',
+                                   'fields': 'wp_posts.*', 'groupby': '', 'distinct': ''}},
+                {'posts_clauses_request': {'where': " AND wp_posts.ID = 100001", 'fields': 'wp_posts.*'}}, {'posts_selection': 1},
+                {'posts_request_ids': 'SELECT wp_posts.ID FROM wp_posts WHERE wp_posts.ID IN (100020, 100001) ORDER BY wp_posts.ID'},
+                {'found_posts_query': 'SELECT 42'}, {'posts_results': []}, {'posts_pre_query': None}, {'the_posts': []}):
+        out.append({'vars': base, 'main': False, 'filters': flt, 'calls': clause_calls})
+        out.append({'vars': dict(base, suppress_filters=True), 'main': False, 'filters': flt, 'calls': clause_calls})
     for vars_ in ({'feed': 'comments-rss2'}, {'p': 1, 'feed': 'comments-rss2'}, {'feed': 'comments-rss2', 'posts_per_page': 2}, {'p': 9999, 'feed': 'comments-rss2'}):
         calls = [{'fn': 'have_comments', 'args': []}]
         for _ in range(6):
@@ -663,6 +775,10 @@ def user_calls(rng):
             call('user_query_info', extra)
     call('get_users')
     call('get_users', 'role=administrator&fields=ID')
+    for filters in ({'user_search_columns': ['user_email']}, {'user_search_columns': ['ID', 'display_name']},
+                    {'found_users_query': 'SELECT 42'}, {'users_pre_query': None}, {'pre_get_users': 1, 'pre_user_query': 1}):
+        call('user_query_info', {'search': '*a*', 'number': 2}, filters=filters)
+        call('get_users', {'search': '1', 'orderby': 'ID'}, filters=filters)
     for uid in (U + 1, U + 2, 1, 2, 3, str(U + 1), ' %d' % (U + 2), '%d.5' % (U + 1), float(U + 1) + .5, 0, -1, '-3', 'abc', '', None, True, False, 999999999, '1e1', [1], '0x1A'):
         call('get_user', uid)
     for uid in [U + 1, U + 2, 3]:
@@ -887,7 +1003,7 @@ def cases(native, root, local, binary, config, selected, fetch=None):
 SITE = {'pre_option_home': 'http://site.test', 'pre_option_siteurl': 'http://site.test'}
 LOOP_VARS = [{'post_type': 'post', 'posts_per_page': 5}, {'post_type': 'page', 'posts_per_page': -1},
              {'p': B + 20}, {'p': B + 21, 'page': 2}, {'post_type': 'any', 'post_status': 'any', 'posts_per_page': 3, 'orderby': 'ID'},
-             {'page_id': B + 1}, {'name': 'post-22'}, {'post_type': 'post', 'posts_per_page': 2, 'paged': 2},
+             {'page_id': B + 1}, {'page_id': B + 2}, {'page_id': B + 4}, {'name': 'post-22'}, {'post_type': 'post', 'posts_per_page': 2, 'paged': 2},
              {'s': 'alpha', 'post_type': 'post'}, {'post_type': 'nope'}, {'feed': 'rss2', 'post_type': 'post', 'posts_per_page': 2},
              {'post_type': 'post', 'posts_per_page': 1, 'post_status': 'any', 'author': 2}, {'p': B + 99999}]
 
@@ -899,6 +1015,14 @@ def loop_cases(rng, setup_info):
         calls = [{'fn': 'in_the_loop', 'args': []}]
         for _ in range(8):
             calls += [{'fn': 'have_posts', 'args': []}, {'fn': 'the_post', 'args': []}, {'fn': 'in_the_loop', 'args': []}]
+            calls += [{'fn': 'get_the_ID', 'args': []}, {'fn': 'has_excerpt', 'args': []}, {'fn': 'get_post_parent', 'args': []},
+                      {'fn': 'has_post_parent', 'args': []}, {'fn': 'get_page_template_slug', 'args': []}, {'fn': 'post_custom', 'args': ['color']},
+                      {'fn': 'post_custom', 'args': ['nope']}, {'fn': 'post_custom', 'args': ['_wp_old_slug']}]
+        for a in (B + 20, B + 2, B + 6, B + 9, B + 60, 0, 999999, str(B + 4)):
+            calls += [{'fn': 'has_excerpt', 'args': [a]}, {'fn': 'get_post_parent', 'args': [a]}, {'fn': 'has_post_parent', 'args': [a]},
+                      {'fn': 'get_page_template_slug', 'args': [a]}]
+        for tpl in ('', 'default', 'tpl/wide.php', ['default'], ['tpl/wide.php', 'x.php'], ['x.php'], 'x.php'):
+            calls.append({'fn': 'is_page_template', 'args': [tpl]})
         calls += [{'fn': 'have_posts', 'args': []}, {'fn': 'in_the_loop', 'args': []}, {'fn': 'rewind_posts', 'args': []},
                   {'fn': 'next_post', 'args': []}, {'fn': 'wp_reset_postdata', 'args': []}, {'fn': 'the_post', 'args': []},
                   {'fn': 'wp_reset_postdata', 'args': []}, {'fn': 'wp_reset_query', 'args': []}]
@@ -929,7 +1053,7 @@ def run_loop(suite, native, root, local, binary, config, selected):
     if selected is not None and selected != suite:
         return []
     rng = random.Random(SEED)
-    setup, info = dataset(rng)
+    setup, info = dataset(rng, templates=True)
     return run_queries(suite, native, root, local, binary, config, selected, payload={'setup': setup, 'queries': loop_cases(rng, info)})
 
 

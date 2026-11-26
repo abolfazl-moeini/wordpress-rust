@@ -19,6 +19,13 @@ PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2', '/?tag=wprs-tag', '/?m=202402'
 # count in function statics for the life of its process, so a suite that
 # renders images runs on one path only.
 SUITE_PATHS = {
+    'theme:tags-list-pages': ['/', '/?page_id=12', '/?p=5'],
+    'theme:tags-post-content': ['/?p=5', '/?page_id=12', '/'],
+    # Attachment content first: once a block post renders, PHP's do_blocks moves
+    # wpautop after prepend_attachment for the rest of the process.
+    'theme:tags-attachment-content': ['/?attachment_id=28'],
+    'theme:tags-revisions': ['/?p=5'],
+    'theme:tags-post-template': ['/?p=5', '/?page_id=12', '/', '/?p=999999999'],
     'theme:tags-logo': ['/'],
     'theme:tags-logo-post': ['/?p=5'],
     'theme:tags-logo-page': ['/?page_id=12'],
@@ -49,6 +56,53 @@ SHOWS = ['', 'name', 'description', 'url', 'wpurl', 'rdf_url', 'rss_url', 'rss2_
          'html_type', 'version', 'language', 'text_direction', 'home', 'siteurl', 'bogus']
 
 SUITES = {
+    'theme:tags-list-pages': ([
+        _op('wp_list_pages'), _op('wp_list_pages', {'echo': 0}), _op('wp_list_pages', {'echo': 0, 'title_li': ''}),
+        _op('wp_list_pages', {'echo': 0, 'depth': 1}), _op('wp_list_pages', {'echo': 0, 'depth': -1, 'title_li': 'All'}),
+        _op('wp_list_pages', {'echo': 0, 'depth': 2, 'item_spacing': 'discard'}), _op('wp_list_pages', {'echo': 0, 'item_spacing': 'bogus'}),
+        _op('wp_list_pages', {'echo': 0, 'show_date': 'created'}), _op('wp_list_pages', {'echo': 0, 'show_date': 'modified', 'date_format': 'Y-m-d'}),
+        _op('wp_list_pages', {'echo': 0, 'link_before': '<span>', 'link_after': '</span>'}), _op('wp_list_pages', {'echo': 0, 'sort_column': 'post_title'}),
+        _op('wp_list_pages', {'echo': 0, 'exclude': '2, x3'}), _op('wp_list_pages', {'echo': 0, 'child_of': 2}),
+        _op('wp_list_pages', {'echo': 0, 'authors': '1'}), _op('wp_list_pages', 'echo=0&title_li=&sort_column=ID'),
+        _op('wp_list_pages', {'echo': 0, 'post_status': 'publish,private'}),
+        _op('wp_dropdown_pages'), _op('wp_dropdown_pages', {'echo': 0}), _op('wp_dropdown_pages', {'echo': 0, 'selected': 12, 'depth': 1}),
+        _op('wp_dropdown_pages', {'echo': 0, 'name': 'p', 'class': 'c x', 'show_option_none': 'None', 'option_none_value': '0', 'show_option_no_change': 'Same'}),
+        _op('wp_dropdown_pages', {'echo': 0, 'value_field': 'post_name', 'depth': -1}), _op('wp_dropdown_pages', {'echo': 0, 'value_field': 'nope', 'child_of': 2}),
+        _op('wp_dropdown_pages', {'echo': 0, 'post_type': 'post'}),
+        _op('wp_page_menu'), _op('wp_page_menu', {'echo': False}), _op('wp_page_menu', {'echo': False, 'show_home': True}),
+        _op('wp_page_menu', {'echo': False, 'show_home': 'Start', 'menu_id': 'm', 'menu_class': 'a b', 'container': 'nav'}),
+        _op('wp_page_menu', {'echo': False, 'item_spacing': 'preserve', 'fallback_cb': 'wp_page_menu', 'container': ''}),
+        _op('wp_page_menu', {'echo': False, 'before': '<ol>', 'after': '</ol>', 'link_before': '[', 'link_after': ']', 'show_home': 1}),
+        _op('wp_page_menu', {'echo': False, 'exclude': '2', 'show_home': '1'}),
+    ], False),
+    # Avatars carry PHP's per-process loading-optimization count: one path.
+    # Only fixture posts with fixed dates: human_time_diff reads the clock.
+    'theme:tags-revisions': ([
+        *[_op('wp_post_revision_title_expanded', i) for i in (5, 12, 4, 6, 7, 8, 9, 10, 11, 13, 14, 15, 28, 999999)], _op('wp_post_revision_title_expanded', 5, False), *[_op('wp_list_post_revisions', i) for i in (5, 12, 1, 4, 999999)], _op('wp_list_post_revisions', 5, 'revision'), _op('wp_list_post_revisions', 5, 'autosave'), _op('wp_list_post_revisions'), _op('add_filter', 'wp_post_revision_title_expanded', '__return_empty_string'), _op('wp_post_revision_title_expanded', 5), _op('remove_filter', 'wp_post_revision_title_expanded', '__return_empty_string'),
+    ], False),
+    'theme:tags-attachment-content': ([
+        _op('get_the_content'), _op('the_content'),
+        _op('add_filter', 'prepend_attachment', '__return_empty_string'), _op('the_content'),
+        _op('remove_filter', 'prepend_attachment', '__return_empty_string'), _op('the_excerpt'),
+    ], False),
+    'theme:tags-post-content': ([
+        _op('_wp_link_page', 1), _op('_wp_link_page', 2), _op('_wp_link_page', 7),
+        _op('body_class'), _op('post_class'), _op('add_filter', 'post_class_taxonomies', '__return_empty_array'), _op('post_class'),
+        _op('remove_filter', 'post_class_taxonomies', '__return_empty_array'), _op('post_class'), _op('get_the_content'), _op('the_content'), _op('the_excerpt'), _op('wp_link_pages'),
+    ], True),
+    'theme:tags-post-template': ([
+        _op('get_the_ID'), _op('the_ID'), _op('the_title'), _op('the_title', '<h1>', '</h1>'), _op('the_title', '[', ']', False),
+        _op('the_title_attribute'), _op('the_title_attribute', {'before': '<b>A ', 'after': ' &"q"', 'echo': False}),
+        _op('the_title_attribute', 'echo=0&before=x'), _op('the_title_attribute', {'post': 12, 'echo': False}),
+        _op('the_title_attribute', {'post': 999999, 'echo': False}), _op('has_excerpt'), _op('has_excerpt', 5), _op('has_excerpt', 12),
+        _op('has_post_parent'), _op('has_post_parent', 12), _op('has_post_parent', 0), _op('get_page_template_slug'),
+        _op('get_page_template_slug', 12), _op('get_page_template_slug', 999999), _op('post_custom', 'nope'), _op('post_custom', '_edit_lock'),
+        _op('the_meta'), *[_op('wp_get_attachment_link', i) for i in (28, 29, 34, 5, 999999, 0)], _op('wp_get_attachment_link', 28, 'full'),
+        _op('wp_get_attachment_link', 28, 'none'), _op('wp_get_attachment_link', 28, 'medium', True), _op('wp_get_attachment_link', 29, 'thumbnail', False, False, 'Text'),
+        _op('the_attachment_link', 28), _op('the_attachment_link', 29, True), _op('the_attachment_link', 34, False, False, True), *[_op('wp_post_revision_title', i) for i in (5, 12, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 13, 14, 15, 999999)], _op('wp_post_revision_title', 5, False), _op('get_the_guid'), *[_op('get_the_guid', i) for i in (5, 12, 28, 999999)],
+        _op('add_filter', 'get_the_guid', '__return_empty_string'), _op('get_the_guid', 5), _op('remove_filter', 'get_the_guid', '__return_empty_string'),
+        _op('post_custom', 'wprs_structured'), _op('post_custom', 'wprs_json_string'),
+    ], True),
     'theme:tags-bloginfo': ([
         *[_op('get_bloginfo', show) for show in SHOWS],
         *[_op('get_bloginfo', show, 'display') for show in SHOWS],
