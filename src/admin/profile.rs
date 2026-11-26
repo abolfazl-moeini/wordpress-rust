@@ -396,9 +396,8 @@ pub(crate) fn prepare_user(
     };
     admin
         .screen
-        .help_tabs
-        .push(("overview".into(), "Overview".into(), PROFILE_HELP.into()));
-    admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/users-your-profile-screen/\">Documentation on User Profiles</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+        .add_help(("overview".into(), "Overview".into(), PROFILE_HELP.into()));
+    admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/users-your-profile-screen/\">Documentation on User Profiles</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
     // The default switch branch: current_user_can( 'edit_user', $user_id ).
     let id = i64::try_from(user_id).map_err(|_| "user IDs past i64")?;
     if !wprs_auth::capabilities::current_user_can(ctx, b"edit_user", &[Value::Int(id)])

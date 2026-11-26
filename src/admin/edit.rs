@@ -577,10 +577,9 @@ pub(crate) fn prepare(
         for (id, title, content) in PAGE_HELP {
             admin
                 .screen
-                .help_tabs
-                .push((id.into(), title.into(), content.into()));
+                .add_help((id.into(), title.into(), content.into()));
         }
-        admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/pages-screen/\">Documentation on Managing Pages</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+        admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/pages-screen/\">Documentation on Managing Pages</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
     } else {
         admin.title = "Posts".into();
         admin.parent_file = "edit.php".into();
@@ -588,11 +587,39 @@ pub(crate) fn prepare(
         for (id, title, content) in POST_HELP {
             admin
                 .screen
-                .help_tabs
-                .push((id.into(), title.into(), content.into()));
+                .add_help((id.into(), title.into(), content.into()));
         }
-        admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/posts-screen/\">Documentation on Managing Posts</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+        admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/posts-screen/\">Documentation on Managing Posts</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
     }
+    let (plural, filter) = match post_type.as_str() {
+        "page" => ("Pages", "Filter pages list"),
+        "wp_block" => ("Patterns", "Filter patterns list"),
+        _ => ("Posts", "Filter posts list"),
+    };
+    let mut headings = wprs_php::PhpArray::new();
+    for (name, text) in [
+        ("heading_views", filter.to_owned()),
+        ("heading_list", format!("{plural} list")),
+        ("heading_pagination", format!("{plural} list navigation")),
+    ] {
+        headings.insert(
+            Key::from_bytes(name.as_bytes().to_vec()),
+            Value::String(text.into_bytes()),
+        );
+    }
+    admin
+        .screen
+        .set_screen_reader_content(Value::Array(headings));
+    let mut per_page_args = wprs_php::PhpArray::new();
+    per_page_args.insert(Key::from_bytes(b"default".to_vec()), Value::Int(20));
+    per_page_args.insert(
+        Key::from_bytes(b"option".to_vec()),
+        Value::String(format!("edit_{post_type}_per_page").into_bytes()),
+    );
+    admin
+        .screen
+        .add_option("per_page", Value::Array(per_page_args));
+
     admin.enqueue_script("inline-edit-post")?;
     admin.enqueue_script("heartbeat")?;
     if post_type == "wp_block" {
@@ -768,7 +795,7 @@ fn page_rows(
 }
 
 /// The Columns, Pagination and View mode screen options.
-pub(crate) fn screen_options(_ctx: &mut Ctx, table: &ListTable) -> Result<String> {
+pub(crate) fn screen_options(admin: &Admin, table: &ListTable) -> Result<String> {
     let mut out =
         String::from("\t\t<fieldset class=\"metabox-prefs\">\n\t\t<legend>Columns</legend>\n\t\t");
     // WP_Screen::render_list_table_columns_preferences(): the columns except
@@ -783,7 +810,11 @@ pub(crate) fn screen_options(_ctx: &mut Ctx, table: &ListTable) -> Result<String
         .map(|(id, label)| format!("<label><input class=\"hide-column-tog\" name=\"{id}-hide\" type=\"checkbox\" id=\"{id}-hide\" value=\"{id}\" checked='checked' />{label}</label>"))
         .collect();
     out.push_str(&labels.join("\n"));
-    let option = format!("edit_{}_per_page", table.post_type);
+    let option = admin
+        .screen
+        .get_option("per_page", Some("option"))
+        .ok_or("Missing post list per-page screen option")?;
+    let option = lossy(&option.to_string_bytes());
     out.push_str(&format!("\n\t\t</fieldset>\n\t\t\t\t<fieldset class=\"screen-options\">\n\t\t<legend>Pagination</legend>\n\t\t\t\t\t\t\t<label for=\"{option}\">Number of items per page:</label>\n\t\t\t\t<input type=\"number\" step=\"1\" min=\"1\" max=\"999\" class=\"screen-per-page small-text\" name=\"wp_screen_options[value]\"\n\t\t\t\t\tid=\"{option}\"\n\t\t\t\t\tvalue=\"{}\" />\n\t\t\t\t\t\t\t<input type=\"hidden\" name=\"wp_screen_options[option]\" value=\"{option}\" />\n\t\t</fieldset>\n\t\t\t\t<fieldset class=\"metabox-prefs view-mode\">\n\t\t\t<legend>View mode</legend>\n\t\t\t<label for=\"list-view-mode\">\n\t\t\t\t<input id=\"list-view-mode\" type=\"radio\" name=\"mode\" value=\"list\"  checked='checked' />\n\t\t\t\tCompact view\t\t\t</label>\n\t\t\t<label for=\"excerpt-view-mode\">\n\t\t\t\t<input id=\"excerpt-view-mode\" type=\"radio\" name=\"mode\" value=\"excerpt\"  />\n\t\t\t\tExtended view\t\t\t</label>\n\t\t</fieldset>\n\t\t<p class=\"submit\"><input type=\"submit\" name=\"screen-options-apply\" id=\"screen-options-apply\" class=\"button button-primary\" value=\"Apply\"  /></p>", table.per_page));
     Ok(out)
 }
@@ -942,13 +973,12 @@ fn views(ctx: &mut Ctx, admin: &Admin, table: &ListTable) -> Result<String> {
             ),
         );
     }
-    let noun = match post_type.as_str() {
-        "page" => "pages",
-        "wp_block" => "patterns",
-        _ => "posts",
-    };
-    let mut out =
-        format!("<h2 class='screen-reader-text'>Filter {noun} list</h2><ul class='subsubsub'>\n");
+    let mut out = lossy(
+        &admin
+            .screen
+            .render_screen_reader_content("heading_views", "h2"),
+    );
+    out.push_str("<ul class='subsubsub'>\n");
     let items: Vec<String> = links
         .into_iter()
         .map(|(class, url, label, current)| {
@@ -1125,7 +1155,7 @@ fn filters(ctx: &mut Ctx, table: &ListTable) -> Result<String> {
 }
 
 /// display_tablenav( $which ).
-fn tablenav(ctx: &mut Ctx, table: &ListTable, which: &str) -> Result<String> {
+fn tablenav(ctx: &mut Ctx, admin: &Admin, table: &ListTable, which: &str) -> Result<String> {
     let caps = type_caps(&table.post_type);
     let mut out = String::new();
     if which == "top" {
@@ -1180,22 +1210,22 @@ fn tablenav(ctx: &mut Ctx, table: &ListTable, which: &str) -> Result<String> {
         out.push_str("<input type=\"submit\" name=\"delete_all\" id=\"delete_all\" class=\"button apply\" value=\"Empty Trash\"  />");
     }
     out.push_str("\t\t</div>\n\t\t");
-    out.push_str(&pagination(ctx, table, which)?);
+    out.push_str(&pagination(ctx, admin, table, which)?);
     out.push_str("\n\t\t<br class=\"clear\" />\n\t</div>\n\t\t");
     Ok(out)
 }
 
 /// WP_List_Table::pagination().
-fn pagination(ctx: &mut Ctx, table: &ListTable, which: &str) -> Result<String> {
-    let noun = match table.post_type.as_str() {
-        "page" => "Pages",
-        "wp_block" => "Patterns",
-        _ => "Posts",
-    };
+fn pagination(ctx: &mut Ctx, admin: &Admin, table: &ListTable, which: &str) -> Result<String> {
+    let heading = admin
+        .screen
+        .get_screen_reader_text("heading_pagination")
+        .map(|text| lossy(&text.to_string_bytes()))
+        .unwrap_or_default();
     pagination_html(
         ctx,
         (table.total_items, table.total_pages, table.pagenum),
-        &format!("{noun} list navigation"),
+        &heading,
         which,
     )
 }
@@ -2395,9 +2425,14 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Res
         out.push_str("<input type=\"hidden\" name=\"show_sticky\" value=\"1\" />\n");
     }
     out.push('\n');
-    out.push_str(&tablenav(ctx, table, "top")?);
+    out.push_str(&tablenav(ctx, admin, table, "top")?);
     let noun = if table.hierarchical { "pages" } else { "posts" };
-    out.push_str(&format!("<h2 class='screen-reader-text'>{name} list</h2><table class=\"wp-list-table widefat fixed striped table-view-list {noun}\">\n\t\t{}\t<thead>\n\t<tr>\n\t\t", table_description(table)));
+    out.push_str(&lossy(
+        &admin
+            .screen
+            .render_screen_reader_content("heading_list", "h2"),
+    ));
+    out.push_str(&format!("<table class=\"wp-list-table widefat fixed striped table-view-list {noun}\">\n\t\t{}\t<thead>\n\t<tr>\n\t\t", table_description(table)));
     out.push_str(&column_headers(ctx, table, 1)?);
     out.push_str("\t</tr>\n\t</thead>\n\n\t<tbody id=\"the-list\"\n\t\t\t\t>\n\t\t");
     if table.has_items {
@@ -2447,7 +2482,7 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Res
     out.push_str("\t</tr>\n\t</tfoot>\n\n</table>\n\t\t");
     if table.has_items {
         out.push('\t');
-        out.push_str(&tablenav(ctx, table, "bottom")?);
+        out.push_str(&tablenav(ctx, admin, table, "bottom")?);
     }
     out.push_str("\n</form>\n\n");
     if table.has_items {

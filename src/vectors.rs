@@ -2801,6 +2801,13 @@ const VECTORS: &[(&str, Replay)] = &[
         scripts_wrappers,
     ),
     // Checklist walkers.
+    ("WP_Screen::in_admin", crate::screen_vectors::evaluate),
+    ("WP_Screen::get_option", crate::screen_vectors::evaluate),
+    ("WP_Screen::add_help_tab", crate::screen_vectors::evaluate),
+    (
+        "WP_Screen::render_screen_reader_content",
+        crate::screen_vectors::evaluate,
+    ),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),

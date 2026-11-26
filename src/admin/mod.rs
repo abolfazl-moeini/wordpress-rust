@@ -49,6 +49,7 @@ mod privacy_requests;
 pub(crate) mod profile;
 mod revision;
 mod routes;
+pub(crate) mod screen;
 mod screen_ajax;
 mod screens;
 mod settings;

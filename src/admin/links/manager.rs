@@ -94,7 +94,7 @@ pub(super) fn handle(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Resul
         &table.hidden,
         "name",
     ));
-    admin.screen.help_tabs = vec![
+    for tab in [
         ("overview".into(), "Overview".into(), concat!(
             "<p>You can add links here to be displayed on your site, usually using <a href=\"widgets.php\">Widgets</a>. By default, links to several sites in the WordPress community are included as examples.</p>",
             "<p>Links may be separated into Link Categories; these are different than the categories used on your posts.</p>",
@@ -102,12 +102,14 @@ pub(super) fn handle(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Resul
         ).into()),
         ("deleting-links".into(), "Deleting Links".into(),
             "<p>If you delete a link, it will be removed permanently, as Links do not have a Trash function yet.</p>".into()),
-    ];
-    admin.screen.help_sidebar = concat!(
+    ] {
+        admin.screen.add_help(tab);
+    }
+    admin.screen.set_help_sidebar(concat!(
         "<p><strong>For more information:</strong></p>",
         "<p><a href=\"https://codex.wordpress.org/Links_Screen\">Documentation on Managing Links</a></p>",
         "<p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>",
-    ).into();
+    ).into());
     let menu = super::super::menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu)?;
     body.extend(render(ctx, &admin, &request, &table)?.into_bytes());

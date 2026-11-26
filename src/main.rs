@@ -69,6 +69,7 @@ mod rest_route_vectors;
 mod rest_schema_vectors;
 mod rest_server_vectors;
 mod sanitize_option_vectors;
+mod screen_vectors;
 mod script_loader;
 mod scripts_pure_vectors;
 mod scripts_wrappers_vectors;

@@ -484,10 +484,9 @@ pub(crate) fn prepare(
     for (id, title, content) in HELP {
         admin
             .screen
-            .help_tabs
-            .push((id.into(), title.into(), content.into()));
+            .add_help((id.into(), title.into(), content.into()));
     }
-    admin.screen.help_sidebar = HELP_SIDEBAR.into();
+    admin.screen.set_help_sidebar(HELP_SIDEBAR.into());
     admin.enqueue_script("admin-comments")?;
     // enqueue_comment_hotkeys_js(): only the string 'true' turns them on.
     if matches!(
