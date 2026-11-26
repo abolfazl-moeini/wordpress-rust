@@ -5472,6 +5472,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ),
     ("print_embed_sharing_button", embed_template),
     ("_search_terms_tidy", deprecated_pure),
+    ("wp_register_alignment_support", block_supports_helpers),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),
@@ -5670,6 +5671,10 @@ fn embed_helpers(function: &str, input: Json) -> Result<Json> {
 
 fn deprecated_pure(function: &str, input: Json) -> Result<Json> {
     crate::deprecated_pure_vectors::evaluate(function, &input)
+}
+
+fn block_supports_helpers(function: &str, input: Json) -> Result<Json> {
+    crate::block_supports_helpers_vectors::evaluate(function, &input)
 }
 
 fn embed_template(function: &str, input: Json) -> Result<Json> {

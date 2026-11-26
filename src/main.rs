@@ -10,6 +10,8 @@ mod block_helpers_vectors;
 mod block_objects_vectors;
 mod block_processor_vectors;
 mod block_registries_vectors;
+mod block_supports_helpers;
+mod block_supports_helpers_vectors;
 mod block_template_defaults;
 mod block_template_helpers;
 mod block_template_helpers_vectors;
