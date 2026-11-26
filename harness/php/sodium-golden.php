@@ -77,6 +77,63 @@ function wprs_sodium_run(callable $fn): array {
     }
 }
 
+
+function wprs_c32_in($v) {
+    if (is_array($v) && isset($v['i32'])) {
+        [$l, $u, $o] = $v['i32'];
+        $x = new ParagonIE_Sodium_Core32_Int32($l, $u);
+        $x->overflow = $o;
+        return $x;
+    }
+    if (is_array($v) && isset($v['i64'])) {
+        [$l, $u, $o] = $v['i64'];
+        $x = new ParagonIE_Sodium_Core32_Int64($l, $u);
+        $x->overflow = $o;
+        return $x;
+    }
+    return wprs_sodium_in($v);
+}
+
+function wprs_c32_out($v) {
+    if ($v instanceof ParagonIE_Sodium_Core32_Int32) { return ['i32' => [array_values($v->limbs), $v->unsignedInt, $v->overflow]]; }
+    if ($v instanceof ParagonIE_Sodium_Core32_Int64) { return ['i64' => [array_values($v->limbs), $v->unsignedInt, $v->overflow]]; }
+    if (is_array($v)) {
+        $out = [];
+        foreach ($v as $k => $item) { $out[] = [is_string($k) ? ['hex' => bin2hex($k)] : $k, wprs_c32_out($item)]; }
+        return ['array' => $out];
+    }
+    return wprs_sodium_out($v);
+}
+
+/** One Core32 Int32/Int64 call: `this` (an object or null for static), the method, its arguments, and the fastMult flag. */
+function wprs_sodium_c32(array $spec): array {
+    $cls = 'ParagonIE_Sodium_Core32_' . $spec['cls'];
+    $m = $spec['m'];
+    ParagonIE_Sodium_Compat::$fastMult = !empty($spec['fast']);
+    $args = array_map('wprs_c32_in', $spec['a'] ?? []);
+    $this_ = isset($spec['this']) ? wprs_c32_in($spec['this']) : null;
+    set_error_handler(static fn() => true);
+    try {
+        if ($m === '__construct') {
+            $r = new $cls(...$args);
+            $this_ = $r;
+        } elseif ($m === '__toString') {
+            $r = (string) $this_;
+        } elseif ($this_ === null) {
+            $r = $cls::$m(...$args);
+        } else {
+            $r = $this_->$m(...$args);
+        }
+        $result = ['ok' => wprs_c32_out($r)];
+    } catch (Throwable $e) {
+        $result = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    } finally {
+        restore_error_handler();
+        ParagonIE_Sodium_Compat::$fastMult = false;
+    }
+    return ['result' => $result, 'this' => $this_ === null ? null : wprs_c32_out($this_)];
+}
+
 function wprs_sodium_chacha_ctx(array $spec): array {
     $cls = !empty($spec['ietf'])
         ? ParagonIE_Sodium_Core_ChaCha20_IetfCtx::class
@@ -1072,7 +1129,9 @@ $is_method = str_contains($function, '::');
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
-    if (isset($in['smtp'])) {
+    if (isset($in['c32'])) {
+        $value = wprs_sodium_c32($in['c32']);
+    } elseif (isset($in['smtp'])) {
         $value = ['ok' => wprs_smtp_program($in['smtp'])];
     } elseif (isset($in['file'])) {
         $value = wprs_sodium_file($in['file']);

@@ -10,6 +10,7 @@ use wprs_auth::sodium::{
     blake2b::{self, Blake2bContext, Word64},
     chacha20::{self, ChaCha20Ctx},
     compat::{self as compat, Ret},
+    core32::{Int32, Int64},
     crypto as cr,
     curve25519::{self as curve, Fe, GeArg, GeCached, GeP1p1, GeP2, GeP3, GePrecomp},
     curve25519_ge as ge, ed25519 as ed, file as sf,
@@ -2617,6 +2618,9 @@ fn replay_file(spec: &Json) -> Result<Json, String> {
 }
 
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if let Some(spec) = input.get("c32") {
+        return replay_c32(spec);
+    }
     if let Some(spec) = input.get("file") {
         return replay_file(spec);
     }
@@ -2859,4 +2863,248 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         other => return Err(format!("unknown sodium vector: {other}")),
     };
     Ok(finish(res))
+}
+
+/// A Core32 argument or result: a plain PHP value or an Int32/Int64 object.
+#[derive(Clone, Debug)]
+enum C32 {
+    V(Value),
+    I32(Int32),
+    I64(Int64),
+    List(Vec<C32>),
+}
+
+fn c32_in(v: &Json) -> Result<C32, String> {
+    let limbs = |spec: &Json| -> Result<(Vec<i64>, bool, i64), String> {
+        let a = spec.as_array().ok_or("c32 object spec")?;
+        let l: Vec<i64> = a[0]
+            .as_array()
+            .ok_or("limbs")?
+            .iter()
+            .map(|x| x.as_i64().ok_or("limb"))
+            .collect::<Result<_, _>>()?;
+        Ok((
+            l,
+            a[1].as_bool().unwrap_or(false),
+            a[2].as_i64().unwrap_or(0),
+        ))
+    };
+    if let Some(spec) = v.get("i32") {
+        let (l, unsigned, overflow) = limbs(spec)?;
+        let mut x = Int32::new([l[0], l[1]], unsigned);
+        x.overflow = overflow;
+        return Ok(C32::I32(x));
+    }
+    if let Some(spec) = v.get("i64") {
+        let (l, unsigned, overflow) = limbs(spec)?;
+        let mut x = Int64::new([l[0], l[1], l[2], l[3]], unsigned);
+        x.overflow = overflow;
+        return Ok(C32::I64(x));
+    }
+    Ok(C32::V(value_in(v)?))
+}
+
+fn c32_out(v: &C32) -> Json {
+    match v {
+        C32::V(v) => value_out(v),
+        C32::I32(x) => json!({"i32": [x.limbs, x.unsigned_int, x.overflow]}),
+        C32::I64(x) => json!({"i64": [x.limbs, x.unsigned_int, x.overflow]}),
+        C32::List(items) => {
+            let entries: Vec<Json> = items
+                .iter()
+                .enumerate()
+                .map(|(i, item)| json!([i, c32_out(item)]))
+                .collect();
+            json!({"array": entries})
+        }
+    }
+}
+
+fn ints(values: Vec<i64>) -> C32 {
+    C32::List(values.into_iter().map(|i| C32::V(Value::Int(i))).collect())
+}
+
+fn replay_c32(spec: &Json) -> Result<Json, String> {
+    let class = spec.get("cls").and_then(Json::as_str).ok_or("cls")?;
+    let method = spec.get("m").and_then(Json::as_str).ok_or("m")?;
+    let fast = spec.get("fast").and_then(Json::as_bool).unwrap_or(false);
+    let args: Vec<C32> = match spec.get("a").and_then(Json::as_array) {
+        Some(list) => list.iter().map(c32_in).collect::<Result<_, _>>()?,
+        None => Vec::new(),
+    };
+    let mut this = match spec.get("this") {
+        Some(t) if !t.is_null() => Some(c32_in(t)?),
+        _ => None,
+    };
+    let result = c32_call(class, method, &mut this, &args, fast);
+    if let ("__construct", Ok(v)) = (method, &result) {
+        this = Some(v.clone());
+    }
+    let result = match result {
+        Ok(v) => json!({"ok": c32_out(&v)}),
+        Err(e) => json!({"thrown": [e.class, e.message]}),
+    };
+    let this = this.as_ref().map_or(Json::Null, c32_out);
+    Ok(json!({"result": result, "this": this}))
+}
+
+fn c32_call(
+    class: &str,
+    method: &str,
+    this: &mut Option<C32>,
+    args: &[C32],
+    fast: bool,
+) -> Result<C32, SodiumError> {
+    let bad = |what: &str| SodiumError::type_error(format!("bad Core32 call: {what}"));
+    let int = |i: usize| -> i64 {
+        match args.get(i) {
+            Some(C32::V(v)) => v.to_int(),
+            _ => 0,
+        }
+    };
+    let string = |i: usize| -> Vec<u8> {
+        match args.get(i) {
+            Some(C32::V(v)) => v.to_string_bytes(),
+            _ => Vec::new(),
+        }
+    };
+    let a32 = |i: usize| -> Result<&Int32, SodiumError> {
+        match args.get(i) {
+            Some(C32::I32(x)) => Ok(x),
+            _ => Err(bad("expected Int32")),
+        }
+    };
+    let a64 = |i: usize| -> Result<&Int64, SodiumError> {
+        match args.get(i) {
+            Some(C32::I64(x)) => Ok(x),
+            _ => Err(bad("expected Int64")),
+        }
+    };
+    let list = |i: usize| -> Vec<i64> {
+        match args.get(i) {
+            Some(C32::V(Value::Array(a))) => a.iter().map(|(_, v)| v.to_int()).collect(),
+            _ => Vec::new(),
+        }
+    };
+    let text = |b: Vec<u8>| C32::V(Value::String(b));
+    if class == "Int32" {
+        match (this.as_mut(), method) {
+            (None, "fromInt") => return Ok(C32::I32(Int32::from_int(int(0)))),
+            (None, "fromString") => return Int32::from_string(&string(0)).map(C32::I32),
+            (None, "fromReverseString") => {
+                return Int32::from_reverse_string(&string(0)).map(C32::I32);
+            }
+            (None, "__construct") => {
+                let l = list(0);
+                let unsigned = matches!(args.get(1), Some(C32::V(v)) if v.to_bool());
+                let get = |i: usize| l.get(i).copied().unwrap_or(0);
+                return Ok(C32::I32(Int32::new([get(0), get(1)], unsigned)));
+            }
+            (Some(C32::I32(x)), m) => {
+                let r = match m {
+                    "addInt32" => C32::I32(x.add_int32(a32(0)?)),
+                    "addInt" => C32::I32(x.add_int(int(0))),
+                    "compareInt" => C32::V(Value::Int(x.compare_int(int(0))?)),
+                    "mask" => C32::I32(x.mask(int(0))),
+                    "multiplyLong" => ints(wprs_auth::sodium::core32::multiply_long(
+                        &list(0),
+                        &list(1),
+                        args.get(2).map_or(16, |_| int(2)),
+                    )?),
+                    "mulIntFast" => C32::I32(x.mul_int_fast(int(0))?),
+                    "mulInt32Fast" => C32::I32(x.mul_int32_fast(a32(0)?)?),
+                    "mulInt" => C32::I32(x.mul_int(int(0), int(1), fast)?),
+                    "mulInt32" => C32::I32(x.mul_int32(a32(0)?, int(1), fast)?),
+                    "orInt32" => C32::I32(x.or_int32(a32(0)?)),
+                    "isGreaterThan" => C32::V(Value::Bool(x.is_greater_than(int(0))?)),
+                    "isLessThanInt" => C32::V(Value::Bool(x.is_less_than_int(int(0))?)),
+                    "rotateLeft" => C32::I32(x.rotate_left(int(0))?),
+                    "rotateRight" => C32::I32(x.rotate_right(int(0))?),
+                    "setUnsignedInt" => {
+                        let flag = matches!(args.first(), Some(C32::V(v)) if v.to_bool());
+                        x.set_unsigned_int(flag);
+                        C32::I32(x.clone())
+                    }
+                    "shiftLeft" => C32::I32(x.shift_left(int(0))?),
+                    "shiftRight" => C32::I32(x.shift_right(int(0))?),
+                    "subInt" => C32::I32(x.sub_int(int(0))),
+                    "subInt32" => C32::I32(x.sub_int32(a32(0)?)),
+                    "xorInt32" => C32::I32(x.xor_int32(a32(0)?)),
+                    "toArray" => ints(x.to_array()),
+                    "toString" | "__toString" => text(x.to_string_bytes()),
+                    "toInt" => C32::V(Value::Int(x.to_int())),
+                    "toInt32" => C32::I32(x.to_int32()),
+                    "toInt64" => C32::I64(x.to_int64()),
+                    "toReverseString" => text(x.to_reverse_string()),
+                    other => return Err(bad(other)),
+                };
+                return Ok(r);
+            }
+            _ => {}
+        }
+    } else {
+        match (this.as_mut(), method) {
+            (None, "fromInts") => return Ok(C32::I64(Int64::from_ints(int(0), int(1)))),
+            (None, "fromInt") => return Ok(C32::I64(Int64::from_int(int(0)))),
+            (None, "fromString") => return Int64::from_string(&string(0)).map(C32::I64),
+            (None, "fromReverseString") => {
+                return Int64::from_reverse_string(&string(0)).map(C32::I64);
+            }
+            (None, "ctSelect") => {
+                let (a, b) = Int64::ct_select(a64(0)?, a64(1)?, fast)?;
+                return Ok(C32::List(vec![C32::I64(a), C32::I64(b)]));
+            }
+            (None, "__construct") => {
+                let l = list(0);
+                let unsigned = matches!(args.get(1), Some(C32::V(v)) if v.to_bool());
+                let get = |i: usize| l.get(i).copied().unwrap_or(0);
+                return Ok(C32::I64(Int64::new(
+                    [get(0), get(1), get(2), get(3)],
+                    unsigned,
+                )));
+            }
+            (Some(C32::I64(x)), m) => {
+                let r = match m {
+                    "addInt64" => C32::I64(x.add_int64(a64(0)?)),
+                    "addInt" => C32::I64(x.add_int(int(0))),
+                    "compareInt" => C32::V(Value::Int(x.compare_int(int(0))?)),
+                    "isGreaterThan" => C32::V(Value::Bool(x.is_greater_than(int(0))?)),
+                    "isLessThanInt" => C32::V(Value::Bool(x.is_less_than_int(int(0))?)),
+                    "mask64" => C32::I64(x.mask64(int(0), int(1))),
+                    "mulInt" => C32::I64(x.mul_int(int(0), int(1), fast)?),
+                    "multiplyLong" => ints(wprs_auth::sodium::core32::multiply_long(
+                        &list(0),
+                        &list(1),
+                        args.get(2).map_or(16, |_| int(2)),
+                    )?),
+                    "mulIntFast" => C32::I64(x.mul_int_fast(int(0))?),
+                    "mulInt64Fast" => C32::I64(x.mul_int64_fast(a64(0)?)?),
+                    "mulInt64" => C32::I64(x.mul_int64(a64(0)?, int(1), fast)?),
+                    "orInt64" => C32::I64(x.or_int64(a64(0)?)),
+                    "rotateLeft" => C32::I64(x.rotate_left(int(0))?),
+                    "rotateRight" => C32::I64(x.rotate_right(int(0))?),
+                    "shiftLeft" => C32::I64(x.shift_left(int(0))?),
+                    "shiftRight" => C32::I64(x.shift_right(int(0))?),
+                    "subInt" => C32::I64(x.sub_int(int(0))),
+                    "subInt64" => C32::I64(x.sub_int64(a64(0)?)),
+                    "xorInt64" => C32::I64(x.xor_int64(a64(0)?)),
+                    "toInt" => C32::V(Value::Int(x.to_int())),
+                    "toArray" => ints(x.to_array()),
+                    "toInt32" => C32::I32(x.to_int32()?),
+                    "toInt64" => C32::I64(x.to_int64()?),
+                    "setUnsignedInt" => {
+                        let flag = matches!(args.first(), Some(C32::V(v)) if v.to_bool());
+                        x.set_unsigned_int(flag);
+                        C32::I64(x.clone())
+                    }
+                    "toString" | "__toString" => text(x.to_string_bytes()),
+                    "toReverseString" => text(x.to_reverse_string()),
+                    other => return Err(bad(other)),
+                };
+                return Ok(r);
+            }
+            _ => {}
+        }
+    }
+    Err(bad(method))
 }

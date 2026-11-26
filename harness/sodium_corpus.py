@@ -224,6 +224,17 @@ register('ParagonIE_Sodium_File', 'src/File.php', [
     'onetimeauth_verify_core32',
 ], 16)
 
+
+# Slice 19: ParagonIE_Sodium_Core32_Int32 / Int64 (65 methods)
+C32_INT32 = ['__construct', 'addInt32', 'addInt', 'compareInt', 'mask', 'multiplyLong', 'mulIntFast', 'mulInt32Fast', 'mulInt', 'mulInt32', 'orInt32', 'isGreaterThan',
+             'isLessThanInt', 'rotateLeft', 'rotateRight', 'setUnsignedInt', 'shiftLeft', 'shiftRight', 'subInt', 'subInt32', 'xorInt32', 'fromInt', 'fromString',
+             'fromReverseString', 'toArray', 'toString', 'toInt', 'toInt32', 'toInt64', 'toReverseString', '__toString']
+C32_INT64 = ['__construct', 'addInt64', 'addInt', 'compareInt', 'isGreaterThan', 'isLessThanInt', 'mask64', 'mulInt', 'ctSelect', 'multiplyLong', 'mulIntFast', 'mulInt64Fast',
+             'mulInt64', 'orInt64', 'rotateLeft', 'rotateRight', 'shiftLeft', 'shiftRight', 'subInt', 'subInt64', 'xorInt64', 'fromInts', 'fromInt', 'toInt', 'fromString',
+             'fromReverseString', 'toArray', 'toInt32', 'toInt64', 'setUnsignedInt', 'toString', 'toReverseString', '__toString']
+register('ParagonIE_Sodium_Core32_Int32', 'src/Core32/Int32.php', C32_INT32, 192)
+register('ParagonIE_Sodium_Core32_Int64', 'src/Core32/Int64.php', C32_INT64, 192)
+
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
 
@@ -2989,6 +3000,83 @@ def file_programs(rng, method, n):
     return out
 
 
+C32_LIMBS = [0, 1, 2, 0x7fff, 0x8000, 0xffff, 0x1234, 0xabcd, 0xff00, 0x00ff, 0x4000, 0xc000]
+C32_INTS = [0, 1, -1, 5, 0xffff, 0x10000, 0x7fffffff, 0x80000000, -0x80000000, 0xdeadbeef, 0x12345678, -12345, 0xffffffff, 0x7fff, 0x8000, 65535 << 16, 1 << 40, -(1 << 40),
+            2**62, -2**62, 2**63 - 1, -2**63]
+C32_SHIFTS = [0, 1, 2, 3, 7, 8, 15, 16, 17, 24, 31, 32, 33, 47, 48, 49, 63, 64, 65, 100, 255, -1, -5, -16]
+
+
+def c32_limb(rng):
+    r = rng.random()
+    if r < .55:
+        return rng.choice(C32_LIMBS) if rng.random() < .5 else rng.getrandbits(16)
+    if r < .9:
+        return rng.getrandbits(16)
+    return rng.choice([-1, -2, 0x10000, 0x1ffff, -0x8000, 0x7fffffff, 0x12345, -0x7fffffff, 1 << 20])
+
+
+def c32_obj(rng, bits):
+    limbs = [c32_limb(rng) for _ in range(bits // 16)]
+    unsigned = rng.random() < .3
+    overflow = 0 if rng.random() < .75 else rng.choice([1, 2, 0xffff, 0x10000, 0x1ffff, 0x7fffffff, 5, 0x12345678])
+    return {('i32' if bits == 32 else 'i64'): [limbs, unsigned, overflow]}
+
+
+def c32_int(rng):
+    return rng.choice(C32_INTS) if rng.random() < .6 else rng.getrandbits(32) - (1 << 31) if rng.random() < .5 else rng.getrandbits(63) * rng.choice([1, -1])
+
+
+def c32_programs(rng, cls, method, n):
+    bits = 32 if cls.endswith('Int32') else 64
+    other = 'i32' if bits == 32 else 'i64'
+    out = []
+    for _ in range(n):
+        spec = {'cls': 'Int32' if bits == 32 else 'Int64', 'm': method}
+        a = []
+        static = method in ('fromInt', 'fromInts', 'fromString', 'fromReverseString', 'ctSelect', '__construct')
+        if not static:
+            spec['this'] = c32_obj(rng, bits)
+        if method == '__construct':
+            a = [seq([c32_limb(rng) for _ in range(bits // 16)])]
+            if rng.random() < .5:
+                a.append(rng.choice([True, False]))
+        elif method in ('addInt32', 'orInt32', 'subInt32', 'xorInt32', 'mulInt32Fast', 'mulInt32', 'addInt64', 'orInt64', 'subInt64', 'xorInt64', 'mulInt64Fast', 'mulInt64'):
+            a = [c32_obj(rng, bits)]
+            if method in ('mulInt32', 'mulInt64') and rng.random() < .6:
+                a.append(rng.choice([0, 1, 7, 15, 31, 32, 40, 63, -1, 64]))
+        elif method == 'ctSelect':
+            a = [c32_obj(rng, 64), c32_obj(rng, 64)]
+        elif method in ('addInt', 'subInt', 'mask', 'compareInt', 'isGreaterThan', 'isLessThanInt', 'mulIntFast', 'fromInt'):
+            a = [c32_int(rng)]
+        elif method == 'mulInt':
+            a = [c32_int(rng)]
+            if rng.random() < .6:
+                a.append(rng.choice([0, 1, 7, 15, 31, 32, 40, 63, -1, 64]))
+        elif method == 'mask64':
+            a = [c32_int(rng), c32_int(rng)]
+        elif method == 'fromInts':
+            a = [c32_int(rng), c32_int(rng)]
+        elif method in ('rotateLeft', 'rotateRight', 'shiftLeft', 'shiftRight'):
+            a = [rng.choice(C32_SHIFTS) if rng.random() < .85 else c32_int(rng)]
+        elif method == 'setUnsignedInt':
+            a = [rng.choice([True, False, 1, 0, hx(''), hx('0'), hx('a'), None])] if rng.random() < .9 else []
+        elif method == 'multiplyLong':
+            length = rng.choice([2, 2, 4, 4, 1, 3, 0, 5])
+            def limbs():
+                return seq([rng.getrandbits(16) if rng.random() < .8 else rng.choice([-3, 0x10000, 0xfffff, 1 << 20, 0]) for _ in range(rng.choice([length, length, rng.choice([1, 2, 4, 5])]))])
+            a = [limbs(), limbs()]
+            if rng.random() < .3:
+                a.append(rng.choice([0, 8, 16, 20, 31, 1, -1]))
+        elif method in ('fromString', 'fromReverseString'):
+            size = bits // 8
+            a = [hx(rand_bytes(rng, size, size) if rng.random() < .85 else rand_bytes(rng, 0, size + 4))]
+        if method in ('mulInt', 'mulInt32', 'mulInt64', 'ctSelect') and rng.random() < .5:
+            spec['fast'] = True
+        spec['a'] = a
+        out.append({'c32': spec})
+    return out
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
@@ -2997,6 +3085,8 @@ def programs_for(function):
         return smtp_programs(rng, method, n)
     if function in LIB_TABLE:
         return lib_programs(rng, function, n)
+    if cls in ('ParagonIE_Sodium_Core32_Int32', 'ParagonIE_Sodium_Core32_Int64'):
+        return c32_programs(rng, cls, method, n)
     if cls == 'ParagonIE_Sodium_Core_Util':
         return util_programs(rng, method, n)
     if cls == 'ParagonIE_Sodium_Core_Base64_Original':

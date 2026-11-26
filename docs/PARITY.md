@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 86 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 115 |
-| class | 824 | 382 |
+| class | 824 | 384 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2467 |
 | hook | 3110 | 524 |
-| method | 7528 | 3175 |
+| method | 7528 | 3239 |
 | rest-route | 257 | 254 |
 | xmlrpc-method | 77 | 0 |
 
@@ -1245,8 +1245,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | ParagonIE_Sodium_Core32_Ed25519 | wp-includes/sodium_compat/src/Core32/Ed25519.php | not started |  |
 | class | ParagonIE_Sodium_Core32_HChaCha20 | wp-includes/sodium_compat/src/Core32/HChaCha20.php | not started |  |
 | class | ParagonIE_Sodium_Core32_HSalsa20 | wp-includes/sodium_compat/src/Core32/HSalsa20.php | not started |  |
-| class | ParagonIE_Sodium_Core32_Int32 | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| class | ParagonIE_Sodium_Core32_Int64 | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
+| class | ParagonIE_Sodium_Core32_Int32 | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32; suite:ParagonIE_Sodium_Core32_Int32::__construct, suite:ParagonIE_Sodium_Core32_Int32::__toString, suite:ParagonIE_Sodium_Core32_Int32::addInt, suite:ParagonIE_Sodium_Core32_Int32::addInt32, suite:ParagonIE_Sodium_Core32_Int32::compareInt, suite:ParagonIE_Sodium_Core32_Int32::fromInt, suite:ParagonIE_Sodium_Core32_Int32::fromReverseString, suite:ParagonIE_Sodium_Core32_Int32::fromString, suite:ParagonIE_Sodium_Core32_Int32::isGreaterThan, suite:ParagonIE_Sodium_Core32_Int32::isLessThanInt, suite:ParagonIE_Sodium_Core32_Int32::mask, suite:ParagonIE_Sodium_Core32_Int32::mulInt, suite:ParagonIE_Sodium_Core32_Int32::mulInt32, suite:ParagonIE_Sodium_Core32_Int32::mulInt32Fast, suite:ParagonIE_Sodium_Core32_Int32::mulIntFast, suite:ParagonIE_Sodium_Core32_Int32::multiplyLong, suite:ParagonIE_Sodium_Core32_Int32::orInt32, suite:ParagonIE_Sodium_Core32_Int32::rotateLeft, suite:ParagonIE_Sodium_Core32_Int32::rotateRight, suite:ParagonIE_Sodium_Core32_Int32::setUnsignedInt, suite:ParagonIE_Sodium_Core32_Int32::shiftLeft, suite:ParagonIE_Sodium_Core32_Int32::shiftRight, suite:ParagonIE_Sodium_Core32_Int32::subInt, suite:ParagonIE_Sodium_Core32_Int32::subInt32, suite:ParagonIE_Sodium_Core32_Int32::toArray, suite:ParagonIE_Sodium_Core32_Int32::toInt, suite:ParagonIE_Sodium_Core32_Int32::toInt32, suite:ParagonIE_Sodium_Core32_Int32::toInt64, suite:ParagonIE_Sodium_Core32_Int32::toReverseString, suite:ParagonIE_Sodium_Core32_Int32::toString, suite:ParagonIE_Sodium_Core32_Int32::xorInt32 |
+| class | ParagonIE_Sodium_Core32_Int64 | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64; suite:ParagonIE_Sodium_Core32_Int64::__construct, suite:ParagonIE_Sodium_Core32_Int64::__toString, suite:ParagonIE_Sodium_Core32_Int64::addInt, suite:ParagonIE_Sodium_Core32_Int64::addInt64, suite:ParagonIE_Sodium_Core32_Int64::compareInt, suite:ParagonIE_Sodium_Core32_Int64::ctSelect, suite:ParagonIE_Sodium_Core32_Int64::fromInt, suite:ParagonIE_Sodium_Core32_Int64::fromInts, suite:ParagonIE_Sodium_Core32_Int64::fromReverseString, suite:ParagonIE_Sodium_Core32_Int64::fromString, suite:ParagonIE_Sodium_Core32_Int64::isGreaterThan, suite:ParagonIE_Sodium_Core32_Int64::isLessThanInt, suite:ParagonIE_Sodium_Core32_Int64::mask64, suite:ParagonIE_Sodium_Core32_Int64::mulInt, suite:ParagonIE_Sodium_Core32_Int64::mulInt64, suite:ParagonIE_Sodium_Core32_Int64::mulInt64Fast, suite:ParagonIE_Sodium_Core32_Int64::mulIntFast, suite:ParagonIE_Sodium_Core32_Int64::multiplyLong, suite:ParagonIE_Sodium_Core32_Int64::orInt64, suite:ParagonIE_Sodium_Core32_Int64::rotateLeft, suite:ParagonIE_Sodium_Core32_Int64::rotateRight, suite:ParagonIE_Sodium_Core32_Int64::setUnsignedInt, suite:ParagonIE_Sodium_Core32_Int64::shiftLeft, suite:ParagonIE_Sodium_Core32_Int64::shiftRight, suite:ParagonIE_Sodium_Core32_Int64::subInt, suite:ParagonIE_Sodium_Core32_Int64::subInt64, suite:ParagonIE_Sodium_Core32_Int64::toArray, suite:ParagonIE_Sodium_Core32_Int64::toInt, suite:ParagonIE_Sodium_Core32_Int64::toInt32, suite:ParagonIE_Sodium_Core32_Int64::toInt64, suite:ParagonIE_Sodium_Core32_Int64::toReverseString, suite:ParagonIE_Sodium_Core32_Int64::toString, suite:ParagonIE_Sodium_Core32_Int64::xorInt64 |
 | class | ParagonIE_Sodium_Core32_Poly1305 | wp-includes/sodium_compat/src/Core32/Poly1305.php | not started |  |
 | class | ParagonIE_Sodium_Core32_Poly1305_State | wp-includes/sodium_compat/src/Core32/Poly1305/State.php | not started |  |
 | class | ParagonIE_Sodium_Core32_Salsa20 | wp-includes/sodium_compat/src/Core32/Salsa20.php | not started |  |
@@ -16342,70 +16342,70 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | ParagonIE_Sodium_Core32_HChaCha20::hChaCha20 | wp-includes/sodium_compat/src/Core32/HChaCha20.php | not started |  |
 | method | ParagonIE_Sodium_Core32_HChaCha20::hChaCha20Bytes | wp-includes/sodium_compat/src/Core32/HChaCha20.php | not started |  |
 | method | ParagonIE_Sodium_Core32_HSalsa20::hsalsa20 | wp-includes/sodium_compat/src/Core32/HSalsa20.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::__construct | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::__toString | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::addInt | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::addInt32 | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::compareInt | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::fromInt | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::fromReverseString | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::fromString | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::isGreaterThan | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::isLessThanInt | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::mask | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::mulInt | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::mulInt32 | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::mulInt32Fast | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::mulIntFast | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::multiplyLong | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::orInt32 | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::rotateLeft | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::rotateRight | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::setUnsignedInt | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::shiftLeft | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::shiftRight | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::subInt | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::subInt32 | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::toArray | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::toInt | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::toInt32 | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::toInt64 | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::toReverseString | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::toString | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int32::xorInt32 | wp-includes/sodium_compat/src/Core32/Int32.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::__construct | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::__toString | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::addInt | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::addInt64 | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::compareInt | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::ctSelect | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::fromInt | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::fromInts | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::fromReverseString | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::fromString | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::isGreaterThan | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::isLessThanInt | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::mask64 | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::mulInt | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::mulInt64 | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::mulInt64Fast | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::mulIntFast | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::multiplyLong | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::orInt64 | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::rotateLeft | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::rotateRight | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::setUnsignedInt | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::shiftLeft | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::shiftRight | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::subInt | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::subInt64 | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::toArray | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::toInt | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::toInt32 | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::toInt64 | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::toReverseString | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::toString | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
-| method | ParagonIE_Sodium_Core32_Int64::xorInt64 | wp-includes/sodium_compat/src/Core32/Int64.php | not started |  |
+| method | ParagonIE_Sodium_Core32_Int32::__construct | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::__construct); suite:ParagonIE_Sodium_Core32_Int32::__construct |
+| method | ParagonIE_Sodium_Core32_Int32::__toString | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::__toString); suite:ParagonIE_Sodium_Core32_Int32::__toString |
+| method | ParagonIE_Sodium_Core32_Int32::addInt | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::addInt); suite:ParagonIE_Sodium_Core32_Int32::addInt |
+| method | ParagonIE_Sodium_Core32_Int32::addInt32 | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::addInt32); suite:ParagonIE_Sodium_Core32_Int32::addInt32 |
+| method | ParagonIE_Sodium_Core32_Int32::compareInt | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::compareInt); suite:ParagonIE_Sodium_Core32_Int32::compareInt |
+| method | ParagonIE_Sodium_Core32_Int32::fromInt | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::fromInt); suite:ParagonIE_Sodium_Core32_Int32::fromInt |
+| method | ParagonIE_Sodium_Core32_Int32::fromReverseString | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::fromReverseString); suite:ParagonIE_Sodium_Core32_Int32::fromReverseString |
+| method | ParagonIE_Sodium_Core32_Int32::fromString | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::fromString); suite:ParagonIE_Sodium_Core32_Int32::fromString |
+| method | ParagonIE_Sodium_Core32_Int32::isGreaterThan | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::isGreaterThan); suite:ParagonIE_Sodium_Core32_Int32::isGreaterThan |
+| method | ParagonIE_Sodium_Core32_Int32::isLessThanInt | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::isLessThanInt); suite:ParagonIE_Sodium_Core32_Int32::isLessThanInt |
+| method | ParagonIE_Sodium_Core32_Int32::mask | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::mask); suite:ParagonIE_Sodium_Core32_Int32::mask |
+| method | ParagonIE_Sodium_Core32_Int32::mulInt | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::mulInt); suite:ParagonIE_Sodium_Core32_Int32::mulInt |
+| method | ParagonIE_Sodium_Core32_Int32::mulInt32 | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::mulInt32); suite:ParagonIE_Sodium_Core32_Int32::mulInt32 |
+| method | ParagonIE_Sodium_Core32_Int32::mulInt32Fast | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::mulInt32Fast); suite:ParagonIE_Sodium_Core32_Int32::mulInt32Fast |
+| method | ParagonIE_Sodium_Core32_Int32::mulIntFast | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::mulIntFast); suite:ParagonIE_Sodium_Core32_Int32::mulIntFast |
+| method | ParagonIE_Sodium_Core32_Int32::multiplyLong | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::multiplyLong); suite:ParagonIE_Sodium_Core32_Int32::multiplyLong |
+| method | ParagonIE_Sodium_Core32_Int32::orInt32 | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::orInt32); suite:ParagonIE_Sodium_Core32_Int32::orInt32 |
+| method | ParagonIE_Sodium_Core32_Int32::rotateLeft | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::rotateLeft); suite:ParagonIE_Sodium_Core32_Int32::rotateLeft |
+| method | ParagonIE_Sodium_Core32_Int32::rotateRight | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::rotateRight); suite:ParagonIE_Sodium_Core32_Int32::rotateRight |
+| method | ParagonIE_Sodium_Core32_Int32::setUnsignedInt | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::setUnsignedInt); suite:ParagonIE_Sodium_Core32_Int32::setUnsignedInt |
+| method | ParagonIE_Sodium_Core32_Int32::shiftLeft | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::shiftLeft); suite:ParagonIE_Sodium_Core32_Int32::shiftLeft |
+| method | ParagonIE_Sodium_Core32_Int32::shiftRight | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::shiftRight); suite:ParagonIE_Sodium_Core32_Int32::shiftRight |
+| method | ParagonIE_Sodium_Core32_Int32::subInt | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::subInt); suite:ParagonIE_Sodium_Core32_Int32::subInt |
+| method | ParagonIE_Sodium_Core32_Int32::subInt32 | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::subInt32); suite:ParagonIE_Sodium_Core32_Int32::subInt32 |
+| method | ParagonIE_Sodium_Core32_Int32::toArray | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::toArray); suite:ParagonIE_Sodium_Core32_Int32::toArray |
+| method | ParagonIE_Sodium_Core32_Int32::toInt | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::toInt); suite:ParagonIE_Sodium_Core32_Int32::toInt |
+| method | ParagonIE_Sodium_Core32_Int32::toInt32 | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::toInt32); suite:ParagonIE_Sodium_Core32_Int32::toInt32 |
+| method | ParagonIE_Sodium_Core32_Int32::toInt64 | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::toInt64); suite:ParagonIE_Sodium_Core32_Int32::toInt64 |
+| method | ParagonIE_Sodium_Core32_Int32::toReverseString | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::toReverseString); suite:ParagonIE_Sodium_Core32_Int32::toReverseString |
+| method | ParagonIE_Sodium_Core32_Int32::toString | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::toString); suite:ParagonIE_Sodium_Core32_Int32::toString |
+| method | ParagonIE_Sodium_Core32_Int32::xorInt32 | wp-includes/sodium_compat/src/Core32/Int32.php | verified | wprs_auth::sodium::core32::Int32 (ParagonIE_Sodium_Core32_Int32::xorInt32); suite:ParagonIE_Sodium_Core32_Int32::xorInt32 |
+| method | ParagonIE_Sodium_Core32_Int64::__construct | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::__construct); suite:ParagonIE_Sodium_Core32_Int64::__construct |
+| method | ParagonIE_Sodium_Core32_Int64::__toString | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::__toString); suite:ParagonIE_Sodium_Core32_Int64::__toString |
+| method | ParagonIE_Sodium_Core32_Int64::addInt | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::addInt); suite:ParagonIE_Sodium_Core32_Int64::addInt |
+| method | ParagonIE_Sodium_Core32_Int64::addInt64 | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::addInt64); suite:ParagonIE_Sodium_Core32_Int64::addInt64 |
+| method | ParagonIE_Sodium_Core32_Int64::compareInt | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::compareInt); suite:ParagonIE_Sodium_Core32_Int64::compareInt |
+| method | ParagonIE_Sodium_Core32_Int64::ctSelect | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::ctSelect); suite:ParagonIE_Sodium_Core32_Int64::ctSelect |
+| method | ParagonIE_Sodium_Core32_Int64::fromInt | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::fromInt); suite:ParagonIE_Sodium_Core32_Int64::fromInt |
+| method | ParagonIE_Sodium_Core32_Int64::fromInts | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::fromInts); suite:ParagonIE_Sodium_Core32_Int64::fromInts |
+| method | ParagonIE_Sodium_Core32_Int64::fromReverseString | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::fromReverseString); suite:ParagonIE_Sodium_Core32_Int64::fromReverseString |
+| method | ParagonIE_Sodium_Core32_Int64::fromString | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::fromString); suite:ParagonIE_Sodium_Core32_Int64::fromString |
+| method | ParagonIE_Sodium_Core32_Int64::isGreaterThan | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::isGreaterThan); suite:ParagonIE_Sodium_Core32_Int64::isGreaterThan |
+| method | ParagonIE_Sodium_Core32_Int64::isLessThanInt | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::isLessThanInt); suite:ParagonIE_Sodium_Core32_Int64::isLessThanInt |
+| method | ParagonIE_Sodium_Core32_Int64::mask64 | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::mask64); suite:ParagonIE_Sodium_Core32_Int64::mask64 |
+| method | ParagonIE_Sodium_Core32_Int64::mulInt | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::mulInt); suite:ParagonIE_Sodium_Core32_Int64::mulInt |
+| method | ParagonIE_Sodium_Core32_Int64::mulInt64 | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::mulInt64); suite:ParagonIE_Sodium_Core32_Int64::mulInt64 |
+| method | ParagonIE_Sodium_Core32_Int64::mulInt64Fast | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::mulInt64Fast); suite:ParagonIE_Sodium_Core32_Int64::mulInt64Fast |
+| method | ParagonIE_Sodium_Core32_Int64::mulIntFast | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::mulIntFast); suite:ParagonIE_Sodium_Core32_Int64::mulIntFast |
+| method | ParagonIE_Sodium_Core32_Int64::multiplyLong | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::multiplyLong); suite:ParagonIE_Sodium_Core32_Int64::multiplyLong |
+| method | ParagonIE_Sodium_Core32_Int64::orInt64 | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::orInt64); suite:ParagonIE_Sodium_Core32_Int64::orInt64 |
+| method | ParagonIE_Sodium_Core32_Int64::rotateLeft | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::rotateLeft); suite:ParagonIE_Sodium_Core32_Int64::rotateLeft |
+| method | ParagonIE_Sodium_Core32_Int64::rotateRight | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::rotateRight); suite:ParagonIE_Sodium_Core32_Int64::rotateRight |
+| method | ParagonIE_Sodium_Core32_Int64::setUnsignedInt | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::setUnsignedInt); suite:ParagonIE_Sodium_Core32_Int64::setUnsignedInt |
+| method | ParagonIE_Sodium_Core32_Int64::shiftLeft | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::shiftLeft); suite:ParagonIE_Sodium_Core32_Int64::shiftLeft |
+| method | ParagonIE_Sodium_Core32_Int64::shiftRight | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::shiftRight); suite:ParagonIE_Sodium_Core32_Int64::shiftRight |
+| method | ParagonIE_Sodium_Core32_Int64::subInt | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::subInt); suite:ParagonIE_Sodium_Core32_Int64::subInt |
+| method | ParagonIE_Sodium_Core32_Int64::subInt64 | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::subInt64); suite:ParagonIE_Sodium_Core32_Int64::subInt64 |
+| method | ParagonIE_Sodium_Core32_Int64::toArray | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::toArray); suite:ParagonIE_Sodium_Core32_Int64::toArray |
+| method | ParagonIE_Sodium_Core32_Int64::toInt | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::toInt); suite:ParagonIE_Sodium_Core32_Int64::toInt |
+| method | ParagonIE_Sodium_Core32_Int64::toInt32 | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::toInt32); suite:ParagonIE_Sodium_Core32_Int64::toInt32 |
+| method | ParagonIE_Sodium_Core32_Int64::toInt64 | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::toInt64); suite:ParagonIE_Sodium_Core32_Int64::toInt64 |
+| method | ParagonIE_Sodium_Core32_Int64::toReverseString | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::toReverseString); suite:ParagonIE_Sodium_Core32_Int64::toReverseString |
+| method | ParagonIE_Sodium_Core32_Int64::toString | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::toString); suite:ParagonIE_Sodium_Core32_Int64::toString |
+| method | ParagonIE_Sodium_Core32_Int64::xorInt64 | wp-includes/sodium_compat/src/Core32/Int64.php | verified | wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::xorInt64); suite:ParagonIE_Sodium_Core32_Int64::xorInt64 |
 | method | ParagonIE_Sodium_Core32_Poly1305::onetimeauth | wp-includes/sodium_compat/src/Core32/Poly1305.php | not started |  |
 | method | ParagonIE_Sodium_Core32_Poly1305::onetimeauth_verify | wp-includes/sodium_compat/src/Core32/Poly1305.php | not started |  |
 | method | ParagonIE_Sodium_Core32_Poly1305_State::__construct | wp-includes/sodium_compat/src/Core32/Poly1305/State.php | not started |  |
