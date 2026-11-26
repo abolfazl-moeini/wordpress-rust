@@ -58081,5 +58081,71 @@
       "suite:AVCSequenceParameterSetReader::getWidth",
       "suite:AVCSequenceParameterSetReader::getHeight"
     ]
+  },
+  "method:wp-includes/ID3/module.audio-video.quicktime.php:getid3_quicktime::QuicktimeLanguageLookup": {
+    "rust": "wprs_media::getid3_modules::quicktime_language_lookup",
+    "cases": [
+      "suite:getid3_quicktime::QuicktimeLanguageLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.quicktime.php:getid3_quicktime::QuicktimeVideoCodecLookup": {
+    "rust": "wprs_media::getid3_modules::quicktime_video_codec_lookup",
+    "cases": [
+      "suite:getid3_quicktime::QuicktimeVideoCodecLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.quicktime.php:getid3_quicktime::QuicktimeAudioCodecLookup": {
+    "rust": "wprs_media::getid3_modules::quicktime_audio_codec_lookup",
+    "cases": [
+      "suite:getid3_quicktime::QuicktimeAudioCodecLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.quicktime.php:getid3_quicktime::QuicktimeDCOMLookup": {
+    "rust": "wprs_media::getid3_modules::quicktime_dcom_lookup",
+    "cases": [
+      "suite:getid3_quicktime::QuicktimeDCOMLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.quicktime.php:getid3_quicktime::QuicktimeColorNameLookup": {
+    "rust": "wprs_media::getid3_modules::quicktime_color_name_lookup",
+    "cases": [
+      "suite:getid3_quicktime::QuicktimeColorNameLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.quicktime.php:getid3_quicktime::QuicktimeSTIKLookup": {
+    "rust": "wprs_media::getid3_modules::quicktime_stik_lookup",
+    "cases": [
+      "suite:getid3_quicktime::QuicktimeSTIKLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.quicktime.php:getid3_quicktime::QuicktimeIODSaudioProfileName": {
+    "rust": "wprs_media::getid3_modules::quicktime_iods_audio_profile_name",
+    "cases": [
+      "suite:getid3_quicktime::QuicktimeIODSaudioProfileName"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.quicktime.php:getid3_quicktime::QuicktimeIODSvideoProfileName": {
+    "rust": "wprs_media::getid3_modules::quicktime_iods_video_profile_name",
+    "cases": [
+      "suite:getid3_quicktime::QuicktimeIODSvideoProfileName"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.quicktime.php:getid3_quicktime::QuicktimeContentRatingLookup": {
+    "rust": "wprs_media::getid3_modules::quicktime_content_rating_lookup",
+    "cases": [
+      "suite:getid3_quicktime::QuicktimeContentRatingLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.quicktime.php:getid3_quicktime::QuicktimeStoreAccountTypeLookup": {
+    "rust": "wprs_media::getid3_modules::quicktime_store_account_type_lookup",
+    "cases": [
+      "suite:getid3_quicktime::QuicktimeStoreAccountTypeLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.quicktime.php:getid3_quicktime::QuicktimeStoreFrontCodeLookup": {
+    "rust": "wprs_media::getid3_modules::quicktime_store_front_code_lookup",
+    "cases": [
+      "suite:getid3_quicktime::QuicktimeStoreFrontCodeLookup"
+    ]
   }
 }
