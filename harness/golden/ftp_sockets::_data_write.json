@@ -1,0 +1,6 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp-sockets.php::ftp_sockets::_data_write","function":"ftp_sockets::_data_write",
+"cases":[
+{"id":"golden:ftp_sockets::_data_write:0000","input":{"op":"_data_write","passive":true,"mode":0,"payload":"a\r\nb\nc"},"expected":{"result":true,"output":"","code":0,"message":"","connected":false,"errors":[],"peer_received":"a\nb\nc"}},
+{"id":"golden:ftp_sockets::_data_write:0001","input":{"op":"_data_write","passive":true,"mode":1,"payload":"a\r\nb\nc"},"expected":{"result":true,"output":"","code":0,"message":"","connected":false,"errors":[],"peer_received":"a\r\nb\nc"}},
+{"id":"golden:ftp_sockets::_data_write:0002","input":{"op":"_data_write","passive":false,"mode":0,"payload":"p\r\nq"},"expected":{"result":true,"output":"Connecting to 127.0.0.1:<PORT>\r\n","code":0,"message":"","connected":false,"errors":[],"peer_received":"p\nq"}}
+]}

@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp-sockets.php::ftp_sockets::_quit","function":"ftp_sockets::_quit",
+"cases":[
+{"id":"golden:ftp_sockets::_quit:0000","input":{"op":"_quit","connected":false},"expected":{"result":true,"output":"","code":0,"message":"","connected":false,"errors":[],"peer_received":""}},
+{"id":"golden:ftp_sockets::_quit:0001","input":{"op":"_quit","connected":true},"expected":{"result":true,"output":"Socket closed\r\n","code":0,"message":"","connected":false,"errors":[],"peer_received":""}}
+]}
