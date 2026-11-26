@@ -32,6 +32,7 @@ def obj(kind):
     return {'obj': kind}
 
 
+
 NON_STRINGS = [None, True, False, 0, 5, -3, 1.5, seq([]), seq([hx('a')]), obj('plain'), obj('arrayaccess'), obj('traversable')]
 
 IPV6 = ['::', '::1', '1::', '1::2', 'fe80::1', '2001:db8::ff00:42:8329', '2001:0db8:0000:0000:0000:ff00:0042:8329',
@@ -68,6 +69,38 @@ DICT_METHODS = ['__construct', 'offsetExists', 'offsetGet', 'offsetSet', 'offset
 register('Utility\\CaseInsensitiveDictionary', 'Utility/CaseInsensitiveDictionary.php', DICT_METHODS, 96)
 HEADERS_METHODS = ['offsetGet', 'offsetSet', 'getValues', 'flatten', 'getIterator']
 register('Response\\Headers', 'Response/Headers.php', HEADERS_METHODS, 96)
+IRI_METHODS = ['__construct', '__toString', '__set', '__get', '__isset', '__unset', '__wakeup', 'absolutize', 'get_authority', 'get_iauthority',
+               'get_iri', 'get_uri', 'is_valid', 'parse_iri', 'remove_dot_segments', 'remove_iunreserved_percent_encoded',
+               'replace_invalid_with_pct_encoding', 'scheme_normalization', 'set_authority', 'set_fragment', 'set_host', 'set_iri', 'set_path',
+               'set_port', 'set_query', 'set_scheme', 'set_userinfo', 'to_uri']
+register('Iri', 'Iri.php', IRI_METHODS, 128)
+register('IdnaEncoder', 'IdnaEncoder.php', ['encode', 'to_ascii', 'is_ascii', 'nameprep', 'utf8_to_codepoints', 'punycode_encode', 'digit_to_char', 'adapt'], 160)
+register('Hooks', 'Hooks.php', ['register', 'dispatch', '__wakeup'], 96)
+register('Auth\\Basic', 'Auth/Basic.php', ['__construct', 'register', 'fsockopen_header', 'getAuthString'], 96)
+register('Proxy\\Http', 'Proxy/Http.php', ['__construct', 'register', 'fsockopen_remote_socket', 'fsockopen_remote_host_path', 'fsockopen_header', 'get_auth_string'], 96)
+register('Exception', 'Exception.php', ['__construct', 'getData', 'getType'], 64)
+register('Exception\\Http', 'Exception/Http.php', ['__construct', 'getReason', 'get_class'], 128)
+register('Exception\\Http\\StatusUnknown', 'Exception/Http/StatusUnknown.php', ['__construct'], 64)
+register('Exception\\Transport\\Curl', 'Exception/Transport/Curl.php', ['__construct', 'getReason'], 64)
+register('Exception\\ArgumentCount', 'Exception/ArgumentCount.php', ['create'], 32)
+register('Exception\\InvalidArgument', 'Exception/InvalidArgument.php', ['create'], 48)
+register('Response', 'Response.php', ['__construct', 'is_redirect', 'throw_for_status', 'decode_body'], 96)
+COOKIE_METHODS = ['__construct', '__toString', 'is_expired', 'uri_matches', 'domain_matches', 'path_matches', 'normalize', 'normalize_attribute', 'format_for_header',
+                  'format_for_set_cookie', 'parse', 'parse_from_headers']
+register('Cookie', 'Cookie.php', COOKIE_METHODS, 128)
+register('Cookie\\Jar', 'Cookie/Jar.php', ['__construct', 'normalize_cookie', 'offsetExists', 'offsetGet', 'offsetSet', 'offsetUnset', 'getIterator', 'register', 'before_request',
+                                            'before_redirect_check'], 96)
+register('Session', 'Session.php', ['__construct', '__get', '__set', '__isset', '__unset', '__wakeup', 'merge_request'], 96)
+register('Requests', 'Requests.php', ['flatten', 'decode_chunked', 'decompress', 'compatible_gzinflate', 'parse_response'], 128)
+for _m in ['uncompress', 'compress', 'check_ipv6', 'checkIPv6']:
+    COUNTS[f'SimplePie\\Net\\IPv6::{_m}'] = 160
+    SOURCES[f'SimplePie\\Net\\IPv6::{_m}'] = 'wp-includes/SimplePie/src/Net/IPv6.php'
+register('Utility\\FilteredIterator', 'Utility/FilteredIterator.php', ['__construct', '__unserialize', '__wakeup', 'current', 'unserialize'], 64)
+MISC_FUNCS = ['codepoint_to_utf8', 'is_remote_uri', 'space_separated_tokens', 'strip_comments', 'time_hms', 'uncomment_rfc822', 'atom_03_construct_type', 'atom_10_construct_type',
+              'parse_mime', 'percent_encoding_normalization', 'parse_str', 'windows_1252_to_utf8']
+for _m in MISC_FUNCS:
+    COUNTS[f'SimplePie\\Misc::{_m}'] = 128
+    SOURCES[f'SimplePie\\Misc::{_m}'] = 'wp-includes/SimplePie/src/Misc.php'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -144,18 +177,671 @@ def dict_program(rng, function, headers):
     return {'headers': headers, 'data': data, 'ops': ops}
 
 
+# The PHP class caches parses by their argument alone (set_iri, set_authority, set_path), so an authority whose
+# result depends on the scheme (default ports, file://localhost) only appears under that scheme: the goldens then do
+# not depend on which cases ran before.
+SCHEMES = ['http', 'https', 'HTTP', 'ftp', 'foo', 'mailto', 'urn', 'a+b-c.d', 'file', '', None]
+PLAIN_AUTHORITIES = ['example.com', 'Example.COM', 'user:pw@example.com', 'user@example.com:8080', 'example.com:8080', '[::1]', '[2001:DB8::1]',
+                     '[fe80:0:0:0:0:0:0:1]', 'ex%41mple.com', 'bücher.example', 'a b.com', '', 'u@', '@h', 'a@b@c.com', 'h:',
+                     'h:99999999999999999999', 'h:0', 'h:00', '%zz.com', 'ex%2Fample.com', 'USER:Pw@HOST']
+# An authority that fails to parse leaves scheme-normalisation side effects the PHP cache then skips; every use of one is unique.
+FAILING = ['[bad{n}]', '[::1{n}', 'h:x{n}', ':80x{n}', 'h:1:{n}', '[{n}]', 'h:{n}z']
+_UNIQUE = [0]
+
+
+def unique(rng, pool):
+    _UNIQUE[0] += 1
+    return rng.choice(pool).format(n=_UNIQUE[0])
+
+
+def fresh_authority(rng):
+    _UNIQUE[0] += 1
+    n = _UNIQUE[0]
+    return rng.choice(['host{n}.example', 'USER{n}:Pw@Host{n}.EXAMPLE', 'h{n}.example:8{n}', '[::{n}]', 'ex%41{n}.com', 'bü{n}.example', 'a b{n}.com', 'u{n}@', '{n}.example:']).format(n=n)
+SCHEME_AUTHORITIES = {'http': ['example.com:80', 'user@example.com:80'], 'https': ['example.com:443'], 'file': ['localhost', 'LOCALHOST'], 'acap': ['example.com:674'],
+                      'dict': ['example.com:2628']}
+PATHS = ['', '/', '/a/b/../c/./d', 'a/b', '../x', './y', '/a/%7Efoo', '/a%2fb', '/ü/ö', '/a b', '/a%zz', '/%e4%bd%a0', 'a:b/c', '/a/./b/.', '/a/..', '/../a',
+         '/a%41b', '/~tilde', '/%7e', '/a;b=c', '/\x01ctl', '/a\x7fb', '/%c3%bc', '/%c3', '/%c0%af', '/\xc3\xbc', '/\xff\xfe', '/a?b', '/a/b/', 'x']
+QUERIES = [None, '', 'a=b', 'a=ü', 'x y', '%41', '?', 'a=b&c=d', '%zz', '\ue000', '😀', 'a#b']
+FRAGMENTS = [None, '', 'frag', 'ü', 'a b', '%41', '#', 'a/b?c']
+
+
+def random_iri(rng, allow_failing=True):
+    scheme = rng.choice(SCHEMES)
+    if scheme in ('http', 'https', 'file') and rng.random() < .5:
+        auth = rng.choice(SCHEME_AUTHORITIES[scheme] + PLAIN_AUTHORITIES)
+    elif allow_failing and rng.random() < .15:
+        auth = unique(rng, FAILING)
+    else:
+        auth = rng.choice(PLAIN_AUTHORITIES) if rng.random() < .7 else None
+    if scheme == 'HTTP':
+        auth = rng.choice(PLAIN_AUTHORITIES) if auth in SCHEME_AUTHORITIES['http'] else auth
+    iri = ''
+    if scheme:
+        iri += scheme + ':'
+    if auth is not None:
+        iri += '//' + auth
+    path = rng.choice(PATHS)
+    if auth is not None and path and not path.startswith('/'):
+        path = '/' + path
+    iri += path
+    q = rng.choice(QUERIES)
+    if q is not None:
+        iri += '?' + q
+    f = rng.choice(FRAGMENTS)
+    if f is not None:
+        iri += '#' + f
+    return iri
+
+
+def random_iri_good(rng):
+    while True:
+        iri = random_iri(rng, False)
+        if '\n' not in iri and 'h:' not in iri:
+            return iri
+
+
+RAW_IRIS = ['http://example.com/a/b?c#d', 'HTTP://EXAMPLE.com:80/%7Euser/', 'https://example.com:443', 'file:///etc/hosts', 'file://localhost/x', 'urn:isbn:0451450523',
+            'mailto:a@b.c', '//example.com/path', '/just/a/path', 'relative/path', '?query', '#frag', '', 'a:b', '1a:b', 'http://[::1]:8080/', 'http://[::1', 'a b',
+            ' http://trim.example/ ', 'http://example.com/a\nb', 'http://example.com/#a\nb', '../up', 'g:h', 'http://a/b/c/d;p?q', 'x:/y/../z', ':foo', 'http://ü.example/ü?ü#ü',
+            'http://example.com:abc/', 'http://user:pw@host:99/p', 'dict://example.com:2628/d:word', 'acap://example.com:674/', 'foo://a/%41%7e%5f/']
+BASE_IRIS = ['http://a/b/c/d;p?q', 'http://example.com', 'http://example.com/', 'http://example.com/a/b/', 'https://u@h:8443/x?y#z', 'file:///a/b', 'mailto:x@y', '/rel',
+             '', 'foo:bar', 'http://a/b/c/d', 'urn:a:b', 'http://[::1]/p']
+REL_IRIS = ['g', './g', 'g/', '/g', '//g', '?y', 'g?y', '#s', 'g#s', 'g?y#s', ';x', 'g;x', '', '.', './', '..', '../', '../g', '../..', '../../g', '../../../g', '/./g', '/../g',
+            'g.', '.g', 'g..', '..g', './../g', './g/.', 'g/./h', 'g/../h', 'g;x=1/./y', 'g;x=1/../y', 'http:g', 'http://other/p', 'ftp:x', 'a:b', 'u@h', '//u@h:80/x', '%41', 'ü']
+# IRIs that parse fully (a failing scheme or authority stops set_iri halfway, which the PHP cache then reproduces
+# from other objects' leftovers).
+GOOD_IRIS = [i for i in RAW_IRIS if i not in ('http://[::1', 'http://example.com:abc/', '1a:b', 'http://example.com/#a\nb')]
+IRI_ARGS = ['x', 'y']
+SET_NAMES = ['iri', 'scheme', 'authority', 'iauthority', 'userinfo', 'iuserinfo', 'host', 'ihost', 'port', 'path', 'ipath', 'query', 'iquery', 'fragment', 'ifragment',
+             'uri', 'Scheme', 'HOST', 'normalization', 'bogus', 'port', 'path']
+UNSET_NAMES = [n for n in SET_NAMES[:15] if 'authority' not in n]
+GET_NAMES = ['iri', 'uri', 'authority', 'iauthority', 'scheme', 'userinfo', 'iuserinfo', 'host', 'ihost', 'port', 'path', 'ipath', 'query', 'iquery', 'fragment',
+             'ifragment', 'normalization', 'bogus', 'xport', 'ischeme', 'i', '', 'IRI', 'Scheme', 'ihos']
+ISSET_NAMES = GET_NAMES + ['get_iri', 'GET_URI', 'set_iri', 'is_valid']
+
+
+def iri_value(rng, kind='any'):
+    v = rng.random()
+    if v < .05:
+        return None
+    if v < .1:
+        return rng.choice([5, True, 1.5, seq([]), obj('plain')])
+    if v < .13:
+        return obj('stringable')
+    return hx(rng.choice(RAW_IRIS) if v < .6 else random_iri(rng))
+
+
+def set_value(rng, name):
+    v = rng.random()
+    if name in ('port',) and v < .5:
+        return rng.choice([hx('80'), hx('8080'), 8080, hx(''), hx('x'), hx('0'), hx('99999999999999999999'), None, 443, hx('0443'), hx(' 1')])
+    if v < .08:
+        return None
+    if v < .12:
+        return rng.choice([5, 0])
+    pool = {'scheme': ['http', 'HTTPS', 'ftp', 'a+b', '1a', '', 'a b', 'x\n', 'a:'], 'host': PLAIN_AUTHORITIES[:12] + ['', '[::1]', '[bad]', 'EX%41.com', 'Ünï.com'],
+            'path': PATHS, 'query': [q for q in QUERIES if q is not None], 'fragment': [f for f in FRAGMENTS if f is not None],
+            'userinfo': ['u', 'u:p', 'ü', '', 'a b', '%41', '@'], 'authority': None, 'iri': GOOD_IRIS}
+    base = name.lstrip('i') if name.startswith('i') and name not in ('iri',) else name
+    base = {'iauthority': 'authority'}.get(name, base).lower()
+    if base == 'authority':
+        return hx(fresh_authority(rng))
+    return hx(rng.choice(pool.get(base, GOOD_IRIS)))
+
+
+def iri_program(rng, function):
+    focus = function.split('::')[1]
+    ctor = iri_value(rng)
+    ops = []
+    for _ in range(rng.randint(1, 4)):
+        kind = rng.choice(['get', 'get', 'set', 'isset', 'unset', 'tostring', 'valid', 'absolutize'])
+        if kind == 'get':
+            ops.append(['get', hx(rng.choice(GET_NAMES))])
+        elif kind == 'set':
+            name = rng.choice(SET_NAMES)
+            ops.append(['set', hx(name), set_value(rng, name)])
+        elif kind == 'isset':
+            ops.append(['isset', hx(rng.choice(ISSET_NAMES))])
+        elif kind == 'unset':
+            ops.append(['unset', hx(rng.choice(UNSET_NAMES))])
+        elif kind == 'absolutize':
+            ops.append(['absolutize', rng.choice([hx(rng.choice(BASE_IRIS)), {'iri': rng.choice(BASE_IRIS)}]), rng.choice([hx(rng.choice(REL_IRIS)), {'iri': rng.choice(REL_IRIS)}])])
+        else:
+            ops.append([kind])
+    calls = {
+        '__toString': lambda: ['tostring'],
+        '__get': lambda: ['get', hx(rng.choice(GET_NAMES))],
+        '__isset': lambda: ['isset', hx(rng.choice(ISSET_NAMES))],
+        '__set': lambda: (lambda n: ['set', hx(n), set_value(rng, n)])(rng.choice(SET_NAMES)),
+        '__unset': lambda: ['unset', hx(rng.choice(UNSET_NAMES))],
+        '__wakeup': lambda: ['wakeup'],
+        'absolutize': lambda: ['absolutize', rng.choice([hx(rng.choice(BASE_IRIS)), {'iri': rng.choice(BASE_IRIS)}]), rng.choice([hx(rng.choice(REL_IRIS)), {'iri': rng.choice(REL_IRIS)}])],
+        'get_authority': lambda: ['call', 'get_authority'], 'get_iauthority': lambda: ['call', 'get_iauthority'],
+        'get_iri': lambda: ['call', 'get_iri'], 'get_uri': lambda: ['call', 'get_uri'], 'is_valid': lambda: ['valid'],
+        'parse_iri': lambda: ['call', 'parse_iri', hx(rng.choice(RAW_IRIS) if rng.random() < .5 else random_iri(rng))],
+        'remove_dot_segments': lambda: ['call', 'remove_dot_segments', hx(rng.choice(PATHS + ['/a/b/c/./../../g', 'mid/content=5/../6', '/./', '/.', '/..', '.', '..', './', '../', 'a/..', '/a/b/..', '/a/./b/../../c']))],
+        'remove_iunreserved_percent_encoded': lambda: ['pct', hx(''.join(rng.choice(['%41', '%7e', '%7E', '%5f', '%2F', '%2d', '%2D', '%c3%bc', '%C3%BC', '%c3', '%e4%bd%a0', '%c0%af', '%ff', '%80', '%f0%9f%98%80', '%ef%bf%be', '%ed%a0%80', '%30', '%39', '%3a', '%7f', '%a0', '%e2%80%80', '%ee%80%80', '%ef%b7%90', '%f4%8f%bf%bd']) for _ in range(rng.randint(1, 4))))],
+        'replace_invalid_with_pct_encoding': lambda: ['call', 'replace_invalid_with_pct_encoding', hx(rng.choice(PATHS + QUERIES[1:] + FRAGMENTS[1:] + ['%41%zz', '%', '%%', 'a%4', '%e4%bd%a0x', '\ue000x', '\U0010FFFD', '\xf4\x8f\xbf\xbf', '\xed\xa0\x80', '\xc0\xaf'])), hx(rng.choice(['!$&\'()*+,;=@:/', '!$&\'()*+,;=:@/?', '!$&\'()*+,;=', ''])), rng.choice([True, False])],
+        'scheme_normalization': lambda: ['call', 'scheme_normalization'],
+        'set_authority': lambda: ['call', 'set_authority', rng.choice([None, hx(fresh_authority(rng)), hx(unique(rng, FAILING))])],
+        'set_fragment': lambda: ['call', 'set_fragment', rng.choice([None, hx(rng.choice(FRAGMENTS[1:]))])],
+        'set_host': lambda: ['call', 'set_host', rng.choice([None, hx(rng.choice(PLAIN_AUTHORITIES[:12] + ['EX%41.com', '[::1]', '[bad]', '[]', '[', ']']))])],
+        'set_iri': lambda: ['call', 'set_iri', rng.choice([None, hx(rng.choice(GOOD_IRIS)), hx(random_iri_good(rng))])],
+        'set_path': lambda: ['call', 'set_path', rng.choice([None, hx(rng.choice(PATHS))])],
+        'set_port': lambda: ['call', 'set_port', rng.choice([None, hx('80'), hx('x'), hx(''), hx('0'), hx('443'), hx('8080'), hx('99999999999999999999'), 22])],
+        'set_query': lambda: ['call', 'set_query', rng.choice([None, hx(rng.choice(QUERIES[1:]))])],
+        'set_scheme': lambda: ['call', 'set_scheme', rng.choice([None, hx('http'), hx('HTTPS'), hx('1a'), hx(''), hx('a+b'), hx('x\n')])],
+        'set_userinfo': lambda: ['call', 'set_userinfo', rng.choice([None, hx(rng.choice(['u', 'u:p', 'ü', '', 'a b', '%41', '@', '%zz']))])],
+        'to_uri': lambda: ['call', 'to_uri', rng.choice([hx(rng.choice(RAW_IRIS)), hx('ü/%41'), None, 5, hx('')])],
+    }
+    if focus in calls:
+        ops.insert(rng.randint(0, len(ops)), calls[focus]())
+    # Setters that run scheme normalisation depend on the object's path: keep the authority setters off empty paths.
+    return {'ctor': ctor, 'ops': ops, 'dump': True}
+
+
+UTF8 = ['bücher', 'bücher.example', '日本語', '日本語.jp', '😀', 'ü', 'üüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüü', 'ünïcödé-ünïcödé-ünïcödé-ünïcödé-ünïcödé-ünïcödé-xx',
+        'ünïcödé-ünïcödé-ünïcödé-ünïcödé-ünïcödé-ünïcödé-xxxxxxxxxxxxxxxx', 'xn--bcher-kva', 'xn--ü', 'mañana', 'a\xc3', '\xff', '\xc0\xaf', '\xef\xbf\xbe',
+        '\xed\xa0\x80', '\xf8\x88\x80\x80\x80', '\xc2\x80', '\xc2\x9f', '\xc2\xa0', '\xe0\x80\x80', 'a\x01ü', '\x7fü', '\xee\x80\x80', '\xef\xb7\x90',
+        '\xf4\x8f\xbf\xbd', '\xf0\x9f\x98', 'ü\xc3\x28', 'abc-ü-def', 'ABC-Ü', '-ü', 'ü-', 'a.b', 'ü.ü', '', '.', '..', 'a..b', 'x' * 63, 'x' * 64, 'x' * 70,
+        'ü' + 'x' * 55, 'ü' + 'x' * 56, 'ü' * 31, 'ü' * 32, 'ᾳ', 'ǅ', 'ß', 'İ', 'ﬁ', '\u200b', '\u2028', 'a\u0300', '\ud7ff', '\uf8ff', '\uf900', '\U000effff', '\U000f0000']
+
+
+HOOK_NAMES = ['a', 'b', 'curl.before_send', 'fsockopen.after_headers', 'fsockopen.remote_socket', 'fsockopen.remote_host_path', '5', '', 'x y']
+PRIORITIES = [0, 1, -1, 10, 5, 100, hx('3'), hx('-2'), hx('x'), hx(''), None, 1.5, True, hx('7'), 0, 0]
+CALLBACKS = [{'cb': hx('a')}, {'cb': hx('b')}, {'cb': hx('c')}, hx('wprs_rq_cb_fn'), hx('no_such_function'), hx(''), 5, None, True, seq([]), hx('Wprs_Rq_Cb::nope'), {'cb': hx('a')}, {'cb': hx('d')}]
+PARAMS = [seq([]), seq([hx('x')]), seq([1, None, hx('y')]), arr([('k', 'v'), ('z', 2)]), None, hx('str'), 5, seq([seq([1])])]
+BASIC_CTORS = [None, None, seq([hx('user'), hx('pass')]), seq([hx('u'), None]), seq([5, True]), arr([('a', 'u'), ('b', 'p')]), seq([]), seq([1, 2, 3]), hx('str'), 5, True, 1.5,
+               obj('plain'), seq([seq([1]), hx('p')]), seq([hx(''), hx('')]), arr([(0, 'only-zero'), ('x', 'y')])]
+PROXY_CTORS = [None, hx('http://proxy:8080'), hx(''), seq([hx('p:1')]), seq([hx('p:1'), hx('u'), hx('pw')]), seq([]), seq([1, 2]), seq([1, 2, 3, 4]), 5, True, 1.5, obj('plain'),
+               arr([('x', 'y')]), arr([('a', 1), ('b', 2), ('c', 3)]), seq([None]), seq([hx('p'), None, None]), seq([hx('p'), 0, 0])]
+
+
+def obj_program(rng, function):
+    cls = function.split('::')[0].rsplit('\\', 1)[1]
+    kind = {'Hooks': 'hooks', 'Basic': 'basic', 'Http': 'proxy'}[cls]
+    method = function.split('::')[1]
+    ctor = {'hooks': None, 'basic': None, 'proxy': None}[kind]
+    if kind == 'basic':
+        ctor = rng.choice(BASIC_CTORS)
+    if kind == 'proxy':
+        ctor = rng.choice(PROXY_CTORS)
+
+    # Hooks that attach() registers methods on are never dispatched: curl_setopt() on a non-handle throws.
+    names = HOOK_NAMES if kind == 'hooks' else [n for n in HOOK_NAMES if '.' not in n]
+
+    def reg():
+        return ['register', hx(rng.choice(names)), rng.choice(CALLBACKS), rng.choice(PRIORITIES)]
+
+    def disp():
+        return ['dispatch', hx(rng.choice(names)), rng.choice(PARAMS)]
+
+    ops = []
+    for _ in range(rng.randint(0, 6)):
+        k = rng.random()
+        if k < .4:
+            ops.append(reg())
+        elif k < .7:
+            ops.append(disp())
+        elif kind != 'hooks' and k < .8:
+            ops.append(['attach'])
+        else:
+            ops.append(reg())
+    focus = {'register': reg, 'dispatch': disp, '__wakeup': lambda: ['wakeup'], 'fsockopen_header': lambda: ['header', hx(rng.choice(['', 'GET / HTTP/1.1\r\n', 'x']))],
+             'getAuthString': lambda: ['auth'], 'get_auth_string': lambda: ['auth'], 'fsockopen_remote_socket': lambda: ['socket', hx(rng.choice(['', 'tcp://x:80']))],
+             'fsockopen_remote_host_path': lambda: ['hostpath', hx(rng.choice(['/a', ''])), hx(rng.choice(['http://x/y', '']))], '__construct': lambda: ['auth'] if kind != 'hooks' else disp(),
+             }
+    if method == 'register' and kind != 'hooks':
+        ops.insert(rng.randint(0, len(ops)), ['attach'])
+    else:
+        ops.insert(rng.randint(0, len(ops)), focus[method]())
+    if method == 'dispatch':
+        # make sure something is registered first on some programs
+        ops.insert(0, ['register', hx(rng.choice(names)), rng.choice(CALLBACKS[:3]), rng.choice(PRIORITIES[:6])])
+        ops.insert(1, ['register', hx(rng.choice(names)), rng.choice(CALLBACKS[:3]), rng.choice(PRIORITIES[:6])])
+    return {'kind': kind, 'ctor': ctor, 'ops': ops}
+
+
+STATUS_CODES = [304, 305, 306, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 428, 429, 431, 500, 501, 502, 503, 504, 505, 511]
+CODE_VALUES = [200, 201, 204, 300, 301, 302, 303, 304, 305, 306, 307, 308, 310, 399, 400, 404, 418, 499, 500, 503, 511, 599, 0, 1, -404, 99999999999, 404.7, 307.5, 399.9, 400.0, hx('404'), hx('301'), hx('307'),
+               hx('308'), hx(''), hx('0'), hx(' 404'), hx('404abc'), hx('x'), False, None, True]
+REASONS = [None, None, hx('Custom'), hx(''), hx('Not Found!'), 5, hx('0')]
+
+
+def response_value(rng):
+    return rng.choice([{'response': rng.choice([200, 404, 500, 0, hx('403')])}, None, hx('data'), 5, seq([hx('d')])])
+
+
+def misc_program(rng, function):
+    cls, method = function.rsplit('::', 1)
+    cls = cls.split('\\', 2)[2]
+    if cls == 'Exception':
+        args = [hx(rng.choice(['msg', '', 'Ünï', '404 x'])), rng.choice([hx('type.a'), hx(''), None, 5]), rng.choice([None, hx('d'), seq([1]), {'response': 404}, 5]), rng.choice([0, 1, -1, 404, 0, 99999])]
+        return {'exc': {'kind': 'exception', 'args': args[:rng.choice([2, 3, 4])]}}
+    if cls == 'Exception\\Http':
+        if method == 'get_class':
+            return {'get_class': rng.choice(CODE_VALUES + STATUS_CODES + STATUS_CODES)}
+        kind = rng.choice(['Http', 'Http'] + [f'Status{c}' for c in STATUS_CODES])
+        return {'exc': {'kind': kind, 'args': [rng.choice(REASONS), response_value(rng)][:rng.choice([0, 1, 2])]}}
+    if cls == 'Exception\\Http\\StatusUnknown':
+        return {'exc': {'kind': 'StatusUnknown', 'args': [rng.choice(REASONS), response_value(rng)][:rng.choice([0, 1, 2])]}}
+    if cls == 'Exception\\Transport\\Curl':
+        args = [rng.choice([hx('cURL error'), None, hx(''), 5]), rng.choice([hx('cURLEasy'), hx('cURLMulti'), None, hx('x')]), rng.choice([None, hx('d'), {'response': 1}]), rng.choice([0, 28, 6, None, -1, 7])]
+        return {'exc': {'kind': 'curl', 'args': args[:rng.choice([2, 3, 4])]}}
+    if cls == 'Exception\\InvalidArgument':
+        return {'create': 'ia', 'args': [rng.choice([1, 2, 3]), hx(rng.choice(['$a', '$hook', '$x'])), hx(rng.choice(['string', 'string|Stringable', 'array|ArrayAccess'])), rng.choice([None, True, 5, 1.5, hx('s'), seq([]), obj('plain')])]}
+    if cls == 'Exception\\ArgumentCount':
+        return {'create': 'ac', 'args': [hx(rng.choice(['an array with exactly two elements', 'one or three'])), rng.choice([0, 1, 3, 10]), hx(rng.choice(['authbasicbadargs', 'x']))]}
+    # Response
+    props = {}
+    if rng.random() < .9:
+        props['status_code'] = rng.choice(CODE_VALUES)
+    if rng.random() < .7:
+        props['success'] = rng.choice([True, False, None, 1, 0, hx(''), hx('0')])
+    if rng.random() < .8:
+        props['body'] = hx(rng.choice(['{"a":1}', '[1,2,{"b":[true,null]}]', '', 'not json', '{"a":', '"str"', '12', '{"a":{"b":{"c":1}}}', '[[1]]', '\xff', '{"a":1}x', ' [] ', 'null', '"\\ud800"', '1e400', '{"":1}', '{"0":1,"1":2}']))
+    ops = []
+    for _ in range(rng.randint(1, 4)):
+        k = rng.choice(['is_redirect', 'throw', 'throw', 'decode', 'decode', 'construct'])
+        if k == 'throw':
+            ops.append(['throw'] + rng.choice([[], [True], [False], [None], [0], [hx('1')]]))
+        elif k == 'decode':
+            ops.append(['decode', True, rng.choice([512, 1, 2, 3, 0, -1, 512])])
+        else:
+            ops.append([k])
+    ops.insert(rng.randint(0, len(ops)), {'__construct': ['construct'], 'is_redirect': ['is_redirect'], 'throw_for_status': ['throw'], 'decode_body': ['decode', True, 512]}[method])
+    return {'response': props, 'ops': ops}
+
+
+import datetime as _dt
+REF = 1_700_000_000
+_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+
+def date_string(rng):
+    when = _dt.datetime(1999, 1, 1) + _dt.timedelta(seconds=rng.randrange(0, 60 * 60 * 24 * 365 * 30))
+    fmt = rng.choice(['rfc1123', 'rfc850', 'asctime', 'garbage', 'garbage2', 'empty'])
+    d = when.weekday()
+    if fmt == 'rfc1123':
+        return f'{_DAYS[d]}, {when.day:02d} {_MON[when.month - 1]} {when.year} {when:%H:%M:%S} GMT'
+    if fmt == 'rfc850':
+        return f'{_FULL[d]}, {when.day:02d}-{_MON[when.month - 1]}-{when.year % 100:02d} {when:%H:%M:%S} GMT'
+    if fmt == 'asctime':
+        return f'{_DAYS[d]} {_MON[when.month - 1]} {when.day:2d} {when:%H:%M:%S} {when.year}'.replace('  ', ' ')
+    return {'garbage': 'garbage', 'garbage2': 'not-a-date', 'empty': ''}[fmt]
+
+
+ATTR_NAMES = ['Expires', 'expires', 'Max-Age', 'max-age', 'Domain', 'domain', 'Path', 'path', 'Secure', 'HttpOnly', 'SameSite', 'x-custom', 5]
+DOMAINS = ['example.com', '.example.com', 'Example.COM', 'sub.example.com', '', '0', '.', 'com', '1.2.3.4', '.1.2.3.4']
+PATHS_C = ['/', '/a', '/a/', '/a/b', '', '/ab', 'a', '/a b']
+
+
+def cookie_attributes(rng):
+    pairs = []
+    for _ in range(rng.randint(0, 5)):
+        name = rng.choice(ATTR_NAMES)
+        lname = name.lower() if isinstance(name, str) else ''
+        if lname == 'expires':
+            value = hx(date_string(rng)) if rng.random() < .85 else rng.choice([REF + 100, REF - 100, 0])
+        elif lname == 'max-age':
+            value = rng.choice([hx('3600'), hx('0'), hx('-5'), hx('abc'), hx(''), 60, -1, 0, hx('99999999999'), hx('1.5'), hx(' 5'), hx('12\n')])
+        elif lname == 'domain':
+            value = hx(rng.choice(DOMAINS))
+        elif lname == 'path':
+            value = hx(rng.choice(PATHS_C))
+        elif lname in ('secure', 'httponly'):
+            value = rng.choice([True, hx(''), hx('1'), None])
+        else:
+            value = rng.choice([hx('v'), True, 5, None, hx('')])
+        pairs.append((name, value))
+    return pairs
+
+
+def cookie_args(rng):
+    pairs = cookie_attributes(rng)
+    attrs = rng.choice([arr(pairs), {'dict': arr(pairs)}, {'dict': arr(pairs)}])
+    flags = rng.choice([arr([]), arr([('host-only', False)]), arr([('persistent', True), ('host-only', False)]), arr([('x', 1)]), arr([(0, 'a')])])
+    return [hx(rng.choice(['sid', '', 'a b', 'ü'])), hx(rng.choice(['abc', '', 'v=1', ' x '])), attrs, flags, REF]
+
+
+def normalize_attribute_op(rng):
+    name = rng.choice(['expires', 'Expires', 'MAX-AGE', 'max-age', 'domain', 'Path', 'x'])
+    if name.lower() == 'expires':
+        # strtotime() reads bare numbers as clock times or years: only dates and plain garbage.
+        value = rng.choice([hx(date_string(rng)), hx(date_string(rng)), hx('garbage'), hx(''), 5, None, hx('abc')])
+    else:
+        value = rng.choice([hx(date_string(rng)), hx('3600'), hx('-1'), hx('abc'), 5, True, None, hx('.example.com'), hx(''), hx('0'), hx('12\n'), hx('1.5')])
+    return ['normalize_attribute', hx(name), value]
+
+
+def cookie_program(rng, function):
+    method = function.split('::')[1]
+    if method == 'parse':
+        header = rng.choice(['sid=abc', 'sid=abc; Path=/; Domain=.example.com', 'a=b=c; Expires=' + date_string(rng) + '; Secure', 'justvalue; HttpOnly', '', ';', '=', 'k=; Max-Age=60',
+                             'k=v; max-age=-1; MAX-AGE=5', 'k=v; Domain=; Path', 'k=v;;;Path=/x', ' k = v ; Path = /a ; domain = Ex.COM ', 'k=v; Expires=garbage', 'k=v; Max-Age', 'k=v; Domain=.',
+                             'k=v; 5=x', 'k=v; a=b; A=c', 'k=v; Path=/a=b'])
+        name = rng.choice(['', '', '', 'forced', '0', ' '])
+        args = [hx(header), hx(name), rng.choice([REF, REF, None if 'ax-age' not in header.lower() and 'Max-Age' not in header else REF])]
+        if rng.random() < .1:
+            args = [rng.choice(NON_STRINGS), hx(name), REF]
+        elif rng.random() < .1:
+            args = [hx(header), rng.choice(NON_STRINGS), REF]
+        elif rng.random() < .08:
+            args[2] = rng.choice(NON_STRINGS[1:] + [hx('5')])
+        return {'parse': args, 'ops': [['header'], ['set_cookie']]}
+    if method == 'parse_from_headers':
+        sets = ['sid=1; Path=/; Domain=example.com', 'a=b', 'a=b; Domain=.example.com; Path=/x', 'k=v; Domain=other.test', 'k=v; Path=relative', 'k=v; Domain=sub.example.com; Path=/p/q', 'x=y; Expires=' + date_string(rng),
+                'sid=2', 'n=v; Domain=1.2.3.4', 'k=v; Domain=com']
+        headers = [[hx('Set-Cookie'), hx(rng.choice(sets))] for _ in range(rng.randint(0, 4))]
+        if rng.random() < .3:
+            headers.append([hx(rng.choice(['set-cookie', 'SET-COOKIE'])), hx(rng.choice(sets))])
+        if rng.random() < .1:
+            headers.append([hx('Set-Cookie'), rng.choice([5, None, True])])
+        if rng.random() < .2:
+            headers.append([hx('X-Other'), hx('1')])
+        origin = rng.choice([None, {'iri': 'http://example.com/'}, {'iri': 'https://sub.example.com/a/b/c'}, {'iri': 'http://other.test/p'}, {'iri': 'http://example.com'},
+                             {'iri': 'file:///etc/x'}, {'iri': 'http://1.2.3.4/x'}, {'iri': 'http://www.example.com/a'}, hx('http://example.com/'), 5])
+        return {'pfh': {'headers': headers, 'origin': origin, 'time': REF}, 'ops': []}
+    args = cookie_args(rng)
+    if method == '__construct' and rng.random() < .35:
+        i = rng.randrange(5)
+        args[i] = rng.choice(NON_STRINGS + [hx('s'), {'dict': arr([])}, obj('arrayaccess'), obj('traversable')])
+    if method == '__construct' and rng.random() < .1:
+        args[4] = None
+        args[2] = arr([(n, v) for n, v in cookie_attributes(rng) if not (isinstance(n, str) and n.lower() == 'max-age')])
+    ops = []
+    for _ in range(rng.randint(1, 3)):
+        ops.append(rng.choice([['str'], ['expired'], ['header'], ['set_cookie'], ['normalize'],
+                               ['domain', hx(rng.choice(DOMAINS + ['www.example.com', 'a.b.example.com', 'other.test', 'x.1.2.3.4', 'example.com.']))],
+                               ['path', hx(rng.choice(PATHS_C + ['/a/b/c', '/abc']))],
+                               ['uri', {'iri': rng.choice(['http://example.com/a/b', 'https://sub.example.com/', 'http://other.test/a', 'http://example.com', 'file:///a', 'http://www.example.com/a/'])}]]))
+    ops.insert(rng.randint(0, len(ops)), {
+        '__construct': ['header'], '__toString': ['str'], 'is_expired': ['expired'], 'normalize': ['normalize'], 'format_for_header': ['header'], 'format_for_set_cookie': ['set_cookie'],
+        'domain_matches': ['domain', rng.choice([hx(rng.choice(DOMAINS + ['www.example.com', 'a.b.example.com', 'other.test', 'x.1.2.3.4'])), 5, None, True])],
+        'path_matches': ['path', rng.choice([hx(rng.choice(PATHS_C + ['/a/b/c'])), 5, None, 0, hx('0'), seq([hx('a')]), 1.5, True])],
+        'uri_matches': ['uri', {'iri': rng.choice(['http://example.com/a/b', 'https://sub.example.com/', 'http://other.test/a', 'http://example.com', 'file:///a', 'http://www.example.com/a/'])}],
+        'normalize_attribute': normalize_attribute_op(rng),
+    }[method])
+    return {'args': args, 'ops': ops}
+
+
+def jar_cookie(rng):
+    return {'cookie': {'name': hx(rng.choice(['sid', 'a', 'tok'])), 'value': hx(rng.choice(['1', 'x y', ''])), 'attrs': arr(cookie_attributes(rng)[:3]), 'ref': REF}}
+
+
+def jar_entry(rng):
+    r = rng.random()
+    if r < .55:
+        return jar_cookie(rng)
+    if r < .85:
+        return hx(rng.choice(['sid=abc', 'k=v; Domain=example.com; Path=/', 'plain', 'a=b; HttpOnly', 'x=y; Expires=' + date_string(rng)]))
+    return rng.choice([5, None, True])
+
+
+def jar_keys(rng):
+    return rng.choice([hx('sid'), hx('a'), hx('tok'), hx('k'), 0, 1, hx(''), hx('5'), None, True, hx('x y')])
+
+
+def jar_program(rng, function):
+    method = function.split('::')[1]
+    named = {}
+    for _ in range(rng.randint(0, 3)):
+        named[rng.choice(['sid', 'a', 'tok', 'k', 5])] = jar_entry(rng)
+    entries = list(named.items())
+    if rng.random() < .12:
+        entries.append((0, jar_entry(rng)))
+    jar = arr(entries)
+    if method == '__construct' and rng.random() < .3:
+        jar = rng.choice([None, True, 5, hx('str'), obj('plain'), seq([])])
+    urls = ['http://example.com/', 'http://sub.example.com/a', 'https://other.test/', 'http://1.2.3.4/', hx('http://example.com/x'), 'file:///a', '']
+    url = lambda: rng.choice([{'iri': u} if isinstance(u, str) else u for u in urls])
+    hdrs = lambda: rng.choice([arr([]), arr([('X', 'y')]), arr([('Cookie', 'old')]), None])
+    sets = ['sid=1; Path=/; Domain=example.com', 'a=b', 'k=v; Domain=.example.com; Path=/x', 'k=v; Domain=other.test', 'tok=9; Secure', 'sid=2; Domain=sub.example.com']
+    redirect = lambda: ['redirect', rng.choice([{'iri': 'http://example.com/a/b'}, {'iri': 'https://sub.example.com/'}, hx('http://example.com/z'), {'iri': 'http://other.test/p'}]),
+                        seq([seq([hx('Set-Cookie'), hx(rng.choice(sets))]) for _ in range(rng.randint(0, 3))])]
+    ops = []
+    for _ in range(rng.randint(1, 4)):
+        k = rng.choice(['set', 'get', 'exists', 'unset', 'iter', 'normalize', 'register', 'before_request', 'redirect'])
+        ops.append({'set': lambda: ['set', jar_keys(rng) if rng.random() < .93 else None, jar_entry(rng)], 'get': lambda: ['get', jar_keys(rng)], 'exists': lambda: ['exists', jar_keys(rng)],
+                    'unset': lambda: ['unset', jar_keys(rng)], 'iter': lambda: ['iter'], 'normalize': lambda: ['normalize', jar_entry(rng), rng.choice([hx(''), hx('sid'), hx('k')])],
+                    'register': lambda: ['register'], 'before_request': lambda: ['before_request', url(), hdrs()], 'redirect': redirect}[k]())
+    ops.insert(rng.randint(0, len(ops)), {'__construct': lambda: ['iter'], 'normalize_cookie': lambda: ['normalize', jar_entry(rng), rng.choice([hx(''), hx('sid'), hx('k'), 5, None])],
+                                          'offsetExists': lambda: ['exists', jar_keys(rng)], 'offsetGet': lambda: ['get', jar_keys(rng)], 'offsetSet': lambda: ['set', jar_keys(rng), jar_entry(rng)],
+                                          'offsetUnset': lambda: ['unset', jar_keys(rng)], 'getIterator': lambda: ['iter'], 'register': lambda: ['register'],
+                                          'before_request': lambda: ['before_request', url(), hdrs()], 'before_redirect_check': redirect}[method]())
+    return {'jar': jar, 'ops': ops}
+
+
+import gzip as _gzip
+import zlib as _zlib
+
+OPTION_NAMES = ['timeout', 'cookies', 'type', 'verify', 'x', 'auth', 'hooks', 5, '', 'Timeout']
+
+
+def session_program(rng, function):
+    method = function.split('::')[1]
+    url = rng.choice([None, None, hx('http://example.com/base/'), hx('http://example.com'), hx('https://u@h:8443/a/b?q#f'), hx('/rel/'), hx(''), hx('mailto:x@y'), obj('stringable'), 5, True])
+    headers = rng.choice([arr([]), arr([('X-A', 'a'), ('Accept', '*/*')]), arr([(0, 'zero')]), None, hx('s')])
+    data = rng.choice([arr([]), arr([('a', 1), ('b', 2)]), arr([(0, 'x')]), seq([hx('p')]), None])
+    options = rng.choice([arr([]), arr([('timeout', 5)]), arr([('cookies', seq([]))]), arr([('cookies', arr([('a', 'b')]))]), arr([('type', 'GET'), ('verify', False)]), arr([('x', None)]), None, hx('o')])
+    if method != '__construct' and rng.random() < .9:
+        headers = rng.choice([arr([]), arr([('X-A', 'a'), ('Accept', '*/*')]), arr([(0, 'zero')])])
+        data = rng.choice([arr([]), arr([('a', 1), ('b', 2)]), arr([(0, 'x')])])
+        options = rng.choice([arr([]), arr([('timeout', 5)]), arr([('cookies', seq([]))]), arr([('cookies', arr([('a', 'b')]))]), arr([('type', 'GET'), ('verify', False)]), arr([('x', None)])])
+        if url in (5, True) or (isinstance(url, dict) and 'obj' in url and rng.random() < .5):
+            url = hx('http://example.com/base/')
+    name = lambda: (lambda n: hx(n) if isinstance(n, str) else n)(rng.choice(OPTION_NAMES))
+    value = lambda: rng.choice([hx('v'), 5, None, True, seq([]), seq([hx('a')]), hx(''), hx('0')])
+
+    def request():
+        pairs = []
+        if rng.random() < .9:
+            pairs.append(('url', hx(rng.choice(['rel/path', '/abs', 'http://other.test/x', '?q=1', '#f', '', '../up', 'x:y']))) if rng.random() < .9 else ('url', None))
+        if rng.random() < .85:
+            pairs.append(('headers', rng.choice([arr([]), arr([('X-A', 'b'), ('X-B', 'c')]), arr([(0, 'one')]), None, hx('')])))
+        if rng.random() < .85:
+            pairs.append(('data', rng.choice([arr([]), arr([('a', 9), ('c', 3)]), arr([(0, 'y')]), None, hx('raw'), seq([hx('p')])])))
+        if rng.random() < .85:
+            pairs.append(('options', rng.choice([arr([]), arr([('timeout', 1), ('type', 'POST')]), arr([('x', 'y')])])))
+        return arr(pairs)
+
+    ops = []
+    for _ in range(rng.randint(1, 4)):
+        k = rng.choice(['get', 'set', 'isset', 'unset', 'merge'])
+        ops.append({'get': lambda: ['get', name()], 'set': lambda: ['set', name(), value()], 'isset': lambda: ['isset', name()], 'unset': lambda: ['unset', name()],
+                    'merge': lambda: ['merge', request(), rng.choice([True, False])]}[k]())
+    ops.insert(rng.randint(0, len(ops)), {'__construct': lambda: ['get', hx('cookies')], '__get': lambda: ['get', name()], '__set': lambda: ['set', name(), value()],
+                                          '__isset': lambda: ['isset', name()], '__unset': lambda: ['unset', name()], '__wakeup': lambda: ['wakeup'],
+                                          'merge_request': lambda: ['merge', request(), rng.choice([True, False])]}[method]())
+    return {'session': [url, headers, data, options], 'ops': ops}
+
+
+def gz(data, **kw):
+    return _gzip.compress(data, mtime=0, **kw)
+
+
+def raw_deflate(data):
+    c = _zlib.compressobj(9, _zlib.DEFLATED, -15)
+    return c.compress(data) + c.flush()
+
+
+def compressed_samples(rng):
+    body = rng.choice([b'hello world', b'', b'a' * 500, bytes(range(256)), 'ünï'.encode(), b'{"a":1}' * 20])
+    # Truncated streams are left out: whether zlib reports them as failures depends on its decoder state.
+    kind = rng.choice(['gzip', 'zlib', 'deflate', 'gzip-name', 'gzip-badcrc', 'gzip-trailing', 'gzip-concat', 'plain', 'zlib1', 'garbage-invalid'])
+    if kind == 'gzip':
+        return gz(body)
+    if kind == 'zlib':
+        return _zlib.compress(body, rng.choice([1, 6, 9]))
+    if kind == 'deflate':
+        return raw_deflate(body)
+    if kind == 'gzip-name':
+        import io
+        buf = io.BytesIO()
+        with _gzip.GzipFile(filename='name.txt', mode='wb', fileobj=buf, mtime=0) as f:
+            f.write(body)
+        return buf.getvalue()
+    if kind == 'gzip-trunc':
+        return gz(body)[:max(3, len(gz(body)) - rng.randint(1, 12))]
+    if kind == 'zlib-trunc':
+        body = body if body != bytes(range(256)) else b'hello'
+        z = _zlib.compress(body)
+        return z[:max(3, len(z) - rng.randint(1, 6))]
+    if kind == 'gzip-badcrc':
+        g = bytearray(gz(body))
+        g[-8] ^= 0xFF
+        return bytes(g)
+    if kind == 'gzip-trailing':
+        return gz(body) + b'garbage'
+    if kind == 'gzip-concat':
+        return gz(body) + gz(b'second')
+    if kind == 'garbage-invalid':
+        return rng.choice([b'\\x1f\\x8bxxxx', b'\\x78\\x9cxxxx\\xff\\xff\\xff', b'\\x78\\xdagarbage!', b'\\x1f\\x8b\\x08\\x00garbage-bytes'])
+    if kind == 'magic-garbage':
+        return rng.choice([b'\x1f\x8b', b'\x1f\x8bxxxx', b'\x78\x9cxxxx', b'\x78\x01', b'\x78\xdagarbage', b'\x1f\x8b\x08\x00garbage', b'PK\x03\x04' + bytes(30)])
+    if kind == 'zlib1':
+        return _zlib.compress(body, 1)
+    if kind == 'gzip-hdronly':
+        return gz(body)[:10]
+    return rng.choice([b'plain text', b'  ', b'', b'\x1f', b' \x1f\x8b', body])
+
+
+def chunked_samples(rng):
+    parts = [b'hello', b' world', b'x' * 20, b'', b'a\r\nb']
+    chunks = [rng.choice(parts) for _ in range(rng.randint(0, 3))]
+    ext = rng.choice(['', ';ext', ';ext=val', ';ext="q v"', ';a=b;c', ';a=1;b=2'])
+    out = b''.join(format(len(c), 'x').encode() + ext.encode() + b'\r\n' + c + b'\r\n' for c in chunks)
+    tail = rng.choice([b'0\r\n\r\n', b'0\r\n', b'0', b'', b'0\r\nTrailer: x\r\n\r\n', b'zz\r\n'])
+    sample = rng.choice([out + tail, out + tail, b'plain', b'5\r\nhello\r\n', b'5\r\nhel', b'A\r\n0123456789\r\n0\r\n\r\n', b'0\r\n\r\n', b'ff\r\nshort', b'\r\n', b' 5\r\nhello\r\n0\r\n',
+                         b'5;x\r\nhello\r\n0\r\n\r\n', b'5 \r\nhello', b'G\r\nx', b'00005\r\nhello\r\n0\r\n\r\n', b'5\nhello'])
+    return sample
+
+
+def response_samples(rng):
+    status = rng.choice(['HTTP/1.1 200 OK', 'HTTP/1.0 404 Not Found', 'HTTP/1.1 302 Found', 'http/1.1  500 x', 'HTTP/2 200', 'HTTP/1.1', 'garbage', '', 'HTTP/1.1 204', 'HTTP/1.9 301 Moved'])
+    headers = rng.sample(['Content-Type: text/html', 'Set-Cookie: a=b', 'Set-Cookie: c=d; Path=/', 'Content-Length: 5', 'Connection: close', 'X-Folded: a\r\n b\r\n\tc',
+                          'Transfer-Encoding: chunked', 'Content-Encoding: gzip', 'NoColon', ' Spaced :  value  ', 'Location: /next', 'X-Empty:', 'UPPER: Case', 'X-A: 1', 'X-A: 2', ':x', 'a:b:c'], rng.randint(0, 5))
+    head = '\r\n'.join([status] + headers)
+    body = rng.choice([b'', b'body', b'0', b'5\r\nhello\r\n0\r\n\r\n', b'hello', gz(b'zipped'), b'\r\n\r\n', b'a\r\n\r\nb'])
+    sep = rng.choice(['\r\n\r\n', '\r\n\r\n', '\r\n\r\n', '\n\n', ''])
+    return head.encode() + sep.encode() + body
+
+
+def static_program(rng, function):
+    method = function.split('::')[1]
+    n = lambda: rng.choice(NON_STRINGS + [obj('stringable')])
+    if method == 'flatten':
+        pool = [arr([]), arr([('Accept', '*/*'), ('X', 'y')]), arr([(0, 'a'), (1, 'b')]), arr([('k', None), ('t', True), ('f', False), ('n', 5), ('fl', 1.5)]), arr([('Nested', seq([1]))]),
+                obj('traversable'), hx('str'), None, 5, True, obj('plain'), obj('arrayaccess'), {'dict': arr([('A', 'b')])}]
+        return {'args': [rng.choice(pool)]}
+    if method == 'decode_chunked':
+        return {'args': [hx(chunked_samples(rng))]}
+    if method in ('decompress', 'compatible_gzinflate'):
+        if rng.random() < .1:
+            return {'args': [n()]}
+        return {'args': [hx(compressed_samples(rng))]}
+    options = arr([('blocking', rng.choice([True, True, True, False, 1, 0])), ('filename', rng.choice([False, False, False, hx('out.bin'), None, hx('0')])), ('hooks', {'hooks': True}),
+                   ('follow_redirects', False), ('redirected', rng.choice([0, 0, 1, 3])), ('redirects', 10)])
+    return {'args': [hx(response_samples(rng)), rng.choice([hx('http://example.com/x'), hx(''), 5, None]), arr([]), arr([]), options]}
+
+
+def filtered_program(rng, function):
+    method = function.split('::')[1]
+    data = rng.choice([arr([]), seq([hx('abc'), hx(' pad '), hx('Zed')]), arr([('a', 'x y'), ('b', 'Z')]), arr([(5, 'five'), ('k', 7)]), seq([1, 2])])
+    callback = rng.choice([hx('strtoupper'), hx('strrev'), hx('trim'), {'cb': hx('a')}, None, hx('no_such_function'), 5, hx('')])
+    if method == '__construct' and rng.random() < .3:
+        data = rng.choice([None, 5, hx('str'), obj('plain'), obj('traversable'), True])
+    ops = []
+    for _ in range(rng.randint(0, 3)):
+        ops.append([rng.choice(['collect', 'collect', 'wakeup', 'unserialize', 'native'])])
+    ops.insert(rng.randint(0, len(ops)), {'__construct': ['collect'], 'current': ['collect'], '__wakeup': ['wakeup'], 'unserialize': ['unserialize'], '__unserialize': ['native']}[method])
+    return {'filtered': [data, callback], 'ops': ops}
+
+
+MISC_TEXT = ['', ' ', 'a', ' a  b\tc\nd\x0be\x0cf\rg ', 'plain text', 'x<!-- c -->y', '<!-- a --><!-- b -->z', '<!-- unterminated', 'a<!--b-->c<!--d', '<!---->', '<!-- -- -->', 'a -->b',
+             'John (comment) Doe', 'a (b (c) d) e', 'a \\(not) b', '(first) text', '(', ')', 'a)b', 'x (y', '(a)(b)(c)', 'x\\', '\\(', 'a (b \\) c) d', 'ünï', 'http://example.com', 'https://x.test/a?b=c', 'HTTP://X.TEST',
+             'ftp://x', 'httpx://x', ' http://x', 'text/html; charset=UTF-8', 'text/html', ';charset', '; a', ' a ; b ', 'a=1&b=2', 'a=1&a=2&b', 'a%20b=c%26d&e', '&&', '=', 'a=', '=b', 'a[]=1&a[]=2',
+             '%41%7e%5f%2D%zz', '\x80\x81\x93\x94\xa0\xff abc', '\xe2\x82\xac', '\x9f']
+PERCENT = ['%41', '%7e', '%7E', '%5f', '%2f', '%2F', '%30', '%20', '%7f', '%ff', '%2d', '%2e', '%5a', '%61', '%7a', '%00']
+
+
+def misc_program(rng, function):
+    name = function.split('::')[1]
+    n = lambda: rng.choice(NON_STRINGS)
+    if name == 'codepoint_to_utf8':
+        pool = [0, 1, 0x41, 0x7f, 0x80, 0x7ff, 0x800, 0xd7ff, 0xd800, 0xffff, 0x10000, 0x10ffff, 0x110000, -1, -1000, 2**31, hx('65'), hx('x'), None, 1.5, 65.0, True, seq([])]
+        return {'args': [rng.choice(pool)]}
+    if name == 'time_hms':
+        pool = [0, 1, 59, 60, 61, 599, 600, 3599, 3600, 3661, 36000, 86399, 90061, 1_000_000, -1, -61, -3600, -3661, hx('125'), hx('x'), None, 5.0, 5.5, True, seq([])]
+        return {'args': [rng.choice(pool)]}
+    if name in ('atom_03_construct_type', 'atom_10_construct_type'):
+        def attrs():
+            inner = []
+            if rng.random() < .8:
+                inner.append(('type', rng.choice(['text', 'TEXT', ' html ', 'text/plain', 'text/html', 'xhtml', 'application/xhtml+xml', 'unknown', '', 'Text/Plain'])))
+            if rng.random() < .5:
+                inner.append(('mode', rng.choice(['base64', ' BASE64 ', 'xml', 'escaped', ''])))
+            return arr([('', arr(inner))] if rng.random() < .93 else [('x', arr(inner))])
+        return {'args': [rng.choice([attrs(), attrs(), attrs(), arr([]), hx('str'), None])]}
+    if name == 'percent_encoding_normalization':
+        m = rng.choice(PERCENT)
+        return {'args': [arr([(0, m), (1, m[1:])])]}
+    if name == 'windows_1252_to_utf8' and rng.random() < .5:
+        return {'args': [hx(bytes(rng.randrange(256) for _ in range(rng.randint(0, 12))))]}
+    if rng.random() < .08:
+        return {'args': [n()]}
+    return {'args': [hx(rng.choice(MISC_TEXT))]}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
-    cls = cls.split('\\', 2)[2]
+    cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
-    if cls == 'Ipv6':
+    if cls in ('Ipv6', 'IPv6'):
         items = mixed(rng, IPV6, n)
         return [{'args': [item]} for item in items]
     if cls == 'Utility\\InputValidator':
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls == 'Misc':
+        return [misc_program(rng, function) for _ in range(n)]
+    if cls == 'Utility\\FilteredIterator':
+        return [filtered_program(rng, function) for _ in range(n)]
+    if cls == 'Session':
+        return [session_program(rng, function) for _ in range(n)]
+    if cls == 'Requests':
+        return [static_program(rng, function) for _ in range(n)]
+    if cls == 'Cookie\\Jar':
+        return [jar_program(rng, function) for _ in range(n)]
+    if cls == 'Cookie':
+        return [cookie_program(rng, function) for _ in range(n)]
+    if cls in ('Exception', 'Exception\\Http', 'Exception\\Http\\StatusUnknown', 'Exception\\Transport\\Curl', 'Exception\\InvalidArgument', 'Exception\\ArgumentCount', 'Response'):
+        return [misc_program(rng, function) for _ in range(n)]
+    if cls in ('Hooks', 'Auth\\Basic', 'Proxy\\Http'):
+        return [obj_program(rng, function) for _ in range(n)]
+    if cls == 'IdnaEncoder':
+        if method in ('encode', 'to_ascii', 'is_ascii', 'nameprep', 'utf8_to_codepoints', 'punycode_encode'):
+            out = []
+            for i in range(n):
+                if method == 'encode' and i % 15 == 4:
+                    out.append({'args': [rng.choice(NON_STRINGS + [obj('stringable')])]})
+                elif i < len(UTF8):
+                    out.append({'args': [hx(UTF8[i])]})
+                else:
+                    out.append({'args': [hx(rng.choice(UTF8) + rng.choice(['', '.', 'x', 'ü']) + rng.choice(UTF8))]})
+            return out
+        if method == 'digit_to_char':
+            pool = list(range(-3, 40)) + [100, -100]
+            return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+        if method == 'adapt':
+            return [{'args': [rng.choice([0, 1, 5, 100, 700, 1400, 5000, 100000, 123456789, 38, 455, 456, 2**31]), rng.choice([0, 1, 2, 3, 5, 10, 100]), rng.choice([True, False])]} for _ in range(n)]
+    if cls == 'Iri':
+        return [iri_program(rng, function) for _ in range(n)]
     if cls == 'Utility\\CaseInsensitiveDictionary':
         return [dict_program(rng, function, False) for _ in range(n)]
     if cls == 'Response\\Headers':
