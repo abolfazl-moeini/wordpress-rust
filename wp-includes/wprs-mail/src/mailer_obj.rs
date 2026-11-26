@@ -18,7 +18,7 @@ use wprs_php::{Key, PhpArray, Value, pcre};
 
 type R<T> = Result<T, Thrown>;
 
-const EXCEPTION: &str = "PHPMailer\\PHPMailer\\Exception";
+pub(crate) const EXCEPTION: &str = "PHPMailer\\PHPMailer\\Exception";
 const LE: &[u8] = b"\r\n";
 
 /// A default value in the property table.
@@ -109,15 +109,15 @@ const PROPS: [(&str, D); 75] = [
     ("uniqueid", D::S("")),
 ];
 
-fn key(name: &str) -> Key {
+pub(crate) fn key(name: &str) -> Key {
     Key::String(name.as_bytes().to_vec())
 }
 
-fn s(bytes: &[u8]) -> Value {
+pub(crate) fn s(bytes: &[u8]) -> Value {
     Value::String(bytes.to_vec())
 }
 
-fn exception(message: impl Into<Vec<u8>>) -> Thrown {
+pub(crate) fn exception(message: impl Into<Vec<u8>>) -> Thrown {
     Thrown {
         class: EXCEPTION,
         message: String::from_utf8_lossy(&message.into()).into_owned(),
@@ -134,7 +134,7 @@ fn type_error(builtin: &str, position: usize, name: &str, got: &str) -> Thrown {
 }
 
 /// A `string` parameter of an internal function, weakly typed.
-fn sarg(builtin: &str, position: usize, name: &str, value: &Value) -> R<Vec<u8>> {
+pub(crate) fn sarg(builtin: &str, position: usize, name: &str, value: &Value) -> R<Vec<u8>> {
     match value {
         Value::Array(_) => Err(type_error(builtin, position, name, "array")),
         other => Ok(other.to_string_bytes()),
@@ -142,7 +142,7 @@ fn sarg(builtin: &str, position: usize, name: &str, value: &Value) -> R<Vec<u8>>
 }
 
 /// `===`.
-fn identical(a: &Value, b: &Value) -> bool {
+pub(crate) fn identical(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Null, Value::Null) => true,
         (Value::Bool(x), Value::Bool(y)) => x == y,
@@ -155,7 +155,7 @@ fn identical(a: &Value, b: &Value) -> bool {
 }
 
 /// `empty( $value )`.
-fn empty(value: &Value) -> bool {
+pub(crate) fn empty(value: &Value) -> bool {
     !value.to_bool()
 }
 
@@ -168,7 +168,7 @@ fn has_8bit(bytes: &[u8]) -> bool {
 }
 
 /// `$array[] = $value`.
-fn push(array: &mut PhpArray, value: Value) {
+pub(crate) fn push(array: &mut PhpArray, value: Value) {
     let next = array
         .iter()
         .filter_map(|(k, _)| match k {
@@ -180,14 +180,14 @@ fn push(array: &mut PhpArray, value: Value) {
     array.insert(Key::Int(next), value);
 }
 
-fn pair(a: Value, b: Value) -> Value {
+pub(crate) fn pair(a: Value, b: Value) -> Value {
     let mut out = PhpArray::new();
     out.insert(Key::Int(0), a);
     out.insert(Key::Int(1), b);
     Value::Array(out)
 }
 
-fn array_element(value: &Value, index: i64) -> Value {
+pub(crate) fn array_element(value: &Value, index: i64) -> Value {
     match value {
         Value::Array(a) => a.get(&Key::Int(index)).cloned().unwrap_or(Value::Null),
         _ => Value::Null,
@@ -209,7 +209,7 @@ fn lower(bytes: &[u8]) -> Vec<u8> {
 }
 
 /// `preg_match( $pattern, $subject )` as a boolean.
-fn matches(pattern: &str, subject: &[u8]) -> R<bool> {
+pub(crate) fn matches(pattern: &str, subject: &[u8]) -> R<bool> {
     pcre::preg_match(pattern.as_bytes(), subject)
         .map(|m| m.is_some())
         .map_err(|e| Thrown {
@@ -219,7 +219,7 @@ fn matches(pattern: &str, subject: &[u8]) -> R<bool> {
 }
 
 /// `PHPMailer::fileIsAccessible( $path )`.
-fn file_is_accessible(path_value: &Value) -> R<bool> {
+pub(crate) fn file_is_accessible(path_value: &Value) -> R<bool> {
     if !lib::is_permitted_path(path_value)? {
         return Ok(false);
     }
@@ -285,6 +285,8 @@ pub struct MailerObject {
     custom_next: i64,
     /// `ini_get( 'sendmail_path' )`.
     pub ini_sendmail_path: Vec<u8>,
+    /// `PHPMailer::$LE`.
+    pub le: Vec<u8>,
 }
 
 impl MailerObject {
@@ -307,6 +309,7 @@ impl MailerObject {
             language: PhpArray::new(),
             custom_next: 0,
             ini_sendmail_path: b"/usr/sbin/sendmail -t -i".to_vec(),
+            le: LE.to_vec(),
         };
         if !matches!(exceptions, Value::Null) {
             object.put("exceptions", Value::Bool(exceptions.to_bool()));
@@ -319,7 +322,7 @@ impl MailerObject {
         self.props.get(&key(name)).cloned().unwrap_or(Value::Null)
     }
 
-    fn put(&mut self, name: &str, value: Value) {
+    pub(crate) fn put(&mut self, name: &str, value: Value) {
         self.props.insert(key(name), value);
     }
 
@@ -368,14 +371,14 @@ impl MailerObject {
         self.props.clone()
     }
 
-    fn array(&self, name: &str) -> PhpArray {
+    pub(crate) fn array(&self, name: &str) -> PhpArray {
         match self.get(name) {
             Value::Array(a) => a,
             _ => PhpArray::new(),
         }
     }
 
-    fn exceptions(&self) -> bool {
+    pub(crate) fn exceptions(&self) -> bool {
         self.get("exceptions").to_bool()
     }
 
@@ -1279,6 +1282,50 @@ impl MailerObject {
                 &or(4, blank()),
                 &or(5, s(b"inline")),
             ),
+            "__construct" => {
+                let exc = arg(0);
+                if !matches!(exc, Value::Null) {
+                    self.put("exceptions", Value::Bool(exc.to_bool()));
+                }
+                self.put("Debugoutput", s(b"echo"));
+                Ok(Value::Null)
+            }
+            "getLE" => Ok(Value::String(self.le.clone())),
+            "setLE" => {
+                self.le = arg(0).to_string_bytes();
+                Ok(Value::Null)
+            }
+            "fileIsAccessible" => Ok(Value::Bool(file_is_accessible(&arg(0))?)),
+            "isValidHost" => Ok(Value::Bool(crate::mailer_mime::is_valid_host(&arg(0))?)),
+            "serverHostname" => self.server_hostname().map(Value::String),
+            "setSMTPXclientAttribute" => self.set_smtp_xclient_attribute(&arg(0), &arg(1)),
+            "getSMTPXclientAttributes" => Ok(self.get("SMTPXClient")),
+            "sign" => Ok(self.sign(&arg(0), &arg(1), &arg(2), &or(3, blank()))),
+            "getBoundaries" => Ok(self.get_boundaries()),
+            "getMailMIME" => self.get_mail_mime().map(Value::String),
+            "getSentMIMEMessage" => self.get_sent_mime_message().map(Value::String),
+            "encodeFile" => self
+                .encode_file(&arg(0), &or(1, s(b"base64")))
+                .map(Value::String),
+            "attachAll" => self.attach_all(&arg(0), &arg(1)).map(Value::String),
+            "sanitiseDate" => Ok(Value::String(crate::mailer_mime::sanitise_date(&arg(0)))),
+            "createHeader" => self.create_header().map(Value::String),
+            "decodeHeader" => crate::mailer_mime::decode_header(&arg(0), &or(1, s(b"iso-8859-1")))
+                .map(Value::String),
+            "parseEmailString" => crate::mailer_mime::parse_email_string(&arg(0)),
+            "parseSimplerAddresses" => {
+                self.parse_simpler_addresses(&arg(0), &or(1, s(b"iso-8859-1")))
+            }
+            "parseAddresses" => self.parse_addresses(&arg(0), &arg(1), &or(2, s(b"iso-8859-1"))),
+            "html2text" => self
+                .html2text(&arg(0), &or(1, Value::Bool(false)))
+                .map(Value::String),
+            "msgHTML" => self
+                .msg_html(&arg(0), &or(1, blank()), &or(2, Value::Bool(false)))
+                .map(Value::String),
+            "getOAuth" => Ok(self.get("oauth")),
+            "doCallback" => Ok(Value::Null),
+            "edebug" => Ok(Value::Null),
             other => Err(Thrown {
                 class: "Error",
                 message: format!("Unsupported PHPMailer method {other}"),

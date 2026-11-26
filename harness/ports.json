@@ -49555,5 +49555,149 @@
     "cases": [
       "suite:PHPMailer\\PHPMailer\\POP3::stripControls"
     ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::__construct": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::new",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::__construct"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::setLE": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::call (setLE)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::setLE"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::fileIsAccessible": {
+    "rust": "wprs_mail::mailer_obj::file_is_accessible",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::fileIsAccessible"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::isValidHost": {
+    "rust": "wprs_mail::mailer_mime::is_valid_host",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::isValidHost"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::serverHostname": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::server_hostname",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::serverHostname"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::setSMTPXclientAttribute": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::set_smtp_xclient_attribute",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::setSMTPXclientAttribute"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::getSMTPXclientAttributes": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::call (getSMTPXclientAttributes)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::getSMTPXclientAttributes"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::sign": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::sign",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::sign"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::getBoundaries": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::get_boundaries",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::getBoundaries"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::getMailMIME": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::get_mail_mime",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::getMailMIME"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::getSentMIMEMessage": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::get_sent_mime_message",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::getSentMIMEMessage"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::encodeFile": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::encode_file",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::encodeFile"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::attachAll": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::attach_all",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::attachAll"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::sanitiseDate": {
+    "rust": "wprs_mail::mailer_mime::sanitise_date",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::sanitiseDate"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::createHeader": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::create_header",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::createHeader"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::decodeHeader": {
+    "rust": "wprs_mail::mailer_mime::decode_header",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::decodeHeader"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::parseEmailString": {
+    "rust": "wprs_mail::mailer_mime::parse_email_string",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::parseEmailString"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::parseSimplerAddresses": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::parse_simpler_addresses",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::parseSimplerAddresses"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::parseAddresses": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::parse_addresses",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::parseAddresses"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::html2text": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::html2text",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::html2text"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::msgHTML": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::msg_html",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::msgHTML"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::getOAuth": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::call (getOAuth)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::getOAuth"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::doCallback": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::call (doCallback)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::doCallback"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::edebug": {
+    "rust": "wprs_mail::mailer_obj::MailerObject::call (edebug)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::edebug"
+    ]
   }
 }

@@ -136,7 +136,10 @@ MAILER_METHODS = ['isHTML', 'isSMTP', 'isMail', 'isSendmail', 'isQmail', 'parseS
                   'clearCustomHeaders', 'clearCustomHeader', 'replaceCustomHeader', 'addCustomHeader', 'getCustomHeaders', 'getToAddresses', 'getCcAddresses',
                   'getBccAddresses', 'getReplyToAddresses', 'getAllRecipientAddresses', 'setError', 'isError', 'lang', 'setLanguage', 'getTranslations', 'validateEncoding',
                   'cidExists', 'inlineImageExists', 'attachmentExists', 'alternativeExists', 'setMessageType', 'getBoundary', 'endBoundary', 'set', 'setWordWrap',
-                  'getAttachments', 'addAttachment', 'addStringAttachment', 'addEmbeddedImage', 'addStringEmbeddedImage']
+                  'getAttachments', 'addAttachment', 'addStringAttachment', 'addEmbeddedImage', 'addStringEmbeddedImage',
+                  '__construct', 'setLE', 'fileIsAccessible', 'isValidHost', 'serverHostname', 'setSMTPXclientAttribute', 'getSMTPXclientAttributes',
+                  'sign', 'getBoundaries', 'getMailMIME', 'getSentMIMEMessage', 'encodeFile', 'attachAll', 'sanitiseDate', 'createHeader',
+                  'decodeHeader', 'parseEmailString', 'parseSimplerAddresses', 'parseAddresses', 'html2text', 'msgHTML', 'getOAuth', 'doCallback', 'edebug']
 for _m in MAILER_METHODS:
     COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
     SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
@@ -1624,6 +1627,92 @@ def mailer_op(rng, name, final=False):
         if name == 'addStringEmbeddedImage' and len(args) > 3:
             pass
         return a(*args)
+    if name == '__construct':
+        return a(*([rng.choice([None, True, False, 1, 0])] if rng.random() < .8 else []))
+    if name in ('getLE', 'serverHostname', 'getSMTPXclientAttributes', 'getBoundaries', 'getMailMIME', 'getSentMIMEMessage', 'createHeader', 'getOAuth'):
+        return a()
+    if name == 'setLE':
+        return a(hx(rng.choice(['\r\n', '\n', '\r', '\n\n'])))
+    if name == 'fileIsAccessible':
+        return a(hx(rng.choice(MAILER_PATHS + ['/etc/hosts', 'phar://x', '/no/such/file'])))
+    if name == 'isValidHost':
+        return a(rng.choice([hx(x) for x in [
+            'localhost', 'example.com', 'a-b.c', '-a.b', 'a-.b', 'a..b', 'a.b.', '.a.b',
+            '127.0.0.1', '999.0.0.0', '1.2.3', '[::1]', '[2001:db8::1]', '[::g]', '[]',
+            '0', '', 'host name', 'a' * 64 + '.com', 'a' * 260, 'sub.domain-1.example.org',
+        ]] + [None, 123, True]))
+    if name == 'setSMTPXclientAttribute':
+        k = hx(rng.choice(['NAME', 'ADDR', 'PORT', 'PROTO', 'HELO', 'LOGIN', 'DESTADDR', 'DESTPORT', 'BAD', 'name', '']))
+        v = rng.choice([hx('val'), hx('127.0.0.1'), hx('25'), None, hx('')])
+        return a(k, v)
+    if name == 'sign':
+        args = [hx(rng.choice(['cert.pem', ''])), hx(rng.choice(['key.pem', ''])), hx(rng.choice(['secret', '']))]
+        if rng.random() < .5:
+            args.append(hx(rng.choice(['chain.pem', ''])))
+        return a(*args)
+    if name == 'encodeFile':
+        args = [hx(rng.choice(MAILER_PATHS + ['/no/such/file', 'phar://x']))]
+        if rng.random() < .7:
+            args.append(hx(rng.choice(MAILER_ENCODINGS)))
+        return a(*args)
+    if name == 'attachAll':
+        return a(hx(rng.choice(['attachment', 'inline', ''])), hx(rng.choice(['b1=_fixed', 'bound123'])))
+    if name == 'sanitiseDate':
+        return a(hx(rng.choice([
+            '2020-01-15 12:30:45 UTC', '2023-06-01T08:15:00+02:00', '2022-11-30T23:59:59Z',
+            'Mon, 1 Jan 2024 00:00:00 +0000', 'Wed, 15 Jan 2020 12:30:45 -0500',
+            '@1700000000', '@0', '2019-03-04', '2021-07-04 00:00:00 +0000',
+        ])))
+    if name == 'decodeHeader':
+        args = [rng.choice([hx(x) for x in [
+            '', 'plain text', '=?UTF-8?B?SGVsbG8gV29ybGQ=?=', '=?UTF-8?Q?Hello_World=21?=',
+            '=?UTF-8?Q?Caf=C3=A9?= =?UTF-8?Q?_Cr=C3=A8me?=', '=?ISO-8859-1?Q?Caf=E9?=',
+            'prefix =?utf-8?q?a_b?= suffix', '=?UTF-8?B?invalid?=', 'no encoding =?broken',
+        ]] + [None, 5])]
+        if rng.random() < .7:
+            args.append(hx(rng.choice(['utf-8', 'iso-8859-1'])))
+        return a(*args)
+    if name == 'parseEmailString':
+        return a(hx(rng.choice([
+            '', '  ', 'user@example.com', 'Alice <alice@example.com>', '"Alice Smith" <alice@example.com>',
+            "'Bob' <bob@example.com>", '<bare@example.com>', '  Spaced Name  <  s@example.com  > ',
+            '"Quoted, Name" <q@example.com>', 'not-an-email',
+        ])))
+    if name in ('parseSimplerAddresses', 'parseAddresses'):
+        s_val = hx(rng.choice([
+            '', 'alice@example.com', 'Alice <alice@example.com>, Bob <bob@example.com>',
+            '"=?UTF-8?Q?Caf=C3=A9?=" <cafe@example.com>, bad-addr, ok@test.org',
+            "'Single' <s@example.com>, <bare@example.com>", 'invalid, also-invalid',
+        ]))
+        if name == 'parseAddresses':
+            args = [s_val]
+            if rng.random() < .7:
+                args.append(rng.choice([None, False]))
+                if rng.random() < .7:
+                    args.append(hx(rng.choice(['utf-8', 'iso-8859-1'])))
+            return a(*args)
+        return a(s_val, hx(rng.choice(['utf-8', 'iso-8859-1'])))
+    if name == 'html2text':
+        return a(hx(rng.choice([
+            '', '<p>Hello &amp; <b>world</b>!</p>', '<head><title>T</title></head><style>p{}</style><script>x()</script><p>Hi &eacute; &#39; &quot; &euro;</p>',
+            '   <div>Line 1</div><div>Line 2</div>   ', 'Plain text &lt;3',
+        ])), False)
+    if name == 'msgHTML':
+        html = hx(rng.choice([
+            '<p>Hello <b>world</b></p>',
+            '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="><p>Pic</p>',
+            '<body background="data:image/png,abc%20def"><p>BG</p></body>',
+            '<img src="https://example.com/a.png"><img src="cid:existing"><img src="../secret.png">',
+            '<style>body{}</style><script>alert(1)</script>',
+        ]))
+        args = [html]
+        if rng.random() < .5:
+            args.append(hx(rng.choice(['', '/no/such/dir'])))
+        return a(*args)
+    if name == 'doCallback':
+        return a(True, seq([]), seq([]), seq([]), hx('Sub'), hx('Body'), hx('a@b.com'), seq([]))
+    if name == 'edebug':
+        return a(hx(rng.choice(['debug line', '', 'line1\r\nline2'])))
     raise ValueError(name)
 
 
@@ -1652,7 +1741,43 @@ def mailer_program(rng, function):
             ops.append(mailer_op(rng, rng.choice(MAILER_SETUP)))
     if rng.random() < .15 and name not in ('lang', 'setLanguage', 'getTranslations'):
         ops.append(mailer_op(rng, rng.choice(['setMessageType', 'setError', 'addAttachment'])))
+    if name in ('createHeader', 'getBoundaries', 'getMailMIME'):
+        ops.append({'prop': 'boundary', 'value': {'array': [[1, hx('b1=_fixed01')], [2, hx('b2=_fixed01')], [3, hx('b3=_fixed01')]]}})
+    if name in ('createHeader', 'serverHostname'):
+        ops.append({'prop': 'Hostname', 'value': hx(rng.choice(['mail.example.com', 'localhost', 'bad host!', '127.0.0.1', '[::1]']))})
+    if name == 'createHeader':
+        ops.append({'prop': 'MessageDate', 'value': hx(rng.choice(['2020-01-15 12:30:45 UTC', 'Mon, 1 Jan 2024 00:00:00 +0000', '@1700000000', '2023-06-01T08:15:00+02:00']))})
+        ops.append({'prop': 'uniqueid', 'value': hx('fixeduid123456')})
+        if rng.random() < .5:
+            ops.append({'prop': 'Subject', 'value': hx(rng.choice(['Hello', 'Caf\u00e9', 'Subject\r\nInjected', '']))})
+        if rng.random() < .4:
+            ops.append({'prop': 'MessageID', 'value': hx(rng.choice(['', '<custom@example.com>', 'bad-id']))})
+        if rng.random() < .4:
+            ops.append({'prop': 'Priority', 'value': rng.choice([None, 1, 3, hx('5')])})
+        if rng.random() < .4:
+            ops.append({'prop': 'XMailer', 'value': rng.choice([hx(''), hx('CustomMailer 1.0'), hx('   '), False])})
+        if rng.random() < .3:
+            ops.append({'prop': 'ConfirmReadingTo', 'value': hx(rng.choice(['', 'read@example.com']))})
+        if rng.random() < .3:
+            ops.append({'prop': 'SingleTo', 'value': rng.choice([True, False])})
+        ops.append(mailer_op(rng, 'setMessageType'))
+    if name == 'getMailMIME':
+        ops.append({'prop': 'Encoding', 'value': hx(rng.choice(['8bit', '7bit', 'base64', 'quoted-printable', 'binary', 'bogus']))})
+        ops.append(mailer_op(rng, 'setMessageType'))
+    if name == 'getSentMIMEMessage':
+        ops.append({'prop': 'MIMEHeader', 'value': hx(rng.choice(['From: a@b.com\r\n', 'X-A: 1   \r\n']))})
+        ops.append({'prop': 'mailHeader', 'value': hx(rng.choice(['', 'To: c@d.com\r\n  ']))})
+        ops.append({'prop': 'MIMEBody', 'value': hx(rng.choice(['', 'Hello body\r\n']))})
+    if name == 'getSMTPXclientAttributes':
+        for _ in range(rng.choice([0, 1, 2])):
+            ops.append(mailer_op(rng, 'setSMTPXclientAttribute'))
+    if name == 'attachAll':
+        ops.append(mailer_op(rng, 'addStringAttachment'))
+        if rng.random() < .5:
+            ops.append(mailer_op(rng, 'addStringEmbeddedImage'))
     ops.append(mailer_op(rng, name, True))
+    if name == 'setLE':
+        ops.append(mailer_op(rng, 'getLE'))
     if rng.random() < .25:
         ops.append(mailer_op(rng, rng.choice(['getToAddresses', 'getAttachments', 'getCustomHeaders', 'isError'])))
     exceptions = rng.choice([None, None, True, True, False, 1, 0])

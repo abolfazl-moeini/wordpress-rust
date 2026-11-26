@@ -108,7 +108,7 @@ function wprs_rq_run(callable $fn) {
 /** One PHPMailer program: a fresh object, each op (a method call or a property write), then the object state. */
 function wprs_rq_mailer_program(array $spec) {
     $cls = \PHPMailer\PHPMailer\PHPMailer::class;
-    (static function () { self::$validator = 'php'; self::$language = []; })->bindTo(null, $cls)();
+    (static function () { self::$validator = 'php'; self::$language = []; self::$LE = "\r\n"; })->bindTo(null, $cls)();
     $m = new $cls(wprs_rq_in($spec['exceptions'] ?? null));
     $results = [];
     foreach ($spec['ops'] as $op) {
@@ -122,7 +122,7 @@ function wprs_rq_mailer_program(array $spec) {
         $results[] = wprs_rq_run(Closure::bind(fn() => $this->{$op['m']}(...$a), $m, $cls));
     }
     $state = wprs_rq_mailer_state($m);
-    (static function () { self::$validator = 'php'; self::$language = []; })->bindTo(null, $cls)();
+    (static function () { self::$validator = 'php'; self::$language = []; self::$LE = "\r\n"; })->bindTo(null, $cls)();
     return ['results' => $results, 'state' => $state];
 }
 /** The object's properties (declared, then dynamic) and the static validator/language summary. */

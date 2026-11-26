@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod dsn;
+mod mailer_mime;
 pub mod mailer_obj;
 mod mailer_tables;
 pub mod notify;
