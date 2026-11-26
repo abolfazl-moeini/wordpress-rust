@@ -23,6 +23,26 @@ pub fn post_api_check_file(config: &Path, input: &Path) -> Result<()> {
     Ok(())
 }
 
+fn mask_confirm_key(input: &[u8]) -> Vec<u8> {
+    const NEEDLE: &[u8] = b"confirm_key=";
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        if input[i..].starts_with(NEEDLE) {
+            out.extend_from_slice(NEEDLE);
+            out.extend_from_slice(b"MASKED");
+            i += NEEDLE.len();
+            while i < input.len() && input[i].is_ascii_alphanumeric() {
+                i += 1;
+            }
+        } else {
+            out.push(input[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
 /// Objects become `[ '__class' => class, ...properties ]` before transport.
 fn plain(value: &Value) -> Value {
     match value {
@@ -519,6 +539,63 @@ fn write_call(
         "wp_update_user" => wp_update_user_case(ctx, &arg(0), &arg(1))?,
         "user_query_ops" => user_query_ops(ctx, &arg(0), &arg(1))?,
         "get_users" => wprs_rest::user_api::get_users(ctx, &arg(0)).map_err(rest)?,
+        "new_user_email_admin_notice" => {
+            let pagenow = bytes_arg(args, 0, "");
+            let has_updated = args.get(1).and_then(Json::as_bool).unwrap_or(false);
+            let uid = args.get(2).and_then(Json::as_i64).unwrap_or(0);
+            crate::user_privacy_api::new_user_email_admin_notice(ctx, &pagenow, has_updated, uid)
+                .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_user_personal_data_exporter" => {
+            let email = bytes_arg(args, 0, "");
+            crate::user_privacy_api::wp_user_personal_data_exporter(ctx, &email)
+                .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_user_request_action_description" => {
+            let action = bytes_arg(args, 0, "");
+            Value::String(crate::user_privacy_api::wp_user_request_action_description(
+                ctx, &action,
+            ))
+        }
+        "reset_privacy_request" => {
+            use wprs_db::Field;
+            use wprs_model::RowContext;
+            let status = bytes_arg(args, 1, "request-pending");
+            let action = bytes_arg(args, 2, "export_personal_data");
+            ctx.update_rows(
+                "posts",
+                &[
+                    ("post_status", Field::Text(status)),
+                    ("post_name", Field::Text(action)),
+                ],
+                &[("ID", Field::Int(id))],
+            )
+            .map_err(|_| wprs_query::QueryError::Database)?;
+            wprs_rest::post_meta::delete_post_meta_value(ctx, id, b"_wp_admin_notified", None)
+                .map_err(rest)?;
+            wprs_rest::post_meta::delete_post_meta_value(ctx, id, b"_wp_user_notified", None)
+                .map_err(rest)?;
+            wprs_query::cache::clean_post_cache(ctx, &[id]);
+            Value::Bool(true)
+        }
+        "wp_send_user_request" => crate::user_privacy_api::wp_send_user_request(ctx, id)
+            .map_err(|_| wprs_query::QueryError::Database)?,
+        "_wp_privacy_send_request_confirmation_notification" => {
+            crate::user_privacy_api::wp_privacy_send_request_confirmation_notification(ctx, id)
+                .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "_wp_privacy_send_erasure_fulfillment_notification" => {
+            crate::user_privacy_api::wp_privacy_send_erasure_fulfillment_notification(ctx, id)
+                .map_err(|_| wprs_query::QueryError::Database)?
+        }
+        "wp_dropdown_users" => crate::user_privacy_api::wp_dropdown_users(ctx, &arg(0))
+            .map_err(|_| wprs_query::QueryError::Database)?,
+        "reset_password_call" => {
+            let pw = bytes_arg(args, 1, "");
+            crate::user_auth::reset_password(ctx, id, &pw)
+                .map_err(|_| wprs_query::QueryError::Database)?;
+            Value::Bool(true)
+        }
         "_wp_get_current_user" => {
             let state = match args.first().and_then(|v| v["kind"].as_str()) {
                 Some("user") => {
@@ -1457,14 +1534,67 @@ fn run(
                 accepted_args: 9,
             },
         );
-        ctx.hooks = wprs_hooks::Hooks::new(Arc::new(registry));
         let name = case["fn"].as_str().unwrap_or_default();
+        let capture_mail = matches!(
+            name,
+            "wp_send_user_request"
+                | "_wp_privacy_send_request_confirmation_notification"
+                | "_wp_privacy_send_erasure_fulfillment_notification"
+        );
+        let captured_mail: Arc<std::sync::Mutex<Option<Value>>> =
+            Arc::new(std::sync::Mutex::new(None));
+        if capture_mail {
+            let slot = Arc::clone(&captured_mail);
+            registry.add(
+                "pre_wp_mail",
+                "capture",
+                99,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, args: &[Value]| {
+                        if let Some(Value::Array(atts)) = args.get(1) {
+                            let get = |k: &str| {
+                                atts.get(&Key::from_bytes(k.as_bytes().to_vec()))
+                                    .cloned()
+                                    .unwrap_or_else(|| Value::String(Vec::new()))
+                            };
+                            let msg = mask_confirm_key(&get("message").to_string_bytes());
+                            let mut out = PhpArray::new();
+                            out.insert(Key::from_bytes(b"to".to_vec()), get("to"));
+                            out.insert(Key::from_bytes(b"subject".to_vec()), get("subject"));
+                            out.insert(Key::from_bytes(b"message".to_vec()), Value::String(msg));
+                            out.insert(Key::from_bytes(b"headers".to_vec()), get("headers"));
+                            if let Ok(mut guard) = slot.lock() {
+                                *guard = Some(Value::Array(out));
+                            }
+                        }
+                        Value::Bool(true)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+        }
+        ctx.hooks = wprs_hooks::Hooks::new(Arc::new(registry));
         let args: Vec<Json> = case["args"].as_array().cloned().unwrap_or_default();
         let ids: Option<Vec<i64>> = case["ids"]
             .as_array()
             .map(|list| list.iter().filter_map(Json::as_i64).collect());
         let mut row = match call(&mut ctx, name, &args) {
-            Ok(value) => json!({ "value": crate::url_vectors::transport(&plain(&value)) }),
+            Ok(value) => {
+                let value = if capture_mail {
+                    let sent = captured_mail
+                        .lock()
+                        .ok()
+                        .and_then(|mut g| g.take())
+                        .unwrap_or(Value::Null);
+                    let mut pair = PhpArray::new();
+                    pair.insert(Key::Int(0), value);
+                    pair.insert(Key::Int(1), sent);
+                    Value::Array(pair)
+                } else {
+                    value
+                };
+                json!({ "value": crate::url_vectors::transport(&plain(&value)) })
+            }
             Err(wprs_query::QueryError::Unsupported(why)) => {
                 json!({ "refused": why })
             }

@@ -826,6 +826,13 @@ pub(crate) fn get_password_reset_key(ctx: &mut Ctx, user_id: i64) -> Result<Valu
 pub(crate) fn reset_password(ctx: &mut Ctx, user_id: i64, new_pass: &[u8]) -> Result<()> {
     use wprs_db::Field;
     use wprs_model::RowContext;
+    let mut props = PhpArray::new();
+    put(&mut props, "ID", Value::Int(user_id));
+    let user_obj = Value::Object {
+        class: "WP_User".into(),
+        properties: props,
+    };
+    wprs_hooks::do_action(ctx, "password_reset", &[user_obj.clone(), text(new_pass)]);
     let hash = wprs_auth::pluggable::hash_password(new_pass).map_err(|e| e.to_string())?;
     ctx.update_rows(
         "users",
@@ -844,7 +851,27 @@ pub(crate) fn reset_password(ctx: &mut Ctx, user_id: i64, new_pass: &[u8]) -> Re
         Value::Bool(false),
     )
     .map_err(|e| e.to_string())?;
+    wprs_hooks::do_action(ctx, "after_password_reset", &[user_obj, text(new_pass)]);
     Ok(())
+}
+
+/// A WP_Error in the post-api harness transport (`__class`, `errors`, `error_data`).
+pub(crate) fn wp_error_value(code: &str, message: &[u8]) -> Value {
+    let Value::Array(plain) = error_value(&[(code, message.to_vec())]) else {
+        return Value::Null;
+    };
+    let mut out = PhpArray::new();
+    put(&mut out, "__class", text(b"WP_Error"));
+    put(
+        &mut out,
+        "errors",
+        plain
+            .get(&Key::from_bytes(b"errors".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null),
+    );
+    put(&mut out, "error_data", Value::Array(PhpArray::new()));
+    Value::Array(out)
 }
 
 /// `wp_validate_user_request_key( $request_id, $key )` for an existing request:

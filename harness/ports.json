@@ -47928,5 +47928,131 @@
     "cases": [
       "post-api:users"
     ]
+  },
+  "function:wp-includes/user.php:new_user_email_admin_notice": {
+    "rust": "src/user_privacy_api.rs::new_user_email_admin_notice",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:after_password_reset": {
+    "rust": "src/user_auth.rs::reset_password (dispatches after_password_reset)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:password_reset": {
+    "rust": "src/user_auth.rs::reset_password (dispatches password_reset)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_request_action_email_content": {
+    "rust": "src/user_privacy_api.rs::wp_send_user_request (applies user_request_action_email_content)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_request_action_email_headers": {
+    "rust": "src/user_privacy_api.rs::wp_send_user_request (applies user_request_action_email_headers)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_request_action_email_subject": {
+    "rust": "src/user_privacy_api.rs::wp_send_user_request (applies user_request_action_email_subject)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_request_action_description": {
+    "rust": "src/user_privacy_api.rs::wp_user_request_action_description (applies user_request_action_description)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_request_confirmed_email_content": {
+    "rust": "src/user_privacy_api.rs::wp_privacy_send_request_confirmation_notification (applies user_request_confirmed_email_content)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_request_confirmed_email_headers": {
+    "rust": "src/user_privacy_api.rs::wp_privacy_send_request_confirmation_notification (applies user_request_confirmed_email_headers)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_request_confirmed_email_subject": {
+    "rust": "src/user_privacy_api.rs::wp_privacy_send_request_confirmation_notification (applies user_request_confirmed_email_subject)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_request_confirmed_email_to": {
+    "rust": "src/user_privacy_api.rs::wp_privacy_send_request_confirmation_notification (applies user_request_confirmed_email_to)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_confirmed_action_email_content": {
+    "rust": "src/user_privacy_api.rs::wp_privacy_send_request_confirmation_notification (applies user_confirmed_action_email_content)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_erasure_complete_email_headers": {
+    "rust": "src/user_privacy_api.rs::wp_privacy_send_erasure_fulfillment_notification (applies user_erasure_complete_email_headers)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_erasure_complete_email_subject": {
+    "rust": "src/user_privacy_api.rs::wp_privacy_send_erasure_fulfillment_notification (applies user_erasure_complete_email_subject)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_erasure_fulfillment_email_content": {
+    "rust": "src/user_privacy_api.rs::wp_privacy_send_erasure_fulfillment_notification (applies user_erasure_fulfillment_email_content)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_erasure_fulfillment_email_headers": {
+    "rust": "src/user_privacy_api.rs::wp_privacy_send_erasure_fulfillment_notification (applies user_erasure_fulfillment_email_headers)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_erasure_fulfillment_email_subject": {
+    "rust": "src/user_privacy_api.rs::wp_privacy_send_erasure_fulfillment_notification (applies user_erasure_fulfillment_email_subject)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:user_erasure_fulfillment_email_to": {
+    "rust": "src/user_privacy_api.rs::wp_privacy_send_erasure_fulfillment_notification (applies user_erasure_fulfillment_email_to)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:wp_dropdown_users": {
+    "rust": "src/user_privacy_api.rs::wp_dropdown_users (applies wp_dropdown_users)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:wp_dropdown_users_args": {
+    "rust": "src/user_privacy_api.rs::wp_dropdown_users (applies wp_dropdown_users_args)",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "hook:wp-includes/user.php:wp_privacy_additional_user_profile_data": {
+    "rust": "src/user_privacy_api.rs::wp_user_personal_data_exporter (applies wp_privacy_additional_user_profile_data)",
+    "cases": [
+      "post-api:users"
+    ]
   }
 }

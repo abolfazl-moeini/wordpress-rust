@@ -1197,6 +1197,61 @@ def user_calls(rng):
     call('seed_app_passwords', 'wprs_admin', [{'uuid': 'uuid-hook-test', 'name': 'H', 'raw': 'abcdEFGH1234ijklMNOP5678', 'age': None}])
     call('wp_authenticate_application_password', None, 'wprs_admin', 'abcdEFGH1234ijklMNOP5678', filters=avail, counts=['wp_authenticate_application_password_errors'])
     call('seed_app_passwords', 'wprs_admin', [])
+    # new_user_email_admin_notice
+    call('new_user_email_admin_notice', 'profile.php', True, U + 1)
+    call('update_user_meta', U + 1, '_new_email', {'hash': 'abc', 'newemail': 'new<1>@example.test'})
+    call('new_user_email_admin_notice', 'profile.php', True, U + 1)
+    call('new_user_email_admin_notice', 'profile.php', False, U + 1)
+    call('new_user_email_admin_notice', 'index.php', True, U + 1)
+    # password_reset / after_password_reset actions
+    call('reset_password_call', U + 7, 'NewPass!23', counts=['password_reset', 'after_password_reset'])
+    # wp_user_personal_data_exporter + wp_privacy_additional_user_profile_data
+    call('wp_user_personal_data_exporter', 'nobody@example.test')
+    call('wp_user_personal_data_exporter', 'alice1@example.test')
+    call('wp_user_personal_data_exporter', 'alice1@example.test',
+         filters={'wp_privacy_additional_user_profile_data': [{'name': 'Custom Field', 'value': '42'}]})
+    # wp_user_request_action_description + user_request_action_description
+    for act in ('export_personal_data', 'remove_personal_data', 'custom_action'):
+        call('wp_user_request_action_description', act)
+    call('wp_user_request_action_description', 'export_personal_data', filters={'user_request_action_description': 'My Export'})
+    # wp_send_user_request + action email filters
+    call('reset_privacy_request', 1301, 'request-pending', 'export_personal_data')
+    call('wp_send_user_request', 1301, filters=SITE)
+    call('wp_send_user_request', 1301, filters=dict(SITE,
+         user_request_action_email_subject='Custom Subj',
+         user_request_action_email_content='Body ###DESCRIPTION### ###EMAIL###',
+         user_request_action_email_headers='X-Test: 1'))
+    call('wp_send_user_request', 999999, filters=SITE)
+    # _wp_privacy_send_request_confirmation_notification + confirmed email filters
+    call('reset_privacy_request', 1302, 'request-confirmed', 'export_personal_data')
+    call('_wp_privacy_send_request_confirmation_notification', 1302, filters=SITE)
+    call('reset_privacy_request', 1302, 'request-confirmed', 'remove_personal_data')
+    call('_wp_privacy_send_request_confirmation_notification', 1302, filters=dict(SITE,
+         user_request_confirmed_email_to='privacy@example.test',
+         user_request_confirmed_email_subject='Confirmed Subj',
+         user_request_confirmed_email_content='Confirmed ###USER_EMAIL### ###MANAGE_URL###',
+         user_request_confirmed_email_headers='X-Confirmed: 1'))
+    call('reset_privacy_request', 1302, 'request-confirmed', 'export_personal_data')
+    call('_wp_privacy_send_request_confirmation_notification', 1302, filters=dict(SITE,
+         user_confirmed_action_email_content='Legacy ###SITENAME###'))
+    # _wp_privacy_send_erasure_fulfillment_notification + erasure email filters (current + deprecated)
+    call('reset_privacy_request', 1303, 'request-completed', 'remove_personal_data')
+    call('_wp_privacy_send_erasure_fulfillment_notification', 1303, filters=SITE)
+    call('reset_privacy_request', 1303, 'request-completed', 'remove_personal_data')
+    call('_wp_privacy_send_erasure_fulfillment_notification', 1303, filters=dict(SITE,
+         user_erasure_fulfillment_email_to='erased@example.test',
+         user_erasure_fulfillment_email_subject='Fulfilled Subj',
+         user_erasure_fulfillment_email_content='Erased ###SITENAME###',
+         user_erasure_fulfillment_email_headers='X-Erased: 1'))
+    call('reset_privacy_request', 1303, 'request-completed', 'remove_personal_data')
+    call('_wp_privacy_send_erasure_fulfillment_notification', 1303, filters=dict(SITE,
+         user_erasure_complete_email_subject='Deprecated Subj',
+         user_erasure_complete_email_headers='X-Deprecated: 1'))
+    # wp_dropdown_users + wp_dropdown_users_args + wp_dropdown_users filters
+    call('wp_dropdown_users', {'include': [1, 2, 3], 'orderby': 'ID', 'selected': 2, 'name': 'author'})
+    call('wp_dropdown_users', {'include': [1, 2], 'orderby': 'ID', 'show_option_all': 'All', 'show_option_none': 'None'})
+    call('wp_dropdown_users', {'include': [1, 2, 3], 'orderby': 'ID'}, filters={'wp_dropdown_users_args': {'include': [1], 'orderby': 'ID', 'fields': ['ID', 'user_login', 'display_name']}})
+    call('wp_dropdown_users', {'include': [1], 'orderby': 'ID'}, filters={'wp_dropdown_users': '<select>custom</select>'})
     return out
 
 

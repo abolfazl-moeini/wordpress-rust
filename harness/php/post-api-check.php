@@ -113,6 +113,19 @@ function wprs_term_result($r) { return $r instanceof WP_Error ? ['__class' => 'W
 function wprs_hook_spec($spec) { $p = strrpos($spec, '@'); return false === $p ? [$spec, 10] : [substr($spec, 0, $p), (int) substr($spec, $p + 1)]; }
 function wprs_insert_result($r) { return $r instanceof WP_Error ? ['error' => $r->get_error_message()] : $r; }
 function wprs_post_result($r) { return $r instanceof WP_Post ? true : $r; }
+function wprs_capture_mail($fn) {
+    $sent = null;
+    $f = static function ($pre, $atts) use (&$sent) {
+        if (isset($atts['message']) && is_string($atts['message'])) {
+            $atts['message'] = preg_replace('/confirm_key=[A-Za-z0-9]+/', 'confirm_key=MASKED', $atts['message']);
+        }
+        $sent = ['to' => $atts['to'] ?? '', 'subject' => $atts['subject'] ?? '', 'message' => $atts['message'] ?? '', 'headers' => $atts['headers'] ?? ''];
+        return true;
+    };
+    add_filter('pre_wp_mail', $f, 99, 2);
+    try { $ret = $fn(); } finally { remove_filter('pre_wp_mail', $f, 99); }
+    return [wprs_term_result($ret), $sent];
+}
 if (isset($input['queries'])) {
     $out = [];
     foreach ($input['queries'] as $qc) {
@@ -685,6 +698,38 @@ foreach ($input['calls'] as $call) {
                 return [(int) $r, $user, $meta];
             })(),
             'get_users' => array_map(static fn($u) => $u instanceof WP_User ? (int) $u->ID : $u, get_users($a[0] ?? [])),
+            'new_user_email_admin_notice' => (function () use ($a) {
+                $old_page = $GLOBALS['pagenow'] ?? null;
+                $old_get = $_GET;
+                $GLOBALS['pagenow'] = $a[0] ?? '';
+                if (!empty($a[1])) { $_GET['updated'] = '1'; } else { unset($_GET['updated']); }
+                wp_set_current_user((int) ($a[2] ?? 0));
+                ob_start();
+                try { new_user_email_admin_notice(); return ob_get_clean(); } finally {
+                    $GLOBALS['pagenow'] = $old_page;
+                    $_GET = $old_get;
+                    wp_set_current_user(0);
+                }
+            })(),
+            'wp_user_personal_data_exporter' => wp_user_personal_data_exporter($a[0] ?? ''),
+            'wp_user_request_action_description' => wp_user_request_action_description($a[0] ?? ''),
+            'reset_privacy_request' => (function () use ($a) {
+                global $wpdb;
+                $wpdb->update($wpdb->posts, ['post_status' => $a[1], 'post_name' => $a[2] ?? 'export_personal_data'], ['ID' => (int) $a[0]]);
+                delete_post_meta((int) $a[0], '_wp_admin_notified');
+                delete_post_meta((int) $a[0], '_wp_user_notified');
+                clean_post_cache((int) $a[0]);
+                return true;
+            })(),
+            'wp_send_user_request' => wprs_capture_mail(static fn() => wp_send_user_request((int) $a[0])),
+            '_wp_privacy_send_request_confirmation_notification' => wprs_capture_mail(static fn() => _wp_privacy_send_request_confirmation_notification((int) $a[0])),
+            '_wp_privacy_send_erasure_fulfillment_notification' => wprs_capture_mail(static fn() => _wp_privacy_send_erasure_fulfillment_notification((int) $a[0])),
+            'wp_dropdown_users' => wp_dropdown_users(array_merge($a[0] ?? [], ['echo' => false])),
+            'reset_password_call' => (function () use ($a) {
+                $u = get_user_by('id', (int) $a[0]);
+                if ($u) { reset_password($u, $a[1]); }
+                return true;
+            })(),
             default => throw new RuntimeException('unknown call'),
         };
         $row['value'] = wprs_url_transport(wprs_plain($value));
