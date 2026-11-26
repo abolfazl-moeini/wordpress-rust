@@ -90,6 +90,8 @@ COOKIE_METHODS = ['__construct', '__toString', 'is_expired', 'uri_matches', 'dom
 register('Cookie', 'Cookie.php', COOKIE_METHODS, 128)
 register('Cookie\\Jar', 'Cookie/Jar.php', ['__construct', 'normalize_cookie', 'offsetExists', 'offsetGet', 'offsetSet', 'offsetUnset', 'getIterator', 'register', 'before_request',
                                             'before_redirect_check'], 96)
+register('Session', 'Session.php', ['__construct', '__get', '__set', '__isset', '__unset', '__wakeup', 'merge_request'], 96)
+register('Requests', 'Requests.php', ['flatten', 'decode_chunked', 'decompress', 'compatible_gzinflate', 'parse_response'], 128)
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -604,6 +606,136 @@ def jar_program(rng, function):
     return {'jar': jar, 'ops': ops}
 
 
+import gzip as _gzip
+import zlib as _zlib
+
+OPTION_NAMES = ['timeout', 'cookies', 'type', 'verify', 'x', 'auth', 'hooks', 5, '', 'Timeout']
+
+
+def session_program(rng, function):
+    method = function.split('::')[1]
+    url = rng.choice([None, None, hx('http://example.com/base/'), hx('http://example.com'), hx('https://u@h:8443/a/b?q#f'), hx('/rel/'), hx(''), hx('mailto:x@y'), obj('stringable'), 5, True])
+    headers = rng.choice([arr([]), arr([('X-A', 'a'), ('Accept', '*/*')]), arr([(0, 'zero')]), None, hx('s')])
+    data = rng.choice([arr([]), arr([('a', 1), ('b', 2)]), arr([(0, 'x')]), seq([hx('p')]), None])
+    options = rng.choice([arr([]), arr([('timeout', 5)]), arr([('cookies', seq([]))]), arr([('cookies', arr([('a', 'b')]))]), arr([('type', 'GET'), ('verify', False)]), arr([('x', None)]), None, hx('o')])
+    if method != '__construct' and rng.random() < .9:
+        headers = rng.choice([arr([]), arr([('X-A', 'a'), ('Accept', '*/*')]), arr([(0, 'zero')])])
+        data = rng.choice([arr([]), arr([('a', 1), ('b', 2)]), arr([(0, 'x')])])
+        options = rng.choice([arr([]), arr([('timeout', 5)]), arr([('cookies', seq([]))]), arr([('cookies', arr([('a', 'b')]))]), arr([('type', 'GET'), ('verify', False)]), arr([('x', None)])])
+        if url in (5, True) or (isinstance(url, dict) and 'obj' in url and rng.random() < .5):
+            url = hx('http://example.com/base/')
+    name = lambda: (lambda n: hx(n) if isinstance(n, str) else n)(rng.choice(OPTION_NAMES))
+    value = lambda: rng.choice([hx('v'), 5, None, True, seq([]), seq([hx('a')]), hx(''), hx('0')])
+
+    def request():
+        pairs = []
+        if rng.random() < .9:
+            pairs.append(('url', hx(rng.choice(['rel/path', '/abs', 'http://other.test/x', '?q=1', '#f', '', '../up', 'x:y']))) if rng.random() < .9 else ('url', None))
+        if rng.random() < .85:
+            pairs.append(('headers', rng.choice([arr([]), arr([('X-A', 'b'), ('X-B', 'c')]), arr([(0, 'one')]), None, hx('')])))
+        if rng.random() < .85:
+            pairs.append(('data', rng.choice([arr([]), arr([('a', 9), ('c', 3)]), arr([(0, 'y')]), None, hx('raw'), seq([hx('p')])])))
+        if rng.random() < .85:
+            pairs.append(('options', rng.choice([arr([]), arr([('timeout', 1), ('type', 'POST')]), arr([('x', 'y')])])))
+        return arr(pairs)
+
+    ops = []
+    for _ in range(rng.randint(1, 4)):
+        k = rng.choice(['get', 'set', 'isset', 'unset', 'merge'])
+        ops.append({'get': lambda: ['get', name()], 'set': lambda: ['set', name(), value()], 'isset': lambda: ['isset', name()], 'unset': lambda: ['unset', name()],
+                    'merge': lambda: ['merge', request(), rng.choice([True, False])]}[k]())
+    ops.insert(rng.randint(0, len(ops)), {'__construct': lambda: ['get', hx('cookies')], '__get': lambda: ['get', name()], '__set': lambda: ['set', name(), value()],
+                                          '__isset': lambda: ['isset', name()], '__unset': lambda: ['unset', name()], '__wakeup': lambda: ['wakeup'],
+                                          'merge_request': lambda: ['merge', request(), rng.choice([True, False])]}[method]())
+    return {'session': [url, headers, data, options], 'ops': ops}
+
+
+def gz(data, **kw):
+    return _gzip.compress(data, mtime=0, **kw)
+
+
+def raw_deflate(data):
+    c = _zlib.compressobj(9, _zlib.DEFLATED, -15)
+    return c.compress(data) + c.flush()
+
+
+def compressed_samples(rng):
+    body = rng.choice([b'hello world', b'', b'a' * 500, bytes(range(256)), 'ünï'.encode(), b'{"a":1}' * 20])
+    kind = rng.choice(['gzip', 'zlib', 'deflate', 'gzip-name', 'gzip-trunc', 'zlib-trunc', 'gzip-badcrc', 'gzip-trailing', 'gzip-concat', 'plain', 'magic-garbage', 'zlib1', 'gzip-hdronly'])
+    if kind == 'gzip':
+        return gz(body)
+    if kind == 'zlib':
+        return _zlib.compress(body, rng.choice([1, 6, 9]))
+    if kind == 'deflate':
+        return raw_deflate(body)
+    if kind == 'gzip-name':
+        import io
+        buf = io.BytesIO()
+        with _gzip.GzipFile(filename='name.txt', mode='wb', fileobj=buf, mtime=0) as f:
+            f.write(body)
+        return buf.getvalue()
+    if kind == 'gzip-trunc':
+        return gz(body)[:max(3, len(gz(body)) - rng.randint(1, 12))]
+    if kind == 'zlib-trunc':
+        body = body if body != bytes(range(256)) else b'hello'
+        z = _zlib.compress(body)
+        return z[:max(3, len(z) - rng.randint(1, 6))]
+    if kind == 'gzip-badcrc':
+        g = bytearray(gz(body))
+        g[-8] ^= 0xFF
+        return bytes(g)
+    if kind == 'gzip-trailing':
+        return gz(body) + b'garbage'
+    if kind == 'gzip-concat':
+        return gz(body) + gz(b'second')
+    if kind == 'magic-garbage':
+        return rng.choice([b'\x1f\x8b', b'\x1f\x8bxxxx', b'\x78\x9cxxxx', b'\x78\x01', b'\x78\xdagarbage', b'\x1f\x8b\x08\x00garbage', b'PK\x03\x04' + bytes(30)])
+    if kind == 'zlib1':
+        return _zlib.compress(body, 1)
+    if kind == 'gzip-hdronly':
+        return gz(body)[:10]
+    return rng.choice([b'plain text', b'  ', b'', b'\x1f', b' \x1f\x8b', body])
+
+
+def chunked_samples(rng):
+    parts = [b'hello', b' world', b'x' * 20, b'', b'a\r\nb']
+    chunks = [rng.choice(parts) for _ in range(rng.randint(0, 3))]
+    ext = rng.choice(['', ';ext', ';ext=val', ';ext="q v"', ';a=b;c', ';a=1;b=2'])
+    out = b''.join(format(len(c), 'x').encode() + ext.encode() + b'\r\n' + c + b'\r\n' for c in chunks)
+    tail = rng.choice([b'0\r\n\r\n', b'0\r\n', b'0', b'', b'0\r\nTrailer: x\r\n\r\n', b'zz\r\n'])
+    sample = rng.choice([out + tail, out + tail, b'plain', b'5\r\nhello\r\n', b'5\r\nhel', b'A\r\n0123456789\r\n0\r\n\r\n', b'0\r\n\r\n', b'ff\r\nshort', b'\r\n', b' 5\r\nhello\r\n0\r\n',
+                         b'5;x\r\nhello\r\n0\r\n\r\n', b'5 \r\nhello', b'G\r\nx', b'00005\r\nhello\r\n0\r\n\r\n', b'5\nhello'])
+    return sample
+
+
+def response_samples(rng):
+    status = rng.choice(['HTTP/1.1 200 OK', 'HTTP/1.0 404 Not Found', 'HTTP/1.1 302 Found', 'http/1.1  500 x', 'HTTP/2 200', 'HTTP/1.1', 'garbage', '', 'HTTP/1.1 204', 'HTTP/1.9 301 Moved'])
+    headers = rng.sample(['Content-Type: text/html', 'Set-Cookie: a=b', 'Set-Cookie: c=d; Path=/', 'Content-Length: 5', 'Connection: close', 'X-Folded: a\r\n b\r\n\tc',
+                          'Transfer-Encoding: chunked', 'Content-Encoding: gzip', 'NoColon', ' Spaced :  value  ', 'Location: /next', 'X-Empty:', 'UPPER: Case', 'X-A: 1', 'X-A: 2', ':x', 'a:b:c'], rng.randint(0, 5))
+    head = '\r\n'.join([status] + headers)
+    body = rng.choice([b'', b'body', b'0', b'5\r\nhello\r\n0\r\n\r\n', b'hello', gz(b'zipped'), b'\r\n\r\n', b'a\r\n\r\nb'])
+    sep = rng.choice(['\r\n\r\n', '\r\n\r\n', '\r\n\r\n', '\n\n', ''])
+    return head.encode() + sep.encode() + body
+
+
+def static_program(rng, function):
+    method = function.split('::')[1]
+    n = lambda: rng.choice(NON_STRINGS + [obj('stringable')])
+    if method == 'flatten':
+        pool = [arr([]), arr([('Accept', '*/*'), ('X', 'y')]), arr([(0, 'a'), (1, 'b')]), arr([('k', None), ('t', True), ('f', False), ('n', 5), ('fl', 1.5)]), arr([('Nested', seq([1]))]),
+                obj('traversable'), hx('str'), None, 5, True, obj('plain'), obj('arrayaccess'), {'dict': arr([('A', 'b')])}]
+        return {'args': [rng.choice(pool)]}
+    if method == 'decode_chunked':
+        return {'args': [hx(chunked_samples(rng))]}
+    if method in ('decompress', 'compatible_gzinflate'):
+        if rng.random() < .1:
+            return {'args': [n()]}
+        return {'args': [hx(compressed_samples(rng))]}
+    options = arr([('blocking', rng.choice([True, True, True, False, 1, 0])), ('filename', rng.choice([False, False, False, hx('out.bin'), None, hx('0')])), ('hooks', {'hooks': True}),
+                   ('follow_redirects', False), ('redirected', rng.choice([0, 0, 1, 3])), ('redirects', 10)])
+    return {'args': [hx(response_samples(rng)), rng.choice([hx('http://example.com/x'), hx(''), 5, None]), arr([]), arr([]), options]}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
@@ -616,6 +748,10 @@ def programs_for(function):
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls == 'Session':
+        return [session_program(rng, function) for _ in range(n)]
+    if cls == 'Requests':
+        return [static_program(rng, function) for _ in range(n)]
     if cls == 'Cookie\\Jar':
         return [jar_program(rng, function) for _ in range(n)]
     if cls == 'Cookie':

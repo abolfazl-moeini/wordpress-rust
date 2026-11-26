@@ -1,7 +1,7 @@
 //! `WpOrg\Requests\Utility\CaseInsensitiveDictionary` and
 //! `WpOrg\Requests\Response\Headers` (which appends values and joins them with
 //! commas when read).
-use super::{Thrown, invalid_argument};
+use super::{Thrown, invalid_argument, zend_type};
 use wprs_php::{Key, PhpArray, Value};
 
 const DICTIONARY: &str = "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary";
@@ -17,20 +17,6 @@ fn exception(message: &str) -> Thrown {
     Thrown {
         class: "WpOrg\\Requests\\Exception",
         message: message.to_owned(),
-    }
-}
-
-/// The type name PHP prints in a TypeError.
-fn zend_type(value: &Value) -> String {
-    match value {
-        Value::Null => "null".to_owned(),
-        Value::Bool(true) => "true".to_owned(),
-        Value::Bool(false) => "false".to_owned(),
-        Value::Int(_) => "int".to_owned(),
-        Value::Float(_) => "float".to_owned(),
-        Value::String(_) => "string".to_owned(),
-        Value::Array(_) => "array".to_owned(),
-        Value::Object { class, .. } => class.clone(),
     }
 }
 

@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2170 |
 | hook | 3110 | 509 |
-| method | 7528 | 1677 |
+| method | 7528 | 1687 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -10880,10 +10880,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WpOrg\Requests\Requests::__construct | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::add_transport | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::compatible_gzinflate | wp-includes/Requests/src/Requests.php | not started |  |
-| method | WpOrg\Requests\Requests::decode_chunked | wp-includes/Requests/src/Requests.php | not started |  |
+| method | WpOrg\Requests\Requests::decode_chunked | wp-includes/Requests/src/Requests.php | verified | wprs_http_client::requests::session::decode_chunked; suite:WpOrg\Requests\Requests::decode_chunked |
 | method | WpOrg\Requests\Requests::decompress | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::delete | wp-includes/Requests/src/Requests.php | not started |  |
-| method | WpOrg\Requests\Requests::flatten | wp-includes/Requests/src/Requests.php | not started |  |
+| method | WpOrg\Requests\Requests::flatten | wp-includes/Requests/src/Requests.php | verified | wprs_http_client::requests::session::flatten; suite:WpOrg\Requests\Requests::flatten |
 | method | WpOrg\Requests\Requests::get | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::get_certificate_path | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::get_default_options | wp-includes/Requests/src/Requests.php | not started |  |
@@ -10893,7 +10893,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WpOrg\Requests\Requests::head | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::options | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::parse_multiple | wp-includes/Requests/src/Requests.php | not started |  |
-| method | WpOrg\Requests\Requests::parse_response | wp-includes/Requests/src/Requests.php | not started |  |
+| method | WpOrg\Requests\Requests::parse_response | wp-includes/Requests/src/Requests.php | verified | wprs_http_client::requests::session::parse_response; suite:WpOrg\Requests\Requests::parse_response |
 | method | WpOrg\Requests\Requests::patch | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::post | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::put | wp-includes/Requests/src/Requests.php | not started |  |
@@ -10911,16 +10911,16 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WpOrg\Requests\Response\Headers::getValues | wp-includes/Requests/src/Response/Headers.php | verified | wprs_http_client::requests::dictionary::Dictionary::getValues; suite:WpOrg\Requests\Response\Headers::getValues |
 | method | WpOrg\Requests\Response\Headers::offsetGet | wp-includes/Requests/src/Response/Headers.php | verified | wprs_http_client::requests::dictionary::Dictionary::offsetGet; suite:WpOrg\Requests\Response\Headers::offsetGet |
 | method | WpOrg\Requests\Response\Headers::offsetSet | wp-includes/Requests/src/Response/Headers.php | verified | wprs_http_client::requests::dictionary::Dictionary::offsetSet; suite:WpOrg\Requests\Response\Headers::offsetSet |
-| method | WpOrg\Requests\Session::__construct | wp-includes/Requests/src/Session.php | not started |  |
-| method | WpOrg\Requests\Session::__get | wp-includes/Requests/src/Session.php | not started |  |
-| method | WpOrg\Requests\Session::__isset | wp-includes/Requests/src/Session.php | not started |  |
-| method | WpOrg\Requests\Session::__set | wp-includes/Requests/src/Session.php | not started |  |
-| method | WpOrg\Requests\Session::__unset | wp-includes/Requests/src/Session.php | not started |  |
-| method | WpOrg\Requests\Session::__wakeup | wp-includes/Requests/src/Session.php | not started |  |
+| method | WpOrg\Requests\Session::__construct | wp-includes/Requests/src/Session.php | verified | wprs_http_client::requests::session::Session::__construct; suite:WpOrg\Requests\Session::__construct |
+| method | WpOrg\Requests\Session::__get | wp-includes/Requests/src/Session.php | verified | wprs_http_client::requests::session::Session::__get; suite:WpOrg\Requests\Session::__get |
+| method | WpOrg\Requests\Session::__isset | wp-includes/Requests/src/Session.php | verified | wprs_http_client::requests::session::Session::__isset; suite:WpOrg\Requests\Session::__isset |
+| method | WpOrg\Requests\Session::__set | wp-includes/Requests/src/Session.php | verified | wprs_http_client::requests::session::Session::__set; suite:WpOrg\Requests\Session::__set |
+| method | WpOrg\Requests\Session::__unset | wp-includes/Requests/src/Session.php | verified | wprs_http_client::requests::session::Session::__unset; suite:WpOrg\Requests\Session::__unset |
+| method | WpOrg\Requests\Session::__wakeup | wp-includes/Requests/src/Session.php | verified | wprs_http_client::requests::session::Session::__wakeup; suite:WpOrg\Requests\Session::__wakeup |
 | method | WpOrg\Requests\Session::delete | wp-includes/Requests/src/Session.php | not started |  |
 | method | WpOrg\Requests\Session::get | wp-includes/Requests/src/Session.php | not started |  |
 | method | WpOrg\Requests\Session::head | wp-includes/Requests/src/Session.php | not started |  |
-| method | WpOrg\Requests\Session::merge_request | wp-includes/Requests/src/Session.php | not started |  |
+| method | WpOrg\Requests\Session::merge_request | wp-includes/Requests/src/Session.php | verified | wprs_http_client::requests::session::Session::merge_request; suite:WpOrg\Requests\Session::merge_request |
 | method | WpOrg\Requests\Session::patch | wp-includes/Requests/src/Session.php | not started |  |
 | method | WpOrg\Requests\Session::post | wp-includes/Requests/src/Session.php | not started |  |
 | method | WpOrg\Requests\Session::put | wp-includes/Requests/src/Session.php | not started |  |

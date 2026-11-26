@@ -8,15 +8,17 @@ use wprs_http_client::requests::{
     hooks::{Basic, Hooks, Proxy},
     idna, input_validator as iv, ipv6,
     iri::Iri,
-    response, ssl,
+    response,
+    session::{self, Session},
+    ssl,
 };
 use wprs_php::{Key, PhpArray, Value};
 
 fn object(kind: &str) -> Value {
     let class = match kind {
-        "stringable" => "Stringable",
-        "arrayaccess" => "ArrayAccess",
-        "traversable" => "Traversable",
+        "stringable" => "Wprs_Rq_Stringable",
+        "arrayaccess" => "Wprs_Rq_ArrayAccess",
+        "traversable" => "Wprs_Rq_Traversable",
         "curlhandle" => "CurlHandle",
         _ => "stdClass",
     };
@@ -56,6 +58,12 @@ pub(crate) fn value_in(v: &Json) -> Result<Value, String> {
         )
         .map_err(|e| e.message)?;
         return Ok(cookie::cookie_value(&cookie));
+    }
+    if v.get("hooks").is_some() {
+        return Ok(Value::Object {
+            class: "WpOrg\\Requests\\Hooks".to_owned(),
+            properties: PhpArray::new(),
+        });
     }
     if let Some(data) = v.get("dict") {
         let mut properties = PhpArray::new();
@@ -747,7 +755,58 @@ fn jar_program(input: &Json) -> Result<Json, String> {
     )
 }
 
+/// One Session program: constructor, then each op, then the properties.
+fn session_program(input: &Json) -> Result<Json, String> {
+    let a: Vec<Value> = input
+        .get("session")
+        .and_then(Json::as_array)
+        .ok_or("session")?
+        .iter()
+        .map(value_in)
+        .collect::<Result<_, _>>()?;
+    let mut session = match Session::new(&a[0], &a[1], &a[2], &a[3]) {
+        Ok(s) => s,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let result: Result<Value, Thrown> = match name {
+            "get" => Ok(session.get(&arg(0))),
+            "set" => {
+                session.set(&arg(0), &arg(1));
+                Ok(Value::Null)
+            }
+            "isset" => Ok(Value::Bool(session.is_set(&arg(0)))),
+            "unset" => {
+                session.unset(&arg(0));
+                Ok(Value::Null)
+            }
+            "wakeup" => Err(Session::wakeup()),
+            "merge" => session.merge_request(&arg(0), arg(1).to_bool()),
+            other => return Err(format!("unknown op {other}")),
+        };
+        results.push(reply(result));
+    }
+    let mut props = PhpArray::new();
+    for (k, v) in [
+        ("url", session.url.clone()),
+        ("headers", session.headers.clone()),
+        ("data", session.data.clone()),
+        ("options", Value::Array(session.options.clone())),
+    ] {
+        props.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+    }
+    Ok(json!({"results": results, "session": value_out(&Value::Array(props))}))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("session").is_some() {
+        return session_program(input);
+    }
     if input.get("jar").is_some() {
         return jar_program(input);
     }
@@ -827,6 +886,54 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         }
         "IdnaEncoder::adapt" => {
             reply(idna::adapt(arg(0).to_int(), arg(1).to_int(), arg(2).to_bool()).map(Value::Float))
+        }
+        "Requests::flatten" => {
+            let items = match arg(0) {
+                Value::Object { class, properties }
+                    if class == "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary" =>
+                {
+                    let data = properties
+                        .get(&Key::from_bytes(b"data".to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Array(PhpArray::new()));
+                    match Dictionary::new(false, &data) {
+                        Ok(d) => d.get_all(),
+                        Err(e) => return Ok(thrown(&e)),
+                    }
+                }
+                Value::Object { class, .. } if class == "Wprs_Rq_Traversable" => {
+                    Value::Array(PhpArray::new())
+                }
+                other => other,
+            };
+            reply(session::flatten(&items))
+        }
+        "Requests::decode_chunked" => {
+            reply(Ok(text(session::decode_chunked(&arg(0).to_string_bytes()))))
+        }
+        "Requests::decompress" => reply(session::decompress(&arg(0)).map(text)),
+        "Requests::compatible_gzinflate" => match arg(0) {
+            Value::String(data) => reply(Ok(
+                session::compatible_gzinflate(&data).map_or(Value::Bool(false), text)
+            )),
+            other => reply(Err(wprs_http_client::requests::invalid_argument(
+                "WpOrg\\Requests\\Requests",
+                "compatible_gzinflate",
+                1,
+                "$gz_data",
+                "string",
+                &other,
+            ))),
+        },
+        "Requests::parse_response" => {
+            let options = match arg(4) {
+                Value::Array(a) => a,
+                _ => PhpArray::new(),
+            };
+            reply(
+                session::parse_response(&arg(0).to_string_bytes(), &arg(1), &options)
+                    .map(Value::Array),
+            )
         }
         other => return Err(format!("unknown requests vector {other}")),
     })

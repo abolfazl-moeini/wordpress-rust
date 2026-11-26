@@ -811,6 +811,110 @@ const VECTORS: &[(&str, Replay)] = &[
     ("wp_update_comment_count", comment_api),
     ("wp_check_comment_flood", comment_api),
     ("check_comment_flood_db", comment_api),
+    ("WpOrg\\Requests\\Requests::parse_response", requests),
+    ("WpOrg\\Requests\\Requests::compatible_gzinflate", requests),
+    ("WpOrg\\Requests\\Requests::decompress", requests),
+    ("WpOrg\\Requests\\Requests::decode_chunked", requests),
+    ("WpOrg\\Requests\\Requests::flatten", requests),
+    ("WpOrg\\Requests\\Session::merge_request", requests),
+    ("WpOrg\\Requests\\Session::__wakeup", requests),
+    ("WpOrg\\Requests\\Session::__unset", requests),
+    ("WpOrg\\Requests\\Session::__isset", requests),
+    ("WpOrg\\Requests\\Session::__set", requests),
+    ("WpOrg\\Requests\\Session::__get", requests),
+    ("WpOrg\\Requests\\Session::__construct", requests),
+    (
+        "WpOrg\\Requests\\Cookie\\Jar::before_redirect_check",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Exception\\InvalidArgument::create",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Exception\\ArgumentCount::create",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Exception\\Transport\\Curl::getReason",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Exception\\Transport\\Curl::__construct",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Exception\\Http\\StatusUnknown::__construct",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Proxy\\Http::fsockopen_remote_host_path",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Proxy\\Http::fsockopen_remote_socket",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Iri::replace_invalid_with_pct_encoding",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Iri::remove_iunreserved_percent_encoded",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getAll",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getIterator",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetUnset",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetSet",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetGet",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetExists",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::__construct",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_curl_handle",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_iterable",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::has_array_access",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_stringable_object",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_numeric_array_key",
+        requests,
+    ),
+    (
+        "WpOrg\\Requests\\Utility\\InputValidator::is_string_or_stringable",
+        requests,
+    ),
     (
         "WpOrg\\Requests\\Cookie\\Jar::before_redirect_check",
         requests,

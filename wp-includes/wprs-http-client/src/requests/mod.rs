@@ -9,6 +9,7 @@ pub mod input_validator;
 pub mod ipv6;
 pub mod iri;
 pub mod response;
+pub mod session;
 pub mod ssl;
 
 use wprs_php::Value;
@@ -64,5 +65,19 @@ pub fn string_of(value: &Value) -> Vec<u8> {
             .map(Value::to_string_bytes)
             .unwrap_or_default(),
         other => other.to_string_bytes(),
+    }
+}
+
+/// The type name PHP prints in a TypeError.
+pub fn zend_type(value: &Value) -> String {
+    match value {
+        Value::Null => "null".to_owned(),
+        Value::Bool(true) => "true".to_owned(),
+        Value::Bool(false) => "false".to_owned(),
+        Value::Int(_) => "int".to_owned(),
+        Value::Float(_) => "float".to_owned(),
+        Value::String(_) => "string".to_owned(),
+        Value::Array(_) => "array".to_owned(),
+        Value::Object { class, .. } => class.clone(),
     }
 }

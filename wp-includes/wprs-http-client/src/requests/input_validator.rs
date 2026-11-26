@@ -27,19 +27,19 @@ pub fn is_numeric_array_key(input: &Value) -> bool {
 
 /// `is_stringable_object( $input )`.
 pub fn is_stringable_object(input: &Value) -> bool {
-    is_object_of(input, &["Stringable"])
+    is_object_of(input, &["Wprs_Rq_Stringable"])
 }
 
 /// `has_array_access( $input )`.
 pub fn has_array_access(input: &Value) -> bool {
     matches!(input, Value::Array(_))
-        || is_object_of(input, &["ArrayAccess", DICTIONARY, HEADERS, JAR])
+        || is_object_of(input, &["Wprs_Rq_ArrayAccess", DICTIONARY, HEADERS, JAR])
 }
 
 /// `is_iterable( $input )`.
 pub fn is_iterable(input: &Value) -> bool {
     matches!(input, Value::Array(_))
-        || is_object_of(input, &["Traversable", DICTIONARY, HEADERS, JAR])
+        || is_object_of(input, &["Wprs_Rq_Traversable", DICTIONARY, HEADERS, JAR])
 }
 
 /// `is_curl_handle( $input )` (resources are not modelled).

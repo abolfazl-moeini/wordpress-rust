@@ -19,6 +19,7 @@ function wprs_rq_cb_fn(...$p) { $GLOBALS['wprs_rq_log'][] = ['fn', $p]; }
 function wprs_rq_in($v) {
     if (!is_array($v)) { return $v; }
     if (isset($v['hex'])) { return hex2bin($v['hex']); }
+    if (array_key_exists('hooks', $v)) { return new \WpOrg\Requests\Hooks(); }
     if (isset($v['cookie'])) {
         $c = $v['cookie'];
         return new \WpOrg\Requests\Cookie(wprs_rq_in($c['name']), wprs_rq_in($c['value']), wprs_rq_in($c['attrs']), [], $c['ref']);
@@ -47,6 +48,10 @@ function wprs_rq_out($v) {
         return ['array' => $out];
     }
     if (is_float($v) && !is_finite($v)) { return ['float' => is_nan($v) ? 'NAN' : ($v < 0 ? '-INF' : 'INF')]; }
+    if ($v instanceof \WpOrg\Requests\Response) {
+        return wprs_rq_out(['body' => $v->body, 'raw' => $v->raw, 'headers' => $v->headers->getAll(), 'status_code' => $v->status_code, 'protocol_version' => $v->protocol_version,
+            'success' => $v->success, 'redirects' => $v->redirects, 'url' => $v->url]);
+    }
     if ($v instanceof \WpOrg\Requests\Cookie) { return ['cookie' => wprs_rq_out(wprs_rq_cookie_dump($v))]; }
     if ($v instanceof Wprs_Rq_Cb) { return ['cb' => wprs_rq_out($v->tag)]; }
     if (is_object($v)) { return ['object' => get_class($v)]; }
@@ -321,12 +326,43 @@ function wprs_rq_jar_program(array $in) {
     $hooks_dump = (function () { return $this->hooks; })->call($hooks);
     return ['results' => $results, 'jar' => wprs_rq_out($held), 'hooks' => wprs_rq_out($hooks_dump)];
 }
+/** A Session program: constructor, then each op, then the session's properties. */
+function wprs_rq_session_program(array $in) {
+    set_error_handler(static fn() => true);
+    try {
+        $s = new \WpOrg\Requests\Session(...array_map('wprs_rq_in', $in['session']));
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), $e->getMessage()]];
+    }
+    restore_error_handler();
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $a = array_map('wprs_rq_in', array_slice($op, 1));
+        $results[] = wprs_rq_run(static function () use ($s, $op, $a) {
+            switch ($op[0]) {
+                case 'get': $n = $a[0]; return $s->$n;
+                case 'set': $n = $a[0]; $s->$n = $a[1]; return null;
+                case 'isset': $n = $a[0]; return isset($s->$n);
+                case 'unset': $n = $a[0]; unset($s->$n); return null;
+                case 'wakeup': return unserialize(serialize($s));
+                case 'merge': return (function () use ($a) { return $this->merge_request($a[0], $a[1]); })->call($s);
+            }
+        });
+    }
+    return ['results' => $results, 'session' => wprs_rq_out(['url' => $s->url, 'headers' => $s->headers, 'data' => $s->data, 'options' => $s->options])];
+}
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
 [$class, $method] = explode('::', $function);
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
+    if (array_key_exists('session', $in)) {
+        $value = wprs_rq_session_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (array_key_exists('jar', $in)) {
         $value = wprs_rq_jar_program($in);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
