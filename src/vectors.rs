@@ -42,6 +42,47 @@ const VECTORS: &[(&str, Replay)] = &[
     ("ftp_base::_list", ftp),
     ("ftp_base::PushError", ftp),
     ("ftp_base::PopError", ftp),
+    ("ftp_base::__construct", ftp_ext),
+    ("ftp_base::ftp_base", ftp_ext),
+    ("ftp_base::SetUmask", ftp_ext),
+    ("ftp_base::SetServer", ftp_ext),
+    ("ftp_base::connect", ftp_ext),
+    ("ftp_base::parselisting", ftp_ext),
+    ("ftp_base::mdtm", ftp_ext),
+    ("ftp_base::fget", ftp_ext),
+    ("ftp_base::get", ftp_ext),
+    ("ftp_base::fput", ftp_ext),
+    ("ftp_base::put", ftp_ext),
+    ("ftp_base::mput", ftp_ext),
+    ("ftp_base::mget", ftp_ext),
+    ("ftp_base::mdel", ftp_ext),
+    ("ftp_base::mmkdir", ftp_ext),
+    ("ftp_base::dirlist", ftp_ext),
+    ("ftp_base::glob_regexp", ftp_ext),
+    ("ftp_base::glob_pattern_match", ftp_ext),
+    ("ftp_base::glob", ftp_ext),
+    ("ftp_pure::__construct", ftp_ext),
+    ("ftp_pure::_settimeout", ftp_ext),
+    ("ftp_pure::_connect", ftp_ext),
+    ("ftp_pure::_readmsg", ftp_ext),
+    ("ftp_pure::_exec", ftp_ext),
+    ("ftp_pure::_data_prepare", ftp_ext),
+    ("ftp_pure::_data_read", ftp_ext),
+    ("ftp_pure::_data_write", ftp_ext),
+    ("ftp_pure::_data_write_block", ftp_ext),
+    ("ftp_pure::_data_close", ftp_ext),
+    ("ftp_pure::_quit", ftp_ext),
+    ("ftp_sockets::__construct", ftp_ext),
+    ("ftp_sockets::_settimeout", ftp_ext),
+    ("ftp_sockets::_connect", ftp_ext),
+    ("ftp_sockets::_readmsg", ftp_ext),
+    ("ftp_sockets::_exec", ftp_ext),
+    ("ftp_sockets::_data_prepare", ftp_ext),
+    ("ftp_sockets::_data_read", ftp_ext),
+    ("ftp_sockets::_data_write", ftp_ext),
+    ("ftp_sockets::_data_write_block", ftp_ext),
+    ("ftp_sockets::_data_close", ftp_ext),
+    ("ftp_sockets::_quit", ftp_ext),
     // wp-includes/sodium_compat
     ("ParagonIE_Sodium_Core_Util::abs", sodium),
     ("ParagonIE_Sodium_Core_Util::andStrings", sodium),
@@ -7834,6 +7875,10 @@ fn block_template_api(_: &str, input: Json) -> Result<Json> {
 
 fn ftp(function: &str, input: Json) -> Result<Json> {
     Ok(crate::ftp_vectors::replay(function, input))
+}
+
+fn ftp_ext(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::ftp_ext_vectors::replay(function, input))
 }
 
 #[cfg(test)]
