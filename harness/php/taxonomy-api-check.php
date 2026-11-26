@@ -3,6 +3,7 @@
 // Runs against connection-local temporary tables shadowing terms/term_taxonomy/term_relationships/posts/options.
 require_once __DIR__ . '/golden-output.php';
 global $wpdb, $wp_taxonomies, $wp_rewrite, $wp;
+require_once ABSPATH . 'wp-admin/includes/taxonomy.php';
 
 $input = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $wpdb->suppress_errors(true);
@@ -518,6 +519,42 @@ foreach ($input['calls'] as $case) {
             break;
         case '_wp_check_split_default_terms':
             $val = _wp_check_split_default_terms($cargs[0], $cargs[1], $cargs[2], $cargs[3]);
+            break;
+        case 'category_exists':
+            $val = category_exists($cargs[0], $cargs[1] ?? null);
+            break;
+        case 'get_category_to_edit':
+            $val = get_category_to_edit($cargs[0]);
+            break;
+        case 'wp_create_category':
+            $val = wp_create_category($cargs[0], $cargs[1] ?? 0);
+            break;
+        case 'wp_create_categories':
+            $val = wp_create_categories($cargs[0], $cargs[1] ?? 0);
+            break;
+        case 'wp_insert_category':
+            $val = wp_insert_category($cargs[0], $cargs[1] ?? false);
+            break;
+        case 'wp_update_category':
+            $val = wp_update_category($cargs[0]);
+            break;
+        case 'tag_exists':
+            $val = tag_exists($cargs[0]);
+            break;
+        case 'wp_create_tag':
+            $val = wp_create_tag($cargs[0]);
+            break;
+        case 'wp_create_term':
+            $val = wp_create_term($cargs[0], $cargs[1] ?? 'post_tag');
+            break;
+        case 'get_tags_to_edit':
+            $val = get_tags_to_edit($cargs[0], $cargs[1] ?? 'post_tag');
+            break;
+        case 'get_terms_to_edit':
+            $val = get_terms_to_edit($cargs[0], $cargs[1] ?? 'post_tag');
+            break;
+        case 'get_terms_to_edit_twice':
+            $val = [get_terms_to_edit($cargs[0], $cargs[1] ?? 'post_tag'), get_terms_to_edit($cargs[0], $cargs[1] ?? 'post_tag')];
             break;
         default:
             fwrite(STDERR, "Unknown op: $fn\n");

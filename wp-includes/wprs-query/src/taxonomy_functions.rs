@@ -2951,22 +2951,8 @@ pub fn get_the_taxonomies<C: QueryContext + EscapeContext>(
             .filter(|v| !php_empty(v))
             .unwrap_or_else(|| Value::Array(PhpArray::new()));
 
-        let group = format!("{}_relationships", String::from_utf8_lossy(&tax_bytes));
-        let cached = ctx.cache().get(&Value::Int(pid), group.as_bytes(), false);
-        let terms: Vec<Value> = match cached {
-            Ok(l) if l.found => match l.value {
-                Value::Array(ids) => {
-                    let mut list = Vec::new();
-                    for (_, id) in ids.iter() {
-                        let t = get_term(ctx, reg, id, &tax_bytes, Output::Object, b"raw")?;
-                        if matches!(t, Value::Object { .. }) && !is_wp_error(&t) {
-                            list.push(t);
-                        }
-                    }
-                    list
-                }
-                _ => Vec::new(),
-            },
+        let terms: Vec<Value> = match get_object_term_cache(ctx, reg, pid, &tax_bytes)? {
+            Value::Array(a) => a.iter().map(|(_, v)| v.clone()).collect(),
             _ => match wp_get_object_terms(
                 ctx,
                 reg,
@@ -3057,4 +3043,57 @@ pub fn the_taxonomies<C: QueryContext + EscapeContext>(
     }
     out.extend_from_slice(&after);
     Ok(out)
+}
+
+/// `get_object_term_cache( $id, $taxonomy )`: the cached terms of an object, `false` when
+/// the relationship cache is empty, or the `WP_Error` of the first term that cannot be read.
+pub fn get_object_term_cache<C: QueryContext + EscapeContext>(
+    ctx: &mut C,
+    reg: &TaxonomyRegistry,
+    id: i64,
+    taxonomy: &[u8],
+) -> Result<Value, QueryError> {
+    let group = format!("{}_relationships", String::from_utf8_lossy(taxonomy));
+    let cached = ctx.cache().get(&Value::Int(id), group.as_bytes(), false);
+    let Ok(lookup) = cached else {
+        return Ok(Value::Bool(false));
+    };
+    if !lookup.found || matches!(lookup.value, Value::Bool(false)) {
+        return Ok(Value::Bool(false));
+    }
+    let raw: Vec<Value> = match &lookup.value {
+        Value::Array(a) => a.iter().map(|(_, v)| v.clone()).collect(),
+        other => vec![other.clone()],
+    };
+    let mut term_ids: Vec<i64> = Vec::new();
+    for entry in raw {
+        match &entry {
+            Value::Int(_) | Value::Float(_) | Value::String(_) if php_is_numeric(&entry) => {
+                term_ids.push(entry.to_int());
+            }
+            Value::Object { properties, .. } => {
+                if let Some(term_id) = properties.get_bytes(b"term_id") {
+                    term_ids.push(term_id.to_int());
+                }
+            }
+            _ => {}
+        }
+    }
+    _prime_term_caches(ctx, &term_ids, true)?;
+    let mut terms = PhpArray::new();
+    for (i, term_id) in term_ids.iter().enumerate() {
+        let term = get_term(
+            ctx,
+            reg,
+            &Value::Int(*term_id),
+            taxonomy,
+            Output::Object,
+            b"raw",
+        )?;
+        if is_wp_error(&term) {
+            return Ok(term);
+        }
+        terms.insert(Key::Int(i as i64), term);
+    }
+    Ok(Value::Array(terms))
 }

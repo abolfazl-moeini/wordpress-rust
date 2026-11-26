@@ -29,7 +29,7 @@ use wprs_query::{
         get_category_by_slug, get_tag, get_tags, get_term, get_term_by, get_terms,
         taxonomy_add_rewrite_rules, taxonomy_remove_rewrite_rules, wp_term_get_instance,
     },
-    term_writes as tw,
+    term_admin as ta, term_writes as tw,
     wp::PUBLIC_QUERY_VARS,
 };
 
@@ -1215,6 +1215,53 @@ fn dispatch(
                 &bytes_arg(args, 3, ""),
             )?;
             Value::Null
+        }
+        "category_exists" => ta::category_exists(ctx, reg, &arg(0), &arg(1))?,
+        "get_category_to_edit" => ta::get_category_to_edit(ctx, reg, &arg(0))?,
+        "wp_create_category" => {
+            let parent = if args.len() > 1 {
+                arg(1)
+            } else {
+                Value::Int(0)
+            };
+            ta::wp_create_category(ctx, reg, &arg(0), &parent)?
+        }
+        "wp_create_categories" => ta::wp_create_categories(ctx, reg, &arg(0), arg(1).to_int())?,
+        "wp_insert_category" => {
+            let wp_error = args.get(1).and_then(Json::as_bool).unwrap_or(false);
+            ta::wp_insert_category(ctx, reg, &arg(0), wp_error)?
+        }
+        "wp_update_category" => ta::wp_update_category(ctx, reg, &arg(0))?,
+        "tag_exists" => ta::tag_exists(ctx, reg, &arg(0))?,
+        "wp_create_tag" => ta::wp_create_tag(ctx, reg, &arg(0))?,
+        "wp_create_term" => {
+            let tax = if args.len() > 1 {
+                bytes_arg(args, 1, "")
+            } else {
+                b"post_tag".to_vec()
+            };
+            ta::wp_create_term(ctx, reg, &arg(0), &tax)?
+        }
+        "get_tags_to_edit" | "get_terms_to_edit" => {
+            let tax = if args.len() > 1 {
+                bytes_arg(args, 1, "")
+            } else {
+                b"post_tag".to_vec()
+            };
+            ta::get_terms_to_edit(ctx, reg, &arg(0), &tax)?
+        }
+        "get_terms_to_edit_twice" => {
+            let tax = if args.len() > 1 {
+                bytes_arg(args, 1, "")
+            } else {
+                b"post_tag".to_vec()
+            };
+            let first = ta::get_terms_to_edit(ctx, reg, &arg(0), &tax)?;
+            let second = ta::get_terms_to_edit(ctx, reg, &arg(0), &tax)?;
+            let mut out = PhpArray::new();
+            out.insert(Key::Int(0), first);
+            out.insert(Key::Int(1), second);
+            Value::Array(out)
         }
         "wp_term_is_shared" => Value::Bool(tf::wp_term_is_shared(ctx, arg(0).to_int())?),
         "has_term_meta" => tf::has_term_meta(ctx, arg(0).to_int())?,

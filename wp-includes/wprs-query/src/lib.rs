@@ -14,6 +14,7 @@ pub mod query_tags;
 pub mod rewrite;
 pub mod tax_query;
 pub mod taxonomy_functions;
+pub mod term_admin;
 pub mod term_query;
 pub mod term_writes;
 pub mod user_functions;

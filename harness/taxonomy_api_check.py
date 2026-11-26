@@ -960,6 +960,78 @@ def term_write_calls():
     return calls
 
 
+def admin_taxonomy_calls():
+    calls = []
+
+    def read(fn, args, **extra):
+        calls.append({'fn': fn, 'args': args, **extra})
+
+    def write(fn, args, **extra):
+        calls.append({'fn': fn, 'args': args, 'snapshot': True, **extra})
+
+    for name, parent in [('News', None), ('News', 0), ('World', 10), ('World', 0), ('world', 10), (10, None), ('10', None),
+                         ('missing', None), ('', None), (0, None), ('Caf\u00e9', None), ('rust', None), (20, None), (' news ', None)]:
+        read('category_exists', [name, parent])
+    for cid in (10, 13, 17, 99999, 0, 20, '11'):
+        read('get_category_to_edit', [cid])
+    write('wp_create_category', ['News'])
+    write('wp_create_category', ['Fresh Category'], record_hooks=['created_term', 'edited_term'])
+    write('wp_create_category', ['Child Cat', 10])
+    write('wp_create_category', ['Child Cat', 10])
+    write('wp_create_category', ['Orphan Cat', 99999])
+    write('wp_create_category', ['', 0])
+    write('wp_create_category', ['Parent Str', '11'])
+    write('wp_create_categories', [['News', 'Brand New', 'Another', 'Brand New', '', 'World']])
+    write('wp_create_categories', [[]])
+    for cat, wp_error in [
+        ({'cat_name': 'Inserted'}, False),
+        ({'cat_name': 'Inserted Full', 'category_description': 'Desc <b>x</b>', 'category_nicename': 'inserted-full', 'category_parent': 10}, False),
+        ({'cat_name': ''}, False),
+        ({'cat_name': '   '}, True),
+        ({'cat_name': 'Neg Parent', 'category_parent': -4}, False),
+        ({'cat_name': 'Missing Parent', 'category_parent': 99999}, False),
+        ({'cat_name': 'News'}, False),
+        ({'cat_name': 'News'}, True),
+        ({'cat_name': 'Tag via cat', 'taxonomy': 'post_tag'}, False),
+        ({'cat_name': 'Bad Tax', 'taxonomy': 'bogus_tax'}, True),
+        ({'cat_name': 'Bad Tax', 'taxonomy': 'bogus_tax'}, False),
+        ({'cat_ID': 10, 'cat_name': 'News Updated', 'category_parent': 0}, False),
+        ({'cat_ID': 10, 'cat_name': 'News Looped', 'category_parent': 12}, False),
+        ({'cat_ID': 12, 'cat_name': 'Europe Moved', 'category_parent': 10}, False),
+        ({'cat_ID': 99999, 'cat_name': 'Ghost'}, True),
+        ({'cat_ID': 99999, 'cat_name': 'Ghost'}, False),
+        ({'cat_ID': 11, 'cat_name': 'World', 'category_nicename': 'europe'}, True),
+    ]:
+        write('wp_insert_category', [cat, wp_error])
+    for cat in [
+        {'cat_ID': 13, 'cat_name': 'Tech Updated'},
+        {'cat_ID': 13, 'category_parent': 13},
+        {'cat_ID': 14, 'category_parent': 10, 'category_description': 'moved'},
+        {'cat_ID': 17},
+        {'cat_ID': 11, 'cat_name': ''},
+    ]:
+        write('wp_update_category', [cat])
+    for tag in ('rust', 'Rust', 'zzz', 20, '21', '', 'Quotes "A" & <B>'):
+        read('tag_exists', [tag])
+    write('wp_create_tag', ['rust'])
+    write('wp_create_tag', ['Fresh Tag'])
+    write('wp_create_tag', ['Fresh Tag'])
+    write('wp_create_tag', [''])
+    write('wp_create_term', ['Link X', 'link_category'])
+    write('wp_create_term', ['News', 'category'])
+    write('wp_create_term', ['Term Y', 'bogus_tax'])
+    for post, tax in [(1001, 'post_tag'), (1001, 'category'), (1002, 'post_tag'), (1003, 'post_tag'), (1005, 'post_tag'),
+                      (1005, 'category'), (0, 'post_tag'), (99999, 'post_tag'), ('1001', 'post_tag'), (1004, 'post_tag')]:
+        read('get_terms_to_edit', [post, tax])
+        read('get_tags_to_edit', [post, tax])
+        read('get_terms_to_edit_twice', [post, tax])
+    read('get_tags_to_edit', [1001])
+    read('get_terms_to_edit', [1001, 'bogus_tax'])
+    read('get_terms_to_edit', [1004, 'post_tag'], filters={'terms_to_edit': 'filtered'}, record_hooks=['terms_to_edit'])
+    read('get_terms_to_edit', [1004, 'post_tag'], record_hooks=['terms_to_edit'])
+    return calls
+
+
 def run_suite(suite, native, root, local, binary, config, selected, calls):
     if selected is not None and selected != suite:
         return []
@@ -1001,5 +1073,6 @@ def cases(native, root, local, binary, config, selected, fetch=None):
         + run_suite('taxonomy-api:slug-link', native, root, local, binary, config, selected, slug_link_calls())
         + run_suite('taxonomy-api:term-query', native, root, local, binary, config, selected, term_query_calls())
         + run_suite('taxonomy-api:term-writes', native, root, local, binary, config, selected, term_write_calls())
+        + run_suite('taxonomy-api:admin-taxonomy', native, root, local, binary, config, selected, admin_taxonomy_calls())
         + run_suite('taxonomy-api:writes', native, root, local, binary, config, selected, write_calls())
     )

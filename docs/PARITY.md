@@ -12,8 +12,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 108 |
 | class | 824 | 230 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2200 |
-| hook | 3110 | 570 |
+| function | 4383 | 2210 |
+| hook | 3110 | 571 |
 | method | 7528 | 1734 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
@@ -2338,17 +2338,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_hidden_meta_boxes | wp-admin/includes/screen.php | verified | src/admin/dashboard.rs::hidden_meta_boxes; admin:core, admin:core-writes |
 | function | meta_box_prefs | wp-admin/includes/screen.php | not started |  |
 | function | set_current_screen | wp-admin/includes/screen.php | not started |  |
-| function | category_exists | wp-admin/includes/taxonomy.php | not started |  |
-| function | get_category_to_edit | wp-admin/includes/taxonomy.php | not started |  |
-| function | get_tags_to_edit | wp-admin/includes/taxonomy.php | not started |  |
-| function | get_terms_to_edit | wp-admin/includes/taxonomy.php | not started |  |
-| function | tag_exists | wp-admin/includes/taxonomy.php | not started |  |
+| function | category_exists | wp-admin/includes/taxonomy.php | verified | wprs-query::term_admin::category_exists; taxonomy-api:admin-taxonomy
+| function | get_category_to_edit | wp-admin/includes/taxonomy.php | verified | wprs-query::term_admin::get_category_to_edit; taxonomy-api:admin-taxonomy
+| function | get_tags_to_edit | wp-admin/includes/taxonomy.php | verified | wprs-query::term_admin::get_tags_to_edit; taxonomy-api:admin-taxonomy
+| function | get_terms_to_edit | wp-admin/includes/taxonomy.php | verified | wprs-query::term_admin::get_terms_to_edit; taxonomy-api:admin-taxonomy
+| function | tag_exists | wp-admin/includes/taxonomy.php | verified | wprs-query::term_admin::tag_exists; taxonomy-api:admin-taxonomy
 | function | wp_create_categories | wp-admin/includes/taxonomy.php | not started |  |
-| function | wp_create_category | wp-admin/includes/taxonomy.php | not started |  |
-| function | wp_create_tag | wp-admin/includes/taxonomy.php | not started |  |
-| function | wp_create_term | wp-admin/includes/taxonomy.php | not started |  |
-| function | wp_insert_category | wp-admin/includes/taxonomy.php | not started |  |
-| function | wp_update_category | wp-admin/includes/taxonomy.php | not started |  |
+| function | wp_create_category | wp-admin/includes/taxonomy.php | verified | wprs-query::term_admin::wp_create_category; taxonomy-api:admin-taxonomy
+| function | wp_create_tag | wp-admin/includes/taxonomy.php | verified | wprs-query::term_admin::wp_create_tag; taxonomy-api:admin-taxonomy
+| function | wp_create_term | wp-admin/includes/taxonomy.php | verified | wprs-query::term_admin::wp_create_term; taxonomy-api:admin-taxonomy
+| function | wp_insert_category | wp-admin/includes/taxonomy.php | verified | wprs-query::term_admin::wp_insert_category; taxonomy-api:admin-taxonomy
+| function | wp_update_category | wp-admin/includes/taxonomy.php | verified | wprs-query::term_admin::wp_update_category; taxonomy-api:admin-taxonomy
 | function | _admin_search_query | wp-admin/includes/template.php | not started |  |
 | function | _draft_or_post_title | wp-admin/includes/template.php | verified | src/admin/comments_list.rs::draft_or_post_title; admin:edit-comments, admin:comment-moderation |
 | function | _get_plugin_from_callback | wp-admin/includes/template.php | not started |  |
@@ -6711,7 +6711,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | dynamic: "manage_{$screen->id}_columns", array( | wp-admin/includes/screen.php | not started |  |
 | hook | hidden_columns | wp-admin/includes/screen.php | not started |  |
 | hook | hidden_meta_boxes | wp-admin/includes/screen.php | not started |  |
-| hook | terms_to_edit | wp-admin/includes/taxonomy.php | not started |  |
+| hook | terms_to_edit | wp-admin/includes/taxonomy.php | verified | wprs-query::term_admin::get_terms_to_edit; taxonomy-api:admin-taxonomy
 | hook | add_inline_data | wp-admin/includes/template.php | not started |  |
 | hook | admin_body_class | wp-admin/includes/template.php | verified | src/admin/page.rs (dispatches admin_body_class); admin:core, admin:settings |
 | hook | admin_enqueue_scripts | wp-admin/includes/template.php | not started |  |
