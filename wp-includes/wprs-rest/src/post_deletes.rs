@@ -92,8 +92,21 @@ pub(crate) fn delete<C: RestContext + 'static>(
 const REVISION: posts::PostType = posts::site_type("revision", "", &[], true);
 const OEMBED_CACHE: posts::PostType = posts::site_type("oembed_cache", "", &[], false);
 const USER_REQUEST: posts::PostType = posts::site_type("user_request", "", &[], false);
+const NAV_MENU_ITEM: posts::PostType = posts::site_type("nav_menu_item", "", &[], false);
 const CUSTOMIZE_CHANGESET: posts::PostType =
     posts::site_type("customize_changeset", "", &[], false);
+
+/// The refusals of force-deleting a menu item, without any write.
+pub(crate) fn menu_item_delete_checks<C: RestContext>(
+    ctx: &mut C,
+    item: i64,
+) -> Result<(), RestError> {
+    let status = match posts::get_post(ctx, item)? {
+        Some(post) => field(&post, "post_status"),
+        None => return Ok(()),
+    };
+    delete_checks_with(ctx, &NAV_MENU_ITEM, item, &status, true)
+}
 
 /// wp_delete_post( $id, $force ), as WP-CLI's
 /// `wp post delete` calls it: without force a post that is not in the
@@ -121,12 +134,7 @@ pub fn wp_delete_post<C: RestContext>(
         b"oembed_cache" => &OEMBED_CACHE,
         b"user_request" => &USER_REQUEST,
         b"customize_changeset" => &CUSTOMIZE_CHANGESET,
-        // wp_delete_post() on a menu item: its menu relationship, children
-        // and meta go (see term_writes).
-        b"nav_menu_item" => {
-            crate::term_writes::delete_menu_item_post(ctx, id)?;
-            return Ok(true);
-        }
+        b"nav_menu_item" => &NAV_MENU_ITEM,
         // wp_delete_attachment(): MEDIA_TRASH is off, so it always deletes.
         b"attachment" => {
             return crate::media_writes::wp_delete_attachment(ctx, id);

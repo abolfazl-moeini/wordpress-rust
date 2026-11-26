@@ -232,7 +232,13 @@ def write_setup(rng):
              (214, 'Pic', 'pic', 'inherit', 'attachment', 'image/jpeg'), (215, 'Pdf', 'pdf', 'inherit', 'attachment', 'application/pdf'),
              (216, 'Fut', 'fut', 'future', 'post'), (217, 'Ping', 'ping', 'draft', 'post'), (218, 'Guid', 'guid-empty', 'draft', 'post'),
              (900, 'Twin', 'twin', 'publish', 'post'), (904, 'Soon', 'soon', 'draft', 'post'), (905, 'Soon page', 'soon-page', 'draft', 'page'), (901, 'Twin', 'twin', 'trash', 'post'), (902, 'Pair', 'pair', 'publish', 'post'), (903, 'Pair', 'pair', 'trash', 'post'),
-             (219, 'Talk', 'talk', 'publish', 'post'), (220, 'Talk2', 'talk-2', 'draft', 'post'), (221, 'Talk3', 'talk-3', 'publish', 'page'), (222, 'Keep', 'keep', 'publish', 'post')]
+             (219, 'Talk', 'talk', 'publish', 'post'), (220, 'Talk2', 'talk-2', 'draft', 'post'), (221, 'Talk3', 'talk-3', 'publish', 'page'), (222, 'Keep', 'keep', 'publish', 'post'),
+             (223, 'Target', 'target', 'publish', 'post'), (224, 'Target2', 'target-2', 'publish', 'post'), (225, 'Target3', 'target-3', 'publish', 'post'),
+             (230, 'Link', 'link', 'publish', 'nav_menu_item'), (231, 'To post', '231', 'publish', 'nav_menu_item'),
+             (232, 'To post b', '232', 'publish', 'nav_menu_item'), (233, 'To item', '233', 'publish', 'nav_menu_item'),
+             (234, 'To post c', '234', 'draft', 'nav_menu_item'), (235, 'To cat', '235', 'publish', 'nav_menu_item'),
+             (236, 'Link b', '236', 'publish', 'nav_menu_item'), (237, 'Link c', '237', 'publish', 'nav_menu_item'),
+             (238, 'Link d', '238', 'publish', 'nav_menu_item')]
     values = ','.join(
         f"({B + pid},1,'2022-01-01 00:00:00','2022-01-01 00:00:00','',{esc(title)},'',{esc(status)},'open','open','',"
         f"{esc(name)},'','','2022-01-02 00:00:00','2022-01-02 00:00:00','',0,{esc('http://example.test/?p=%d' % (B + pid))},0,"
@@ -246,6 +252,19 @@ def write_setup(rng):
     setup.append("UPDATE {prefix}posts SET guid = '' WHERE ID IN (%d, %d)" % (B + 216, B + 218))
     setup.append("INSERT INTO {prefix}postmeta (post_id,meta_key,meta_value) VALUES (%d,'_wp_page_template','templates/wide.php'),(%d,'_wp_page_template','default'),"
                  "(%d,'extra','one'),(%d,'extra','two'),(%d,'Mixed','c')" % (B + 215, B + 214, B + 215, B + 215, B + 214))
+    # A nav_menu with menu items: custom links, items pointing at posts, at a menu item and at a term.
+    setup.append("INSERT INTO {prefix}terms (term_id,name,slug,term_group) VALUES (7001,'Probe Menu','probe-menu',0)")
+    setup.append("INSERT INTO {prefix}term_taxonomy (term_taxonomy_id,term_id,taxonomy,description,parent,count) VALUES (7001,7001,'nav_menu','',0,9)")
+    menu = [(230, 'custom', 'custom', 230, 0), (231, 'post_type', 'post', 223, 0), (232, 'post_type', 'post', 223, 231),
+            (233, 'post_type', 'nav_menu_item', 230, 230), (234, 'post_type', 'post', 224, 0), (235, 'taxonomy', 'category', 1, 0),
+            (236, 'custom', 'custom', 236, 0), (237, 'custom', 'custom', 237, 0), (238, 'custom', 'custom', 238, 0)]
+    for pid, kind, obj, obj_id, parent in menu:
+        for key, value in (('_menu_item_type', kind), ('_menu_item_menu_item_parent', str(parent)), ('_menu_item_object_id', str(obj_id)),
+                           ('_menu_item_object', obj), ('_menu_item_target', ''), ('_menu_item_classes', '[""]'),
+                           ('_menu_item_url', 'http://example.test/%d' % pid)):
+            setup.append("INSERT INTO {prefix}postmeta (post_id,meta_key,meta_value) VALUES (%d,%s,%s)" % (B + pid, esc(key), esc(value)))
+        setup.append("INSERT INTO {prefix}term_relationships (object_id,term_taxonomy_id,term_order) VALUES (%d,7001,0)" % (B + pid))
+    setup.append("UPDATE {prefix}posts SET menu_order = id - %d WHERE ID BETWEEN %d AND %d" % (B + 229, B + 230, B + 238))
     comments = [(1, 200, '1'), (2, 200, '0'), (3, 200, 'spam'), (4, 201, '1'), (5, 201, 'trash'), (6, 202, 'post-trashed'),
                 (7, 202, '1'), (8, 203, '0'), (9, 219, '1'), (10, 219, '0'), (11, 219, 'spam'), (12, 220, '1'), (13, 221, '1'), (14, 221, 'trash')]
     setup.append('INSERT INTO {prefix}comments (comment_ID,comment_post_ID,comment_author,comment_author_email,'
@@ -524,6 +543,20 @@ def write_calls(rng, info):
             if key in ('', '0') and pid == 214:
                 continue  # raw values: PHP serializes arrays, Rust stores JSON
             call('wp_post_get', p, key)
+    menu_ids = [230, 231, 232, 233, 234, 235, 236, 237, 238]
+    call('wp_delete_post', B + 236, True, ids=menu_ids)
+    call('wp_delete_post', B + 236, False, ids=menu_ids)
+    call('wp_delete_post', B + 237, True, ids=menu_ids, filters={'pre_delete_post': False})
+    call('wp_delete_post', B + 237, True, ids=menu_ids, filters={'pre_delete_post': True})
+    call('wp_delete_post', B + 237, True, ids=menu_ids, filters={'before_delete_post': 1, 'delete_post': 1, 'deleted_post': 1, 'after_delete_post': 1})
+    call('wp_delete_post', B + 238, True, ids=menu_ids, filters={'delete_post_nav_menu_item': 1, 'deleted_post_nav_menu_item': 1})
+    call('wp_delete_post', B + 232, True, ids=menu_ids)
+    call('wp_delete_post', B + 235, True, ids=menu_ids)
+    call('wp_delete_post', B + 234, False, ids=menu_ids)
+    call('wp_delete_post', B + 223, True, ids=[223] + menu_ids, filters={'delete_post_nav_menu_item': 1, 'deleted_post': 1})
+    call('wp_delete_post', B + 230, True, ids=[223] + menu_ids)
+    call('wp_delete_post', B + 224, True, ids=[224] + menu_ids)
+    call('wp_delete_post', 999999 + 230, True, ids=[])
     call('wp_delete_post', B + 215, True, ids=[215], filters={'pre_delete_attachment': False})
     call('wp_delete_post', B + 215, True, ids=[215], filters={'delete_attachment': 1, 'delete_post': 1, 'deleted_post': 1})
     # WP_Rewrite::rewrite_rules with a permalink structure from pre_option_permalink_structure.

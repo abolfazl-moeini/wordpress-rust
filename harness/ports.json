@@ -5544,11 +5544,12 @@
     ]
   },
   "function:wp-includes/nav-menu.php:_wp_delete_post_menu_item": {
-    "rust": "wprs-rest::term_writes::delete_post_menu_items (force deletion of post_type menu links on attachment deletion)",
+    "rust": "wprs-rest::term_writes::delete_post_menu_items (wp_delete_post( item, true ) through post_deletes::wp_delete_post, hooks dispatched)",
     "cases": [
       "http:rest-term-create-category",
       "http:rest-term-update-category",
-      "media:upload"
+      "media:upload",
+      "post-api:writes"
     ]
   },
   "function:wp-includes/nav-menu.php:wp_get_associated_nav_menu_items": {
@@ -20651,7 +20652,7 @@
     ]
   },
   "function:wp-includes/post.php:wp_delete_post": {
-    "rust": "wp-includes/wprs-rest/src/term_writes.rs::delete_post_menu_items",
+    "rust": "wp-includes/wprs-rest/src/post_deletes.rs::wp_delete_post (nav_menu_item through the generic path)",
     "cases": [
       "http:rest-term-create-category",
       "http:rest-term-update-category",
