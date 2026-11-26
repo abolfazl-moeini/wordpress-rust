@@ -1063,6 +1063,76 @@ fn phpmailer(name: &str, input: &Json, args: &[Value]) -> Result<Json, String> {
     Ok(reply(result))
 }
 
+/// The pure static helpers of the getID3 modules.
+fn getid3_module(name: &str, args: &[Value]) -> Result<Json, String> {
+    use wprs_media::getid3_modules as m;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let or = |i: usize, default: Value| args.get(i).cloned().unwrap_or(default);
+    let conv = |e: wprs_media::getid3_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let result: Result<Value, Thrown> = match name {
+        "getid3_ac3::sampleRateCodeLookup" => m::ac3_sample_rate_code_lookup(&arg(0)),
+        "getid3_ac3::sampleRateCodeLookup2" => m::ac3_sample_rate_code_lookup2(&arg(0)),
+        "getid3_ac3::serviceTypeLookup" => m::ac3_service_type_lookup(&arg(0), &arg(1)),
+        "getid3_ac3::audioCodingModeLookup" => m::ac3_audio_coding_mode_lookup(&arg(0)),
+        "getid3_ac3::centerMixLevelLookup" => m::ac3_center_mix_level_lookup(&arg(0)),
+        "getid3_ac3::surroundMixLevelLookup" => m::ac3_surround_mix_level_lookup(&arg(0)),
+        "getid3_ac3::dolbySurroundModeLookup" => m::ac3_dolby_surround_mode_lookup(&arg(0)),
+        "getid3_ac3::channelsEnabledLookup" => m::ac3_channels_enabled_lookup(&arg(0), &arg(1)),
+        "getid3_ac3::heavyCompression" => m::ac3_heavy_compression(&arg(0)),
+        "getid3_ac3::roomTypeLookup" => m::ac3_room_type_lookup(&arg(0)),
+        "getid3_ac3::frameSizeLookup" => m::ac3_frame_size_lookup(&arg(0), &arg(1)),
+        "getid3_ac3::bitrateLookup" => m::ac3_bitrate_lookup(&arg(0)),
+        "getid3_ac3::blocksPerSyncFrame" => m::ac3_blocks_per_sync_frame(&arg(0)),
+        "getid3_dts::bitrateLookup" => m::dts_bitrate_lookup(&arg(0)),
+        "getid3_dts::sampleRateLookup" => m::dts_sample_rate_lookup(&arg(0)),
+        "getid3_dts::bitPerSampleLookup" => m::dts_bit_per_sample_lookup(&arg(0)),
+        "getid3_dts::numChannelsLookup" => Ok(m::dts_num_channels_lookup(&arg(0))),
+        "getid3_dts::channelArrangementLookup" => m::dts_channel_arrangement_lookup(&arg(0)),
+        "getid3_dts::dialogNormalization" => m::dts_dialog_normalization(&arg(0), &arg(1)),
+        "getid3_flac::metaBlockTypeLookup" => m::flac_meta_block_type_lookup(&arg(0)),
+        "getid3_flac::applicationIDLookup" => m::flac_application_id_lookup(&arg(0)),
+        "getid3_flac::pictureTypeLookup" => m::flac_picture_type_lookup(&arg(0)),
+        "getid3_ogg::SpeexBandModeLookup" => m::ogg_speex_band_mode_lookup(&arg(0)),
+        "getid3_ogg::OggPageSegmentLength" => {
+            m::ogg_page_segment_length(&arg(0), &or(1, Value::Int(1)))
+        }
+        "getid3_ogg::get_quality_from_nominal_bitrate" => {
+            m::ogg_get_quality_from_nominal_bitrate(&arg(0))
+        }
+        "getid3_ogg::TheoraColorSpace" => m::ogg_theora_color_space(&arg(0)),
+        "getid3_ogg::TheoraPixelFormat" => m::ogg_theora_pixel_format(&arg(0)),
+        "getid3_flv::audioFormatLookup" => m::flv_audio_format_lookup(&arg(0)),
+        "getid3_flv::audioRateLookup" => m::flv_audio_rate_lookup(&arg(0)),
+        "getid3_flv::audioBitDepthLookup" => m::flv_audio_bit_depth_lookup(&arg(0)),
+        "getid3_flv::videoCodecLookup" => m::flv_video_codec_lookup(&arg(0)),
+        "getid3_id3v1::cutfield" => m::id3v1_cutfield(&arg(0)).map(Value::String),
+        "getid3_id3v1::ArrayOfGenres" => Ok(m::id3v1_array_of_genres(&or(0, Value::Bool(false)))),
+        "getid3_id3v1::LookupGenreName" => {
+            m::id3v1_lookup_genre_name(&arg(0), &or(1, Value::Bool(true)))
+        }
+        "getid3_id3v1::LookupGenreID" => {
+            m::id3v1_lookup_genre_id(&arg(0), &or(1, Value::Bool(false)))
+        }
+        "getid3_id3v1::StandardiseID3v1GenreName" => m::id3v1_standardise_genre_name(&arg(0)),
+        "getid3_id3v1::GenerateID3v1Tag" => m::id3v1_generate_tag(
+            &arg(0),
+            &arg(1),
+            &arg(2),
+            &arg(3),
+            &arg(4),
+            &arg(5),
+            &or(6, Value::String(Vec::new())),
+        )
+        .map(Value::String),
+        other => return Err(format!("unknown getID3 module vector {other}")),
+    }
+    .map_err(conv);
+    Ok(reply(result))
+}
+
 /// `getid3_lib` helpers.
 fn getid3(name: &str, args: &[Value]) -> Result<Json, String> {
     use wprs_media::getid3_lib as g;
@@ -4170,6 +4240,9 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         "Ipv6::check_ipv6" => reply(ipv6::check_ipv6(&arg(0)).map(Value::Bool)),
         name if name.starts_with("Misc::") => return misc(name, &args),
         name if name.starts_with("getid3_lib::") => return getid3(name, &args),
+        name if name.starts_with("getid3_") && name.contains("::") => {
+            return getid3_module(name, &args);
+        }
         name if name.starts_with("PHPMailer::") => return phpmailer(name, input, &args),
         "Parser::prepareHeaders" => {
             let function = "SimplePie\\HTTP\\Parser::prepareHeaders";
