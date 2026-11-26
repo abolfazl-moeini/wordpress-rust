@@ -55,7 +55,7 @@ pub fn request_xml(method: &str, params: &[Param]) -> Vec<u8> {
     xml
 }
 
-fn php_trim(bytes: &[u8]) -> &[u8] {
+pub(crate) fn php_trim(bytes: &[u8]) -> &[u8] {
     let is_space = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
     let start = bytes
         .iter()
@@ -69,7 +69,7 @@ fn php_trim(bytes: &[u8]) -> &[u8] {
 }
 
 /// `preg_replace( '/<\?xml.*?\?>/s', '', $head, 1 )` on the first 100 bytes.
-fn strip_xml_declaration(head: &[u8]) -> Vec<u8> {
+pub(crate) fn strip_xml_declaration(head: &[u8]) -> Vec<u8> {
     let Some(start) = head.windows(5).position(|w| w == b"<?xml") else {
         return head.to_vec();
     };
@@ -81,7 +81,7 @@ fn strip_xml_declaration(head: &[u8]) -> Vec<u8> {
 }
 
 /// `preg_replace( '/^<!DOCTYPE[^>]*+>/i', '', $head, 1 )` on the first 200 bytes.
-fn strip_doctype(head: &[u8]) -> Vec<u8> {
+pub(crate) fn strip_doctype(head: &[u8]) -> Vec<u8> {
     if head.len() >= 9
         && head[..9].eq_ignore_ascii_case(b"<!DOCTYPE")
         && let Some(close) = head[9..].iter().position(|b| *b == b'>')
@@ -185,176 +185,288 @@ impl Scanner<'_> {
         }
         Some(&self.text[start..self.pos])
     }
-    /// A reference after `&`: `lt gt amp quot apos`, `#N`, `#xH`.
-    fn reference(&mut self) -> bool {
+    /// A reference after `&`: `lt gt amp quot apos`, `#N`, `#xH`; its text, or `None` when invalid.
+    fn reference(&mut self) -> Option<String> {
         debug_assert!(self.starts_with("&"));
         self.pos += 1;
         let rest = self.rest();
-        let Some(semi) = rest.find(';') else {
-            return false;
-        };
+        let semi = rest.find(';')?;
         let body = &rest[..semi];
-        let ok = match body {
-            "lt" | "gt" | "amp" | "quot" | "apos" => true,
+        let decoded: Option<String> = match body {
+            "lt" => Some("<".into()),
+            "gt" => Some(">".into()),
+            "amp" => Some("&".into()),
+            "quot" => Some("\"".into()),
+            "apos" => Some("'".into()),
             _ if body.starts_with("#x") => {
-                !body[2..].is_empty()
-                    && body[2..].chars().all(|c| c.is_ascii_hexdigit())
-                    && u32::from_str_radix(&body[2..], 16)
+                if !body[2..].is_empty() && body[2..].chars().all(|c| c.is_ascii_hexdigit()) {
+                    u32::from_str_radix(&body[2..], 16)
                         .ok()
                         .and_then(char::from_u32)
-                        .is_some_and(is_xml_char)
+                        .filter(|c| is_xml_char(*c))
+                        .map(String::from)
+                } else {
+                    None
+                }
             }
             _ if body.starts_with('#') => {
-                !body[1..].is_empty()
-                    && body[1..].chars().all(|c| c.is_ascii_digit())
-                    && body[1..]
+                if !body[1..].is_empty() && body[1..].chars().all(|c| c.is_ascii_digit()) {
+                    body[1..]
                         .parse::<u32>()
                         .ok()
                         .and_then(char::from_u32)
-                        .is_some_and(is_xml_char)
+                        .filter(|c| is_xml_char(*c))
+                        .map(String::from)
+                } else {
+                    None
+                }
             }
-            _ => false,
+            _ => None,
         };
         self.pos += semi + 1;
-        ok
+        decoded
     }
 }
 
-/// Whether `message` is a well-formed XML document the way expat reads it,
-/// with no DTD (so only the five predefined entities exist). Returns the final
+/// What the expat handlers of `IXR_Message` receive.
+pub trait XmlHandler {
+    fn open(&mut self, name: &str);
+    fn text(&mut self, text: &[u8]);
+    fn close(&mut self, name: &str);
+}
+
+struct LastType(Vec<u8>);
+
+impl XmlHandler for LastType {
+    fn open(&mut self, name: &str) {
+        if matches!(name, "methodCall" | "methodResponse" | "fault") {
+            self.0 = name.as_bytes().to_vec();
+        }
+    }
+    fn text(&mut self, _: &[u8]) {}
+    fn close(&mut self, _: &str) {}
+}
+
+/// Whether `message` is a well-formed XML document the way expat reads it, with
+/// no DTD (so only the five predefined entities exist). Returns the final
 /// `messageType` (the last `methodCall`, `methodResponse` or `fault` element
 /// opened) when it is.
 fn xml_well_formed(message: &[u8]) -> Option<Vec<u8>> {
-    let text = std::str::from_utf8(message).ok()?;
-    if !text.chars().all(is_xml_char) {
-        return None;
+    let mut last = LastType(Vec::new());
+    scan_xml(message, &mut last).then_some(last.0)
+}
+
+/// Parses `message` the way expat does, calling `handler` for every start tag, end tag and run of
+/// character data it reads before an error; returns whether the document is well formed.
+pub fn scan_xml(message: &[u8], handler: &mut dyn XmlHandler) -> bool {
+    // Everything up to the first byte that is not valid UTF-8 or not an XML character is read; the
+    // bad byte is an error.
+    let (valid, cut) = match std::str::from_utf8(message) {
+        Ok(text) => (text, false),
+        Err(e) => (
+            std::str::from_utf8(&message[..e.valid_up_to()]).unwrap_or(""),
+            true,
+        ),
+    };
+    let mut chars_end = valid.len();
+    let mut cut = cut;
+    if let Some((at, _)) = valid.char_indices().find(|(_, c)| !is_xml_char(*c)) {
+        chars_end = at;
+        cut = true;
     }
+    let text = &valid[..chars_end];
     let mut scan = Scanner { text, pos: 0 };
     let mut stack: Vec<String> = Vec::new();
-    let mut message_type = Vec::new();
     let mut roots = 0;
+    let mut buffer: Vec<u8> = Vec::new();
+    macro_rules! flush {
+        () => {
+            if !buffer.is_empty() {
+                handler.text(&buffer);
+                buffer.clear();
+            }
+        };
+    }
+    macro_rules! fail {
+        () => {{
+            flush!();
+            return false;
+        }};
+    }
     loop {
         if scan.pos >= text.len() {
             break;
         }
         if scan.starts_with("<!--") {
-            let end = scan.rest()[4..].find("--")?;
+            let Some(end) = scan.rest()[4..].find("--") else {
+                fail!()
+            };
             if !scan.rest()[4 + end..].starts_with("-->") {
-                return None;
+                fail!()
             }
             scan.pos += 4 + end + 3;
         } else if scan.starts_with("<![CDATA[") {
             if stack.is_empty() {
-                return None;
+                fail!()
             }
-            let end = scan.rest().find("]]>")?;
+            let Some(end) = scan.rest().find("]]>") else {
+                fail!()
+            };
+            let raw = &scan.rest()[9..end];
+            push_normalized(&mut buffer, raw);
             scan.pos += end + 3;
         } else if scan.starts_with("<?") {
             scan.pos += 2;
-            let target = scan.name()?.to_owned();
+            let Some(target) = scan.name().map(str::to_owned) else {
+                fail!()
+            };
             if target.eq_ignore_ascii_case("xml") {
-                return None;
+                fail!()
             }
-            let end = scan.rest().find("?>")?;
+            let Some(end) = scan.rest().find("?>") else {
+                fail!()
+            };
             if !scan.rest()[..end].is_empty() && !scan.rest().starts_with([' ', '\t', '\r', '\n']) {
-                return None;
+                fail!()
             }
             scan.pos += end + 2;
         } else if scan.starts_with("</") {
             scan.pos += 2;
-            let name = scan.name()?.to_owned();
+            let Some(name) = scan.name().map(str::to_owned) else {
+                fail!()
+            };
             scan.skip_space();
             if !scan.starts_with(">") {
-                return None;
+                fail!()
             }
             scan.pos += 1;
-            if stack.pop().as_deref() != Some(name.as_str()) {
-                return None;
+            if stack.last() != Some(&name) {
+                fail!()
             }
+            flush!();
+            stack.pop();
+            handler.close(&name);
         } else if scan.starts_with("<!") {
-            return None;
+            fail!()
         } else if scan.starts_with("<") {
             scan.pos += 1;
-            let name = scan.name()?.to_owned();
+            let Some(name) = scan.name().map(str::to_owned) else {
+                fail!()
+            };
             if stack.is_empty() {
                 roots += 1;
                 if roots > 1 {
-                    return None;
+                    fail!()
                 }
             }
-            if matches!(name.as_str(), "methodCall" | "methodResponse" | "fault") {
-                message_type = name.clone().into_bytes();
-            }
             let mut seen: Vec<String> = Vec::new();
+            let self_closing;
             loop {
                 let spaced = scan.skip_space();
                 if scan.starts_with("/>") {
                     scan.pos += 2;
+                    self_closing = true;
                     break;
                 }
                 if scan.starts_with(">") {
                     scan.pos += 1;
-                    stack.push(name);
+                    self_closing = false;
                     break;
                 }
                 if !spaced {
-                    return None;
+                    fail!()
                 }
-                let attr = scan.name()?.to_owned();
+                let Some(attr) = scan.name().map(str::to_owned) else {
+                    fail!()
+                };
                 if seen.contains(&attr) {
-                    return None;
+                    fail!()
                 }
                 seen.push(attr);
                 scan.skip_space();
                 if !scan.starts_with("=") {
-                    return None;
+                    fail!()
                 }
                 scan.pos += 1;
                 scan.skip_space();
-                let quote = scan.peek().filter(|c| matches!(c, '"' | '\''))?;
+                let Some(quote) = scan.peek().filter(|c| matches!(c, '"' | '\'')) else {
+                    fail!()
+                };
                 scan.pos += 1;
                 loop {
-                    match scan.peek()? {
-                        c if c == quote => {
+                    match scan.peek() {
+                        None => fail!(),
+                        Some(c) if c == quote => {
                             scan.pos += 1;
                             break;
                         }
-                        '<' => return None,
-                        '&' => {
-                            if !scan.reference() {
-                                return None;
+                        Some('<') => fail!(),
+                        Some('&') => {
+                            if scan.reference().is_none() {
+                                fail!()
                             }
                         }
-                        c => scan.pos += c.len_utf8(),
+                        Some(c) => scan.pos += c.len_utf8(),
                     }
                 }
             }
+            flush!();
+            handler.open(&name);
+            if self_closing {
+                handler.close(&name);
+            } else {
+                stack.push(name);
+            }
         } else {
             // Character data.
-            let c = scan.peek()?;
+            let Some(c) = scan.peek() else { fail!() };
             if stack.is_empty() {
                 if matches!(c, ' ' | '\t' | '\n' | '\r') {
                     scan.pos += 1;
                     continue;
                 }
-                return None;
+                fail!()
             }
             if scan.starts_with("]]>") {
-                return None;
+                fail!()
             }
             if c == '&' {
-                if !scan.reference() {
-                    return None;
+                match scan.reference() {
+                    Some(decoded) => buffer.extend(decoded.as_bytes()),
+                    None => fail!(),
+                }
+            } else if c == '\r' {
+                buffer.push(b'\n');
+                scan.pos += 1;
+                if scan.starts_with("\n") {
+                    scan.pos += 1;
                 }
             } else {
+                let mut tmp = [0u8; 4];
+                buffer.extend(c.encode_utf8(&mut tmp).as_bytes());
                 scan.pos += c.len_utf8();
             }
         }
     }
-    if !stack.is_empty() || roots != 1 {
-        return None;
+    flush!();
+    !(cut || !stack.is_empty() || roots != 1)
+}
+
+/// Literal text with `\r\n` and `\r` read as `\n`.
+fn push_normalized(buffer: &mut Vec<u8>, raw: &str) {
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\r' {
+            buffer.push(b'\n');
+            if bytes.get(i + 1) == Some(&b'\n') {
+                i += 1;
+            }
+        } else {
+            buffer.push(bytes[i]);
+        }
+        i += 1;
     }
-    Some(message_type)
 }
 
 /// `WP_HTTP_IXR_Client`.

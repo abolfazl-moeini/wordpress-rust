@@ -577,3 +577,316 @@ pub fn new_request(method: &Value, args: &Value) -> Result<Value, Thrown> {
 pub fn request_get_length(request: &Value) -> Value {
     Value::Int(prop(request, "xml").to_string_bytes().len() as i64)
 }
+
+/// `IXR_Message`: an XML-RPC message and the expat handlers that fill it in.
+#[derive(Clone, Debug)]
+pub struct Message {
+    pub message: Value,
+    pub message_type: Value,
+    pub fault_code: Value,
+    pub fault_string: Value,
+    pub method_name: Vec<u8>,
+    pub params: PhpArray,
+    arraystructs: Vec<PhpArray>,
+    arraystructstypes: Vec<&'static str>,
+    current_struct_name: Vec<Vec<u8>>,
+    current_tag: Value,
+    current_tag_contents: Value,
+    /// `unset( $this->_parser )` has run.
+    parser_unset: bool,
+}
+
+/// `base64_decode( $data )`, not strict: characters outside the alphabet are skipped.
+fn base64_decode(data: &[u8]) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut state = 0;
+    let mut pending: u8 = 0;
+    for &b in data {
+        if b == b'=' {
+            continue;
+        }
+        let value = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => continue,
+        };
+        match state % 4 {
+            0 => pending = value << 2,
+            1 => {
+                out.push(pending | (value >> 4));
+                pending = (value & 0x0f) << 4;
+            }
+            2 => {
+                out.push(pending | (value >> 2));
+                pending = (value & 0x03) << 6;
+            }
+            _ => out.push(pending | value),
+        }
+        state += 1;
+    }
+    out
+}
+
+fn trimmed(bytes: &[u8]) -> Vec<u8> {
+    crate::ixr::php_trim(bytes).to_vec()
+}
+
+impl Message {
+    /// `new IXR_Message( $message )`.
+    pub fn new(message: &Value) -> Message {
+        Message {
+            message: message.clone(),
+            message_type: Value::Bool(false),
+            fault_code: Value::Bool(false),
+            fault_string: Value::Bool(false),
+            method_name: Vec::new(),
+            params: PhpArray::new(),
+            arraystructs: Vec::new(),
+            arraystructstypes: Vec::new(),
+            current_struct_name: Vec::new(),
+            current_tag: Value::Null,
+            current_tag_contents: Value::Null,
+            parser_unset: false,
+        }
+    }
+
+    /// `get_object_vars( $message )`.
+    pub fn properties(&self) -> Value {
+        let list = |items: Vec<Value>| {
+            let mut out = PhpArray::new();
+            for (i, item) in items.into_iter().enumerate() {
+                out.insert(Key::Int(i as i64), item);
+            }
+            Value::Array(out)
+        };
+        let mut out = PhpArray::new();
+        let mut put = |name: &str, value: Value| out.insert(key(name), value);
+        put("message", self.message.clone());
+        put("messageType", self.message_type.clone());
+        put("faultCode", self.fault_code.clone());
+        put("faultString", self.fault_string.clone());
+        put("methodName", Value::String(self.method_name.clone()));
+        put("params", Value::Array(self.params.clone()));
+        put(
+            "_arraystructs",
+            list(
+                self.arraystructs
+                    .iter()
+                    .cloned()
+                    .map(Value::Array)
+                    .collect(),
+            ),
+        );
+        put(
+            "_arraystructstypes",
+            list(
+                self.arraystructstypes
+                    .iter()
+                    .map(|t| Value::String(t.as_bytes().to_vec()))
+                    .collect(),
+            ),
+        );
+        put(
+            "_currentStructName",
+            list(
+                self.current_struct_name
+                    .iter()
+                    .cloned()
+                    .map(Value::String)
+                    .collect(),
+            ),
+        );
+        put("_param", Value::Null);
+        put("_value", Value::Null);
+        put("_currentTag", self.current_tag.clone());
+        put("_currentTagContents", self.current_tag_contents.clone());
+        if !self.parser_unset {
+            put("_parser", Value::Null);
+        }
+        Value::Array(out)
+    }
+
+    /// `tag_open( $parser, $tag, $attr )`.
+    pub fn tag_open(&mut self, tag: &[u8]) {
+        self.current_tag_contents = Value::String(Vec::new());
+        self.current_tag = Value::String(tag.to_vec());
+        match tag {
+            b"methodCall" | b"methodResponse" | b"fault" => {
+                self.message_type = Value::String(tag.to_vec());
+            }
+            b"data" => {
+                self.arraystructstypes.push("array");
+                self.arraystructs.push(PhpArray::new());
+            }
+            b"struct" => {
+                self.arraystructstypes.push("struct");
+                self.arraystructs.push(PhpArray::new());
+            }
+            _ => {}
+        }
+    }
+
+    /// `cdata( $parser, $cdata )`.
+    pub fn cdata(&mut self, cdata: &[u8]) {
+        let mut contents = self.current_tag_contents.to_string_bytes();
+        contents.extend(cdata);
+        self.current_tag_contents = Value::String(contents);
+    }
+
+    /// `tag_close( $parser, $tag )`.
+    pub fn tag_close(&mut self, tag: &[u8]) -> Result<(), Thrown> {
+        let contents = self.current_tag_contents.to_string_bytes();
+        let mut value: Option<Value> = None;
+        match tag {
+            b"int" | b"i4" => value = Some(Value::Int(Value::String(trimmed(&contents)).to_int())),
+            b"double" => value = Some(Value::Float(Value::String(trimmed(&contents)).to_float())),
+            b"string" => value = Some(Value::String(trimmed(&contents))),
+            b"dateTime.iso8601" => {
+                value = Some(new_date(&Value::String(trimmed(&contents)))?);
+            }
+            b"value" => {
+                if !trimmed(&contents).is_empty() {
+                    value = Some(Value::String(contents.clone()));
+                }
+            }
+            b"boolean" => value = Some(Value::Bool(Value::String(trimmed(&contents)).to_bool())),
+            b"base64" => value = Some(Value::String(base64_decode(&contents))),
+            b"data" | b"struct" => {
+                value = Some(self.arraystructs.pop().map_or(Value::Null, Value::Array));
+                self.arraystructstypes.pop();
+            }
+            b"member" => {
+                self.current_struct_name.pop();
+            }
+            b"name" => self.current_struct_name.push(trimmed(&contents)),
+            b"methodName" => self.method_name = trimmed(&contents),
+            _ => {}
+        }
+        if let Some(value) = value {
+            if let Some(top) = self.arraystructs.last_mut() {
+                if self.arraystructstypes.last() == Some(&"struct") {
+                    let name = self.current_struct_name.last().cloned().unwrap_or_default();
+                    top.insert(Key::from_bytes(name), value);
+                } else {
+                    let next = top
+                        .iter()
+                        .filter_map(|(k, _)| match k {
+                            Key::Int(i) => Some(*i + 1),
+                            _ => None,
+                        })
+                        .max()
+                        .unwrap_or(0)
+                        .max(0);
+                    top.insert(Key::Int(next), value);
+                }
+            } else {
+                let next = self
+                    .params
+                    .iter()
+                    .filter_map(|(k, _)| match k {
+                        Key::Int(i) => Some(*i + 1),
+                        _ => None,
+                    })
+                    .max()
+                    .unwrap_or(0)
+                    .max(0);
+                self.params.insert(Key::Int(next), value);
+            }
+        }
+        self.current_tag_contents = Value::String(Vec::new());
+        Ok(())
+    }
+
+    /// `parse()`.
+    pub fn parse(&mut self) -> Result<bool, Thrown> {
+        let source = string_arg("substr", 1, "string", &self.message)?;
+        let head_len = source.len().min(100);
+        let mut next = crate::ixr::strip_xml_declaration(&source[..head_len]);
+        next.extend(&source[head_len..]);
+        let mut message = crate::ixr::php_trim(&next).to_vec();
+        self.message = Value::String(message.clone());
+        if message.is_empty() {
+            return Ok(false);
+        }
+        let head_len = message.len().min(200);
+        let mut next = crate::ixr::strip_doctype(&message[..head_len]);
+        next.extend(&message[head_len..]);
+        message = crate::ixr::php_trim(&next).to_vec();
+        self.message = Value::String(message.clone());
+        if message.is_empty() {
+            return Ok(false);
+        }
+        let first = &message[..message.len().min(20)];
+        let root_len = first
+            .iter()
+            .position(|b| matches!(b, b'>' | b' ' | b'\t' | b'\r' | b'\n'))
+            .unwrap_or(first.len());
+        let root = &message[..root_len];
+        if !matches!(root, b"<methodCall" | b"<methodResponse" | b"<fault") {
+            return Ok(false);
+        }
+        if 2 * 30_000 < message.iter().filter(|b| **b == b'<').count() {
+            return Ok(false);
+        }
+        // The one-chunk read: the message is consumed before the parser sees it.
+        self.message = Value::String(Vec::new());
+        let ok = {
+            struct Feed<'a>(&'a mut Message, Option<Thrown>);
+            impl crate::ixr::XmlHandler for Feed<'_> {
+                fn open(&mut self, name: &str) {
+                    if self.1.is_none() {
+                        self.0.tag_open(name.as_bytes());
+                    }
+                }
+                fn text(&mut self, text: &[u8]) {
+                    if self.1.is_none() {
+                        self.0.cdata(text);
+                    }
+                }
+                fn close(&mut self, name: &str) {
+                    if self.1.is_none()
+                        && let Err(e) = self.0.tag_close(name.as_bytes())
+                    {
+                        self.1 = Some(e);
+                    }
+                }
+            }
+            let mut feed = Feed(self, None);
+            let ok = crate::ixr::scan_xml(&message, &mut feed);
+            if let Some(e) = feed.1 {
+                return Err(e);
+            }
+            ok
+        };
+        self.parser_unset = true;
+        if !ok {
+            return Ok(false);
+        }
+        if self.message_type == Value::String(b"fault".to_vec()) {
+            let first = self
+                .params
+                .get(&Key::Int(0))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let (code, string) = match &first {
+                Value::Array(a) => (
+                    a.get(&key("faultCode")).cloned().unwrap_or(Value::Null),
+                    a.get(&key("faultString")).cloned().unwrap_or(Value::Null),
+                ),
+                Value::String(_) => {
+                    return Err(Thrown {
+                        class: "TypeError",
+                        message: "Cannot access offset of type string on string".into(),
+                    });
+                }
+                _ => (Value::Null, Value::Null),
+            };
+            self.fault_code = code;
+            self.fault_string = string;
+        }
+        Ok(true)
+    }
+}

@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2166 |
 | hook | 3110 | 509 |
-| method | 7528 | 1923 |
+| method | 7528 | 1929 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -10558,12 +10558,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | IXR_IntrospectionServer::call | wp-includes/IXR/class-IXR-introspectionserver.php | not started |  |
 | method | IXR_IntrospectionServer::methodHelp | wp-includes/IXR/class-IXR-introspectionserver.php | not started |  |
 | method | IXR_IntrospectionServer::methodSignature | wp-includes/IXR/class-IXR-introspectionserver.php | not started |  |
-| method | IXR_Message::IXR_Message | wp-includes/IXR/class-IXR-message.php | not started |  |
-| method | IXR_Message::__construct | wp-includes/IXR/class-IXR-message.php | not started |  |
-| method | IXR_Message::cdata | wp-includes/IXR/class-IXR-message.php | not started |  |
-| method | IXR_Message::parse | wp-includes/IXR/class-IXR-message.php | not started |  |
-| method | IXR_Message::tag_close | wp-includes/IXR/class-IXR-message.php | not started |  |
-| method | IXR_Message::tag_open | wp-includes/IXR/class-IXR-message.php | not started |  |
+| method | IXR_Message::IXR_Message | wp-includes/IXR/class-IXR-message.php | verified | wprs_http_client::ixr_classes::Message::IXR_Message; suite:IXR_Message::IXR_Message |
+| method | IXR_Message::__construct | wp-includes/IXR/class-IXR-message.php | verified | wprs_http_client::ixr_classes::Message::__construct; suite:IXR_Message::__construct |
+| method | IXR_Message::cdata | wp-includes/IXR/class-IXR-message.php | verified | wprs_http_client::ixr_classes::Message::cdata; suite:IXR_Message::cdata |
+| method | IXR_Message::parse | wp-includes/IXR/class-IXR-message.php | verified | wprs_http_client::ixr_classes::Message::parse; suite:IXR_Message::parse |
+| method | IXR_Message::tag_close | wp-includes/IXR/class-IXR-message.php | verified | wprs_http_client::ixr_classes::Message::tag_close; suite:IXR_Message::tag_close |
+| method | IXR_Message::tag_open | wp-includes/IXR/class-IXR-message.php | verified | wprs_http_client::ixr_classes::Message::tag_open; suite:IXR_Message::tag_open |
 | method | IXR_Request::IXR_Request | wp-includes/IXR/class-IXR-request.php | verified | wprs_http_client::ixr_classes::IXR_Request; suite:IXR_Request::IXR_Request |
 | method | IXR_Request::__construct | wp-includes/IXR/class-IXR-request.php | verified | wprs_http_client::ixr_classes::__construct; suite:IXR_Request::__construct |
 | method | IXR_Request::getLength | wp-includes/IXR/class-IXR-request.php | verified | wprs_http_client::ixr_classes::getLength; suite:IXR_Request::getLength |

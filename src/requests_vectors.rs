@@ -1586,6 +1586,42 @@ fn spobj_program(input: &Json) -> Result<Json, String> {
             }
             Ok(json!({"results": results, "props": value_out(&p.properties())}))
         }
+        "ixr" if input.get("class").and_then(Json::as_str) == Some("IXR_Message") => {
+            use wprs_http_client::ixr_classes as ixr;
+            let mut message = ixr::Message::new(&ctor.first().cloned().unwrap_or(Value::Null));
+            let mut results = Vec::new();
+            for op in &ops {
+                let arg = |i: usize| arg_of(op, i);
+                let result: Result<Value, Thrown> = match method_of(op).as_str() {
+                    "parse" => message.parse().map(Value::Bool),
+                    "IXR_Message" => {
+                        message.message = arg(0);
+                        Ok(Value::Null)
+                    }
+                    "tag_open" => {
+                        message.tag_open(&arg(1).to_string_bytes());
+                        Ok(Value::Null)
+                    }
+                    "cdata" => {
+                        message.cdata(&arg(1).to_string_bytes());
+                        Ok(Value::Null)
+                    }
+                    "tag_close" => message
+                        .tag_close(&arg(1).to_string_bytes())
+                        .map(|()| Value::Null),
+                    other => return Err(format!("unknown IXR_Message op {other}")),
+                };
+                results.push(reply(result));
+            }
+            let dump = Value::Object {
+                class: "IXR_Message".to_owned(),
+                properties: match message.properties() {
+                    Value::Array(a) => a,
+                    _ => PhpArray::new(),
+                },
+            };
+            Ok(json!({"results": results, "props": ixr_dump(&dump)}))
+        }
         "ixr" => {
             use wprs_http_client::ixr_classes as ixr;
             let class = input.get("class").and_then(Json::as_str).ok_or("class")?;

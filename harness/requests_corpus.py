@@ -160,6 +160,7 @@ IXR_CLASSES = {
     'IXR_Error': ('class-IXR-error.php', ['__construct', 'IXR_Error', 'getXml']),
     'IXR_Date': ('class-IXR-date.php', ['__construct', 'IXR_Date', 'parseTimestamp', 'parseIso', 'getIso', 'getXml', 'getTimestamp']),
     'IXR_Request': ('class-IXR-request.php', ['__construct', 'IXR_Request', 'getLength', 'getXml']),
+    'IXR_Message': ('class-IXR-message.php', ['__construct', 'IXR_Message', 'parse', 'tag_open', 'cdata', 'tag_close']),
 }
 for _cls, (_path, _methods) in IXR_CLASSES.items():
     for _m in _methods:
@@ -1615,11 +1616,90 @@ def ixr_program(rng, function):
     raise KeyError(function)
 
 
+def ixr_xml_value(rng, depth=0):
+    r = rng.random()
+    if r < .1:
+        return '<int>%s</int>' % rng.choice(['0', '42', ' -7 ', '9223372036854775807', '99999999999999999999', 'abc', '', '1.9', '0x1f', '1e3', '+5'])
+    if r < .15:
+        return '<i4>%s</i4>' % rng.choice(['1', '-2', '3x'])
+    if r < .22:
+        return '<double>%s</double>' % rng.choice(['1.5', '-0.25', '1e10', ' 3 ', 'x', '', '.5', '1.', 'INF', '0.1'])
+    if r < .38:
+        return '<string>%s</string>' % rng.choice(['hello', '  padded  ', '', 'a &lt; b &amp; c', 'café', 'line\nbreak', 'cr\r\nlf', 'tab\t', '&#65;&#x42;', '<![CDATA[raw <b> & text]]>', '0'])
+    if r < .46:
+        return '<boolean>%s</boolean>' % rng.choice(['1', '0', 'true', 'false', ' ', '', '0.0', '00'])
+    if r < .52:
+        return '<dateTime.iso8601>%s</dateTime.iso8601>' % rng.choice(['20240102T03:04:05', ' 19991231T23:59:59 ', '', 'garbage', '1700000000', '20240102T03:04:05+0100'])
+    if r < .58:
+        return '<base64>%s</base64>' % rng.choice(['aGVsbG8=', 'aGVsbG8', 'a G V s\nbG8=', '', '!!!!', 'YQ==', 'YQ=', '=YQ==', 'YWJj\nZGVm'])
+    if r < .64:
+        return rng.choice(['bare text', ' ', '', ' spaced ', '0', '12'])
+    if depth < 3 and r < .82:
+        items = ''.join('<value>%s</value>' % ixr_xml_value(rng, depth + 1) for _ in range(rng.randint(0, 3)))
+        return '<array><data>%s</data></array>' % items
+    if depth < 3:
+        members = ''.join('<member><name>%s</name><value>%s</value></member>' % (rng.choice(['a', 'b', ' padded ', '1', '', 'x&amp;y', 'k']), ixr_xml_value(rng, depth + 1)) for _ in range(rng.randint(0, 3)))
+        return '<struct>%s</struct>' % members
+    return '<string>deep</string>'
+
+
+def ixr_message_text(rng):
+    r = rng.random()
+    decl = rng.choice(['', '', '<?xml version="1.0"?>\n', '<?xml version="1.0" encoding="UTF-8"?>', '  <?xml version="1.0"?>  ', '\n\n'])
+    if r < .5:
+        params = ''.join('<param><value>%s</value></param>' % ixr_xml_value(rng) for _ in range(rng.randint(0, 3)))
+        root = rng.choice(['methodCall', 'methodCall', 'methodResponse'])
+        name = '<methodName>%s</methodName>' % rng.choice(['demo.sayHello', ' wp.getPosts ', '', 'a&lt;b']) if root == 'methodCall' else ''
+        return decl + '<%s>%s<params>%s</params></%s>' % (root, name, params, root) + rng.choice(['', '\n', '  '])
+    if r < .62:
+        fault = '<fault><value><struct><member><name>faultCode</name><value><int>%s</int></value></member><member><name>faultString</name><value><string>%s</string></value></member></struct></value></fault>' % (rng.choice(['4', '-32700', 'x']), rng.choice(['Too many parameters.', '', 'a &amp; b']))
+        return decl + rng.choice(['<methodResponse>%s</methodResponse>', '%s']) % fault if False else decl + '<methodResponse>%s</methodResponse>' % fault
+    if r < .68:
+        return decl + '<fault><value><string>not a struct</string></value></fault>'
+    if r < .72:
+        return decl + '<methodResponse><fault><value><string>x</string></value></fault></methodResponse>'
+    if r < .74:
+        return decl + '<methodResponse><fault></fault></methodResponse>'
+    if r < .8:
+        return rng.choice(['', ' ', '<?xml version="1.0"?>', '<?xml version="1.0"?>\n<!DOCTYPE methodResponse>', '<!DOCTYPE methodResponse SYSTEM "x.dtd"><methodResponse/>', '<response/>', '<methodResponse', '<methodResponse>',
+                            '<methodResponse></methodCall>', '<methodResponse/><methodResponse/>', 'junk<methodResponse/>', '<!-- c --><methodResponse/>', '<methodResponse>&nbsp;</methodResponse>',
+                            '<methodResponse>a<b</methodResponse>', '<methodResponse a="1" a="2"/>', '<methodResponse/>trailing', '<methodResponseX/>', '<methodCall/>', '<methodCall><methodName>x</methodName></methodCall>',
+                            '<methodResponse><params><param><value><int>1</int></value></param></params></methodResponse>' * 2, '<methodResponse>\xff</methodResponse>', '<methodResponse>café</methodResponse>'])
+    if r < .85:
+        return decl + '<methodResponse><params>' + '<param><value><i4>1</i4></value></param>' * rng.randint(1, 5) + '</params></methodResponse>'
+    return decl + '<methodResponse><params><param><value><struct><member><name>x</name><value><array><data><value><string>deep</string></value><value><int>2</int></value></data></array></value></member></struct></value></param></params></methodResponse>'
+
+
+def ixrmsg_program(rng, method):
+    msg = ixr_message_text(rng)
+    ctor = [hx(msg.encode('utf-8', 'surrogateescape') if isinstance(msg, str) else msg)] if rng.random() < .96 else [rng.choice([None, 5, 1.5, True, seq([]), seq([hx('x')])])]
+    if method == '__construct':
+        return {'spobj': 'ixr', 'class': 'IXR_Message', 'ctor': ctor, 'ops': []}
+    if method == 'IXR_Message':
+        return {'spobj': 'ixr', 'class': 'IXR_Message', 'ctor': ctor, 'ops': [['IXR_Message', hx(ixr_message_text(rng))], ['parse']]}
+    if method == 'parse':
+        return {'spobj': 'ixr', 'class': 'IXR_Message', 'ctor': ctor, 'ops': [['parse']] if rng.random() < .9 else [['parse'], ['parse']]}
+    tags = ['int', 'i4', 'double', 'string', 'dateTime.iso8601', 'value', 'boolean', 'base64', 'data', 'struct', 'member', 'name', 'methodName', 'methodCall', 'methodResponse', 'fault', 'param', 'params', 'other']
+    texts = ['42', ' 7 ', '1.5', 'text', '', '0', 'aGk=', '20240102T03:04:05', ' spaced ', 'abc']
+    ops = []
+    for _ in range(rng.randint(1, 8)):
+        kind = rng.choice(['tag_open', 'cdata', 'tag_close', method, method])
+        if kind == 'cdata':
+            ops.append(['cdata', None, hx(rng.choice(texts))])
+        else:
+            ops.append([kind, None, hx(rng.choice(tags)), seq([])])
+    if method == 'cdata':
+        ops.insert(0, ['tag_open', None, hx(rng.choice(tags)), seq([])])
+    return {'spobj': 'ixr', 'class': 'IXR_Message', 'ctor': [hx('')], 'ops': ops}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
+    if function.startswith('IXR_Message::'):
+        return [ixrmsg_program(rng, function.split('::')[1]) for _ in range(n)]
     for _ic in IXR_CLASSES:
         if function.startswith(f'{_ic}::'):
             return [ixr_program(rng, function) for _ in range(n)]
