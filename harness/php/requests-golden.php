@@ -385,12 +385,73 @@ function wprs_rq_filtered_program(array $in) {
     }
     return ['results' => $results, 'after' => wprs_rq_out(iterator_to_array($it))];
 }
+/** A SimplePie HTTP response with fixed headers (lower-case name => line) and body, for the content sniffer. */
+class Wprs_Sp_Response implements \SimplePie\HTTP\Response {
+    private array $headers;
+    private string $body;
+    public function __construct(array $headers, string $body) { $this->headers = $headers; $this->body = $body; }
+    public function get_permanent_uri(): string { return ''; }
+    public function get_final_requested_uri(): string { return ''; }
+    public function get_status_code(): int { return 200; }
+    public function get_headers(): array { return array_map(static fn($v) => [$v], $this->headers); }
+    public function has_header(string $name): bool { return array_key_exists($name, $this->headers); }
+    public function get_header(string $name): array { return array_key_exists($name, $this->headers) ? [$this->headers[$name]] : []; }
+    public function with_header(string $name, $value) { return $this; }
+    public function get_header_line(string $name): string { return $this->headers[$name] ?? ''; }
+    public function get_body_content(): string { return $this->body; }
+}
+/** One SimplePie parser program: constructor, property presets, then each op; reports every result and the final properties. */
+function wprs_rq_spobj_program(array $in) {
+    $kind = $in['spobj'];
+    $map = ['xmldecl' => \SimplePie\XML\Declaration\Parser::class, 'httpparser' => \SimplePie\HTTP\Parser::class,
+            'gzdecode' => \SimplePie\Gzdecode::class, 'sniffer' => \SimplePie\Content\Type\Sniffer::class];
+    $cls = $map[$kind];
+    set_error_handler(static fn() => true);
+    try {
+        if ($kind === 'sniffer') {
+            if (array_key_exists('bad', $in)) {
+                $arg = wprs_rq_in($in['bad']);
+            } else {
+                $headers = [];
+                foreach ($in['headers'] as [$n, $v]) { $headers[wprs_rq_in($n)] = wprs_rq_in($v); }
+                $arg = new Wprs_Sp_Response($headers, wprs_rq_in($in['body']));
+            }
+            $o = new $cls($arg);
+        } else {
+            $o = new $cls(...array_map('wprs_rq_in', $in['ctor'] ?? []));
+        }
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    }
+    restore_error_handler();
+    foreach ($in['preset'] ?? [] as $prop => $propValue) {
+        $propValue = wprs_rq_in($propValue);
+        (function () use ($prop, $propValue) { $this->$prop = $propValue; })->call($o);
+    }
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $method = $op[0];
+        $a = array_map('wprs_rq_in', array_slice($op, 1));
+        $results[] = wprs_rq_run(static function () use ($o, $method, $a) {
+            if ($method === 'set_undefined') { $n = $a[0]; $o->$n = 1; return null; }
+            return (function () use ($method, $a) { return $this->$method(...$a); })->call($o);
+        });
+    }
+    $props = $kind === 'sniffer' ? null : wprs_rq_out((function () { return get_object_vars($this); })->call($o));
+    return ['results' => $results, 'props' => $props];
+}
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
 [$class, $method] = explode('::', $function);
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
+    if (array_key_exists('spobj', $in)) {
+        $value = wprs_rq_spobj_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (array_key_exists('filtered', $in)) {
         $value = wprs_rq_filtered_program($in);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

@@ -1239,7 +1239,379 @@ fn sp_iri_program(input: &Json) -> Result<Json, String> {
     Ok(json!({"results": results, "all": value_out(&iri.properties())}))
 }
 
+/// A weakly typed `string` parameter of a user function (null is a TypeError there).
+fn user_string(
+    function: &str,
+    position: usize,
+    name: &str,
+    value: &Value,
+) -> Result<Vec<u8>, Thrown> {
+    match value {
+        Value::Null | Value::Array(_) | Value::Object { .. } => Err(Thrown {
+            class: "TypeError",
+            message: format!(
+                "{function}(): Argument #{position} (${name}) must be of type string, {} given",
+                wprs_http_client::requests::zend_type(value)
+            ),
+        }),
+        other => Ok(other.to_string_bytes()),
+    }
+}
+
+/// A weakly typed `bool` parameter of a user function.
+fn user_bool(function: &str, position: usize, name: &str, value: &Value) -> Result<bool, Thrown> {
+    match value {
+        Value::Null | Value::Array(_) | Value::Object { .. } => Err(Thrown {
+            class: "TypeError",
+            message: format!(
+                "{function}(): Argument #{position} (${name}) must be of type bool, {} given",
+                wprs_http_client::requests::zend_type(value)
+            ),
+        }),
+        other => Ok(other.to_bool()),
+    }
+}
+
+/// An `int` parameter of a user function (weak mode), for the values the corpora use.
+fn user_int(function: &str, position: usize, name: &str, value: &Value) -> Result<i64, Thrown> {
+    match value {
+        Value::Int(i) => Ok(*i),
+        Value::Bool(b) => Ok(i64::from(*b)),
+        Value::Float(f) if f.is_finite() && f.abs() < 9.0e18 => Ok(f.trunc() as i64),
+        Value::String(_) => match value.numeric_value() {
+            Some(Value::Int(i)) => Ok(i),
+            Some(Value::Float(f)) if f.is_finite() && f.abs() < 9.0e18 => Ok(f.trunc() as i64),
+            _ => Err(user_int_error(function, position, name, value)),
+        },
+        _ => Err(user_int_error(function, position, name, value)),
+    }
+}
+
+fn user_int_error(function: &str, position: usize, name: &str, value: &Value) -> Thrown {
+    Thrown {
+        class: "TypeError",
+        message: format!(
+            "{function}(): Argument #{position} (${name}) must be of type int, {} given",
+            wprs_http_client::requests::zend_type(value)
+        ),
+    }
+}
+
+fn spobj_text(value: &Json, field: &str) -> Result<Vec<u8>, String> {
+    Ok(value_in(value.get(field).ok_or(field.to_owned())?)?.to_string_bytes())
+}
+
+/// One program over a SimplePie parser object: constructor, property presets, then each op.
+fn spobj_program(input: &Json) -> Result<Json, String> {
+    use wprs_http_client::simplepie::{gzdecode, http_parser, sniffer, xml_declaration};
+    let kind = input.get("spobj").and_then(Json::as_str).ok_or("spobj")?;
+    let ops: Vec<Vec<Value>> = input
+        .get("ops")
+        .and_then(Json::as_array)
+        .ok_or("ops")?
+        .iter()
+        .map(|op| {
+            op.as_array()
+                .ok_or_else(|| "op".to_owned())?
+                .iter()
+                .map(value_in)
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .collect::<Result<_, _>>()?;
+    let ctor: Vec<Value> = match input.get("ctor").and_then(Json::as_array) {
+        Some(items) => items.iter().map(value_in).collect::<Result<_, _>>()?,
+        None => Vec::new(),
+    };
+    let preset = |name: &str| input.get("preset").and_then(|p| p.get(name));
+    let method_of = |op: &[Value]| String::from_utf8_lossy(&op[0].to_string_bytes()).into_owned();
+    let arg_of = |op: &[Value], i: usize| op.get(i + 1).cloned().unwrap_or(Value::Null);
+    let thrown_ctor = |e: Thrown| json!({"ctor": [e.class, e.message]});
+    match kind {
+        "xmldecl" => {
+            let class = "SimplePie\\XML\\Declaration\\Parser";
+            let data = match user_string(
+                &format!("{class}::__construct"),
+                1,
+                "data",
+                ctor.first().unwrap_or(&Value::Null),
+            ) {
+                Ok(d) => d,
+                Err(e) => return Ok(thrown_ctor(e)),
+            };
+            let mut p = xml_declaration::Parser::new(&data);
+            if let Some(v) = preset("position") {
+                p.position = value_in(v)?.to_int().max(0) as usize;
+            }
+            if let Some(v) = preset("state") {
+                let value = value_in(v)?;
+                let name = match &value {
+                    Value::Bool(false) => None,
+                    other => Some(other.to_string_bytes()),
+                };
+                p.state = xml_declaration::State::from_name(name.as_deref())
+                    .ok_or("unknown preset state")?;
+            }
+            let mut results = Vec::new();
+            for op in &ops {
+                let result: Result<Value, Thrown> = match method_of(op).as_str() {
+                    "parse" => Ok(Value::Bool(p.parse())),
+                    "has_data" => Ok(Value::Bool(p.has_data())),
+                    "skip_whitespace" => Ok(Value::Int(p.skip_whitespace() as i64)),
+                    "get_value" => Ok(p.get_value().map_or(Value::Bool(false), Value::String)),
+                    "before_version_name" => Ok({
+                        p.before_version_name();
+                        Value::Null
+                    }),
+                    "version_name" => Ok({
+                        p.version_name();
+                        Value::Null
+                    }),
+                    "version_equals" => Ok({
+                        p.version_equals();
+                        Value::Null
+                    }),
+                    "version_value" => Ok({
+                        p.version_value();
+                        Value::Null
+                    }),
+                    "encoding_name" => Ok({
+                        p.encoding_name();
+                        Value::Null
+                    }),
+                    "encoding_equals" => Ok({
+                        p.encoding_equals();
+                        Value::Null
+                    }),
+                    "encoding_value" => Ok({
+                        p.encoding_value();
+                        Value::Null
+                    }),
+                    "standalone_name" => Ok({
+                        p.standalone_name();
+                        Value::Null
+                    }),
+                    "standalone_equals" => Ok({
+                        p.standalone_equals();
+                        Value::Null
+                    }),
+                    "standalone_value" => Ok({
+                        p.standalone_value();
+                        Value::Null
+                    }),
+                    other => return Err(format!("unknown xmldecl op {other}")),
+                };
+                results.push(reply(result));
+            }
+            Ok(json!({"results": results, "props": value_out(&p.properties())}))
+        }
+        "httpparser" => {
+            let class = "SimplePie\\HTTP\\Parser";
+            let data = user_string(
+                &format!("{class}::__construct"),
+                1,
+                "data",
+                ctor.first().unwrap_or(&Value::Null),
+            );
+            let psr7 = match ctor.get(1) {
+                Some(v) => user_bool(&format!("{class}::__construct"), 2, "psr7Compatible", v),
+                None => Ok(false),
+            };
+            let (data, psr7) = match (data, psr7) {
+                (Ok(d), Ok(p)) => (d, p),
+                (Err(e), _) | (_, Err(e)) => return Ok(thrown_ctor(e)),
+            };
+            let mut p = http_parser::Parser::new(&data, psr7);
+            if let Some(v) = preset("position") {
+                p.position = value_in(v)?.to_int().max(0) as usize;
+            }
+            if let Some(v) = preset("state") {
+                let value = value_in(v)?;
+                let name = match &value {
+                    Value::Bool(false) => None,
+                    other => Some(other.to_string_bytes()),
+                };
+                p.state =
+                    http_parser::State::from_name(name.as_deref()).ok_or("unknown preset state")?;
+            }
+            if let Some(v) = preset("name") {
+                p.name = value_in(v)?.to_string_bytes();
+            }
+            if let Some(v) = preset("value") {
+                p.value = value_in(v)?.to_string_bytes();
+            }
+            if let Some(v) = preset("body") {
+                p.body = value_in(v)?.to_string_bytes();
+            }
+            let mut results = Vec::new();
+            for op in &ops {
+                let result: Result<Value, Thrown> = match method_of(op).as_str() {
+                    "parse" => p.parse().map(Value::Bool),
+                    "has_data" => Ok(Value::Bool(p.has_data())),
+                    "is_linear_whitespace" => Ok(Value::Bool(p.is_linear_whitespace())),
+                    "http_version" => {
+                        p.http_version();
+                        Ok(Value::Null)
+                    }
+                    "status" => {
+                        p.status();
+                        Ok(Value::Null)
+                    }
+                    "reason" => {
+                        p.reason();
+                        Ok(Value::Null)
+                    }
+                    "new_line" => {
+                        p.new_line();
+                        Ok(Value::Null)
+                    }
+                    "name" => {
+                        p.name();
+                        Ok(Value::Null)
+                    }
+                    "linear_whitespace" => {
+                        p.linear_whitespace();
+                        Ok(Value::Null)
+                    }
+                    "value" => {
+                        p.value();
+                        Ok(Value::Null)
+                    }
+                    "value_char" => {
+                        p.value_char();
+                        Ok(Value::Null)
+                    }
+                    "quote" => {
+                        p.quote();
+                        Ok(Value::Null)
+                    }
+                    "quote_char" => {
+                        p.quote_char();
+                        Ok(Value::Null)
+                    }
+                    "quote_escaped" => {
+                        p.quote_escaped();
+                        Ok(Value::Null)
+                    }
+                    "body" => {
+                        p.body();
+                        Ok(Value::Null)
+                    }
+                    "chunked" => p.chunked().map(|()| Value::Null),
+                    "add_header" | "replace_header" => {
+                        let function = format!("{class}::{}", method_of(op));
+                        let name = user_string(&function, 1, "name", &arg_of(op, 0));
+                        let value = user_string(&function, 2, "value", &arg_of(op, 1));
+                        match (name, value) {
+                            (Ok(n), Ok(v)) => {
+                                if method_of(op) == "add_header" {
+                                    p.add_header_for_test(&n, &v);
+                                } else {
+                                    p.replace_header_for_test(&n, &v);
+                                }
+                                Ok(Value::Null)
+                            }
+                            (Err(e), _) | (_, Err(e)) => Err(e),
+                        }
+                    }
+                    other => return Err(format!("unknown httpparser op {other}")),
+                };
+                results.push(reply(result));
+            }
+            Ok(json!({"results": results, "props": value_out(&p.properties())}))
+        }
+        "gzdecode" => {
+            let class = "SimplePie\\Gzdecode";
+            let data = match user_string(
+                &format!("{class}::__construct"),
+                1,
+                "data",
+                ctor.first().unwrap_or(&Value::Null),
+            ) {
+                Ok(d) => d,
+                Err(e) => return Ok(thrown_ctor(e)),
+            };
+            let mut g = gzdecode::Gzdecode::new(&data);
+            let mut results = Vec::new();
+            for op in &ops {
+                let result: Result<Value, Thrown> = match method_of(op).as_str() {
+                    "parse" => g.parse().map(Value::Bool),
+                    "set_undefined" => Err(Thrown {
+                        class: "SimplePie\\Exception",
+                        message: gzdecode::Gzdecode::set_undefined(
+                            &arg_of(op, 0).to_string_bytes(),
+                        ),
+                    }),
+                    other => return Err(format!("unknown gzdecode op {other}")),
+                };
+                results.push(reply(result));
+            }
+            Ok(json!({"results": results, "props": value_out(&g.properties())}))
+        }
+        "sniffer" => {
+            struct Stub {
+                headers: Vec<(Vec<u8>, Vec<u8>)>,
+                body: Vec<u8>,
+            }
+            impl sniffer::Response for Stub {
+                fn has_header(&self, name: &str) -> bool {
+                    self.headers.iter().any(|(n, _)| n == name.as_bytes())
+                }
+                fn get_header_line(&self, name: &str) -> Vec<u8> {
+                    self.headers
+                        .iter()
+                        .find(|(n, _)| n == name.as_bytes())
+                        .map(|(_, v)| v.clone())
+                        .unwrap_or_default()
+                }
+                fn get_body_content(&self) -> Vec<u8> {
+                    self.body.clone()
+                }
+            }
+            if input.get("bad").is_some() {
+                return Ok(json!({"ctor": [
+                    "InvalidArgumentException",
+                    "SimplePie\\Content\\Type\\Sniffer::__construct(): Argument #1 ($file) must be of type SimplePie\\File"
+                ]}));
+            }
+            let mut headers = Vec::new();
+            for pair in input
+                .get("headers")
+                .and_then(Json::as_array)
+                .ok_or("headers")?
+            {
+                let pair = pair.as_array().ok_or("pair")?;
+                headers.push((
+                    value_in(&pair[0])?.to_string_bytes(),
+                    value_in(&pair[1])?.to_string_bytes(),
+                ));
+            }
+            let stub = Stub {
+                headers,
+                body: spobj_text(input, "body")?,
+            };
+            let s = sniffer::Sniffer { file: &stub };
+            let mut results = Vec::new();
+            for op in &ops {
+                let found = match method_of(op).as_str() {
+                    "get_type" => s.get_type(),
+                    "text_or_binary" => s.text_or_binary(),
+                    "unknown" => s.unknown(),
+                    "image" => s.image(),
+                    "feed_or_html" => s.feed_or_html(),
+                    other => return Err(format!("unknown sniffer op {other}")),
+                };
+                results.push(reply(Ok(found.map_or(Value::Bool(false), Value::String))));
+            }
+            Ok(json!({"results": results, "props": null}))
+        }
+        other => Err(format!("unknown spobj {other}")),
+    }
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("spobj").is_some() {
+        return spobj_program(input);
+    }
     if input.get("sp").is_some() {
         return sp_iri_program(input);
     }
@@ -1290,6 +1662,19 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         name if name.starts_with("Misc::") => return misc(name, &args),
         name if name.starts_with("getid3_lib::") => return getid3(name, &args),
         name if name.starts_with("PHPMailer::") => return phpmailer(name, input, &args),
+        "Parser::prepareHeaders" => {
+            let function = "SimplePie\\HTTP\\Parser::prepareHeaders";
+            let headers = user_string(function, 1, "headers", &arg(0));
+            let count = match args.get(1) {
+                Some(v) => user_int(function, 2, "count", v),
+                None => Ok(1),
+            };
+            reply(match (headers, count) {
+                (Ok(h), Ok(c)) => wprs_http_client::simplepie::http_parser::prepare_headers(&h, c)
+                    .map(Value::String),
+                (Err(e), _) | (_, Err(e)) => Err(e),
+            })
+        }
         "IPv6::uncompress" => reply(ipv6::simplepie::uncompress(&arg(0)).map(text)),
         "IPv6::compress" => reply(ipv6::simplepie::compress(&arg(0)).map(text)),
         "IPv6::check_ipv6" => reply(ipv6::simplepie::check_ipv6(&arg(0)).map(Value::Bool)),

@@ -126,6 +126,20 @@ PHPMAILER_INSTANCE = {'secureHeader', 'has8bitChars', 'headerLine', 'textLine', 
 for _m in PHPMAILER_FUNCS:
     COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
     SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
+SP_OBJ = {
+    'SimplePie\\XML\\Declaration\\Parser': ('XML/Declaration/Parser.php', 'xmldecl', ['__construct', 'before_version_name', 'encoding_equals', 'encoding_name', 'encoding_value', 'get_value',
+                                                                           'has_data', 'parse', 'skip_whitespace', 'standalone_equals', 'standalone_name', 'standalone_value',
+                                                                           'version_equals', 'version_name', 'version_value']),
+    'SimplePie\\HTTP\\Parser': ('HTTP/Parser.php', 'httpparser', ['__construct', 'add_header', 'body', 'chunked', 'has_data', 'http_version', 'is_linear_whitespace', 'linear_whitespace',
+                                                                'name', 'new_line', 'parse', 'prepareHeaders', 'quote', 'quote_char', 'quote_escaped', 'reason', 'replace_header',
+                                                                'status', 'value', 'value_char']),
+    'SimplePie\\Gzdecode': ('Gzdecode.php', 'gzdecode', ['__construct', '__set', 'parse']),
+    'SimplePie\\Content\\Type\\Sniffer': ('Content/Type/Sniffer.php', 'sniffer', ['__construct', 'feed_or_html', 'get_type', 'image', 'text_or_binary', 'unknown']),
+}
+for _cls, (_path, _kind, _methods) in SP_OBJ.items():
+    for _m in _methods:
+        COUNTS[f'{_cls}::{_m}'] = 128
+        SOURCES[f'{_cls}::{_m}'] = f'wp-includes/SimplePie/src/{_path}'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -1172,11 +1186,221 @@ def phpmailer_program2(rng, function):
     raise KeyError(function)
 
 
+XML_DECL_ENC = ['UTF-8', 'utf-8', 'ISO-8859-1', 'windows-1252', '', '0', 'x y', 'UTF-16']
+
+
+def xml_decl_data(rng):
+    quote = lambda: rng.choice(['"', "'"])
+    sp = lambda: rng.choice([' ', ' ', '  ', '\t', '\r\n', '\n', ''])
+    out = rng.choice([' ', ' ', ' ', '\t', '\n', '  ', ''])
+    out += rng.choice(['version'] * 8 + ['versio', 'Version', 'VERSION', 'ver'])
+    out += sp() + rng.choice(['='] * 9 + [':', '']) + sp()
+    q = quote()
+    out += q + rng.choice(['1.0', '1.0', '1.1', '2.0', '', '0', '1.0x']) + (q if rng.random() < .93 else '')
+    out += sp()
+    if rng.random() < .7:
+        out += rng.choice(['encoding'] * 8 + ['Encoding', 'encodin'])
+        out += sp() + rng.choice(['='] * 9 + ['']) + sp()
+        q = quote()
+        out += q + rng.choice(XML_DECL_ENC) + (q if rng.random() < .93 else '') + sp()
+    if rng.random() < .55:
+        out += rng.choice(['standalone'] * 8 + ['standalon', 'Standalone'])
+        out += sp() + rng.choice(['='] * 9 + ['']) + sp()
+        q = quote()
+        out += q + rng.choice(['yes', 'yes', 'no', 'no', 'maybe', '', 'YES', '0']) + (q if rng.random() < .93 else '') + sp()
+    if rng.random() < .12:
+        out += rng.choice(['junk', '?', ' extra="1"', 'x'])
+    return out
+
+
+def xmldecl_program(rng, method):
+    data = xml_decl_data(rng)
+    ctor = [hx(data)] if rng.random() < .93 else [rng.choice([None, 5, 1.5, True, seq([]), seq([hx('a')])])]
+    if method == '__construct':
+        return {'spobj': 'xmldecl', 'ctor': ctor, 'ops': []}
+    preset = {}
+    n = len(data.encode())
+    if method != 'parse' or rng.random() < .3:
+        preset['position'] = rng.randint(0, n + 1)
+    if method == 'parse' and rng.random() < .3:
+        preset['state'] = rng.choice(['before_version_name', 'version_name', 'version_equals', 'version_value', 'encoding_name', 'encoding_equals', 'encoding_value', 'standalone_name',
+                                      'standalone_equals', 'standalone_value', 'emit', False])
+    if method not in ('parse', 'has_data', 'skip_whitespace', 'get_value') and rng.random() < .5:
+        # Start the step at the word it reads when the data has one.
+        word = {'version_name': 'version', 'encoding_name': 'encoding', 'standalone_name': 'standalone'}.get(method)
+        if word and word in data:
+            preset['position'] = data.index(word)
+    ops = [[method]]
+    if rng.random() < .35:
+        ops.append([rng.choice(['parse', 'has_data', 'skip_whitespace', 'get_value'])])
+    return {'spobj': 'xmldecl', 'ctor': ctor, 'preset': preset, 'ops': ops}
+
+
+HTTP_STATUS = ['HTTP/1.1 200 OK', 'HTTP/1.0 404 Not Found', 'http/1.1 301 Moved Permanently', 'HTTP/2 200', 'HTTP/1.1.1 200 OK', 'HTTP/1.1  200   OK  ', 'HTTP/1.1 abc', 'HTTP/ 200 OK',
+               'HTTP/1.1 200', 'HTTP/1.1 99999999999999999999 X', 'HTTP/. 200 OK', 'HTTP/1. 200 OK', 'HTTP/.5 200 OK', 'HTTP/1.1\t200\tOK', 'HTTP/1.1 200 OK \t']
+HTTP_HEADERS = ['Content-Type: text/html; charset=UTF-8', 'Content-Type: a', 'Set-Cookie: a=1', 'Set-Cookie: b=2', 'X-Folded: one\r\n two\r\n\tthree', 'ETag: "abc"', 'ETag: W/"x y"',
+                'X-Quoted: "quoted value"', 'X-Quoted2: "esc \\" aped \\\\ x"', 'X-Empty:', 'X-Spaces:   value   ', 'NoColon', 'Transfer-Encoding: chunked', 'Transfer-Encoding: 0',
+                'TRANSFER-ENCODING: Chunked', 'Content-Length: 5', '123: numeric name', 'X-Multi: a, b', 'Location: http://x/y?z="1"', 'X-Tab:\tvalue\twith\ttab', 'Cache-Control: no-cache',
+                'Cache-Control: max-age=0', 'X-A: 1\n 2', 'Content-Type: text/xml', 'X-Unterminated: "open quote', 'X-Mixed: a "b c" d', 'X:y:z']
+HTTP_BODY = ['', 'Body text', '5\r\nhello\r\n0\r\n\r\n', 'ff\r\n' + 'x' * 255 + '\r\n0\r\n\r\n', '3;ext=1\r\nabc\r\n3\r\ndef\r\n0\r\n\r\n', 'zz\r\nbad', '5\nhello\n0\n', ' 5\r\nhello\r\n0\r\n',
+             'ffffffffffffffff\r\nx', '7fffffffffffffff\r\nx', '0\r\n\r\n', '5\r\nhel', '5\r\nhello\r\n', '5\r\nhello\r\n3\r\nabc', 'A\r\n0123456789\r\n0', '1\r\nx\r\n0\r\nTrailer: y\r\n\r\n',
+             'a\r\n' + '0' * 10 + '\r\n5\r\nabcde\r\n0\r\n\r\n', '\r\n5\r\nhello\r\n0\r\n']
+
+
+def http_data(rng):
+    eol = rng.choice(['\r\n', '\r\n', '\r\n', '\n'])
+    lines = [rng.choice(HTTP_STATUS)] + [rng.choice(HTTP_HEADERS) for _ in range(rng.choice([0, 1, 2, 3, 3, 4, 6]))]
+    text = eol.join(lines) + eol
+    if rng.random() < .93:
+        text += eol
+    return text + rng.choice(HTTP_BODY)
+
+
+def httpparser_program(rng, method):
+    if method == 'prepareHeaders':
+        blocks = ['HTTP/1.1 200 Connection established\r\nProxy-Agent: x', 'HTTP/1.0 200 Connection established\r\nA: b', 'HTTP/1.1 200 OK\r\nContent-Type: a', 'HTTP/1.1 100 Continue']
+        text = '\r\n\r\n'.join(rng.choice(blocks) + ('\r\n' if rng.random() < .7 else '') for _ in range(rng.choice([1, 1, 2, 3, 4])))
+        if rng.random() < .3:
+            text = text.lower() if rng.random() < .5 else text.replace('HTTP', 'http')
+        args = [hx(text)]
+        if rng.random() < .8:
+            args.append(rng.choice([1, 2, 3, 4, 0, -1, -2, -3, 10, hx('2'), 2.0, 1.5, True, None, hx('x'), seq([])]))
+        if rng.random() < .05:
+            args[0] = rng.choice([None, 5, seq([])])
+        return {'args': args}
+    data = http_data(rng)
+    ctor = [hx(data)] + ([rng.choice([True, False, 1, 0, hx(''), hx('x')])] if rng.random() < .55 else [])
+    if rng.random() < .05:
+        ctor[0] = rng.choice([None, 5, 1.5, True, seq([])])
+    if rng.random() < .03 and len(ctor) > 1:
+        ctor[1] = rng.choice([None, seq([])])
+    if method == '__construct':
+        return {'spobj': 'httpparser', 'ctor': ctor, 'ops': []}
+    raw = data.encode()
+    n = len(raw)
+    preset = {}
+    ops = [[method]]
+    if method in ('parse',):
+        if rng.random() < .15:
+            preset['position'] = rng.randint(0, n)
+        if rng.random() < .1:
+            preset['state'] = rng.choice(['http_version', 'status', 'reason', 'new_line', 'body', 'name', 'value', 'value_char', 'quote', 'quote_escaped', 'quote_char', 'chunked', 'emit', False])
+    elif method in ('add_header', 'replace_header'):
+        ops = [['parse'], [method, hx(rng.choice(['set-cookie', 'content-type', 'x-new', '123', 'ETag', ''])), hx(rng.choice(['v', 'two words', '', '0']))]]
+        if rng.random() < .3:
+            ops = [ops[1], ops[1]]
+    elif method in ('body', 'chunked'):
+        body_at = raw.find(b'\r\n\r\n')
+        preset['position'] = body_at + 4 if body_at >= 0 else rng.randint(0, n)
+        if method == 'chunked':
+            preset['body'] = hx(rng.choice(HTTP_BODY))
+        else:
+            ops = [['parse']] if rng.random() < .3 else [[method]]
+    elif method in ('http_version',):
+        preset['position'] = 0 if rng.random() < .8 else rng.randint(0, n)
+    elif method in ('status', 'reason', 'name', 'new_line', 'value', 'value_char', 'quote', 'quote_char', 'quote_escaped', 'linear_whitespace', 'is_linear_whitespace', 'has_data'):
+        starts = [i for i in range(n) if i == 0 or raw[i - 1:i] in (b'\n', b' ', b':', b'"', b'\\', b'\t')] or [0]
+        preset['position'] = rng.choice(starts) if rng.random() < .85 else rng.randint(0, n + 1)
+        if method in ('value', 'quote', 'value_char', 'quote_char', 'quote_escaped'):
+            preset['name'] = hx(rng.choice(['etag', 'ETag', 'x', 'content-type', '']))
+            preset['value'] = hx(rng.choice(['', 'abc', 'x y']))
+        if method == 'new_line':
+            preset['name'] = hx(rng.choice(['Name', 'content-type', 'set-cookie', '', 'x']))
+            preset['value'] = hx(rng.choice(['', ' v ', 'val\r', 'a b', 'x']))
+    if method not in ('add_header', 'replace_header') and rng.random() < .3:
+        ops.append([rng.choice(['parse', 'body', 'has_data', 'is_linear_whitespace', 'status', 'reason', 'new_line', 'name', 'value'])])
+    return {'spobj': 'httpparser', 'ctor': ctor, 'preset': preset, 'ops': ops}
+
+
+def gz_member(rng):
+    import struct
+    import zlib
+    body = rng.choice([b'', b'hello', b'hello world ' * 20, bytes(range(256)) * 2, b'\x00' * 100])
+    comp = zlib.compressobj(wbits=-15)
+    raw = comp.compress(body) + comp.flush()
+    flags = rng.choice([0, 0, 0, 1, 2, 4, 8, 16, 2 | 8, 4 | 8 | 16, 4 | 2, 31, 8 | 16 | 2])
+    mtime = rng.choice([0, 1, 1700000000, 0xffffffff, 0x80000000])
+    header = b'\x1f\x8b\x08' + bytes([flags]) + struct.pack('<I', mtime) + bytes([rng.choice([0, 2, 4]), rng.choice([0, 3, 255])])
+    if flags & 4:
+        extra = rng.choice([b'', b'ab', b'\x01\x02\x03' * 5])
+        header += bytes([rng.choice([65, 0x41, 66]), rng.choice([65, 0, 3])]) + struct.pack('<H', len(extra) + (rng.choice([0, 0, 0, 5]))) + extra
+    if flags & 8:
+        header += rng.choice([b'file.txt', b'', b'a.b.c']) + b'\x00'
+    if flags & 16:
+        header += rng.choice([b'a comment', b'', b'x']) + b'\x00'
+    if flags & 2:
+        crc = zlib.crc32(header) & 0xffff
+        if rng.random() < .25:
+            crc ^= 1
+        header += struct.pack('<H', crc)
+    trailer = struct.pack('<II', zlib.crc32(body) & 0xffffffff, (len(body) + (1 if rng.random() < .1 else 0)) & 0xffffffff)
+    data = header + raw + trailer
+    r = rng.random()
+    if r < .08:
+        data = data[:rng.randint(0, len(data))]
+    elif r < .14:
+        data = b'\x1f\x8b\x09' + data[3:]
+    elif r < .18:
+        data = bytes([data[0] ^ 1]) + data[1:]
+    elif r < .22:
+        data = data[:3] + bytes([0x20 | data[3]]) + data[4:]
+    elif r < .27:
+        data = data + b'junk'
+    elif r < .32:
+        data = data[:-3]
+    return data
+
+
+def gzdecode_program(rng, method):
+    r = rng.random()
+    data = gz_member(rng) if r < .93 else bytes(rng.randrange(256) for _ in range(rng.randint(0, 30)))
+    ctor = [hx(data)] if rng.random() < .96 else [rng.choice([None, 5, seq([])])]
+    if method == '__construct':
+        return {'spobj': 'gzdecode', 'ctor': ctor, 'ops': []}
+    if method == '__set':
+        return {'spobj': 'gzdecode', 'ctor': ctor, 'ops': [['set_undefined', hx(rng.choice(['foo', 'compressed_dat', 'Flags', '', 'x y']))]]}
+    ops = [['parse']] if rng.random() < .9 else [['parse'], ['parse']]
+    return {'spobj': 'gzdecode', 'ctor': ctor, 'ops': ops}
+
+
+SNIFF_TYPES = ['text/plain', 'text/plain; charset=UTF-8', 'text/plain; charset=utf-8', 'text/plain; charset=ISO-8859-1', 'text/plain; charset=iso-8859-1', 'text/html', 'text/html; charset=utf-8',
+               'application/xml', 'text/xml', 'application/rss+xml', 'application/atom+xml; charset=UTF-8', 'image/png', 'image/x-icon', 'IMAGE/JPEG', 'image/svg+xml', 'unknown/unknown',
+               'application/unknown', 'Application/Octet-Stream', '', ' text/html ', 'text/plain ;', ';x', 'application/foo+xml', 'TEXT/HTML', 'text/html;charset=x', 'image/', 'application/json']
+SNIFF_BODIES = [b'', b'plain text', b'\xfe\xffabc', b'\xff\xfeabc', b'\x00\x00\xfe\xffabc', b'\xef\xbb\xbfabc', b'a\x00b', b'a\x01b', b'a\x09b\x0a', b'a\x0eb', b'a\x1ab', b'a\x1bb', b'a\x1cb',
+                b'  <!DOCTYPE html><html>', b'<!doctype HTML>', b'\n\t<HTML>', b'<script>x</script>', b'%PDF-1.4', b'%!PS-Adobe-3.0', b'GIF87a...', b'GIF89a', b'\x89PNG\r\n\x1a\n...',
+                b'\xff\xd8\xff\xe0', b'BM6\x00', b'\x00\x00\x01\x00\x01', b'<?xml version="1.0"?><rss version="2.0">', b'<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">',
+                b'<rdf:RDF xmlns:rdf="x">', b'<!-- c --><rss>', b'<!-- unterminated <rss>', b'<!DOCTYPE html><html><body>', b'<!x><feed>', b'<!x', b'<?php echo 1 ?><rss>', b'<? unterminated',
+                b'\xef\xbb\xbf<feed>', b' \t\r\n<feed>', b'<rssx>', b'<atom:feed>', b'<html><rss>', b'  ', b'<', b'<!--', b'<!-->', b'<!-->-->']
+
+
+def sniffer_program(rng, method):
+    if method == '__construct':
+        if rng.random() < .35:
+            return {'spobj': 'sniffer', 'bad': rng.choice([None, 5, 1.5, True, hx('str'), seq([]), obj('plain')]), 'ops': []}
+        return {'spobj': 'sniffer', 'headers': [], 'body': hx(b''), 'ops': []}
+    headers = []
+    if rng.random() < .9:
+        headers.append([hx('content-type'), hx(rng.choice(SNIFF_TYPES))])
+    if rng.random() < .25:
+        headers.append([hx('content-encoding'), hx(rng.choice(['gzip', 'identity', '']))])
+    body = rng.choice(SNIFF_BODIES)
+    if rng.random() < .2:
+        body = rng.choice(SNIFF_BODIES) + rng.choice(SNIFF_BODIES)
+    ops = [[method]]
+    if method == 'get_type' and rng.random() < .3:
+        ops.append(['get_type'])
+    return {'spobj': 'sniffer', 'headers': headers, 'body': hx(body), 'ops': ops}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]
+    for _cls, (_path, _kind, _methods) in SP_OBJ.items():
+        if function.startswith(_cls + '::'):
+            maker = {'xmldecl': xmldecl_program, 'httpparser': httpparser_program, 'gzdecode': gzdecode_program, 'sniffer': sniffer_program}[_kind]
+            return [maker(rng, method) for _ in range(n)]
     if cls in ('Ipv6', 'IPv6'):
         items = mixed(rng, IPV6, n)
         return [{'args': [item]} for item in items]
