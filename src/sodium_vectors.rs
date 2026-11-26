@@ -9,6 +9,7 @@ use wprs_auth::sodium::{
     base64::Base64Variant,
     blake2b::{self, Blake2bContext, Word64},
     chacha20::{self, ChaCha20Ctx},
+    curve25519::{self as curve, Fe, GeArg, GeCached, GeP1p1, GeP2, GeP3, GePrecomp},
     poly1305::{self, Poly1305State},
     require_string, salsa20,
     secretstream::SecretStreamState,
@@ -952,7 +953,161 @@ fn replay_aegis(spec: &Json) -> Result<Json, String> {
     })
 }
 
+fn curve_fe_from(v: &Json) -> Option<Fe> {
+    let arr = v.get("fe")?.as_array()?;
+    let ints: Vec<i64> = arr.iter().map(|x| x.as_i64().unwrap_or(0)).collect();
+    Some(Fe::new(&ints))
+}
+
+fn curve_fe_json(fe: &Fe) -> Json {
+    json!(fe.e)
+}
+
+fn curve_ge_arg(v: &Json) -> Result<GeArg, String> {
+    if v.is_null() {
+        return Ok(GeArg::Null);
+    }
+    if let Some(fe) = curve_fe_from(v) {
+        return Ok(GeArg::Fe(fe));
+    }
+    Ok(GeArg::Other)
+}
+
+fn curve_fe_arg(args: &[Json], i: usize) -> Result<Fe, SodiumError> {
+    args.get(i)
+        .and_then(curve_fe_from)
+        .ok_or_else(|| SodiumError::runtime("fe arg"))
+}
+
+fn curve_fe_fn(name: &str, args: &[Json]) -> Result<Json, SodiumError> {
+    let fe = |i: usize| curve_fe_arg(args, i);
+    let out = |f: Fe| Ok(json!({"fe": curve_fe_json(&f)}));
+    match name {
+        "fe_0" => out(curve::fe_0()),
+        "fe_1" => out(curve::fe_1()),
+        "fe_add" => out(curve::fe_add(&fe(0)?, &fe(1)?)),
+        "fe_sub" => out(curve::fe_sub(&fe(0)?, &fe(1)?)),
+        "fe_mul" => out(curve::fe_mul(&fe(0)?, &fe(1)?)),
+        "fe_cmov" => out(curve::fe_cmov(
+            &fe(0)?,
+            &fe(1)?,
+            args.get(2).and_then(Json::as_i64).unwrap_or(0),
+        )),
+        "fe_copy" => out(curve::fe_copy(&fe(0)?)),
+        "fe_neg" => out(curve::fe_neg(&fe(0)?)),
+        "fe_sq" => out(curve::fe_sq(&fe(0)?)),
+        "fe_sq2" => out(curve::fe_sq2(&fe(0)?)),
+        "fe_invert" => out(curve::fe_invert(&fe(0)?)),
+        "fe_pow22523" => out(curve::fe_pow22523(&fe(0)?)),
+        "fe_normalize" => out(curve::fe_normalize(&fe(0)?)),
+        "fe_frombytes" => {
+            let s = hex_decode(
+                args.first()
+                    .and_then(|v| v.get("hex"))
+                    .and_then(Json::as_str)
+                    .unwrap_or(""),
+            )
+            .map_err(SodiumError::runtime)?;
+            out(curve::fe_frombytes(&s)?)
+        }
+        "fe_tobytes" => Ok(json!({"hex": hex_encode(&curve::fe_tobytes(&fe(0)?))})),
+        "fe_isnegative" => Ok(json!(curve::fe_isnegative(&fe(0)?))),
+        "fe_isnonzero" => Ok(json!(curve::fe_isnonzero(&fe(0)?))),
+        other => Err(SodiumError::runtime(format!("unknown curve fn: {other}"))),
+    }
+}
+
+fn replay_curve(spec: &Json) -> Result<Json, String> {
+    let op = spec.get("op").and_then(Json::as_str).ok_or("curve op")?;
+    let res: Result<Json, SodiumError> = (|| match op {
+        "fe_ops" => {
+            let init = &spec["init"];
+            let mut fe = if let Some(ctor) = init.get("ctor").and_then(Json::as_array) {
+                let ints: Vec<i64> = ctor.iter().map(|x| x.as_i64().unwrap_or(0)).collect();
+                Fe::new(&ints)
+            } else {
+                Fe::from_array(&value_in(&init["fromArray"]).map_err(SodiumError::runtime)?)
+            };
+            let steps = spec["ops"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("ops"))?;
+            let mut results = Vec::with_capacity(steps.len());
+            for step in steps {
+                let a = step
+                    .as_array()
+                    .ok_or_else(|| SodiumError::runtime("step"))?;
+                let name = a[0].as_str().unwrap_or("");
+                let offset = a
+                    .get(1)
+                    .map(value_in)
+                    .transpose()
+                    .map_err(SodiumError::runtime)?;
+                let r: Result<Json, SodiumError> = match name {
+                    "set" => {
+                        let value = value_in(&a[2]).map_err(SodiumError::runtime)?;
+                        fe.offset_set(&offset.unwrap_or(Value::Null), &value)
+                            .map(|()| Json::Null)
+                    }
+                    "get" => fe
+                        .offset_get(&offset.unwrap_or(Value::Null))
+                        .map(|v| json!(v)),
+                    "exists" => Ok(json!(fe.offset_exists(&offset.unwrap_or(Value::Null)))),
+                    "unset" => fe
+                        .offset_unset(&offset.unwrap_or(Value::Null))
+                        .map(|()| Json::Null),
+                    "debugInfo" => Ok(json!(fe.debug_info())),
+                    other => Err(SodiumError::runtime(format!("unknown fe op: {other}"))),
+                };
+                results.push(match r {
+                    Ok(v) => json!({"ok": v}),
+                    Err(e) => json!({"thrown": [e.class, e.message]}),
+                });
+            }
+            Ok(json!({"results": results, "state": fe.e}))
+        }
+        "fe_fn" => {
+            let name = spec["fn"].as_str().unwrap_or("");
+            let args = spec["args"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("args"))?;
+            curve_fe_fn(name, args)
+        }
+        "ge_ctor" => {
+            let args = spec["args"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("args"))?;
+            let a = args
+                .iter()
+                .map(curve_ge_arg)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(SodiumError::runtime)?;
+            let pick = |n: usize| -> Vec<GeArg> {
+                (0..n)
+                    .map(|i| a.get(i).cloned().unwrap_or(GeArg::Null))
+                    .collect()
+            };
+            let fields = match spec["class"].as_str().unwrap_or("") {
+                "P1p1" => GeP1p1::new(&pick(4).try_into().expect("4"))?.fields(),
+                "P2" => GeP2::new(&pick(3).try_into().expect("3"))?.fields(),
+                "P3" => GeP3::new(&pick(4).try_into().expect("4"))?.fields(),
+                "Cached" => GeCached::new(&pick(4).try_into().expect("4"))?.fields(),
+                "Precomp" => GePrecomp::new(&pick(3).try_into().expect("3"))?.fields(),
+                other => return Err(SodiumError::runtime(format!("unknown ge class: {other}"))),
+            };
+            Ok(json!({"fields": fields.iter().map(|f| json!(f.e)).collect::<Vec<_>>()}))
+        }
+        other => Err(SodiumError::runtime(format!("unknown curve op: {other}"))),
+    })();
+    Ok(match res {
+        Ok(val) => json!({"ok": val}),
+        Err(err) => json!({"thrown": [err.class, err.message]}),
+    })
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if let Some(spec) = input.get("curve") {
+        return replay_curve(spec);
+    }
     if let Some(spec) = input.get("aegis") {
         return replay_aegis(spec);
     }

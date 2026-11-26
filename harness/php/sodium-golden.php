@@ -495,6 +495,79 @@ function wprs_sodium_aegis(array $spec): array {
     }
 }
 
+function wprs_curve_arg($v) {
+    if (is_array($v) && isset($v['fe'])) {
+        return ParagonIE_Sodium_Core_Curve25519_Fe::fromArray($v['fe']);
+    }
+    return wprs_sodium_in($v);
+}
+
+function wprs_curve_out($v) {
+    if ($v instanceof ParagonIE_Sodium_Core_Curve25519_Fe) {
+        return ['fe' => [$v->e0, $v->e1, $v->e2, $v->e3, $v->e4, $v->e5, $v->e6, $v->e7, $v->e8, $v->e9]];
+    }
+    if (is_string($v)) {
+        return ['hex' => bin2hex($v)];
+    }
+    return $v;
+}
+
+function wprs_curve_fe_limbs(ParagonIE_Sodium_Core_Curve25519_Fe $v): array {
+    return [$v->e0, $v->e1, $v->e2, $v->e3, $v->e4, $v->e5, $v->e6, $v->e7, $v->e8, $v->e9];
+}
+
+function wprs_sodium_curve(array $spec): array {
+    set_error_handler(static fn() => true);
+    try {
+        $op = $spec['op'];
+        $res = match ($op) {
+            'fe_ops' => (static function () use ($spec) {
+                $init = $spec['init'];
+                if (isset($init['ctor'])) {
+                    $fe = new ParagonIE_Sodium_Core_Curve25519_Fe(...$init['ctor']);
+                } else {
+                    $fe = ParagonIE_Sodium_Core_Curve25519_Fe::fromArray(wprs_sodium_in($init['fromArray']));
+                }
+                $results = [];
+                foreach ($spec['ops'] as $step) {
+                    try {
+                        $val = match ($step[0]) {
+                            'set' => (static function () use ($fe, $step) { $fe->offsetSet(wprs_sodium_in($step[1]), wprs_sodium_in($step[2])); return null; })(),
+                            'get' => $fe->offsetGet(wprs_sodium_in($step[1])),
+                            'exists' => $fe->offsetExists(wprs_sodium_in($step[1])),
+                            'unset' => (static function () use ($fe, $step) { $fe->offsetUnset(wprs_sodium_in($step[1])); return null; })(),
+                            'debugInfo' => $fe->__debugInfo(),
+                        };
+                        $results[] = ['ok' => $val];
+                    } catch (Throwable $e) {
+                        $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+                    }
+                }
+                return ['results' => $results, 'state' => wprs_curve_fe_limbs($fe)];
+            })(),
+            'fe_fn' => (static function () use ($spec) {
+                $args = array_map('wprs_curve_arg', $spec['args']);
+                return wprs_curve_out(ParagonIE_Sodium_Core_Curve25519::{$spec['fn']}(...$args));
+            })(),
+            'ge_ctor' => (static function () use ($spec) {
+                $cls = 'ParagonIE_Sodium_Core_Curve25519_Ge_' . $spec['class'];
+                $args = array_map('wprs_curve_arg', $spec['args']);
+                $obj = new $cls(...$args);
+                $out = [];
+                foreach (get_object_vars($obj) as $fe) {
+                    $out[] = wprs_curve_fe_limbs($fe);
+                }
+                return ['fields' => $out];
+            })(),
+        };
+        return ['ok' => $res];
+    } catch (Throwable $e) {
+        return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    } finally {
+        restore_error_handler();
+    }
+}
+
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
 $is_method = str_contains($function, '::');
@@ -503,7 +576,9 @@ $is_method = str_contains($function, '::');
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
-    if (isset($in['aegis'])) {
+    if (isset($in['curve'])) {
+        $value = wprs_sodium_curve($in['curve']);
+    } elseif (isset($in['aegis'])) {
         $value = wprs_sodium_aegis($in['aegis']);
     } elseif (isset($in['aes'])) {
         $value = wprs_sodium_aes($in['aes']);

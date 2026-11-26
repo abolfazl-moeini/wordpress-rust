@@ -130,6 +130,18 @@ for _cls, _path in (('ParagonIE_Sodium_Core_AEGIS_State128L', 'src/Core/AEGIS/St
     register(_cls, _path, ['__construct', 'getState', 'initForUnitTests', 'init', 'absorb', 'dec',
                            'decPartial', 'enc', 'finalize', 'update'], 64)
 
+# Slice 6: Core\Curve25519\Fe + Ge\* constructors + Curve25519 field arithmetic (29 methods)
+register('ParagonIE_Sodium_Core_Curve25519_Fe', 'src/Core/Curve25519/Fe.php', [
+    '__construct', 'fromArray', 'offsetSet', 'offsetExists', 'offsetUnset', 'offsetGet', '__debugInfo',
+], 64)
+for _cls, _file in (('P1p1', 'P1p1'), ('P2', 'P2'), ('P3', 'P3'), ('Cached', 'Cached'), ('Precomp', 'Precomp')):
+    register('ParagonIE_Sodium_Core_Curve25519_Ge_' + _cls, 'src/Core/Curve25519/Ge/%s.php' % _file, ['__construct'], 64)
+register('ParagonIE_Sodium_Core_Curve25519', 'src/Core/Curve25519.php', [
+    'fe_0', 'fe_1', 'fe_add', 'fe_cmov', 'fe_copy', 'fe_frombytes', 'fe_tobytes', 'fe_isnegative',
+    'fe_isnonzero', 'fe_mul', 'fe_neg', 'fe_sq', 'fe_sq2', 'fe_invert', 'fe_pow22523', 'fe_sub',
+    'fe_normalize',
+], 64)
+
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
 
@@ -1565,6 +1577,122 @@ def aegis_programs(rng, cls, method, n):
     return out[:n]
 
 
+def curve_programs(rng, cls, method, n):
+    def limb():
+        r = rng.random()
+        if r < 0.1:
+            return rng.choice([0, 1, -1, 2 ** 25, 2 ** 26 - 1, 2 ** 26, 2 ** 27 - 1, -(2 ** 25), -(2 ** 26), -(2 ** 27 - 1)])
+        if r < 0.3:
+            return rng.randint(-1000, 1000)
+        if r < 0.85:
+            return rng.randint(-(2 ** 26), 2 ** 26)
+        if r < 0.95:
+            return rng.randint(-(2 ** 28), 2 ** 28)
+        return rng.randint(-(2 ** 40), 2 ** 40)
+
+    def fe_limbs():
+        return [limb() for _ in range(10)]
+
+    def fe():
+        return {'fe': fe_limbs()}
+
+    def fn(name, *args):
+        return {'curve': {'op': 'fe_fn', 'fn': name, 'args': list(args)}}
+
+    if cls == 'ParagonIE_Sodium_Core_Curve25519_Fe':
+        offsets = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, -1, 10, 11, None, True, False, hx('3'), hx('03'), hx(' 4'),
+                   hx('4 '), hx('4abc'), hx('x'), hx(''), 2.0, 2.5, 1e0, hx('1e0'), arr([])]
+
+        def fe_ops(ops, init=None):
+            return {'curve': {'op': 'fe_ops', 'init': init or {'ctor': fe_limbs()}, 'ops': ops}}
+
+        if method == '__construct':
+            out = [fe_ops([['debugInfo']], {'ctor': []}), fe_ops([['debugInfo']], {'ctor': [1]}),
+                   fe_ops([['debugInfo']], {'ctor': list(range(10))}),
+                   fe_ops([['debugInfo']], {'ctor': list(range(12))})]
+            while len(out) < n:
+                out.append(fe_ops([['debugInfo'], ['get', rng.randint(0, 9)]], {'ctor': fe_limbs()[:rng.randint(0, 10)]}))
+            return out[:n]
+        if method == 'fromArray':
+            out = [fe_ops([['debugInfo']], {'fromArray': arr([])}),
+                   fe_ops([['debugInfo']], {'fromArray': seq(list(range(10)))}),
+                   fe_ops([['debugInfo']], {'fromArray': seq([1.9, '7', True, None, 'x', -3.2, '12abc', 5, 6, 7, 8, 9])}),
+                   fe_ops([['debugInfo']], {'fromArray': arr([(3, 33), (9, 99), (12, 5), ('a', 1)])}),
+                   fe_ops([['debugInfo']], {'fromArray': None}),
+                   fe_ops([['debugInfo']], {'fromArray': 5})]
+            while len(out) < n:
+                items = [rng.choice([limb(), str(limb()), float(limb()) + 0.5, None, True, False]) for _ in range(rng.randint(0, 11))]
+                out.append(fe_ops([['debugInfo'], ['get', rng.randint(0, 9)]], {'fromArray': seq(items)}))
+            return out[:n]
+        out = []
+        for i in range(n):
+            off = rng.choice(offsets)
+            if method == 'offsetSet':
+                val = rng.choice([limb(), limb(), limb(), 1.5, hx('7'), None, True, hx('ab'), arr([])])
+                ops = [['set', off, val], ['debugInfo']]
+            elif method == 'offsetExists':
+                ops = [['exists', off], ['exists', rng.randint(-2, 12)]]
+            elif method == 'offsetUnset':
+                ops = [['unset', off], ['debugInfo']]
+            elif method == 'offsetGet':
+                ops = [['get', off], ['get', rng.randint(-1, 10)]]
+            else:  # __debugInfo
+                ops = [['debugInfo']]
+            out.append(fe_ops(ops))
+        return out[:n]
+
+    if cls.startswith('ParagonIE_Sodium_Core_Curve25519_Ge_'):
+        kind = cls.rsplit('_', 1)[1]
+        nargs = {'P1p1': 4, 'P2': 3, 'P3': 4, 'Cached': 4, 'Precomp': 3}[kind]
+        out = [{'curve': {'op': 'ge_ctor', 'class': kind, 'args': []}},
+               {'curve': {'op': 'ge_ctor', 'class': kind, 'args': [None] * nargs}},
+               {'curve': {'op': 'ge_ctor', 'class': kind, 'args': [fe() for _ in range(nargs)]}}]
+        while len(out) < n:
+            args = []
+            for _ in range(rng.randint(0, nargs + 1)):
+                r = rng.random()
+                if r < 0.55:
+                    args.append(fe())
+                elif r < 0.75:
+                    args.append(None)
+                else:
+                    args.append(rng.choice([5, 'str', 1.5, True, obj('plain'), arr([]), seq([1, 2])]))
+            out.append({'curve': {'op': 'ge_ctor', 'class': kind, 'args': args}})
+        return out[:n]
+
+    # ParagonIE_Sodium_Core_Curve25519 field arithmetic
+    if method in ('fe_0', 'fe_1'):
+        return [fn(method) for _ in range(n)]
+    if method in ('fe_add', 'fe_sub', 'fe_mul'):
+        out = [fn(method, {'fe': [0] * 10}, {'fe': [0] * 10}),
+               fn(method, {'fe': [1] + [0] * 9}, {'fe': [1] + [0] * 9}),
+               fn(method, {'fe': [-1] * 10}, {'fe': [2 ** 26 - 1] * 10}),
+               fn(method, {'fe': [2 ** 27 - 1] * 10}, {'fe': [-(2 ** 27 - 1)] * 10})]
+        while len(out) < n:
+            out.append(fn(method, fe(), fe()))
+        return out[:n]
+    if method == 'fe_cmov':
+        out = []
+        for i in range(n):
+            out.append(fn(method, fe(), fe(), rng.choice([0, 1, 1, 0, -1, 2, 3, rng.randint(-5, 5)])))
+        return out
+    if method in ('fe_copy', 'fe_neg', 'fe_sq', 'fe_sq2', 'fe_normalize', 'fe_tobytes', 'fe_isnegative',
+                  'fe_isnonzero', 'fe_invert', 'fe_pow22523'):
+        out = [fn(method, {'fe': [0] * 10}), fn(method, {'fe': [1] + [0] * 9}), fn(method, {'fe': [-1] * 10}),
+               fn(method, {'fe': [2 ** 25] * 10}), fn(method, {'fe': [-(2 ** 26)] * 10})]
+        while len(out) < n:
+            out.append(fn(method, fe()))
+        return out[:n]
+    if method == 'fe_frombytes':
+        fixed = [b'\x00' * 32, b'\xff' * 32, bytes(range(32)), b'\x01' + b'\x00' * 31,
+                 bytes([0xed]) + b'\xff' * 30 + bytes([0x7f]), b'', b'\x00' * 31, b'\x00' * 33]
+        out = [fn(method, hx(b)) for b in fixed]
+        while len(out) < n:
+            out.append(fn(method, hx(rand_bytes(rng, 32, 32))))
+        return out[:n]
+    raise KeyError((cls, method))
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
@@ -1593,6 +1721,8 @@ def programs_for(function):
         return secretstream_programs(rng, method, n)
     if cls in ('ParagonIE_Sodium_Core_AES', 'ParagonIE_Sodium_Core_AES_Block', 'ParagonIE_Sodium_Core_AES_KeySchedule'):
         return aes_programs(rng, cls, method, n)
+    if cls.startswith('ParagonIE_Sodium_Core_Curve25519'):
+        return curve_programs(rng, cls, method, n)
     if cls.startswith('ParagonIE_Sodium_Core_AEGIS'):
         return aegis_programs(rng, cls, method, n)
     raise KeyError(function)

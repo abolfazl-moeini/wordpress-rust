@@ -8,6 +8,7 @@ pub mod aes;
 pub mod base64;
 pub mod blake2b;
 pub mod chacha20;
+pub mod curve25519;
 pub mod poly1305;
 pub mod salsa20;
 pub mod secretstream;
@@ -48,6 +49,13 @@ impl SodiumError {
     pub fn invalid_argument(message: impl Into<String>) -> Self {
         Self {
             class: "InvalidArgumentException",
+            message: message.into(),
+        }
+    }
+
+    pub fn out_of_bounds(message: impl Into<String>) -> Self {
+        Self {
+            class: "OutOfBoundsException",
             message: message.into(),
         }
     }
