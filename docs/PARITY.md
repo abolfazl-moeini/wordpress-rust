@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 23 |
 | cli-command | 415 | 0 |
-| function | 4383 | 313 |
+| function | 4383 | 314 |
 | hook | 3110 | 47 |
-| method | 7528 | 219 |
+| method | 7528 | 221 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -3000,7 +3000,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | block_core_navigation_get_submenu_visibility | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation_items::submenu_visibility; theme:dynamic-blocks, site-editor:administrator:navigation-never-ref, site-editor:administrator:navigation-legacy-and-children |
 | function | block_core_navigation_maybe_use_classic_menu_fallback | wp-includes/blocks/navigation.php | not started |  |
 | function | block_core_navigation_overlay_html_has_close_block | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::overlay_html_has_close_block; site-editor:administrator:navigation-custom-overlay |
-| function | block_core_navigation_parse_blocks_from_menu_items | wp-includes/blocks/navigation.php | not started |  |
+| function | block_core_navigation_parse_blocks_from_menu_items | wp-includes/blocks/navigation.php | verified | src/block_helpers.rs::classic_menu_to_blocks; suite:block_core_navigation_parse_blocks_from_menu_items |
 | function | block_core_navigation_set_overlay_image_fetch_priority | wp-includes/blocks/navigation.php | implemented | wprs-theme::navigation::set_overlay_image_fetch_priority; site-editor:administrator:navigation-custom-overlay |
 | function | block_core_navigation_sort_menu_items_by_parent_id | wp-includes/blocks/navigation.php | not started |  |
 | function | block_core_navigation_typographic_presets_backcompatibility | wp-includes/blocks/navigation.php | implemented | wprs-blocks::render (render_block_data filter); site-editor:administrator:navigation-legacy-and-children |
@@ -11966,8 +11966,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Block::replace_html | wp-includes/class-wp-block.php | verified | wprs_blocks::block_objects::BlockInstance::replace_html; suite:WP_Block::__construct |
 | method | anonymous@439::replace_rich_text | wp-includes/class-wp-block.php | verified | wprs_blocks::block_objects::BlockInstance::replace_rich_text; suite:WP_Block::__construct |
 | method | WP_Classic_To_Block_Menu_Converter::convert | wp-includes/class-wp-classic-to-block-menu-converter.php | not started |  |
-| method | WP_Classic_To_Block_Menu_Converter::group_by_parent_id | wp-includes/class-wp-classic-to-block-menu-converter.php | not started |  |
-| method | WP_Classic_To_Block_Menu_Converter::to_blocks | wp-includes/class-wp-classic-to-block-menu-converter.php | not started |  |
+| method | WP_Classic_To_Block_Menu_Converter::group_by_parent_id | wp-includes/class-wp-classic-to-block-menu-converter.php | verified | src/block_helpers.rs::classic_menu_group_by_parent_id; suite:block_core_navigation_parse_blocks_from_menu_items |
+| method | WP_Classic_To_Block_Menu_Converter::to_blocks | wp-includes/class-wp-classic-to-block-menu-converter.php | verified | src/block_helpers.rs::classic_menu_to_blocks; suite:block_core_navigation_parse_blocks_from_menu_items |
 | method | WP_Comment_Query::__call | wp-includes/class-wp-comment-query.php | implemented | wprs_model::comment_query; suite:WP_Comment_Query::__call |
 | method | WP_Comment_Query::__construct | wp-includes/class-wp-comment-query.php | implemented | wprs_model::comment_query; suite:WP_Comment_Query::__construct |
 | method | WP_Comment_Query::fill_descendants | wp-includes/class-wp-comment-query.php | implemented | wp-includes/wprs-theme/src/comments.rs::query_comments (threaded); theme:comment-blocks |

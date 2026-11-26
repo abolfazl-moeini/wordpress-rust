@@ -3405,6 +3405,10 @@ const VECTORS: &[(&str, Replay)] = &[
         interactivity_api,
     ),
     ("WP_Interactivity_API::state", interactivity_api),
+    (
+        "block_core_navigation_parse_blocks_from_menu_items",
+        block_helpers,
+    ),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),

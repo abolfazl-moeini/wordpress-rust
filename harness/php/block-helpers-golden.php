@@ -97,6 +97,19 @@ function bh_run($function, $in) {
                 $outs[] = bh_out(block_core_tab_panel_render([], bh_in($in['content']), $block));
             }
             return $outs;
+        case 'block_core_navigation_parse_blocks_from_menu_items':
+            $items = array_map(static fn($i) => (object) $i, array_values(bh_in($in['items'])));
+            $by = [];
+            foreach ($items as $it) { $by[$it->menu_item_parent][] = $it; }
+            $n = [];
+            add_action('deprecated_function_run', static function ($fn, $r, $v) use (&$n) { $n[] = [bh_out($fn), bh_out((string) $r), bh_out($v)]; }, 10, 3);
+            add_filter('deprecated_function_trigger_error', '__return_false');
+            $blocks = block_core_navigation_parse_blocks_from_menu_items($items, $by);
+            $m = new ReflectionMethod(WP_Classic_To_Block_Menu_Converter::class, 'to_blocks');
+            $g = new ReflectionMethod(WP_Classic_To_Block_Menu_Converter::class, 'group_by_parent_id');
+            $by2 = $g->invoke(null, $items);
+            $blocks2 = $m->invoke(null, $by2[0] ?? [], $by2);
+            return ['blocks' => bh_out($blocks), 'grouped_keys' => bh_out(array_keys($by2)), 'converter' => bh_out($blocks2), 'serialized' => bh_out(serialize_blocks($blocks2)), 'notices' => $n];
         case 'block_core_page_list_nest_pages': return bh_out(block_core_page_list_nest_pages(bh_in($in['level']), bh_in($in['children'])));
     }
     throw new Exception("unknown $function");
@@ -121,6 +134,7 @@ $sources = [
     'block_core_navigation_get_post_ids' => 'navigation',
     'block_core_post_time_to_read_word_count' => 'post-time-to-read', 'block_core_heading_render' => 'heading',
     'block_core_tabs_generate_tabs_list' => 'tabs', 'block_core_tabs_provide_context' => 'tabs', 'block_core_tab_panel_render' => 'tab-panel',
+    'block_core_navigation_parse_blocks_from_menu_items' => 'navigation',
 ];
 wprs_write_golden($args[1], [
     'reference_version' => get_bloginfo('version'),

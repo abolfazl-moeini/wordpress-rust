@@ -216,6 +216,95 @@ pub(crate) fn evaluate(function: &str, input: &Json) -> Result<Json, Box<dyn std
             }
             Json::Array(outs)
         }
+        "block_core_navigation_parse_blocks_from_menu_items" => {
+            let items = match bo_in(&input["items"]) {
+                Value::Array(a) => a.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>(),
+                _ => Vec::new(),
+            };
+            let by_parent = classic_menu_group_by_parent_id(&items);
+            let mut serialize =
+                |b: &Value| -> Vec<u8> { crate::block_helpers_vectors::serialize_value(b) };
+            let top: Vec<Value> = match by_parent.get(&Key::Int(0)) {
+                Some(Value::Array(a)) => a.iter().map(|(_, v)| v.clone()).collect(),
+                _ => Vec::new(),
+            };
+            let all_by_parent = by_parent.clone();
+            // The deprecated function groups every item by parent as well.
+            let blocks = classic_menu_to_blocks(&items, &all_by_parent, &mut serialize);
+            let converter = classic_menu_to_blocks(&top, &by_parent, &mut serialize);
+            let serialized: Vec<u8> = converter.iter().flat_map(|b| serialize(b)).collect();
+            let list = |v: &[Value]| {
+                let mut a = PhpArray::new();
+                for (i, x) in v.iter().enumerate() {
+                    a.insert(Key::Int(i as i64), x.clone());
+                }
+                Value::Array(a)
+            };
+            let mut keys = PhpArray::new();
+            for (i, (k, _)) in by_parent.iter().enumerate() {
+                keys.insert(
+                    Key::Int(i as i64),
+                    match k {
+                        Key::Int(n) => Value::Int(*n),
+                        Key::String(b) => Value::String(b.clone()),
+                    },
+                );
+            }
+            let (name, version, replacement) =
+                block_core_navigation_parse_blocks_from_menu_items_deprecation();
+            // The deprecated function notices once per (recursive) call.
+            fn calls(items: &[Value], by_parent: &PhpArray) -> usize {
+                let mut n = 1;
+                for item in items {
+                    let id = match item {
+                        Value::Array(a) => a
+                            .get(&Key::from_bytes(b"ID".to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                        _ => Value::Null,
+                    };
+                    let k = match &id {
+                        Value::Int(i) => Key::Int(*i),
+                        other => Key::from_bytes(other.to_string_bytes()),
+                    };
+                    if let Some(Value::Array(kids)) = by_parent.get(&k) {
+                        let kids: Vec<Value> = kids.iter().map(|(_, v)| v.clone()).collect();
+                        n += calls(&kids, by_parent);
+                    }
+                }
+                n
+            }
+            let notice = json!([
+                hex(name.as_bytes()),
+                hex(replacement.as_bytes()),
+                hex(version.as_bytes())
+            ]);
+            json!({
+                "blocks": bo_out(&list(&blocks)),
+                "grouped_keys": bo_out(&Value::Array(keys)),
+                "converter": bo_out(&list(&converter)),
+                "serialized": hex(&serialized),
+                "notices": vec![notice; calls(&items, &all_by_parent)],
+            })
+        }
         other => return Err(format!("unknown block helper vector {other}").into()),
     })
+}
+
+/// `serialize_block()` of a parsed block array.
+pub(crate) fn serialize_value(block: &Value) -> Vec<u8> {
+    let Value::Array(a) = block else {
+        return Vec::new();
+    };
+    let mut full = a.clone();
+    if full.get(&Key::from_bytes(b"innerHTML".to_vec())).is_none() {
+        full.insert(
+            Key::from_bytes(b"innerHTML".to_vec()),
+            Value::String(Vec::new()),
+        );
+    }
+    wprs_blocks::render::block_from_value(&Value::Array(full))
+        .ok()
+        .and_then(|b| wprs_blocks::serialize::block(&b).ok())
+        .unwrap_or_default()
 }

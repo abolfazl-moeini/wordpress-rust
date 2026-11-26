@@ -919,3 +919,134 @@ pub fn block_core_tab_panel_render(
     );
     p.get_updated_html()
 }
+
+// ---- WP_Classic_To_Block_Menu_Converter / navigation fallback blocks -----------------------
+
+/// `WP_Classic_To_Block_Menu_Converter::group_by_parent_id( $menu_items )`: parent id => items.
+pub fn classic_menu_group_by_parent_id(menu_items: &[Value]) -> PhpArray {
+    let mut grouped = PhpArray::new();
+    for item in menu_items {
+        let parent = field(item, "menu_item_parent");
+        let k = match &parent {
+            Value::Int(i) => Key::Int(*i),
+            Value::Bool(b) => Key::Int(i64::from(*b)),
+            Value::Null => Key::from_bytes(Vec::new()),
+            other => Key::from_bytes(other.to_string_bytes()),
+        };
+        let mut list = match grouped.get(&k) {
+            Some(Value::Array(a)) => a.clone(),
+            _ => PhpArray::new(),
+        };
+        let next = list.iter().count() as i64;
+        list.insert(Key::Int(next), item.clone());
+        grouped.insert(k, Value::Array(list));
+    }
+    grouped
+}
+
+/// `WP_Classic_To_Block_Menu_Converter::to_blocks( $menu_items, $menu_items_by_parent_id )`; the
+/// `$block['innerContent']` entries come from `serialize_block` through `serialize_inner`.
+pub fn classic_menu_to_blocks(
+    menu_items: &[Value],
+    by_parent: &PhpArray,
+    serialize_inner: &mut impl FnMut(&Value) -> Vec<u8>,
+) -> Vec<Value> {
+    let mut blocks = Vec::new();
+    for item in menu_items {
+        let classes = field(item, "classes");
+        let class_name = if php_empty(&classes) {
+            Value::Null
+        } else {
+            match &classes {
+                Value::Array(a) => Value::String(
+                    a.iter()
+                        .map(|(_, v)| v.to_string_bytes())
+                        .collect::<Vec<_>>()
+                        .join(&b' '),
+                ),
+                other => Value::String(other.to_string_bytes()),
+            }
+        };
+        let object = field(item, "object");
+        let object_id = field(item, "object_id");
+        let id = if object_id != Value::Null && object != s("custom") {
+            object_id
+        } else {
+            Value::Null
+        };
+        let target = field(item, "target");
+        let opens = target != Value::Null && target == s("_blank");
+        let xfn = field(item, "xfn");
+        let rel = if xfn != Value::Null && xfn != s("") {
+            xfn
+        } else {
+            Value::Null
+        };
+        let kind_value = field(item, "type");
+        let kind = if kind_value != Value::Null {
+            Value::String(
+                kind_value
+                    .to_string_bytes()
+                    .iter()
+                    .map(|b| if *b == b'_' { b'-' } else { *b })
+                    .collect(),
+            )
+        } else {
+            s("custom")
+        };
+        let item_id = field(item, "ID");
+        let child_key = match &item_id {
+            Value::Int(i) => Key::Int(*i),
+            other => Key::from_bytes(other.to_string_bytes()),
+        };
+        let children = by_parent.get(&child_key).filter(|v| **v != Value::Null);
+        let mut attrs = PhpArray::new();
+        attrs.insert(key("className"), class_name);
+        attrs.insert(key("description"), field(item, "description"));
+        attrs.insert(key("id"), id);
+        attrs.insert(key("kind"), kind);
+        attrs.insert(key("label"), field(item, "title"));
+        attrs.insert(key("opensInNewTab"), Value::Bool(opens));
+        attrs.insert(key("rel"), rel);
+        attrs.insert(key("title"), field(item, "attr_title"));
+        attrs.insert(key("type"), object);
+        attrs.insert(key("url"), field(item, "url"));
+        let mut block = PhpArray::new();
+        block.insert(
+            key("blockName"),
+            s(if children.is_some() {
+                "core/navigation-submenu"
+            } else {
+                "core/navigation-link"
+            }),
+        );
+        block.insert(key("attrs"), Value::Array(attrs));
+        let inner: Vec<Value> = match children {
+            Some(Value::Array(list)) => {
+                let kids: Vec<Value> = list.iter().map(|(_, v)| v.clone()).collect();
+                classic_menu_to_blocks(&kids, by_parent, serialize_inner)
+            }
+            _ => Vec::new(),
+        };
+        let mut inner_list = PhpArray::new();
+        let mut content = PhpArray::new();
+        for (i, b) in inner.iter().enumerate() {
+            inner_list.insert(Key::Int(i as i64), b.clone());
+            content.insert(Key::Int(i as i64), Value::String(serialize_inner(b)));
+        }
+        block.insert(key("innerBlocks"), Value::Array(inner_list));
+        block.insert(key("innerContent"), Value::Array(content));
+        blocks.push(Value::Array(block));
+    }
+    blocks
+}
+
+/// The `_deprecated_function()` notice of `block_core_navigation_parse_blocks_from_menu_items()`.
+pub fn block_core_navigation_parse_blocks_from_menu_items_deprecation()
+-> (&'static str, &'static str, &'static str) {
+    (
+        "block_core_navigation_parse_blocks_from_menu_items",
+        "6.3.0",
+        "WP_Navigation_Fallback::parse_blocks_from_menu_items",
+    )
+}

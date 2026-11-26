@@ -28,6 +28,7 @@ COUNTS = {
     'block_core_tabs_generate_tabs_list': 24,
     'block_core_tabs_provide_context': 24,
     'block_core_tab_panel_render': 32,
+    'block_core_navigation_parse_blocks_from_menu_items': 40,
 }
 SRC = {
     'get_border_color_classes_for_block_core_search': 'search', 'get_color_classes_for_block_core_search': 'search',
@@ -44,6 +45,7 @@ SRC = {
     'block_core_navigation_get_post_ids': 'navigation',
     'block_core_post_time_to_read_word_count': 'post-time-to-read', 'block_core_heading_render': 'heading',
     'block_core_tabs_generate_tabs_list': 'tabs', 'block_core_tabs_provide_context': 'tabs', 'block_core_tab_panel_render': 'tab-panel',
+    'block_core_navigation_parse_blocks_from_menu_items': 'navigation',
 }
 GOLDENS = {n: (f'wp-includes/blocks/{SRC[n]}.php', c) for n, c in COUNTS.items()}
 
@@ -258,6 +260,27 @@ def raw_programs(name):
                                   '<section id class="wp-block-tab-panel"><p>y</p></section>', '', '<div class="wp-block-tab-panel" id="0">z</div>'])
             # The oracle keeps static per-id counters for the life of its process: one case per id.
             out.append({'content': content, 'tabs_id': '' if i == 0 else f'case{i}', 'repeat': 3 if i == 0 else rng.randrange(1, 4)})
+        return out
+    if name == 'block_core_navigation_parse_blocks_from_menu_items':
+        out = []
+        for _ in range(n):
+            items = []
+            count = rng.randrange(0, 6)
+            for i in range(count):
+                items.append({
+                    'ID': i + 1, 'menu_item_parent': rng.choice([0, 0, 0, rng.randrange(1, count + 1), str(rng.randrange(0, count + 1))]) if i else 0,
+                    'classes': rng.choice([[], [''], ['menu-item', 'x y'], ['a']]), 'object_id': rng.choice([None, 5, '7', 0, 12]),
+                    'object': rng.choice(['custom', 'page', 'category', '']), 'target': rng.choice([None, '', '_blank', '_self']),
+                    'xfn': rng.choice([None, '', 'nofollow', 'a b']), 'type': rng.choice([None, 'custom', 'post_type', 'taxonomy', 'a_b_c', '']),
+                    'description': rng.choice(['', 'd <b>', None]), 'title': rng.choice(['T', 'A &amp; B', '', 'Q "x"', 'ünï']),
+                    'attr_title': rng.choice(['', 'tip', None]), 'url': rng.choice(['https://x.test/', '/rel', '', 'https://x.test/?a=1&b=2'])})
+            # a menu can only nest under an item that exists and is not itself: drop cycles by keeping parents lower than the id
+            for it in items:
+                if isinstance(it['menu_item_parent'], int) and it['menu_item_parent'] >= it['ID']:
+                    it['menu_item_parent'] = 0
+                if isinstance(it['menu_item_parent'], str) and int(it['menu_item_parent']) >= it['ID']:
+                    it['menu_item_parent'] = '0'
+            out.append({'items': items})
         return out
     raise KeyError(name)
 
