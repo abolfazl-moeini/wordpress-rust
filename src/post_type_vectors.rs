@@ -214,6 +214,60 @@ fn hex_out(bytes: &[u8]) -> String {
 /// The wpdb string helpers (class-wpdb.php), as the oracle script returns them.
 fn wpdb_helper(function: &str, input: &Json) -> Result<Json, String> {
     use wprs_db::helpers;
+    if function == "wpdb::prepare" {
+        let query = match input.get("query") {
+            Some(Json::Null) | None => None,
+            Some(hex) => Some(hex_bytes(hex)?),
+        };
+        let mut args = Vec::new();
+        for arg in input
+            .get("args")
+            .and_then(Json::as_array)
+            .ok_or("missing args")?
+        {
+            args.push(value_in(arg)?);
+        }
+        let args = if input
+            .get("as_array")
+            .and_then(Json::as_bool)
+            .unwrap_or(false)
+        {
+            let mut list = PhpArray::new();
+            for (i, arg) in args.into_iter().enumerate() {
+                list.insert(Key::Int(i as i64), arg);
+            }
+            vec![Value::Array(list)]
+        } else {
+            args
+        };
+        let mut ctx = Ctx::default();
+        // As long as the real one (`{` + a sha256 HMAC + `}`), so widths agree;
+        // the oracle script masks its own as `<PH>`.
+        let mut placeholder = vec![b'{'];
+        placeholder.extend_from_slice(&[b'a'; 64]);
+        placeholder.push(b'}');
+        return Ok(
+            match wprs_model::wpdb_prepare::prepare(&mut ctx, query.as_deref(), &args, &placeholder)
+            {
+                Ok(None) => Json::Null,
+                Ok(Some(text)) => {
+                    let mut masked = Vec::new();
+                    let mut at = 0;
+                    while at < text.len() {
+                        if text[at..].starts_with(&placeholder) {
+                            masked.extend_from_slice(b"<PH>");
+                            at += placeholder.len();
+                        } else {
+                            masked.push(text[at]);
+                            at += 1;
+                        }
+                    }
+                    json!(hex_out(&masked))
+                }
+                Err(_) => json!({"exception": true}),
+            },
+        );
+    }
     let bytes = hex_bytes(input.get("hex").ok_or("missing hex")?)?;
     Ok(match function {
         "wpdb::esc_like" => json!(hex_out(&helpers::esc_like(&bytes))),

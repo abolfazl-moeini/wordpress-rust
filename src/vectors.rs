@@ -752,6 +752,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("register_post_type", post_type_api),
     ("unregister_post_type", post_type_api),
     ("create_initial_post_types", post_type_api),
+    ("wpdb::prepare", post_type_api),
     ("wpdb::esc_like", post_type_api),
     ("wpdb::quote_identifier", post_type_api),
     ("wpdb::_escape_identifier_value", post_type_api),

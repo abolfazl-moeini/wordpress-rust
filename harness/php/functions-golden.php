@@ -3933,6 +3933,17 @@ foreach ($inputs['cases'] as $case) {
             return ['results' => $results, 'state' => wprs_rw_snapshot(array_values(array_unique($feeds)))];
         }),
         '_wp_filter_taxonomy_base' => bin2hex(_wp_filter_taxonomy_base(hex2bin($in['hex']))),
+        'wpdb::prepare' => (function () use ($in) {
+            global $wpdb;
+            try {
+                $query = null === $in['query'] ? null : hex2bin($in['query']);
+                $args = array_map('wprs_value_in', $in['args']);
+                $result = $in['as_array'] ? $wpdb->prepare($query, $args) : $wpdb->prepare($query, ...$args);
+                return null === $result ? null : bin2hex(str_replace($wpdb->placeholder_escape(), '<PH>', $result));
+            } catch (Throwable $e) {
+                return ['exception' => true];
+            }
+        })(),
         'wpdb::esc_like' => bin2hex($GLOBALS['wpdb']->esc_like(hex2bin($in['hex']))),
         'wpdb::quote_identifier' => bin2hex($GLOBALS['wpdb']->quote_identifier(hex2bin($in['hex']))),
         'wpdb::_escape_identifier_value' => (function () use ($in) {
@@ -4547,7 +4558,7 @@ $post_fns = [
     'register_post_type', 'unregister_post_type', 'create_initial_post_types', 'wp_queue_posts_for_term_meta_lazyload',
 ];
 $rewrite_fns = ['add_rewrite_endpoint', '_wp_filter_taxonomy_base'];
-$wpdb_fns = ['wpdb::esc_like', 'wpdb::quote_identifier', 'wpdb::_escape_identifier_value', 'wpdb::_weak_escape', 'wpdb::check_ascii', 'wpdb::parse_db_host'];
+$wpdb_fns = ['wpdb::prepare', 'wpdb::esc_like', 'wpdb::quote_identifier', 'wpdb::_escape_identifier_value', 'wpdb::_weak_escape', 'wpdb::check_ascii', 'wpdb::parse_db_host'];
 $taxonomy_fns = [
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
     'get_taxonomies', 'is_object_in_taxonomy', 'register_taxonomy',

@@ -152,7 +152,7 @@ COUNTS = {
     'register_post_type': 96, 'unregister_post_type': 48, 'create_initial_post_types': 6,
     'add_rewrite_endpoint': 64, '_wp_filter_taxonomy_base': 64, 'wp_queue_posts_for_term_meta_lazyload': 64,
     'wpdb::esc_like': 64, 'wpdb::quote_identifier': 64, 'wpdb::_escape_identifier_value': 64, 'wpdb::_weak_escape': 64,
-    'wpdb::check_ascii': 64, 'wpdb::parse_db_host': 128,
+    'wpdb::check_ascii': 64, 'wpdb::parse_db_host': 128, 'wpdb::prepare': 400,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -219,7 +219,7 @@ POST = {
     'wp_get_attachment_url', 'wp_get_original_image_url',
     'register_post_type', 'unregister_post_type', 'create_initial_post_types', 'wp_queue_posts_for_term_meta_lazyload',
 }
-WPDB = {'wpdb::esc_like', 'wpdb::quote_identifier', 'wpdb::_escape_identifier_value', 'wpdb::_weak_escape', 'wpdb::check_ascii', 'wpdb::parse_db_host'}
+WPDB = {'wpdb::prepare', 'wpdb::esc_like', 'wpdb::quote_identifier', 'wpdb::_escape_identifier_value', 'wpdb::_weak_escape', 'wpdb::check_ascii', 'wpdb::parse_db_host'}
 REWRITE = {'add_rewrite_endpoint', '_wp_filter_taxonomy_base'}
 TAXONOMY = {
     'taxonomy_exists', 'is_taxonomy_hierarchical', 'is_taxonomy_viewable',
@@ -769,6 +769,30 @@ def rewrite_program(rng):
         else:
             steps.append({'op': kind, 'name': h(rng.choice(['book', 'movie', 'nope']))})
     return {'structure': rng.choice(PT_STRUCTURES).encode().hex(), 'steps': steps}
+
+
+PREPARE_QUERIES = [
+    'SELECT * FROM t WHERE a = %s', 'SELECT * FROM t WHERE a = %d AND b = %s', 'UPDATE t SET a = %s, b = %d, c = %f WHERE id = %d',
+    "SELECT * FROM t WHERE a = '%s'", 'SELECT * FROM t WHERE a = "%s" AND b = "%s"', 'SELECT %% FROM t WHERE a LIKE %s', 'SELECT 100%',
+    'SELECT * FROM %i WHERE %i = %s', 'SELECT * FROM %1$i WHERE a = %2$s AND b = %2$s', 'SELECT %1$s, %2$s, %1$s',
+    'SELECT %1$s %1$i', 'SELECT %5s|%-5s|%05d|%+d', 'SELECT %.2f|%10.3F|%f', "SELECT %'x8s|%'#6d", 'SELECT %x %y %', 'SELECT %s%s%s',
+    'no placeholders here', '', 'SELECT %%s %%d', 'SELECT %%%s', 'SELECT %d%%', 'SELECT %3$s %1$s', 'SELECT %5.1s', 'SELECT %s AND %s AND %s AND %s',
+    "WHERE a LIKE '%%%s%%'", 'WHERE a = %1$s', 'SELECT %2$d', 'SELECT %i', 'SELECT %-8d|%08.3f|%+.1f',
+]
+PREPARE_VALUES = [1, 0, -5, 42, 1.5, -2.25, 100.0, 0.1, 3.14159265358979, 1000.0, "O'Reilly", '50%', 'abc', '12abc', '', '0', ' 7', '1e3', 'a\nb', 'caf\u00e9',
+                  None, True, False, 'tab\there', 'back\\slash', 'quote"d', 'a`b', '%s', 'x' * 12]
+
+
+def prepare_program(rng):
+    query = rng.choice(PREPARE_QUERIES)
+    count = rng.choice([0, 1, 1, 2, 2, 3, 3, 4, 5])
+    args = []
+    for _ in range(count):
+        value = rng.choice(PREPARE_VALUES)
+        if rng.random() < .04:
+            value = [1, 2]
+        args.append(_pt_value(value) if isinstance(value, str) else (_pt_value(value) if isinstance(value, list) else value))
+    return {'query': None if rng.random() < .03 else query.encode().hex(), 'args': args, 'as_array': count == 1 and rng.random() < .3 or (count > 1 and rng.random() < .3)}
 
 
 def post_type_program(rng, function):
@@ -3008,6 +3032,8 @@ def programs(function):
             posts, ids = url_set(rng)
             item = {'posts': posts, 'id': rng.choice(ids + ids + [9200001, 0]), 'upload': url_upload(rng),
                     'global': post_object(rng, ids) if rng.random() < .25 else None}
+        elif function == 'wpdb::prepare':
+            item = prepare_program(rng)
         elif function.startswith('wpdb::'):
             alphabet = ['a', 'Z', '0', '1', '9', '_', '%', '\\', "'", '"', '`', '\n', ' ', '\u00e9', '\x00', '\x1a', '-', '.']
             if function == 'wpdb::parse_db_host':

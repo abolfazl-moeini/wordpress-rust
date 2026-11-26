@@ -26,6 +26,7 @@ pub mod widget_class;
 pub mod widget_factory;
 pub mod widget_runtime;
 pub mod widgets_api;
+pub mod wpdb_prepare;
 
 use std::fmt;
 pub use wprs_db::Field;

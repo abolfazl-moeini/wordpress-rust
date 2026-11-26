@@ -38615,5 +38615,23 @@
     "cases": [
       "suite:wpdb::parse_db_host"
     ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::prepare": {
+    "rust": "wprs_model::wpdb_prepare::prepare (allow_unsafe_unquoted_parameters is off)",
+    "cases": [
+      "suite:wpdb::prepare"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::_real_escape": {
+    "rust": "wprs_db::esc_sql; wprs_model::wpdb_prepare (scalar arguments, with the placeholder escape)",
+    "cases": [
+      "suite:wpdb::prepare"
+    ]
+  },
+  "method:wp-includes/class-wpdb.php:wpdb::add_placeholder_escape": {
+    "rust": "wprs_model::wpdb_prepare::prepare (final str_replace of the percent signs)",
+    "cases": [
+      "suite:wpdb::prepare"
+    ]
   }
 }
