@@ -73,6 +73,7 @@ pub mod stylesheet;
 pub mod supports;
 mod tabs;
 mod tag_cloud;
+pub mod template_api;
 pub use tag_cloud::php_float;
 pub mod template;
 mod term_blocks;
