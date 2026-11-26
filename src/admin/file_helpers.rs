@@ -238,3 +238,125 @@ pub(crate) fn list_files(
     }
     Value::Array(out)
 }
+
+/// `$wp_file_descriptions`.
+const FILE_DESCRIPTIONS: [(&str, &str); 43] = [
+    ("functions.php", "Theme Functions"),
+    ("header.php", "Theme Header"),
+    ("footer.php", "Theme Footer"),
+    ("sidebar.php", "Sidebar"),
+    ("comments.php", "Comments"),
+    ("searchform.php", "Search Form"),
+    ("404.php", "404 Template"),
+    ("link.php", "Links Template"),
+    ("theme.json", "Theme Styles & Block Settings"),
+    ("index.php", "Main Index Template"),
+    ("archive.php", "Archives"),
+    ("author.php", "Author Template"),
+    ("taxonomy.php", "Taxonomy Template"),
+    ("category.php", "Category Template"),
+    ("tag.php", "Tag Template"),
+    ("home.php", "Posts Page"),
+    ("search.php", "Search Results"),
+    ("date.php", "Date Template"),
+    ("singular.php", "Singular Template"),
+    ("single.php", "Single Post"),
+    ("page.php", "Single Page"),
+    ("front-page.php", "Homepage"),
+    ("privacy-policy.php", "Privacy Policy Page"),
+    ("attachment.php", "Attachment Template"),
+    ("image.php", "Image Attachment Template"),
+    ("video.php", "Video Attachment Template"),
+    ("audio.php", "Audio Attachment Template"),
+    ("application.php", "Application Attachment Template"),
+    ("embed.php", "Embed Template"),
+    ("embed-404.php", "Embed 404 Template"),
+    ("embed-content.php", "Embed Content Template"),
+    ("header-embed.php", "Embed Header Template"),
+    ("footer-embed.php", "Embed Footer Template"),
+    ("style.css", "Stylesheet"),
+    ("editor-style.css", "Visual Editor Stylesheet"),
+    ("editor-style-rtl.css", "Visual Editor RTL Stylesheet"),
+    ("rtl.css", "RTL Stylesheet"),
+    ("my-hacks.php", "my-hacks.php (legacy hacks support)"),
+    (".htaccess", ".htaccess (for rewrite rules )"),
+    ("wp-layout.css", "Stylesheet"),
+    ("wp-comments.php", "Comments Template"),
+    ("wp-comments-popup.php", "Popup Comments Template"),
+    ("comments-popup.php", "Popup Comments"),
+];
+
+/// PHP `basename()`.
+fn php_basename(path: &[u8]) -> Vec<u8> {
+    let mut end = path.len();
+    while end > 0 && path[end - 1] == b'/' {
+        end -= 1;
+    }
+    let trimmed = &path[..end];
+    let start = trimmed
+        .iter()
+        .rposition(|c| *c == b'/')
+        .map_or(0, |i| i + 1);
+    trimmed[start..].to_vec()
+}
+
+/// `get_file_description( $file )` with the `$allowed_files` global passed in.
+pub(crate) fn get_file_description(file: &[u8], allowed_files: &[(Vec<u8>, Vec<u8>)]) -> Vec<u8> {
+    // pathinfo( $file, PATHINFO_DIRNAME ): "." when there is no slash.
+    let dirname_is_dot = match file.iter().rposition(|c| *c == b'/') {
+        None => true,
+        Some(0) => false,
+        Some(i) => &file[..i] == b".",
+    };
+    let base = php_basename(file);
+    if dirname_is_dot
+        && let Some((_, text)) = FILE_DESCRIPTIONS
+            .iter()
+            .find(|(k, _)| k.as_bytes() == base.as_slice())
+    {
+        return text.as_bytes().to_vec();
+    }
+    let file_path = allowed_files
+        .iter()
+        .find(|(k, _)| k == file)
+        .map(|(_, v)| String::from_utf8_lossy(v).into_owned());
+    if let Some(path) = file_path
+        && std::path::Path::new(&path).is_file()
+        && let Ok(data) = std::fs::read(&path)
+    {
+        // preg_match( '|Template Name:(.*)$|mi' ): first line holding the label, case-insensitively.
+        let needle = b"template name:";
+        let mut line_start = 0;
+        while line_start <= data.len() {
+            let line_end = data[line_start..]
+                .iter()
+                .position(|c| *c == b'\n')
+                .map_or(data.len(), |p| line_start + p);
+            let line = &data[line_start..line_end];
+            if let Some(at) = line
+                .windows(needle.len())
+                .position(|w| w.eq_ignore_ascii_case(needle))
+            {
+                let mut out =
+                    wprs_php::functions_php::_cleanup_header_comment(&line[at + needle.len()..]);
+                out.extend_from_slice(b" Page Template");
+                return out;
+            }
+            if line_end >= data.len() {
+                break;
+            }
+            line_start = line_end + 1;
+        }
+    }
+    php_trim_bytes(&base)
+}
+
+fn php_trim_bytes(value: &[u8]) -> Vec<u8> {
+    let is_ws = |c: &u8| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b);
+    let start = value.iter().position(|c| !is_ws(c)).unwrap_or(value.len());
+    let end = value
+        .iter()
+        .rposition(|c| !is_ws(c))
+        .map_or(start, |i| i + 1);
+    value[start..end].to_vec()
+}

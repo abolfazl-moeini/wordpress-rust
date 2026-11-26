@@ -679,6 +679,18 @@ foreach ($input['calls'] as $case) {
         case 'image_align_input_fields':
             $val = image_align_input_fields((object) $cargs[0], $cargs[1] ?? '');
             break;
+        case 'get_file_description': {
+            global $allowed_files, $wp_file_descriptions;
+            if (empty($wp_file_descriptions)) {
+                // file.php assigns the table at file scope, which is a function scope under eval-file.
+                $src = file_get_contents(ABSPATH . 'wp-admin/includes/file.php');
+                preg_match('/\$wp_file_descriptions = array\((.*?)\n\);/s', $src, $m);
+                eval('$wp_file_descriptions = array(' . $m[1] . ');');
+            }
+            $allowed_files = $cargs[1] ?? [];
+            $val = get_file_description($cargs[0]);
+            break;
+        }
         case 'wp_constrain_dimensions':
             $val = wp_constrain_dimensions($cargs[0], $cargs[1], $cargs[2] ?? 0, $cargs[3] ?? 0);
             break;

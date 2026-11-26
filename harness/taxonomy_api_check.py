@@ -1072,6 +1072,12 @@ def file_helper_calls(root_dir):
     calls.append({'fn': 'file_is_displayable_image', 'args': [d + '/img.png'], 'record_hooks': ['file_is_displayable_image']})
     calls.append({'fn': 'file_is_displayable_image', 'args': [d + '/img.png'], 'filters': {'file_is_displayable_image': False}})
     calls.append({'fn': 'file_is_displayable_image', 'args': [d + '/text.png'], 'filters': {'file_is_displayable_image': True}})
+    allowed = {'tpl.php': d + '/tpl.php', 'tpl2.php': d + '/tpl2.php', 'plain.php': d + '/plain.php', 'crlf.php': d + '/crlf.php',
+               'functions.php': d + '/plain.php', 'sub/functions.php': d + '/tpl.php', 'sub/tpl.php': d + '/tpl.php',
+               'missing.php': d + '/missing.php', ' padded .php ': d + '/plain.php', './style.css': d + '/plain.php'}
+    for name in ('functions.php', 'style.css', 'tpl.php', 'tpl2.php', 'plain.php', 'crlf.php', 'sub/functions.php', 'sub/tpl.php', 'missing.php',
+                 ' padded .php ', './style.css', 'theme.json', '.htaccess', 'unlisted.php', 'wp-comments-popup.php', 'a/b/c/index.php'):
+        calls.append({'fn': 'get_file_description', 'args': [name, allowed]})
     calls.append({'fn': 'wp_trusted_keys', 'args': []})
     calls.append({'fn': 'wp_trusted_keys', 'args': [], 'filters': {'wp_trusted_keys': ['k1', 'k2']}, 'record_hooks': ['wp_trusted_keys']})
     # md5 of "hello\n" is b1946ac92492d2347c6235b4d2611184
@@ -1313,6 +1319,10 @@ def make_file_fixture(local):
     (base / 'trunc.png').write_bytes(b'\x89PNG\r\n\x1a\n')
     (base / 'text.png').write_text('not an image')
     (base / 'icon.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>')
+    (base / 'tpl.php').write_text('<?php\n/*\nTemplate Name: My Tpl */ \n*/\n')
+    (base / 'tpl2.php').write_text('<?php\n/* tEmPlAtE nAmE:   Spaced Name   \nOther */\n')
+    (base / 'plain.php').write_text('<?php echo 1;')
+    (base / 'crlf.php').write_bytes(b'<?php\r\n/* Template Name: Crlf Tpl\r\n*/')
     for rel in ('tree/top.txt', 'tree/a/one.php', 'tree/a/b/two.js', 'tree/skip/ignored.txt', 'tree/.hidden/h.txt', 'tree/.dotfile'):
         (base / rel).write_text('x')
     return base

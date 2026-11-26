@@ -1592,6 +1592,25 @@ fn dispatch(
                 "none",
             ))
         }
+        "get_file_description" => {
+            let allowed: Vec<(Vec<u8>, Vec<u8>)> = match arg(1) {
+                Value::Array(a) => a
+                    .iter()
+                    .map(|(k, v)| {
+                        let key = match k {
+                            Key::Int(i) => i.to_string().into_bytes(),
+                            Key::String(s) => s.clone(),
+                        };
+                        (key, v.to_string_bytes())
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            Value::String(crate::admin::file_helpers::get_file_description(
+                &bytes_arg(args, 0, ""),
+                &allowed,
+            ))
+        }
         "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
             ctx,
             arg(0).to_int(),

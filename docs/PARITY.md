@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 108 |
 | class | 824 | 361 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2344 |
+| function | 4383 | 2345 |
 | hook | 3110 | 597 |
 | method | 7528 | 2688 |
 | rest-route | 257 | 255 |
@@ -1951,7 +1951,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _wp_handle_upload | wp-admin/includes/file.php | not started |  |
 | function | copy_dir | wp-admin/includes/file.php | not started |  |
 | function | download_url | wp-admin/includes/file.php | not started |  |
-| function | get_file_description | wp-admin/includes/file.php | not started |  |
+| function | get_file_description | wp-admin/includes/file.php | verified | src/admin/file_helpers.rs::get_file_description; taxonomy-api:file-helpers
 | function | get_filesystem_method | wp-admin/includes/file.php | not started |  |
 | function | get_home_path | wp-admin/includes/file.php | not started |  |
 | function | list_files | wp-admin/includes/file.php | verified | src/admin/file_helpers.rs::list_files; taxonomy-api:file-helpers

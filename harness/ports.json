@@ -46440,5 +46440,11 @@
     "cases": [
       "taxonomy-api:media-filters"
     ]
+  },
+  "function:wp-admin/includes/file.php:get_file_description": {
+    "rust": "src/admin/file_helpers.rs::get_file_description",
+    "cases": [
+      "taxonomy-api:file-helpers"
+    ]
   }
 }
