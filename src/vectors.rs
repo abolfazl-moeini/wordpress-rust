@@ -2595,6 +2595,12 @@ const VECTORS: &[(&str, Replay)] = &[
     // WP_Theme block patterns.
     ("WP_Theme::get_block_patterns", theme_patterns),
     ("WP_Theme::cache_add", theme_patterns),
+    // TinyMCE scripts.
+    ("wp_register_tinymce_scripts", tinymce),
+    ("wp_register_development_scripts", tinymce),
+    ("wp_tinymce_inline_scripts", tinymce),
+    ("_WP_Editors::wp_fullscreen_html", tinymce),
+    ("_WP_Editors::print_default_editor_scripts", tinymce),
     // _WP_Editors helpers.
     ("_WP_Editors::get_translation", editor),
     ("_WP_Editors::wp_mce_translation", editor),
@@ -2750,6 +2756,10 @@ fn block_registries(function: &str, input: Json) -> Result<Json> {
 
 fn theme_patterns(function: &str, input: Json) -> Result<Json> {
     crate::theme_patterns_vectors::evaluate(function, &input)
+}
+
+fn tinymce(function: &str, input: Json) -> Result<Json> {
+    crate::tinymce_vectors::evaluate(function, &input)
 }
 
 fn editor(function: &str, input: Json) -> Result<Json> {

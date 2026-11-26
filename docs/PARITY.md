@@ -7,14 +7,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | Kind | Total | Verified |
 | --- | ---: | ---: |
 | admin-ajax | 96 | 0 |
-| admin-entry | 135 | 0 |
+| admin-entry | 135 | 1 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
 | class | 824 | 19 |
 | cli-command | 415 | 0 |
-| function | 4383 | 87 |
-| hook | 3110 | 11 |
-| method | 7528 | 175 |
+| function | 4383 | 90 |
+| hook | 3110 | 20 |
+| method | 7528 | 179 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -250,7 +250,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | wp-admin/users.php | wp-admin/users.php | implemented | src/admin/users.rs::serve; admin:users, admin:user-writes |
 | admin-entry | wp-admin/widgets-form-blocks.php | wp-admin/widgets-form-blocks.php | implemented | src/admin/pre_admin.rs (guarded direct-access check); rendered by src/admin/widgets_screen.rs for block themes; admin:core, admin:edit-tags |
 | admin-entry | wp-admin/widgets-form.php | wp-admin/widgets-form.php | implemented | src/admin/pre_admin.rs (guarded direct-access check); admin:core |
-| admin-entry | wp-admin/widgets.php | wp-admin/widgets.php | implemented | src/admin/widgets_screen.rs / src/admin/screens.rs; admin:edit-tags |
+| admin-entry | wp-admin/widgets.php | wp-admin/widgets.php | verified | src/admin/widgets_screen.rs / src/admin/screens.rs; admin:edit-tags |
 | ajax-callback | wp_ajax_activate_plugin | runtime | not started |  |
 | ajax-callback | wp_ajax_add_link_category | runtime | implemented | admin::terms::ajax_add_link_category; admin:core-writes |
 | ajax-callback | wp_ajax_add_menu_item | runtime | implemented | src/admin/widgets_menus_ajax.rs::add_menu_item; admin:core-writes |
@@ -5496,15 +5496,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_print_inline_script_tag | wp-includes/script-loader.php | verified | wprs-scripts::wp_get_inline_script_tag (echoed); general-template:funcs |
 | function | wp_print_script_tag | wp-includes/script-loader.php | verified | wprs-scripts::wp_get_script_tag (echoed); general-template:funcs |
 | function | wp_prototype_before_jquery | wp-includes/script-loader.php | implemented | wprs-scripts::loader_functions::wp_prototype_before_jquery; suite:wp_prototype_before_jquery |
-| function | wp_register_development_scripts | wp-includes/script-loader.php | not started |  |
-| function | wp_register_tinymce_scripts | wp-includes/script-loader.php | not started |  |
+| function | wp_register_development_scripts | wp-includes/script-loader.php | verified | src/tinymce_scripts.rs::wp_register_development_scripts; suite:wp_register_development_scripts |
+| function | wp_register_tinymce_scripts | wp-includes/script-loader.php | verified | src/tinymce_scripts.rs::wp_register_tinymce_scripts; suite:wp_register_tinymce_scripts |
 | function | wp_remove_surrounding_empty_script_tags | wp-includes/script-loader.php | implemented | wprs-scripts::wp_remove_surrounding_empty_script_tags; http:login-lostpassword, http:login-loggedout, http:login-interim |
 | function | wp_scripts_get_suffix | wp-includes/script-loader.php | implemented | wprs-scripts::loader_functions::wp_scripts_get_suffix; suite:wp_scripts_get_suffix |
 | function | wp_should_load_block_assets_on_demand | wp-includes/script-loader.php | implemented | wprs-scripts::loader_functions::wp_should_load_block_assets_on_demand; suite:wp_should_load_block_assets_on_demand |
 | function | wp_should_load_block_editor_scripts_and_styles | wp-includes/script-loader.php | verified | src/script_loader.rs::wp_should_load_block_editor_scripts_and_styles (over wprs_scripts::deps::WpDeps); general-template:loader |
 | function | wp_should_load_separate_core_block_assets | wp-includes/script-loader.php | implemented | wprs-scripts::loader_functions::wp_should_load_separate_core_block_assets; suite:wp_should_load_separate_core_block_assets |
 | function | wp_style_loader_src | wp-includes/script-loader.php | verified | src/general_template.rs::wp_style_loader_src (WP_INSTALLING undefined; the user option read needs a logged-in session); general-template:funcs |
-| function | wp_tinymce_inline_scripts | wp-includes/script-loader.php | not started |  |
+| function | wp_tinymce_inline_scripts | wp-includes/script-loader.php | verified | src/tinymce_scripts.rs::wp_tinymce_inline_scripts; suite:wp_tinymce_inline_scripts |
 | function | wp_default_script_modules | wp-includes/script-modules.php | not started |  |
 | function | wp_dequeue_script_module | wp-includes/script-modules.php | not started |  |
 | function | wp_deregister_script_module | wp-includes/script-modules.php | not started |  |
@@ -8760,14 +8760,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_robots | wp-includes/robots-template.php | not started |  |
 | hook | load_feed_engine | wp-includes/rss.php | not started |  |
 | hook | bulk_action_observer_ids | wp-includes/script-loader.php | not started |  |
-| hook | disable_captions | wp-includes/script-loader.php | not started |  |
+| hook | disable_captions | wp-includes/script-loader.php | verified | src/tinymce_scripts.rs::wp_tinymce_inline_scripts; suite:wp_tinymce_inline_scripts |
 | hook | enqueue_block_assets | wp-includes/script-loader.php | not started |  |
 | hook | heartbeat_settings | wp-includes/script-loader.php | not started |  |
-| hook | mce_buttons | wp-includes/script-loader.php | not started |  |
-| hook | mce_buttons_2 | wp-includes/script-loader.php | not started |  |
-| hook | mce_buttons_3 | wp-includes/script-loader.php | not started |  |
-| hook | mce_buttons_4 | wp-includes/script-loader.php | not started |  |
-| hook | mce_external_plugins | wp-includes/script-loader.php | not started |  |
+| hook | mce_buttons | wp-includes/script-loader.php | verified | src/tinymce_scripts.rs::wp_tinymce_inline_scripts; suite:wp_tinymce_inline_scripts |
+| hook | mce_buttons_2 | wp-includes/script-loader.php | verified | src/tinymce_scripts.rs::wp_tinymce_inline_scripts; suite:wp_tinymce_inline_scripts |
+| hook | mce_buttons_3 | wp-includes/script-loader.php | verified | src/tinymce_scripts.rs::wp_tinymce_inline_scripts; suite:wp_tinymce_inline_scripts |
+| hook | mce_buttons_4 | wp-includes/script-loader.php | verified | src/tinymce_scripts.rs::wp_tinymce_inline_scripts; suite:wp_tinymce_inline_scripts |
+| hook | mce_external_plugins | wp-includes/script-loader.php | verified | src/tinymce_scripts.rs::wp_tinymce_inline_scripts; suite:wp_tinymce_inline_scripts |
 | hook | mejs_settings | wp-includes/script-loader.php | not started |  |
 | hook | print_admin_styles | wp-includes/script-loader.php | not started |  |
 | hook | print_footer_scripts | wp-includes/script-loader.php | not started |  |
@@ -8778,10 +8778,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | should_load_block_editor_scripts_and_styles | wp-includes/script-loader.php | not started |  |
 | hook | should_load_separate_core_block_assets | wp-includes/script-loader.php | not started |  |
 | hook | styles_inline_size_limit | wp-includes/script-loader.php | not started |  |
-| hook | tiny_mce_before_init | wp-includes/script-loader.php | not started |  |
-| hook | tiny_mce_plugins | wp-includes/script-loader.php | not started |  |
+| hook | tiny_mce_before_init | wp-includes/script-loader.php | verified | src/tinymce_scripts.rs::wp_tinymce_inline_scripts; suite:wp_tinymce_inline_scripts |
+| hook | tiny_mce_plugins | wp-includes/script-loader.php | verified | src/tinymce_scripts.rs::wp_tinymce_inline_scripts; suite:wp_tinymce_inline_scripts |
 | hook | wp_audio_shortcode_library | wp-includes/script-loader.php | not started |  |
-| hook | wp_editor_settings | wp-includes/script-loader.php | not started |  |
+| hook | wp_editor_settings | wp-includes/script-loader.php | verified | src/tinymce_scripts.rs::wp_tinymce_inline_scripts; suite:wp_tinymce_inline_scripts |
 | hook | wp_enqueue_scripts | wp-includes/script-loader.php | not started |  |
 | hook | wp_inline_script_attributes | wp-includes/script-loader.php | not started |  |
 | hook | wp_print_footer_scripts | wp-includes/script-loader.php | not started |  |
@@ -12357,10 +12357,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | _WP_Editors::get_mce_locale | wp-includes/class-wp-editor.php | verified | src/editor.rs::get_mce_locale; suite:_WP_Editors::get_mce_locale |
 | method | _WP_Editors::get_translation | wp-includes/class-wp-editor.php | verified | src/editor.rs::get_translation; suite:_WP_Editors::get_translation |
 | method | _WP_Editors::parse_settings | wp-includes/class-wp-editor.php | verified | src/editor.rs::parse_settings; suite:_WP_Editors::parse_settings |
-| method | _WP_Editors::print_default_editor_scripts | wp-includes/class-wp-editor.php | not started |  |
-| method | _WP_Editors::print_tinymce_scripts | wp-includes/class-wp-editor.php | not started |  |
-| method | _WP_Editors::wp_fullscreen_html | wp-includes/class-wp-editor.php | not started |  |
-| method | _WP_Editors::wp_link_dialog | wp-includes/class-wp-editor.php | not started |  |
+| method | _WP_Editors::print_default_editor_scripts | wp-includes/class-wp-editor.php | verified | src/tinymce_scripts.rs::print_default_editor_scripts; suite:_WP_Editors::print_default_editor_scripts |
+| method | _WP_Editors::print_tinymce_scripts | wp-includes/class-wp-editor.php | verified | src/tinymce_scripts.rs::print_tinymce_scripts; suite:_WP_Editors::print_default_editor_scripts |
+| method | _WP_Editors::wp_fullscreen_html | wp-includes/class-wp-editor.php | verified | src/tinymce_scripts.rs::wp_fullscreen_html; suite:_WP_Editors::wp_fullscreen_html |
+| method | _WP_Editors::wp_link_dialog | wp-includes/class-wp-editor.php | verified | src/tinymce_scripts.rs::wp_link_dialog; suite:_WP_Editors::print_default_editor_scripts |
 | method | _WP_Editors::wp_link_query | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::wp_mce_translation | wp-includes/class-wp-editor.php | verified | src/editor.rs::wp_mce_translation; suite:_WP_Editors::wp_mce_translation |
 | method | WP_Embed::__construct | wp-includes/class-wp-embed.php | not started |  |
