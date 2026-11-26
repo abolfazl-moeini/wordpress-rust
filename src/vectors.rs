@@ -12,6 +12,62 @@ type Replay = fn(&str, Json) -> Result<Json>;
 
 /// Every replayable function, by the name the oracle script passes.
 const VECTORS: &[(&str, Replay)] = &[
+    // wp-includes/sodium_compat
+    ("ParagonIE_Sodium_Core_Util::abs", sodium),
+    ("ParagonIE_Sodium_Core_Util::andStrings", sodium),
+    ("ParagonIE_Sodium_Core_Util::bin2hex", sodium),
+    ("ParagonIE_Sodium_Core_Util::bin2hexUpper", sodium),
+    ("ParagonIE_Sodium_Core_Util::chrToInt", sodium),
+    ("ParagonIE_Sodium_Core_Util::compare", sodium),
+    ("ParagonIE_Sodium_Core_Util::declareScalarType", sodium),
+    ("ParagonIE_Sodium_Core_Util::hashEquals", sodium),
+    ("ParagonIE_Sodium_Core_Util::hash_update", sodium),
+    ("ParagonIE_Sodium_Core_Util::hex2bin", sodium),
+    ("ParagonIE_Sodium_Core_Util::intArrayToString", sodium),
+    ("ParagonIE_Sodium_Core_Util::intToChr", sodium),
+    ("ParagonIE_Sodium_Core_Util::isMbStringOverride", sodium),
+    ("ParagonIE_Sodium_Core_Util::load64_le", sodium),
+    ("ParagonIE_Sodium_Core_Util::load_3", sodium),
+    ("ParagonIE_Sodium_Core_Util::load_4", sodium),
+    ("ParagonIE_Sodium_Core_Util::memcmp", sodium),
+    ("ParagonIE_Sodium_Core_Util::mul", sodium),
+    ("ParagonIE_Sodium_Core_Util::numericTo64BitInteger", sodium),
+    ("ParagonIE_Sodium_Core_Util::store32_le", sodium),
+    ("ParagonIE_Sodium_Core_Util::store64_le", sodium),
+    ("ParagonIE_Sodium_Core_Util::store_3", sodium),
+    ("ParagonIE_Sodium_Core_Util::store_4", sodium),
+    ("ParagonIE_Sodium_Core_Util::stringToIntArray", sodium),
+    ("ParagonIE_Sodium_Core_Util::strlen", sodium),
+    ("ParagonIE_Sodium_Core_Util::substr", sodium),
+    ("ParagonIE_Sodium_Core_Util::verify_16", sodium),
+    ("ParagonIE_Sodium_Core_Util::verify_32", sodium),
+    ("ParagonIE_Sodium_Core_Util::xorStrings", sodium),
+    ("ParagonIE_Sodium_Core_Base64_Original::encode", sodium),
+    (
+        "ParagonIE_Sodium_Core_Base64_Original::encodeUnpadded",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core_Base64_Original::doEncode", sodium),
+    ("ParagonIE_Sodium_Core_Base64_Original::decode", sodium),
+    (
+        "ParagonIE_Sodium_Core_Base64_Original::decodeNoPadding",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core_Base64_Original::decode6Bits", sodium),
+    ("ParagonIE_Sodium_Core_Base64_Original::encode6Bits", sodium),
+    ("ParagonIE_Sodium_Core_Base64_UrlSafe::encode", sodium),
+    (
+        "ParagonIE_Sodium_Core_Base64_UrlSafe::encodeUnpadded",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core_Base64_UrlSafe::doEncode", sodium),
+    ("ParagonIE_Sodium_Core_Base64_UrlSafe::decode", sodium),
+    (
+        "ParagonIE_Sodium_Core_Base64_UrlSafe::decodeNoPadding",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core_Base64_UrlSafe::decode6Bits", sodium),
+    ("ParagonIE_Sodium_Core_Base64_UrlSafe::encode6Bits", sodium),
     // wp-includes/deprecated.php
     ("get_settings", deprecated),
     ("noindex", deprecated),
@@ -1531,6 +1587,10 @@ fn rest_schema(function: &str, input: Json) -> Result<Json> {
 
 fn requests(function: &str, input: Json) -> Result<Json> {
     Ok(crate::requests_vectors::replay(function, &input)?)
+}
+
+fn sodium(function: &str, input: Json) -> Result<Json> {
+    Ok(crate::sodium_vectors::replay(function, &input)?)
 }
 
 fn comment_api(function: &str, input: Json) -> Result<Json> {
