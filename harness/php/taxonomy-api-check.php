@@ -613,6 +613,49 @@ foreach ($input['calls'] as $case) {
         case 'wp_count_terms':
             $val = wp_count_terms($cargs[0] ?? [], $cargs[1] ?? '');
             break;
+        case 'rewrite_ops': {
+            $old_perm = get_option('permalink_structure');
+            update_option('permalink_structure', $cargs[0]);
+            $saved_rw = $wp_rewrite;
+            $saved_qvs = $wp->public_query_vars;
+            $wp_rewrite = new WP_Rewrite();
+            $base_codes = $wp_rewrite->rewritecode;
+            $base_extra = array_map(static fn($p) => ['struct' => $p['struct'], 'ep_mask' => (int) $p['ep_mask']], $wp_rewrite->extra_permastructs);
+            $base_map = [];
+            foreach ($base_codes as $i => $code) {
+                $base_map[$code] = [$wp_rewrite->rewritereplace[$i], $wp_rewrite->queryreplace[$i]];
+            }
+            foreach ($cargs[1] as $op) {
+                $name = array_shift($op);
+                $name(...$op);
+            }
+            $added = [];
+            foreach ($wp_rewrite->rewritecode as $i => $code) {
+                $pair = [$wp_rewrite->rewritereplace[$i], $wp_rewrite->queryreplace[$i]];
+                if (!isset($base_map[$code]) || $base_map[$code] !== $pair) {
+                    $added[$code] = $pair;
+                }
+            }
+            $removed = array_values(array_diff($base_codes, $wp_rewrite->rewritecode));
+            $val = [
+                'tags' => $added,
+                'removed' => $removed,
+                'extra' => array_filter(
+                    array_map(static fn($p) => ['struct' => $p['struct'], 'ep_mask' => (int) $p['ep_mask']], $wp_rewrite->extra_permastructs),
+                    static fn($e, $n) => !isset($base_extra[$n]) || $base_extra[$n] !== $e,
+                    ARRAY_FILTER_USE_BOTH
+                ),
+                'extra_removed' => array_values(array_diff(array_keys($base_extra), array_keys($wp_rewrite->extra_permastructs))),
+                'qvs' => array_values(array_diff($wp->public_query_vars, $saved_qvs)),
+            ];
+            $wp_rewrite = $saved_rw;
+            $wp->public_query_vars = $saved_qvs;
+            update_option('permalink_structure', $old_perm);
+            break;
+        }
+        case '_wp_filter_taxonomy_base':
+            $val = _wp_filter_taxonomy_base($cargs[0]);
+            break;
         case 'wp_constrain_dimensions':
             $val = wp_constrain_dimensions($cargs[0], $cargs[1], $cargs[2] ?? 0, $cargs[3] ?? 0);
             break;

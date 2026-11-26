@@ -12,6 +12,7 @@ pub mod post_functions;
 pub mod post_template;
 pub mod query_tags;
 pub mod rewrite;
+pub mod rewrite_functions;
 pub mod tax_query;
 pub mod taxonomy_functions;
 pub mod term_admin;

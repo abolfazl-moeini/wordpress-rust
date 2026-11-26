@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 333 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2337 |
+| function | 4383 | 2342 |
 | hook | 3110 | 597 |
 | method | 7528 | 2540 |
 | rest-route | 257 | 255 |
@@ -5419,15 +5419,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_save_post_revision | wp-includes/revision.php | verified | wprs-rest::post_updates::save_revision (core string fields, default revision retention, no revisioned meta); http:rest-update-draft-post, http:rest-update-draft-noop, http:rest-update-draft-page |
 | function | wp_save_post_revision_on_insert | wp-includes/revision.php | verified | wprs-rest::post_save::after_insert_revision; editor:administrator:flow-autosave-meta, editor:administrator:menu-item-create |
 | function | wp_save_revisioned_meta_fields | wp-includes/revision.php | not started |  |
-| function | _wp_filter_taxonomy_base | wp-includes/rewrite.php | not started |  |
+| function | _wp_filter_taxonomy_base | wp-includes/rewrite.php | verified | wprs-query::rewrite::filter_taxonomy_base; taxonomy-api:rewrite-functions
 | function | add_feed | wp-includes/rewrite.php | not started |  |
-| function | add_permastruct | wp-includes/rewrite.php | not started |  |
+| function | add_permastruct | wp-includes/rewrite.php | verified | wprs-query::rewrite_functions::add_permastruct; taxonomy-api:rewrite-functions
 | function | add_rewrite_endpoint | wp-includes/rewrite.php | not started |  |
 | function | add_rewrite_rule | wp-includes/rewrite.php | not started |  |
-| function | add_rewrite_tag | wp-includes/rewrite.php | not started |  |
+| function | add_rewrite_tag | wp-includes/rewrite.php | verified | wprs-query::rewrite_functions::add_rewrite_tag; taxonomy-api:rewrite-functions
 | function | flush_rewrite_rules | wp-includes/rewrite.php | verified | src/admin/permalink.rs::require_flush_unhooked; admin:permalink:administrator:day-name, admin:permalink:administrator:custom |
-| function | remove_permastruct | wp-includes/rewrite.php | not started |  |
-| function | remove_rewrite_tag | wp-includes/rewrite.php | not started |  |
+| function | remove_permastruct | wp-includes/rewrite.php | verified | wprs-query::rewrite_functions::remove_permastruct; taxonomy-api:rewrite-functions
+| function | remove_rewrite_tag | wp-includes/rewrite.php | verified | wprs-query::rewrite_functions::remove_rewrite_tag; taxonomy-api:rewrite-functions
 | function | url_to_postid | wp-includes/rewrite.php | verified | wprs-rest::oembed::url_to_postid + wprs-query::wp::url_to_postid_rewrite (plain and pretty permalinks, static front page); http:rest-oembed-embed-local-post, http:rest-oembed-proxy-post, editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-front-page, editor:anonymous:oembed-embed-image-attachment, editor:anonymous:oembed-embed-pretty-post, editor:anonymous:oembed-embed-pretty-page, editor:anonymous:oembed-embed-pretty-missing |
 | function | wp_resolve_numeric_slug_conflicts | wp-includes/rewrite.php | not started |  |
 | function | wp_robots | wp-includes/robots-template.php | verified | wprs-theme::page::robots (core filters); http:home, http:category, http:tag, http:author, http:date, http:page-two |

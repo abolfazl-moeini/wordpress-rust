@@ -1190,6 +1190,31 @@ def ancestor_calls():
     return calls
 
 
+def rewrite_function_calls():
+    calls = []
+    for base in ('', '/index.php/', '/index.php/topic/', '/topic/', 'a/b', '//x//', '0', '/index.php/'):
+        calls.append({'fn': '_wp_filter_taxonomy_base', 'args': [base]})
+    for perm in ('/%postname%/', '', '/index.php/%year%/%postname%/'):
+        for ops in [
+            [['add_rewrite_tag', '%custom%', '([^/]+)', 'custom=']],
+            [['add_rewrite_tag', '%custom%', '([^/]+)']],
+            [['add_rewrite_tag', '%custom%', '([^/]+)'], ['add_rewrite_tag', '%custom%', '(\\d+)', 'x=']],
+            [['add_rewrite_tag', 'custom', 'x'], ['add_rewrite_tag', '%a', 'x'], ['add_rewrite_tag', '%%', 'x'], ['add_rewrite_tag', '%ab%', 'x']],
+            [['add_rewrite_tag', '%year%', '([0-9]{4})', 'year=']],
+            [['remove_rewrite_tag', '%year%'], ['remove_rewrite_tag', '%nothing%']],
+            [['add_rewrite_tag', '%a_b%', '(x)'], ['remove_rewrite_tag', '%a_b%']],
+            [['add_permastruct', 'thing', '/thing/%thing%', {}]],
+            [['add_permastruct', 'thing', '/thing/%thing%', {'with_front': False}]],
+            [['add_permastruct', 'thing', '/thing/%thing%', {'ep_mask': 512, 'with_front': True}]],
+            [['add_permastruct', 'thing', '/thing/%thing%', False]],
+            [['add_permastruct', 'thing', '/a'], ['add_permastruct', 'thing', '/b', {'ep_mask': 3}]],
+            [['add_permastruct', 'thing', '/a'], ['remove_permastruct', 'thing'], ['remove_permastruct', 'nothing']],
+            [['add_permastruct', 'one', '/1'], ['add_permastruct', 'two', '/2', {'with_front': False}], ['remove_permastruct', 'one']],
+        ]:
+            calls.append({'fn': 'rewrite_ops', 'args': [perm, ops]})
+    return calls
+
+
 def run_suite(suite, native, root, local, binary, config, selected, calls):
     if selected is not None and selected != suite:
         return []
@@ -1278,5 +1303,6 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:file-helpers', native, root, local, binary, config, selected, file_calls)
         + run_suite('taxonomy-api:media-filters', native, root, local, binary, config, selected, media_filter_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
+        + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:writes', native, root, local, binary, config, selected, write_calls())
     )

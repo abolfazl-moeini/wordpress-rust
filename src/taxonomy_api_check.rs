@@ -1397,6 +1397,117 @@ fn dispatch(
             let a1 = if args.len() > 1 { arg(1) } else { text("") };
             ta::wp_count_terms(ctx, reg, &a0, &a1)?
         }
+        "_wp_filter_taxonomy_base" => text(&wprs_query::rewrite::filter_taxonomy_base(
+            &String::from_utf8_lossy(&bytes_arg(args, 0, "")),
+        )),
+        "rewrite_ops" => {
+            use wprs_query::rewrite_functions as rf;
+            let perm = String::from_utf8_lossy(&bytes_arg(args, 0, "")).into_owned();
+            let mut rw = Rewrite::new(&perm, "", "", 0, true);
+            let base_codes: Vec<String> = rw.rewrite_code().to_vec();
+            let base_pairs: Vec<(String, String)> = rw
+                .rewrite_replace()
+                .iter()
+                .cloned()
+                .zip(rw.query_replace().iter().cloned())
+                .collect();
+            let base_extra: Vec<(String, String, u32)> = rw
+                .extra_permastruct_entries()
+                .into_iter()
+                .map(|(n, s, e)| (n.to_owned(), s.to_owned(), e))
+                .collect();
+            let mut qvs: Vec<String> = PUBLIC_QUERY_VARS.iter().map(|s| (*s).to_string()).collect();
+            let baseline = qvs.clone();
+            let s = |v: Option<&Json>| v.and_then(Json::as_str).unwrap_or_default().to_owned();
+            for op in args.get(1).and_then(Json::as_array).into_iter().flatten() {
+                let parts = op.as_array().cloned().unwrap_or_default();
+                match parts.first().and_then(Json::as_str).unwrap_or_default() {
+                    "add_rewrite_tag" => {
+                        rf::add_rewrite_tag(
+                            &mut rw,
+                            &mut qvs,
+                            &s(parts.get(1)),
+                            &s(parts.get(2)),
+                            &s(parts.get(3)),
+                        );
+                    }
+                    "remove_rewrite_tag" => rf::remove_rewrite_tag(&mut rw, &s(parts.get(1))),
+                    "add_permastruct" => {
+                        let a = parts
+                            .get(3)
+                            .map(value_from_json)
+                            .unwrap_or(Value::Array(PhpArray::new()));
+                        rf::add_permastruct(&mut rw, &s(parts.get(1)), &s(parts.get(2)), &a);
+                    }
+                    "remove_permastruct" => rf::remove_permastruct(&mut rw, &s(parts.get(1))),
+                    _ => {}
+                }
+            }
+            let strs = |v: &[String]| {
+                let mut a = PhpArray::new();
+                for (i, x) in v.iter().enumerate() {
+                    a.insert(Key::Int(i as i64), text(x));
+                }
+                Value::Array(a)
+            };
+            let mut extra = PhpArray::new();
+            for (name, structure, ep) in rw.extra_permastruct_entries() {
+                if base_extra
+                    .iter()
+                    .any(|(n, s, e)| n == name && s == structure && *e == ep)
+                {
+                    continue;
+                }
+                let mut e = PhpArray::new();
+                put(&mut e, "struct", text(structure));
+                put(&mut e, "ep_mask", Value::Int(i64::from(ep)));
+                extra.insert(Key::from_bytes(name.as_bytes().to_vec()), Value::Array(e));
+            }
+            let new_qvs: Vec<String> = qvs.into_iter().filter(|q| !baseline.contains(q)).collect();
+            let mut res = PhpArray::new();
+            let mut tags = PhpArray::new();
+            for (i, code) in rw.rewrite_code().iter().enumerate() {
+                // Rewrite::new() also registers the taxonomy tags WP_Rewrite gets from init hooks.
+                let pair_now = (
+                    rw.rewrite_replace()[i].clone(),
+                    rw.query_replace()[i].clone(),
+                );
+                if base_codes
+                    .iter()
+                    .position(|c| c == code)
+                    .is_some_and(|b| base_pairs[b] == pair_now)
+                {
+                    continue;
+                }
+                let mut pair = PhpArray::new();
+                pair.insert(Key::Int(0), text(&rw.rewrite_replace()[i]));
+                pair.insert(Key::Int(1), text(&rw.query_replace()[i]));
+                tags.insert(
+                    Key::from_bytes(code.as_bytes().to_vec()),
+                    Value::Array(pair),
+                );
+            }
+            let removed: Vec<String> = base_codes
+                .iter()
+                .filter(|c| !rw.rewrite_code().contains(c))
+                .cloned()
+                .collect();
+            put(&mut res, "tags", Value::Array(tags));
+            put(&mut res, "removed", strs(&removed));
+            put(&mut res, "extra", Value::Array(extra));
+            let extra_removed: Vec<String> = base_extra
+                .iter()
+                .filter(|(n, _, _)| {
+                    !rw.extra_permastruct_entries()
+                        .iter()
+                        .any(|(m, _, _)| m == n)
+                })
+                .map(|(n, _, _)| n.clone())
+                .collect();
+            put(&mut res, "extra_removed", strs(&extra_removed));
+            put(&mut res, "qvs", strs(&new_qvs));
+            Value::Array(res)
+        }
         "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
             ctx,
             arg(0).to_int(),
