@@ -566,3 +566,181 @@ pub fn block_core_page_list_nest_pages(current_level: &Value, children: &Value) 
     }
     Value::Array(level)
 }
+
+// ---- latest-posts / latest-comments / post-template / navigation ------------------
+
+/// `block_core_latest_posts_migrate_categories( $block )`
+pub fn block_core_latest_posts_migrate_categories(block: &Value) -> Value {
+    let Value::Array(parsed) = block else {
+        return block.clone();
+    };
+    if field(block, "blockName") != s("core/latest-posts") {
+        return block.clone();
+    }
+    let categories = get(block, &["attrs", "categories"]);
+    if let Some(Value::String(cats)) = categories
+        && !php_empty(&Value::String(cats.clone()))
+    {
+        let id = wprs_php::functions::absint(&Value::String(cats.clone()));
+        let mut item = PhpArray::new();
+        item.insert(key("id"), id);
+        let mut list = PhpArray::new();
+        list.insert(Key::Int(0), Value::Array(item));
+        let mut out = parsed.clone();
+        let mut attrs = match out.get(&key("attrs")) {
+            Some(Value::Array(a)) => a.clone(),
+            _ => PhpArray::new(),
+        };
+        attrs.insert(key("categories"), Value::Array(list));
+        out.insert(key("attrs"), Value::Array(attrs));
+        return Value::Array(out);
+    }
+    block.clone()
+}
+
+/// `block_core_latest_posts_get_excerpt_length()`: the `$block_core_latest_posts_excerpt_length` global.
+pub fn block_core_latest_posts_get_excerpt_length(global: &Value) -> Value {
+    global.clone()
+}
+
+fn rawurldecode(input: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut i = 0;
+    while i < input.len() {
+        if input[i] == b'%'
+            && input.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+            && input.get(i + 2).is_some_and(u8::is_ascii_hexdigit)
+        {
+            let hex = std::str::from_utf8(&input[i + 1..i + 3]).expect("hex");
+            out.push(u8::from_str_radix(hex, 16).expect("hex"));
+            i += 3;
+        } else {
+            out.push(input[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// `block_core_navigation_link_maybe_urldecode( $url )`
+pub fn block_core_navigation_link_maybe_urldecode<C: HookContext>(
+    ctx: &mut C,
+    url: &[u8],
+) -> Vec<u8> {
+    let query = match wprs_formatting::url_parse::php_parse_url(url) {
+        Value::Array(parts) => parts.get(&key("query")).cloned().unwrap_or(Value::Null),
+        _ => Value::Null,
+    };
+    let params = wprs_formatting::query_arg::wp_parse_args(ctx, &query, &Value::Null);
+    let mut encoded = false;
+    for (_, param) in params.iter() {
+        let Value::String(p) = param else {
+            continue;
+        };
+        if p.is_empty() || p.as_slice() == b"0" {
+            continue;
+        }
+        if rawurldecode(p) != *p {
+            encoded = true;
+            break;
+        }
+    }
+    if encoded {
+        rawurldecode(url)
+    } else {
+        url.to_vec()
+    }
+}
+
+/// `block_core_navigation_submenu_get_submenu_visibility( $context )`
+pub fn block_core_navigation_submenu_get_submenu_visibility(context: &Value) -> Value {
+    block_core_page_list_get_submenu_visibility(context)
+}
+
+/// `block_core_shared_navigation_render_submenu_icon()`
+pub fn block_core_shared_navigation_render_submenu_icon() -> Vec<u8> {
+    b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M1.50002 4L6.00002 8L10.5 4\" stroke-width=\"1.5\"></path></svg>".to_vec()
+}
+
+/// The `_deprecated_function()` notice of the 7.0.0 submenu icon wrappers: (function, version, replacement).
+pub fn block_core_submenu_icon_deprecation(function: &str) -> (String, &'static str, &'static str) {
+    (
+        function.to_string(),
+        "7.0.0",
+        "block_core_shared_navigation_render_submenu_icon()",
+    )
+}
+
+/// `wp_latest_comments_draft_or_post_title( $post = 0 )` over the post's `get_the_title()`.
+pub fn wp_latest_comments_draft_or_post_title(title: &Value) -> Value {
+    if php_empty(title) {
+        s("(no title)")
+    } else {
+        title.clone()
+    }
+}
+
+fn inner_blocks(block: &Value) -> Vec<Value> {
+    match field(block, "innerBlocks") {
+        Value::Array(a) => a.iter().map(|(_, v)| v.clone()).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// `block_core_post_template_uses_featured_image( $inner_blocks )` over parsed blocks.
+pub fn block_core_post_template_uses_featured_image(blocks: &[Value]) -> bool {
+    for block in blocks {
+        let name = field(block, "blockName");
+        if name == s("core/post-featured-image") {
+            return true;
+        }
+        if name == s("core/cover") && not_empty(block, &["attrs", "useFeaturedImage"]) {
+            return true;
+        }
+        let inner = inner_blocks(block);
+        if !inner.is_empty() && block_core_post_template_uses_featured_image(&inner) {
+            return true;
+        }
+    }
+    false
+}
+
+/// `block_core_navigation_get_post_ids( $inner_blocks )`: `array_unique( array_merge( ...$post_ids ) )`
+/// keeps the keys of the first occurrences.
+pub fn block_core_navigation_get_post_ids(blocks: &[Value]) -> PhpArray {
+    let mut merged: Vec<Value> = Vec::new();
+    for block in blocks {
+        merged.extend(block_core_navigation_from_block_get_post_ids(block));
+    }
+    let mut seen: Vec<Vec<u8>> = Vec::new();
+    let mut out = PhpArray::new();
+    for (i, v) in merged.into_iter().enumerate() {
+        let k = v.to_string_bytes();
+        if !seen.contains(&k) {
+            seen.push(k);
+            out.insert(Key::Int(i as i64), v);
+        }
+    }
+    out
+}
+
+/// `block_core_navigation_from_block_get_post_ids( $block )`
+pub fn block_core_navigation_from_block_get_post_ids(block: &Value) -> Vec<Value> {
+    let inner = inner_blocks(block);
+    let mut ids: Vec<Value> = if inner.is_empty() {
+        Vec::new()
+    } else {
+        block_core_navigation_get_post_ids(&inner)
+            .iter()
+            .map(|(_, v)| v.clone())
+            .collect()
+    };
+    let name = field(block, "blockName");
+    if (name == s("core/navigation-link") || name == s("core/navigation-submenu"))
+        && get(block, &["attrs", "kind"]).is_some_and(|k| *k == s("post-type"))
+        && let Some(id) = get(block, &["attrs", "id"])
+    {
+        ids.push(id.clone());
+    }
+    ids
+}

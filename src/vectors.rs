@@ -3374,6 +3374,23 @@ const VECTORS: &[(&str, Replay)] = &[
     ),
     ("block_core_page_list_get_submenu_visibility", block_helpers),
     ("block_core_page_list_nest_pages", block_helpers),
+    ("block_core_latest_posts_migrate_categories", block_helpers),
+    ("block_core_latest_posts_get_excerpt_length", block_helpers),
+    ("block_core_navigation_link_maybe_urldecode", block_helpers),
+    (
+        "block_core_navigation_submenu_get_submenu_visibility",
+        block_helpers,
+    ),
+    (
+        "block_core_shared_navigation_render_submenu_icon",
+        block_helpers,
+    ),
+    ("wp_latest_comments_draft_or_post_title", block_helpers),
+    (
+        "block_core_post_template_uses_featured_image",
+        block_helpers,
+    ),
+    ("block_core_navigation_get_post_ids", block_helpers),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),

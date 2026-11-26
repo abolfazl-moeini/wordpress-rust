@@ -15,6 +15,14 @@ COUNTS = {
     'block_core_gallery_data_id_backcompatibility': 24,
     'block_core_page_list_get_submenu_visibility': 16,
     'block_core_page_list_nest_pages': 24,
+    'block_core_latest_posts_migrate_categories': 24,
+    'block_core_latest_posts_get_excerpt_length': 4,
+    'block_core_navigation_link_maybe_urldecode': 40,
+    'block_core_navigation_submenu_get_submenu_visibility': 16,
+    'block_core_shared_navigation_render_submenu_icon': 3,
+    'wp_latest_comments_draft_or_post_title': 12,
+    'block_core_post_template_uses_featured_image': 24,
+    'block_core_navigation_get_post_ids': 32,
 }
 SRC = {
     'get_border_color_classes_for_block_core_search': 'search', 'get_color_classes_for_block_core_search': 'search',
@@ -24,6 +32,11 @@ SRC = {
     'block_core_navigation_link_build_css_colors': 'navigation-link', 'block_core_gallery_get_column_gap_value': 'gallery',
     'block_core_gallery_data_id_backcompatibility': 'gallery', 'block_core_page_list_get_submenu_visibility': 'page-list',
     'block_core_page_list_nest_pages': 'page-list',
+    'block_core_latest_posts_migrate_categories': 'latest-posts', 'block_core_latest_posts_get_excerpt_length': 'latest-posts',
+    'block_core_navigation_link_maybe_urldecode': 'navigation-link', 'block_core_navigation_submenu_get_submenu_visibility': 'navigation-submenu',
+    'block_core_shared_navigation_render_submenu_icon': 'navigation-link/shared/render-submenu-icon',
+    'wp_latest_comments_draft_or_post_title': 'latest-comments', 'block_core_post_template_uses_featured_image': 'post-template',
+    'block_core_navigation_get_post_ids': 'navigation',
 }
 GOLDENS = {n: (f'wp-includes/blocks/{SRC[n]}.php', c) for n, c in COUNTS.items()}
 
@@ -185,4 +198,52 @@ def raw_programs(name):
         return out
     if name == 'block_core_page_list_nest_pages':
         return pages(rng, n)
+    if name == 'block_core_latest_posts_migrate_categories':
+        out = []
+        for _ in range(n):
+            attrs = {}
+            if rng.random() < 0.8:
+                attrs['categories'] = rng.choice(['5', '0', '', '12abc', 'x', [{'id': 3}], 7, None])
+            out.append({'block': {'blockName': rng.choice(['core/latest-posts', 'core/latest-posts', 'core/group']), 'attrs': attrs, 'innerBlocks': []}})
+        return out
+    if name == 'block_core_latest_posts_get_excerpt_length':
+        return [{'value': v} for v in [55, 20, None, '12']][:n]
+    if name == 'block_core_navigation_link_maybe_urldecode':
+        urls = ['https://x.test/?a=b%20c', 'https://x.test/?a=b+c', 'https://x.test/p?q=%E2%9C%93&r=1', 'https://x.test/', '/rel?x=%2F', 'https://x.test/?a=&b=%41',
+                'https://x.test/?a[]=%20', 'https://x.test/%20path?z=1', '', '?q=%zz', 'https://x.test/?q=0', 'https://x.test/?%20k=v', 'mailto:a@b.c?subject=a%20b', '#frag%20x', 'https://x.test/?a=1&a=%20']
+        return [{'url': rng.choice(urls)} for _ in range(n)]
+    if name == 'block_core_navigation_submenu_get_submenu_visibility':
+        return programs_for_visibility(rng, n)
+    if name == 'block_core_shared_navigation_render_submenu_icon':
+        return [{} for _ in range(n)]
+    if name == 'wp_latest_comments_draft_or_post_title':
+        return [{'title': rng.choice(['Hello', '', '0', 'a & b', 0, None])} for _ in range(n)]
+    if name in ('block_core_post_template_uses_featured_image', 'block_core_navigation_get_post_ids'):
+        return [{'blocks': [tree(rng, 2) for _ in range(rng.randrange(0, 4))]} for _ in range(n)]
     raise KeyError(name)
+
+
+def programs_for_visibility(rng, n):
+    out = []
+    for _ in range(n):
+        ctx = {}
+        if rng.random() < 0.5:
+            ctx['openSubmenusOnClick'] = rng.choice([True, False, 0, 1, None, '', 'x'])
+        if rng.random() < 0.5:
+            ctx['submenuVisibility'] = rng.choice(['click', 'always', None, 'hover'])
+        out.append({'context': ctx})
+    return out
+
+
+def tree(rng, depth):
+    name = rng.choice(['core/navigation-link', 'core/navigation-submenu', 'core/post-featured-image', 'core/cover', 'core/group', 'core/paragraph'])
+    attrs = {}
+    if name.startswith('core/navigation'):
+        if rng.random() < 0.8:
+            attrs['kind'] = rng.choice(['post-type', 'taxonomy', 'custom'])
+        if rng.random() < 0.8:
+            attrs['id'] = rng.choice([1, 2, 3, 4])
+    if name == 'core/cover' and rng.random() < 0.6:
+        attrs['useFeaturedImage'] = rng.choice([True, False])
+    inner = [tree(rng, depth - 1) for _ in range(rng.randrange(0, 3))] if depth > 0 else []
+    return {'blockName': name, 'attrs': attrs, 'innerBlocks': inner}

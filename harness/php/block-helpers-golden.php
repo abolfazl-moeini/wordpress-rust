@@ -3,7 +3,7 @@ require_once __DIR__ . '/golden-output.php';
 // Test oracle only. Runs pure helpers of the pinned core block render files.
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
-foreach (['search', 'social-link', 'home-link', 'navigation-link', 'gallery', 'page-list'] as $b) {
+foreach (['search', 'social-link', 'home-link', 'navigation-link', 'gallery', 'page-list', 'latest-posts', 'navigation-submenu', 'navigation-link/shared/render-submenu-icon', 'latest-comments', 'post-template', 'navigation'] as $b) {
     require_once ABSPATH . WPINC . "/blocks/$b.php";
 }
 
@@ -23,6 +23,16 @@ function bh_out($v) {
         return ['array' => $out];
     }
     return $v;
+}
+
+function bh_parsed($tree) {
+    $inner = array_map('bh_parsed', $tree['innerBlocks'] ?? []);
+    return ['blockName' => $tree['blockName'], 'attrs' => $tree['attrs'] ?? [], 'innerBlocks' => $inner, 'innerHTML' => '', 'innerContent' => array_fill(0, count($inner), null)];
+}
+
+function bh_block_list($trees) {
+    $root = new WP_Block(['blockName' => 'core/group', 'attrs' => [], 'innerBlocks' => array_map('bh_parsed', $trees), 'innerHTML' => '', 'innerContent' => array_fill(0, count($trees), null)]);
+    return $root->inner_blocks;
 }
 
 function bh_run($function, $in) {
@@ -52,6 +62,27 @@ function bh_run($function, $in) {
         case 'block_core_gallery_get_column_gap_value': return bh_out(block_core_gallery_get_column_gap_value(bh_in($in['gap']), bh_in($in['fallback'])));
         case 'block_core_gallery_data_id_backcompatibility': return bh_out(block_core_gallery_data_id_backcompatibility(bh_in($in['block'])));
         case 'block_core_page_list_get_submenu_visibility': return bh_out(block_core_page_list_get_submenu_visibility(bh_in($in['context'])));
+        case 'block_core_latest_posts_migrate_categories': return bh_out(block_core_latest_posts_migrate_categories(bh_in($in['block'])));
+        case 'block_core_latest_posts_get_excerpt_length':
+            $GLOBALS['block_core_latest_posts_excerpt_length'] = bh_in($in['value']);
+            return bh_out(block_core_latest_posts_get_excerpt_length());
+        case 'block_core_navigation_link_maybe_urldecode': return bh_out(block_core_navigation_link_maybe_urldecode(bh_in($in['url'])));
+        case 'block_core_navigation_submenu_get_submenu_visibility': return bh_out(block_core_navigation_submenu_get_submenu_visibility(bh_in($in['context'])));
+        case 'block_core_shared_navigation_render_submenu_icon':
+            $n = [];
+            add_action('deprecated_function_run', static function ($fn, $r, $v) use (&$n) { $n[] = [bh_out($fn), bh_out((string) $r), bh_out($v)]; }, 10, 3);
+            add_filter('deprecated_function_trigger_error', '__return_false');
+            $icon = block_core_shared_navigation_render_submenu_icon();
+            $a = block_core_navigation_link_render_submenu_icon();
+            $b = block_core_navigation_submenu_render_submenu_icon();
+            return ['icon' => bh_out($icon), 'same' => [$a === $icon, $b === $icon], 'notices' => $n];
+        case 'wp_latest_comments_draft_or_post_title':
+            remove_all_filters('the_title');
+            $title = bh_in($in['title']);
+            $GLOBALS['post'] = new WP_Post((object) ['ID' => 900123, 'post_title' => (string) $title, 'post_status' => 'publish', 'post_password' => '', 'post_type' => 'post', 'filter' => 'raw']);
+            return bh_out(wp_latest_comments_draft_or_post_title());
+        case 'block_core_post_template_uses_featured_image': return block_core_post_template_uses_featured_image(bh_block_list(bh_in($in['blocks'])));
+        case 'block_core_navigation_get_post_ids': return bh_out(block_core_navigation_get_post_ids(bh_block_list(bh_in($in['blocks']))));
         case 'block_core_page_list_nest_pages': return bh_out(block_core_page_list_nest_pages(bh_in($in['level']), bh_in($in['children'])));
     }
     throw new Exception("unknown $function");
@@ -69,6 +100,11 @@ $sources = [
     'block_core_navigation_link_build_css_colors' => 'navigation-link', 'block_core_gallery_get_column_gap_value' => 'gallery',
     'block_core_gallery_data_id_backcompatibility' => 'gallery', 'block_core_page_list_get_submenu_visibility' => 'page-list',
     'block_core_page_list_nest_pages' => 'page-list',
+    'block_core_latest_posts_migrate_categories' => 'latest-posts', 'block_core_latest_posts_get_excerpt_length' => 'latest-posts',
+    'block_core_navigation_link_maybe_urldecode' => 'navigation-link', 'block_core_navigation_submenu_get_submenu_visibility' => 'navigation-submenu',
+    'block_core_shared_navigation_render_submenu_icon' => 'navigation-link/shared/render-submenu-icon',
+    'wp_latest_comments_draft_or_post_title' => 'latest-comments', 'block_core_post_template_uses_featured_image' => 'post-template',
+    'block_core_navigation_get_post_ids' => 'navigation',
 ];
 wprs_write_golden($args[1], [
     'reference_version' => get_bloginfo('version'),

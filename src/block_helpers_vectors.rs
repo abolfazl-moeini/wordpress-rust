@@ -39,6 +39,10 @@ pub(crate) fn evaluate(function: &str, input: &Json) -> Result<Json, Box<dyn std
     let mut ctx = CommentVecCtx::default();
     let attrs = || bo_in(&input["attrs"]);
     let context = || bo_in(&input["context"]);
+    let blocks = || match bo_in(&input["blocks"]) {
+        Value::Array(a) => a.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>(),
+        _ => Vec::new(),
+    };
     let bytes = |name: &str| bo_in(&input[name]).to_string_bytes();
     Ok(match function {
         "get_border_color_classes_for_block_core_search" => hex(
@@ -130,6 +134,48 @@ pub(crate) fn evaluate(function: &str, input: &Json) -> Result<Json, Box<dyn std
             &bo_in(&input["level"]),
             &bo_in(&input["children"]),
         )),
+        "block_core_latest_posts_migrate_categories" => bo_out(
+            &block_core_latest_posts_migrate_categories(&bo_in(&input["block"])),
+        ),
+        "block_core_latest_posts_get_excerpt_length" => bo_out(
+            &block_core_latest_posts_get_excerpt_length(&bo_in(&input["value"])),
+        ),
+        "block_core_navigation_link_maybe_urldecode" => hex(
+            &block_core_navigation_link_maybe_urldecode(&mut ctx, &bytes("url")),
+        ),
+        "block_core_navigation_submenu_get_submenu_visibility" => bo_out(
+            &block_core_navigation_submenu_get_submenu_visibility(&context()),
+        ),
+        "block_core_shared_navigation_render_submenu_icon" => {
+            let icon = block_core_shared_navigation_render_submenu_icon();
+            let notice = |f: &str| {
+                let (name, version, replacement) = block_core_submenu_icon_deprecation(f);
+                json!([
+                    hex(name.as_bytes()),
+                    hex(replacement.as_bytes()),
+                    hex(version.as_bytes())
+                ])
+            };
+            json!({
+                "icon": hex(&icon),
+                "same": [true, true],
+                "notices": [
+                    notice("block_core_navigation_link_render_submenu_icon"),
+                    notice("block_core_navigation_submenu_render_submenu_icon"),
+                ],
+            })
+        }
+        "wp_latest_comments_draft_or_post_title" => {
+            bo_out(&wp_latest_comments_draft_or_post_title(&Value::String(
+                bo_in(&input["title"]).to_string_bytes(),
+            )))
+        }
+        "block_core_post_template_uses_featured_image" => {
+            json!(block_core_post_template_uses_featured_image(&blocks()))
+        }
+        "block_core_navigation_get_post_ids" => {
+            bo_out(&Value::Array(block_core_navigation_get_post_ids(&blocks())))
+        }
         other => return Err(format!("unknown block helper vector {other}").into()),
     })
 }
