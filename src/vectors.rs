@@ -1521,6 +1521,13 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Block_Editor_Context::__construct", block_registries),
     ("WP_Block_Parser::freeform", block_registries),
     ("WP_Block_Type_Registry::register", block_registries),
+    // WP_Scripts wrappers.
+    ("WP_Scripts::print_inline_script", scripts_wrappers),
+    ("WP_Scripts::print_scripts_l10n", scripts_wrappers),
+    (
+        "WP_Dependencies::get_dependency_warning_message",
+        scripts_wrappers,
+    ),
     // Checklist walkers.
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
@@ -1657,6 +1664,10 @@ fn requests(function: &str, input: Json) -> Result<Json> {
 
 fn block_registries(function: &str, input: Json) -> Result<Json> {
     crate::block_registries_vectors::evaluate(function, &input)
+}
+
+fn scripts_wrappers(function: &str, input: Json) -> Result<Json> {
+    crate::scripts_wrappers_vectors::evaluate(function, &input)
 }
 
 fn checklist_walkers(function: &str, input: Json) -> Result<Json> {

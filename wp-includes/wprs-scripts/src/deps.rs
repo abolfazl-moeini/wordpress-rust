@@ -777,6 +777,57 @@ impl WpDeps {
         joined[start..end].to_vec()
     }
 
+    /// `get_dependency_warning_message( $handle, $missing_dependency_handles )` of
+    /// `WP_Dependencies` (`kind` None), `WP_Scripts` or `WP_Styles` (en_US list separator).
+    pub fn get_dependency_warning_message(
+        kind: Option<DepsKind>,
+        handle: &str,
+        missing_dependency_handles: &[String],
+    ) -> String {
+        let subject = match kind {
+            None => "handle",
+            Some(DepsKind::Scripts) => "script with the handle",
+            Some(DepsKind::Styles) => "style with the handle",
+        };
+        format!(
+            "The {subject} \"{handle}\" was enqueued with dependencies that are not registered: {}.",
+            missing_dependency_handles.join(", ")
+        )
+    }
+
+    /// `WP_Scripts::print_inline_script( $handle, $position = 'after', $display = true )`
+    /// (deprecated since 6.3.0). Returns what the method returns (`false` or the data) and
+    /// what it echoes; the `_deprecated_function()` notice is the caller's to record.
+    pub fn print_inline_script<C: ScriptsContext>(
+        &self,
+        ctx: &mut C,
+        handle: &str,
+        position: &str,
+        display: bool,
+    ) -> Result<(Value, Vec<u8>)> {
+        let output = self.get_inline_script_data(handle, position);
+        if output.is_empty() || output == b"0" {
+            return Ok((Value::Bool(false), Vec::new()));
+        }
+        let echoed = if display {
+            self.get_inline_script_tag(ctx, handle, position)?
+        } else {
+            Vec::new()
+        };
+        Ok((Value::String(output), echoed))
+    }
+
+    /// `WP_Scripts::print_scripts_l10n( $handle, $display = true )` (deprecated since 3.3.0):
+    /// `print_extra_script()`.
+    pub fn print_scripts_l10n<C: ScriptsContext>(
+        &mut self,
+        ctx: &mut C,
+        handle: &str,
+        display: bool,
+    ) -> Result<Option<Value>> {
+        self.print_extra_script(ctx, handle, display)
+    }
+
     /// get_inline_script_tag( $handle, $position )
     pub fn get_inline_script_tag<C: ScriptsContext>(
         &self,

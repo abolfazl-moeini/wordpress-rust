@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 0 |
 | function | 4383 | 53 |
 | hook | 3110 | 6 |
-| method | 7528 | 156 |
+| method | 7528 | 161 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -927,7 +927,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_HTML_Open_Elements | wp-includes/html-api/class-wp-html-open-elements.php | implemented | wprs-html::processor::OpenElements; suite:WP_HTML_Processor::next_token |
 | class | WP_HTML_Processor_State | wp-includes/html-api/class-wp-html-processor-state.php | implemented | wprs-html::processor::ProcessorState; suite:WP_HTML_Processor::next_token |
 | class | WP_HTML_Processor | wp-includes/html-api/class-wp-html-processor.php | implemented | wprs-html::processor::Processor; suite:WP_HTML_Processor::next_token, suite:WP_HTML_Processor::is_special |
-| class | WP_HTML_Span | wp-includes/html-api/class-wp-html-span.php | not started |  |
+| class | WP_HTML_Span | wp-includes/html-api/class-wp-html-span.php | implemented | wprs-html::tag_processor::Span; suite:WP_HTML_Processor::next_token |
 | class | WP_HTML_Stack_Event | wp-includes/html-api/class-wp-html-stack-event.php | implemented | wprs-html::processor::StackEvent; suite:WP_HTML_Processor::next_token |
 | class | WP_HTML_Tag_Processor | wp-includes/html-api/class-wp-html-tag-processor.php | implemented | wprs-html::tag_processor (44 ported method(s)); suite:WP_HTML_Tag_Processor::next_token |
 | class | WP_HTML_Text_Replacement | wp-includes/html-api/class-wp-html-text-replacement.php | verified | wprs_html::tag_processor::HtmlTextReplacement; suite:WP_HTML_Attribute_Token::__construct |
@@ -1266,7 +1266,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Style_Engine_CSS_Rules_Store | wp-includes/style-engine/class-wp-style-engine-css-rules-store.php | implemented | wprs-theme::style_engine::CssRulesStore; theme:style-engine |
 | class | WP_Style_Engine_Processor | wp-includes/style-engine/class-wp-style-engine-processor.php | implemented | wprs-theme::style_engine::StyleEngineProcessor; theme:style-engine |
 | class | WP_Style_Engine | wp-includes/style-engine/class-wp-style-engine.php | implemented | wprs-theme::style_engine; theme:style-engine |
-| class | WP_Nav_Menu_Widget | wp-includes/widgets/class-wp-nav-menu-widget.php | not started |  |
+| class | WP_Nav_Menu_Widget | wp-includes/widgets/class-wp-nav-menu-widget.php | implemented | wprs_model::core_widgets::core_widget; wprs_theme::classic::legacy_widgets::widget; suite:WP_Nav_Menu_Widget::__construct, theme:tags-core-widgets |
 | class | WP_Widget_Archives | wp-includes/widgets/class-wp-widget-archives.php | not started |  |
 | class | WP_Widget_Block | wp-includes/widgets/class-wp-widget-block.php | not started |  |
 | class | WP_Widget_Calendar | wp-includes/widgets/class-wp-widget-calendar.php | not started |  |
@@ -12297,7 +12297,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Dependencies::do_items | wp-includes/class-wp-dependencies.php | implemented | wprs-scripts::deps::WpDeps (do_items); wprs-scripts::Dependencies::do_items; general-template:deps, http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
 | method | WP_Dependencies::enqueue | wp-includes/class-wp-dependencies.php | implemented | wprs-scripts::deps::WpDeps (enqueue); general-template:deps |
 | method | WP_Dependencies::get_data | wp-includes/class-wp-dependencies.php | implemented | wprs-scripts::deps::WpDeps (get_data); general-template:deps |
-| method | WP_Dependencies::get_dependency_warning_message | wp-includes/class-wp-dependencies.php | not started |  |
+| method | WP_Dependencies::get_dependency_warning_message | wp-includes/class-wp-dependencies.php | verified | wprs-scripts::deps::WpDeps::get_dependency_warning_message; suite:WP_Dependencies::get_dependency_warning_message |
 | method | WP_Dependencies::get_etag | wp-includes/class-wp-dependencies.php | implemented | wprs-scripts::deps::WpDeps (get_etag); general-template:deps |
 | method | WP_Dependencies::query | wp-includes/class-wp-dependencies.php | implemented | wprs-scripts::deps::WpDeps (query); general-template:deps |
 | method | WP_Dependencies::recurse_deps | wp-includes/class-wp-dependencies.php | implemented | wprs-scripts::deps::WpDeps (recurse_deps); general-template:deps |
@@ -12961,7 +12961,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Scripts::do_head_items | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (do_head_items); general-template:deps |
 | method | WP_Scripts::do_item | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (do_item); wprs-scripts::Dependencies::do_script (no strategies, fetchpriority or translations files); general-template:deps, http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
 | method | WP_Scripts::filter_eligible_strategies | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (filter_eligible_strategies); general-template:deps |
-| method | WP_Scripts::get_dependency_warning_message | wp-includes/class-wp-scripts.php | not started |  |
+| method | WP_Scripts::get_dependency_warning_message | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps::get_dependency_warning_message; suite:WP_Dependencies::get_dependency_warning_message |
 | method | WP_Scripts::get_dependents | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (get_dependents); general-template:deps |
 | method | WP_Scripts::get_eligible_loading_strategy | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (get_eligible_loading_strategy); general-template:deps |
 | method | WP_Scripts::get_highest_fetchpriority_with_dependents | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (get_highest_fetchpriority_with_dependents); general-template:deps |
@@ -12974,9 +12974,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Scripts::is_valid_fetchpriority | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (is_valid_fetchpriority); general-template:deps |
 | method | WP_Scripts::localize | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (localize); wprs-scripts::Dependencies::localize; general-template:deps, http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
 | method | WP_Scripts::print_extra_script | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (print_extra_script); wprs-scripts::Dependencies::extra_script; general-template:deps, http:login, http:login-loggedout, http:login-interim, http:login-redirect-to, http:login-unknown-action |
-| method | WP_Scripts::print_inline_script | wp-includes/class-wp-scripts.php | not started |  |
+| method | WP_Scripts::print_inline_script | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps::print_inline_script; suite:WP_Scripts::print_inline_script |
 | method | WP_Scripts::print_scripts | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (print_scripts); general-template:deps |
-| method | WP_Scripts::print_scripts_l10n | wp-includes/class-wp-scripts.php | not started |  |
+| method | WP_Scripts::print_scripts_l10n | wp-includes/class-wp-scripts.php | verified | wprs-scripts::deps::WpDeps::print_scripts_l10n; suite:WP_Scripts::print_scripts_l10n |
 | method | WP_Scripts::print_translations | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (print_translations) (en_US: no translation file, false); general-template:deps |
 | method | WP_Scripts::reset | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (reset); general-template:deps |
 | method | WP_Scripts::set_group | wp-includes/class-wp-scripts.php | implemented | wprs-scripts::deps::WpDeps (set_group); general-template:deps |
@@ -13032,7 +13032,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Styles::all_deps | wp-includes/class-wp-styles.php | implemented | wprs-scripts::deps::WpDeps (all_deps); general-template:deps |
 | method | WP_Styles::do_footer_items | wp-includes/class-wp-styles.php | implemented | wprs-scripts::deps::WpDeps (do_footer_items); general-template:deps |
 | method | WP_Styles::do_item | wp-includes/class-wp-styles.php | implemented | wprs-scripts::deps::WpDeps (do_item); wprs-theme::page::style_tag (no concatenation); general-template:deps, http:home, http:category, http:tag, http:author, http:date, http:page-two |
-| method | WP_Styles::get_dependency_warning_message | wp-includes/class-wp-styles.php | not started |  |
+| method | WP_Styles::get_dependency_warning_message | wp-includes/class-wp-styles.php | verified | wprs-scripts::deps::WpDeps::get_dependency_warning_message; suite:WP_Dependencies::get_dependency_warning_message |
 | method | WP_Styles::in_default_dir | wp-includes/class-wp-styles.php | implemented | wprs-scripts::deps::WpDeps (in_default_dir); general-template:deps |
 | method | WP_Styles::print_inline_style | wp-includes/class-wp-styles.php | implemented | wprs-scripts::deps::WpDeps (print_inline_style); general-template:deps |
 | method | WP_Styles::reset | wp-includes/class-wp-styles.php | implemented | wprs-scripts::deps::WpDeps (reset); general-template:deps |
