@@ -284,12 +284,14 @@ def write_calls(rng, info):
     rng.shuffle(posts)
     out = []
 
-    def call(fn, *args, ids=(), filters=None, dump_result=False):
+    def call(fn, *args, ids=(), filters=None, dump_result=False, counts=None):
         item = {'fn': fn, 'args': list(args), 'ids': [B + i if i < B else i for i in ids] or []}
         if filters:
             item['filters'] = filters
         if dump_result:
             item['dump_result'] = True
+        if counts:
+            item['counts'] = list(counts)
         out.append(item)
 
     for pid in posts[:8] + pages[:4]:
@@ -666,6 +668,25 @@ def write_calls(rng, info):
                     {'ID': B + 202, 'meta_input': {'upd': 'two'}},
                     {'ID': B + 202, 'tax_input': {'post_tag': ['sigma']}}):
         call('wp_update_post', postarr, dump_result=True)
+    # Hook parity: post_updated, icon_dir/icon_dir_uri/icon_dirs, wp_get_original_image_path,
+    # pre_delete_attachment and delete_attachment.
+    call('wp_update_post', {'ID': B + 202, 'post_title': 'Post updated hook'}, dump_result=True, counts=['post_updated@15'])
+    call('wp_mime_type_icon', 'image/png', '.svg', filters=dict(SITE, icon_dir_uri='http://cdn.test/icons'))
+    call('wp_mime_type_icon', 'image/png', '.svg', filters=dict(SITE, icon_dir='/var/empty'))
+    call('wp_mime_type_icon', 'image/png', '.svg', filters=dict(SITE, icon_dirs=[]))
+    call('wp_get_original_image_path', pic, False, '/srv/uploads')
+    call('wp_get_original_image_path', pic, True, '/srv/uploads')
+    call('wp_get_original_image_path', pic, False, '/srv/uploads', filters={'wp_get_original_image_path': '/custom/orig.jpg'})
+    call('wp_update_attachment_metadata', pic, {'width': 300, 'height': 200, 'file': '2026/11/pic.jpg', 'original_image': 'pic-orig.jpg'}, ids=[214])
+    call('wp_get_original_image_path', pic, False, '/srv/uploads')
+    call('wp_get_original_image_path', B + 20, False, '/srv/uploads')
+    call('wp_get_original_image_path', 999999, False, '/srv/uploads')
+    if atts:
+        att_del = atts[-1]
+        call('wp_delete_attachment', B + att_del, True, ids=[att_del], filters={'pre_delete_attachment': False})
+        call('wp_delete_attachment', B + att_del, True, ids=[att_del], counts=['delete_attachment'])
+    call('wp_delete_attachment', B + 20, True, ids=[20])
+    call('wp_delete_attachment', 999999, True, ids=[])
     return out
 
 
@@ -781,6 +802,9 @@ def query_cases(rng):
     for prefix in ('+', '', '!'):
         out.append({'vars': {'s': 'alpha -beta +gamma !delta', 'post_type': 'post'}, 'main': False, 'filters': {'wp_query_search_exclusion_prefix': prefix},
                     'calls': [{'fn': 'query_request', 'args': []}, {'fn': 'query_post_ids', 'args': []}, {'fn': 'query_found_posts', 'args': []}]})
+    # the_preview filter on a singular preview query by a user who can edit_post.
+    out.append({'vars': {'p': 1, 'preview': 'true'}, 'main': True, 'user_id': 1, 'counts': ['the_preview'],
+                'calls': [{'fn': 'is_preview', 'args': []}, {'fn': 'query_post_ids', 'args': []}, {'fn': 'hook_counts', 'args': []}]})
     return out
 
 
@@ -820,7 +844,7 @@ def user_setup(rng):
 def user_calls(rng):
     out = []
 
-    def call(fn, *args, filters=None, uids=None, ids=None):
+    def call(fn, *args, filters=None, uids=None, ids=None, counts=None):
         item = {'fn': fn, 'args': list(args)}
         if filters:
             item['filters'] = filters
@@ -828,6 +852,8 @@ def user_calls(rng):
             item['uids'] = uids
         if ids is not None:
             item['ids'] = ids
+        if counts:
+            item['counts'] = list(counts)
         out.append(item)
 
     for name in ['admin', 'ab', 'Admin', 'a b', 'a_b.c-d@e', '', '0', '<b>x</b>', 'a%20b', 'user name', 'x' * 60, 'A@B.com',
@@ -1144,6 +1170,14 @@ def user_calls(rng):
         call('wp_update_user', uid, {'display_name': 'x'}, uids=[])
     for hook in ('pre_user_display_name', 'pre_user_first_name', 'pre_user_nickname', 'pre_user_url', 'pre_user_description'):
         call('wp_update_user', U + 6, {'first_name': 'F', 'nickname': 'N', 'description': 'D', 'user_url': 'http://a.test', 'display_name': 'X'}, filters={hook: 'Filtered'}, uids=[])
+    call('wp_update_user', U + 6, {'display_name': 'Action Hook'}, uids=[], counts=['wp_update_user'])
+    call('_wp_get_current_user', {}, None, None, filters={'determine_current_user@25': 1})
+    call('_wp_get_current_user', {}, None, None, filters={'determine_current_user@25': False})
+    call('count_users', 'time', None, filters={'pre_count_users': {'total_users': 99, 'avail_roles': {'administrator': 99}}})
+    call('count_many_users_posts', [1, 2], 'post', False, filters={'pre_count_many_users_posts': {'1': '7', '2': '0'}})
+    call('seed_app_passwords', 'wprs_admin', [{'uuid': 'uuid-hook-test', 'name': 'H', 'raw': 'abcdEFGH1234ijklMNOP5678', 'age': None}])
+    call('wp_authenticate_application_password', None, 'wprs_admin', 'abcdEFGH1234ijklMNOP5678', filters=avail, counts=['wp_authenticate_application_password_errors'])
+    call('seed_app_passwords', 'wprs_admin', [])
     return out
 
 

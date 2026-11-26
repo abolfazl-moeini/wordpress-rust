@@ -332,6 +332,77 @@ fn write_call(
             let force = args.get(1).and_then(Json::as_bool).unwrap_or(false);
             Value::Bool(wprs_rest::wp_delete_post(ctx, id, force).map_err(rest)?)
         }
+        "wp_delete_attachment" => {
+            let Some(post) = wprs_query::cache::get_post(ctx, id)? else {
+                return Ok(Value::Null);
+            };
+            let post_type = post
+                .iter()
+                .find(|(k, _)| k == "post_type")
+                .and_then(|(_, v)| v.as_deref())
+                .unwrap_or_default();
+            if post_type != b"attachment" {
+                return Ok(Value::Bool(false));
+            }
+            let done = wprs_rest::media_writes::wp_delete_attachment(ctx, id).map_err(rest)?;
+            Value::Bool(done)
+        }
+        "wp_get_original_image_path" => {
+            let unfiltered = args.get(1).and_then(Json::as_bool).unwrap_or(false);
+            let basedir = args
+                .get(2)
+                .and_then(Json::as_str)
+                .unwrap_or("/srv/uploads")
+                .as_bytes();
+            wprs_rest::query_api::wp_get_original_image_path(ctx, id, unfiltered, Some(basedir))
+                .map_err(rest)?
+        }
+        "count_users" => {
+            let strategy = args
+                .first()
+                .and_then(Json::as_str)
+                .unwrap_or("time")
+                .as_bytes()
+                .to_vec();
+            let site_id = args
+                .get(1)
+                .and_then(Json::as_i64)
+                .map_or(Value::Null, Value::Int);
+            let pre = wprs_hooks::apply_filters(
+                ctx,
+                "pre_count_users",
+                Value::Null,
+                &[Value::String(strategy), site_id],
+            );
+            if !matches!(pre, Value::Null) {
+                pre
+            } else {
+                return Err(wprs_query::QueryError::Unsupported(
+                    "unfiltered count_users in post_api_check",
+                ));
+            }
+        }
+        "count_many_users_posts" => {
+            let users = arg(0);
+            let post_type = args
+                .get(1)
+                .map(|v| Value::from_json(v.clone()))
+                .unwrap_or_else(|| Value::String(b"post".to_vec()));
+            let public_only = Value::Bool(args.get(2).and_then(Json::as_bool).unwrap_or(false));
+            let pre = wprs_hooks::apply_filters(
+                ctx,
+                "pre_count_many_users_posts",
+                Value::Null,
+                &[users, post_type, public_only],
+            );
+            if !matches!(pre, Value::Null) {
+                pre
+            } else {
+                return Err(wprs_query::QueryError::Unsupported(
+                    "unfiltered count_many_users_posts in post_api_check",
+                ));
+            }
+        }
         "set_post_type" => {
             wprs_rest::post_api_writes::set_post_type(ctx, id, &bytes_arg(args, 1, ""))
                 .map_err(rest)?
@@ -1326,6 +1397,29 @@ fn run(
                 },
             );
         }
+        let counters: Vec<(String, Arc<std::sync::atomic::AtomicUsize>)> = case["counts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Json::as_str)
+            .map(|hook| (hook.to_string(), Arc::default()))
+            .collect();
+        for (hook, count) in &counters {
+            let count = Arc::clone(count);
+            let (hook_name, priority) = hook_spec(hook);
+            registry.add(
+                hook_name,
+                "count",
+                priority,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, args: &[Value]| {
+                        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 9,
+                },
+            );
+        }
         registry.add(
             "wp_trigger_error_always_run",
             "count",
@@ -1352,6 +1446,16 @@ fn run(
             Err(wprs_query::QueryError::Database) => json!({ "error": "database error" }),
             Err(error) => json!({ "error": error.to_string() }),
         };
+        if !counters.is_empty() {
+            let mut map = serde_json::Map::new();
+            for (hook, count) in &counters {
+                map.insert(
+                    hook.clone(),
+                    json!(count.load(std::sync::atomic::Ordering::SeqCst)),
+                );
+            }
+            row["counts"] = Json::Object(map);
+        }
         if let Some(ids) = ids {
             row["dump"] = dump(&mut ctx, &ids);
         }
@@ -1400,10 +1504,11 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
             .collect();
         for (hook, count) in &counters {
             let count = Arc::clone(count);
+            let (hook_name, priority) = hook_spec(hook);
             registry.add(
-                hook,
+                hook_name,
                 "count",
-                10,
+                priority,
                 wprs_hooks::Callback {
                     function: Arc::new(move |_, args: &[Value]| {
                         count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -1414,6 +1519,7 @@ fn run_queries(ctx: &mut Ctx, input: &Json) -> Json {
             );
         }
         ctx.hooks = wprs_hooks::Hooks::new(Arc::new(registry));
+        ctx.current_user = case["user_id"].as_u64().unwrap_or(0);
         let vars = match Value::from_json(case["vars"].clone()) {
             Value::Array(vars) => vars,
             _ => PhpArray::new(),

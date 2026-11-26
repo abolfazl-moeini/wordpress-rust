@@ -250,16 +250,6 @@ pub(crate) fn _wp_get_current_user(
 
 const APP_PASSWORDS_KEY: &[u8] = b"_application_passwords";
 
-/// A hook the check context cannot run callbacks for.
-fn refuse_hooked(ctx: &mut Ctx, names: &[&str]) -> Result<()> {
-    for name in names {
-        if ctx.hooks.has(name, None, None).to_bool() {
-            return Err(format!("{name} callbacks").into());
-        }
-    }
-    Ok(())
-}
-
 /// do_action( 'application_password_failed_authentication', $error ) with the
 /// error as a WP_Error object.
 fn fire_failed_authentication(ctx: &mut Ctx, error: &Value) {
@@ -445,19 +435,27 @@ pub(crate) fn wp_authenticate_application_password(
         if !check_application_password(&password, &hash) {
             continue;
         }
-        // The errors action fills a WP_Error passed by handle.
-        refuse_hooked(ctx, &["wp_authenticate_application_password_errors"])?;
-        let uuid = item
-            .get(&Key::from_bytes(b"uuid".to_vec()))
-            .cloned()
-            .unwrap_or(Value::Null);
-        record_application_password_usage(ctx, id, &uuid)?;
         let mut props = PhpArray::new();
         put(&mut props, "ID", Value::Int(id));
         let user_object = Value::Object {
             class: "WP_User".into(),
             properties: props,
         };
+        wprs_hooks::do_action(
+            ctx,
+            "wp_authenticate_application_password_errors",
+            &[
+                error_value(&[]),
+                user_object.clone(),
+                Value::Array(item.clone()),
+                text(&password),
+            ],
+        );
+        let uuid = item
+            .get(&Key::from_bytes(b"uuid".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null);
+        record_application_password_usage(ctx, id, &uuid)?;
         wprs_hooks::do_action(
             ctx,
             "application_password_did_authenticate",

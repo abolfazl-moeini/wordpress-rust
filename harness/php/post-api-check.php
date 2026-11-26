@@ -120,6 +120,7 @@ if (isset($input['queries'])) {
         foreach (($qc['filters'] ?? []) as $fh => $fc) { [$fn, $fp] = wprs_hook_spec($fh); add_filter($fn, static fn() => $fc, $fp, 9); }
         $hookCounts = [];
         foreach (($qc['counts'] ?? []) as $ch) { $hookCounts[$ch] = 0; add_action($ch, static function ($v = null) use (&$hookCounts, $ch) { $hookCounts[$ch]++; return $v; }, 10, 9); }
+        if (isset($qc['user_id'])) { wp_set_current_user((int) $qc['user_id']); }
         unset($GLOBALS['comment']);
         foreach (['post', 'id', 'authordata', 'currentday', 'currentmonth', 'page', 'pages', 'multipage', 'more', 'numpages'] as $gk) { unset($GLOBALS[$gk]); }
         $GLOBALS['wp_the_query'] = new WP_Query();
@@ -216,6 +217,7 @@ if (isset($input['queries'])) {
         }
         foreach (array_keys($qc['filters'] ?? []) as $fh) { remove_all_filters(wprs_hook_spec($fh)[0]); }
         foreach (array_keys($hookCounts) as $ch) { remove_all_filters($ch); }
+        if (isset($qc['user_id'])) { wp_set_current_user(0); }
         $out[] = $results;
     }
     echo json_encode($out, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
@@ -243,6 +245,14 @@ foreach ($input['calls'] as $call) {
         add_filter($hook, $f, $hookPriority, 9);
         if (str_starts_with($hook, 'pre_option_')) { /* constant short-circuits get_option */ }
         $callFilters[] = [$hook, $f, $hookPriority];
+    }
+    $callCounts = [];
+    foreach (($call['counts'] ?? []) as $ch) {
+        [$chName, $chPriority] = wprs_hook_spec($ch);
+        $callCounts[$ch] = 0;
+        $cf = static function ($v = null) use (&$callCounts, $ch) { $callCounts[$ch]++; return $v; };
+        add_action($chName, $cf, $chPriority, 9);
+        $callFilters[] = [$chName, $cf, $chPriority];
     }
     try {
         $value = match ($call['fn']) {
@@ -272,6 +282,14 @@ foreach ($input['calls'] as $call) {
             'wp_trash_post' => wprs_post_result(wp_trash_post($a[0])),
             'wp_untrash_post' => wprs_post_result(wp_untrash_post($a[0])),
             'wp_delete_post' => wprs_post_result(wp_delete_post($a[0], $a[1] ?? false)),
+            'wp_delete_attachment' => wprs_post_result(wp_delete_attachment($a[0], $a[1] ?? true)),
+            'wp_get_original_image_path' => (function () use ($a) {
+                $f = static fn($u) => array_merge($u, ['basedir' => $a[2] ?? '/srv/uploads', 'error' => false]);
+                add_filter('upload_dir', $f);
+                try { return wp_get_original_image_path($a[0], $a[1] ?? false); } finally { remove_filter('upload_dir', $f); }
+            })(),
+            'count_users' => count_users($a[0] ?? 'time', $a[1] ?? null),
+            'count_many_users_posts' => count_many_users_posts($a[0] ?? [], $a[1] ?? 'post', $a[2] ?? false),
             'set_post_type' => set_post_type($a[0], $a[1]),
             'add_ping' => add_ping($a[0], $a[1]),
             'update_attached_file' => (function () use ($a) {
@@ -673,6 +691,7 @@ foreach ($input['calls'] as $call) {
     }
     restore_error_handler();
     foreach ($callFilters as [$hook, $f, $hookPriority]) { remove_filter($hook, $f, $hookPriority); }
+    if ($callCounts) { $row['counts'] = $callCounts; }
     if (isset($call['uids'])) { $row['dump'] = wprs_dump_users($call['uids']); }
     if (isset($call['ids'])) { $row['dump'] = wprs_dump($call['ids']); }
     if (!empty($call['dump_result']) && isset($row['value']) && is_int($row['value'])) { $row['dump'] = wprs_dump([$row['value']]); }
