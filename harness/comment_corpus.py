@@ -158,7 +158,7 @@ SOURCES.update({name: 'wp-includes/class-wp-customize-manager.php' for name in C
 RSSW_FUNCS = ['WP_Widget_RSS::form', 'WP_Widget_RSS::update']
 COUNTS.update({name: 48 for name in RSSW_FUNCS})
 SOURCES.update({name: 'wp-includes/widgets/class-wp-widget-rss.php' for name in RSSW_FUNCS})
-COUNTS.update({'wp_check_widget_editor_deps': 16, 'WP_REST_Request::from_url': 96, 'check_comment_flood_db': 12, 'wp_create_initial_comment_meta': 2})
+COUNTS.update({'wp_strip_inline_note_markers': 96, 'wp_check_widget_editor_deps': 16, 'WP_REST_Request::from_url': 96, 'check_comment_flood_db': 12, 'wp_create_initial_comment_meta': 2})
 SOURCES.update({'WP_REST_Request::from_url': REQ, 'wp_check_widget_editor_deps': WIDGETS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
@@ -1354,6 +1354,13 @@ def rssw_program(rng, function):
     return {'op': 'update', 'number': number, 'new': new, 'old': old}
 
 
+def note_html(rng):
+    parts = ['<p>', 'text ', 'more text', '<mark class="wp-note" data-id="1">', '<mark class="wp-note-foo">', '<mark>', '<mark class="a wp-note b" data-id="2">',
+             '</mark>', '</mark>', '</MARK >', '<MARK CLASS="WP-NOTE">', '<b>', '</b>', '<!-- </mark> -->', '<a title="</mark>">x</a>',
+             '<mark class=wp-note>', '<mark class="wp-note" />', '<br>', '&amp; ', '</p>', '<mark\tclass="wp-note">', '<mark data-x="wp-note">']
+    return ''.join(rng.choice(parts) for _ in range(rng.randint(1, 12)))
+
+
 def from_url_program(rng):
     pretty = rng.random() < .5
     urls = ['http://x.test/wp-json/wp/v2/posts?per_page=2&page=3', 'http://x.test/wp-json/', 'http://x.test/wp-json',
@@ -1601,6 +1608,8 @@ def programs(function):
             item = {'entries': entries}
         elif function == 'rest_ensure_request':
             item = {'value': rng.choice([hx('/wp/v2/posts'), hx(''), arr([('args', arr([]))]), {'array': []}, arr([('a', 1)])])}
+        elif function == 'wp_strip_inline_note_markers':
+            item = {'html': hx(note_html(rng))}
         elif function == 'wp_check_widget_editor_deps':
             n = len(out)
             item = {'scripts': [h for i, h in enumerate(['wp-edit-widgets', 'wp-customize-widgets', 'wp-editor']) if n >> i & 1],

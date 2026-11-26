@@ -81,6 +81,8 @@ fn call(
             .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_wp_comment_magic" => crate::comment_maintenance::wp_comment_magic(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_comment_type_batch" => {
             crate::comment_maintenance::scenario(ctx, args.first().unwrap_or(&Json::Null))
                 .map_err(wprs_theme::ThemeError::Unsupported)?

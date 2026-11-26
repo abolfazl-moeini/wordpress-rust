@@ -1215,6 +1215,7 @@ foreach ($inputs['cases'] as $case) {
                     ['do_all_pingbacks', 'do_all_enclosures', 'do_all_trackbacks', 'generic_ping']);
             }
         ),
+        'wp_strip_inline_note_markers' => ['result' => wprs_url_transport(wp_strip_inline_note_markers(hex2bin($in['html']['hex']))), 'calls' => []],
         'wp_check_widget_editor_deps' => (static function () use ($in) {
             $saved = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
             $scripts = wp_scripts();

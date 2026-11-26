@@ -49,6 +49,13 @@ function wprs_trackback($sc) {
     wprs_ping_reset($sc);
     return ['ret' => trackback($sc['url'], $sc['title'], $sc['excerpt'], $sc['post']), 'state' => wprs_ping_state($sc['post'])];
 }
+function wprs_wp_comment_magic($id, $names) {
+    $c = WP_Comment::get_instance($id);
+    if (!$c) { return ['instance' => false]; }
+    $props = [];
+    foreach ($names as $name) { $props[$name] = ['isset' => isset($c->$name), 'get' => $c->$name]; }
+    return ['instance' => ['comment_ID' => $c->comment_ID, 'comment_post_ID' => $c->comment_post_ID], 'props' => $props];
+}
 function wprs_do_all_trackbacks($sc) {
     global $wpdb;
     $wpdb->query("DELETE FROM {$wpdb->postmeta} WHERE post_id BETWEEN 9201 AND 9203 AND meta_key = '_trackbackme'");

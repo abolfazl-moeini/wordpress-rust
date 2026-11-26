@@ -12,9 +12,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 177 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2169 |
-| hook | 3110 | 508 |
-| method | 7528 | 1555 |
+| function | 4383 | 2170 |
+| hook | 3110 | 509 |
+| method | 7528 | 1562 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -3414,7 +3414,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_set_comment_status | wp-includes/comment.php | verified | wprs_rest::comment_deletes::set_comment_status (core callbacks only; other hooked callbacks refused explicitly); cli:comment:status, http:rest-comment-update-spam, admin:comment-moderation |
 | function | wp_should_disable_pings_for_environment | wp-includes/comment.php | verified | wprs_model::comment_api::wp_should_disable_pings_for_environment; suite:wp_should_disable_pings_for_environment |
 | function | wp_spam_comment | wp-includes/comment.php | verified | wprs_rest::comment_deletes::spam_comment; cli:comment:status, http:rest-comment-update-spam |
-| function | wp_strip_inline_note_markers | wp-includes/comment.php | verified | wprs-blocks::render default render_block callback; suite:do_blocks |
+| function | wp_strip_inline_note_markers | wp-includes/comment.php | verified | wprs_blocks::render::wp_strip_inline_note_markers; suite:do_blocks, suite:wp_strip_inline_note_markers |
 | function | wp_throttle_comment_flood | wp-includes/comment.php | verified | wprs_model::comment_api::wp_throttle_comment_flood; suite:wp_throttle_comment_flood |
 | function | wp_transition_comment_status | wp-includes/comment.php | verified | wprs_model::comment_api::wp_transition_comment_status; suite:wp_transition_comment_status |
 | function | wp_trash_comment | wp-includes/comment.php | verified | wprs_rest::comment_deletes::trash_comment (EMPTY_TRASH_DAYS set; hooked callbacks refused explicitly); cli:comment:status, http:rest-comment-delete-trash, http:rest-comment-note-delete-trash |
@@ -6025,7 +6025,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _register_widget_update_callback | wp-includes/widgets.php | verified | wprs_model::widgets_api::_register_widget_update_callback; suite:_register_widget_update_callback |
 | function | _wp_block_theme_register_classic_sidebars | wp-includes/widgets.php | verified | wprs-rest::sidebars::registered_sidebars + wprs-rest::widgets::render (loads wp_classic_sidebars theme mod for block themes); editor:administrator:widgets-get-block-theme, editor:administrator:widgets-get-block-theme-classic-sidebars, editor:administrator:widget-get-block-theme-classic-sidebars |
 | function | _wp_remove_unregistered_widgets | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_remove_unregistered_widgets; suite:_wp_remove_unregistered_widgets |
-| function | _wp_sidebars_changed | wp-includes/widgets.php | not started |  |
+| function | _wp_sidebars_changed | wp-includes/widgets.php | verified | src/admin/theme_switch.rs (after_switch_theme: retrieve_widgets( true ) via wprs_rest::retrieve_widgets); cli:theme:activate |
 | function | dynamic_sidebar | wp-includes/widgets.php | verified | wprs_model::widget_runtime::dynamic_sidebar; suite:dynamic_sidebar |
 | function | is_active_sidebar | wp-includes/widgets.php | verified | wprs_model::widgets_api::is_active_sidebar; suite:is_active_sidebar |
 | function | is_active_widget | wp-includes/widgets.php | verified | wprs_model::widgets_api::is_active_widget; suite:is_active_widget |
@@ -7108,7 +7108,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | customize_preview_init | wp-includes/class-wp-customize-manager.php | implemented | src/front.rs (customize_preview_init); admin_customize_ajax_check |
 | hook | customize_previewable_devices | wp-includes/class-wp-customize-manager.php | verified | src/admin/customize.rs (serve); admin:core |
 | hook | customize_refresh_nonces | wp-includes/class-wp-customize-manager.php | implemented | src/admin/customize_ajax.rs (handle_refresh_nonces); admin_customize_ajax_check |
-| hook | customize_register | wp-includes/class-wp-customize-manager.php | verified | src/admin/customize.rs (serve); admin:core |
+| hook | customize_register | wp-includes/theme.php | verified | src/admin/customize.rs (serve); admin:core |
 | hook | customize_save | wp-includes/class-wp-customize-manager.php | implemented | src/admin/customize_ajax.rs (handle_save); admin_customize_ajax_check |
 | hook | customize_save_after | wp-includes/class-wp-customize-manager.php | implemented | src/admin/customize_ajax.rs (handle_save); admin_customize_ajax_check |
 | hook | customize_save_response | wp-includes/class-wp-customize-manager.php | implemented | src/admin/customize_ajax.rs (handle_save); admin_customize_ajax_check |
@@ -8051,7 +8051,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | tag_feed_link | wp-includes/link-template.php | not started |  |
 | hook | taxonomy_feed_link | wp-includes/link-template.php | not started |  |
 | hook | the_feed_link | wp-includes/link-template.php | not started |  |
-| hook | the_permalink | wp-includes/link-template.php | not started |  |
+| hook | the_permalink | wp-includes/comment-template.php | verified | wprs-theme::comments (filter dispatched in comment_form / comment_date); theme:comment-blocks |
 | hook | the_posts_pagination_args | wp-includes/link-template.php | not started |  |
 | hook | the_privacy_policy_link | wp-includes/link-template.php | not started |  |
 | hook | the_shortlink | wp-includes/link-template.php | not started |  |
@@ -11970,22 +11970,22 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Classic_To_Block_Menu_Converter::to_blocks | wp-includes/class-wp-classic-to-block-menu-converter.php | not started |  |
 | method | WP_Comment_Query::__call | wp-includes/class-wp-comment-query.php | verified | wprs_model::comment_query; suite:WP_Comment_Query::__call |
 | method | WP_Comment_Query::__construct | wp-includes/class-wp-comment-query.php | verified | wprs_model::comment_query; suite:WP_Comment_Query::__construct |
-| method | WP_Comment_Query::fill_descendants | wp-includes/class-wp-comment-query.php | not started |  |
+| method | WP_Comment_Query::fill_descendants | wp-includes/class-wp-comment-query.php | verified | wp-includes/wprs-theme/src/comments.rs::query_comments (threaded); theme:comment-blocks |
 | method | WP_Comment_Query::get_comment_ids | wp-includes/class-wp-comment-query.php | verified | wp-includes/wprs-rest/src/comments.rs::comment_orderby; http:rest-comments |
 | method | WP_Comment_Query::get_comments | wp-includes/class-wp-comment-query.php | verified | wp-includes/wprs-theme/src/comments.rs::query_comments; theme:comment-blocks |
 | method | WP_Comment_Query::get_search_sql | wp-includes/class-wp-comment-query.php | verified | wprs-rest::comments::get_items search; http:rest-comments-search, http:rest-comments-search-content |
 | method | WP_Comment_Query::parse_order | wp-includes/class-wp-comment-query.php | verified | wprs_model::comment_query; suite:WP_Comment_Query::parse_order |
 | method | WP_Comment_Query::parse_orderby | wp-includes/class-wp-comment-query.php | verified | wprs-rest::comments::comment_orderby (REST orderby values); http:rest-comments-orderby-id, http:rest-comments-orderby-date, http:rest-comments-orderby-post, http:rest-comments-orderby-type, http:rest-comments-orderby-include |
 | method | WP_Comment_Query::parse_query | wp-includes/class-wp-comment-query.php | verified | wprs_model::comment_query; suite:WP_Comment_Query::parse_query |
-| method | WP_Comment_Query::query | wp-includes/class-wp-comment-query.php | not started |  |
-| method | WP_Comment_Query::set_found_comments | wp-includes/class-wp-comment-query.php | not started |  |
+| method | WP_Comment_Query::query | wp-includes/class-wp-comment-query.php | verified | wp-includes/wprs-theme/src/comments.rs::query_comments; wprs-rest::comments::get_items; theme:comment-blocks, http:rest-comments |
+| method | WP_Comment_Query::set_found_comments | wp-includes/class-wp-comment-query.php | verified | wp-includes/wprs-theme/src/comments.rs::found_comments (page count of the comment template); theme:comment-blocks |
 | method | WP_Comment::__construct | wp-includes/class-wp-comment.php | verified | wprs_model::comment_object::WpComment; suite:WP_Comment::__construct |
-| method | WP_Comment::__get | wp-includes/class-wp-comment.php | not started |  |
-| method | WP_Comment::__isset | wp-includes/class-wp-comment.php | not started |  |
+| method | WP_Comment::__get | wp-includes/class-wp-comment.php | verified | src/comment_maintenance.rs::wp_comment_magic (comment row by id; post_fields read through get_post); theme:tags-comment-db |
+| method | WP_Comment::__isset | wp-includes/class-wp-comment.php | verified | src/comment_maintenance.rs::wp_comment_magic (comment row by id; post_fields read through get_post); theme:tags-comment-db |
 | method | WP_Comment::add_child | wp-includes/class-wp-comment.php | verified | wprs_model::comment_object::WpComment; suite:WP_Comment::add_child |
 | method | WP_Comment::get_child | wp-includes/class-wp-comment.php | verified | wprs_model::comment_object::WpComment; suite:WP_Comment::get_child |
 | method | WP_Comment::get_children | wp-includes/class-wp-comment.php | verified | wprs_model::comment_object::WpComment; suite:WP_Comment::get_children |
-| method | WP_Comment::get_instance | wp-includes/class-wp-comment.php | not started |  |
+| method | WP_Comment::get_instance | wp-includes/class-wp-comment.php | verified | src/comment_maintenance.rs::wp_comment_magic (comment row by id; post_fields read through get_post); theme:tags-comment-db |
 | method | WP_Comment::populated_children | wp-includes/class-wp-comment.php | verified | wprs_model::comment_object::WpComment; suite:WP_Comment::populated_children |
 | method | WP_Comment::to_array | wp-includes/class-wp-comment.php | verified | wprs_model::comment_object::WpComment; suite:WP_Comment::to_array |
 | method | WP_Connector_Registry::get_all_registered | wp-includes/class-wp-connector-registry.php | not started |  |
@@ -13570,7 +13570,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | wpdb::timer_start | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::timer_stop | wp-includes/class-wpdb.php | not started |  |
 | method | wpdb::update | wp-includes/class-wpdb.php | not started |  |
-| method | anonymous@4586::remove_token | wp-includes/comment.php | not started |  |
+| method | anonymous@4586::remove_token | wp-includes/comment.php | verified | wprs_html::tag_processor::TagProcessor::remove_current_token; suite:wp_strip_inline_note_markers |
 | method | WP_Customize_Background_Image_Control::__construct | wp-includes/customize/class-wp-customize-background-image-control.php | not started |  |
 | method | WP_Customize_Background_Image_Control::enqueue | wp-includes/customize/class-wp-customize-background-image-control.php | not started |  |
 | method | WP_Customize_Background_Image_Setting::update | wp-includes/customize/class-wp-customize-background-image-setting.php | not started |  |

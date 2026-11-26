@@ -195,6 +195,10 @@ DB_OPS = [
     _op('get_approved_comments', 5, {'number': 2, 'offset': 1, 'order': 'desc'}),
     *[_op('get_lastcommentmodified', tz) for tz in ('server', 'gmt', 'blog', 'GMT', 'Blog', 'bogus', '')],
     _op('get_lastcommentmodified'),
+    *[_op('wprs_wp_comment_magic', cid, ['post_author', 'post_date', 'post_content', 'post_title', 'post_excerpt', 'post_status',
+                                         'comment_status', 'ping_status', 'post_name', 'to_ping', 'pinged', 'post_parent', 'guid',
+                                         'menu_order', 'post_type', 'post_mime_type', 'comment_count', 'children', 'bogus', 'post_ID'])
+      for cid in (1, 2, 3, 4, 5, 0, -5, 999999, '2abc')],
 ]
 
 

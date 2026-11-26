@@ -1224,33 +1224,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_strip_inline_note_markers",
         10,
         1,
-        |_, a| {
-            // comment.php::wp_strip_inline_note_markers: unwrap note <mark>s.
-            let content = content_of(a);
-            if !content.windows(7).any(|w| w == b"wp-note") {
-                return Ok(Value::String(content));
-            }
-            let mut processor = TagProcessor::new(content);
-            let query = wprs_html::tag_processor::Query {
-                tag_name: Some(b"MARK".to_vec()),
-                visit_closers: true,
-                ..Default::default()
-            };
-            let mut stack: Vec<bool> = Vec::new();
-            while processor.next_tag(Some(&query)) {
-                let is_note = if processor.is_tag_closer() {
-                    stack.pop().unwrap_or(false)
-                } else {
-                    let is_note = processor.has_class(b"wp-note") == Some(true);
-                    stack.push(is_note);
-                    is_note
-                };
-                if is_note {
-                    processor.remove_current_token();
-                }
-            }
-            Ok(Value::String(processor.get_updated_html()))
-        },
+        |_, a| Ok(Value::String(wp_strip_inline_note_markers(content_of(a)))),
     );
     add(
         registry,
@@ -1976,4 +1950,33 @@ fn dimensions_support(block: &Value, content: Vec<u8>) -> Result<Value, RenderEr
         }
     }
     Ok(Value::String(tags.get_updated_html()))
+}
+
+/// comment.php::wp_strip_inline_note_markers( $block_content ): unwraps the
+/// `<mark class="wp-note">` markers (opener and matching closer), keeping the
+/// text they wrap.
+pub fn wp_strip_inline_note_markers(content: Vec<u8>) -> Vec<u8> {
+    if !content.windows(7).any(|w| w == b"wp-note") {
+        return content;
+    }
+    let mut processor = TagProcessor::new(content);
+    let query = wprs_html::tag_processor::Query {
+        tag_name: Some(b"MARK".to_vec()),
+        visit_closers: true,
+        ..Default::default()
+    };
+    let mut stack: Vec<bool> = Vec::new();
+    while processor.next_tag(Some(&query)) {
+        let is_note = if processor.is_tag_closer() {
+            stack.pop().unwrap_or(false)
+        } else {
+            let is_note = processor.has_class(b"wp-note") == Some(true);
+            stack.push(is_note);
+            is_note
+        };
+        if is_note {
+            processor.remove_current_token();
+        }
+    }
+    processor.get_updated_html()
 }

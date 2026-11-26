@@ -1511,9 +1511,10 @@
     ]
   },
   "function:wp-includes/comment.php:wp_strip_inline_note_markers": {
-    "rust": "wprs-blocks::render default render_block callback",
+    "rust": "wprs_blocks::render::wp_strip_inline_note_markers",
     "cases": [
-      "suite:do_blocks"
+      "suite:do_blocks",
+      "suite:wp_strip_inline_note_markers"
     ]
   },
   "function:wp-includes/block-supports/elements.php:wp_render_elements_class_name": {
@@ -36315,6 +36316,55 @@
     "rust": "src/comment_pings.rs::trackback",
     "cases": [
       "theme:tags-pings"
+    ]
+  },
+  "function:wp-includes/widgets.php:_wp_sidebars_changed": {
+    "rust": "src/admin/theme_switch.rs (after_switch_theme: retrieve_widgets( true ) via wprs_rest::retrieve_widgets)",
+    "cases": [
+      "cli:theme:activate"
+    ]
+  },
+  "method:wp-includes/comment.php:anonymous@4586::remove_token": {
+    "rust": "wprs_html::tag_processor::TagProcessor::remove_current_token",
+    "cases": [
+      "suite:wp_strip_inline_note_markers"
+    ]
+  },
+  "method:wp-includes/class-wp-comment-query.php:WP_Comment_Query::query": {
+    "rust": "wp-includes/wprs-theme/src/comments.rs::query_comments; wprs-rest::comments::get_items",
+    "cases": [
+      "theme:comment-blocks",
+      "http:rest-comments"
+    ]
+  },
+  "method:wp-includes/class-wp-comment-query.php:WP_Comment_Query::set_found_comments": {
+    "rust": "wp-includes/wprs-theme/src/comments.rs::found_comments (page count of the comment template)",
+    "cases": [
+      "theme:comment-blocks"
+    ]
+  },
+  "method:wp-includes/class-wp-comment-query.php:WP_Comment_Query::fill_descendants": {
+    "rust": "wp-includes/wprs-theme/src/comments.rs::query_comments (threaded)",
+    "cases": [
+      "theme:comment-blocks"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::get_instance": {
+    "rust": "src/comment_maintenance.rs::wp_comment_magic (comment row by id; post_fields read through get_post)",
+    "cases": [
+      "theme:tags-comment-db"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::__get": {
+    "rust": "src/comment_maintenance.rs::wp_comment_magic (comment row by id; post_fields read through get_post)",
+    "cases": [
+      "theme:tags-comment-db"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::__isset": {
+    "rust": "src/comment_maintenance.rs::wp_comment_magic (comment row by id; post_fields read through get_post)",
+    "cases": [
+      "theme:tags-comment-db"
     ]
   }
 }
