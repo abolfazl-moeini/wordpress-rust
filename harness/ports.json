@@ -48747,5 +48747,21 @@
     "cases": [
       "suite:wp_map_nav_menu_locations"
     ]
+  },
+  "function:wp-includes/nav-menu.php:wp_update_nav_menu_object": {
+    "rust": "wp-includes/wprs-rest/src/term_writes.rs::update_nav_menu_object",
+    "cases": [
+      "editor:administrator:menu-create-full",
+      "editor:administrator:menu-create-exists",
+      "editor:administrator:menu-update-rename",
+      "editor:administrator:menu-update-conflict"
+    ]
+  },
+  "function:wp-includes/nav-menu.php:wp_create_nav_menu": {
+    "rust": "wp-includes/wprs-rest/src/term_writes.rs::update_nav_menu_object (insert branch when the menu does not exist)",
+    "cases": [
+      "editor:administrator:menu-create-full",
+      "editor:administrator:menu-create"
+    ]
   }
 }

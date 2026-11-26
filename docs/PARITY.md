@@ -4923,7 +4923,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_nav_menus | wp-includes/nav-menu.php | verified | src/nav_menu_registry.rs; suite:wp_map_nav_menu_locations |
 | function | unregister_nav_menu | wp-includes/nav-menu.php | verified | src/nav_menu_registry.rs; suite:wp_map_nav_menu_locations |
 | function | update_menu_item_cache | wp-includes/nav-menu.php | not started |  |
-| function | wp_create_nav_menu | wp-includes/nav-menu.php | not started |  |
+| function | wp_create_nav_menu | wp-includes/nav-menu.php | implemented | wp-includes/wprs-rest/src/term_writes.rs::update_nav_menu_object (insert branch when the menu does not exist); editor:administrator:menu-create-full, editor:administrator:menu-create |
 | function | wp_delete_nav_menu | wp-includes/nav-menu.php | implemented | wp-includes/wprs-rest/src/term_writes.rs::delete_menu; http:rest-term-create-category, http:rest-term-update-category |
 | function | wp_get_associated_nav_menu_items | wp-includes/nav-menu.php | implemented | wprs-rest::term_writes::associated_nav_menu_items (post_type lookup for attachment deletion); http:rest-term-create-category, http:rest-term-update-category, media:upload |
 | function | wp_get_nav_menu_items | wp-includes/nav-menu.php | not started |  |
@@ -4933,7 +4933,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_map_nav_menu_locations | wp-includes/nav-menu.php | verified | src/nav_menu_registry.rs; suite:wp_map_nav_menu_locations |
 | function | wp_setup_nav_menu_item | wp-includes/nav-menu.php | implemented | wprs-rest::menu_items::setup_nav_menu_item; admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu, editor:administrator:menu-items-get-item, editor:administrator:menu-items-get-texts, editor:administrator:menu-item-create-page, editor:administrator:menu-item-create-category, editor:administrator:menu-item-create-archive-post |
 | function | wp_update_nav_menu_item | wp-includes/nav-menu.php | implemented | wprs-rest::menu_items::save_nav_menu_item and wp_update_nav_menu_item; editor:administrator:menu-item-create, editor:administrator:menu-item-update, editor:administrator:menu-item-put, editor:administrator:menu-item-patch |
-| function | wp_update_nav_menu_object | wp-includes/nav-menu.php | not started |  |
+| function | wp_update_nav_menu_object | wp-includes/nav-menu.php | implemented | wp-includes/wprs-rest/src/term_writes.rs::update_nav_menu_object; editor:administrator:menu-create-full, editor:administrator:menu-create-exists, editor:administrator:menu-update-rename, editor:administrator:menu-update-conflict |
 | function | add_network_option | wp-includes/option.php | implemented | wprs_options::site::add_network; suite:add_network_option |
 | function | add_option | wp-includes/option.php | implemented | wprs-options::add (string-name API; supported sanitizer branches); suite:options, options:live-reads |
 | function | add_site_option | wp-includes/option.php | implemented | wprs-options::site::add (single-site string-name branch only; network storage deferred); suite:options, transients:live-ctx |
