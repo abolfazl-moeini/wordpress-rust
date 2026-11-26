@@ -542,6 +542,15 @@ fn general_op(ctx: &mut Ctx, op: &Json) -> Json {
                 Err(e) => json!({"error": e}),
             }
         }
+        Some("deps") => crate::deps_check::run(ctx, op),
+        Some("modules") => crate::deps_check::run_modules(ctx, op),
+        Some("cron") => crate::cron_check::run(ctx, op),
+        Some("wpdb") => crate::wpdb_check::run(ctx, op),
+        Some("cattpl") => crate::category_template_check::run(ctx, op),
+        Some("vars") => crate::vars_check::run(ctx, op),
+        Some("loader") => crate::vars_check::loader(ctx, op),
+        Some("theme_files") => crate::vars_check::theme_files(ctx, op),
+        Some("default_supports") => crate::vars_check::default_supports(ctx),
         Some("jit") => {
             let result = wprs_theme::classic::head::custom_header_background_just_in_time(ctx);
             if let Err(e) = result {
@@ -740,7 +749,7 @@ fn resource_op(ctx: &mut Ctx, op: &Json) -> Json {
     }
 }
 
-type FilterFn = std::sync::Arc<dyn Fn(&mut Ctx, &[Value]) -> Value + Send + Sync>;
+pub(crate) type FilterFn = std::sync::Arc<dyn Fn(&mut Ctx, &[Value]) -> Value + Send + Sync>;
 
 fn part_op(ctx: &mut Ctx, op: &Json) -> Json {
     use std::sync::{Arc, Mutex};
@@ -825,7 +834,20 @@ fn restore_options(ctx: &mut Ctx, saved: Vec<(&'static str, Value)>) {
 /// Run each program of the suite and return one result list per program.
 pub fn run(ctx: &mut Ctx, input: &Json) -> Json {
     let programs = input["programs"].as_array().cloned().unwrap_or_default();
-    if input["suite"].as_str() == Some("general-template:funcs") {
+    if matches!(
+        input["suite"].as_str(),
+        Some(
+            "general-template:funcs"
+                | "general-template:deps"
+                | "general-template:modules"
+                | "theme-api:cron"
+                | "theme-api:wpdb"
+                | "theme-api:category-template"
+                | "theme-api:vars"
+                | "theme-api:theme-files"
+                | "general-template:loader"
+        )
+    ) {
         return Json::Array(
             programs
                 .iter()

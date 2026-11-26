@@ -10,6 +10,21 @@ pub struct Block {
     pub inner_content: Vec<Option<Vec<u8>>>,
 }
 impl Block {
+    pub fn from_parts(
+        name: Option<Vec<u8>>,
+        attrs: Value,
+        inner_blocks: Vec<Block>,
+        inner_html: Vec<u8>,
+        inner_content: Vec<Option<Vec<u8>>>,
+    ) -> Self {
+        Self {
+            name,
+            attrs,
+            inner_blocks,
+            inner_html,
+            inner_content,
+        }
+    }
     fn new(name: Option<Vec<u8>>, attrs: Value) -> Self {
         Self {
             name,
@@ -54,12 +69,32 @@ pub struct Token {
     pub start: usize,
     pub length: usize,
 }
-struct Frame {
-    block: Block,
-    token_start: usize,
-    token_length: usize,
-    previous: usize,
-    leading: Option<usize>,
+#[derive(Debug, Clone, PartialEq)]
+pub struct Frame {
+    pub block: Block,
+    pub token_start: usize,
+    pub token_length: usize,
+    pub previous: usize,
+    pub leading: Option<usize>,
+}
+
+impl Frame {
+    /// `WP_Block_Parser_Frame::__construct`
+    pub fn new(
+        block: Block,
+        token_start: usize,
+        token_length: usize,
+        prev_offset: Option<usize>,
+        leading_html_start: Option<usize>,
+    ) -> Self {
+        Self {
+            block,
+            token_start,
+            token_length,
+            previous: prev_offset.unwrap_or(token_start + token_length),
+            leading: leading_html_start,
+        }
+    }
 }
 pub struct Parser<'a> {
     document: &'a [u8],
@@ -215,6 +250,55 @@ impl<'a> Parser<'a> {
             at += 1;
         }
         None
+    }
+    pub fn freeform(&self, inner_html: &[u8]) -> Block {
+        Block::freeform(inner_html)
+    }
+    pub fn set_offset(&mut self, offset: usize) {
+        self.offset = offset;
+    }
+    pub fn push_frame(&mut self, frame: Frame) {
+        self.stack.push(frame);
+    }
+    pub fn output(&self) -> &[Block] {
+        &self.output
+    }
+    pub fn stack(&self) -> &[Frame] {
+        &self.stack
+    }
+    /// `WP_Block_Parser::add_freeform( $length = null )`
+    pub fn add_freeform_len(&mut self, length: Option<i64>) {
+        let len = match length {
+            Some(n) if n != 0 => n,
+            _ => self.document.len() as i64 - self.offset as i64,
+        };
+        if len == 0 {
+            return;
+        }
+        let doc_len = self.document.len() as i64;
+        let start = (self.offset as i64).min(doc_len).max(0);
+        let end = if len < 0 {
+            (doc_len + len).max(start)
+        } else {
+            (start + len).min(doc_len)
+        };
+        let slice = &self.document[start as usize..end as usize];
+        self.output.push(Block::freeform(slice));
+    }
+    /// `WP_Block_Parser::add_inner_block`
+    pub fn add_inner_block(
+        &mut self,
+        block: Block,
+        token_start: usize,
+        token_length: usize,
+        last_offset: Option<usize>,
+    ) {
+        let last = last_offset.filter(|&v| v != 0);
+        self.add_inner(block, token_start, token_length, last);
+    }
+    /// `WP_Block_Parser::add_block_from_stack`
+    pub fn add_block_from_stack(&mut self, end_offset: Option<usize>) {
+        self.add_from_stack(end_offset);
     }
     fn add_freeform(&mut self) {
         if self.offset < self.document.len() {
