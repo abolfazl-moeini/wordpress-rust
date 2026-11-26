@@ -74,12 +74,8 @@ pub(crate) fn the_title(
 
 /// the_title_attribute( $args ): ( return, echo ).
 pub(crate) fn the_title_attribute(ctx: &mut Ctx, args: &Value) -> Result<(Value, Vec<u8>)> {
-    let given = match args {
-        Value::Array(a) => a.clone(),
-        Value::String(s) if s.is_empty() => PhpArray::new(),
-        Value::Null => PhpArray::new(),
-        _ => return Err("the_title_attribute() with a query string".into()),
-    };
+    let given =
+        wprs_formatting::query_arg::wp_parse_args(ctx, args, &Value::Array(PhpArray::new()));
     let get = |name: &str| {
         given
             .get(&Key::from_bytes(name.as_bytes().to_vec()))
@@ -246,12 +242,8 @@ pub(crate) fn post_custom(ctx: &mut Ctx, key: &Value) -> Result<Value> {
 
 /// wp_link_pages( $args ) for the global post: ( return, echo ).
 pub(crate) fn wp_link_pages(ctx: &mut Ctx, args: &Value) -> Result<(Value, Vec<u8>)> {
-    let given = match args {
-        Value::Array(a) => a.clone(),
-        Value::String(s) if s.is_empty() => PhpArray::new(),
-        Value::Null => PhpArray::new(),
-        _ => return Err("wp_link_pages() with a query string".into()),
-    };
+    let given =
+        wprs_formatting::query_arg::wp_parse_args(ctx, args, &Value::Array(PhpArray::new()));
     let echo = given
         .get(&Key::from_bytes(b"echo".to_vec()))
         .is_none_or(|v| v.to_bool());

@@ -1,0 +1,435 @@
+<?php
+require_once __DIR__ . "/golden-output.php";
+// SimplePie classes load through the autoloader this file registers.
+require_once ABSPATH . WPINC . '/class-simplepie.php';
+// Test oracle only. Runs the real pinned classes of wp-includes/Requests/src.
+class Wprs_Rq_Stringable { public function __toString(): string { return 'stringable'; } }
+class Wprs_Rq_ArrayAccess implements ArrayAccess {
+    public function offsetExists($o): bool { return false; }
+    public function offsetGet($o): mixed { return null; }
+    public function offsetSet($o, $v): void {}
+    public function offsetUnset($o): void {}
+}
+class Wprs_Rq_Traversable implements IteratorAggregate { public function getIterator(): Iterator { return new ArrayIterator([]); } }
+class Wprs_Rq_Cb {
+    public $tag;
+    public function __construct($tag) { $this->tag = $tag; }
+    public function __invoke(...$p) { $GLOBALS['wprs_rq_log'][] = [$this->tag, $p]; }
+}
+function wprs_rq_cb_fn(...$p) { $GLOBALS['wprs_rq_log'][] = ['fn', $p]; }
+/** A tagged JSON value decoded to PHP: {hex}, {array}, {obj}, {cb}. */
+function wprs_rq_in($v) {
+    if (!is_array($v)) { return $v; }
+    if (isset($v['hex'])) { return hex2bin($v['hex']); }
+    if (array_key_exists('hooks', $v)) { return new \WpOrg\Requests\Hooks(); }
+    if (isset($v['cookie'])) {
+        $c = $v['cookie'];
+        return new \WpOrg\Requests\Cookie(wprs_rq_in($c['name']), wprs_rq_in($c['value']), wprs_rq_in($c['attrs']), [], $c['ref']);
+    }
+    if (isset($v['dict'])) { return new \WpOrg\Requests\Utility\CaseInsensitiveDictionary(wprs_rq_in($v['dict'])); }
+    if (isset($v['cb'])) { return new Wprs_Rq_Cb(wprs_rq_in($v['cb'])); }
+    if (isset($v['obj'])) {
+        return match ($v['obj']) {
+            'stringable' => new Wprs_Rq_Stringable(),
+            'arrayaccess' => new Wprs_Rq_ArrayAccess(),
+            'traversable' => new Wprs_Rq_Traversable(),
+            'curlhandle' => curl_init(),
+            default => new stdClass(),
+        };
+    }
+    $array = [];
+    foreach ($v['array'] as [$key, $item]) { $array[wprs_rq_in($key)] = wprs_rq_in($item); }
+    return $array;
+}
+/** A PHP value in the same tagged form. */
+function wprs_rq_out($v) {
+    if (is_string($v)) { return ['hex' => bin2hex($v)]; }
+    if (is_array($v)) {
+        $out = [];
+        foreach ($v as $key => $item) { $out[] = [is_string($key) ? ['hex' => bin2hex($key)] : $key, wprs_rq_out($item)]; }
+        return ['array' => $out];
+    }
+    if (is_float($v) && !is_finite($v)) { return ['float' => is_nan($v) ? 'NAN' : ($v < 0 ? '-INF' : 'INF')]; }
+    if ($v instanceof \WpOrg\Requests\Response) {
+        return wprs_rq_out(['body' => $v->body, 'raw' => $v->raw, 'headers' => $v->headers->getAll(), 'status_code' => $v->status_code, 'protocol_version' => $v->protocol_version,
+            'success' => $v->success, 'redirects' => $v->redirects, 'url' => $v->url]);
+    }
+    if ($v instanceof \WpOrg\Requests\Cookie) { return ['cookie' => wprs_rq_out(wprs_rq_cookie_dump($v))]; }
+    if ($v instanceof Wprs_Rq_Cb) { return ['cb' => wprs_rq_out($v->tag)]; }
+    if (is_object($v)) { return ['object' => get_class($v)]; }
+    return $v;
+}
+/** Runs $fn; a thrown exception is the case's result. */
+function wprs_rq_run(callable $fn) {
+    set_error_handler(static fn() => true);
+    try {
+        return ['ok' => wprs_rq_out($fn())];
+    } catch (Throwable $e) {
+        // A TypeError from a user function also names the call site: drop it.
+        return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    } finally {
+        restore_error_handler();
+    }
+}
+/** One dictionary/headers program: constructor, then each op; reports every result and the final contents. */
+function wprs_rq_program(array $in) {
+    $cls = $in['headers'] ? \WpOrg\Requests\Response\Headers::class : \WpOrg\Requests\Utility\CaseInsensitiveDictionary::class;
+    set_error_handler(static fn() => true);
+    try {
+        $o = new $cls(wprs_rq_in($in['data']));
+    } catch (Throwable $e) {
+        restore_error_handler();
+        // A TypeError from a user function also names the call site: drop it.
+        return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    }
+    restore_error_handler();
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $a = array_map('wprs_rq_in', array_slice($op, 1));
+        $results[] = wprs_rq_run(static function () use ($o, $op, $a) {
+            switch ($op[0]) {
+                case 'set': $o[$a[0]] = $a[1]; return null;
+                case 'get': return $o[$a[0]];
+                case 'exists': return isset($o[$a[0]]);
+                case 'unset': unset($o[$a[0]]); return null;
+                case 'getall': return $o->getAll();
+                case 'iter': return iterator_to_array($o->getIterator(), true);
+                case 'values': return $o->getValues($a[0]);
+                case 'flatten': return $o->flatten($a[0]);
+            }
+        });
+    }
+    return ['results' => $results, 'all' => wprs_rq_out($o->getAll())];
+}
+/** A value for an Iri program: {iri: "..."} is an Iri object. */
+function wprs_rq_iri_in($v) {
+    if (is_array($v) && isset($v['iri'])) { return new \WpOrg\Requests\Iri($v['iri']); }
+    return wprs_rq_in($v);
+}
+/** The Iri's seven properties (not its normalization table). */
+function wprs_rq_iri_dump($o) {
+    $props = (function () { return get_object_vars($this); })->call($o);
+    unset($props['normalization']);
+    return $props;
+}
+/** One Iri program: constructor, then each op, then the final properties. */
+function wprs_rq_iri_program(array $in) {
+    set_error_handler(static fn() => true);
+    try {
+        $o = new \WpOrg\Requests\Iri(wprs_rq_in($in['ctor']));
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), $e->getMessage()]];
+    }
+    restore_error_handler();
+    $call = static fn(string $method, array $args) => (function () use ($method, $args) { return $this->$method(...$args); })->call($o);
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $a = array_map('wprs_rq_iri_in', array_slice($op, 1));
+        $results[] = wprs_rq_run(static function () use ($o, $op, $a, $call) {
+            switch ($op[0]) {
+                case 'get': $n = $a[0]; return $o->$n;
+                case 'set': $n = $a[0]; $o->$n = $a[1]; return wprs_rq_iri_dump($o);
+                case 'isset': $n = $a[0]; return isset($o->$n);
+                case 'unset': $n = $a[0]; unset($o->$n); return wprs_rq_iri_dump($o);
+                case 'tostring': return (string) $o;
+                case 'valid': return $o->is_valid();
+                case 'wakeup': return unserialize(serialize($o));
+                case 'pct': return $call('remove_iunreserved_percent_encoded', [[0 => $a[0]]]);
+                case 'absolutize':
+                    $r = \WpOrg\Requests\Iri::absolutize($a[0], $a[1]);
+                    return false === $r ? false : ['props' => wprs_rq_iri_dump($r), 'iri' => $r->iri];
+                case 'call':
+                    $method = $op[1] === null ? '' : $a[0];
+                    $r = $call($op[1], array_slice($a, 1));
+                    return in_array($op[1], ['scheme_normalization'], true) || str_starts_with($op[1], 'set_') ? ['ret' => $r, 'props' => wprs_rq_iri_dump($o)] : $r;
+            }
+        });
+    }
+    return ['results' => $results, 'all' => wprs_rq_out(wprs_rq_iri_dump($o))];
+}
+/** Hooks / Auth\Basic / Proxy\Http program: an object plus a Hooks registry, then each op. */
+function wprs_rq_obj_program(array $in) {
+    $GLOBALS['wprs_rq_log'] = [];
+    $hooks = new \WpOrg\Requests\Hooks();
+    $obj = null;
+    set_error_handler(static fn() => true);
+    try {
+        if ('basic' === $in['kind']) { $obj = new \WpOrg\Requests\Auth\Basic(wprs_rq_in($in['ctor'])); }
+        elseif ('proxy' === $in['kind']) { $obj = new \WpOrg\Requests\Proxy\Http(wprs_rq_in($in['ctor'])); }
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), $e->getMessage()]];
+    }
+    restore_error_handler();
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $a = array_map('wprs_rq_in', array_slice($op, 1));
+        $results[] = wprs_rq_run(static function () use ($hooks, $obj, $op, $a) {
+            $before = count($GLOBALS['wprs_rq_log']);
+            switch ($op[0]) {
+                case 'register': $hooks->register($a[0], $a[1], $a[2]); return null;
+                case 'dispatch':
+                    $r = $hooks->dispatch($a[0], $a[1]);
+                    return ['ret' => $r, 'log' => array_slice($GLOBALS['wprs_rq_log'], $before)];
+                case 'wakeup': return unserialize(serialize($hooks));
+                case 'attach': $obj->register($hooks); return null;
+                case 'header': $out = $a[0]; $obj->fsockopen_header($out); return $out;
+                case 'socket': $out = $a[0]; $obj->fsockopen_remote_socket($out); return $out;
+                case 'hostpath': $out = $a[0]; $obj->fsockopen_remote_host_path($out, $a[1]); return $out;
+                case 'auth': return $obj instanceof \WpOrg\Requests\Auth\Basic ? $obj->getAuthString() : $obj->get_auth_string();
+            }
+        });
+    }
+    $hooks_dump = (function () { return $this->hooks; })->call($hooks);
+    $props = null === $obj ? null : (array) $obj;
+    return ['results' => $results, 'hooks' => wprs_rq_out($hooks_dump), 'obj' => wprs_rq_out($props)];
+}
+class Wprs_Rq_Caller {
+    public static function ia(...$a) { return \WpOrg\Requests\Exception\InvalidArgument::create($a[0], $a[1], $a[2], gettype($a[3])); }
+    public static function ac(...$a) { return \WpOrg\Requests\Exception\ArgumentCount::create(...$a); }
+}
+/** An Exception object as the oracle dumps it. */
+function wprs_rq_exc_dump(Throwable $e) {
+    return ['class' => get_class($e), 'message' => $e->getMessage(), 'code' => $e->getCode(), 'type' => method_exists($e, 'getType') ? $e->getType() : null,
+        'data' => method_exists($e, 'getData') ? $e->getData() : null, 'reason' => method_exists($e, 'getReason') ? $e->getReason() : null];
+}
+/** A value that may be a Response ({response: status_code}) or a plain value. */
+function wprs_rq_resp_in($v) {
+    if (is_array($v) && array_key_exists('response', $v)) {
+        $r = new \WpOrg\Requests\Response();
+        $r->status_code = wprs_rq_in($v['response']);
+        return $r;
+    }
+    return wprs_rq_in($v);
+}
+/** One exception / create / Response program. */
+function wprs_rq_misc_program(array $in) {
+    set_error_handler(static fn() => true);
+    try {
+        if (isset($in['exc'])) {
+            $e = $in['exc'];
+            $args = array_map('wprs_rq_resp_in', $e['args']);
+            $class = match ($e['kind']) {
+                'exception' => \WpOrg\Requests\Exception::class,
+                'curl' => \WpOrg\Requests\Exception\Transport\Curl::class,
+                'Http' => \WpOrg\Requests\Exception\Http::class,
+                default => '\\WpOrg\\Requests\\Exception\\Http\\' . $e['kind'],
+            };
+            return ['ok' => wprs_rq_out(wprs_rq_exc_dump(new $class(...$args)))];
+        }
+        if (isset($in['get_class'])) {
+            return ['ok' => wprs_rq_out(\WpOrg\Requests\Exception\Http::get_class(wprs_rq_in($in['get_class'])))];
+        }
+        if (isset($in['create'])) {
+            $a = array_map('wprs_rq_in', $in['args']);
+            $e = 'ia' === $in['create'] ? Wprs_Rq_Caller::ia(...$a) : Wprs_Rq_Caller::ac(...$a);
+            return ['ok' => wprs_rq_out(['class' => get_class($e), 'message' => $e->getMessage(), 'type' => $e instanceof \WpOrg\Requests\Exception ? $e->getType() : null])];
+        }
+        $r = new \WpOrg\Requests\Response();
+        foreach ($in['response'] as $k => $v) { $r->$k = wprs_rq_in($v); }
+        $results = [];
+        foreach ($in['ops'] as $op) {
+            $a = array_map('wprs_rq_in', array_slice($op, 1));
+            $results[] = wprs_rq_run(static function () use ($r, $op, $a) {
+                switch ($op[0]) {
+                    case 'is_redirect': return $r->is_redirect();
+                    case 'throw': $r->throw_for_status(...$a); return null;
+                    case 'decode': return $r->decode_body(...$a);
+                    case 'construct': $n = new \WpOrg\Requests\Response(); return ['headers' => get_class($n->headers), 'cookies' => get_class($n->cookies), 'body' => $n->body, 'status' => $n->status_code, 'redirects' => $n->redirects];
+                }
+            });
+        }
+        return ['results' => $results];
+    } finally {
+        restore_error_handler();
+    }
+}
+/** A Cookie as the oracle dumps it. */
+function wprs_rq_cookie_dump($c) {
+    return ['name' => $c->name, 'value' => $c->value,
+        'attributes' => $c->attributes instanceof \ArrayAccess ? $c->attributes->getAll() : $c->attributes,
+        'persistent' => $c->flags['persistent'] ?? null, 'host-only' => $c->flags['host-only'] ?? null, 'reference_time' => abs($c->reference_time - time()) < 10 ? 'now' : $c->reference_time];
+}
+/** A Cookie program: construct / parse / parse_from_headers, then each op. */
+function wprs_rq_cookie_program(array $in) {
+    set_error_handler(static fn() => true);
+    try {
+        if (isset($in['pfh'])) {
+            $h = new \WpOrg\Requests\Response\Headers();
+            foreach ($in['pfh']['headers'] as [$n, $v]) { $h[wprs_rq_in($n)] = wprs_rq_in($v); }
+            $origin = wprs_rq_iri_in($in['pfh']['origin']);
+            $cookies = \WpOrg\Requests\Cookie::parse_from_headers($h, $origin, wprs_rq_in($in['pfh']['time']));
+            return ['ok' => wprs_rq_out(array_map('wprs_rq_cookie_dump', $cookies))];
+        }
+        $cookie = isset($in['parse'])
+            ? \WpOrg\Requests\Cookie::parse(...array_map('wprs_rq_in', $in['parse']))
+            : new \WpOrg\Requests\Cookie(...array_map('wprs_rq_in', $in['args']));
+    } catch (Throwable $e) {
+        return ['ctor' => [get_class($e), $e->getMessage()]];
+    } finally {
+        restore_error_handler();
+    }
+    $results = [];
+    foreach ($in['ops'] ?? [] as $op) {
+        $a = array_map('wprs_rq_iri_in', array_slice($op, 1));
+        $results[] = wprs_rq_run(static function () use ($cookie, $op, $a) {
+            switch ($op[0]) {
+                case 'str': return (string) $cookie;
+                case 'expired': return $cookie->is_expired();
+                case 'domain': return $cookie->domain_matches($a[0]);
+                case 'path': return $cookie->path_matches($a[0]);
+                case 'uri': return $cookie->uri_matches($a[0]);
+                case 'normalize': return $cookie->normalize();
+                case 'normalize_attribute': return (function () use ($a) { return $this->normalize_attribute($a[0], $a[1]); })->call($cookie);
+                case 'header': return $cookie->format_for_header();
+                case 'set_cookie': return $cookie->format_for_set_cookie();
+            }
+        });
+    }
+    return ['cookie' => wprs_rq_out(wprs_rq_cookie_dump($cookie)), 'results' => $results];
+}
+/** A Jar program: constructor, then each op, then the cookies and the registered hooks. */
+function wprs_rq_jar_program(array $in) {
+    set_error_handler(static fn() => true);
+    try {
+        $jar = new \WpOrg\Requests\Cookie\Jar(wprs_rq_in($in['jar']));
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), $e->getMessage()]];
+    }
+    restore_error_handler();
+    $hooks = new \WpOrg\Requests\Hooks();
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $a = array_map('wprs_rq_iri_in', array_slice($op, 1));
+        $results[] = wprs_rq_run(static function () use ($jar, $hooks, $op, $a) {
+            switch ($op[0]) {
+                case 'set': $jar[$a[0]] = $a[1]; return null;
+                case 'get': return $jar[$a[0]];
+                case 'exists': return isset($jar[$a[0]]);
+                case 'unset': unset($jar[$a[0]]); return null;
+                case 'iter': return iterator_to_array($jar->getIterator(), true);
+                case 'normalize': return $jar->normalize_cookie($a[0], $a[1]);
+                case 'register': $jar->register($hooks); return null;
+                case 'before_request':
+                    $headers = $a[1]; $data = []; $type = 'GET'; $options = [];
+                    $jar->before_request($a[0], $headers, $data, $type, $options);
+                    return $headers;
+                case 'redirect':
+                    $r = new \WpOrg\Requests\Response();
+                    $r->url = $a[0];
+                    foreach ($a[1] as [$n, $v]) { $r->headers[$n] = $v; }
+                    $jar->before_redirect_check($r);
+                    return null;
+            }
+        });
+    }
+    $held = (function () { return $this->cookies; })->call($jar);
+    $hooks_dump = (function () { return $this->hooks; })->call($hooks);
+    return ['results' => $results, 'jar' => wprs_rq_out($held), 'hooks' => wprs_rq_out($hooks_dump)];
+}
+/** A Session program: constructor, then each op, then the session's properties. */
+function wprs_rq_session_program(array $in) {
+    set_error_handler(static fn() => true);
+    try {
+        $s = new \WpOrg\Requests\Session(...array_map('wprs_rq_in', $in['session']));
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), $e->getMessage()]];
+    }
+    restore_error_handler();
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $a = array_map('wprs_rq_in', array_slice($op, 1));
+        $results[] = wprs_rq_run(static function () use ($s, $op, $a) {
+            switch ($op[0]) {
+                case 'get': $n = $a[0]; return $s->$n;
+                case 'set': $n = $a[0]; $s->$n = $a[1]; return null;
+                case 'isset': $n = $a[0]; return isset($s->$n);
+                case 'unset': $n = $a[0]; unset($s->$n); return null;
+                case 'wakeup': return unserialize(serialize($s));
+                case 'merge': return (function () use ($a) { return $this->merge_request($a[0], $a[1]); })->call($s);
+            }
+        });
+    }
+    return ['results' => $results, 'session' => wprs_rq_out(['url' => $s->url, 'headers' => $s->headers, 'data' => $s->data, 'options' => $s->options])];
+}
+/** A FilteredIterator program: constructor, then each op. */
+function wprs_rq_filtered_program(array $in) {
+    set_error_handler(static fn() => true);
+    try {
+        $it = new \WpOrg\Requests\Utility\FilteredIterator(...array_map('wprs_rq_in', $in['filtered']));
+    } catch (Throwable $e) {
+        restore_error_handler();
+        return ['ctor' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    }
+    restore_error_handler();
+    $results = [];
+    foreach ($in['ops'] as $op) {
+        $results[] = wprs_rq_run(static function () use ($it, $op) {
+            $GLOBALS['wprs_rq_log'] = [];
+            switch ($op[0]) {
+                case 'collect': return iterator_to_array($it);
+                case 'wakeup': $it->__wakeup(); return null;
+                case 'unserialize': $it->unserialize('x'); return null;
+                case 'native': $it->__unserialize([]); return null;
+            }
+        });
+    }
+    return ['results' => $results, 'after' => wprs_rq_out(iterator_to_array($it))];
+}
+$inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
+$function = $inputs['function'];
+[$class, $method] = explode('::', $function);
+$output = [];
+foreach ($inputs['cases'] as $case) {
+    $in = $case['input'];
+    if (array_key_exists('filtered', $in)) {
+        $value = wprs_rq_filtered_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (array_key_exists('session', $in)) {
+        $value = wprs_rq_session_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (array_key_exists('jar', $in)) {
+        $value = wprs_rq_jar_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['args']) && isset($in['ops']) && !isset($in['ctor']) || isset($in['parse']) || isset($in['pfh'])) {
+        $value = wprs_rq_cookie_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['exc']) || isset($in['get_class']) || isset($in['create']) || isset($in['response'])) {
+        $value = wprs_rq_misc_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['kind'])) {
+        $value = wprs_rq_obj_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['ops']) && array_key_exists('ctor', $in)) {
+        $value = wprs_rq_iri_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['ops'])) {
+        $value = wprs_rq_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    $call = array_map('wprs_rq_in', $in['args'] ?? []);
+    // Bound to the class so protected static helpers can be called too.
+    $invoke = Closure::bind(static fn() => $class::$method(...$call), null, $class);
+    $value = wprs_rq_run($invoke);
+    $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+}
+wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
+    'reference' => str_replace(ABSPATH, '', (new ReflectionMethod($class, $method))->getFileName()) . '::' . $function, 'cases' => $output]);

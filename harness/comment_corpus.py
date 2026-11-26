@@ -126,6 +126,42 @@ SOURCES.update({name: (SERVER if name.startswith('WP_REST_Server') else REST) fo
 WCQ_FUNCS = ['WP_Comment_Query::' + m for m in ['__construct', 'parse_query', 'parse_order', '__call']]
 COUNTS.update({name: 48 for name in WCQ_FUNCS})
 SOURCES.update({name: 'wp-includes/class-wp-comment-query.php' for name in WCQ_FUNCS})
+CORE_WIDGET_FILES = {'WP_Nav_Menu_Widget': 'class-wp-nav-menu-widget.php', 'WP_Widget_Archives': 'class-wp-widget-archives.php',
+                     'WP_Widget_Block': 'class-wp-widget-block.php', 'WP_Widget_Calendar': 'class-wp-widget-calendar.php',
+                     'WP_Widget_Categories': 'class-wp-widget-categories.php', 'WP_Widget_Custom_HTML': 'class-wp-widget-custom-html.php',
+                     'WP_Widget_Links': 'class-wp-widget-links.php', 'WP_Widget_Meta': 'class-wp-widget-meta.php',
+                     'WP_Widget_Pages': 'class-wp-widget-pages.php', 'WP_Widget_Recent_Comments': 'class-wp-widget-recent-comments.php',
+                     'WP_Widget_Recent_Posts': 'class-wp-widget-recent-posts.php', 'WP_Widget_RSS': 'class-wp-widget-rss.php',
+                     'WP_Widget_Search': 'class-wp-widget-search.php', 'WP_Widget_Tag_Cloud': 'class-wp-widget-tag-cloud.php',
+                     'WP_Widget_Text': 'class-wp-widget-text.php'}
+CORE_WIDGET_FUNCS = [c + '::__construct' for c in CORE_WIDGET_FILES]
+COUNTS.update({name: 6 for name in CORE_WIDGET_FUNCS})
+SOURCES.update({c + '::__construct': 'wp-includes/widgets/' + f for c, f in CORE_WIDGET_FILES.items()})
+CW_METHODS = ['get_setting_id', 'parse_widget_id', 'parse_widget_setting_id', 'get_setting_type', 'is_wide_widget',
+              'sanitize_sidebar_widgets', 'sanitize_sidebar_widgets_js_instance', 'tally_rendered_widgets', 'is_widget_rendered',
+              'is_sidebar_rendered', 'tally_sidebars_via_is_active_sidebar_calls', 'tally_sidebars_via_dynamic_sidebar_calls',
+              'get_selective_refreshable_widgets', 'is_widget_selective_refreshable', 'get_setting_args', 'start_dynamic_sidebar',
+              'end_dynamic_sidebar', 'filter_dynamic_sidebar_params', 'filter_wp_kses_allowed_data_attributes',
+              'filter_sidebars_widgets_for_rendering_widget', 'is_option_capture_ignored', 'get_captured_options',
+              'get_captured_option', 'count_captured_options', 'start_capturing_option_updates', 'stop_capturing_option_updates',
+              'capture_filter_pre_update_option', 'capture_filter_pre_get_option']
+CW_FUNCS = ['WP_Customize_Widgets::' + m for m in CW_METHODS]
+COUNTS.update({name: 40 for name in CW_FUNCS})
+SOURCES.update({name: 'wp-includes/class-wp-customize-widgets.php' for name in CW_FUNCS})
+CM_METHODS = ['_sanitize_header_textcolor', '_sanitize_background_setting', '_validate_external_header_video',
+              '_sanitize_external_header_video', '_cmp_priority', 'customize_preview_html5', 'customize_preview_base',
+              'customize_preview_signature', 'remove_preview_signature', 'wp_redirect_status', 'set_autofocus',
+              'settings_previewed', 'doing_ajax']
+CM_FUNCS = ['WP_Customize_Manager::' + m for m in CM_METHODS]
+COUNTS.update({name: 32 for name in CM_FUNCS})
+SOURCES.update({name: 'wp-includes/class-wp-customize-manager.php' for name in CM_FUNCS})
+RSSW_FUNCS = ['WP_Widget_RSS::form', 'WP_Widget_RSS::update']
+COUNTS.update({name: 48 for name in RSSW_FUNCS})
+SOURCES.update({name: 'wp-includes/widgets/class-wp-widget-rss.php' for name in RSSW_FUNCS})
+WIDGET_CLASS_FUNCS.append('WP_Widget::WP_Widget')
+WFACTORY_FUNCS.append('WP_Widget_Factory::WP_Widget_Factory')
+COUNTS.update({'WP_Widget_Factory::WP_Widget_Factory': 12, 'WP_Widget::WP_Widget': 24, 'wp_strip_inline_note_markers': 96, 'wp_check_widget_editor_deps': 16, 'WP_REST_Request::from_url': 96, 'check_comment_flood_db': 12, 'wp_create_initial_comment_meta': 2})
+SOURCES.update({'WP_Widget_Factory::WP_Widget_Factory': WFACTORY, 'WP_Widget::WP_Widget': WIDGET_CLASS, 'WP_REST_Request::from_url': REQ, 'wp_check_widget_editor_deps': WIDGETS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -1011,6 +1047,9 @@ def wclass_program(rng, function):
         'get_field_id': lambda i: ['get_field_id', i, hx(rng.choice(['title', 'a[b]', 'a[]', '[x]', '--a--', '', '-[-]-']))],
         '_set': lambda i: ['_set', i, rng.choice([3, hx('7'), hx('__i__'), 0, -1, hx('')])],
         '_get_display_callback': lambda i: ['_get_display_callback', i], '_get_update_callback': lambda i: ['_get_update_callback', i],
+        'WP_Widget': lambda i: ['php4', i, rng.choice([hx('wprs_p'), hx('WPRS_Q'), hx(''), None, hx('0')]), hx(rng.choice(['Name', '', 'Ünï'])),
+                                rng.choice([arr([]), arr([('classname', 'custom'), ('description', 'D')]), hx('classname=q')]),
+                                rng.choice([arr([]), arr([('width', 400)]), arr([('id_base', 'zzz'), ('height', 3)])])],
         '_get_form_callback': lambda i: ['_get_form_callback', i], 'is_preview': lambda i: ['is_preview', i],
         'save_settings': lambda i: ['save_settings', i, rng.choice(settings_pool[:4])],
         'get_settings': lambda i: ['get_settings', i], '_register': lambda i: ['_register', i],
@@ -1072,6 +1111,7 @@ def wfactory_program(rng, function):
     ids = [hx(b) for b in bases + ['wprs_fb', 'nope', '']]
     ops.append({'__construct': ['has_init'], 'register': ['register_obj', rng.randrange(n)],
                 'unregister': ['unregister_obj', rng.randrange(n)], '_register_widgets': rng.choice([['register_widgets'], ['do_init']]),
+                'WP_Widget_Factory': rng.choice([['factory_php4'], ['factory_php4']]),
                 'get_widget_object': ['get_widget_object', rng.choice(ids)], 'get_widget_key': ['get_widget_key', rng.choice(ids)]}[focus])
     if focus in ('get_widget_object', 'get_widget_key', 'register', 'unregister'):
         ops.append(['get_widget_key', rng.choice(ids)])
@@ -1198,6 +1238,144 @@ def wcq_program(rng, function):
     else:
         ops += [['__call', hx(rng.choice(['foo', 'get_comments_sql', 'parse_orderby', 'xyz']))] for _ in range(rng.choice([1, 2]))]
     return {'ops': ops}
+
+
+def core_widget_program(rng, function, n):
+    sidebars = [None, arr([]), arr([('sidebar-1', arr([(0, 'recent-comments-2')])), ('array_version', 3)]),
+                arr([('wp_inactive_widgets', arr([(0, 'recent-comments-3')])), ('array_version', 3)]),
+                arr([('sidebar-1', arr([(0, 'search-2'), (1, 'recent-comments')])), ('array_version', 3)]),
+                arr([('orphaned_widgets_1', arr([(0, 'recent-comments-4')]))])]
+    return {'class': function.split('::')[0], 'sidebars': sidebars[n % len(sidebars)]}
+
+
+def cw_program(rng, function):
+    focus = function.split('::')[1]
+    widget_ids = ['search-2', 'text-3', 'custom-4', 'wprs_wide-5', 'archives', 'a-b-12', '-3', 'x-', 'calendar-007', 'big-99999999999999999999']
+    setting_ids = ['widget_search[2]', 'widget_text', 'widget_a[b]', 'widget_[3]', 'sidebars_widgets[sidebar-1]', 'sidebars_widgets[]',
+                   'widget_x[03]', 'other', 'widget_', 'widget_a[1]\n', 'sidebars_widgets[a]]']
+    sidebars = ['sidebar-1', 'footer']
+    ops = [['register_sidebar', hx(s)] for s in sidebars]
+    for wid in rng.sample(['custom-4', 'wprs_wide-5', 'search-2', 'text-3'], rng.choice([0, 1, 2, 3])):
+        ops.append(['control', hx(wid), rng.choice([250, 251, 400, hx('300'), hx('wide'), 0])])
+    for wid in rng.sample(['search-2', 'text-3', 'custom-4'], rng.choice([0, 1, 2])):
+        ops.append(['widget', hx(wid)])
+    for cls in rng.sample(['WP_Widget_Archives', 'WP_Widget_Links', 'WP_Widget_Search', 'Wprs_Factory_A'], rng.choice([0, 1, 2, 3])):
+        ops.append(['register_widget', hx(cls)])
+    wid = lambda: hx(rng.choice(widget_ids))
+    sid = lambda: hx(rng.choice(sidebars + ['nope', '']))
+    simple = {
+        'get_setting_id': lambda: [['get_setting_id', wid()]],
+        'parse_widget_id': lambda: [['parse_widget_id', wid()]],
+        'parse_widget_setting_id': lambda: [['parse_widget_setting_id', hx(rng.choice(setting_ids))]],
+        'get_setting_type': lambda: [['get_setting_type', hx(rng.choice(setting_ids))]],
+        'is_wide_widget': lambda: [['is_wide_widget', hx(rng.choice(['custom-4', 'wprs_wide-5', 'search-2', 'text-3', 'none-1']))]],
+        'sanitize_sidebar_widgets': lambda: [['sanitize_sidebar_widgets', rng.choice([arr([(0, 'Search-2'), (1, 'a b<c>'), (2, 5)]), hx('Text-3'), arr([]), None])]],
+        'sanitize_sidebar_widgets_js_instance': lambda: [['sanitize_sidebar_widgets_js_instance', arr([(0, 'search-2'), (1, 'zzz'), (2, 'text-3'), (5, 'custom-4')])]],
+        'tally_rendered_widgets': lambda: [['tally_rendered_widgets', arr([('id', rng.choice(['search-2', 'x']))])], ['is_widget_rendered', hx('search-2')]],
+        'is_widget_rendered': lambda: [['tally_rendered_widgets', arr([('id', 'text-3')])], ['is_widget_rendered', wid()], ['is_widget_rendered', hx('text-3')]],
+        'is_sidebar_rendered': lambda: [['tally_sidebars_via_dynamic_sidebar_calls', True, sid()], ['is_sidebar_rendered', sid()]],
+        'tally_sidebars_via_is_active_sidebar_calls': lambda: [['tally_sidebars_via_is_active_sidebar_calls', rng.choice([True, False, hx('x')]), sid()]],
+        'tally_sidebars_via_dynamic_sidebar_calls': lambda: [['tally_sidebars_via_dynamic_sidebar_calls', rng.choice([True, False, 0]), sid()]],
+        'get_selective_refreshable_widgets': lambda: [['get_selective_refreshable_widgets'], ['register_widget', hx('WP_Widget_Calendar')], ['get_selective_refreshable_widgets']],
+        'is_widget_selective_refreshable': lambda: [['is_widget_selective_refreshable', hx(rng.choice(['archives', 'links', 'search', 'wprs_fa', 'nope']))]],
+        'get_setting_args': lambda: [['get_setting_args', hx(rng.choice(setting_ids)), rng.choice([arr([]), arr([('transport', 'x'), (0, 'z')]), arr([('default', 5)])])]],
+        'start_dynamic_sidebar': lambda: [['start_dynamic_sidebar', sid()], ['start_dynamic_sidebar', hx('sidebar-1')]],
+        'end_dynamic_sidebar': lambda: [['start_dynamic_sidebar', hx('footer')], ['end_dynamic_sidebar', sid()]],
+        'filter_dynamic_sidebar_params': lambda: [['start_dynamic_sidebar', hx(rng.choice(sidebars))]] +
+            ([['set_context_number', rng.choice([3, None, hx('7')])]] if rng.random() < .3 else []) +
+            [['filter_dynamic_sidebar_params', arr([(0, arr([('id', rng.choice(sidebars + ['nope'])), ('widget_id', rng.choice(['search-2', 'a"b&c'])),
+                                                              ('before_widget', rng.choice(['<li id="x">', '<section>', 'no tag', '<1x>', '<div class="w">'])),
+                                                              ('name', 'N')])), (1, arr([('number', 2)]))])]],
+        'filter_wp_kses_allowed_data_attributes': lambda: [['start_dynamic_sidebar', hx('sidebar-1')],
+            ['filter_dynamic_sidebar_params', arr([(0, arr([('id', 'sidebar-1'), ('widget_id', 'w-1'), ('before_widget', rng.choice(['<li>', '<aside class="a">']))]))])],
+            ['filter_wp_kses_allowed_data_attributes', rng.choice([arr([]), arr([('li', arr([('class', True)]))]), arr([('aside', arr([('id', True)]))])])]],
+        'filter_sidebars_widgets_for_rendering_widget': lambda: ([['set_rendering', wid(), sid()]] if rng.random() < .7 else []) +
+            [['filter_sidebars_widgets_for_rendering_widget', rng.choice([arr([('sidebar-1', arr([(0, 'a')])), ('footer', arr([]))]), arr([])])]],
+        'is_option_capture_ignored': lambda: [['is_option_capture_ignored', hx(rng.choice(['_transient_x', 'wprs_cap_a', '_transient', 'x_transient_']))]],
+    }
+    capture = [['start_capturing_option_updates'], ['update_option', hx('wprs_cap_a'), hx('one')], ['update_option', hx('wprs_cap_b'), arr([('k', 'v')])],
+               ['update_option', hx('_transient_wprs_cap'), hx('t')], ['get_option', hx('wprs_cap_a')], ['get_captured_options'],
+               ['count_captured_options'], ['get_captured_option', hx('wprs_cap_a'), hx('d')], ['get_captured_option', hx('zz'), hx('d')]]
+    if focus in simple:
+        ops += simple[focus]()
+    else:
+        pre = rng.choice([[], [['update_option', hx('wprs_cap_a'), hx('base')]]])
+        ops += pre + capture[:rng.choice([1, 2, 4, 6, 9])]
+        ops.append({'get_captured_options': ['get_captured_options'], 'get_captured_option': ['get_captured_option', hx('wprs_cap_b'), hx('dflt')],
+                    'count_captured_options': ['count_captured_options'], 'start_capturing_option_updates': ['start_capturing_option_updates'],
+                    'stop_capturing_option_updates': ['stop_capturing_option_updates'],
+                    'capture_filter_pre_update_option': ['capture_filter_pre_update_option', hx('new'), hx(rng.choice(['wprs_cap_a', '_transient_wprs_cap'])), hx('old')],
+                    'capture_filter_pre_get_option': ['capture_filter_pre_get_option', hx(rng.choice(['wprs_cap_a', 'wprs_cap_b', 'zz'])), hx('fallback')]}[focus])
+        ops += [['get_option', hx('wprs_cap_a')], ['get_option', hx('wprs_cap_b')]]
+    hook = {'is_wide_widget': 'is_wide_widget_in_customizer', 'get_setting_args': 'widget_customizer_setting_args'}.get(focus)
+    spec = filter_spec(rng, [True, False, arr([('x', 1)])]) if hook else None
+    return {'ops': ops, 'supports': rng.random() < .6, 'filter_hook': hook if spec else None, 'filter': spec}
+
+
+def cm_program(rng, function):
+    focus = function.split('::')[1]
+    n = rng.choice([1, 2, 3])
+    urls = ['https://www.youtube.com/watch?v=x', 'http://youtu.be/abc', 'https://vimeo.com/1', ' https://youtube.com/watch ', '',
+            'javascript:alert(1)', 'youtube.com/watch', 'https://www.youtu.be/q', 'HTTPS://youtube.com/watch', 'example.com/a b']
+    ops = {
+        '_sanitize_header_textcolor': lambda: ['header_textcolor', hx(rng.choice(['blank', 'fff', '#abc', 'ABCDEF', 'xyz', '', '##123', '0', '1234'])),
+                                               # add_theme_support() defines HEADER_TEXTCOLOR once per process: one default only.
+                                               rng.choice([None, hx('333')])],
+        '_sanitize_background_setting': lambda: ['background', hx(rng.choice(['repeat', 'repeat-x', 'fixed', 'left', 'top', 'cover', 'fit', 'bogus',
+                                                                               'http://x.test/a b.png', '', 'javascript:x'])),
+                                                 hx(rng.choice(['background_repeat', 'background_attachment', 'background_position_x', 'background_position_y',
+                                                                'background_size', 'background_preset', 'background_image', 'background_image_thumb', 'other']))],
+        '_validate_external_header_video': lambda: ['external_valid', hx(rng.choice(urls))],
+        '_sanitize_external_header_video': lambda: ['external_sanitize', hx(rng.choice(urls))],
+        '_cmp_priority': lambda: ['cmp', rng.choice([10, 20, 10]), rng.choice([1, 2, 3]), rng.choice([10, 5, 30]), rng.choice([1, 4])],
+        'customize_preview_html5': lambda: ['stub', hx('customize_preview_html5')],
+        'customize_preview_base': lambda: ['stub', hx('customize_preview_base')],
+        'customize_preview_signature': lambda: ['stub', hx('customize_preview_signature')],
+        'remove_preview_signature': lambda: ['remove_sig', rng.choice([None, hx('cb'), arr([(0, 'a')])])],
+        'wp_redirect_status': lambda: ['redirect_status', rng.choice([302, 301, hx('307')]), rng.choice([True, False])],
+        'set_autofocus': lambda: ['autofocus', rng.choice([arr([('panel', 'p'), ('section', 5), ('control', 'c'), ('x', 'y')]), arr([]),
+                                                            arr([('control', 'c'), ('panel', arr([]))]), arr([('section', 's')])])],
+        'settings_previewed': lambda: ['settings_previewed'],
+        'doing_ajax': lambda: ['doing_ajax', rng.choice([None, hx('save'), hx(''), hx('other')]), rng.choice([True, False, True]),
+                               rng.choice([None, hx('save'), hx('sa\\ve'), hx('other')])],
+    }
+    return {'ops': [ops[focus]() for _ in range(n)]}
+
+
+def rssw_program(rng, function):
+    number = rng.choice([2, 3, hx('__i__'), -1, 7])
+    insts = [arr([]), arr([('title', 'Feed <b>x</b>'), ('url', 'http://example.org/feed'), ('items', 5), ('show_summary', 1)]),
+             arr([('url', 'https://e.test/rss?a=1&b=2'), ('items', 25), ('error', 'Oops <i>bad</i>'), ('show_date', True)]),
+             arr([('title', 'T'), ('items', '3'), ('show_author', 1)]), arr([('url', 'javascript:alert(1)')])]
+    if function.endswith('::form'):
+        return {'op': 'form', 'number': number, 'instance': rng.choice(insts)}
+    new = rng.choice(insts)
+    olds = [arr([]), new, arr([('url', 'http://example.org/feed')])]
+    old = rng.choice(olds)
+    # Only programs whose URL is unchanged: a new URL makes wp_widget_rss_process() fetch the feed.
+    new_url = dict((bytes.fromhex(k['hex']).decode() if isinstance(k, dict) else k, v) for k, v in new['array']).get('url')
+    old_url = dict((bytes.fromhex(k['hex']).decode() if isinstance(k, dict) else k, v) for k, v in old['array']).get('url')
+    if new_url is not None and new_url != old_url:
+        old = new
+    return {'op': 'update', 'number': number, 'new': new, 'old': old}
+
+
+def note_html(rng):
+    parts = ['<p>', 'text ', 'more text', '<mark class="wp-note" data-id="1">', '<mark class="wp-note-foo">', '<mark>', '<mark class="a wp-note b" data-id="2">',
+             '</mark>', '</mark>', '</MARK >', '<MARK CLASS="WP-NOTE">', '<b>', '</b>', '<!-- </mark> -->', '<a title="</mark>">x</a>',
+             '<mark class=wp-note>', '<mark class="wp-note" />', '<br>', '&amp; ', '</p>', '<mark\tclass="wp-note">', '<mark data-x="wp-note">']
+    return ''.join(rng.choice(parts) for _ in range(rng.randint(1, 12)))
+
+
+def from_url_program(rng):
+    pretty = rng.random() < .5
+    urls = ['http://x.test/wp-json/wp/v2/posts?per_page=2&page=3', 'http://x.test/wp-json/', 'http://x.test/wp-json',
+            'http://x.test/wp-json/wp/v2/posts/5#frag', 'http://x.test/index.php?rest_route=/wp/v2/pages&context=edit',
+            'http://x.test/index.php?rest_route=', 'http://x.test/?rest_route=/a/b&x[]=1&x[]=2', 'http://other.test/wp-json/wp/v2/x',
+            'http://x.test/wp-json/wp/v2/a%20b?q=%2F', 'http://x.test/index.php?rest_route=0', 'http://x.test/wp-json/a?rest_route=/b',
+            'http://x.test/plain', 'http://x.test/wp-json/wp/v2/users?search=a+b&_fields=id,name']
+    spec = filter_spec(rng, [False, hx('x'), None]) if rng.random() < .3 else None
+    return {'pretty': pretty, 'url': hx(rng.choice(urls)), 'filter': spec}
 
 
 def programs(function):
@@ -1436,6 +1614,18 @@ def programs(function):
             item = {'entries': entries}
         elif function == 'rest_ensure_request':
             item = {'value': rng.choice([hx('/wp/v2/posts'), hx(''), arr([('args', arr([]))]), {'array': []}, arr([('a', 1)])])}
+        elif function == 'wp_strip_inline_note_markers':
+            item = {'html': hx(note_html(rng))}
+        elif function == 'wp_check_widget_editor_deps':
+            n = len(out)
+            item = {'scripts': [h for i, h in enumerate(['wp-edit-widgets', 'wp-customize-widgets', 'wp-editor']) if n >> i & 1],
+                    'styles': ['wp-edit-post'] if n >> 3 & 1 else []}
+        elif function == 'check_comment_flood_db':
+            item = {'pre': rng.choice([[], [10], [5], [15], [5, 15], [5, 10, 15]]), 'times': rng.choice([0, 1, 2])}
+        elif function == 'wp_create_initial_comment_meta':
+            item = {'pre': len(out) == 1}
+        elif function == 'WP_REST_Request::from_url':
+            item = from_url_program(rng)
         elif function.startswith('WP_REST_Request::'):
             item = req_program(rng, function)
         elif function in WIDGET_METHODS:
@@ -1452,6 +1642,14 @@ def programs(function):
             item = rest_field_program(rng)
         elif function in ROUTE_METHODS:
             item = route_program(rng, function)
+        elif function in RSSW_FUNCS:
+            item = rssw_program(rng, function)
+        elif function in CM_FUNCS:
+            item = cm_program(rng, function)
+        elif function in CW_FUNCS:
+            item = cw_program(rng, function)
+        elif function in CORE_WIDGET_FUNCS:
+            item = core_widget_program(rng, function, n)
         elif function in WCQ_FUNCS:
             item = wcq_program(rng, function)
         elif function in RROUTE_FUNCS:

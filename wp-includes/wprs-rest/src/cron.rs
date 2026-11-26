@@ -81,7 +81,7 @@ pub(crate) fn next_scheduled<C: RestContext>(
 }
 
 /// wp_schedule_single_event( $timestamp, $hook, $args ).
-pub(crate) fn schedule_single_event<C: RestContext>(
+pub fn schedule_single_event<C: RestContext>(
     ctx: &mut C,
     timestamp: i64,
     hook: &str,

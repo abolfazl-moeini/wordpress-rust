@@ -5,6 +5,9 @@
 pub mod comment_api;
 pub mod comment_object;
 pub mod comment_query;
+pub mod core_widgets;
+pub mod customize_manager;
+pub mod customize_widgets;
 pub mod meta;
 pub mod meta_api;
 pub mod meta_lazyloader;

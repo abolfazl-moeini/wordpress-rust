@@ -19,6 +19,13 @@ PATHS = ['/', '/?p=5', '/?page_id=12', '/?cat=2', '/?tag=wprs-tag', '/?m=202402'
 # count in function statics for the life of its process, so a suite that
 # renders images runs on one path only.
 SUITE_PATHS = {
+    'theme:tags-list-pages': ['/', '/?page_id=12', '/?p=5'],
+    'theme:tags-post-content': ['/?p=5', '/?page_id=12', '/'],
+    # Attachment content first: once a block post renders, PHP's do_blocks moves
+    # wpautop after prepend_attachment for the rest of the process.
+    'theme:tags-attachment-content': ['/?attachment_id=28'],
+    'theme:tags-revisions': ['/?p=5'],
+    'theme:tags-post-template': ['/?p=5', '/?page_id=12', '/', '/?p=999999999'],
     'theme:tags-logo': ['/'],
     'theme:tags-logo-post': ['/?p=5'],
     'theme:tags-logo-page': ['/?page_id=12'],
@@ -50,6 +57,53 @@ SHOWS = ['', 'name', 'description', 'url', 'wpurl', 'rdf_url', 'rss_url', 'rss2_
          'html_type', 'version', 'language', 'text_direction', 'home', 'siteurl', 'bogus']
 
 SUITES = {
+    'theme:tags-list-pages': ([
+        _op('wp_list_pages'), _op('wp_list_pages', {'echo': 0}), _op('wp_list_pages', {'echo': 0, 'title_li': ''}),
+        _op('wp_list_pages', {'echo': 0, 'depth': 1}), _op('wp_list_pages', {'echo': 0, 'depth': -1, 'title_li': 'All'}),
+        _op('wp_list_pages', {'echo': 0, 'depth': 2, 'item_spacing': 'discard'}), _op('wp_list_pages', {'echo': 0, 'item_spacing': 'bogus'}),
+        _op('wp_list_pages', {'echo': 0, 'show_date': 'created'}), _op('wp_list_pages', {'echo': 0, 'show_date': 'modified', 'date_format': 'Y-m-d'}),
+        _op('wp_list_pages', {'echo': 0, 'link_before': '<span>', 'link_after': '</span>'}), _op('wp_list_pages', {'echo': 0, 'sort_column': 'post_title'}),
+        _op('wp_list_pages', {'echo': 0, 'exclude': '2, x3'}), _op('wp_list_pages', {'echo': 0, 'child_of': 2}),
+        _op('wp_list_pages', {'echo': 0, 'authors': '1'}), _op('wp_list_pages', 'echo=0&title_li=&sort_column=ID'),
+        _op('wp_list_pages', {'echo': 0, 'post_status': 'publish,private'}),
+        _op('wp_dropdown_pages'), _op('wp_dropdown_pages', {'echo': 0}), _op('wp_dropdown_pages', {'echo': 0, 'selected': 12, 'depth': 1}),
+        _op('wp_dropdown_pages', {'echo': 0, 'name': 'p', 'class': 'c x', 'show_option_none': 'None', 'option_none_value': '0', 'show_option_no_change': 'Same'}),
+        _op('wp_dropdown_pages', {'echo': 0, 'value_field': 'post_name', 'depth': -1}), _op('wp_dropdown_pages', {'echo': 0, 'value_field': 'nope', 'child_of': 2}),
+        _op('wp_dropdown_pages', {'echo': 0, 'post_type': 'post'}),
+        _op('wp_page_menu'), _op('wp_page_menu', {'echo': False}), _op('wp_page_menu', {'echo': False, 'show_home': True}),
+        _op('wp_page_menu', {'echo': False, 'show_home': 'Start', 'menu_id': 'm', 'menu_class': 'a b', 'container': 'nav'}),
+        _op('wp_page_menu', {'echo': False, 'item_spacing': 'preserve', 'fallback_cb': 'wp_page_menu', 'container': ''}),
+        _op('wp_page_menu', {'echo': False, 'before': '<ol>', 'after': '</ol>', 'link_before': '[', 'link_after': ']', 'show_home': 1}),
+        _op('wp_page_menu', {'echo': False, 'exclude': '2', 'show_home': '1'}),
+    ], False),
+    # Avatars carry PHP's per-process loading-optimization count: one path.
+    # Only fixture posts with fixed dates: human_time_diff reads the clock.
+    'theme:tags-revisions': ([
+        *[_op('wp_post_revision_title_expanded', i) for i in (5, 12, 4, 6, 7, 8, 9, 10, 11, 13, 14, 15, 28, 999999)], _op('wp_post_revision_title_expanded', 5, False), *[_op('wp_list_post_revisions', i) for i in (5, 12, 1, 4, 999999)], _op('wp_list_post_revisions', 5, 'revision'), _op('wp_list_post_revisions', 5, 'autosave'), _op('wp_list_post_revisions'), _op('add_filter', 'wp_post_revision_title_expanded', '__return_empty_string'), _op('wp_post_revision_title_expanded', 5), _op('remove_filter', 'wp_post_revision_title_expanded', '__return_empty_string'),
+    ], False),
+    'theme:tags-attachment-content': ([
+        _op('get_the_content'), _op('the_content'),
+        _op('add_filter', 'prepend_attachment', '__return_empty_string'), _op('the_content'),
+        _op('remove_filter', 'prepend_attachment', '__return_empty_string'), _op('the_excerpt'),
+    ], False),
+    'theme:tags-post-content': ([
+        _op('_wp_link_page', 1), _op('_wp_link_page', 2), _op('_wp_link_page', 7),
+        _op('body_class'), _op('post_class'), _op('add_filter', 'post_class_taxonomies', '__return_empty_array'), _op('post_class'),
+        _op('remove_filter', 'post_class_taxonomies', '__return_empty_array'), _op('post_class'), _op('get_the_content'), _op('the_content'), _op('the_excerpt'), _op('wp_link_pages'),
+    ], True),
+    'theme:tags-post-template': ([
+        _op('get_the_ID'), _op('the_ID'), _op('the_title'), _op('the_title', '<h1>', '</h1>'), _op('the_title', '[', ']', False),
+        _op('the_title_attribute'), _op('the_title_attribute', {'before': '<b>A ', 'after': ' &"q"', 'echo': False}),
+        _op('the_title_attribute', 'echo=0&before=x'), _op('the_title_attribute', {'post': 12, 'echo': False}),
+        _op('the_title_attribute', {'post': 999999, 'echo': False}), _op('has_excerpt'), _op('has_excerpt', 5), _op('has_excerpt', 12),
+        _op('has_post_parent'), _op('has_post_parent', 12), _op('has_post_parent', 0), _op('get_page_template_slug'),
+        _op('get_page_template_slug', 12), _op('get_page_template_slug', 999999), _op('post_custom', 'nope'), _op('post_custom', '_edit_lock'),
+        _op('the_meta'), *[_op('wp_get_attachment_link', i) for i in (28, 29, 34, 5, 999999, 0)], _op('wp_get_attachment_link', 28, 'full'),
+        _op('wp_get_attachment_link', 28, 'none'), _op('wp_get_attachment_link', 28, 'medium', True), _op('wp_get_attachment_link', 29, 'thumbnail', False, False, 'Text'),
+        _op('the_attachment_link', 28), _op('the_attachment_link', 29, True), _op('the_attachment_link', 34, False, False, True), *[_op('wp_post_revision_title', i) for i in (5, 12, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 13, 14, 15, 999999)], _op('wp_post_revision_title', 5, False), _op('get_the_guid'), *[_op('get_the_guid', i) for i in (5, 12, 28, 999999)],
+        _op('add_filter', 'get_the_guid', '__return_empty_string'), _op('get_the_guid', 5), _op('remove_filter', 'get_the_guid', '__return_empty_string'),
+        _op('post_custom', 'wprs_structured'), _op('post_custom', 'wprs_json_string'),
+    ], True),
     'theme:tags-bloginfo': ([
         *[_op('get_bloginfo', show) for show in SHOWS],
         *[_op('get_bloginfo', show, 'display') for show in SHOWS],
@@ -188,6 +242,24 @@ COMMENT_OPS = [
 ]
 
 
+def _comment_type_ops():
+    import itertools
+    import random
+    rng = random.Random(20261126)
+    batch = [{'fn': 'batch', 'lock': lock, 'finished': finished, 'empty': empty, 'size': size, 'scheduled': scheduled,
+              **({'lock_value': 0} if lock == 'zero' else {})}
+             for lock, finished, empty, size, scheduled in itertools.product(
+                 [None, 10, 7200, 'zero'], [False, True], [0, 1, 3], [None, 1, 2, 0, -1], [None, 30, 120, 3000])]
+    rng.shuffle(batch)
+    for sc in batch:
+        if sc['lock'] == 'zero':
+            sc['lock'] = 5
+    check = [{'fn': 'check', 'finished': finished, 'scheduled': scheduled}
+             for finished in (False, True) for scheduled in (None, 30, 3000)]
+    return [_op('wprs_comment_type_batch', sc) for sc in batch[:90] + check]
+
+
+COMMENT_TYPE_OPS = _comment_type_ops()
 DB_OPS = [
     *[_op('get_comment_count', post) for post in (0, 1, 5, 11, 14, 999999)],
     *[_op('get_approved_comments', post) for post in (0, 1, 5, 11, 14, 999999)],
@@ -195,6 +267,10 @@ DB_OPS = [
     _op('get_approved_comments', 5, {'number': 2, 'offset': 1, 'order': 'desc'}),
     *[_op('get_lastcommentmodified', tz) for tz in ('server', 'gmt', 'blog', 'GMT', 'Blog', 'bogus', '')],
     _op('get_lastcommentmodified'),
+    *[_op('wprs_wp_comment_magic', cid, ['post_author', 'post_date', 'post_content', 'post_title', 'post_excerpt', 'post_status',
+                                         'comment_status', 'ping_status', 'post_name', 'to_ping', 'pinged', 'post_parent', 'guid',
+                                         'menu_order', 'post_type', 'post_mime_type', 'comment_count', 'children', 'bogus', 'post_ID'])
+      for cid in (1, 2, 3, 4, 5, 0, -5, 999999, '2abc')],
 ]
 
 
@@ -213,6 +289,60 @@ LIST_OPS = [_op('wprs_list_comments', args, post) for post in (1, 5) for args in
     _op('wprs_list_comments', {}, 11), _op('wprs_list_comments', {}, 14), _op('wprs_list_comments', {'type': 'pings'}, 5)]
 
 
+WIDGET_CLASSES = {'search': 'WP_Widget_Search', 'archives': 'WP_Widget_Archives', 'meta': 'WP_Widget_Meta',
+                  'recent-posts': 'WP_Widget_Recent_Posts', 'recent-comments': 'WP_Widget_Recent_Comments',
+                  'tag_cloud': 'WP_Widget_Tag_Cloud', 'calendar': 'WP_Widget_Calendar', 'categories': 'WP_Widget_Categories',
+                  'nav_menu': 'WP_Nav_Menu_Widget', 'pages': 'WP_Widget_Pages', 'text': 'WP_Widget_Text',
+                  'custom_html': 'WP_Widget_Custom_HTML'}
+WIDGET_INSTANCES = {
+    'search': [{}, {'title': 'Find <b>it</b>'}],
+    'archives': [{}, {'title': 'Old', 'count': 1}, {'dropdown': 1, 'count': 1}],
+    'meta': [{}, {'title': 'M & m'}],
+    'recent-posts': [{}, {'number': 2, 'show_date': True, 'title': 'New'}, {'number': 0}],
+    'recent-comments': [{}, {'number': 2, 'title': 'Talk'}, {'number': -1}],
+    'tag_cloud': [{}, {'title': 'Tags', 'count': 1}, {'taxonomy': 'post_tag'}],
+    'calendar': [{}, {'title': 'Cal'}],
+    'categories': [{}, {'count': 1, 'hierarchical': 1}, {'dropdown': 1, 'title': 'Cats'}],
+    'nav_menu': [{}, {'title': 'Menu', 'nav_menu': 999}],
+    'pages': [{}, {'sortby': 'post_title', 'exclude': '2, 3', 'title': 'P'}, {'sortby': 'ID'}],
+    'text': [{}, {'title': 'T', 'text': 'Hello <em>there</em>', 'filter': True}, {'text': 'Plain line\nnext', 'visual': True}],
+    'custom_html': [{}, {'title': 'H', 'content': '<p>raw <script>x</script></p>'}],
+}
+WIDGET_UPDATES = [
+    ({'title': ' A <b>b</b> '}, {}), ({'title': 'x', 'count': '1', 'dropdown': 0, 'hierarchical': 'on'}, {'keep': 1}),
+    ({'title': 'n', 'number': '7', 'show_date': '1'}, {}), ({'number': 'abc', 'title': ''}, {'title': 'old'}),
+    ({'title': 'p', 'sortby': 'menu_order', 'exclude': '1,2'}, {}), ({'sortby': 'bogus', 'exclude': ' 4 '}, {}),
+    ({'title': 't', 'taxonomy': 'post_tag', 'count': 1}, {}), ({'nav_menu': '12', 'title': 'Nav'}, {}),
+    ({'title': 'T', 'text': '<p>Hi <script>x</script></p>', 'filter': 'content', 'visual': '1'}, {}),
+    ({'title': 'C', 'content': '<b>bold</b><script>x</script>'}, {}),
+]
+# Media rendering refuses in wprs.
+MEDIA_OPS = [
+    _op('wprs_widget_update', 'block', {'content': '<p>x</p><script>y</script>'}, {}),
+    _op('wprs_widget_update', 'block', {'content': ''}, {'content': 'old', 'other': 1}),
+    _op('wprs_the_widget', 'WP_Widget_Block', {'content': '<!-- wp:paragraph --><p>Block <b>text</b></p><!-- /wp:paragraph -->'}),
+    _op('wprs_the_widget', 'WP_Widget_Block', {}),
+    _op('wprs_the_widget', 'WP_Widget_Block', {'content': '<p>raw</p>'}),
+    _op('wprs_widget_form', 'block', 3, {'content': '<p>a & "b"</p>'}), _op('wprs_widget_form', 'block', 4, {}),
+    _op('wprs_the_widget', 'WP_Widget_Media_Image', {}),
+    _op('wprs_the_widget', 'WP_Widget_Media_Gallery', {'ids': [], 'title': 'G'}),
+    _op('wprs_widget_update', 'media_image', {'url': 'http://example.org/a.png', 'size': 'medium', 'title': 'T <b>x</b>', 'link_type': 'custom'}, {}),
+    _op('wprs_widget_update', 'media_audio', {'url': 'javascript:alert(1)', 'loop': '1'}, {}),
+    _op('wprs_widget_update', 'media_video', {'url': 'http://example.org/v.mp4', 'preload': 'auto'}, {}),
+    _op('wprs_widget_update', 'media_gallery', {'ids': '1,2', 'columns': '4', 'title': 'G'}, {}),
+]
+WIDGET_OPS = (
+    [_op('wprs_the_widget', WIDGET_CLASSES[base], inst) for base, insts in WIDGET_INSTANCES.items() for inst in insts]
+    # The text widget's form (rich editing) refuses in wprs.
+    + [_op('wprs_widget_form', base, number, inst) for base, insts in WIDGET_INSTANCES.items() if base != 'text'
+       for inst in insts[:2] for number in (2, 5)]
+    + [_op('wprs_widget_update', base, new, old) for base in WIDGET_CLASSES if base != 'custom_html'
+       for new, old in WIDGET_UPDATES]
+    + [_op('wprs_widget_update', 'custom_html', {'title': t, 'content': c}, old)
+       for t, c, old in ((' A <b>b</b> ', '<p>x</p>', {}), ('x', '<script>y</script><em onclick="z">e</em>', {'keep': 1}), ('', '', {'title': 'o'}))]
+)
+
+
 def cases(native, root, local, binary, config, selected):
     out = []
     for suite, (ops, the_post) in SUITES.items():
@@ -222,6 +352,15 @@ def cases(native, root, local, binary, config, selected):
     if selected is None or selected == 'theme:tags-comment-db':
         out.append(_run(native, root, local, binary, config, 'theme:tags-comment-db', DB_OPS, False,
                         [{'path': '/', 'ops': DB_OPS, 'the_post': False}]))
+    if selected is None or selected == 'theme:tags-comment-type':
+        out.append(_run(native, root, local, binary, config, 'theme:tags-comment-type', COMMENT_TYPE_OPS, False,
+                        [{'path': '/', 'ops': COMMENT_TYPE_OPS, 'the_post': False}]))
+    if selected is None or selected == 'theme:tags-pings':
+        out.append(_run_pings(native, root, local, binary, config))
+    if selected is None or selected == 'theme:tags-core-widgets':
+        # One request: the widgets keep PHP statics (first instance ids) for the whole process.
+        items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-widgets', WIDGET_OPS + MEDIA_OPS, False, items))
     if selected is None or selected == 'theme:tags-list-comments':
         items = [{'path': path, 'ops': LIST_OPS, 'the_post': False} for path in ('/', '/?p=1', '/?p=5&cpage=2')]
         out.append(_run(native, root, local, binary, config, 'theme:tags-list-comments', LIST_OPS, False, items))
@@ -285,16 +424,20 @@ COMMENT_SEED = [
 ]
 
 
-def _seed_comments(insert):
+# Three typed comments for the comment-type batch job; the scenarios blank their types.
+TYPE_SEED = [(9101 + i, 0, '1', 'comment', f'Typed {i}', '', f'Typed comment {i}.') for i in range(3)]
+
+
+def _seed_comments(insert, seed=COMMENT_SEED, low=9001, high=9099):
     import db_seed
     import instance
     import runner
     for database in (instance.REFERENCE_DB, instance.TARGET_DB):
         if insert:
             _COUNTERS[database + ':comments'] = db_seed.auto_increment(runner.native, database, 'wp_comments')
-        runner.native.sql(f"DELETE FROM `{database}`.wp_comments WHERE comment_ID BETWEEN 9001 AND 9099")
+        runner.native.sql(f"DELETE FROM `{database}`.wp_comments WHERE comment_ID BETWEEN {low} AND {high}")
         if insert:
-            for i, (cid, parent, approved, kind, author, url, content) in enumerate(COMMENT_SEED):
+            for i, (cid, parent, approved, kind, author, url, content) in enumerate(seed):
                 date = f'2024-04-01 {i:02d}:00:00'
                 runner.native.sql(
                     f"INSERT INTO `{database}`.wp_comments (comment_ID, comment_post_ID, comment_author, comment_author_email, "
@@ -312,6 +455,8 @@ def _seed(suite, insert):
     import runner
     if suite == 'theme:tags-list-comments':
         _seed_comments(insert)
+    if suite == 'theme:tags-comment-type':
+        _seed_comments(insert, TYPE_SEED, 9101, 9103)
     rows = SEED_ROWS['theme:tags-logo'] if suite.startswith('theme:tags-logo') else []
     for database in (instance.REFERENCE_DB, instance.TARGET_DB):
         if rows and insert:
@@ -325,6 +470,196 @@ def _seed(suite, insert):
                 runner.native.sql(f"INSERT INTO `{database}`.wp_postmeta (post_id, meta_key, meta_value) VALUES ({post}, '{key}', '{value}')")
         if rows and not insert:
             db_seed.restore_auto_increment(runner.native, database, 'wp_postmeta', _COUNTERS[database])
+
+
+# Outgoing pings (discover_pingback_server_uri, trackback, do_trackbacks) against an
+# offline fixture server (the loopback host and its port are allowed through the
+# http_request_host_is_external and http_allowed_safe_ports filters), and three
+# posts 9201-9203 carry the ping columns.
+PING_POSTS = [
+    (9201, 'Ping <i>one</i> &amp; more', 'Hello <b>pings</b> & [more] text', '', '2024-04-01'),
+    (9202, 'Excerpted', 'Content that is ignored', 'Short <em>excerpt</em> text', '2024-04-02'),
+    (9203, 'Long', 'Word ' * 80 + '&amp; tail', '', '2024-04-03'),
+]
+
+
+class _PingServer:
+    """Records every request it gets; the log is read and cleared between the two phases."""
+
+    def __init__(self):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import threading
+        outer = self
+        self.log = []
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+
+            def log_message(self, *args):
+                pass
+
+            def _send(self, code, body=b'', headers=()):
+                self.send_response(code)
+                self.send_header('Content-Length', str(len(body)))
+                self.send_header('Connection', 'close')
+                for key, value in headers:
+                    self.send_header(key, value)
+                self.end_headers()
+                if self.command != 'HEAD' and body:
+                    self.wfile.write(body)
+
+            def _record(self, body=b''):
+                outer.log.append([self.command, self.path, self.headers.get('User-Agent', ''),
+                                  self.headers.get('Content-Type', ''), body.decode('utf-8', 'replace')])
+
+            def _page(self):
+                path = self.path
+                if path == '/pb-header':
+                    return 200, b'<html></html>', [('X-Pingback', 'http://pb.example/xmlrpc.php'), ('Content-Type', 'text/html')]
+                if path == '/pb-image':
+                    return 200, b'GIF89a', [('Content-Type', 'image/gif')]
+                pages = {
+                    '/pb-dq': b'<html><head><link rel="pingback" href="http://pb.example/dq" /></head></html>',
+                    '/pb-sq': b"<html><head><link rel='pingback' href='http://pb.example/sq' /></head></html>",
+                    '/pb-dq-first': b'<link rel="pingback" href="http://pb.example/zero" />',
+                    '/pb-empty-href': b'<html><link rel="pingback" href="" /></html>',
+                    '/pb-no-href': b'<html><link rel="pingback" /></html>',
+                    '/pb-both': b'<a>x</a><link rel=\'pingback\' href=\'http://pb.example/sq2\' /><link rel="pingback" href="http://pb.example/dq2" />',
+                    '/pb-none': b'<html><head></head><body>no link</body></html>',
+                }
+                if path in pages:
+                    return 200, pages[path], [('Content-Type', 'text/html')]
+                return 404, b'missing', [('Content-Type', 'text/html')]
+
+            def do_HEAD(self):
+                self._record()
+                code, body, headers = self._page()
+                self.send_response(code)
+                self.send_header('Content-Length', str(len(body)))
+                for key, value in headers:
+                    self.send_header(key, value)
+                self.end_headers()
+
+            def do_GET(self):
+                self._record()
+                code, body, headers = self._page()
+                self._send(code, body, headers)
+
+            def do_POST(self):
+                length = int(self.headers.get('Content-Length') or 0)
+                self._record(self.rfile.read(length))
+                self._send(200, b'<?xml version="1.0"?><response><error>0</error></response>', [('Content-Type', 'text/xml')])
+
+        self.server = HTTPServer(('127.0.0.1', 0), Handler)
+        self.base = f'http://127.0.0.1:{self.server.server_address[1]}'
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def take(self):
+        log, self.log = self.log, []
+        return log
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def _ping_ops(base, uploads):
+    ops = [_op('wprs_ping_setup', int(base.rsplit(':', 1)[1]))]
+    for url in ('/pb-header', '/pb-dq', '/pb-sq', '/pb-dq-first', '/pb-empty-href', '/pb-no-href', '/pb-both',
+                '/pb-none', '/pb-image', '/missing'):
+        ops.append(_op('wprs_discover_pingback', base + url))
+    for url in ('not a url', '', '//no-scheme.example/x', 'http://127.0.0.1:9/closed', 'ftp://x.example/', uploads + '/2024/a.png',
+                base + '/pb-dq#frag'):
+        ops.append(_op('wprs_discover_pingback', url))
+    tb = base + '/tb'
+    for post in (9201, 9202, 9203):
+        for url, to_ping, pinged in ((tb, tb, ''), (tb, tb + '\n' + base + '/other', 'http://old.example/\n'), ('', tb, ''),
+                                     ('http://127.0.0.1:9/closed', 'http://127.0.0.1:9/closed', ''), (tb, '', tb), (tb + '?a=1&b=2', tb + '?a=1&b=2', '')):
+            ops.append(_op('wprs_trackback', {'post': post, 'url': url, 'title': 'T <b>x</b> & "q"', 'excerpt': 'Excerpt\nline ]]> end',
+                           'to_ping': to_ping, 'pinged': pinged}))
+    for post in (9201, 9202, 9203):
+        for to_ping, pinged in ((tb, ''), (tb + '\n' + base + '/two', ''), (tb, tb), ('', ''), (tb + '\n ' + tb, ''),
+                                ('http://127.0.0.1:9/closed\n' + tb, 'http://x.example/'), ('javascript:alert(1) ' + tb, ''),
+                                ('  ' + tb + '  ', ' ' + tb + ' ')):
+            ops.append(_op('wprs_do_trackbacks', {'post': post, 'to_ping': to_ping, 'pinged': pinged}))
+    ops.append(_op('wprs_do_trackbacks', {'post': 9201, 'to_ping': tb, 'pinged': '', 'missing': True}))
+    for flagged, to_ping, pinged in (([9201], {'9201': tb}, {}), ([9201, 9203], {'9201': tb, '9203': tb + '\n' + base + '/two'}, {'9203': tb}),
+                                     ([9202], {'9202': tb, '9201': tb}, {}), ([], {'9201': tb}, {}), ([9201, 9202, 9203], {'9201': tb, '9202': '', '9203': tb}, {'9201': 'http://x.example/'})):
+        ops.append(_op('wprs_do_all_trackbacks', {'flagged': flagged, 'to_ping': to_ping, 'pinged': pinged}))
+    return ops
+
+
+def _seed_pings(insert, base=None):
+    import db_seed
+    import instance
+    import runner
+    for database in (instance.REFERENCE_DB, instance.TARGET_DB):
+        if insert:
+            _COUNTERS[database + ':posts'] = db_seed.auto_increment(runner.native, database, 'wp_posts')
+            _COUNTERS[database + ':postmeta'] = db_seed.auto_increment(runner.native, database, 'wp_postmeta')
+        runner.native.sql(f"DELETE FROM `{database}`.wp_posts WHERE ID BETWEEN 9201 AND 9203")
+        runner.native.sql(f"DELETE FROM `{database}`.wp_postmeta WHERE post_id BETWEEN 9201 AND 9203")
+        if insert:
+            for pid, title, content, excerpt, day in PING_POSTS:
+                esc = lambda v: v.replace("\\", "\\\\").replace("'", "\\'")
+                runner.native.sql(
+                    f"INSERT INTO `{database}`.wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, "
+                    f"post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, "
+                    f"post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES ({pid}, 1, "
+                    f"'{day} 00:00:00', '{day} 00:00:00', '{esc(content)}', '{esc(title)}', '{esc(excerpt)}', 'publish', 'open', "
+                    f"'open', '', 'ping-{pid}', '', '', '2024-04-01 00:00:00', '2024-04-01 00:00:00', '', 0, '', 0, 'post', '', 0)")
+        else:
+            db_seed.restore_auto_increment(runner.native, database, 'wp_posts', _COUNTERS[database + ':posts'])
+            db_seed.restore_auto_increment(runner.native, database, 'wp_postmeta', _COUNTERS[database + ':postmeta'])
+
+
+def _run_pings(native, root, local, binary, config):
+    import instance
+    server = _PingServer()
+    suite = 'theme:tags-pings'
+    uploads = None
+    try:
+        siteurl = native.wp('option', 'get', 'siteurl').strip()
+        ops = _ping_ops(server.base, siteurl + '/wp-content/uploads')
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        _seed_pings(True, server.base)
+        try:
+            inputs = local / f'theme-tags-{os.getpid()}-pings.json'
+            inputs.write_text(json.dumps(items))
+            try:
+                expected = json.loads(native.wp('eval-file', str(root / 'harness/php/theme-tags-check.php'), str(inputs)))
+                reference_log = server.take()
+                result = subprocess.run([str(binary), 'query-check', '--tags', '--config', str(config), str(inputs)],
+                                        text=True, capture_output=True, timeout=120)
+                target_log = server.take()
+            finally:
+                inputs.unlink(missing_ok=True)
+        finally:
+            _seed_pings(False)
+        if result.returncode:
+            raise RuntimeError('Template tag probe failed: ' + result.stderr)
+        actual = json.loads(result.stdout)
+        differences = []
+        for want, got in zip(expected, actual):
+            if 'rows' not in got or len(want['rows']) != len(got['rows']):
+                differences.append({'path': want['path'], 'reference': want, 'wprs': got})
+                continue
+            for op, w, g in zip(ops, want['rows'], got['rows']):
+                if w != g:
+                    differences.append({'path': want['path'], 'op': op, 'reference': w, 'wprs': g})
+        # Both servers must have sent the same requests, in the same order.
+        if reference_log != target_log:
+            for i, (w, g) in enumerate(zip(reference_log, target_log)):
+                if w != g:
+                    differences.append({'request': i, 'reference': w, 'wprs': g})
+                    break
+            else:
+                differences.append({'requests': [len(reference_log), len(target_log)]})
+        return {'id': suite, 'kind': 'theme',
+                'passed': len(actual) == len(expected) == len(items) and not differences,
+                'programs': len(ops), 'differences': differences[:20]}
+    finally:
+        server.close()
 
 
 def _run(native, root, local, binary, config, suite, ops, the_post, items=None):

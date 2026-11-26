@@ -141,6 +141,74 @@ fn call(
     Ok(match name {
         "wprs_list_comments" => list_comments(ctx, args)?,
         _ if POST_TEMPLATE_TAGS.contains(&name) => post_template_tag(ctx, name, args)?,
+        // add_filter( $hook, '__return_*', $priority ) / remove_filter with
+        // core's constant callbacks.
+        "add_filter" | "remove_filter" => {
+            use wprs_hooks::HookContext;
+            let hook = arg_str(args, 0, "");
+            let callback = arg_str(args, 1, "");
+            let priority = args.get(2).and_then(Json::as_i64).unwrap_or(10);
+            let constant = match callback.as_str() {
+                "__return_true" => wprs_php::Value::Bool(true),
+                "__return_false" => wprs_php::Value::Bool(false),
+                "__return_zero" => wprs_php::Value::Int(0),
+                "__return_empty_array" => wprs_php::Value::Array(wprs_php::PhpArray::new()),
+                "__return_null" => wprs_php::Value::Null,
+                "__return_empty_string" => wprs_php::Value::String(Vec::new()),
+                _ => {
+                    return Err(wprs_theme::ThemeError::Unsupported(format!(
+                        "callback {callback}"
+                    )));
+                }
+            };
+            let done = if name == "add_filter" {
+                ctx.hooks().add(
+                    &hook,
+                    &callback,
+                    priority,
+                    wprs_hooks::Callback {
+                        function: std::sync::Arc::new(move |_, _: &[wprs_php::Value]| {
+                            constant.clone()
+                        }),
+                        accepted_args: 1,
+                    },
+                )
+            } else {
+                ctx.hooks().remove(&hook, &callback, priority)
+            };
+            Json::Bool(done)
+        }
+        "wprs_ping_setup" => {
+            crate::comment_pings::allow_loopback_port(
+                ctx,
+                args.first().and_then(Json::as_i64).unwrap_or(0),
+            );
+            Json::Null
+        }
+        "wprs_discover_pingback" => {
+            let url = arg_str(args, 0, "");
+            match crate::comment_pings::discover_pingback_server_uri(ctx, &url)
+                .map_err(wprs_theme::ThemeError::Unsupported)?
+            {
+                Some(found) => json!(found),
+                None => json!(false),
+            }
+        }
+        "wprs_trackback" => crate::comment_pings::scenario_trackback(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_do_all_trackbacks" => crate::comment_pings::scenario_do_all_trackbacks(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_wp_comment_magic" => crate::comment_maintenance::wp_comment_magic(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_comment_type_batch" => {
+            crate::comment_maintenance::scenario(ctx, args.first().unwrap_or(&Json::Null))
+                .map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_the_widget" | "wprs_widget_form" | "wprs_widget_update" => {
+            core_widget(ctx, name, args)?
+        }
         _ if matches!(
             name,
             "get_comment_count" | "get_approved_comments" | "get_lastcommentmodified"
@@ -173,6 +241,138 @@ fn call(
             Json::Null
         }
         "get_search_query" => text_json(general::get_search_query(ctx, arg_bool(args, 0, true))?),
+        "body_class" => {
+            general::body_class(ctx)?;
+            Json::Null
+        }
+        "post_class" => {
+            classic::post::post_class(ctx)?;
+            Json::Null
+        }
+        "the_content" => {
+            classic::post::the_content(ctx, None)?;
+            Json::Null
+        }
+        "get_the_content" => text_json(classic::post::get_the_content(ctx, None)?),
+        "the_excerpt" => {
+            classic::post::the_excerpt(ctx)?;
+            Json::Null
+        }
+        "wp_link_pages" => text_json(classic::post_template::wp_link_pages(ctx)?),
+        "wp_page_menu" => optional(classic::page_list::wp_page_menu(
+            ctx,
+            &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Array(Vec::new()))),
+        )?),
+        "wp_dropdown_pages" => text_json(classic::page_list::wp_dropdown_pages(
+            ctx,
+            &wprs_php::Value::from_json(
+                args.first().cloned().unwrap_or(Json::String(String::new())),
+            ),
+        )?),
+        "wp_list_pages" => optional(classic::page_list::wp_list_pages(
+            ctx,
+            &wprs_php::Value::from_json(
+                args.first().cloned().unwrap_or(Json::String(String::new())),
+            ),
+        )?),
+        "get_the_guid" => text_json(classic::post_template::get_the_guid(
+            ctx,
+            &json_php(args.first().unwrap_or(&Json::Null)),
+        )?),
+        "wp_post_revision_title_expanded" => {
+            value_json(classic::post_template::wp_post_revision_title_expanded(
+                ctx,
+                &json_php(args.first().unwrap_or(&Json::Null)),
+                arg_bool(args, 1, true),
+            )?)
+        }
+        "wp_list_post_revisions" => {
+            classic::post_template::wp_list_post_revisions(
+                ctx,
+                &json_php(args.first().unwrap_or(&Json::Null)),
+                arg_str(args, 1, "all").as_bytes(),
+            )?;
+            Json::Null
+        }
+        "wp_post_revision_title" => value_json(classic::post_template::wp_post_revision_title(
+            ctx,
+            &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null)),
+            arg_bool(args, 1, true),
+        )?),
+        "_wp_link_page" => {
+            let post = wprs_feeds::FeedContext::feed_state(ctx).post.clone();
+            match post {
+                Some(post) => text_json(
+                    wprs_feeds::content::wp_link_page(
+                        ctx,
+                        &post,
+                        args.first().and_then(Json::as_i64).unwrap_or(1),
+                    )
+                    .map_err(|e| wprs_theme::ThemeError::Unsupported(format!("{e:?}")))?,
+                ),
+                None => {
+                    return Err(wprs_theme::ThemeError::Unsupported(
+                        "_wp_link_page without a post".into(),
+                    ));
+                }
+            }
+        }
+        "wp_get_attachment_link" => text_json(classic::post_template::wp_get_attachment_link(
+            ctx,
+            &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null)),
+            arg_str(args, 1, "thumbnail").as_bytes(),
+            arg_bool(args, 2, false),
+            &wprs_php::Value::from_json(args.get(4).cloned().unwrap_or(Json::Bool(false))),
+        )?),
+        "the_attachment_link" => {
+            classic::post_template::the_attachment_link(
+                ctx,
+                &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null)),
+                arg_bool(args, 1, false),
+                arg_bool(args, 3, false),
+            )?;
+            Json::Null
+        }
+        "the_meta" => {
+            classic::post_template::the_meta(ctx)?;
+            Json::Null
+        }
+        "the_ID" => {
+            classic::post_template::the_id(ctx)?;
+            Json::Null
+        }
+        "get_the_ID" => {
+            let post = wprs_feeds::FeedContext::feed_state(ctx).post.clone();
+            value_json(wprs_query::post_template::get_the_id(post.as_ref()))
+        }
+        "the_title" => optional(classic::post_template::the_title(
+            ctx,
+            arg_str(args, 0, "").as_bytes(),
+            arg_str(args, 1, "").as_bytes(),
+            arg_bool(args, 2, true),
+        )?),
+        "the_title_attribute" => optional(classic::post_template::the_title_attribute(
+            ctx,
+            &wprs_php::Value::from_json(
+                args.first().cloned().unwrap_or(Json::String(String::new())),
+            ),
+        )?),
+        "has_excerpt" => json!(classic::post_template::has_excerpt(
+            ctx,
+            &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null)),
+        )?),
+        "has_post_parent" => json!(classic::post_template::has_post_parent(
+            ctx,
+            &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null)),
+        )?),
+        "get_page_template_slug" => value_json(classic::post_template::get_page_template_slug(
+            ctx,
+            &wprs_php::Value::from_json(args.first().cloned().unwrap_or(Json::Null)),
+        )?),
+        "post_custom" => value_json(classic::post_template::post_custom(
+            ctx,
+            arg_str(args, 0, "").as_bytes(),
+        )?),
         "the_search_query" => {
             general::the_search_query(ctx)?;
             Json::Null
@@ -698,6 +898,86 @@ fn json_php(value: &Json) -> wprs_php::Value {
     }
 }
 
+/// The oracle's `wprs_pairs()`: arrays as `{"__pairs": [[key, value], ...]}`.
+fn pairs_json(value: &wprs_php::Value) -> Json {
+    use wprs_php::{Key, Value};
+    match value {
+        Value::Array(a) => json!({"__pairs": a
+            .iter()
+            .map(|(k, v)| {
+                let key = match k {
+                    Key::Int(n) => json!(n),
+                    Key::String(s) => text_json(s.clone()),
+                };
+                json!([key, pairs_json(v)])
+            })
+            .collect::<Vec<_>>()}),
+        Value::Bool(b) => json!(b),
+        Value::Int(n) => json!(n),
+        Value::Float(f) => json!(f),
+        Value::Null => Json::Null,
+        other => text_json(other.to_string_bytes()),
+    }
+}
+
+/// The oracle's `wprs_the_widget`, `wprs_widget_form` and `wprs_widget_update`.
+fn core_widget(
+    ctx: &mut Ctx,
+    name: &str,
+    args: &[Json],
+) -> std::result::Result<Json, wprs_theme::ThemeError> {
+    use wprs_theme::classic::widgets as w;
+    const CLASSES: &[(&str, &str)] = &[
+        ("search", "WP_Widget_Search"),
+        ("archives", "WP_Widget_Archives"),
+        ("meta", "WP_Widget_Meta"),
+        ("recent-posts", "WP_Widget_Recent_Posts"),
+        ("recent-comments", "WP_Widget_Recent_Comments"),
+        ("tag_cloud", "WP_Widget_Tag_Cloud"),
+        ("calendar", "WP_Widget_Calendar"),
+        ("categories", "WP_Widget_Categories"),
+        ("nav_menu", "WP_Nav_Menu_Widget"),
+        ("pages", "WP_Widget_Pages"),
+        ("text", "WP_Widget_Text"),
+        ("custom_html", "WP_Widget_Custom_HTML"),
+        ("block", "WP_Widget_Block"),
+        ("media_image", "WP_Widget_Media_Image"),
+        ("media_audio", "WP_Widget_Media_Audio"),
+        ("media_video", "WP_Widget_Media_Video"),
+        ("media_gallery", "WP_Widget_Media_Gallery"),
+    ];
+    let array = |i: usize| match json_php(args.get(i).unwrap_or(&Json::Null)) {
+        wprs_php::Value::Array(a) => a,
+        _ => wprs_php::PhpArray::new(),
+    };
+    let unsupported = |what: String| wprs_theme::ThemeError::Unsupported(what);
+    Ok(match name {
+        "wprs_the_widget" => {
+            let class = arg_str(args, 0, "");
+            let base = CLASSES
+                .iter()
+                .find(|(_, c)| *c == class)
+                .map(|(b, _)| *b)
+                .ok_or_else(|| unsupported(format!("widget class {class}")))?;
+            text_json(w::widget_preview(ctx, base, &array(1))?)
+        }
+        "wprs_widget_form" => {
+            let base = arg_str(args, 0, "");
+            let number = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let out = w::widget_form_for_instance(ctx, &base, number, &array(2))?;
+            json!([text_json(out), Json::Null])
+        }
+        _ => {
+            let base = arg_str(args, 0, "");
+            let updated =
+                wprs_rest::widget_factory_update(ctx, base.as_bytes(), &array(1), array(2))
+                    .map_err(|e| unsupported(format!("{e:?}")))?
+                    .ok_or_else(|| unsupported(format!("widget {base}")))?;
+            pairs_json(&wprs_php::Value::Array(updated))
+        }
+    })
+}
+
 /// The oracle's `wprs_list_comments( $args, $post_id )`:
 /// `wp_list_comments( $args, get_approved_comments( $post_id ) )`.
 fn list_comments(
@@ -858,6 +1138,7 @@ pub fn check(config: &Path, input: &Path, user: u64) -> Result<()> {
         wprs_blocks::render::register_defaults(&mut hooks);
         wprs_feeds::content::register_defaults(&mut hooks);
         wprs_theme::comment_tags::register_defaults(&mut hooks);
+        wprs_theme::classic::post_template::register_defaults(&mut hooks);
         ctx.hooks = wprs_hooks::Hooks::new(Arc::new(hooks));
         out.push(probe(&mut ctx, &item));
     }

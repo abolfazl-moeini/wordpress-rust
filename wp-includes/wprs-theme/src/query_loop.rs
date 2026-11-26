@@ -428,13 +428,55 @@ pub(crate) fn get_post_class<C: ThemeContext>(
         classes.push(b"sticky".to_vec());
     }
     classes.push(b"hentry".to_vec());
-    require_unhooked(ctx, "post_class_taxonomies")?;
-    let taxonomies: &[&str] = if post_type == b"post" {
-        &["category", "post_tag", "post_format"]
-    } else {
-        &[]
+    // get_taxonomies( array( 'public' => true ) ), then post_class_taxonomies.
+    let mut public = PhpArray::new();
+    for name in ["category", "post_tag", "post_format"] {
+        public.insert(
+            Key::String(name.as_bytes().to_vec()),
+            Value::String(name.as_bytes().to_vec()),
+        );
+    }
+    let extra = Value::Array(list(
+        css_class
+            .map(|c| Value::String(c.to_vec()))
+            .into_iter()
+            .collect(),
+    ));
+    let current = Value::Array(list(classes.iter().cloned().map(Value::String).collect()));
+    let filtered = apply_filters(
+        ctx,
+        "post_class_taxonomies",
+        Value::Array(public),
+        &[Value::Int(id), current, extra],
+    );
+    let mut taxonomies: Vec<&str> = Vec::new();
+    let names: Vec<Value> = match filtered {
+        Value::Array(names) => names.iter().map(|(_, v)| v.clone()).collect(),
+        Value::Null => Vec::new(),
+        other => vec![other],
     };
-    for taxonomy in taxonomies {
+    for name in names {
+        let Value::String(name) = name else {
+            return unsupported("non-string post_class_taxonomies entries");
+        };
+        // is_object_in_taxonomy( $post->post_type, $taxonomy ) over the
+        // core registrations; other names would need the taxonomy registry.
+        match name.as_slice() {
+            b"category" => taxonomies.push("category"),
+            b"post_tag" => taxonomies.push("post_tag"),
+            b"post_format" => taxonomies.push("post_format"),
+            b"nav_menu"
+            | b"link_category"
+            | b"wp_theme"
+            | b"wp_template_part_area"
+            | b"wp_pattern_category" => {}
+            _ => return unsupported("post_class_taxonomies with a custom taxonomy"),
+        }
+    }
+    if post_type != b"post" {
+        taxonomies.clear();
+    }
+    for taxonomy in &taxonomies {
         let rows = if *taxonomy == "post_format" {
             formats.clone()
         } else {

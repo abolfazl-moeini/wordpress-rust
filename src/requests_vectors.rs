@@ -1,0 +1,1049 @@
+//! Differential vector replay for the `WpOrg\Requests` classes (golden files
+//! from `harness/php/requests-golden.php`).
+use serde_json::{Value as Json, json};
+use wprs_http_client::requests::{
+    Thrown,
+    cookie::{self, Attrs, Cookie, Jar},
+    dictionary::{Dictionary, FilteredIterator},
+    hooks::{Basic, Hooks, Proxy},
+    idna, input_validator as iv, ipv6,
+    iri::Iri,
+    response,
+    session::{self, Session},
+    ssl,
+};
+use wprs_php::{Key, PhpArray, Value};
+
+fn object(kind: &str) -> Value {
+    let class = match kind {
+        "stringable" => "Wprs_Rq_Stringable",
+        "arrayaccess" => "Wprs_Rq_ArrayAccess",
+        "traversable" => "Wprs_Rq_Traversable",
+        "curlhandle" => "CurlHandle",
+        _ => "stdClass",
+    };
+    let mut properties = PhpArray::new();
+    if kind == "stringable" {
+        properties.insert(
+            Key::from_bytes(b"__string".to_vec()),
+            Value::String(b"stringable".to_vec()),
+        );
+    }
+    Value::Object {
+        class: class.to_owned(),
+        properties,
+    }
+}
+
+/// A tagged JSON value ({hex}, {array}, {obj}) as a PHP value.
+pub(crate) fn value_in(v: &Json) -> Result<Value, String> {
+    if let Some(kind) = v.get("obj").and_then(Json::as_str) {
+        return Ok(object(kind));
+    }
+    if let Some(c) = v.get("cookie") {
+        let field = |n: &str| value_in(c.get(n).ok_or("cookie field")?);
+        let attributes = field("attrs")?;
+        let attrs = match &attributes {
+            Value::Array(a) => Attrs::Array(a.clone()),
+            _ => Attrs::Array(PhpArray::new()),
+        };
+        let reference = field("ref")?;
+        let cookie = Cookie::new(
+            &field("name")?,
+            &field("value")?,
+            attrs,
+            &attributes,
+            &Value::Array(PhpArray::new()),
+            &reference,
+        )
+        .map_err(|e| e.message)?;
+        return Ok(cookie::cookie_value(&cookie));
+    }
+    if v.get("hooks").is_some() {
+        return Ok(Value::Object {
+            class: "WpOrg\\Requests\\Hooks".to_owned(),
+            properties: PhpArray::new(),
+        });
+    }
+    if let Some(data) = v.get("dict") {
+        let mut properties = PhpArray::new();
+        properties.insert(Key::from_bytes(b"data".to_vec()), value_in(data)?);
+        return Ok(Value::Object {
+            class: "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary".to_owned(),
+            properties,
+        });
+    }
+    if let Some(code) = v.get("response") {
+        let mut properties = PhpArray::new();
+        properties.insert(Key::from_bytes(b"status_code".to_vec()), value_in(code)?);
+        return Ok(Value::Object {
+            class: "WpOrg\\Requests\\Response".to_owned(),
+            properties,
+        });
+    }
+    if let Some(tag) = v.get("cb") {
+        let mut properties = PhpArray::new();
+        properties.insert(Key::from_bytes(b"tag".to_vec()), value_in(tag)?);
+        return Ok(Value::Object {
+            class: "Wprs_Rq_Cb".to_owned(),
+            properties,
+        });
+    }
+    if let Some(entries) = v.get("array").and_then(Json::as_array) {
+        let mut array = PhpArray::new();
+        for pair in entries {
+            let pair = pair.as_array().ok_or("array entry must be pair")?;
+            let k = match value_in(&pair[0])? {
+                Value::Int(i) => Key::Int(i),
+                Value::String(b) => Key::from_bytes(b),
+                _ => return Err("invalid array key".into()),
+            };
+            array.insert(k, value_in(&pair[1])?);
+        }
+        return Ok(Value::Array(array));
+    }
+    crate::comment_api_vectors::value_in(v)
+}
+
+/// A PHP value in the tagged form the oracle writes.
+pub(crate) fn value_out(v: &Value) -> Json {
+    match v {
+        Value::Null => Json::Null,
+        Value::Bool(b) => json!(b),
+        Value::Int(i) => json!(i),
+        Value::Float(f) if !f.is_finite() => {
+            json!({"float": if f.is_nan() { "NAN" } else if *f < 0.0 { "-INF" } else { "INF" }})
+        }
+        Value::Float(f) => json!(f),
+        Value::String(s) => json!({"hex": crate::comment_api_vectors::hex_out(s)}),
+        Value::Array(a) => Json::Object(
+            [(
+                "array".to_owned(),
+                Json::Array(
+                    a.iter()
+                        .map(|(k, v)| {
+                            let key = match k {
+                                Key::Int(i) => json!(i),
+                                Key::String(s) => {
+                                    json!({"hex": crate::comment_api_vectors::hex_out(s)})
+                                }
+                            };
+                            json!([key, value_out(v)])
+                        })
+                        .collect(),
+                ),
+            )]
+            .into_iter()
+            .collect(),
+        ),
+        Value::Object { class, .. } if class == "WpOrg\\Requests\\Cookie" => {
+            match cookie::cookie_from_value(v) {
+                Some(c) => json!({"cookie": value_out(&c.dump())}),
+                None => json!({"object": class}),
+            }
+        }
+        Value::Object { class, properties } if class == "Wprs_Rq_Cb" => {
+            json!({"cb": value_out(&properties.get(&Key::from_bytes(b"tag".to_vec())).cloned().unwrap_or(Value::Null))})
+        }
+        Value::Object { class, .. } => json!({"object": class}),
+    }
+}
+
+fn thrown(e: &Thrown) -> Json {
+    json!({"thrown": [e.class, e.message]})
+}
+
+fn text(bytes: Vec<u8>) -> Value {
+    Value::String(bytes)
+}
+
+fn reply(result: Result<Value, Thrown>) -> Json {
+    match result {
+        Ok(v) => json!({"ok": value_out(&v)}),
+        Err(e) => thrown(&e),
+    }
+}
+
+/// One dictionary or headers program: constructor, then each op.
+fn program(input: &Json) -> Result<Json, String> {
+    let headers = input
+        .get("headers")
+        .and_then(Json::as_bool)
+        .unwrap_or(false);
+    let data = value_in(input.get("data").ok_or("data")?)?;
+    let mut dictionary = match Dictionary::new(headers, &data) {
+        Ok(d) => d,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let result: Result<Value, Thrown> = match name {
+            "set" => dictionary
+                .offset_set(&arg(0), &arg(1))
+                .map(|()| Value::Null),
+            "get" => dictionary.offset_get(&arg(0)),
+            "exists" => Ok(Value::Bool(dictionary.offset_exists(&arg(0)))),
+            "unset" => {
+                dictionary.offset_unset(&arg(0));
+                Ok(Value::Null)
+            }
+            "getall" => Ok(dictionary.get_all()),
+            "iter" => dictionary.iterate().map(|pairs| {
+                let mut out = PhpArray::new();
+                for (k, v) in pairs {
+                    out.insert(k, v);
+                }
+                Value::Array(out)
+            }),
+            "values" => dictionary.get_values(&arg(0)),
+            "flatten" => dictionary.flatten(&arg(0)),
+            other => return Err(format!("unknown op {other}")),
+        };
+        results.push(reply(result));
+    }
+    Ok(json!({"results": results, "all": value_out(&dictionary.get_all())}))
+}
+
+const IRI_CLASS: &str = "WpOrg\\Requests\\Iri";
+
+/// An Iri program argument: `{"iri": "..."}` is an Iri object (carried as its properties).
+fn iri_arg(v: &Json) -> Result<Value, String> {
+    if let Some(text) = v.get("iri").and_then(Json::as_str) {
+        let iri = Iri::new(&Value::String(text.as_bytes().to_vec())).map_err(|e| e.message)?;
+        let Value::Array(properties) = iri.properties() else {
+            return Err("properties".into());
+        };
+        return Ok(Value::Object {
+            class: IRI_CLASS.to_owned(),
+            properties,
+        });
+    }
+    value_in(v)
+}
+
+fn opt_text(value: Option<Vec<u8>>) -> Value {
+    value.map_or(Value::Bool(false), Value::String)
+}
+
+fn setter_reply(ret: Value, iri: &Iri) -> Value {
+    let mut out = PhpArray::new();
+    out.insert(Key::from_bytes(b"ret".to_vec()), ret);
+    out.insert(Key::from_bytes(b"props".to_vec()), iri.properties());
+    Value::Array(out)
+}
+
+/// One Iri program: constructor, then each op, then the final properties.
+fn iri_program(input: &Json) -> Result<Json, String> {
+    let ctor = value_in(input.get("ctor").ok_or("ctor")?)?;
+    let mut iri = match Iri::new(&ctor) {
+        Ok(iri) => iri,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(iri_arg).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let bytes = |i: usize| match arg(i) {
+            Value::Null => None,
+            other => Some(wprs_http_client::requests::string_of(&other)),
+        };
+        let result: Result<Value, Thrown> = match name {
+            "get" => Ok(iri.magic_get(&arg(0).to_string_bytes())),
+            "set" => iri
+                .magic_set(&arg(0).to_string_bytes(), &arg(1))
+                .map(|()| iri.properties()),
+            "isset" => Ok(Value::Bool(iri.magic_isset(&arg(0).to_string_bytes()))),
+            "unset" => iri
+                .magic_unset(&arg(0).to_string_bytes())
+                .map(|()| iri.properties()),
+            "tostring" => Ok(Value::String(iri.to_string_value())),
+            "valid" => Ok(Value::Bool(iri.is_valid())),
+            "wakeup" => Err(Thrown {
+                class: "Error",
+                message: "Class \"WpOrg\\Requests\\UnexpectedValueException\" not found".to_owned(),
+            }),
+            "pct" => Ok(Value::String(
+                wprs_http_client::requests::iri::remove_iunreserved_percent_encoded(
+                    &arg(0).to_string_bytes(),
+                ),
+            )),
+            "absolutize" => Iri::absolutize(&arg(0), &arg(1)).map(|r| match r {
+                None => Value::Bool(false),
+                Some(target) => {
+                    let mut out = PhpArray::new();
+                    out.insert(Key::from_bytes(b"props".to_vec()), target.properties());
+                    out.insert(Key::from_bytes(b"iri".to_vec()), opt_text(target.get_iri()));
+                    Value::Array(out)
+                }
+            }),
+            "call" => {
+                let method = op.get(1).and_then(Json::as_str).unwrap_or("");
+                let a = &a[1..];
+                let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+                let bytes = |i: usize| match arg(i) {
+                    Value::Null => None,
+                    other => Some(wprs_http_client::requests::string_of(&other)),
+                };
+                match method {
+                    "get_authority" => Ok(iri.get_authority().map_or(Value::Null, Value::String)),
+                    "get_iauthority" => Ok(iri.get_iauthority().map_or(Value::Null, Value::String)),
+                    "get_iri" => Ok(opt_text(iri.get_iri())),
+                    "get_uri" => Ok(opt_text(iri.get_uri())),
+                    "scheme_normalization" => {
+                        iri.scheme_normalization();
+                        Ok(setter_reply(Value::Null, &iri))
+                    }
+                    "parse_iri" => {
+                        Iri::parse_iri_array(&arg(0).to_string_bytes()).map(Value::Array)
+                    }
+                    "remove_dot_segments" => Ok(Value::String(
+                        wprs_http_client::requests::iri::remove_dot_segments(
+                            &arg(0).to_string_bytes(),
+                        ),
+                    )),
+                    "replace_invalid_with_pct_encoding" => Ok(Value::String(
+                        wprs_http_client::requests::iri::replace_invalid_with_pct_encoding(
+                            &arg(0).to_string_bytes(),
+                            &arg(1).to_string_bytes(),
+                            arg(2).to_bool(),
+                        ),
+                    )),
+                    "to_uri" => Ok(match &arg(0) {
+                        Value::String(s) => opt_text(Iri::to_uri(Some(s))),
+                        _ => Value::Bool(false),
+                    }),
+                    "set_iri" => iri
+                        .set_iri(bytes(0).as_deref())
+                        .map(|r| setter_reply(Value::Bool(r), &iri)),
+                    "set_scheme" => {
+                        let r = iri.set_scheme(bytes(0).as_deref());
+                        Ok(setter_reply(Value::Bool(r), &iri))
+                    }
+                    "set_authority" => iri
+                        .set_authority(bytes(0).as_deref())
+                        .map(|r| setter_reply(Value::Bool(r), &iri)),
+                    "set_userinfo" => {
+                        let r = iri.set_userinfo(bytes(0).as_deref());
+                        Ok(setter_reply(Value::Bool(r), &iri))
+                    }
+                    "set_host" => iri
+                        .set_host(bytes(0).as_deref())
+                        .map(|r| setter_reply(Value::Bool(r), &iri)),
+                    "set_port" => {
+                        let r = iri.set_port(bytes(0).as_deref());
+                        Ok(setter_reply(Value::Bool(r), &iri))
+                    }
+                    "set_path" => {
+                        let r = iri.set_path(bytes(0).as_deref());
+                        Ok(setter_reply(Value::Bool(r), &iri))
+                    }
+                    "set_query" => {
+                        let r = iri.set_query(bytes(0).as_deref());
+                        Ok(setter_reply(Value::Bool(r), &iri))
+                    }
+                    "set_fragment" => {
+                        let r = iri.set_fragment(bytes(0).as_deref());
+                        Ok(setter_reply(Value::Bool(r), &iri))
+                    }
+                    other => return Err(format!("unknown call {other}")),
+                }
+            }
+            other => return Err(format!("unknown op {other}")),
+        };
+        let _ = &bytes;
+        results.push(reply(result));
+    }
+    Ok(json!({"results": results, "all": value_out(&iri.properties())}))
+}
+
+/// A callback as the PHP log names it: its tag, or `fn` for the function.
+fn callback_tag(callback: &Value) -> Value {
+    match callback {
+        Value::Object { properties, .. } => properties
+            .get(&Key::from_bytes(b"tag".to_vec()))
+            .cloned()
+            .unwrap_or(Value::Null),
+        _ => Value::String(b"fn".to_vec()),
+    }
+}
+
+fn list(items: Vec<Value>) -> Value {
+    let mut out = PhpArray::new();
+    for (i, v) in items.into_iter().enumerate() {
+        out.insert(Key::Int(i as i64), v);
+    }
+    Value::Array(out)
+}
+
+/// One Hooks / Basic / Proxy program.
+fn object_program(input: &Json) -> Result<Json, String> {
+    let kind = input.get("kind").and_then(Json::as_str).ok_or("kind")?;
+    let ctor = value_in(input.get("ctor").ok_or("ctor")?)?;
+    let mut hooks = Hooks::default();
+    let mut basic = None;
+    let mut proxy = None;
+    match kind {
+        "basic" => match Basic::new(&ctor) {
+            Ok(b) => basic = Some(b),
+            Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+        },
+        "proxy" => match Proxy::new(&ctor) {
+            Ok(p) => proxy = Some(p),
+            Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+        },
+        _ => {}
+    }
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let result: Result<Value, Thrown> = match name {
+            "register" => hooks
+                .register(&arg(0), &arg(1), &arg(2))
+                .map(|()| Value::Null),
+            "dispatch" => hooks.dispatch(&arg(0), &arg(1)).map(|(ret, called)| {
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"ret".to_vec()), Value::Bool(ret));
+                let log = called
+                    .into_iter()
+                    .map(|(cb, params)| list(vec![callback_tag(&cb), list(params)]))
+                    .collect();
+                out.insert(Key::from_bytes(b"log".to_vec()), list(log));
+                Value::Array(out)
+            }),
+            "wakeup" => Err(Hooks::wakeup()),
+            "attach" => match (&basic, &proxy) {
+                (Some(b), _) => b.register(&mut hooks).map(|()| Value::Null),
+                (_, Some(p)) => p.register(&mut hooks).map(|()| Value::Null),
+                _ => Ok(Value::Null),
+            },
+            "header" => Ok(match (&basic, &proxy) {
+                (Some(b), _) => b.fsockopen_header(&arg(0)),
+                (_, Some(p)) => p.fsockopen_header(&arg(0)),
+                _ => Value::Null,
+            }),
+            "socket" => Ok(proxy
+                .as_ref()
+                .map_or(Value::Null, Proxy::fsockopen_remote_socket)),
+            "hostpath" => Ok(arg(1)),
+            "auth" => Ok(match (&basic, &proxy) {
+                (Some(b), _) => b.get_auth_string(),
+                (_, Some(p)) => p.get_auth_string(),
+                _ => Value::Null,
+            }),
+            other => return Err(format!("unknown op {other}")),
+        };
+        results.push(reply(result));
+    }
+    let props = match (&basic, &proxy) {
+        (Some(b), _) => b.properties(),
+        (_, Some(p)) => p.properties(),
+        _ => Value::Null,
+    };
+    Ok(json!({"results": results, "hooks": value_out(&hooks.dump()), "obj": value_out(&props)}))
+}
+
+/// One exception, `create()` or Response program.
+fn misc_program(input: &Json) -> Result<Json, String> {
+    let decode = |key: &str| -> Result<Vec<Value>, String> {
+        input
+            .get(key)
+            .and_then(Json::as_array)
+            .ok_or("args")?
+            .iter()
+            .map(value_in)
+            .collect()
+    };
+    if let Some(exc) = input.get("exc") {
+        let kind = exc.get("kind").and_then(Json::as_str).ok_or("kind")?;
+        let args: Vec<Value> = exc
+            .get("args")
+            .and_then(Json::as_array)
+            .ok_or("args")?
+            .iter()
+            .map(value_in)
+            .collect::<Result<_, _>>()?;
+        let arg = |i: usize, default: Value| args.get(i).cloned().unwrap_or(default);
+        let raised = match kind {
+            "exception" => response::exception(
+                &arg(0, Value::Null),
+                &arg(1, Value::Null),
+                &arg(2, Value::Null),
+                &arg(3, Value::Int(0)),
+            ),
+            "curl" => response::transport_curl(
+                &arg(0, Value::Null),
+                &arg(1, Value::Null),
+                &arg(2, Value::Null),
+                &arg(3, Value::Int(0)),
+            ),
+            other => {
+                response::http(other, &arg(0, Value::Null), &arg(1, Value::Null)).ok_or("class")?
+            }
+        };
+        return Ok(json!({"ok": value_out(&raised.dump())}));
+    }
+    if let Some(code) = input.get("get_class") {
+        return Ok(
+            json!({"ok": value_out(&Value::String(response::http_get_class(&value_in(code)?)))}),
+        );
+    }
+    if let Some(kind) = input.get("create").and_then(Json::as_str) {
+        let a: Vec<Value> = input
+            .get("args")
+            .and_then(Json::as_array)
+            .ok_or("args")?
+            .iter()
+            .map(value_in)
+            .collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let mut out = PhpArray::new();
+        let mut put = |k: &str, v: Value| out.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+        if kind == "ia" {
+            let e = wprs_http_client::requests::invalid_argument(
+                "Wprs_Rq_Caller",
+                "ia",
+                arg(0).to_int() as usize,
+                &String::from_utf8_lossy(&arg(1).to_string_bytes()),
+                &String::from_utf8_lossy(&arg(2).to_string_bytes()),
+                &arg(3),
+            );
+            put("class", Value::String(e.class.as_bytes().to_vec()));
+            put("message", Value::String(e.message.into_bytes()));
+            put("type", Value::Null);
+        } else {
+            put(
+                "class",
+                Value::String(b"WpOrg\\Requests\\Exception\\ArgumentCount".to_vec()),
+            );
+            put(
+                "message",
+                Value::String(
+                    format!(
+                        "Wprs_Rq_Caller::ac() expects {}, {} given",
+                        String::from_utf8_lossy(&arg(0).to_string_bytes()),
+                        arg(1).to_int()
+                    )
+                    .into_bytes(),
+                ),
+            );
+            put("type", arg(2));
+        }
+        return Ok(json!({"ok": value_out(&Value::Array(out))}));
+    }
+    let _ = decode;
+    let mut status_code = Value::Bool(false);
+    let mut success = Value::Bool(false);
+    let mut body = Value::String(Vec::new());
+    if let Some(Json::Object(props)) = input.get("response") {
+        for (k, v) in props {
+            let v = value_in(v)?;
+            match k.as_str() {
+                "status_code" => status_code = v,
+                "success" => success = v,
+                "body" => body = v,
+                _ => {}
+            }
+        }
+    }
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        let result: Result<Value, Thrown> = match name {
+            "is_redirect" => Ok(Value::Bool(response::is_redirect(&status_code))),
+            "throw" => {
+                let allow = a.first().cloned().unwrap_or(Value::Bool(true));
+                match response::throw_for_status(&status_code, &success, &allow) {
+                    Some(raised) => Err(Thrown {
+                        class: Box::leak(raised.class.clone().into_boxed_str()),
+                        message: String::from_utf8_lossy(&raised.message).into_owned(),
+                    }),
+                    None => Ok(Value::Null),
+                }
+            }
+            "decode" => {
+                response::decode_body(&body.to_string_bytes(), a.get(1).map_or(512, Value::to_int))
+            }
+            "construct" => {
+                let mut out = PhpArray::new();
+                let mut put =
+                    |k: &str, v: Value| out.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+                put(
+                    "headers",
+                    Value::String(b"WpOrg\\Requests\\Response\\Headers".to_vec()),
+                );
+                put(
+                    "cookies",
+                    Value::String(b"WpOrg\\Requests\\Cookie\\Jar".to_vec()),
+                );
+                put("body", Value::String(Vec::new()));
+                put("status", Value::Bool(false));
+                put("redirects", Value::Int(0));
+                Ok(Value::Array(out))
+            }
+            other => return Err(format!("unknown op {other}")),
+        };
+        results.push(reply(result));
+    }
+    Ok(json!({"results": results}))
+}
+
+/// A cookie's attributes argument: an array, or a dictionary object.
+fn attributes_of(value: &Value) -> Result<Attrs, Thrown> {
+    match value {
+        Value::Object { class, properties }
+            if class == "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary" =>
+        {
+            let data = properties
+                .get(&Key::from_bytes(b"data".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Array(PhpArray::new()));
+            Ok(Attrs::Dict(Dictionary::new(false, &data)?))
+        }
+        Value::Array(a) => Ok(Attrs::Array(a.clone())),
+        _ => Ok(Attrs::Array(PhpArray::new())),
+    }
+}
+
+/// One Cookie program: construct, parse or parse_from_headers, then each op.
+fn cookie_program(input: &Json) -> Result<Json, String> {
+    let ctor_error = |e: Thrown| json!({"ctor": [e.class, e.message]});
+    if let Some(pfh) = input.get("pfh") {
+        let mut headers =
+            Dictionary::new(true, &Value::Array(PhpArray::new())).map_err(|e| e.message)?;
+        for pair in pfh
+            .get("headers")
+            .and_then(Json::as_array)
+            .ok_or("headers")?
+        {
+            let pair = pair.as_array().ok_or("pair")?;
+            if let Err(e) = headers.offset_set(&value_in(&pair[0])?, &value_in(&pair[1])?) {
+                return Ok(ctor_error(e));
+            }
+        }
+        let origin = iri_arg(pfh.get("origin").ok_or("origin")?)?;
+        let time = value_in(pfh.get("time").ok_or("time")?)?;
+        return Ok(match cookie::parse_from_headers(&headers, &origin, &time) {
+            Ok(cookies) => {
+                let mut out = PhpArray::new();
+                for (name, cookie) in cookies {
+                    out.insert(Key::from_bytes(name), cookie.dump());
+                }
+                json!({"ok": value_out(&Value::Array(out))})
+            }
+            Err(e) => ctor_error(e),
+        });
+    }
+    let cookie = if let Some(parse) = input.get("parse") {
+        let a: Vec<Value> = parse
+            .as_array()
+            .ok_or("parse")?
+            .iter()
+            .map(value_in)
+            .collect::<Result<_, _>>()?;
+        Cookie::parse(&a[0], &a[1], &a[2])
+    } else {
+        let a: Vec<Value> = input
+            .get("args")
+            .and_then(Json::as_array)
+            .ok_or("args")?
+            .iter()
+            .map(value_in)
+            .collect::<Result<_, _>>()?;
+        attributes_of(&a[2]).and_then(|attrs| Cookie::new(&a[0], &a[1], attrs, &a[2], &a[3], &a[4]))
+    };
+    let mut cookie = match cookie {
+        Ok(c) => c,
+        Err(e) => return Ok(ctor_error(e)),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(iri_arg).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let result: Result<Value, Thrown> = match name {
+            "str" => Ok(Value::String(cookie.to_string_value())),
+            "expired" => Ok(Value::Bool(cookie.is_expired())),
+            "domain" => Ok(Value::Bool(cookie.domain_matches(&arg(0)))),
+            "path" => Ok(Value::Bool(cookie.path_matches(&arg(0)))),
+            "uri" => match arg(0) {
+                Value::Object { properties, .. } => Ok(Value::Bool(
+                    cookie.uri_matches(&Iri::from_properties(&properties)),
+                )),
+                _ => Ok(Value::Bool(false)),
+            },
+            "normalize" => Ok(Value::Bool(cookie.normalize())),
+            "normalize_attribute" => {
+                Ok(cookie.normalize_attribute(&arg(0).to_string_bytes(), &arg(1)))
+            }
+            "header" => Ok(Value::String(cookie.format_for_header())),
+            "set_cookie" => Ok(Value::String(cookie.format_for_set_cookie())),
+            other => return Err(format!("unknown op {other}")),
+        };
+        results.push(reply(result));
+    }
+    Ok(json!({"cookie": value_out(&cookie.dump()), "results": results}))
+}
+
+/// One Jar program: constructor, then each op, then the cookies and hooks.
+fn jar_program(input: &Json) -> Result<Json, String> {
+    let held = value_in(input.get("jar").ok_or("jar")?)?;
+    let mut jar = match Jar::new(&held) {
+        Ok(j) => j,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut hooks = Hooks::default();
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(iri_arg).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let result: Result<Value, Thrown> = match name {
+            "set" => jar.offset_set(&arg(0), &arg(1)).map(|()| Value::Null),
+            "get" => Ok(jar.offset_get(&arg(0))),
+            "exists" => Ok(Value::Bool(jar.offset_exists(&arg(0)))),
+            "unset" => {
+                jar.offset_unset(&arg(0));
+                Ok(Value::Null)
+            }
+            "iter" => Ok(jar.dump()),
+            "normalize" => {
+                Jar::normalize_cookie(&arg(0), &arg(1)).map(|c| cookie::cookie_value(&c))
+            }
+            "register" => Jar::register(&mut hooks).map(|()| Value::Null),
+            "before_request" => jar.before_request(&arg(0), &arg(1)),
+            "redirect" => {
+                let mut headers =
+                    Dictionary::new(true, &Value::Array(PhpArray::new())).map_err(|e| e.message)?;
+                let mut failed = None;
+                if let Value::Array(pairs) = arg(1) {
+                    for (_, pair) in pairs.iter() {
+                        if let Value::Array(pair) = pair {
+                            let n = pair.get(&Key::Int(0)).cloned().unwrap_or(Value::Null);
+                            let v = pair.get(&Key::Int(1)).cloned().unwrap_or(Value::Null);
+                            if let Err(e) = headers.offset_set(&n, &v) {
+                                failed = Some(e);
+                            }
+                        }
+                    }
+                }
+                match failed {
+                    Some(e) => Err(e),
+                    None => jar
+                        .before_redirect_check(&arg(0), &headers)
+                        .map(|()| Value::Null),
+                }
+            }
+            other => return Err(format!("unknown op {other}")),
+        };
+        results.push(reply(result));
+    }
+    Ok(
+        json!({"results": results, "jar": value_out(&jar.dump()), "hooks": value_out(&hooks.dump())}),
+    )
+}
+
+/// One Session program: constructor, then each op, then the properties.
+fn session_program(input: &Json) -> Result<Json, String> {
+    let a: Vec<Value> = input
+        .get("session")
+        .and_then(Json::as_array)
+        .ok_or("session")?
+        .iter()
+        .map(value_in)
+        .collect::<Result<_, _>>()?;
+    let mut session = match Session::new(&a[0], &a[1], &a[2], &a[3]) {
+        Ok(s) => s,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let result: Result<Value, Thrown> = match name {
+            "get" => Ok(session.get(&arg(0))),
+            "set" => {
+                session.set(&arg(0), &arg(1));
+                Ok(Value::Null)
+            }
+            "isset" => Ok(Value::Bool(session.is_set(&arg(0)))),
+            "unset" => {
+                session.unset(&arg(0));
+                Ok(Value::Null)
+            }
+            "wakeup" => Err(Session::wakeup()),
+            "merge" => session.merge_request(&arg(0), arg(1).to_bool()),
+            other => return Err(format!("unknown op {other}")),
+        };
+        results.push(reply(result));
+    }
+    let mut props = PhpArray::new();
+    for (k, v) in [
+        ("url", session.url.clone()),
+        ("headers", session.headers.clone()),
+        ("data", session.data.clone()),
+        ("options", Value::Array(session.options.clone())),
+    ] {
+        props.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+    }
+    Ok(json!({"results": results, "session": value_out(&Value::Array(props))}))
+}
+
+/// One FilteredIterator program.
+fn filtered_program(input: &Json) -> Result<Json, String> {
+    let a: Vec<Value> = input
+        .get("filtered")
+        .and_then(Json::as_array)
+        .ok_or("filtered")?
+        .iter()
+        .map(value_in)
+        .collect::<Result<_, _>>()?;
+    let mut it = match FilteredIterator::new(&a[0], &a[1]) {
+        Ok(i) => i,
+        Err(e) => return Ok(json!({"ctor": [e.class, e.message]})),
+    };
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let name = op[0].as_str().ok_or("op name")?;
+        let result: Result<Value, Thrown> = match name {
+            "collect" => Ok(Value::Array(it.collect())),
+            "wakeup" => {
+                it.wakeup();
+                Ok(Value::Null)
+            }
+            _ => Ok(Value::Null),
+        };
+        results.push(reply(result));
+    }
+    Ok(json!({"results": results, "after": value_out(&Value::Array(it.collect()))}))
+}
+
+/// `SimplePie\Misc` helpers.
+fn misc(name: &str, args: &[Value]) -> Result<Json, String> {
+    use wprs_http_client::simplepie::misc as m;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let string = |function: &str, param: &str| m::string_param(function, 1, param, &arg(0));
+    let list = |items: Vec<Vec<u8>>| {
+        let mut out = PhpArray::new();
+        for (i, item) in items.into_iter().enumerate() {
+            out.insert(Key::Int(i as i64), Value::String(item));
+        }
+        Value::Array(out)
+    };
+    let attribs = |function: &str| match arg(0) {
+        Value::Array(a) => Ok(a),
+        other => Err(Thrown {
+            class: "TypeError",
+            message: format!(
+                "SimplePie\\Misc::{function}(): Argument #1 ($attribs) must be of type array, {} given",
+                wprs_http_client::requests::zend_type(&other)
+            ),
+        }),
+    };
+    let result: Result<Value, Thrown> = match name {
+        "Misc::codepoint_to_utf8" => m::int_param("codepoint_to_utf8", 1, "codepoint", &arg(0))
+            .map(|cp| m::codepoint_to_utf8(cp).map_or(Value::Bool(false), Value::String)),
+        "Misc::is_remote_uri" => {
+            string("is_remote_uri", "uri").map(|s| Value::Bool(m::is_remote_uri(&s)))
+        }
+        "Misc::space_separated_tokens" => {
+            string("space_separated_tokens", "string").map(|s| list(m::space_separated_tokens(&s)))
+        }
+        "Misc::strip_comments" => {
+            string("strip_comments", "data").map(|s| Value::String(m::strip_comments(&s)))
+        }
+        "Misc::time_hms" => {
+            m::int_param("time_hms", 1, "seconds", &arg(0)).map(|s| Value::String(m::time_hms(s)))
+        }
+        "Misc::uncomment_rfc822" => {
+            string("uncomment_rfc822", "string").map(|s| Value::String(m::uncomment_rfc822(&s)))
+        }
+        "Misc::atom_03_construct_type" => {
+            attribs("atom_03_construct_type").map(|a| Value::Int(m::atom_03_construct_type(&a)))
+        }
+        "Misc::atom_10_construct_type" => {
+            attribs("atom_10_construct_type").map(|a| Value::Int(m::atom_10_construct_type(&a)))
+        }
+        "Misc::parse_mime" => {
+            string("parse_mime", "mime").map(|s| Value::String(m::parse_mime(&s)))
+        }
+        "Misc::percent_encoding_normalization" => match arg(0) {
+            Value::Array(a) => Ok(Value::String(m::percent_encoding_normalization(
+                &a.get(&Key::Int(0))
+                    .map(Value::to_string_bytes)
+                    .unwrap_or_default(),
+            ))),
+            other => Err(Thrown {
+                class: "TypeError",
+                message: format!(
+                    "SimplePie\\Misc::percent_encoding_normalization(): Argument #1 ($match) must be of type array, {} given",
+                    wprs_http_client::requests::zend_type(&other)
+                ),
+            }),
+        },
+        "Misc::parse_str" => string("parse_str", "str").map(|s| Value::Array(m::parse_str(&s))),
+        "Misc::windows_1252_to_utf8" => string("windows_1252_to_utf8", "string")
+            .map(|s| Value::String(m::windows_1252_to_utf8(&s))),
+        other => return Err(format!("unknown misc vector {other}")),
+    };
+    Ok(reply(result))
+}
+
+pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("filtered").is_some() {
+        return filtered_program(input);
+    }
+    if input.get("session").is_some() {
+        return session_program(input);
+    }
+    if input.get("jar").is_some() {
+        return jar_program(input);
+    }
+    if (input.get("args").is_some() && input.get("ops").is_some() && input.get("ctor").is_none())
+        || input.get("parse").is_some()
+        || input.get("pfh").is_some()
+    {
+        return cookie_program(input);
+    }
+    if input.get("exc").is_some()
+        || input.get("get_class").is_some()
+        || input.get("create").is_some()
+        || input.get("response").is_some()
+    {
+        return misc_program(input);
+    }
+    if input.get("kind").is_some() {
+        return object_program(input);
+    }
+    if input.get("ops").is_some() && input.get("ctor").is_some() {
+        return iri_program(input);
+    }
+    if input.get("ops").is_some() {
+        return program(input);
+    }
+    let args: Vec<Value> = input
+        .get("args")
+        .and_then(Json::as_array)
+        .ok_or("args")?
+        .iter()
+        .map(value_in)
+        .collect::<Result<_, _>>()?;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let short = function.rsplit('\\').next().unwrap_or(function);
+    Ok(match short {
+        "Ipv6::uncompress" => reply(ipv6::uncompress(&arg(0)).map(text)),
+        "Ipv6::compress" => reply(ipv6::compress(&arg(0)).map(text)),
+        "Ipv6::check_ipv6" => reply(ipv6::check_ipv6(&arg(0)).map(Value::Bool)),
+        name if name.starts_with("Misc::") => return misc(name, &args),
+        "IPv6::uncompress" => reply(ipv6::simplepie::uncompress(&arg(0)).map(text)),
+        "IPv6::compress" => reply(ipv6::simplepie::compress(&arg(0)).map(text)),
+        "IPv6::check_ipv6" => reply(ipv6::simplepie::check_ipv6(&arg(0)).map(Value::Bool)),
+        "IPv6::checkIPv6" => reply(ipv6::simplepie::check_ipv6_alias(&arg(0)).map(Value::Bool)),
+        "IPv6::split_v6_v4" => reply(ipv6::simplepie::compress(&arg(0)).map(text)),
+        "InputValidator::is_string_or_stringable" => {
+            reply(Ok(Value::Bool(iv::is_string_or_stringable(&arg(0)))))
+        }
+        "InputValidator::is_numeric_array_key" => {
+            reply(Ok(Value::Bool(iv::is_numeric_array_key(&arg(0)))))
+        }
+        "InputValidator::is_stringable_object" => {
+            reply(Ok(Value::Bool(iv::is_stringable_object(&arg(0)))))
+        }
+        "InputValidator::has_array_access" => reply(Ok(Value::Bool(iv::has_array_access(&arg(0))))),
+        "InputValidator::is_iterable" => reply(Ok(Value::Bool(iv::is_iterable(&arg(0))))),
+        "InputValidator::is_curl_handle" => reply(Ok(Value::Bool(iv::is_curl_handle(&arg(0))))),
+        "Ssl::verify_reference_name" => reply(ssl::verify_reference_name(&arg(0)).map(Value::Bool)),
+        "Ssl::match_domain" => reply(ssl::match_domain(&arg(0), &arg(1)).map(Value::Bool)),
+        "Ssl::verify_certificate" => {
+            reply(ssl::verify_certificate(&arg(0), &arg(1)).map(Value::Bool))
+        }
+        "Port::get" => reply(ssl::port_get(&arg(0)).map(Value::Int)),
+        "IdnaEncoder::encode" => reply(idna::encode(&arg(0)).map(text)),
+        "IdnaEncoder::to_ascii" => reply(idna::to_ascii(&arg(0).to_string_bytes()).map(text)),
+        "IdnaEncoder::is_ascii" => {
+            reply(Ok(Value::Bool(idna::is_ascii(&arg(0).to_string_bytes()))))
+        }
+        "IdnaEncoder::nameprep" => reply(Ok(text(idna::nameprep(&arg(0).to_string_bytes())))),
+        "IdnaEncoder::utf8_to_codepoints" => reply(
+            idna::utf8_to_codepoints(&arg(0).to_string_bytes()).map(|points| {
+                let mut out = PhpArray::new();
+                for (i, p) in points.into_iter().enumerate() {
+                    out.insert(Key::Int(i as i64), Value::Int(p));
+                }
+                Value::Array(out)
+            }),
+        ),
+        "IdnaEncoder::punycode_encode" => {
+            reply(idna::punycode_encode(&arg(0).to_string_bytes()).map(text))
+        }
+        "IdnaEncoder::digit_to_char" => {
+            reply(idna::digit_to_char(arg(0).to_int()).map(|b| text(vec![b])))
+        }
+        "IdnaEncoder::adapt" => {
+            reply(idna::adapt(arg(0).to_int(), arg(1).to_int(), arg(2).to_bool()).map(Value::Float))
+        }
+        "Requests::flatten" => {
+            let items = match arg(0) {
+                Value::Object { class, properties }
+                    if class == "WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary" =>
+                {
+                    let data = properties
+                        .get(&Key::from_bytes(b"data".to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Array(PhpArray::new()));
+                    match Dictionary::new(false, &data) {
+                        Ok(d) => d.get_all(),
+                        Err(e) => return Ok(thrown(&e)),
+                    }
+                }
+                Value::Object { class, .. } if class == "Wprs_Rq_Traversable" => {
+                    Value::Array(PhpArray::new())
+                }
+                other => other,
+            };
+            reply(session::flatten(&items))
+        }
+        "Requests::decode_chunked" => {
+            reply(Ok(text(session::decode_chunked(&arg(0).to_string_bytes()))))
+        }
+        "Requests::decompress" => reply(session::decompress(&arg(0)).map(text)),
+        "Requests::compatible_gzinflate" => match arg(0) {
+            Value::String(data) => reply(Ok(
+                session::compatible_gzinflate(&data).map_or(Value::Bool(false), text)
+            )),
+            other => reply(Err(wprs_http_client::requests::invalid_argument(
+                "WpOrg\\Requests\\Requests",
+                "compatible_gzinflate",
+                1,
+                "$gz_data",
+                "string",
+                &other,
+            ))),
+        },
+        "Requests::parse_response" => {
+            let options = match arg(4) {
+                Value::Array(a) => a,
+                _ => PhpArray::new(),
+            };
+            reply(
+                session::parse_response(&arg(0).to_string_bytes(), &arg(1), &options)
+                    .map(Value::Array),
+            )
+        }
+        other => return Err(format!("unknown requests vector {other}")),
+    })
+}

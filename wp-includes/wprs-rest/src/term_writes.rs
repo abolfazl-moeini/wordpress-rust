@@ -1055,19 +1055,16 @@ fn associated_nav_menu_items<C: RestContext>(
     Ok(found)
 }
 
-/// wp_delete_post( $item, true ) for a nav_menu_item: the hooks and
-/// branches (children, comments, menu items pointing at it) are refused.
-/// The caller has already checked the post type.
+/// wp_delete_post( $item, true ) for a nav_menu_item, through the generic
+/// post deletion (its hooks, comments, meta, menu relationship and the menu
+/// items pointing at it).
 pub fn delete_menu_item_post<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), RestError> {
-    menu_item_delete_check(ctx, item)?;
-    delete_menu_item_rows(ctx, item)
+    crate::post_deletes::wp_delete_post(ctx, item, true)?;
+    Ok(())
 }
 
 fn delete_menu_item_rows<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), RestError> {
-    // wp_delete_object_term_relationships(): the menu's count drops.
-    crate::post_save::set_object_terms(ctx, item, &[], "nav_menu")?;
-    crate::post_deletes::delete_rows(ctx, item)?;
-    Ok(())
+    delete_menu_item_post(ctx, item)
 }
 
 /// The refusals of [`delete_post_menu_items`] for post `id`, without any
@@ -1084,44 +1081,7 @@ pub(crate) fn delete_post_menu_items_check<C: RestContext>(
 
 /// The refusals of [`delete_menu_item_post`].
 fn menu_item_delete_check<C: RestContext>(ctx: &mut C, item: i64) -> Result<(), RestError> {
-    let prefix = ctx.table_prefix();
-    for hook in [
-        "pre_delete_post",
-        "before_delete_post",
-        "delete_post",
-        "deleted_post",
-        "after_delete_post",
-        "delete_post_nav_menu_item",
-        "deleted_post_nav_menu_item",
-        "delete_postmeta",
-        "deleted_postmeta",
-        "delete_post_metadata_by_mid",
-        "delete_post_meta",
-        "deleted_post_meta",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    if !ctx
-        .query_column(&format!(
-            "SELECT ID FROM {prefix}posts WHERE post_parent = {item} LIMIT 1"
-        ))?
-        .is_empty()
-        || !ctx
-            .query_column(&format!(
-                "SELECT comment_ID FROM {prefix}comments WHERE comment_post_ID = {item} LIMIT 1"
-            ))?
-            .is_empty()
-        || !ctx
-            .query_column(&format!(
-                // _wp_delete_post_menu_item: post_type items pointing at it
-                // (a custom link's own _menu_item_object_id is its ID).
-                "SELECT p.ID FROM {prefix}posts AS p INNER JOIN {prefix}postmeta AS m ON m.post_id = p.ID INNER JOIN {prefix}postmeta AS t ON t.post_id = p.ID WHERE p.post_type = 'nav_menu_item' AND p.post_status NOT IN ('trash', 'auto-draft') AND m.meta_key = '_menu_item_object_id' AND m.meta_value = '{item}' AND t.meta_key = '_menu_item_type' AND t.meta_value = 'post_type' LIMIT 1"
-            ))?
-            .is_empty()
-    {
-        return unsupported("deleting menu items with children, comments or menu items");
-    }
-    Ok(())
+    crate::post_deletes::menu_item_delete_checks(ctx, item)
 }
 
 /// term_exists( $id, $taxonomy ).

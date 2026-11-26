@@ -6,9 +6,7 @@
 //! non-images and the edit context refuse.
 use crate::url::rest_url;
 use crate::{Links, RestContext, RestError, add_link, assoc, require_unhooked, text, unsupported};
-use std::sync::Arc;
 use wprs_feeds::content;
-use wprs_hooks::Callback;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
 use wprs_query::wp_query::post_id;
@@ -22,132 +20,14 @@ fn basename(path: &[u8]) -> &[u8] {
     path.rsplit(|b| *b == b'/').next().unwrap_or(path)
 }
 
-/// wp_attachment_is( 'video' | 'audio' ) by MIME type ('import' refuses).
-fn is_playable(post: &Row) -> Result<bool, RestError> {
-    let mime = content::field(post, "post_mime_type");
-    if mime == b"import" {
-        return unsupported("attachment type detection from the file extension");
-    }
-    Ok(mime.starts_with(b"video/") || mime.starts_with(b"audio/"))
-}
-
-/// media.php::wp_get_attachment_link( $post, 'medium', false ).
-fn attachment_link<C: RestContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, RestError> {
-    require_unhooked(ctx, "wp_get_attachment_link")?;
-    let id = post_id(post);
-    let Some(url) = wprs_theme::attachment::wp_get_attachment_url(ctx, id)? else {
-        return unsupported("links to missing attachments");
-    };
-    let image = wprs_theme::attachment::wp_get_attachment_image(ctx, id, b"medium", &[], false)?;
-    let mut link_text = image;
-    if wprs_formatting::protocols::trim(&link_text).is_empty() {
-        link_text = content::field(post, "post_title");
-    }
-    if wprs_formatting::protocols::trim(&link_text).is_empty() {
-        return unsupported("attachment links named after the file");
-    }
-    let href = content::esc_url(ctx, &url)?;
-    Ok([b"<a href='".as_slice(), &href, b"'>", &link_text, b"</a>"].concat())
-}
-
-/// post-template.php::prepend_attachment, the core `the_content` callback.
-fn prepend_attachment<C: RestContext>(
-    ctx: &mut C,
-    content_html: &[u8],
-) -> Result<Vec<u8>, RestError> {
-    let Some(post) = ctx.feed_state().post.clone() else {
-        return Ok(content_html.to_vec());
-    };
-    if content::field(&post, "post_type") != b"attachment" {
-        return Ok(content_html.to_vec());
-    }
-    let mime = content::field(&post, "post_mime_type");
-    let p = if mime.starts_with(b"audio/") {
-        // wp_attachment_is( 'audio' ): the attached file's extension too.
-        let id = post_id(&post);
-        let Some(url) = wprs_theme::attachment::wp_get_attachment_url(ctx, id)? else {
-            return unsupported("audio attachments without a file URL");
-        };
-        let file = wprs_theme::attachment::attached_file(ctx, id)?.unwrap_or_default();
-        let ext = wprs_media::filename::extension(&file).to_ascii_lowercase();
-        if !matches!(ext.as_slice(), b"mp3" | b"ogg" | b"flac" | b"m4a" | b"wav") {
-            return unsupported("audio attachments with other or missing files");
-        }
-        let mut attr = PhpArray::new();
-        attr.insert(Key::from_bytes(b"src".to_vec()), Value::String(url));
-        wprs_feeds::content::shortcodes::wp_audio_shortcode(ctx, &attr)?.unwrap_or_default()
-    } else if mime.starts_with(b"video/") {
-        // wp_attachment_is( 'video' ): the attached file's extension too.
-        let id = post_id(&post);
-        let file = wprs_theme::attachment::attached_file(ctx, id)?.unwrap_or_default();
-        let ext = wprs_media::filename::extension(&file).to_ascii_lowercase();
-        if !matches!(ext.as_slice(), b"mp4" | b"m4v" | b"webm" | b"ogv" | b"flv") {
-            return unsupported("video attachments with other or missing files");
-        }
-        let Some(url) = wprs_theme::attachment::wp_get_attachment_url(ctx, id)? else {
-            return unsupported("video attachments without a file URL");
-        };
-        let mut attr = PhpArray::new();
-        attr.insert(Key::from_bytes(b"src".to_vec()), Value::String(url));
-        if let Some(meta) = wprs_theme::attachment::wp_get_attachment_metadata(ctx, id)? {
-            let get = |k: &str| meta.get(&Key::from_bytes(k.as_bytes().to_vec())).cloned();
-            if let (Some(w), Some(h)) = (get("width"), get("height"))
-                && w.to_bool()
-                && h.to_bool()
-            {
-                attr.insert(Key::from_bytes(b"width".to_vec()), Value::Int(w.to_int()));
-                attr.insert(Key::from_bytes(b"height".to_vec()), Value::Int(h.to_int()));
-            }
-        }
-        // has_post_thumbnail(): a poster refuses.
-        let p = ctx.table_prefix();
-        if !ctx
-            .query_column(&format!(
-                "SELECT meta_id FROM {p}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' LIMIT 1"
-            ))?
-            .is_empty()
-        {
-            return unsupported("video attachments with a poster image");
-        }
-        wprs_feeds::content::shortcodes::wp_video_shortcode(ctx, &attr)?.unwrap_or_default()
-    } else if is_playable(&post)? {
-        return unsupported("playable attachment content");
-    } else {
-        let mut p = b"<p class=\"attachment\">".to_vec();
-        p.extend(attachment_link(ctx, &post)?);
-        p.extend(b"</p>");
-        p
-    };
-    require_unhooked(ctx, "prepend_attachment")?;
-    Ok([p.as_slice(), b"\n", content_html].concat())
-}
-
-/// Replaces the feeds `prepend_attachment` callback (same ID and priority,
-/// so its position among the `the_content` callbacks is kept) with the full
-/// port, which needs the attachment image helpers.
+/// Installs the full post-template.php::prepend_attachment over the feeds
+/// placeholder for this request.
 pub(crate) fn install_prepend_attachment<C: RestContext + 'static>(ctx: &mut C) {
     ctx.hooks().add(
         "the_content",
         "prepend_attachment",
         10,
-        Callback {
-            accepted_args: 1,
-            function: Arc::new(|ctx: &mut C, args: &[Value]| {
-                let input = match args.first() {
-                    Some(Value::String(s)) => s.clone(),
-                    _ => Vec::new(),
-                };
-                match prepend_attachment(ctx, &input) {
-                    Ok(out) => Value::String(out),
-                    Err(error) => {
-                        ctx.feed_state()
-                            .error
-                            .get_or_insert(wprs_feeds::FeedError::Unsupported(error.to_string()));
-                        args.first().cloned().unwrap_or(Value::Null)
-                    }
-                }
-            }),
-        },
+        wprs_theme::classic::post_template::prepend_attachment_callback::<C>(),
     );
 }
 

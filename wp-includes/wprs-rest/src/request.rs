@@ -768,3 +768,91 @@ pub fn wp_is_json_media_type(media_type: &[u8]) -> bool {
         Ok(Some(_))
     )
 }
+
+/// What `WP_REST_Request::from_url()` returns after `rest_request_from_url`.
+pub enum FromUrl {
+    Request(Box<WpRestRequest>),
+    /// `false`, or what a `rest_request_from_url` callback returned instead.
+    Other(Value),
+}
+
+/// `WP_REST_Request::from_url( $url )`; `api_root` is `rest_url()` and `pretty` is
+/// `get_option( 'permalink_structure' )` being set. URLs whose parse needs more than
+/// the query and fragment split (an authority after the REST root) report `Err`.
+pub fn from_url<C: EscapeContext>(
+    ctx: &mut C,
+    url: &[u8],
+    api_root: &[u8],
+    pretty: bool,
+) -> Result<FromUrl, &'static str> {
+    let without_fragment = url.split(|b| *b == b'#').next().unwrap_or(url);
+    let query = without_fragment
+        .iter()
+        .position(|b| *b == b'?')
+        .map(|q| &without_fragment[q + 1..])
+        .unwrap_or(b"");
+    let mut query_params = if query.is_empty() {
+        PhpArray::new()
+    } else {
+        match wprs_formatting::query_arg::wp_parse_str(ctx, query) {
+            Value::Array(a) => a,
+            _ => PhpArray::new(),
+        }
+    };
+    let mut route: Option<Value> = None;
+    if pretty && url.starts_with(api_root) {
+        let root = api_root.strip_suffix(b"/").unwrap_or(api_root);
+        let part = &url[root.len()..];
+        if part.starts_with(b"//") {
+            return Err("an authority in the REST route part");
+        }
+        let path_end = part
+            .iter()
+            .position(|b| *b == b'?' || *b == b'#')
+            .unwrap_or(part.len());
+        route = Some(Value::String(part[..path_end].to_vec()));
+    } else if let Some(r) = query_params
+        .get_bytes(b"rest_route")
+        .filter(|v| !matches!(v, Value::Null))
+        .cloned()
+        .filter(|v| match v {
+            Value::String(s) => !(s.is_empty() || s == b"0"),
+            Value::Array(a) => a.iter().next().is_some(),
+            other => other.to_bool(),
+        })
+    {
+        route = Some(r);
+        query_params.remove(&Key::from_bytes(b"rest_route".to_vec()));
+    }
+    let request = match route.filter(|r| match r {
+        Value::String(s) => !(s.is_empty() || s == b"0"),
+        Value::Array(a) => a.iter().next().is_some(),
+        other => other.to_bool(),
+    }) {
+        Some(route) => {
+            let mut request = WpRestRequest::new(b"GET", route, Value::Array(PhpArray::new()));
+            request.set_query_params(Value::Array(query_params));
+            Some(request)
+        }
+        None => None,
+    };
+    let marker = Value::Object {
+        class: "WP_REST_Request".into(),
+        properties: PhpArray::new(),
+    };
+    let passed = if request.is_some() {
+        marker.clone()
+    } else {
+        Value::Bool(false)
+    };
+    let filtered = apply_filters(
+        ctx,
+        "rest_request_from_url",
+        passed.clone(),
+        &[Value::String(url.to_vec())],
+    );
+    Ok(match request {
+        Some(request) if filtered == marker => FromUrl::Request(Box::new(request)),
+        _ => FromUrl::Other(filtered),
+    })
+}
