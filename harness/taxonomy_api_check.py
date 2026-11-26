@@ -1140,6 +1140,12 @@ def media_filter_calls():
     calls.append({'fn': 'wp_calculate_image_sizes', 'args': [[300, 200], 'a.jpg', meta, 7], 'record_hooks': ['wp_calculate_image_sizes']})
     calls.append({'fn': 'wp_calculate_image_sizes', 'args': [[300, 200]], 'filters': {'wp_calculate_image_sizes': '100vw'}})
     calls.append({'fn': 'wp_calculate_image_sizes', 'args': [[0, 0]], 'filters': {'wp_calculate_image_sizes': '100vw'}})
+    for fn in ('media_upload_text_after', 'media_upload_html_bypass', 'media_upload_flash_bypass'):
+        calls.append({'fn': fn, 'args': []})
+    for post in ({'ID': 5, 'post_excerpt': 'Cap <b>x</b> & "q"'}, {'ID': 0, 'post_excerpt': ''}, {'ID': 123456, 'post_excerpt': "it's"}):
+        calls.append({'fn': 'wp_caption_input_textarea', 'args': [post]})
+        for checked in ('none', 'left', 'center', 'right', 'bogus', 'LEFT', 0, '0', 5):
+            calls.append({'fn': 'image_align_input_fields', 'args': [post, checked]})
     for url in ('https://example.com/a.mp3', 'a b.mp3?x=1&y=2', '', "http://x/'q\"'"):
         calls.append({'fn': 'wp_mediaelement_fallback', 'args': [url]})
     calls.append({'fn': 'wp_mediaelement_fallback', 'args': ['https://example.com/a.mp3'], 'record_hooks': ['wp_mediaelement_fallback']})

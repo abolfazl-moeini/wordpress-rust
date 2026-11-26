@@ -6,6 +6,7 @@ global $wpdb, $wp_taxonomies, $wp_rewrite, $wp;
 require_once ABSPATH . 'wp-admin/includes/taxonomy.php';
 require_once ABSPATH . 'wp-admin/includes/file.php';
 require_once ABSPATH . 'wp-admin/includes/image.php';
+require_once ABSPATH . 'wp-admin/includes/media.php';
 
 $input = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $wpdb->suppress_errors(true);
@@ -665,6 +666,19 @@ foreach ($input['calls'] as $case) {
             update_option('permalink_structure', $old_perm);
             break;
         }
+        case 'media_upload_text_after':
+        case 'media_upload_html_bypass':
+        case 'media_upload_flash_bypass':
+            ob_start();
+            $fn();
+            $val = ob_get_clean();
+            break;
+        case 'wp_caption_input_textarea':
+            $val = wp_caption_input_textarea((object) $cargs[0]);
+            break;
+        case 'image_align_input_fields':
+            $val = image_align_input_fields((object) $cargs[0], $cargs[1] ?? '');
+            break;
         case 'wp_constrain_dimensions':
             $val = wp_constrain_dimensions($cargs[0], $cargs[1], $cargs[2] ?? 0, $cargs[3] ?? 0);
             break;

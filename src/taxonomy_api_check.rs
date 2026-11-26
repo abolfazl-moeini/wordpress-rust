@@ -1563,6 +1563,35 @@ fn dispatch(
             wprs_options::update(ctx, "permalink_structure", old, &Value::Null)?;
             Value::Array(out?)
         }
+        "media_upload_text_after" => {
+            Value::String(crate::admin::media_helpers::media_upload_text_after())
+        }
+        "media_upload_html_bypass" => {
+            Value::String(crate::admin::media_helpers::media_upload_html_bypass())
+        }
+        "media_upload_flash_bypass" => {
+            Value::String(crate::admin::media_helpers::media_upload_flash_bypass())
+        }
+        "wp_caption_input_textarea" => {
+            let post = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let excerpt = post
+                .get_bytes(b"post_excerpt")
+                .map(Value::to_string_bytes)
+                .unwrap_or_default();
+            Value::String(crate::admin::media_helpers::wp_caption_input_textarea(
+                post.get_bytes(b"ID").map_or(0, Value::to_int),
+                &excerpt,
+            ))
+        }
+        "image_align_input_fields" => {
+            let post = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let checked = if args.len() > 1 { arg(1) } else { text("") };
+            Value::String(crate::admin::media_helpers::image_align_input_fields(
+                post.get_bytes(b"ID").map_or(0, Value::to_int),
+                &checked,
+                "none",
+            ))
+        }
         "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
             ctx,
             arg(0).to_int(),
