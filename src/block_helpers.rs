@@ -744,3 +744,178 @@ pub fn block_core_navigation_from_block_get_post_ids(block: &Value) -> Vec<Value
     }
     ids
 }
+
+// ---- post-time-to-read / heading / tabs / gallery -------------------------------------
+
+fn preg_replace_all(pattern: &str, replacement: &[u8], subject: &[u8]) -> Vec<u8> {
+    wprs_php::pcre::preg_replace(pattern.as_bytes(), replacement, subject, None)
+        .map(|(out, _)| out)
+        .unwrap_or_else(|_| subject.to_vec())
+}
+
+/// `block_core_post_time_to_read_word_count( $text, $type )`
+pub fn block_core_post_time_to_read_word_count(text: &[u8], kind: &[u8]) -> i64 {
+    let trimmed = wprs_formatting::protocols::trim(text);
+    if trimmed.is_empty() {
+        return 0;
+    }
+    let kind: &str = match kind {
+        b"characters_excluding_spaces" => "characters_excluding_spaces",
+        b"characters_including_spaces" => "characters_including_spaces",
+        _ => "words",
+    };
+    let mut text = text.to_vec();
+    text.push(b'\n');
+    let text = preg_replace_all(r"/<\/?[a-z][^>]*?>/i", b"\n", &text);
+    let text = preg_replace_all(r"/<!--[\s\S]*?-->/", b"", &text);
+    let text = preg_replace_all(r"/&nbsp;|&#160;/i", b" ", &text);
+    let text = if kind == "words" {
+        let t = preg_replace_all(r"/&\S+?;/", b"", &text);
+        let t = preg_replace_all("/--|\\x{2014}/u", b" ", &t);
+        preg_replace_all(
+            "/[\\x{0021}-\\x{0040}\\x{005B}-\\x{0060}\\x{007B}-\\x{007E}\\x{0080}-\\x{00BF}\\x{00D7}\\x{00F7}\\x{2000}-\\x{2BFF}\\x{2E00}-\\x{2E7F}]/u",
+            b"",
+            &t,
+        )
+    } else {
+        let t = preg_replace_all(r"/&\S+?;/", b"a", &text);
+        preg_replace_all("/[\\x{010000}-\\x{10FFFF}]/u", b"a", &t)
+    };
+    let pattern = match kind {
+        "words" => r"/\S\s+/u",
+        "characters_excluding_spaces" => r"/\S/u",
+        _ => "/[^\\f\\n\\r\\t\\x0b\\x{00AD}\\x{2028}\\x{2029}]/u",
+    };
+    wprs_php::pcre::preg_match_all(pattern.as_bytes(), &text).map_or(0, |m| m.len() as i64)
+}
+
+/// `block_core_heading_render( $attributes, $content )`
+pub fn block_core_heading_render(content: &[u8]) -> Vec<u8> {
+    if content.is_empty() || content == b"0" {
+        return content.to_vec();
+    }
+    let mut p = wprs_html::tag_processor::TagProcessor::new(content.to_vec());
+    while p.next_tag(None) {
+        let tag = p.get_tag().unwrap_or_default();
+        if [b"H1", b"H2", b"H3", b"H4", b"H5", b"H6"]
+            .iter()
+            .any(|h| tag == h.as_slice())
+        {
+            p.add_class(b"wp-block-heading");
+            break;
+        }
+    }
+    p.get_updated_html()
+}
+
+/// `block_core_tabs_generate_tabs_list( array $innerblocks = array(), string $tabs_id = '' )`
+pub fn block_core_tabs_generate_tabs_list<C: EscapeContext>(
+    ctx: &mut C,
+    innerblocks: &[Value],
+    tabs_id: &[u8],
+) -> Vec<Vec<u8>> {
+    let mut list = Vec::new();
+    for inner in innerblocks {
+        if field(inner, "blockName") != s("core/tab-panels") {
+            continue;
+        }
+        let mut index = 0usize;
+        for tab in inner_blocks(inner) {
+            if field(&tab, "blockName") != s("core/tab-panel") {
+                continue;
+            }
+            let anchor = get(&tab, &["attrs", "anchor"])
+                .filter(|v| !php_empty(v))
+                .cloned();
+            let tab_id = match anchor {
+                Some(a) => a,
+                None if !tabs_id.is_empty() && tabs_id != b"0" => {
+                    Value::String(cat(&[tabs_id, b"-tab-", index.to_string().as_bytes()]))
+                }
+                None => Value::String(format!("tab-{index}").into_bytes()),
+            };
+            list.push(esc(ctx, &tab_id));
+            index += 1;
+        }
+        break;
+    }
+    list
+}
+
+/// `block_core_tabs_provide_context( array $context, array $parsed_block )`; `unique_id` is the
+/// next `wp_unique_id( 'tabs_' )`.
+pub fn block_core_tabs_provide_context<C: EscapeContext>(
+    ctx: &mut C,
+    context: &Value,
+    parsed_block: &Value,
+    unique_id: impl FnOnce() -> Vec<u8>,
+) -> Value {
+    if field(parsed_block, "blockName") != s("core/tabs") {
+        return context.clone();
+    }
+    let tabs_id = match get(parsed_block, &["attrs", "anchor"]) {
+        Some(a) => a.clone(),
+        None => Value::String(unique_id()),
+    };
+    let inner = inner_blocks(parsed_block);
+    let list = block_core_tabs_generate_tabs_list(ctx, &inner, &tabs_id.to_string_bytes());
+    let mut out = match context {
+        Value::Array(a) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    let mut tabs_list = PhpArray::new();
+    for (i, v) in list.into_iter().enumerate() {
+        tabs_list.insert(Key::Int(i as i64), Value::String(v));
+    }
+    out.insert(key("core/tabs-list"), Value::Array(tabs_list));
+    out.insert(key("core/tabs-id"), tabs_id);
+    Value::Array(out)
+}
+
+/// `block_core_tab_panel_render( array $attributes, string $content, WP_Block $block )` over the
+/// `static $tab_counters`.
+pub fn block_core_tab_panel_render(
+    content: &[u8],
+    tabs_id: &[u8],
+    counters: &mut Vec<(Vec<u8>, i64)>,
+) -> Vec<u8> {
+    let at = match counters.iter().position(|(k, _)| k == tabs_id) {
+        Some(at) => at,
+        None => {
+            counters.push((tabs_id.to_vec(), 0));
+            counters.len() - 1
+        }
+    };
+    let tab_index = counters[at].1;
+    counters[at].1 += 1;
+    let mut p = wprs_html::tag_processor::TagProcessor::new(content.to_vec());
+    p.next_tag(Some(&wprs_html::tag_processor::Query {
+        class_name: Some(b"wp-block-tab-panel".to_vec()),
+        ..Default::default()
+    }));
+    let mut tab_id = match p.get_attribute(b"id") {
+        Some(wprs_html::tag_processor::Attribute::Value(v)) => v,
+        Some(wprs_html::tag_processor::Attribute::True) => b"1".to_vec(),
+        None => Vec::new(),
+    };
+    if tab_id.is_empty() || tab_id == b"0" {
+        tab_id = if !tabs_id.is_empty() && tabs_id != b"0" {
+            cat(&[tabs_id, b"-tab-", tab_index.to_string().as_bytes()])
+        } else {
+            format!("tab-{tab_index}").into_bytes()
+        };
+        p.set_attribute(
+            b"id",
+            wprs_html::tag_processor::AttributeValue::Text(tab_id.clone()),
+        );
+    }
+    p.set_attribute(
+        b"aria-labelledby",
+        wprs_html::tag_processor::AttributeValue::Text(cat(&[b"tab__", &tab_id])),
+    );
+    p.set_attribute(
+        b"data-wp-bind--hidden",
+        wprs_html::tag_processor::AttributeValue::Text(b"!state.isActiveTab".to_vec()),
+    );
+    p.get_updated_html()
+}

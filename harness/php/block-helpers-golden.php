@@ -3,7 +3,7 @@ require_once __DIR__ . '/golden-output.php';
 // Test oracle only. Runs pure helpers of the pinned core block render files.
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
-foreach (['search', 'social-link', 'home-link', 'navigation-link', 'gallery', 'page-list', 'latest-posts', 'navigation-submenu', 'navigation-link/shared/render-submenu-icon', 'latest-comments', 'post-template', 'navigation'] as $b) {
+foreach (['search', 'social-link', 'home-link', 'navigation-link', 'gallery', 'page-list', 'latest-posts', 'navigation-submenu', 'navigation-link/shared/render-submenu-icon', 'latest-comments', 'post-template', 'navigation', 'post-time-to-read', 'heading', 'tabs', 'tab-panel'] as $b) {
     require_once ABSPATH . WPINC . "/blocks/$b.php";
 }
 
@@ -83,6 +83,20 @@ function bh_run($function, $in) {
             return bh_out(wp_latest_comments_draft_or_post_title());
         case 'block_core_post_template_uses_featured_image': return block_core_post_template_uses_featured_image(bh_block_list(bh_in($in['blocks'])));
         case 'block_core_navigation_get_post_ids': return bh_out(block_core_navigation_get_post_ids(bh_block_list(bh_in($in['blocks']))));
+        case 'block_core_post_time_to_read_word_count': return block_core_post_time_to_read_word_count(bh_in($in['text']), $in['type']);
+        case 'block_core_heading_render': return bh_out(block_core_heading_render([], bh_in($in['content'])));
+        case 'block_core_tabs_generate_tabs_list': return bh_out(block_core_tabs_generate_tabs_list(array_map('bh_parsed', bh_in($in['inner'])), bh_in($in['tabs_id'])));
+        case 'block_core_tabs_provide_context':
+            $r = block_core_tabs_provide_context(bh_in($in['context']), bh_parsed(bh_in($in['block'])));
+            array_walk_recursive($r, static function (&$v) { if (is_string($v)) { $v = preg_replace('/^tabs_\d+(?=$|-tab-)/', 'tabs_N', $v); } });
+            return bh_out($r);
+        case 'block_core_tab_panel_render':
+            $outs = [];
+            for ($i = 0; $i < $in['repeat']; $i++) {
+                $block = new WP_Block(['blockName' => 'core/tab-panel', 'attrs' => [], 'innerBlocks' => [], 'innerHTML' => '', 'innerContent' => []], ['core/tabs-id' => bh_in($in['tabs_id'])]);
+                $outs[] = bh_out(block_core_tab_panel_render([], bh_in($in['content']), $block));
+            }
+            return $outs;
         case 'block_core_page_list_nest_pages': return bh_out(block_core_page_list_nest_pages(bh_in($in['level']), bh_in($in['children'])));
     }
     throw new Exception("unknown $function");
@@ -105,6 +119,8 @@ $sources = [
     'block_core_shared_navigation_render_submenu_icon' => 'navigation-link/shared/render-submenu-icon',
     'wp_latest_comments_draft_or_post_title' => 'latest-comments', 'block_core_post_template_uses_featured_image' => 'post-template',
     'block_core_navigation_get_post_ids' => 'navigation',
+    'block_core_post_time_to_read_word_count' => 'post-time-to-read', 'block_core_heading_render' => 'heading',
+    'block_core_tabs_generate_tabs_list' => 'tabs', 'block_core_tabs_provide_context' => 'tabs', 'block_core_tab_panel_render' => 'tab-panel',
 ];
 wprs_write_golden($args[1], [
     'reference_version' => get_bloginfo('version'),

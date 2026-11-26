@@ -23,6 +23,11 @@ COUNTS = {
     'wp_latest_comments_draft_or_post_title': 12,
     'block_core_post_template_uses_featured_image': 24,
     'block_core_navigation_get_post_ids': 32,
+    'block_core_post_time_to_read_word_count': 48,
+    'block_core_heading_render': 32,
+    'block_core_tabs_generate_tabs_list': 24,
+    'block_core_tabs_provide_context': 24,
+    'block_core_tab_panel_render': 32,
 }
 SRC = {
     'get_border_color_classes_for_block_core_search': 'search', 'get_color_classes_for_block_core_search': 'search',
@@ -37,6 +42,8 @@ SRC = {
     'block_core_shared_navigation_render_submenu_icon': 'navigation-link/shared/render-submenu-icon',
     'wp_latest_comments_draft_or_post_title': 'latest-comments', 'block_core_post_template_uses_featured_image': 'post-template',
     'block_core_navigation_get_post_ids': 'navigation',
+    'block_core_post_time_to_read_word_count': 'post-time-to-read', 'block_core_heading_render': 'heading',
+    'block_core_tabs_generate_tabs_list': 'tabs', 'block_core_tabs_provide_context': 'tabs', 'block_core_tab_panel_render': 'tab-panel',
 }
 GOLDENS = {n: (f'wp-includes/blocks/{SRC[n]}.php', c) for n, c in COUNTS.items()}
 
@@ -144,7 +151,7 @@ def pages(rng, n):
     return out
 
 
-RAW = {'property', 'op'}
+RAW = {'property', 'op', 'type', 'case'}
 
 
 def programs_for(name):
@@ -220,6 +227,38 @@ def raw_programs(name):
         return [{'title': rng.choice(['Hello', '', '0', 'a & b', 0, None])} for _ in range(n)]
     if name in ('block_core_post_template_uses_featured_image', 'block_core_navigation_get_post_ids'):
         return [{'blocks': [tree(rng, 2) for _ in range(rng.randrange(0, 4))]} for _ in range(n)]
+    if name == 'block_core_post_time_to_read_word_count':
+        texts = ['', '   ', 'Hello world', '<p>Hello <b>big</b> world</p>', 'a&nbsp;b&#160;c', 'x -- y \u2014 z', 'caf\u00e9 na\u00efve \u65e5\u672c\u8a9e',
+                 '<!-- c --> text <!-- d -->', '&amp; &copy; word', 'emoji \U0001F600 here', 'one\ntwo\tthree', '1,2,3 4.5 (x) [y]', '<br/>a<br/>b', 'a\u00adb c', '\u2028 x']
+        return [{'text': rng.choice(texts), 'type': rng.choice(['words', 'words', 'characters_excluding_spaces', 'characters_including_spaces', 'bogus', ''])} for _ in range(n)]
+    if name == 'block_core_heading_render':
+        contents = ['', '0', '<h2>Title</h2>', '<h3 class="a">T</h3>', '<p>x</p><h4>y</h4>', '<div><H1 id=z class="b c">q</H1></div>', 'plain', '<h7>no</h7>', '<h2 class="wp-block-heading">dup</h2>', '<h5 class=>e</h5>', '<!-- c --><h6>f</h6>']
+        return [{'content': rng.choice(contents)} for _ in range(n)]
+    if name in ('block_core_tabs_generate_tabs_list', 'block_core_tabs_provide_context'):
+        out = []
+        for _ in range(n):
+            panels = []
+            for _ in range(rng.randrange(0, 4)):
+                attrs = {'anchor': rng.choice(['a1', 'b"2', '', 'x y'])} if rng.random() < 0.4 else {}
+                panels.append({'blockName': rng.choice(['core/tab-panel', 'core/tab-panel', 'core/paragraph']), 'attrs': attrs, 'innerBlocks': []})
+            inner = [{'blockName': rng.choice(['core/tab-panels', 'core/tab-panels', 'core/tab-list']), 'attrs': {}, 'innerBlocks': panels}]
+            if rng.random() < 0.3:
+                inner.append({'blockName': 'core/tab-panels', 'attrs': {}, 'innerBlocks': panels[:1]})
+            item = {'inner': inner, 'tabs_id': rng.choice(['', 'tabsx', 'a&b'])}
+            if name == 'block_core_tabs_provide_context':
+                attrs = {'anchor': rng.choice(['named', 'we"ird'])} if rng.random() < 0.5 else {}
+                item = {'block': {'blockName': rng.choice(['core/tabs', 'core/tabs', 'core/group']), 'attrs': attrs, 'innerBlocks': inner},
+                        'context': rng.choice([{}, {'k': 'v'}])}
+            out.append(item)
+        return out
+    if name == 'block_core_tab_panel_render':
+        out = []
+        for i in range(n):
+            content = rng.choice(['<div class="wp-block-tab-panel">x</div>', '<div class="wp-block-tab-panel" id="given">x</div>', '<div class="other">x</div>',
+                                  '<section id class="wp-block-tab-panel"><p>y</p></section>', '', '<div class="wp-block-tab-panel" id="0">z</div>'])
+            # The oracle keeps static per-id counters for the life of its process: one case per id.
+            out.append({'content': content, 'tabs_id': '' if i == 0 else f'case{i}', 'repeat': 3 if i == 0 else rng.randrange(1, 4)})
+        return out
     raise KeyError(name)
 
 

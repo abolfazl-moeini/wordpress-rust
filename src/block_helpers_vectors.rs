@@ -176,6 +176,46 @@ pub(crate) fn evaluate(function: &str, input: &Json) -> Result<Json, Box<dyn std
         "block_core_navigation_get_post_ids" => {
             bo_out(&Value::Array(block_core_navigation_get_post_ids(&blocks())))
         }
+        "block_core_post_time_to_read_word_count" => {
+            json!(block_core_post_time_to_read_word_count(
+                &bytes("text"),
+                input["type"].as_str().unwrap_or("").as_bytes()
+            ))
+        }
+        "block_core_heading_render" => hex(&block_core_heading_render(&bytes("content"))),
+        "block_core_tabs_generate_tabs_list" => {
+            let inner = match bo_in(&input["inner"]) {
+                Value::Array(a) => a.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>(),
+                _ => Vec::new(),
+            };
+            let list = block_core_tabs_generate_tabs_list(&mut ctx, &inner, &bytes("tabs_id"));
+            let mut a = PhpArray::new();
+            for (i, v) in list.into_iter().enumerate() {
+                a.insert(Key::Int(i as i64), Value::String(v));
+            }
+            bo_out(&Value::Array(a))
+        }
+        "block_core_tabs_provide_context" => {
+            let out = block_core_tabs_provide_context(
+                &mut ctx,
+                &bo_in(&input["context"]),
+                &bo_in(&input["block"]),
+                || b"tabs_N".to_vec(),
+            );
+            bo_out(&out)
+        }
+        "block_core_tab_panel_render" => {
+            let mut counters = Vec::new();
+            let mut outs = Vec::new();
+            for _ in 0..input["repeat"].as_i64().unwrap_or(1) {
+                outs.push(hex(&block_core_tab_panel_render(
+                    &bytes("content"),
+                    &bytes("tabs_id"),
+                    &mut counters,
+                )));
+            }
+            Json::Array(outs)
+        }
         other => return Err(format!("unknown block helper vector {other}").into()),
     })
 }

@@ -3391,6 +3391,11 @@ const VECTORS: &[(&str, Replay)] = &[
         block_helpers,
     ),
     ("block_core_navigation_get_post_ids", block_helpers),
+    ("block_core_post_time_to_read_word_count", block_helpers),
+    ("block_core_heading_render", block_helpers),
+    ("block_core_tabs_generate_tabs_list", block_helpers),
+    ("block_core_tabs_provide_context", block_helpers),
+    ("block_core_tab_panel_render", block_helpers),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),
