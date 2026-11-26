@@ -4,6 +4,7 @@ mod admin;
 mod assets;
 mod autoload_vectors;
 mod block_processor_vectors;
+mod block_registries_vectors;
 mod block_vectors;
 mod blocks_pure_vectors;
 mod cache_vectors;

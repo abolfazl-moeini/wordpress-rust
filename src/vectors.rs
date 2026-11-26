@@ -1510,6 +1510,17 @@ const VECTORS: &[(&str, Replay)] = &[
     // WXR parsing and PHP serialization reader (SPEC §5.3, §6.19).
     ("php-unserialize", php_unserialize_vector),
     ("wxr-parse", wxr_parse_vector),
+    // Block registries, bindings, editor context, parser parts and block type classes.
+    ("WP_Block_Styles_Registry::register", block_registries),
+    (
+        "WP_Block_Pattern_Categories_Registry::register",
+        block_registries,
+    ),
+    ("WP_Block_Patterns_Registry::register", block_registries),
+    ("WP_Block_Bindings_Registry::register", block_registries),
+    ("WP_Block_Editor_Context::__construct", block_registries),
+    ("WP_Block_Parser::freeform", block_registries),
+    ("WP_Block_Type_Registry::register", block_registries),
 ];
 
 /// Run the vectors command: one JSON value per stdin line in, one per line out.
@@ -1606,6 +1617,10 @@ fn rest_schema(function: &str, input: Json) -> Result<Json> {
 
 fn requests(function: &str, input: Json) -> Result<Json> {
     Ok(crate::requests_vectors::replay(function, &input)?)
+}
+
+fn block_registries(function: &str, input: Json) -> Result<Json> {
+    crate::block_registries_vectors::evaluate(function, &input)
 }
 
 fn comment_api(function: &str, input: Json) -> Result<Json> {
