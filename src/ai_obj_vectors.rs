@@ -6,6 +6,7 @@ use wprs_http_client::ai_client::providers::{
     ModelMetadata, ProviderMetadata, ProviderModelsMetadata, RequiredOption, SupportedOption,
     TokenUsage,
 };
+use wprs_http_client::ai_client::results::{GenerativeAiOperation, GenerativeAiResult};
 use wprs_http_client::ai_client::tools::{FunctionCall, FunctionResponse};
 use wprs_http_client::requests::Thrown;
 use wprs_php::{PhpArray, Value};
@@ -45,6 +46,14 @@ pub fn clone_object(obj: &Value) -> Option<Result<Value, Thrown>> {
             Some(o) => o.clone_php().map(|c| c.to_value()),
             None => Ok(obj.clone()),
         },
+        GenerativeAiResult::CLASS => match GenerativeAiResult::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        GenerativeAiOperation::CLASS => match GenerativeAiOperation::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
         _ => return None,
     })
 }
@@ -66,6 +75,8 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "ModelMessage" => Message::new_model(args).map(|o| o.to_value()),
         "UserMessage" => Message::new_user(args).map(|o| o.to_value()),
         "Candidate" => Candidate::new(args).map(|o| o.to_value()),
+        "GenerativeAiResult" => GenerativeAiResult::new(args, false).map(|o| o.to_value()),
+        "GenerativeAiOperation" => GenerativeAiOperation::new(args, false).map(|o| o.to_value()),
         _ => return None,
     })
 }
@@ -177,6 +188,43 @@ pub fn call_object(
                 _ => Err(bad()),
             }
         }
+        GenerativeAiResult::CLASS => {
+            let o = GenerativeAiResult::from_value(obj)?;
+            match method {
+                "getId" => Ok(Value::String(o.get_id())),
+                "getCandidates" => Ok(o.get_candidates()),
+                "getTokenUsage" => Ok(o.get_token_usage()),
+                "getProviderMetadata" => Ok(o.get_provider_metadata()),
+                "getModelMetadata" => Ok(o.get_model_metadata()),
+                "getAdditionalData" => Ok(o.get_additional_data()),
+                "getCandidateCount" => Ok(Value::Int(o.get_candidate_count())),
+                "hasMultipleCandidates" => Ok(Value::Bool(o.has_multiple_candidates())),
+                "toText" => o.to_text().map(Value::String),
+                "toFile" => o.to_file().map(|f| f.to_value()),
+                "toImageFile" => o.to_image_file().map(|f| f.to_value()),
+                "toAudioFile" => o.to_audio_file().map(|f| f.to_value()),
+                "toVideoFile" => o.to_video_file().map(|f| f.to_value()),
+                "toMessage" => o.to_message().map(|m| m.to_value()),
+                "toTexts" => o.to_texts().map(arr),
+                "toFiles" => o.to_files().map(arr),
+                "toImageFiles" => o.to_image_files().map(arr),
+                "toAudioFiles" => o.to_audio_files().map(arr),
+                "toVideoFiles" => o.to_video_files().map(arr),
+                "toMessages" => o.to_messages().map(arr),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        GenerativeAiOperation::CLASS => {
+            let o = GenerativeAiOperation::from_value(obj)?;
+            match method {
+                "getId" => Ok(Value::String(o.get_id())),
+                "getState" => Ok(o.get_state()),
+                "getResult" => Ok(o.get_result()),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
         _ => return None,
     })
 }
@@ -259,6 +307,22 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
         ("Candidate", "fromArray") => Candidate::from_array_value(&arg(0)).map(|o| o.to_value()),
         ("Candidate", "getJsonSchema") => Ok(arr(Candidate::get_json_schema())),
         ("Candidate", "isArrayShape") => Candidate::is_array_shape(&arg(0)).map(Value::Bool),
+        ("GenerativeAiResult", "fromArray") => {
+            GenerativeAiResult::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("GenerativeAiResult", "getJsonSchema") => Ok(arr(GenerativeAiResult::get_json_schema())),
+        ("GenerativeAiResult", "isArrayShape") => {
+            GenerativeAiResult::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("GenerativeAiOperation", "fromArray") => {
+            GenerativeAiOperation::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("GenerativeAiOperation", "getJsonSchema") => {
+            Ok(arr(GenerativeAiOperation::get_json_schema()))
+        }
+        ("GenerativeAiOperation", "isArrayShape") => {
+            GenerativeAiOperation::is_array_shape(&arg(0)).map(Value::Bool)
+        }
         (
             "RequiredOption"
             | "SupportedOption"
@@ -270,7 +334,9 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
             | "Message"
             | "ModelMessage"
             | "UserMessage"
-            | "Candidate",
+            | "Candidate"
+            | "GenerativeAiResult"
+            | "GenerativeAiOperation",
             _,
         ) => Err(bad()),
         _ => return None,

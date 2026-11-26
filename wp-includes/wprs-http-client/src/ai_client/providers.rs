@@ -45,6 +45,18 @@ pub(crate) fn clone_php_value(v: &Value) -> Result<Value, Thrown> {
             Some(o) => o.clone_php().map(|c| c.to_value()),
             None => Ok(v.clone()),
         },
+        super::results::GenerativeAiResult::CLASS => {
+            match super::results::GenerativeAiResult::from_value(v) {
+                Some(o) => o.clone_php().map(|c| c.to_value()),
+                None => Ok(v.clone()),
+            }
+        }
+        super::results::GenerativeAiOperation::CLASS => {
+            match super::results::GenerativeAiOperation::from_value(v) {
+                Some(o) => o.clone_php().map(|c| c.to_value()),
+                None => Ok(v.clone()),
+            }
+        }
         _ => Ok(v.clone()),
     }
 }

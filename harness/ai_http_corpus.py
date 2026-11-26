@@ -78,6 +78,13 @@ EXTRA = {
     AI_NS + 'Messages\\DTO\\UserMessage': ('Messages/DTO/UserMessage.php', ['__construct']),
     AI_NS + 'Results\\DTO\\Candidate': ('Results/DTO/Candidate.php', [
         '__construct', 'getMessage', 'getFinishReason', 'getJsonSchema', 'toArray', 'fromArray', '__clone']),
+    AI_NS + 'Results\\DTO\\GenerativeAiResult': ('Results/DTO/GenerativeAiResult.php', [
+        '__construct', 'getId', 'getCandidates', 'getTokenUsage', 'getProviderMetadata', 'getModelMetadata',
+        'getAdditionalData', 'getCandidateCount', 'hasMultipleCandidates', 'toText', 'toFile', 'toImageFile',
+        'toAudioFile', 'toVideoFile', 'toMessage', 'toTexts', 'toFiles', 'toImageFiles', 'toAudioFiles',
+        'toVideoFiles', 'toMessages', 'getJsonSchema', 'toArray', 'fromArray', '__clone']),
+    AI_NS + 'Operations\\DTO\\GenerativeAiOperation': ('Operations/DTO/GenerativeAiOperation.php', [
+        '__construct', '__clone', 'getId', 'getState', 'getResult', 'getJsonSchema', 'toArray', 'fromArray']),
 }
 
 SHORT = {full: full.rsplit('\\', 1)[1] for full in list(CLASSES) + list(EXTRA)}
@@ -896,6 +903,122 @@ def candidate_program(rng, method):
     return {'ai_http': 1, 'ops': ops}
 
 
+STATE_ENUM = AI_NS + 'Operations\\Enums\\OperationStateEnum'
+PROV_TYPE_ENUM = AI_NS + 'Providers\\Enums\\ProviderTypeEnum'
+
+
+def build_cand(rng, name, ops):
+    parts = []
+    for i in range(rng.choice([0, 1, 2])):
+        pname = f'{name}_p{i}'
+        kind = rng.choice(['text', 'img', 'aud', 'vid', 'doc', 'thought'])
+        if kind == 'text':
+            ops.append(['new', pname, 'MessagePart', hx(rng.choice(['hello', 'world', ''])),
+                        ai_enum(CHANNEL_ENUM, 'content')])
+        elif kind == 'thought':
+            ops.append(['new', pname, 'MessagePart', hx('thinking...'), ai_enum(CHANNEL_ENUM, 'thought')])
+        elif kind == 'img':
+            ops.append(['new', pname + '_f', 'File', hx('https://example.com/a.png')])
+            ops.append(['new', pname, 'MessagePart', {'ref': pname + '_f'}])
+        elif kind == 'aud':
+            ops.append(['new', pname + '_f', 'File', hx('https://example.com/a.mp3')])
+            ops.append(['new', pname, 'MessagePart', {'ref': pname + '_f'}])
+        elif kind == 'vid':
+            ops.append(['new', pname + '_f', 'File', hx('https://example.com/a.mp4')])
+            ops.append(['new', pname, 'MessagePart', {'ref': pname + '_f'}])
+        else:
+            ops.append(['new', pname + '_f', 'File', hx('https://example.com/a.pdf')])
+            ops.append(['new', pname, 'MessagePart', {'ref': pname + '_f'}])
+        parts.append({'ref': pname})
+    ops.append(['new', name + '_m', 'ModelMessage', seq(parts)])
+    ops.append(['new', name, 'Candidate', {'ref': name + '_m'},
+                ai_enum(FINISH_ENUM, rng.choice(['stop', 'length']))])
+
+
+def build_result(rng, name, ops):
+    n_cands = rng.choice([0, 1, 1, 2])
+    cands = []
+    for i in range(n_cands):
+        if rng.random() < .1:
+            cands.append(rng.choice([None, hx('bad'), ai_enum(FINISH_ENUM, 'stop')]))
+        else:
+            cname = f'{name}_c{i}'
+            build_cand(rng, cname, ops)
+            cands.append({'ref': cname})
+    ops.append(['new', name + '_tu', 'TokenUsage', 10, 20, 30])
+    ops.append(['new', name + '_pm', 'ProviderMetadata', hx('p1'), hx('Prov'), ai_enum(PROV_TYPE_ENUM, 'cloud')])
+    ops.append(['new', name + '_mm', 'ModelMetadata', hx('m1'), hx('Mod'), seq([]), seq([])])
+    args = [rng.choice([hx('res-1'), hx(''), 123, None]),
+            seq(cands) if rng.random() < .9 else hx('not-arr'),
+            {'ref': name + '_tu'} if rng.random() < .9 else None,
+            {'ref': name + '_pm'} if rng.random() < .9 else None,
+            {'ref': name + '_mm'} if rng.random() < .9 else None]
+    if rng.random() < .5:
+        args.append(rng.choice([arr([('k', 'v')]), arr([]), hx('bad')]))
+    ops.append(['new', name, 'GenerativeAiResult'] + args)
+
+
+def result_arr(rng):
+    cand = arr([('message', arr([('role', 'model'), ('parts', seq([arr([('text', 'ok')])]))])),
+                ('finishReason', 'stop')])
+    tu = arr([('promptTokens', 1), ('completionTokens', 2), ('totalTokens', 3)])
+    pm = arr([('id', 'p1'), ('name', 'P'), ('type', 'cloud')])
+    mm = arr([('id', 'm1'), ('name', 'M'), ('supportedCapabilities', seq([])), ('supportedOptions', seq([]))])
+    pairs = [('id', rng.choice(['r1', 5])),
+             ('candidates', rng.choice([seq([cand]), seq([]), 'bad', seq(['bad'])])),
+             ('tokenUsage', tu), ('providerMetadata', pm), ('modelMetadata', mm)]
+    if rng.random() < .5:
+        pairs.append(('additionalData', rng.choice([arr([('x', 1)]), 'bad', None])))
+    return arr(pairs)
+
+
+def gen_result_program(rng, method):
+    if method == 'getJsonSchema':
+        return {'ai_http': 1, 'ops': [['static', 'GenerativeAiResult', 'getJsonSchema']]}
+    if method == 'fromArray':
+        d = rng.choice([result_arr(rng), result_arr(rng), arr([]), hx('x'), None])
+        return {'ai_http': 1, 'ops': [['staticto', 'r', 'GenerativeAiResult', 'fromArray', d],
+                                      ['static', 'GenerativeAiResult', 'isArrayShape', d], ['call', 'r', 'toArray']]}
+    ops = []
+    build_result(rng, 'r', ops)
+    if method == '__clone':
+        ops.extend([['clone', 'r2', 'r'], ['call', 'r2', 'toArray'], ['call', 'r', 'toArray']])
+    elif method != '__construct':
+        ops.extend([['call', 'r', method], ['call', 'r', 'toArray']])
+    else:
+        ops.append(['call', 'r', 'toArray'])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def gen_op_program(rng, method):
+    if method == 'getJsonSchema':
+        return {'ai_http': 1, 'ops': [['static', 'GenerativeAiOperation', 'getJsonSchema']]}
+    if method == 'fromArray':
+        st = rng.choice(['starting', 'processing', 'succeeded', 'failed', 'canceled', 'bad', 1])
+        pairs = [('id', rng.choice(['op-1', 5])), ('state', st)]
+        if rng.random() < .6:
+            pairs.append(('result', rng.choice([result_arr(rng), None, 'bad'])))
+        d = arr(pairs) if rng.random() < .85 else rng.choice([arr([]), hx('x'), None])
+        return {'ai_http': 1, 'ops': [['staticto', 'o', 'GenerativeAiOperation', 'fromArray', d],
+                                      ['static', 'GenerativeAiOperation', 'isArrayShape', d], ['call', 'o', 'toArray']]}
+    ops = []
+    has_res = rng.random() < .6
+    if has_res:
+        build_result(rng, 'res', ops)
+    st = ai_enum(STATE_ENUM, rng.choice(['starting', 'processing', 'succeeded', 'failed', 'canceled']))
+    args = [rng.choice([hx('op-1'), hx(''), None]), st if rng.random() < .9 else None]
+    if has_res:
+        args.append({'ref': 'res'} if rng.random() < .85 else hx('bad'))
+    ops.append(['new', 'o', 'GenerativeAiOperation'] + args)
+    if method == '__clone':
+        ops.extend([['clone', 'o2', 'o'], ['call', 'o2', 'toArray'], ['call', 'o', 'toArray']])
+    elif method != '__construct':
+        ops.extend([['call', 'o', method], ['call', 'o', 'toArray']])
+    else:
+        ops.append(['call', 'o', 'toArray'])
+    return {'ai_http': 1, 'ops': ops}
+
+
 GENERATORS = {
     'HeadersCollection': hc_program,
     'RequestOptions': ro_program,
@@ -920,4 +1043,6 @@ GENERATORS = {
     'ModelMessage': model_message_program,
     'UserMessage': user_message_program,
     'Candidate': candidate_program,
+    'GenerativeAiResult': gen_result_program,
+    'GenerativeAiOperation': gen_op_program,
 }

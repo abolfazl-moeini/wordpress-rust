@@ -1088,6 +1088,8 @@ function wprs_rq_ai_http_program(array $in) {
         'ModelMessage' => 'WordPress\\AiClient\\Messages\\DTO\\ModelMessage',
         'UserMessage' => 'WordPress\\AiClient\\Messages\\DTO\\UserMessage',
         'Candidate' => 'WordPress\\AiClient\\Results\\DTO\\Candidate',
+        'GenerativeAiResult' => 'WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult',
+        'GenerativeAiOperation' => 'WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation',
     ];
     $objs = [];
     $dec = null;
