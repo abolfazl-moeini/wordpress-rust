@@ -195,6 +195,57 @@ LIST_OPS = [_op('wprs_list_comments', args, post) for post in (1, 5) for args in
     _op('wprs_list_comments', {}, 11), _op('wprs_list_comments', {}, 14), _op('wprs_list_comments', {'type': 'pings'}, 5)]
 
 
+WIDGET_CLASSES = {'search': 'WP_Widget_Search', 'archives': 'WP_Widget_Archives', 'meta': 'WP_Widget_Meta',
+                  'recent-posts': 'WP_Widget_Recent_Posts', 'recent-comments': 'WP_Widget_Recent_Comments',
+                  'tag_cloud': 'WP_Widget_Tag_Cloud', 'calendar': 'WP_Widget_Calendar', 'categories': 'WP_Widget_Categories',
+                  'nav_menu': 'WP_Nav_Menu_Widget', 'pages': 'WP_Widget_Pages', 'text': 'WP_Widget_Text',
+                  'custom_html': 'WP_Widget_Custom_HTML'}
+WIDGET_INSTANCES = {
+    'search': [{}, {'title': 'Find <b>it</b>'}],
+    'archives': [{}, {'title': 'Old', 'count': 1}, {'dropdown': 1, 'count': 1}],
+    'meta': [{}, {'title': 'M & m'}],
+    'recent-posts': [{}, {'number': 2, 'show_date': True, 'title': 'New'}, {'number': 0}],
+    'recent-comments': [{}, {'number': 2, 'title': 'Talk'}, {'number': -1}],
+    'tag_cloud': [{}, {'title': 'Tags', 'count': 1}, {'taxonomy': 'post_tag'}],
+    'calendar': [{}, {'title': 'Cal'}],
+    'categories': [{}, {'count': 1, 'hierarchical': 1}, {'dropdown': 1, 'title': 'Cats'}],
+    'nav_menu': [{}, {'title': 'Menu', 'nav_menu': 999}],
+    'pages': [{}, {'sortby': 'post_title', 'exclude': '2, 3', 'title': 'P'}, {'sortby': 'ID'}],
+    'text': [{}, {'title': 'T', 'text': 'Hello <em>there</em>', 'filter': True}, {'text': 'Plain line\nnext', 'visual': True}],
+    'custom_html': [{}, {'title': 'H', 'content': '<p>raw <script>x</script></p>'}],
+}
+WIDGET_UPDATES = [
+    ({'title': ' A <b>b</b> '}, {}), ({'title': 'x', 'count': '1', 'dropdown': 0, 'hierarchical': 'on'}, {'keep': 1}),
+    ({'title': 'n', 'number': '7', 'show_date': '1'}, {}), ({'number': 'abc', 'title': ''}, {'title': 'old'}),
+    ({'title': 'p', 'sortby': 'menu_order', 'exclude': '1,2'}, {}), ({'sortby': 'bogus', 'exclude': ' 4 '}, {}),
+    ({'title': 't', 'taxonomy': 'post_tag', 'count': 1}, {}), ({'nav_menu': '12', 'title': 'Nav'}, {}),
+    ({'title': 'T', 'text': '<p>Hi <script>x</script></p>', 'filter': 'content', 'visual': '1'}, {}),
+    ({'title': 'C', 'content': '<b>bold</b><script>x</script>'}, {}),
+]
+# Block widget content updates (wp_kses_post) and media rendering refuse in wprs.
+MEDIA_OPS = [
+    _op('wprs_the_widget', 'WP_Widget_Block', {'content': '<!-- wp:paragraph --><p>Block <b>text</b></p><!-- /wp:paragraph -->'}),
+    _op('wprs_the_widget', 'WP_Widget_Block', {}),
+    _op('wprs_the_widget', 'WP_Widget_Block', {'content': '<p>raw</p>'}),
+    _op('wprs_widget_form', 'block', 3, {'content': '<p>a & "b"</p>'}), _op('wprs_widget_form', 'block', 4, {}),
+    _op('wprs_the_widget', 'WP_Widget_Media_Image', {}),
+    _op('wprs_the_widget', 'WP_Widget_Media_Gallery', {'ids': [], 'title': 'G'}),
+    _op('wprs_widget_update', 'media_image', {'url': 'http://example.org/a.png', 'size': 'medium', 'title': 'T <b>x</b>', 'link_type': 'custom'}, {}),
+    _op('wprs_widget_update', 'media_audio', {'url': 'javascript:alert(1)', 'loop': '1'}, {}),
+    _op('wprs_widget_update', 'media_video', {'url': 'http://example.org/v.mp4', 'preload': 'auto'}, {}),
+    _op('wprs_widget_update', 'media_gallery', {'ids': '1,2', 'columns': '4', 'title': 'G'}, {}),
+]
+WIDGET_OPS = (
+    [_op('wprs_the_widget', WIDGET_CLASSES[base], inst) for base, insts in WIDGET_INSTANCES.items() for inst in insts]
+    # The text widget's form and update and custom_html's update (rich editing,
+    # wp_kses_post) refuse in wprs.
+    + [_op('wprs_widget_form', base, number, inst) for base, insts in WIDGET_INSTANCES.items() if base != 'text'
+       for inst in insts[:2] for number in (2, 5)]
+    + [_op('wprs_widget_update', base, new, old) for base in WIDGET_CLASSES if base not in ('text', 'custom_html')
+       for new, old in WIDGET_UPDATES]
+)
+
+
 def cases(native, root, local, binary, config, selected):
     out = []
     for suite, (ops, the_post) in SUITES.items():
@@ -204,6 +255,10 @@ def cases(native, root, local, binary, config, selected):
     if selected is None or selected == 'theme:tags-comment-db':
         out.append(_run(native, root, local, binary, config, 'theme:tags-comment-db', DB_OPS, False,
                         [{'path': '/', 'ops': DB_OPS, 'the_post': False}]))
+    if selected is None or selected == 'theme:tags-core-widgets':
+        # One request: the widgets keep PHP statics (first instance ids) for the whole process.
+        items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-widgets', WIDGET_OPS + MEDIA_OPS, False, items))
     if selected is None or selected == 'theme:tags-list-comments':
         items = [{'path': path, 'ops': LIST_OPS, 'the_post': False} for path in ('/', '/?p=1', '/?p=5&cpage=2')]
         out.append(_run(native, root, local, binary, config, 'theme:tags-list-comments', LIST_OPS, False, items))

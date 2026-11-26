@@ -418,5 +418,9 @@ pub(crate) fn form<C: ThemeContext>(
         }
         _ => return unsupported(format!("the {id_base} widget form")),
     }
+    // The form templates end with `</p>` and the tabs before the closing `<?php`.
+    if !out.ends_with("\t\t") {
+        out.push_str("\t\t");
+    }
     Ok(out.into_bytes())
 }
