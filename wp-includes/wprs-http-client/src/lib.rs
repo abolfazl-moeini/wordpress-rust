@@ -5,9 +5,15 @@
 //! SSRF protections and blocking all requests to `wordpress.org` / `w.org` (SPEC §6.21).
 #![forbid(unsafe_code)]
 
+pub mod ai_client;
 pub mod cookie;
+pub mod ixr;
+pub mod ixr_classes;
 pub mod oembed;
 pub mod proxy;
+pub mod psr7_extra;
+pub mod psr7_message;
+pub mod psr7_uri;
 pub mod requests;
 pub mod simplepie;
 pub mod transport;
