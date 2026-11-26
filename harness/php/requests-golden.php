@@ -1207,16 +1207,25 @@ function wprs_rq_ai_http_program(array $in) {
         'DummyModel' => 'WprsDummyAiModel',
         'ProviderRegistry' => 'WordPress\\AiClient\\Providers\\ProviderRegistry',
         'DummyDispatcher' => 'WprsDummyEventDispatcher',
+        'SpFile' => 'SimplePie\\File',
         'RawTextResponse' => 'SimplePie\\HTTP\\RawTextResponse',
         'Psr7Response' => 'SimplePie\\HTTP\\Psr7Response',
         'FunctionDeclaration' => 'WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration',
         'WebSearch' => 'WordPress\\AiClient\\Tools\\DTO\\WebSearch',
         'PromptBuilder' => 'WordPress\\AiClient\\Builders\\PromptBuilder',
     ];
+    $tmpDir = isset($in['files']) ? wprs_psr7_tmp_init($in['files']) : null;
     $objs = [];
+    $scrub = static function ($x) use (&$scrub, $tmpDir) {
+        if ($tmpDir === null) { return $x; }
+        if (is_string($x)) { return str_replace($tmpDir, '{TMP}', $x); }
+        if (is_array($x)) { foreach ($x as $k => $v) { $x[$k] = $scrub($v); } }
+        return $x;
+    };
     $dec = null;
-    $dec = static function ($v) use (&$objs, &$dec) {
+    $dec = static function ($v) use (&$objs, &$dec, $tmpDir) {
         if (is_array($v) && array_key_exists('ref', $v)) { return $objs[$v['ref']] ?? null; }
+        if (is_array($v) && array_key_exists('tmp_path', $v)) { return $tmpDir . '/' . $v['tmp_path']; }
         if (is_array($v) && array_key_exists('array', $v)) {
             $a = [];
             foreach ($v['array'] as [$k, $item]) { $a[wprs_rq_in($k)] = $dec($item); }
@@ -1246,12 +1255,12 @@ function wprs_rq_ai_http_program(array $in) {
             if ($kind === 'new') {
                 $cls = $map[$op[2]];
                 $objs[$op[1]] = new $cls(...array_map($dec, array_slice($op, 3)));
-                $results[] = ['ok' => wprs_rq_out(wprs_ai_http_summary($objs[$op[1]]))];
+                $results[] = ['ok' => wprs_rq_out($scrub(wprs_ai_http_summary($objs[$op[1]])))];
                 continue;
             }
             if ($kind === 'clone') {
                 $objs[$op[1]] = clone $objs[$op[2]];
-                $results[] = ['ok' => wprs_rq_out(wprs_ai_http_summary($objs[$op[1]]))];
+                $results[] = ['ok' => wprs_rq_out($scrub(wprs_ai_http_summary($objs[$op[1]])))];
                 continue;
             }
             if ($kind === 'call' || $kind === 'callto') {
@@ -1271,13 +1280,14 @@ function wprs_rq_ai_http_program(array $in) {
                 $r = \Closure::bind(function () use ($method, $args) { return static::$method(...$args); }, null, $cls)();
             }
             if ($dest !== null && is_object($r)) { $objs[$dest] = $r; }
-            $results[] = ['ok' => wprs_rq_out(wprs_ai_http_summary($r))];
+            $results[] = ['ok' => wprs_rq_out($scrub(wprs_ai_http_summary($r)))];
         } catch (Throwable $e) {
-            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+            $results[] = ['thrown' => [get_class($e), $scrub(preg_replace('/, called in .*$/s', '', $e->getMessage()))]];
         } finally {
             restore_error_handler();
         }
     }
+    if ($tmpDir !== null) { wprs_psr7_tmp_cleanup($tmpDir); }
     return ['results' => $results];
 }
 /** One program over WordPress\AiClient\Providers\Models\DTO\ModelConfig. */
