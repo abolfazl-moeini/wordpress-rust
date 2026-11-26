@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp-sockets.php::ftp_sockets::_connect","function":"ftp_sockets::_connect",
+"cases":[
+{"id":"golden:ftp_sockets::_connect:0000","input":{"op":"_connect","server":"listen"},"expected":{"result":true,"output":"Creating socket\r\nConnecting to \"127.0.0.1:<PORT>\"\r\n","code":0,"message":"","connected":true,"errors":[],"peer_received":""}},
+{"id":"golden:ftp_sockets::_connect:0001","input":{"op":"_connect","server":"refuse"},"expected":{"result":false,"output":"Creating socket\r\nConnecting to \"127.0.0.1:<PORT>\"\r\n_connect: socket connect failed (<ERR>)\r\n","code":0,"message":"","connected":false,"errors":[{"time":true,"fctname":"_connect","msg":"socket connect failed","desc":true}],"peer_received":""}}
+]}

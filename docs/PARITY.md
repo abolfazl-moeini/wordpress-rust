@@ -470,10 +470,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | Custom_Background | wp-admin/includes/class-custom-background.php | not started |  |
 | class | Custom_Image_Header | wp-admin/includes/class-custom-image-header.php | not started |  |
 | class | File_Upload_Upgrader | wp-admin/includes/class-file-upload-upgrader.php | not started |  |
-| class | ftp_pure | wp-admin/includes/class-ftp-pure.php | not started |  |
-| class | ftp_sockets | wp-admin/includes/class-ftp-sockets.php | not started |  |
-| class | ftp | wp-admin/includes/class-ftp.php | not started |  |
-| class | ftp_base | wp-admin/includes/class-ftp.php | not started |  |
+| class | ftp_pure | wp-admin/includes/class-ftp-pure.php | implemented | wprs-admin::class_ftp_transports::FtpPure; suite:ftp_pure::__construct |
+| class | ftp_sockets | wp-admin/includes/class-ftp-sockets.php | implemented | wprs-admin::class_ftp_transports::FtpSockets; suite:ftp_sockets::__construct |
+| class | ftp | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp_transports::Ftp; suite:ftp_sockets::__construct |
+| class | ftp_base | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase; suite:ftp_base::__construct |
 | class | Language_Pack_Upgrader_Skin | wp-admin/includes/class-language-pack-upgrader-skin.php | not started |  |
 | class | Language_Pack_Upgrader | wp-admin/includes/class-language-pack-upgrader.php | not started |  |
 | class | PclZip | wp-admin/includes/class-pclzip.php | not started |  |
@@ -9268,37 +9268,37 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | Custom_Image_Header::take_action | wp-admin/includes/class-custom-image-header.php | not started |  |
 | method | File_Upload_Upgrader::__construct | wp-admin/includes/class-file-upload-upgrader.php | not started |  |
 | method | File_Upload_Upgrader::cleanup | wp-admin/includes/class-file-upload-upgrader.php | not started |  |
-| method | ftp_pure::__construct | wp-admin/includes/class-ftp-pure.php | not started |  |
-| method | ftp_pure::_connect | wp-admin/includes/class-ftp-pure.php | not started |  |
-| method | ftp_pure::_data_close | wp-admin/includes/class-ftp-pure.php | not started |  |
-| method | ftp_pure::_data_prepare | wp-admin/includes/class-ftp-pure.php | not started |  |
-| method | ftp_pure::_data_read | wp-admin/includes/class-ftp-pure.php | not started |  |
-| method | ftp_pure::_data_write | wp-admin/includes/class-ftp-pure.php | not started |  |
-| method | ftp_pure::_data_write_block | wp-admin/includes/class-ftp-pure.php | not started |  |
-| method | ftp_pure::_exec | wp-admin/includes/class-ftp-pure.php | not started |  |
-| method | ftp_pure::_quit | wp-admin/includes/class-ftp-pure.php | not started |  |
-| method | ftp_pure::_readmsg | wp-admin/includes/class-ftp-pure.php | not started |  |
-| method | ftp_pure::_settimeout | wp-admin/includes/class-ftp-pure.php | not started |  |
-| method | ftp_sockets::__construct | wp-admin/includes/class-ftp-sockets.php | not started |  |
-| method | ftp_sockets::_connect | wp-admin/includes/class-ftp-sockets.php | not started |  |
-| method | ftp_sockets::_data_close | wp-admin/includes/class-ftp-sockets.php | not started |  |
-| method | ftp_sockets::_data_prepare | wp-admin/includes/class-ftp-sockets.php | not started |  |
-| method | ftp_sockets::_data_read | wp-admin/includes/class-ftp-sockets.php | not started |  |
-| method | ftp_sockets::_data_write | wp-admin/includes/class-ftp-sockets.php | not started |  |
-| method | ftp_sockets::_data_write_block | wp-admin/includes/class-ftp-sockets.php | not started |  |
-| method | ftp_sockets::_exec | wp-admin/includes/class-ftp-sockets.php | not started |  |
-| method | ftp_sockets::_quit | wp-admin/includes/class-ftp-sockets.php | not started |  |
-| method | ftp_sockets::_readmsg | wp-admin/includes/class-ftp-sockets.php | not started |  |
-| method | ftp_sockets::_settimeout | wp-admin/includes/class-ftp-sockets.php | not started |  |
+| method | ftp_pure::__construct | wp-admin/includes/class-ftp-pure.php | implemented | wprs-admin::class_ftp_transports::FtpPure::new; suite:ftp_pure::__construct |
+| method | ftp_pure::_connect | wp-admin/includes/class-ftp-pure.php | implemented | wprs-admin::class_ftp_transports::FtpPure::connect_transport; suite:ftp_pure::_connect |
+| method | ftp_pure::_data_close | wp-admin/includes/class-ftp-pure.php | implemented | wprs-admin::class_ftp_transports::FtpPure::data_close; suite:ftp_pure::_data_close |
+| method | ftp_pure::_data_prepare | wp-admin/includes/class-ftp-pure.php | implemented | wprs-admin::class_ftp_transports::FtpPure::data_prepare; suite:ftp_pure::_data_prepare |
+| method | ftp_pure::_data_read | wp-admin/includes/class-ftp-pure.php | implemented | wprs-admin::class_ftp_transports::FtpPure::data_read; suite:ftp_pure::_data_read |
+| method | ftp_pure::_data_write | wp-admin/includes/class-ftp-pure.php | implemented | wprs-admin::class_ftp_transports::FtpPure::data_write; suite:ftp_pure::_data_write |
+| method | ftp_pure::_data_write_block | wp-admin/includes/class-ftp-pure.php | implemented | wprs-admin::class_ftp_transports::FtpPure::data_write_block; suite:ftp_pure::_data_write_block |
+| method | ftp_pure::_exec | wp-admin/includes/class-ftp-pure.php | implemented | wprs-admin::class_ftp_transports::FtpPure::exec; suite:ftp_pure::_exec |
+| method | ftp_pure::_quit | wp-admin/includes/class-ftp-pure.php | implemented | wprs-admin::class_ftp_transports::FtpPure::quit_transport; suite:ftp_pure::_quit |
+| method | ftp_pure::_readmsg | wp-admin/includes/class-ftp-pure.php | implemented | wprs-admin::class_ftp_transports::FtpPure::readmsg; suite:ftp_pure::_readmsg |
+| method | ftp_pure::_settimeout | wp-admin/includes/class-ftp-pure.php | implemented | wprs-admin::class_ftp_transports::FtpPure::set_timeout_sock; suite:ftp_pure::_settimeout |
+| method | ftp_sockets::__construct | wp-admin/includes/class-ftp-sockets.php | implemented | wprs-admin::class_ftp_transports::FtpSockets::new; suite:ftp_sockets::__construct |
+| method | ftp_sockets::_connect | wp-admin/includes/class-ftp-sockets.php | implemented | wprs-admin::class_ftp_transports::FtpSockets::connect_transport; suite:ftp_sockets::_connect |
+| method | ftp_sockets::_data_close | wp-admin/includes/class-ftp-sockets.php | implemented | wprs-admin::class_ftp_transports::FtpSockets::data_close; suite:ftp_sockets::_data_close |
+| method | ftp_sockets::_data_prepare | wp-admin/includes/class-ftp-sockets.php | implemented | wprs-admin::class_ftp_transports::FtpSockets::data_prepare; suite:ftp_sockets::_data_prepare |
+| method | ftp_sockets::_data_read | wp-admin/includes/class-ftp-sockets.php | implemented | wprs-admin::class_ftp_transports::FtpSockets::data_read; suite:ftp_sockets::_data_read |
+| method | ftp_sockets::_data_write | wp-admin/includes/class-ftp-sockets.php | implemented | wprs-admin::class_ftp_transports::FtpSockets::data_write; suite:ftp_sockets::_data_write |
+| method | ftp_sockets::_data_write_block | wp-admin/includes/class-ftp-sockets.php | implemented | wprs-admin::class_ftp_transports::FtpSockets::data_write_block; suite:ftp_sockets::_data_write_block |
+| method | ftp_sockets::_exec | wp-admin/includes/class-ftp-sockets.php | implemented | wprs-admin::class_ftp_transports::FtpSockets::exec; suite:ftp_sockets::_exec |
+| method | ftp_sockets::_quit | wp-admin/includes/class-ftp-sockets.php | implemented | wprs-admin::class_ftp_transports::FtpSockets::quit_transport; suite:ftp_sockets::_quit |
+| method | ftp_sockets::_readmsg | wp-admin/includes/class-ftp-sockets.php | implemented | wprs-admin::class_ftp_transports::FtpSockets::readmsg; suite:ftp_sockets::_readmsg |
+| method | ftp_sockets::_settimeout | wp-admin/includes/class-ftp-sockets.php | implemented | wprs-admin::class_ftp_transports::FtpSockets::set_timeout_sock; suite:ftp_sockets::_settimeout |
 | method | ftp_base::Passive | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::set_passive; suite:ftp_base::Passive |
 | method | ftp_base::PopError | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::pop_error; suite:ftp_base::PopError |
 | method | ftp_base::PushError | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::push_error; suite:ftp_base::PushError |
 | method | ftp_base::SendMSG | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::send_msg; suite:ftp_base::SendMSG |
-| method | ftp_base::SetServer | wp-admin/includes/class-ftp.php | not started |  |
+| method | ftp_base::SetServer | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::set_server; suite:ftp_base::SetServer |
 | method | ftp_base::SetTimeout | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::set_timeout; suite:ftp_base::SetTimeout |
 | method | ftp_base::SetType | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::set_type; suite:ftp_base::SetType |
-| method | ftp_base::SetUmask | wp-admin/includes/class-ftp.php | not started |  |
-| method | ftp_base::__construct | wp-admin/includes/class-ftp.php | not started |  |
+| method | ftp_base::SetUmask | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::set_umask; suite:ftp_base::SetUmask |
+| method | ftp_base::__construct | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::construct; suite:ftp_base::__construct |
 | method | ftp_base::_checkCode | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::check_code; suite:ftp_base::_checkCode |
 | method | ftp_base::_list | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::list; suite:ftp_base::_list |
 | method | ftp_base::_settype | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::set_current_type; suite:ftp_base::_settype |
@@ -9306,30 +9306,30 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | ftp_base::cdup | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::cdup; suite:ftp_base::cdup |
 | method | ftp_base::chdir | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::chdir; suite:ftp_base::chdir |
 | method | ftp_base::chmod | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::chmod; suite:ftp_base::chmod |
-| method | ftp_base::connect | wp-admin/includes/class-ftp.php | not started |  |
+| method | ftp_base::connect | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::connect; suite:ftp_base::connect |
 | method | ftp_base::delete | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::delete; suite:ftp_base::delete |
-| method | ftp_base::dirlist | wp-admin/includes/class-ftp.php | not started |  |
+| method | ftp_base::dirlist | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::dirlist; suite:ftp_base::dirlist |
 | method | ftp_base::features | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::read_features; suite:ftp_base::features |
-| method | ftp_base::fget | wp-admin/includes/class-ftp.php | not started |  |
+| method | ftp_base::fget | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::fget; suite:ftp_base::fget |
 | method | ftp_base::file_exists | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::file_exists; suite:ftp_base::file_exists |
 | method | ftp_base::filesize | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::filesize; suite:ftp_base::filesize |
-| method | ftp_base::fput | wp-admin/includes/class-ftp.php | not started |  |
-| method | ftp_base::ftp_base | wp-admin/includes/class-ftp.php | not started |  |
-| method | ftp_base::get | wp-admin/includes/class-ftp.php | not started |  |
-| method | ftp_base::glob | wp-admin/includes/class-ftp.php | not started |  |
-| method | ftp_base::glob_pattern_match | wp-admin/includes/class-ftp.php | not started |  |
-| method | ftp_base::glob_regexp | wp-admin/includes/class-ftp.php | not started |  |
+| method | ftp_base::fput | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::fput; suite:ftp_base::fput |
+| method | ftp_base::ftp_base | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::ftp_base_legacy; suite:ftp_base::ftp_base |
+| method | ftp_base::get | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::get; suite:ftp_base::get |
+| method | ftp_base::glob | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::glob; suite:ftp_base::glob |
+| method | ftp_base::glob_pattern_match | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::glob_pattern_match; suite:ftp_base::glob_pattern_match |
+| method | ftp_base::glob_regexp | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::glob_regexp; suite:ftp_base::glob_regexp |
 | method | ftp_base::is_exists | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::is_exists; suite:ftp_base::is_exists |
 | method | ftp_base::login | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::login; suite:ftp_base::login |
-| method | ftp_base::mdel | wp-admin/includes/class-ftp.php | not started |  |
-| method | ftp_base::mdtm | wp-admin/includes/class-ftp.php | not started |  |
-| method | ftp_base::mget | wp-admin/includes/class-ftp.php | not started |  |
+| method | ftp_base::mdel | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::mdel; suite:ftp_base::mdel |
+| method | ftp_base::mdtm | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::mdtm; suite:ftp_base::mdtm |
+| method | ftp_base::mget | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::mget; suite:ftp_base::mget |
 | method | ftp_base::mkdir | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::mkdir; suite:ftp_base::mkdir |
-| method | ftp_base::mmkdir | wp-admin/includes/class-ftp.php | not started |  |
-| method | ftp_base::mput | wp-admin/includes/class-ftp.php | not started |  |
+| method | ftp_base::mmkdir | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::mmkdir; suite:ftp_base::mmkdir |
+| method | ftp_base::mput | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::mput; suite:ftp_base::mput |
 | method | ftp_base::nlist | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::nlist; suite:ftp_base::nlist |
-| method | ftp_base::parselisting | wp-admin/includes/class-ftp.php | not started |  |
-| method | ftp_base::put | wp-admin/includes/class-ftp.php | not started |  |
+| method | ftp_base::parselisting | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::parselisting; suite:ftp_base::parselisting |
+| method | ftp_base::put | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::put; suite:ftp_base::put |
 | method | ftp_base::pwd | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::pwd; suite:ftp_base::pwd |
 | method | ftp_base::quit | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::quit; suite:ftp_base::quit |
 | method | ftp_base::rawlist | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase::rawlist; suite:ftp_base::rawlist |

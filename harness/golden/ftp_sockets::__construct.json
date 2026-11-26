@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp-sockets.php::ftp_sockets::__construct","function":"ftp_sockets::__construct",
+"cases":[
+{"id":"golden:ftp_sockets::__construct:0000","input":{"op":"__construct","args":[]},"expected":{"result":{"port_available":true,"passive":false,"verbose":false,"local_echo":false},"output":"","code":0,"message":"","connected":false,"errors":[],"peer_received":""}},
+{"id":"golden:ftp_sockets::__construct:0001","input":{"op":"__construct","args":[true,true]},"expected":{"result":{"port_available":true,"passive":false,"verbose":true,"local_echo":true},"output":"Staring FTP client class\r\nUMASK 022\r\nTransfer type: auto ASCII\r\nTimeout 30\r\nPassive mode off\r\n","code":0,"message":"","connected":false,"errors":[],"peer_received":""}}
+]}
