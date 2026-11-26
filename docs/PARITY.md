@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 0 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
-| class | 824 | 13 |
+| class | 824 | 17 |
 | cli-command | 415 | 0 |
 | function | 4383 | 53 |
 | hook | 3110 | 6 |
-| method | 7528 | 113 |
+| method | 7528 | 145 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -915,11 +915,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Sidebar_Block_Editor_Control | wp-includes/customize/class-wp-sidebar-block-editor-control.php | not started |  |
 | class | WP_Widget_Area_Customize_Control | wp-includes/customize/class-wp-widget-area-customize-control.php | not started |  |
 | class | WP_Widget_Form_Customize_Control | wp-includes/customize/class-wp-widget-form-customize-control.php | not started |  |
-| class | WP_Font_Collection | wp-includes/fonts/class-wp-font-collection.php | not started |  |
+| class | WP_Font_Collection | wp-includes/fonts/class-wp-font-collection.php | verified | src/fonts.rs (FontCollection); suite:WP_Font_Collection::__construct |
 | class | WP_Font_Face_Resolver | wp-includes/fonts/class-wp-font-face-resolver.php | not started |  |
-| class | WP_Font_Face | wp-includes/fonts/class-wp-font-face.php | not started |  |
-| class | WP_Font_Library | wp-includes/fonts/class-wp-font-library.php | not started |  |
-| class | WP_Font_Utils | wp-includes/fonts/class-wp-font-utils.php | not started |  |
+| class | WP_Font_Face | wp-includes/fonts/class-wp-font-face.php | verified | src/fonts.rs (FontFace); suite:WP_Font_Face::generate_and_print |
+| class | WP_Font_Library | wp-includes/fonts/class-wp-font-library.php | verified | src/fonts.rs (FontLibrary); suite:WP_Font_Library::register_font_collection |
+| class | WP_Font_Utils | wp-includes/fonts/class-wp-font-utils.php | verified | src/fonts.rs (FontUtils); suite:WP_Font_Utils::maybe_add_quotes, suite:WP_Font_Utils::sanitize_font_family, suite:WP_Font_Utils::get_font_face_slug, suite:WP_Font_Utils::sanitize_from_schema, suite:WP_Font_Utils::get_allowed_font_mime_types |
 | class | WP_HTML_Active_Formatting_Elements | wp-includes/html-api/class-wp-html-active-formatting-elements.php | implemented | wprs-html::processor::ActiveFormattingElements; suite:WP_HTML_Processor::next_token |
 | class | WP_HTML_Attribute_Token | wp-includes/html-api/class-wp-html-attribute-token.php | verified | wprs_html::tag_processor::HtmlAttributeToken; suite:WP_HTML_Attribute_Token::__construct |
 | class | WP_HTML_Decoder | wp-includes/html-api/class-wp-html-decoder.php | implemented | wprs-html::decoder (6 ported method(s)); suite:WP_HTML_Decoder::decode |
@@ -13705,40 +13705,40 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Widget_Form_Customize_Control::active_callback | wp-includes/customize/class-wp-widget-form-customize-control.php | not started |  |
 | method | WP_Widget_Form_Customize_Control::render_content | wp-includes/customize/class-wp-widget-form-customize-control.php | not started |  |
 | method | WP_Widget_Form_Customize_Control::to_json | wp-includes/customize/class-wp-widget-form-customize-control.php | not started |  |
-| method | WP_Font_Collection::__construct | wp-includes/fonts/class-wp-font-collection.php | not started |  |
-| method | WP_Font_Collection::get_data | wp-includes/fonts/class-wp-font-collection.php | not started |  |
-| method | WP_Font_Collection::get_sanitization_schema | wp-includes/fonts/class-wp-font-collection.php | not started |  |
-| method | WP_Font_Collection::load_from_file | wp-includes/fonts/class-wp-font-collection.php | not started |  |
-| method | WP_Font_Collection::load_from_json | wp-includes/fonts/class-wp-font-collection.php | not started |  |
-| method | WP_Font_Collection::load_from_url | wp-includes/fonts/class-wp-font-collection.php | not started |  |
-| method | WP_Font_Collection::sanitize_and_validate_data | wp-includes/fonts/class-wp-font-collection.php | not started |  |
-| method | WP_Font_Face_Resolver::convert_font_face_properties | wp-includes/fonts/class-wp-font-face-resolver.php | not started |  |
+| method | WP_Font_Collection::__construct | wp-includes/fonts/class-wp-font-collection.php | verified | src/fonts.rs::FontCollection::new; suite:WP_Font_Collection::__construct |
+| method | WP_Font_Collection::get_data | wp-includes/fonts/class-wp-font-collection.php | verified | src/fonts.rs::FontCollection::get_data; suite:WP_Font_Collection::__construct |
+| method | WP_Font_Collection::get_sanitization_schema | wp-includes/fonts/class-wp-font-collection.php | verified | src/fonts.rs::FontCollection::get_sanitization_schema; suite:WP_Font_Collection::__construct |
+| method | WP_Font_Collection::load_from_file | wp-includes/fonts/class-wp-font-collection.php | verified | src/fonts.rs::FontCollection::load_from_file; suite:WP_Font_Collection::__construct |
+| method | WP_Font_Collection::load_from_json | wp-includes/fonts/class-wp-font-collection.php | verified | src/fonts.rs::FontCollection::load_from_json; suite:WP_Font_Collection::__construct |
+| method | WP_Font_Collection::load_from_url | wp-includes/fonts/class-wp-font-collection.php | verified | src/fonts.rs::FontCollection::load_from_url; suite:WP_Font_Collection::__construct |
+| method | WP_Font_Collection::sanitize_and_validate_data | wp-includes/fonts/class-wp-font-collection.php | verified | src/fonts.rs::FontCollection::sanitize_and_validate_data; suite:WP_Font_Collection::__construct |
+| method | WP_Font_Face_Resolver::convert_font_face_properties | wp-includes/fonts/class-wp-font-face-resolver.php | verified | src/fonts.rs::FontFaceResolver::convert_font_face_properties; suite:WP_Font_Face_Resolver::parse_settings |
 | method | WP_Font_Face_Resolver::get_fonts_from_style_variations | wp-includes/fonts/class-wp-font-face-resolver.php | not started |  |
 | method | WP_Font_Face_Resolver::get_fonts_from_theme_json | wp-includes/fonts/class-wp-font-face-resolver.php | not started |  |
-| method | WP_Font_Face_Resolver::maybe_parse_name_from_comma_separated_list | wp-includes/fonts/class-wp-font-face-resolver.php | not started |  |
-| method | WP_Font_Face_Resolver::parse_settings | wp-includes/fonts/class-wp-font-face-resolver.php | not started |  |
-| method | WP_Font_Face_Resolver::to_kebab_case | wp-includes/fonts/class-wp-font-face-resolver.php | not started |  |
-| method | WP_Font_Face_Resolver::to_theme_file_uri | wp-includes/fonts/class-wp-font-face-resolver.php | not started |  |
-| method | WP_Font_Face::build_font_face_css | wp-includes/fonts/class-wp-font-face.php | not started |  |
-| method | WP_Font_Face::compile_src | wp-includes/fonts/class-wp-font-face.php | not started |  |
-| method | WP_Font_Face::compile_variations | wp-includes/fonts/class-wp-font-face.php | not started |  |
-| method | WP_Font_Face::generate_and_print | wp-includes/fonts/class-wp-font-face.php | not started |  |
-| method | WP_Font_Face::get_css | wp-includes/fonts/class-wp-font-face.php | not started |  |
-| method | WP_Font_Face::order_src | wp-includes/fonts/class-wp-font-face.php | not started |  |
-| method | WP_Font_Face::validate_font_face_declarations | wp-includes/fonts/class-wp-font-face.php | not started |  |
-| method | WP_Font_Face::validate_fonts | wp-includes/fonts/class-wp-font-face.php | not started |  |
-| method | WP_Font_Library::get_font_collection | wp-includes/fonts/class-wp-font-library.php | not started |  |
-| method | WP_Font_Library::get_font_collections | wp-includes/fonts/class-wp-font-library.php | not started |  |
-| method | WP_Font_Library::get_instance | wp-includes/fonts/class-wp-font-library.php | not started |  |
-| method | WP_Font_Library::is_collection_registered | wp-includes/fonts/class-wp-font-library.php | not started |  |
-| method | WP_Font_Library::register_font_collection | wp-includes/fonts/class-wp-font-library.php | not started |  |
-| method | WP_Font_Library::unregister_font_collection | wp-includes/fonts/class-wp-font-library.php | not started |  |
-| method | WP_Font_Utils::apply_sanitizer | wp-includes/fonts/class-wp-font-utils.php | not started |  |
-| method | WP_Font_Utils::get_allowed_font_mime_types | wp-includes/fonts/class-wp-font-utils.php | not started |  |
-| method | WP_Font_Utils::get_font_face_slug | wp-includes/fonts/class-wp-font-utils.php | not started |  |
-| method | WP_Font_Utils::maybe_add_quotes | wp-includes/fonts/class-wp-font-utils.php | not started |  |
-| method | WP_Font_Utils::sanitize_font_family | wp-includes/fonts/class-wp-font-utils.php | not started |  |
-| method | WP_Font_Utils::sanitize_from_schema | wp-includes/fonts/class-wp-font-utils.php | not started |  |
+| method | WP_Font_Face_Resolver::maybe_parse_name_from_comma_separated_list | wp-includes/fonts/class-wp-font-face-resolver.php | verified | src/fonts.rs::FontFaceResolver::maybe_parse_name_from_comma_separated_list; suite:WP_Font_Face_Resolver::parse_settings |
+| method | WP_Font_Face_Resolver::parse_settings | wp-includes/fonts/class-wp-font-face-resolver.php | verified | src/fonts.rs::FontFaceResolver::parse_settings; suite:WP_Font_Face_Resolver::parse_settings |
+| method | WP_Font_Face_Resolver::to_kebab_case | wp-includes/fonts/class-wp-font-face-resolver.php | verified | src/fonts.rs::FontFaceResolver::to_kebab_case; suite:WP_Font_Face_Resolver::parse_settings |
+| method | WP_Font_Face_Resolver::to_theme_file_uri | wp-includes/fonts/class-wp-font-face-resolver.php | verified | src/fonts.rs::FontFaceResolver::to_theme_file_uri; suite:WP_Font_Face_Resolver::parse_settings |
+| method | WP_Font_Face::build_font_face_css | wp-includes/fonts/class-wp-font-face.php | verified | src/fonts.rs::FontFace::build_font_face_css; suite:WP_Font_Face::generate_and_print |
+| method | WP_Font_Face::compile_src | wp-includes/fonts/class-wp-font-face.php | verified | src/fonts.rs::FontFace::compile_src; suite:WP_Font_Face::generate_and_print |
+| method | WP_Font_Face::compile_variations | wp-includes/fonts/class-wp-font-face.php | verified | src/fonts.rs::FontFace::compile_variations; suite:WP_Font_Face::generate_and_print |
+| method | WP_Font_Face::generate_and_print | wp-includes/fonts/class-wp-font-face.php | verified | src/fonts.rs::FontFace::generate_and_print; suite:WP_Font_Face::generate_and_print |
+| method | WP_Font_Face::get_css | wp-includes/fonts/class-wp-font-face.php | verified | src/fonts.rs::FontFace::get_css; suite:WP_Font_Face::generate_and_print |
+| method | WP_Font_Face::order_src | wp-includes/fonts/class-wp-font-face.php | verified | src/fonts.rs::FontFace::order_src; suite:WP_Font_Face::generate_and_print |
+| method | WP_Font_Face::validate_font_face_declarations | wp-includes/fonts/class-wp-font-face.php | verified | src/fonts.rs::FontFace::validate_font_face_declarations; suite:WP_Font_Face::generate_and_print |
+| method | WP_Font_Face::validate_fonts | wp-includes/fonts/class-wp-font-face.php | verified | src/fonts.rs::FontFace::validate_fonts; suite:WP_Font_Face::generate_and_print |
+| method | WP_Font_Library::get_font_collection | wp-includes/fonts/class-wp-font-library.php | verified | src/fonts.rs::FontLibrary::get_font_collection; suite:WP_Font_Library::register_font_collection |
+| method | WP_Font_Library::get_font_collections | wp-includes/fonts/class-wp-font-library.php | verified | src/fonts.rs::FontLibrary::get_font_collections; suite:WP_Font_Library::register_font_collection |
+| method | WP_Font_Library::get_instance | wp-includes/fonts/class-wp-font-library.php | verified | src/fonts.rs::FontLibrary::get_instance; suite:WP_Font_Library::register_font_collection |
+| method | WP_Font_Library::is_collection_registered | wp-includes/fonts/class-wp-font-library.php | verified | src/fonts.rs::FontLibrary::is_collection_registered; suite:WP_Font_Library::register_font_collection |
+| method | WP_Font_Library::register_font_collection | wp-includes/fonts/class-wp-font-library.php | verified | src/fonts.rs::FontLibrary::register_font_collection; suite:WP_Font_Library::register_font_collection |
+| method | WP_Font_Library::unregister_font_collection | wp-includes/fonts/class-wp-font-library.php | verified | src/fonts.rs::FontLibrary::unregister_font_collection; suite:WP_Font_Library::register_font_collection |
+| method | WP_Font_Utils::apply_sanitizer | wp-includes/fonts/class-wp-font-utils.php | verified | src/fonts.rs::FontUtils::apply_sanitizer; suite:WP_Font_Utils::sanitize_from_schema |
+| method | WP_Font_Utils::get_allowed_font_mime_types | wp-includes/fonts/class-wp-font-utils.php | verified | src/fonts.rs::FontUtils::get_allowed_font_mime_types; suite:WP_Font_Utils::get_allowed_font_mime_types |
+| method | WP_Font_Utils::get_font_face_slug | wp-includes/fonts/class-wp-font-utils.php | verified | src/fonts.rs::FontUtils::get_font_face_slug; suite:WP_Font_Utils::get_font_face_slug |
+| method | WP_Font_Utils::maybe_add_quotes | wp-includes/fonts/class-wp-font-utils.php | verified | src/fonts.rs::FontUtils::maybe_add_quotes; suite:WP_Font_Utils::maybe_add_quotes |
+| method | WP_Font_Utils::sanitize_font_family | wp-includes/fonts/class-wp-font-utils.php | verified | src/fonts.rs::FontUtils::sanitize_font_family; suite:WP_Font_Utils::sanitize_font_family |
+| method | WP_Font_Utils::sanitize_from_schema | wp-includes/fonts/class-wp-font-utils.php | verified | src/fonts.rs::FontUtils::sanitize_from_schema; suite:WP_Font_Utils::sanitize_from_schema |
 | method | WP_HTML_Active_Formatting_Elements::clear_up_to_last_marker | wp-includes/html-api/class-wp-html-active-formatting-elements.php | implemented | wprs-html::processor::ActiveFormattingElements::clear_up_to_last_marker; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Active_Formatting_Elements::contains_node | wp-includes/html-api/class-wp-html-active-formatting-elements.php | implemented | wprs-html::processor::ActiveFormattingElements::contains_node; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Active_Formatting_Elements::count | wp-includes/html-api/class-wp-html-active-formatting-elements.php | implemented | wprs-html::processor::ActiveFormattingElements::count; suite:WP_HTML_Processor::next_token |

@@ -1521,6 +1521,16 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Block_Editor_Context::__construct", block_registries),
     ("WP_Block_Parser::freeform", block_registries),
     ("WP_Block_Type_Registry::register", block_registries),
+    // Font Library.
+    ("WP_Font_Utils::maybe_add_quotes", fonts),
+    ("WP_Font_Utils::sanitize_font_family", fonts),
+    ("WP_Font_Utils::get_font_face_slug", fonts),
+    ("WP_Font_Utils::sanitize_from_schema", fonts),
+    ("WP_Font_Utils::get_allowed_font_mime_types", fonts),
+    ("WP_Font_Face::generate_and_print", fonts),
+    ("WP_Font_Collection::__construct", fonts),
+    ("WP_Font_Library::register_font_collection", fonts),
+    ("WP_Font_Face_Resolver::parse_settings", fonts),
     // Walkers, emoji helpers and link-template helpers.
     ("Walker::start_el", page_walkers),
     ("Walker_Page::start_el", page_walkers),
@@ -1642,6 +1652,10 @@ fn requests(function: &str, input: Json) -> Result<Json> {
 
 fn block_registries(function: &str, input: Json) -> Result<Json> {
     crate::block_registries_vectors::evaluate(function, &input)
+}
+
+fn fonts(function: &str, input: Json) -> Result<Json> {
+    crate::fonts_vectors::evaluate(function, &input)
 }
 
 fn page_walkers(function: &str, input: Json) -> Result<Json> {

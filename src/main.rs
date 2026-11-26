@@ -33,6 +33,8 @@ mod customize_widgets_vectors;
 mod deprecated_vectors;
 mod deps_check;
 mod escaping_vectors;
+mod fonts;
+mod fonts_vectors;
 mod front;
 mod functions_php_vectors;
 mod general_template;

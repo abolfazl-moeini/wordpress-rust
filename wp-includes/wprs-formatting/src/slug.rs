@@ -279,8 +279,18 @@ pub fn sanitize_title<C: HookContext, E>(
     title: &[u8],
     fallback: &[u8],
 ) -> Result<Vec<u8>, EscapeError<E>> {
-    ascii_only(title)?;
-    let slug = sanitize_title_with_dashes(title, true)?;
+    sanitize_title_with_locale(ctx, title, fallback, "en_US")
+}
+
+/// sanitize_title() with the locale `remove_accents()` reads through `get_locale()`.
+pub fn sanitize_title_with_locale<C: HookContext, E>(
+    ctx: &mut C,
+    title: &[u8],
+    fallback: &[u8],
+    locale: &str,
+) -> Result<Vec<u8>, EscapeError<E>> {
+    let unaccented = crate::accents::remove_accents(title, locale);
+    let slug = sanitize_title_with_dashes(&unaccented, true)?;
     let slug = match apply_filters(
         ctx,
         "sanitize_title",
