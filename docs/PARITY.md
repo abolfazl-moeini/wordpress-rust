@@ -12,8 +12,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 23 |
 | cli-command | 415 | 0 |
-| function | 4383 | 325 |
-| hook | 3110 | 56 |
+| function | 4383 | 334 |
+| hook | 3110 | 57 |
 | method | 7528 | 225 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
@@ -4907,21 +4907,21 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | walk_nav_menu_tree | wp-includes/nav-menu-template.php | implemented | src/admin/nav_menus.rs::checklist; admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu |
 | function | wp_nav_menu | wp-includes/nav-menu-template.php | not started |  |
 | function | wp_nav_menu_remove_menu_item_has_children_class | wp-includes/nav-menu-template.php | verified | src/nav_menu_walker.rs::wp_nav_menu_remove_menu_item_has_children_class; suite:Walker_Nav_Menu::start_el |
-| function | _is_valid_nav_menu_item | wp-includes/nav-menu.php | not started |  |
+| function | _is_valid_nav_menu_item | wp-includes/nav-menu.php | verified | src/nav_menu_registry.rs; suite:wp_map_nav_menu_locations |
 | function | _wp_auto_add_pages_to_menu | wp-includes/nav-menu.php | not started |  |
 | function | _wp_delete_customize_changeset_dependent_auto_drafts | wp-includes/nav-menu.php | not started |  |
 | function | _wp_delete_post_menu_item | wp-includes/nav-menu.php | implemented | wprs-rest::term_writes::delete_post_menu_items (wp_delete_post( item, true ) through post_deletes::wp_delete_post, hooks dispatched); http:rest-term-create-category, http:rest-term-update-category, media:upload, post-api:writes |
 | function | _wp_delete_tax_menu_item | wp-includes/nav-menu.php | implemented | wp-includes/wprs-rest/src/term_writes.rs::delete_tax_menu_items; http:rest-term-create-category, http:rest-term-update-category |
-| function | _wp_menus_changed | wp-includes/nav-menu.php | not started |  |
+| function | _wp_menus_changed | wp-includes/nav-menu.php | verified | src/nav_menu_registry.rs; suite:wp_map_nav_menu_locations |
 | function | _wp_reset_invalid_menu_item_parent | wp-includes/nav-menu.php | not started |  |
-| function | get_nav_menu_locations | wp-includes/nav-menu.php | not started |  |
-| function | get_registered_nav_menus | wp-includes/nav-menu.php | implemented | wp-includes/wprs-rest/src/registries.rs::registered_nav_menus; http:rest-pattern-categories-anonymous |
-| function | has_nav_menu | wp-includes/nav-menu.php | not started |  |
+| function | get_nav_menu_locations | wp-includes/nav-menu.php | verified | src/nav_menu_registry.rs; suite:wp_map_nav_menu_locations |
+| function | get_registered_nav_menus | wp-includes/nav-menu.php | verified | src/nav_menu_registry.rs; suite:wp_map_nav_menu_locations |
+| function | has_nav_menu | wp-includes/nav-menu.php | verified | src/nav_menu_registry.rs; suite:wp_map_nav_menu_locations |
 | function | is_nav_menu | wp-includes/nav-menu.php | not started |  |
 | function | is_nav_menu_item | wp-includes/nav-menu.php | not started |  |
-| function | register_nav_menu | wp-includes/nav-menu.php | not started |  |
-| function | register_nav_menus | wp-includes/nav-menu.php | not started |  |
-| function | unregister_nav_menu | wp-includes/nav-menu.php | not started |  |
+| function | register_nav_menu | wp-includes/nav-menu.php | verified | src/nav_menu_registry.rs; suite:wp_map_nav_menu_locations |
+| function | register_nav_menus | wp-includes/nav-menu.php | verified | src/nav_menu_registry.rs; suite:wp_map_nav_menu_locations |
+| function | unregister_nav_menu | wp-includes/nav-menu.php | verified | src/nav_menu_registry.rs; suite:wp_map_nav_menu_locations |
 | function | update_menu_item_cache | wp-includes/nav-menu.php | not started |  |
 | function | wp_create_nav_menu | wp-includes/nav-menu.php | not started |  |
 | function | wp_delete_nav_menu | wp-includes/nav-menu.php | implemented | wp-includes/wprs-rest/src/term_writes.rs::delete_menu; http:rest-term-create-category, http:rest-term-update-category |
@@ -4930,7 +4930,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_nav_menu_name | wp-includes/nav-menu.php | not started |  |
 | function | wp_get_nav_menu_object | wp-includes/nav-menu.php | implemented | src/admin/nav_menus.rs::bulk_menu_id; admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu |
 | function | wp_get_nav_menus | wp-includes/nav-menu.php | implemented | src/admin/nav_menus.rs::nav_menus; admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu |
-| function | wp_map_nav_menu_locations | wp-includes/nav-menu.php | not started |  |
+| function | wp_map_nav_menu_locations | wp-includes/nav-menu.php | verified | src/nav_menu_registry.rs; suite:wp_map_nav_menu_locations |
 | function | wp_setup_nav_menu_item | wp-includes/nav-menu.php | implemented | wprs-rest::menu_items::setup_nav_menu_item; admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu, editor:administrator:menu-items-get-item, editor:administrator:menu-items-get-texts, editor:administrator:menu-item-create-page, editor:administrator:menu-item-create-category, editor:administrator:menu-item-create-archive-post |
 | function | wp_update_nav_menu_item | wp-includes/nav-menu.php | implemented | wprs-rest::menu_items::save_nav_menu_item and wp_update_nav_menu_item; editor:administrator:menu-item-create, editor:administrator:menu-item-update, editor:administrator:menu-item-put, editor:administrator:menu-item-patch |
 | function | wp_update_nav_menu_object | wp-includes/nav-menu.php | not started |  |
@@ -8288,7 +8288,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_nav_menu_container_allowedtags | wp-includes/nav-menu-template.php | not started |  |
 | hook | wp_nav_menu_items | wp-includes/nav-menu-template.php | not started |  |
 | hook | wp_nav_menu_objects | wp-includes/nav-menu-template.php | not started |  |
-| hook | has_nav_menu | wp-includes/nav-menu.php | not started |  |
+| hook | has_nav_menu | wp-includes/nav-menu.php | verified | src/nav_menu_registry.rs; suite:wp_map_nav_menu_locations |
 | hook | nav_menu_attr_title | wp-includes/nav-menu.php | implemented | wprs-rest::menu_items::setup_nav_menu_item; editor:administrator:menu-items-get-texts, editor:administrator:menu-items-get-texts-view |
 | hook | nav_menu_description | wp-includes/nav-menu.php | implemented | wprs-rest::menu_items::setup_nav_menu_item; editor:administrator:menu-items-get-texts, editor:administrator:menu-items-get-texts-view |
 | hook | pre_wp_setup_nav_menu_item | wp-includes/nav-menu.php | implemented | wprs-rest::menu_items::setup_nav_menu_item; editor:administrator:menu-items-get-item |

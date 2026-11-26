@@ -3423,6 +3423,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("_filter_block_template_part_area", block_template_helpers),
     ("wp_embed_defaults", embed_helpers),
     ("WP_Embed::get_embed_handler_html", embed_helpers),
+    ("wp_map_nav_menu_locations", nav_menu_registry),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),
@@ -3617,6 +3618,10 @@ fn block_template_helpers(function: &str, input: Json) -> Result<Json> {
 
 fn embed_helpers(function: &str, input: Json) -> Result<Json> {
     crate::embed_helpers_vectors::evaluate(function, &input)
+}
+
+fn nav_menu_registry(function: &str, input: Json) -> Result<Json> {
+    crate::nav_menu_registry_vectors::evaluate(function, &input)
 }
 
 fn tinymce(function: &str, input: Json) -> Result<Json> {

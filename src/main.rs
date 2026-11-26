@@ -67,6 +67,8 @@ mod load_env_vectors;
 mod login;
 mod login_post;
 mod meta_api_vectors;
+mod nav_menu_registry;
+mod nav_menu_registry_vectors;
 mod nav_menu_walker;
 mod opml;
 mod option_api_vectors;
