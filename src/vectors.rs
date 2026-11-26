@@ -3400,6 +3400,11 @@ const VECTORS: &[(&str, Replay)] = &[
         "WP_Interactivity_API_Directives_Processor::next_balanced_tag_closer_tag",
         interactivity_directives,
     ),
+    (
+        "WP_Interactivity_API::process_directives",
+        interactivity_api,
+    ),
+    ("WP_Interactivity_API::state", interactivity_api),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),
@@ -3582,6 +3587,10 @@ fn block_helpers(function: &str, input: Json) -> Result<Json> {
 
 fn interactivity_directives(function: &str, input: Json) -> Result<Json> {
     crate::interactivity_directives_vectors::evaluate(function, &input)
+}
+
+fn interactivity_api(function: &str, input: Json) -> Result<Json> {
+    crate::interactivity_api_vectors::evaluate(function, &input)
 }
 
 fn tinymce(function: &str, input: Json) -> Result<Json> {
