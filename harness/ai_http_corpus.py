@@ -91,6 +91,16 @@ EXTRA = {
     AI_NS + 'Builders\\MessageBuilder': ('Builders/MessageBuilder.php', [
         '__construct', '__clone', 'usingRole', 'usingUserRole', 'usingModelRole', 'withText', 'withFile',
         'withFunctionCall', 'withFunctionResponse', 'withMessageParts', 'get']),
+    AI_NS + 'Builders\\PromptBuilder': ('Builders/PromptBuilder.php', [
+        '__construct', '__clone', 'withText', 'withFile', 'withFunctionResponse', 'withMessageParts', 'withHistory',
+        'usingModel', 'usingModelPreference', 'usingModelConfig', 'usingProvider', 'usingSystemInstruction',
+        'usingMaxTokens', 'usingTemperature', 'usingTopP', 'usingTopK', 'usingStopSequences', 'usingCandidateCount',
+        'usingFunctionDeclarations', 'usingPresencePenalty', 'usingFrequencyPenalty', 'usingWebSearch',
+        'usingRequestOptions', 'usingTopLogprobs', 'asOutputMimeType', 'asOutputSchema', 'asOutputModalities',
+        'asOutputFileType', 'asOutputMediaOrientation', 'asOutputMediaAspectRatio', 'asOutputSpeechVoice',
+        'asJsonResponse', 'inferCapabilityFromOutputModalities', 'appendPartToMessages',
+        'normalizePreferenceIdentifier', 'createProviderModelPreferenceKey', 'createModelPreferenceKey',
+        'parseMessage', 'validateMessages', 'isMessagesList', 'includeOutputModalities']),
     AI_NS + 'Events\\BeforeGenerateResultEvent': ('Events/BeforeGenerateResultEvent.php', [
         '__construct', 'getMessages', 'getModel', 'getCapability', '__clone']),
     AI_NS + 'Events\\AfterGenerateResultEvent': ('Events/AfterGenerateResultEvent.php', [
@@ -1254,6 +1264,247 @@ def after_event_program(rng, method):
     return {'ai_http': 1, 'ops': ops}
 
 
+
+# ---- PromptBuilder -------------------------------------------------------------
+
+MODALITY_ENUM = AI_NS + 'Messages\\Enums\\ModalityEnum'
+FILETYPE_ENUM = AI_NS + 'Files\\Enums\\FileTypeEnum'
+ORIENT_ENUM = AI_NS + 'Files\\Enums\\MediaOrientationEnum'
+
+
+def pb_prompt(rng, ops):
+    """Builder constructor prompt argument (creating helper objects as needed)."""
+    k = rng.choice(['none', 'text', 'blank', 'part', 'msg', 'msgs', 'arr_msg', 'arr_part', 'parts', 'bad', 'bad_arr', 'empty_arr'])
+    if k == 'none':
+        return None
+    if k == 'text':
+        return hx(rng.choice(['hello', 'multi\nline']))
+    if k == 'blank':
+        return hx('  ')
+    if k == 'part':
+        build_part(rng, 'ip', ops, force_kind=rng.choice(['text', 'file', 'fc']))
+        return {'ref': 'ip'}
+    if k == 'msg':
+        build_msg(rng, 'im', ops, cls=rng.choice(['Message', 'UserMessage', 'ModelMessage']))
+        return {'ref': 'im'}
+    if k == 'msgs':
+        names = []
+        for i in range(rng.randint(1, 3)):
+            build_msg(rng, f'im{i}', ops, cls=rng.choice(['Message', 'UserMessage', 'ModelMessage']))
+            names.append({'ref': f'im{i}'})
+        return seq(names)
+    if k == 'arr_msg':
+        return arr([('role', rng.choice([hx('user'), hx('model'), hx('bogus')])),
+                    ('parts', seq([arr([('text', hx('t'))])]))])
+    if k == 'arr_part':
+        return arr([('text', hx('from-part-arr'))])
+    if k == 'parts':
+        build_part(rng, 'ip0', ops, force_kind='text')
+        return seq([hx('plain'), {'ref': 'ip0'}, arr([('text', hx('arr'))])][:rng.randint(1, 3)])
+    if k == 'bad_arr':
+        return rng.choice([seq([5]), seq([hx('a'), None]), arr([('x', 1)]), seq([arr([('nope', 1)])])])
+    if k == 'empty_arr':
+        return seq([])
+    return rng.choice([5, True, 1.5])
+
+
+def pb_new(rng, ops, name='pb'):
+    ops.append(['new', 'reg', 'ProviderRegistry'])
+    prompt = pb_prompt(rng, ops)
+    args = [{'ref': 'reg'} if rng.random() < .96 else rng.choice([None, hx('x')]), prompt]
+    if rng.random() < .3:
+        ops.append(['new', 'disp', 'DummyDispatcher'])
+        args.append({'ref': 'disp'} if rng.random() < .85 else hx('bad'))
+    ops.append(['new', name, 'PromptBuilder'] + args)
+
+
+def pb_value(rng):
+    return rng.choice([hx('x'), hx(''), 5, 1.5, None, True, hx('12'), hx('0.5'), -1, 0])
+
+
+def pb_int(rng):
+    return rng.choice([1, 5, 100, 0, -1, hx('7'), 2.0, 2.5, None, hx('abc'), True, seq([])])
+
+
+def pb_float(rng):
+    return rng.choice([0.5, 1, 0, 1.5, 2, -0.1, hx('0.7'), None, hx('x'), True, seq([])])
+
+
+def pb_modalities(rng, n=None):
+    out = []
+    for _ in range(n if n is not None else rng.randint(0, 3)):
+        out.append(ai_enum(MODALITY_ENUM, rng.choice(['text', 'image', 'audio', 'video', 'document'])))
+    if rng.random() < .08:
+        out.append(rng.choice([hx('text'), None, 5]))
+    return out
+
+
+def pb_msg_refs(rng, ops, prefix='h'):
+    refs = []
+    for i in range(rng.randint(0, 3)):
+        build_msg(rng, f'{prefix}{i}', ops, cls=rng.choice(['Message', 'UserMessage', 'ModelMessage']))
+        refs.append({'ref': f'{prefix}{i}'})
+    if rng.random() < .1:
+        refs.append(rng.choice([None, hx('x')]))
+    return refs
+
+
+def pb_pref(rng, ops):
+    k = rng.choice(['str', 'str', 'pad', 'empty', 'tuple', 'tuple', 'model', 'bad', 'badtuple', 'int'])
+    if k == 'str':
+        return hx(rng.choice(['gpt-x', 'claude']))
+    if k == 'pad':
+        return hx('  spaced  ')
+    if k == 'empty':
+        return hx(rng.choice(['', '   ']))
+    if k == 'tuple':
+        return seq([hx(rng.choice(['openai', ' p '])), hx(rng.choice(['m1', ' m2 ']))])
+    if k == 'badtuple':
+        return rng.choice([seq([hx('a')]), seq([hx('a'), hx('b'), hx('c')]), arr([('x', hx('a')), ('y', hx('b'))]),
+                           seq([hx(''), hx('b')]), seq([hx('a'), 5]), seq([None, hx('m')])])
+    if k == 'model':
+        ops.append(['new', 'dm', 'DummyModel', hx(rng.choice(['dm-1', 'dm-2']))])
+        return {'ref': 'dm'}
+    if k == 'int':
+        return rng.choice([5, None, True, 1.5])
+    return rng.choice([5, None])
+
+
+def pb_program(rng, method):
+    ops = []
+    pb_new(rng, ops)
+    call = lambda m, *a: ops.append(['call', 'pb', m] + list(a))
+    probes = True
+    if method == '__construct':
+        pass
+    elif method == '__clone':
+        ops.append(['clone', 'pb2', 'pb'])
+        ops.append(['call', 'pb2', 'withText', hx('extra')])
+        ops.append(['call', 'pb', 'validateMessages'])
+    elif method == 'withText':
+        for _ in range(rng.randint(1, 3)):
+            call('withText', rng.choice([hx('w'), hx(''), hx(' '), None, 5, seq([])]))
+    elif method == 'withFile':
+        for _ in range(rng.randint(1, 2)):
+            if rng.random() < .4:
+                ops.append(['new', 'wf', 'File', hx('https://example.com/b.png')])
+                call('withFile', {'ref': 'wf'}, rng.choice([None, hx('image/png')]))
+            else:
+                call('withFile', rng.choice([hx('https://example.com/b.png'), hx('data:text/plain;base64,aGk='), hx('bad file'), 123, None]),
+                     rng.choice([None, hx('image/png'), hx('bad'), 5]))
+    elif method == 'withFunctionResponse':
+        ops.append(['new', 'fr', 'FunctionResponse', hx('1'), hx('fn'), hx('ok')])
+        call('withFunctionResponse', rng.choice([{'ref': 'fr'}] * 4 + [None, hx('x')]))
+    elif method == 'withMessageParts':
+        names = []
+        for i in range(rng.randint(0, 3)):
+            build_part(rng, f'mp{i}', ops, force_kind=rng.choice(['text', 'file', 'fc', 'fr']))
+            names.append({'ref': f'mp{i}'})
+        if rng.random() < .1:
+            names.append(rng.choice([None, hx('x')]))
+        call('withMessageParts', *names)
+    elif method == 'withHistory':
+        call('withHistory', *pb_msg_refs(rng, ops))
+    elif method == 'usingModel':
+        ops.append(['new', 'dm', 'DummyModel', hx('dm-1')])
+        if rng.random() < .5:
+            call('usingMaxTokens', rng.choice([10, 20]))
+        call('usingModel', rng.choice([{'ref': 'dm'}] * 4 + [None, hx('x')]))
+    elif method == 'usingModelPreference':
+        call('usingModelPreference', *[pb_pref(rng, ops) for _ in range(rng.choice([0, 1, 1, 2, 3]))])
+    elif method == 'usingModelConfig':
+        ops.append(['staticto', 'mc', 'ModelConfig', 'fromArray', build_mc_arr(rng)])
+        if rng.random() < .5:
+            call('usingTemperature', rng.choice([0.1, 0.9]))
+        call('usingModelConfig', rng.choice([{'ref': 'mc'}] * 5 + [None, hx('x')]))
+    elif method == 'usingProvider':
+        call('usingProvider', rng.choice([hx('openai'), hx(''), 5, None, True, seq([])]))
+    elif method == 'usingSystemInstruction':
+        call('usingSystemInstruction', pb_value(rng))
+    elif method in ('usingMaxTokens', 'usingTopK', 'usingCandidateCount'):
+        call(method, pb_int(rng))
+    elif method in ('usingTemperature', 'usingTopP', 'usingPresencePenalty', 'usingFrequencyPenalty'):
+        call(method, pb_float(rng))
+    elif method == 'usingStopSequences':
+        call('usingStopSequences', *[rng.choice([hx('END'), hx(''), 5, None, True]) if rng.random() < .8 else hx('STOP')
+                                     for _ in range(rng.randint(0, 3))])
+    elif method == 'usingFunctionDeclarations':
+        names = []
+        for i in range(rng.randint(0, 2)):
+            ops.append(['new', f'fd{i}', 'FunctionDeclaration', hx(f'fn{i}'), hx('desc'),
+                        rng.choice([None, arr([('type', hx('object'))])])])
+            names.append({'ref': f'fd{i}'})
+        if rng.random() < .1:
+            names.append(rng.choice([None, hx('x')]))
+        call('usingFunctionDeclarations', *names)
+    elif method == 'usingWebSearch':
+        ops.append(['new', 'ws', 'WebSearch', rng.choice([None, seq([hx('a.com')])]), rng.choice([None, seq([hx('b.com')])])])
+        call('usingWebSearch', rng.choice([{'ref': 'ws'}] * 4 + [None, hx('x')]))
+    elif method == 'usingRequestOptions':
+        ops.append(['new', 'ro', 'RequestOptions'])
+        ops.append(['call', 'ro', 'setTimeout', rng.choice([1.5, 3, None])])
+        call('usingRequestOptions', rng.choice([{'ref': 'ro'}] * 4 + [None, hx('x')]))
+    elif method == 'usingTopLogprobs':
+        for _ in range(rng.randint(1, 2)):
+            call('usingTopLogprobs', *rng.choice([[], [None], [3], [hx('4')], [-1], [hx('x')], [2.5]]))
+    elif method == 'asOutputMimeType':
+        call('asOutputMimeType', rng.choice([hx('application/json'), hx('text/plain'), hx('image/png'), hx('bad'), hx(''), 5, None]))
+    elif method == 'asOutputSchema':
+        call('asOutputSchema', rng.choice([arr([('type', hx('object'))]), arr([]), seq([]), hx('x'), None]))
+    elif method == 'asOutputModalities':
+        call('asOutputModalities', *pb_modalities(rng))
+    elif method == 'asOutputFileType':
+        call('asOutputFileType', rng.choice([ai_enum(FILETYPE_ENUM, 'inline'), ai_enum(FILETYPE_ENUM, 'remote'), hx('inline'), None]))
+    elif method == 'asOutputMediaOrientation':
+        call('asOutputMediaOrientation', rng.choice([ai_enum(ORIENT_ENUM, 'square'), ai_enum(ORIENT_ENUM, 'landscape'),
+                                                    ai_enum(ORIENT_ENUM, 'portrait'), hx('square'), None]))
+        if rng.random() < .5:
+            call('asOutputMediaAspectRatio', rng.choice([hx('1:1'), hx('16:9'), hx('9:16'), hx('4:3')]))
+    elif method == 'asOutputMediaAspectRatio':
+        if rng.random() < .4:
+            call('asOutputMediaOrientation', ai_enum(ORIENT_ENUM, rng.choice(['square', 'landscape', 'portrait'])))
+        call('asOutputMediaAspectRatio', rng.choice([hx('1:1'), hx('16:9'), hx('9:16'), hx('bad'), hx(''), hx('3:2'), 5, None]))
+    elif method == 'asOutputSpeechVoice':
+        call('asOutputSpeechVoice', pb_value(rng))
+    elif method == 'asJsonResponse':
+        call('asJsonResponse', *rng.choice([[], [None], [arr([('type', hx('object'))])], [arr([])], [hx('x')], [5]]))
+    elif method == 'inferCapabilityFromOutputModalities':
+        if rng.random() < .85:
+            call('asOutputModalities', *pb_modalities(rng, rng.choice([0, 1, 1, 1, 2])))
+        call('inferCapabilityFromOutputModalities')
+    elif method == 'appendPartToMessages':
+        for i in range(rng.randint(1, 3)):
+            build_part(rng, f'ap{i}', ops, force_kind=rng.choice(['text', 'file', 'fc', 'fr']))
+            call('appendPartToMessages', {'ref': f'ap{i}'} if rng.random() < .93 else rng.choice([None, hx('x')]))
+    elif method == 'normalizePreferenceIdentifier':
+        for _ in range(rng.randint(1, 3)):
+            call(method, *rng.choice([[hx('m')], [hx('  m  ')], [hx('')], [hx('  ')], [None], [5], [hx(''), hx('custom msg')],
+                                      [None, hx('other')], [hx('x'), 5]]))
+    elif method == 'createProviderModelPreferenceKey':
+        call(method, rng.choice([hx('p'), 5, None]), rng.choice([hx('m'), hx(''), 7, None]))
+    elif method == 'createModelPreferenceKey':
+        call(method, rng.choice([hx('m'), hx(''), 7, None, True]))
+    elif method == 'parseMessage':
+        inp = pb_prompt(rng, ops)
+        call('parseMessage', inp, rng.choice([ai_enum(ROLE_ENUM, 'user'), ai_enum(ROLE_ENUM, 'model'), ai_enum(ROLE_ENUM, 'user'), hx('user'), None]))
+    elif method == 'validateMessages':
+        k = rng.random()
+        if k < .35:
+            call('withHistory', *pb_msg_refs(rng, ops, 'vh'))
+        elif k < .6:
+            call('withText', hx('more'))
+    elif method == 'isMessagesList':
+        refs = pb_msg_refs(rng, ops, 'ml')
+        call('isMessagesList', rng.choice([seq(refs), seq(refs), seq([]), arr([('k', refs[0] if refs else 1)]), hx('x'), None, seq([hx('a')]), 5]))
+    elif method == 'includeOutputModalities':
+        if rng.random() < .6:
+            call('asOutputModalities', *pb_modalities(rng, rng.choice([1, 2, 3])))
+        call('includeOutputModalities', *pb_modalities(rng))
+    if probes:
+        call('validateMessages')
+    return {'ai_http': 1, 'ops': ops}
+
+
 GENERATORS = {
     'HeadersCollection': hc_program,
     'RequestOptions': ro_program,
@@ -1282,6 +1533,7 @@ GENERATORS = {
     'GenerativeAiOperation': gen_op_program,
     'ModelRequirements': model_req_program,
     'MessageBuilder': msg_builder_program,
+    'PromptBuilder': pb_program,
     'BeforeGenerateResultEvent': before_event_program,
     'AfterGenerateResultEvent': after_event_program,
 }

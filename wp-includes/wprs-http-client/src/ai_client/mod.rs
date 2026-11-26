@@ -7,6 +7,7 @@ pub mod http_util;
 pub mod messages;
 pub mod model_config;
 pub mod obj;
+pub mod prompt_builder;
 pub mod providers;
 pub mod requirements;
 pub mod results;

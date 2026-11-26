@@ -1043,6 +1043,9 @@ function wprs_ai_http_summary($v) {
             'request' => $req,
         ]];
     }
+    if ($v instanceof \WordPress\AiClient\Providers\ProviderRegistry) {
+        return ['class' => get_class($v), 'props' => []];
+    }
     if ($v instanceof \WordPress\AiClient\Common\AbstractEnum) {
         return ['class' => get_class($v), 'props' => ['name' => $v->name, 'value' => $v->value]];
     }
@@ -1069,10 +1072,15 @@ function wprs_rq_ai_http_program(array $in) {
         eval('class WprsDummyAiModel implements \\WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface {
             public string $id;
             public function __construct(string $id = "m1") { $this->id = $id; }
-            public function metadata(): \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata { throw new \\RuntimeException("unused"); }
-            public function providerMetadata(): \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata { throw new \\RuntimeException("unused"); }
+            public function metadata(): \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata { return new \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata($this->id, $this->id, [], []); }
+            public function providerMetadata(): \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata { return new \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata("dummy-provider", "Dummy", \\WordPress\\AiClient\\Providers\\Enums\\ProviderTypeEnum::cloud()); }
             public function setConfig(\\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig $config): void {}
             public function getConfig(): \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig { return new \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig(); }
+        }');
+    }
+    if (!class_exists('WprsDummyEventDispatcher', false)) {
+        eval('class WprsDummyEventDispatcher implements \\WordPress\\AiClientDependencies\\Psr\\EventDispatcher\\EventDispatcherInterface {
+            public function dispatch(object $event) { return $event; }
         }');
     }
     $ns = 'WordPress\\AiClient\\Providers\\Http\\';
@@ -1106,6 +1114,11 @@ function wprs_rq_ai_http_program(array $in) {
         'BeforeGenerateResultEvent' => 'WordPress\\AiClient\\Events\\BeforeGenerateResultEvent',
         'AfterGenerateResultEvent' => 'WordPress\\AiClient\\Events\\AfterGenerateResultEvent',
         'DummyModel' => 'WprsDummyAiModel',
+        'ProviderRegistry' => 'WordPress\\AiClient\\Providers\\ProviderRegistry',
+        'DummyDispatcher' => 'WprsDummyEventDispatcher',
+        'FunctionDeclaration' => 'WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration',
+        'WebSearch' => 'WordPress\\AiClient\\Tools\\DTO\\WebSearch',
+        'PromptBuilder' => 'WordPress\\AiClient\\Builders\\PromptBuilder',
     ];
     $objs = [];
     $dec = null;

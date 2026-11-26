@@ -3,6 +3,9 @@
 use wprs_http_client::ai_client::files::File;
 use wprs_http_client::ai_client::messages::{Candidate, Message, MessagePart};
 use wprs_http_client::ai_client::model_config::ModelConfig;
+use wprs_http_client::ai_client::prompt_builder::{
+    DISPATCHER_CLASS, PromptBuilder, REGISTRY_CLASS,
+};
 use wprs_http_client::ai_client::providers::{
     ModelMetadata, ProviderMetadata, ProviderModelsMetadata, RequiredOption, SupportedOption,
     TokenUsage,
@@ -12,7 +15,9 @@ use wprs_http_client::ai_client::requirements::{
     new_dummy_model,
 };
 use wprs_http_client::ai_client::results::{GenerativeAiOperation, GenerativeAiResult};
-use wprs_http_client::ai_client::tools::{FunctionCall, FunctionResponse};
+use wprs_http_client::ai_client::tools::{
+    FunctionCall, FunctionDeclaration, FunctionResponse, WebSearch,
+};
 use wprs_http_client::requests::Thrown;
 use wprs_php::{PhpArray, Value};
 
@@ -20,6 +25,13 @@ fn undefined(class: &str, method: &str) -> Thrown {
     Thrown {
         class: "Error",
         message: format!("Call to undefined method {class}::{method}()"),
+    }
+}
+
+fn plain_object(class: &str) -> Value {
+    Value::Object {
+        class: class.to_owned(),
+        properties: PhpArray::new(),
     }
 }
 
@@ -63,6 +75,10 @@ pub fn clone_object(obj: &Value) -> Option<Result<Value, Thrown>> {
             Some(o) => o.clone_php().map(|c| c.to_value()),
             None => Ok(obj.clone()),
         },
+        PromptBuilder::CLASS => match PromptBuilder::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
         BeforeGenerateResultEvent::CLASS => match BeforeGenerateResultEvent::from_value(obj) {
             Some(o) => o.clone_php().map(|c| c.to_value()),
             None => Ok(obj.clone()),
@@ -100,6 +116,11 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "BeforeGenerateResultEvent" => BeforeGenerateResultEvent::new(args).map(|o| o.to_value()),
         "AfterGenerateResultEvent" => AfterGenerateResultEvent::new(args).map(|o| o.to_value()),
         "DummyModel" => new_dummy_model(args),
+        "FunctionDeclaration" => FunctionDeclaration::new(args, false).map(|o| o.to_value()),
+        "WebSearch" => WebSearch::new(args).map(|o| o.to_value()),
+        "ProviderRegistry" => Ok(plain_object(REGISTRY_CLASS)),
+        "DummyDispatcher" => Ok(plain_object(DISPATCHER_CLASS)),
+        "PromptBuilder" => PromptBuilder::new(args).map(|o| o.to_value()),
         _ => return None,
     })
 }
@@ -283,6 +304,77 @@ pub fn call_object(
             }
             res
         }
+        PromptBuilder::CLASS => {
+            let mut o = PromptBuilder::from_value(obj)?;
+            let this = |o: &PromptBuilder| Ok(o.to_value());
+            let res = match method {
+                "withText" => o.with_text(args).and_then(|()| this(&o)),
+                "withFile" => o.with_file(args).and_then(|()| this(&o)),
+                "withFunctionResponse" => o.with_function_response(args).and_then(|()| this(&o)),
+                "withMessageParts" => o.with_message_parts(args).and_then(|()| this(&o)),
+                "withHistory" => o.with_history(args).and_then(|()| this(&o)),
+                "usingModel" => o.using_model(args).and_then(|()| this(&o)),
+                "usingModelPreference" => o.using_model_preference(args).and_then(|()| this(&o)),
+                "usingModelConfig" => o.using_model_config(args).and_then(|()| this(&o)),
+                "usingProvider" => o.using_provider(args).and_then(|()| this(&o)),
+                "usingSystemInstruction" => {
+                    o.using_system_instruction(args).and_then(|()| this(&o))
+                }
+                "usingMaxTokens" => o.using_max_tokens(args).and_then(|()| this(&o)),
+                "usingTemperature" => o.using_temperature(args).and_then(|()| this(&o)),
+                "usingTopP" => o.using_top_p(args).and_then(|()| this(&o)),
+                "usingTopK" => o.using_top_k(args).and_then(|()| this(&o)),
+                "usingStopSequences" => o.using_stop_sequences(args).and_then(|()| this(&o)),
+                "usingCandidateCount" => o.using_candidate_count(args).and_then(|()| this(&o)),
+                "usingFunctionDeclarations" => {
+                    o.using_function_declarations(args).and_then(|()| this(&o))
+                }
+                "usingPresencePenalty" => o.using_presence_penalty(args).and_then(|()| this(&o)),
+                "usingFrequencyPenalty" => o.using_frequency_penalty(args).and_then(|()| this(&o)),
+                "usingWebSearch" => o.using_web_search(args).and_then(|()| this(&o)),
+                "usingRequestOptions" => o.using_request_options(args).and_then(|()| this(&o)),
+                "usingTopLogprobs" => o.using_top_logprobs(args).and_then(|()| this(&o)),
+                "asOutputMimeType" => o.as_output_mime_type(args).and_then(|()| this(&o)),
+                "asOutputSchema" => o.as_output_schema(args).and_then(|()| this(&o)),
+                "asOutputModalities" => o.as_output_modalities(args).and_then(|()| this(&o)),
+                "asOutputFileType" => o.as_output_file_type(args).and_then(|()| this(&o)),
+                "asOutputMediaOrientation" => {
+                    o.as_output_media_orientation(args).and_then(|()| this(&o))
+                }
+                "asOutputMediaAspectRatio" => {
+                    o.as_output_media_aspect_ratio(args).and_then(|()| this(&o))
+                }
+                "asOutputSpeechVoice" => o.as_output_speech_voice(args).and_then(|()| this(&o)),
+                "asJsonResponse" => o.as_json_response(args).and_then(|()| this(&o)),
+                "appendPartToMessages" => o
+                    .append_part_to_messages(args.first().unwrap_or(&Value::Null))
+                    .map(|()| Value::Null),
+                "inferCapabilityFromOutputModalities" => {
+                    o.infer_capability_from_output_modalities()
+                }
+                "normalizePreferenceIdentifier" => {
+                    PromptBuilder::normalize_method(args).map(Value::String)
+                }
+                "createProviderModelPreferenceKey" => {
+                    PromptBuilder::create_provider_model_preference_key(args).map(Value::String)
+                }
+                "createModelPreferenceKey" => {
+                    PromptBuilder::create_model_preference_key(args).map(Value::String)
+                }
+                "parseMessage" => PromptBuilder::parse_message_method(args).map(|m| m.to_value()),
+                "validateMessages" => o.validate_messages().map(|()| Value::Null),
+                "isMessagesList" => Ok(Value::Bool(PromptBuilder::is_messages_list(
+                    args.first().unwrap_or(&Value::Null),
+                ))),
+                "includeOutputModalities" => {
+                    o.include_output_modalities(args).map(|()| Value::Null)
+                }
+                _ => Err(bad()),
+            };
+            // PHP keeps assignments made before a throw.
+            *obj = o.to_value();
+            res
+        }
         BeforeGenerateResultEvent::CLASS => {
             let o = BeforeGenerateResultEvent::from_value(obj)?;
             match method {
@@ -436,7 +528,8 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
             | "MessageBuilder"
             | "BeforeGenerateResultEvent"
             | "AfterGenerateResultEvent"
-            | "DummyModel",
+            | "DummyModel"
+            | "PromptBuilder",
             _,
         ) => Err(bad()),
         _ => return None,

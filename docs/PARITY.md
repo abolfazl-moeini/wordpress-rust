@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 0 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
-| class | 824 | 231 |
+| class | 824 | 232 |
 | cli-command | 415 | 0 |
 | function | 4383 | 724 |
 | hook | 3110 | 148 |
-| method | 7528 | 1706 |
+| method | 7528 | 1747 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -942,7 +942,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Translations | wp-includes/l10n/class-wp-translations.php | not started |  |
 | class | WordPress\AiClient\AiClient | wp-includes/php-ai-client/src/AiClient.php | not started |  |
 | class | WordPress\AiClient\Builders\MessageBuilder | wp-includes/php-ai-client/src/Builders/MessageBuilder.php | verified | wprs_http_client::ai_client::requirements::MessageBuilder; suite:WordPress\AiClient\Builders\MessageBuilder::__construct |
-| class | WordPress\AiClient\Builders\PromptBuilder | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
+| class | WordPress\AiClient\Builders\PromptBuilder | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::__construct |
 | class | WordPress\AiClient\Common\AbstractDataTransferObject | wp-includes/php-ai-client/src/Common/AbstractDataTransferObject.php | verified | wprs_http_client::ai_client::dto; suite:WordPress\AiClient\Common\AbstractDataTransferObject::validateFromArrayData |
 | class | WordPress\AiClient\Common\AbstractEnum | wp-includes/php-ai-client/src/Common/AbstractEnum.php | verified | wprs_http_client::ai_client::enums::EnumInstance; suite:WordPress\AiClient\Common\AbstractEnum::__construct |
 | class | WordPress\AiClient\Common\Contracts\AiClientExceptionInterface | wp-includes/php-ai-client/src/Common/Contracts/AiClientExceptionInterface.php | not started |  |
@@ -14028,23 +14028,23 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WordPress\AiClient\Builders\MessageBuilder::withFunctionResponse | wp-includes/php-ai-client/src/Builders/MessageBuilder.php | verified | wprs_http_client::ai_client::requirements::MessageBuilder; suite:WordPress\AiClient\Builders\MessageBuilder::withFunctionResponse |
 | method | WordPress\AiClient\Builders\MessageBuilder::withMessageParts | wp-includes/php-ai-client/src/Builders/MessageBuilder.php | verified | wprs_http_client::ai_client::requirements::MessageBuilder; suite:WordPress\AiClient\Builders\MessageBuilder::withMessageParts |
 | method | WordPress\AiClient\Builders\MessageBuilder::withText | wp-includes/php-ai-client/src/Builders/MessageBuilder.php | verified | wprs_http_client::ai_client::requirements::MessageBuilder; suite:WordPress\AiClient\Builders\MessageBuilder::withText |
-| method | WordPress\AiClient\Builders\PromptBuilder::__clone | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::__construct | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::appendPartToMessages | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::asJsonResponse | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::asOutputFileType | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::asOutputMediaAspectRatio | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::asOutputMediaOrientation | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::asOutputMimeType | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::asOutputModalities | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::asOutputSchema | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::asOutputSpeechVoice | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
+| method | WordPress\AiClient\Builders\PromptBuilder::__clone | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::__clone |
+| method | WordPress\AiClient\Builders\PromptBuilder::__construct | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::__construct |
+| method | WordPress\AiClient\Builders\PromptBuilder::appendPartToMessages | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::appendPartToMessages |
+| method | WordPress\AiClient\Builders\PromptBuilder::asJsonResponse | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::asJsonResponse |
+| method | WordPress\AiClient\Builders\PromptBuilder::asOutputFileType | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::asOutputFileType |
+| method | WordPress\AiClient\Builders\PromptBuilder::asOutputMediaAspectRatio | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::asOutputMediaAspectRatio |
+| method | WordPress\AiClient\Builders\PromptBuilder::asOutputMediaOrientation | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::asOutputMediaOrientation |
+| method | WordPress\AiClient\Builders\PromptBuilder::asOutputMimeType | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::asOutputMimeType |
+| method | WordPress\AiClient\Builders\PromptBuilder::asOutputModalities | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::asOutputModalities |
+| method | WordPress\AiClient\Builders\PromptBuilder::asOutputSchema | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::asOutputSchema |
+| method | WordPress\AiClient\Builders\PromptBuilder::asOutputSpeechVoice | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::asOutputSpeechVoice |
 | method | WordPress\AiClient\Builders\PromptBuilder::bindModelRequestOptions | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
 | method | WordPress\AiClient\Builders\PromptBuilder::convertTextToSpeech | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
 | method | WordPress\AiClient\Builders\PromptBuilder::convertTextToSpeechResult | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
 | method | WordPress\AiClient\Builders\PromptBuilder::convertTextToSpeeches | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::createModelPreferenceKey | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::createProviderModelPreferenceKey | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
+| method | WordPress\AiClient\Builders\PromptBuilder::createModelPreferenceKey | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::createModelPreferenceKey |
+| method | WordPress\AiClient\Builders\PromptBuilder::createProviderModelPreferenceKey | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::createProviderModelPreferenceKey |
 | method | WordPress\AiClient\Builders\PromptBuilder::dispatchEvent | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
 | method | WordPress\AiClient\Builders\PromptBuilder::executeModelGeneration | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
 | method | WordPress\AiClient\Builders\PromptBuilder::generateImage | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
@@ -14063,10 +14063,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WordPress\AiClient\Builders\PromptBuilder::generateVideos | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
 | method | WordPress\AiClient\Builders\PromptBuilder::getCandidateModelsMap | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
 | method | WordPress\AiClient\Builders\PromptBuilder::getConfiguredModel | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::includeOutputModalities | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
+| method | WordPress\AiClient\Builders\PromptBuilder::includeOutputModalities | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::includeOutputModalities |
 | method | WordPress\AiClient\Builders\PromptBuilder::inferCapabilityFromModelInterfaces | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::inferCapabilityFromOutputModalities | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::isMessagesList | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
+| method | WordPress\AiClient\Builders\PromptBuilder::inferCapabilityFromOutputModalities | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::inferCapabilityFromOutputModalities |
+| method | WordPress\AiClient\Builders\PromptBuilder::isMessagesList | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::isMessagesList |
 | method | WordPress\AiClient\Builders\PromptBuilder::isSupported | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
 | method | WordPress\AiClient\Builders\PromptBuilder::isSupportedForEmbeddingGeneration | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
 | method | WordPress\AiClient\Builders\PromptBuilder::isSupportedForImageGeneration | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
@@ -14075,31 +14075,31 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WordPress\AiClient\Builders\PromptBuilder::isSupportedForTextGeneration | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
 | method | WordPress\AiClient\Builders\PromptBuilder::isSupportedForTextToSpeechConversion | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
 | method | WordPress\AiClient\Builders\PromptBuilder::isSupportedForVideoGeneration | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::normalizePreferenceIdentifier | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::parseMessage | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingCandidateCount | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingFrequencyPenalty | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingFunctionDeclarations | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingMaxTokens | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingModel | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingModelConfig | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingModelPreference | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingPresencePenalty | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingProvider | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingRequestOptions | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingStopSequences | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingSystemInstruction | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingTemperature | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingTopK | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingTopLogprobs | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingTopP | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::usingWebSearch | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::validateMessages | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::withFile | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::withFunctionResponse | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::withHistory | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::withMessageParts | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
-| method | WordPress\AiClient\Builders\PromptBuilder::withText | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | not started |  |
+| method | WordPress\AiClient\Builders\PromptBuilder::normalizePreferenceIdentifier | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::normalizePreferenceIdentifier |
+| method | WordPress\AiClient\Builders\PromptBuilder::parseMessage | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::parseMessage |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingCandidateCount | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingCandidateCount |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingFrequencyPenalty | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingFrequencyPenalty |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingFunctionDeclarations | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingFunctionDeclarations |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingMaxTokens | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingMaxTokens |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingModel | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingModel |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingModelConfig | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingModelConfig |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingModelPreference | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingModelPreference |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingPresencePenalty | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingPresencePenalty |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingProvider | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingProvider |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingRequestOptions | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingRequestOptions |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingStopSequences | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingStopSequences |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingSystemInstruction | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingSystemInstruction |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingTemperature | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingTemperature |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingTopK | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingTopK |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingTopLogprobs | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingTopLogprobs |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingTopP | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingTopP |
+| method | WordPress\AiClient\Builders\PromptBuilder::usingWebSearch | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::usingWebSearch |
+| method | WordPress\AiClient\Builders\PromptBuilder::validateMessages | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::validateMessages |
+| method | WordPress\AiClient\Builders\PromptBuilder::withFile | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::withFile |
+| method | WordPress\AiClient\Builders\PromptBuilder::withFunctionResponse | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::withFunctionResponse |
+| method | WordPress\AiClient\Builders\PromptBuilder::withHistory | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::withHistory |
+| method | WordPress\AiClient\Builders\PromptBuilder::withMessageParts | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::withMessageParts |
+| method | WordPress\AiClient\Builders\PromptBuilder::withText | wp-includes/php-ai-client/src/Builders/PromptBuilder.php | verified | wprs_http_client::ai_client::prompt_builder::PromptBuilder; suite:WordPress\AiClient\Builders\PromptBuilder::withText |
 | method | WordPress\AiClient\Common\AbstractDataTransferObject::convertEmptyArraysToObjects | wp-includes/php-ai-client/src/Common/AbstractDataTransferObject.php | verified | wprs_http_client::ai_client::dto::convertEmptyArraysToObjects; suite:WordPress\AiClient\Common\AbstractDataTransferObject::convertEmptyArraysToObjects |
 | method | WordPress\AiClient\Common\AbstractDataTransferObject::isArrayShape | wp-includes/php-ai-client/src/Common/AbstractDataTransferObject.php | verified | wprs_http_client::ai_client::dto::isArrayShape; suite:WordPress\AiClient\Common\AbstractDataTransferObject::isArrayShape |
 | method | WordPress\AiClient\Common\AbstractDataTransferObject::jsonSerialize | wp-includes/php-ai-client/src/Common/AbstractDataTransferObject.php | verified | wprs_http_client::ai_client::dto::jsonSerialize; suite:WordPress\AiClient\Common\AbstractDataTransferObject::jsonSerialize |
