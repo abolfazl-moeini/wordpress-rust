@@ -569,6 +569,7 @@ def write_calls(rng, info):
                      'post_format_rewrite_rules', 'rewrite_rules_array'):
             call('rewrite_rules_op', filters=dict(pre, **{hook: one}))
         call('rewrite_rules_op', filters=dict(pre, generate_rewrite_rules=1, post_rewrite_rules={}))
+        call('rewrite_rules_op', filters=dict(pre, tag_rewrite_rules=one, deprecated_hook_trigger_error=False))
     # WP_Rewrite getters and rule generators under each permalink structure.
     methods = ['using_permalinks', 'using_index_permalinks', 'using_mod_rewrite_permalinks', 'get_date_permastruct', 'get_year_permastruct',
                'get_month_permastruct', 'get_day_permastruct', 'get_category_permastruct', 'get_tag_permastruct', 'get_author_permastruct',
