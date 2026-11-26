@@ -76,6 +76,85 @@ function wprs_sodium_run(callable $fn): array {
     }
 }
 
+function wprs_sodium_chacha_ctx(array $spec): array {
+    $cls = !empty($spec['ietf'])
+        ? ParagonIE_Sodium_Core_ChaCha20_IetfCtx::class
+        : ParagonIE_Sodium_Core_ChaCha20_Ctx::class;
+    $ctor = array_map('wprs_sodium_in', $spec['ctor']);
+    set_error_handler(static fn() => true);
+    try {
+        $ctx = new $cls(...$ctor);
+    } catch (Throwable $e) {
+        return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    } finally {
+        restore_error_handler();
+    }
+    $results = [];
+    foreach ($spec['ops'] as $op) {
+        $name = $op[0];
+        $results[] = wprs_sodium_run(static function () use ($ctx, $name, $op) {
+            return match ($name) {
+                'set' => (static function () use ($ctx, $op) {
+                    $ctx->offsetSet(wprs_sodium_in($op[1]), wprs_sodium_in($op[2]));
+                    return null;
+                })(),
+                'get' => $ctx->offsetGet(wprs_sodium_in($op[1])),
+                'exists' => $ctx->offsetExists(wprs_sodium_in($op[1])),
+                'unset' => (static function () use ($ctx, $op) {
+                    $ctx->offsetUnset(wprs_sodium_in($op[1]));
+                    return null;
+                })(),
+                'initCounter' => $ctx->initCounter(wprs_sodium_in($op[1])),
+                'encrypt' => ParagonIE_Sodium_Core_ChaCha20::encryptBytes($ctx, wprs_sodium_in($op[1])),
+            };
+        });
+    }
+    $state = [];
+    for ($i = 0; $i < 16; ++$i) {
+        $state[] = $ctx->offsetGet($i);
+    }
+    return ['results' => $results, 'state' => $state];
+}
+
+function wprs_sodium_poly_state(array $spec): array {
+    $ctor = array_map('wprs_sodium_in', $spec['ctor']);
+    set_error_handler(static fn() => true);
+    try {
+        $st = new ParagonIE_Sodium_Core_Poly1305_State(...$ctor);
+    } catch (Throwable $e) {
+        return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+    } finally {
+        restore_error_handler();
+    }
+    $results = [];
+    foreach ($spec['ops'] as $op) {
+        $name = $op[0];
+        $results[] = wprs_sodium_run(static function () use ($st, $name, $op) {
+            return match ($name) {
+                'update' => (static function () use ($st, $op) {
+                    $st->update(wprs_sodium_in($op[1]));
+                    return null;
+                })(),
+                'blocks' => (static function () use ($st, $op) {
+                    $st->blocks(wprs_sodium_in($op[1]), wprs_sodium_in($op[2]));
+                    return null;
+                })(),
+                'finish' => $st->finish(),
+                'destruct' => (static function () use ($st) {
+                    $st->__destruct();
+                    return null;
+                })(),
+            };
+        });
+    }
+    return [
+        'results' => $results,
+        'r' => array_values($st->r),
+        'h' => array_values($st->h),
+        'pad' => array_values($st->pad),
+    ];
+}
+
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
 $is_method = str_contains($function, '::');
@@ -84,7 +163,11 @@ $is_method = str_contains($function, '::');
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
-    if ($function === 'ParagonIE_Sodium_Core_Util::hash_update') {
+    if (isset($in['chacha_ctx'])) {
+        $value = wprs_sodium_chacha_ctx($in['chacha_ctx']);
+    } elseif (isset($in['poly_state'])) {
+        $value = wprs_sodium_poly_state($in['poly_state']);
+    } elseif ($function === 'ParagonIE_Sodium_Core_Util::hash_update') {
         $algo = $in['algo'];
         $chunks = array_map('wprs_sodium_in', $in['chunks']);
         $value = wprs_sodium_run(static fn() => Wprs_Sodium_Util_Expose::call_hash_update($algo, $chunks));

@@ -4,6 +4,10 @@
 //! `sodium_compat` implementation (with `ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = true`).
 
 pub mod base64;
+pub mod chacha20;
+pub mod poly1305;
+pub mod salsa20;
+pub mod siphash;
 pub mod util;
 
 use wprs_php::Value;
@@ -61,6 +65,13 @@ impl SodiumError {
     pub fn argument_count(message: impl Into<String>) -> Self {
         Self {
             class: "ArgumentCountError",
+            message: message.into(),
+        }
+    }
+
+    pub fn runtime(message: impl Into<String>) -> Self {
+        Self {
+            class: "RuntimeException",
             message: message.into(),
         }
     }
