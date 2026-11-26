@@ -44,7 +44,7 @@ impl Rules {
 
 #[derive(Debug, Clone)]
 struct Permastruct {
-    name: &'static str,
+    name: String,
     structure: String,
     ep_mask: u32,
 }
@@ -321,32 +321,81 @@ impl Rewrite {
     }
 
     fn add_tag(&mut self, code: &str, regex: &str, query: &str) {
-        match self.code.iter().position(|c| c == code) {
+        self.add_rewrite_tag(code, regex, query);
+    }
+
+    /// `WP_Rewrite::add_rewrite_tag( $tag, $regex, $query )`.
+    pub fn add_rewrite_tag(&mut self, tag: &str, regex: &str, query: &str) {
+        match self.code.iter().position(|c| c == tag) {
             Some(i) => {
                 self.replace[i] = regex.to_string();
                 self.query[i] = query.to_string();
             }
             None => {
-                self.code.push(code.to_string());
+                self.code.push(tag.to_string());
                 self.replace.push(regex.to_string());
                 self.query.push(query.to_string());
             }
         }
     }
 
-    fn add_permastruct(
+    /// `WP_Rewrite::remove_rewrite_tag( $tag )`.
+    pub fn remove_rewrite_tag(&mut self, tag: &str) {
+        if let Some(i) = self.code.iter().position(|c| c == tag) {
+            self.code.remove(i);
+            self.replace.remove(i);
+            self.query.remove(i);
+        }
+    }
+
+    fn add_permastruct(&mut self, name: &str, structure: &str, with_front: bool, ep_mask: u32) {
+        self.add_permastruct_args(name, structure, with_front, ep_mask);
+    }
+
+    /// `WP_Rewrite::add_permastruct( $name, $struct, $args )`.
+    pub fn add_permastruct_args(
         &mut self,
-        name: &'static str,
+        name: &str,
         structure: &str,
         with_front: bool,
         ep_mask: u32,
     ) {
         let prefix = if with_front { &self.front } else { &self.root };
-        self.extra.push(Permastruct {
-            name,
-            structure: format!("{prefix}{structure}"),
-            ep_mask,
-        });
+        let full = format!("{prefix}{structure}");
+        if let Some(existing) = self.extra.iter_mut().find(|p| p.name == name) {
+            existing.structure = full;
+            existing.ep_mask = ep_mask;
+        } else {
+            self.extra.push(Permastruct {
+                name: name.to_string(),
+                structure: full,
+                ep_mask,
+            });
+        }
+    }
+
+    /// `WP_Rewrite::remove_permastruct( $name )`.
+    pub fn remove_permastruct(&mut self, name: &str) {
+        self.extra.retain(|p| p.name != name);
+    }
+
+    pub fn rewrite_code(&self) -> &[String] {
+        &self.code
+    }
+
+    pub fn rewrite_replace(&self) -> &[String] {
+        &self.replace
+    }
+
+    pub fn query_replace(&self) -> &[String] {
+        &self.query
+    }
+
+    pub fn extra_permastruct_entries(&self) -> Vec<(&str, &str, u32)> {
+        self.extra
+            .iter()
+            .map(|p| (p.name.as_str(), p.structure.as_str(), p.ep_mask))
+            .collect()
     }
 
     pub fn using_permalinks(&self) -> bool {
@@ -614,13 +663,13 @@ impl Rewrite {
     /// stored rules to, in its order: post, date, root, comments, search,
     /// author, page (page_rewrite_rules), then the extra permastructs. A
     /// false permastruct generates from '' as PHP's string conversion does.
-    pub fn rules_by_source(&self) -> Vec<(&'static str, Rules)> {
+    pub fn rules_by_source(&self) -> Vec<(String, Rules)> {
         let generate = |s: &str, ep: u32, paged: bool, feed: bool, comments: bool, walk: bool| {
             self.generate_rewrite_rules(s, ep, paged, feed, comments, walk)
         };
         let mut out = vec![
             (
-                "post",
+                "post".to_string(),
                 generate(
                     &self.permalink_structure,
                     EP_PERMALINK,
@@ -631,7 +680,7 @@ impl Rewrite {
                 ),
             ),
             (
-                "date",
+                "date".to_string(),
                 generate(
                     &self.date_permastruct().unwrap_or_default(),
                     EP_DATE,
@@ -642,11 +691,11 @@ impl Rewrite {
                 ),
             ),
             (
-                "root",
+                "root".to_string(),
                 generate(&format!("{}/", self.root), EP_ROOT, true, true, false, true),
             ),
             (
-                "comments",
+                "comments".to_string(),
                 generate(
                     &format!("{}{}", self.root, self.comments_base),
                     EP_COMMENTS,
@@ -657,7 +706,7 @@ impl Rewrite {
                 ),
             ),
             (
-                "search",
+                "search".to_string(),
                 generate(
                     &self.search_permastruct().unwrap_or_default(),
                     EP_SEARCH,
@@ -668,7 +717,7 @@ impl Rewrite {
                 ),
             ),
             (
-                "author",
+                "author".to_string(),
                 generate(
                     &self.author_permastruct().unwrap_or_default(),
                     EP_AUTHORS,
@@ -682,7 +731,7 @@ impl Rewrite {
         let mut page_gen = self.clone();
         page_gen.add_tag("%pagename%", "(.?.+?)", "pagename=");
         out.push((
-            "page",
+            "page".to_string(),
             page_gen.generate_rewrite_rules(
                 &self.page_permastruct().unwrap_or_default(),
                 EP_PAGES,
@@ -694,7 +743,7 @@ impl Rewrite {
         ));
         for p in &self.extra {
             out.push((
-                p.name,
+                p.name.clone(),
                 page_gen.generate_rewrite_rules(&p.structure, p.ep_mask, true, true, false, true),
             ));
         }
