@@ -786,6 +786,30 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
             let calls = log.lock().expect("log").clone();
             Ok(json!({"results": results, "calls": calls}))
         }
+        "wp_strip_inline_note_markers" => {
+            let html = hex_bytes(field(input, "html")?)?;
+            let out = wprs_blocks::render::wp_strip_inline_note_markers(html);
+            Ok(observed(&Value::String(out), &calls))
+        }
+        "wp_check_widget_editor_deps" => {
+            let handles = |key: &str| -> Result<Vec<String>, String> {
+                Ok(field(input, key)?
+                    .as_array()
+                    .ok_or("handles")?
+                    .iter()
+                    .filter_map(|h| h.as_str().map(str::to_owned))
+                    .collect())
+            };
+            let (scripts, styles) = (handles("scripts")?, handles("styles")?);
+            install_action(&mut ctx, "doing_it_wrong_run", 3, &calls);
+            wprs_model::widgets_api::wp_check_widget_editor_deps(
+                &mut ctx,
+                &|h| scripts.iter().any(|s| s == h),
+                &|h| styles.iter().any(|s| s == h),
+                false,
+            );
+            Ok(observed(&Value::Null, &calls))
+        }
         "check_comment_flood_db" => {
             for priority in field(input, "pre")?.as_array().ok_or("pre")? {
                 ctx.hooks.add(

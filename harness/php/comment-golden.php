@@ -383,6 +383,13 @@ function wprs_widget_class_program(array $in) {
                     case 'set_option': update_option($a[0], $a[1]); break;
                     case 'set_sidebars': update_option('sidebars_widgets', $a[0]); break;
                     case 'set_alt': $w->alt_option_name = $a[0]; break;
+                    case 'php4':
+                        $seen = [];
+                        add_action('deprecated_constructor_run', static function (...$p) use (&$seen) { $seen[] = array_slice($p, 0, 3); }, 10, 3);
+                        add_filter('deprecated_constructor_trigger_error', '__return_false');
+                        $w->WP_Widget($a[0], $a[1], $a[2], $a[3]);
+                        $res = $seen;
+                        break;
                     case 'dump_props': $res = ['id_base' => $w->id_base, 'name' => $w->name, 'option_name' => $w->option_name, 'widget_options' => $w->widget_options,
                         'control_options' => $w->control_options, 'number' => $w->number, 'id' => $w->id, 'updated' => $w->updated]; break;
                     case 'get_field_name': $res = $w->get_field_name($a[0]); break;
@@ -474,6 +481,13 @@ function wprs_widget_factory_program(array $in) {
                     case 'unregister_class': $factory->unregister($a[0]); break;
                     case 'preregister': wp_register_sidebar_widget($a[0], 'N', 'wprs_wcb_a'); break;
                     case 'set_option': update_option($a[0], $a[1]); break;
+                    case 'factory_php4':
+                        $seen = [];
+                        add_action('deprecated_constructor_run', static function (...$p) use (&$seen) { $seen[] = array_slice($p, 0, 3); }, 10, 3);
+                        add_filter('deprecated_constructor_trigger_error', '__return_false');
+                        $factory->WP_Widget_Factory();
+                        $res = $seen;
+                        break;
                     case 'register_widgets': $factory->_register_widgets(); break;
                     case 'do_init': do_action('widgets_init'); break;
                     case 'has_init': $res = has_action('widgets_init', [$factory, '_register_widgets']); break;
@@ -1215,6 +1229,25 @@ foreach ($inputs['cases'] as $case) {
                     ['do_all_pingbacks', 'do_all_enclosures', 'do_all_trackbacks', 'generic_ping']);
             }
         ),
+        'wp_strip_inline_note_markers' => ['result' => wprs_url_transport(wp_strip_inline_note_markers(hex2bin($in['html']['hex']))), 'calls' => []],
+        'wp_check_widget_editor_deps' => (static function () use ($in) {
+            $saved = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $scripts = wp_scripts();
+            $styles = wp_styles();
+            $saved_queues = [$scripts->queue, $styles->queue];
+            $calls = [];
+            try {
+                $scripts->queue = $in['scripts'];
+                $styles->queue = $in['styles'];
+                add_action('doing_it_wrong_run', static function (...$args) use (&$calls) { $calls[] = ['doing_it_wrong_run', array_map('wprs_url_transport', $args)]; }, 10, 3);
+                add_filter('doing_it_wrong_trigger_error', '__return_false');
+                wp_check_widget_editor_deps();
+                return ['result' => null, 'calls' => $calls];
+            } finally {
+                [$scripts->queue, $styles->queue] = $saved_queues;
+                $GLOBALS['wp_filter'] = $saved;
+            }
+        })(),
         'check_comment_flood_db' => (static function () use ($in) {
             $saved = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
             try {

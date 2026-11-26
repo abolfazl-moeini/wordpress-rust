@@ -145,6 +145,40 @@ pub fn replay(input: &Json) -> Result<Json, String> {
                     factory.unregister_class(&arg(0).to_string_bytes());
                     Value::Null
                 }
+                "factory_php4" => {
+                    // WP_Widget_Factory::WP_Widget_Factory(): _deprecated_constructor(),
+                    // then __construct() (which only re-adds the widgets_init action).
+                    let seen: std::sync::Arc<std::sync::Mutex<Vec<Value>>> = Default::default();
+                    let sink = std::sync::Arc::clone(&seen);
+                    ctx.hooks.add(
+                        "deprecated_constructor_run",
+                        "oracle_php4",
+                        10,
+                        wprs_hooks::Callback {
+                            function: std::sync::Arc::new(move |_, args| {
+                                let mut row = PhpArray::new();
+                                for (i, v) in args.iter().take(3).enumerate() {
+                                    row.insert(Key::Int(i as i64), v.clone());
+                                }
+                                sink.lock().expect("seen").push(Value::Array(row));
+                                Value::Null
+                            }),
+                            accepted_args: 3,
+                        },
+                    );
+                    wprs_hooks::deprecated_constructor(
+                        &mut ctx,
+                        b"WP_Widget_Factory",
+                        b"4.3.0",
+                        b"",
+                        false,
+                    );
+                    let mut out = PhpArray::new();
+                    for (i, v) in seen.lock().expect("seen").iter().enumerate() {
+                        out.insert(Key::Int(i as i64), v.clone());
+                    }
+                    Value::Array(out)
+                }
                 "register_widgets" => {
                     factory.register_widgets(&mut ctx, &mut registry);
                     Value::Null

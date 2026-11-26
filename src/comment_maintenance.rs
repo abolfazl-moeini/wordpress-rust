@@ -202,3 +202,85 @@ pub(crate) fn scenario(ctx: &mut Ctx, sc: &serde_json::Value) -> Result<serde_js
     wprs_options::update(ctx, "cron", saved_cron, &Value::Bool(true)).map_err(err)?;
     Ok(json!({"lock": lock, "finished": finished, "types": types, "next": next, "events": events}))
 }
+
+/// WP_Comment::$post_fields.
+const POST_FIELDS: [&str; 21] = [
+    "post_author",
+    "post_date",
+    "post_date_gmt",
+    "post_content",
+    "post_title",
+    "post_excerpt",
+    "post_status",
+    "comment_status",
+    "ping_status",
+    "post_name",
+    "to_ping",
+    "pinged",
+    "post_modified",
+    "post_modified_gmt",
+    "post_content_filtered",
+    "post_parent",
+    "guid",
+    "menu_order",
+    "post_type",
+    "post_mime_type",
+    "comment_count",
+];
+
+/// The oracle's `wprs_wp_comment_magic( $id, $names )`: `WP_Comment::get_instance( $id )`
+/// and, for each name, `isset( $comment->$name )` and `$comment->$name` through
+/// `__isset()` and `__get()`.
+pub(crate) fn wp_comment_magic(
+    ctx: &mut Ctx,
+    args: &[serde_json::Value],
+) -> Result<serde_json::Value> {
+    use serde_json::json;
+    let id = match &args[0] {
+        serde_json::Value::Number(n) => n.as_i64().unwrap_or(0),
+        serde_json::Value::String(s) => Value::String(s.as_bytes().to_vec()).to_int(),
+        _ => 0,
+    };
+    if id == 0 {
+        return Ok(json!({"instance": false}));
+    }
+    let Some(comment) = wprs_query::cache::get_comment(ctx, id).map_err(|e| format!("{e:?}"))?
+    else {
+        return Ok(json!({"instance": false}));
+    };
+    let field = |row: &wprs_query::Row, name: &str| wprs_feeds::content::field(row, name);
+    let post_id = Value::String(field(&comment, "comment_post_ID")).to_int();
+    let post = if post_id != 0 {
+        wprs_query::cache::get_post(ctx, post_id).map_err(|e| format!("{e:?}"))?
+    } else {
+        None
+    };
+    let mut props = serde_json::Map::new();
+    for name in args[1]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|n| n.as_str())
+    {
+        let listed = POST_FIELDS.contains(&name) && post_id != 0;
+        let value = match (&post, listed) {
+            // sanitize_post() makes these two integers (WP_Post::get_instance).
+            (Some(post), true) if matches!(name, "post_parent" | "menu_order") => {
+                json!(Value::String(field(post, name)).to_int())
+            }
+            (Some(post), true) => json!(String::from_utf8_lossy(&field(post, name))),
+            _ => serde_json::Value::Null,
+        };
+        props.insert(
+            name.to_owned(),
+            json!({"isset": listed && post.is_some(), "get": value}),
+        );
+    }
+    Ok(json!({
+        "instance": {
+            "comment_ID": String::from_utf8_lossy(&field(&comment, "comment_ID")),
+            "comment_post_ID": String::from_utf8_lossy(&field(&comment, "comment_post_ID")),
+        },
+        "props": props,
+    }))
+}
