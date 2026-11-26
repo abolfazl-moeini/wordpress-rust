@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 221 |
 | function | 4383 | 2731 |
 | hook | 3110 | 770 |
-| method | 7528 | 3676 |
+| method | 7528 | 3741 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -10204,7 +10204,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_lib::Dec2Bin | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::dec2bin; suite:getid3_lib::Dec2Bin |
 | method | getid3_lib::DecimalBinary2Float | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::decimal_binary2float; suite:getid3_lib::DecimalBinary2Float |
 | method | getid3_lib::DecimalizeFraction | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::decimalize_fraction; suite:getid3_lib::DecimalizeFraction |
-| method | getid3_lib::EmbeddedLookup | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::EmbeddedLookup | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_modules::embedded_lookup; suite:getid3_id3v2::LanguageLookup, suite:getid3_id3v2::FrameNameLongLookup, suite:getid3_id3v2::FrameNameShortLookup, suite:getid3_riff::waveSNDMtagLookup, suite:getid3_riff::wFormatTagLookup, suite:getid3_riff::fourccLookup |
 | method | getid3_lib::FixedPoint16_16 | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::fixed_point16_16; suite:getid3_lib::FixedPoint16_16 |
 | method | getid3_lib::FixedPoint2_30 | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::fixed_point2_30; suite:getid3_lib::FixedPoint2_30 |
 | method | getid3_lib::FixedPoint8_8 | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::fixed_point8_8; suite:getid3_lib::FixedPoint8_8 |
@@ -10254,10 +10254,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_lib::iconv_fallback_utf8_utf16be | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::iconv_fallback_utf8_utf16be; suite:getid3_lib::iconv_fallback_utf8_utf16be |
 | method | getid3_lib::iconv_fallback_utf8_utf16le | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::iconv_fallback_utf8_utf16le; suite:getid3_lib::iconv_fallback_utf8_utf16le |
 | method | getid3_lib::intValueSupported | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::int_value_supported; suite:getid3_lib::intValueSupported |
-| method | getid3_lib::ksort_recursive | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::ksort_recursive | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_modules::ksort_recursive; suite:getid3_lib::ksort_recursive |
 | method | getid3_lib::mb_basename | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::mb_basename; suite:getid3_lib::mb_basename |
 | method | getid3_lib::recursiveMultiByteCharString2HTML | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::recursive_multi_byte_char_string2html; suite:getid3_lib::recursiveMultiByteCharString2HTML |
-| method | getid3_lib::safe_inc | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::safe_inc | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_modules::safe_inc; suite:getid3_lib::safe_inc |
 | method | getid3_lib::trimNullByte | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::trim_null_byte; suite:getid3_lib::trimNullByte |
 | method | getid3_lib::truepath | wp-includes/ID3/getid3.lib.php | not started |  |
 | method | getid3_lib::trunc | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::trunc; suite:getid3_lib::trunc |
@@ -10268,8 +10268,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getID3::CharConvert | wp-includes/ID3/getid3.php | not started |  |
 | method | getID3::CleanUp | wp-includes/ID3/getid3.php | not started |  |
 | method | getID3::CopyTagsToComments | wp-includes/ID3/getid3.php | not started |  |
-| method | getID3::GetFileFormat | wp-includes/ID3/getid3.php | not started |  |
-| method | getID3::GetFileFormatArray | wp-includes/ID3/getid3.php | not started |  |
+| method | getID3::GetFileFormat | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_modules::getid3_get_file_format; suite:getID3::GetFileFormat |
+| method | getID3::GetFileFormatArray | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_modules::getid3_get_file_format_array; suite:getID3::GetFileFormatArray |
 | method | getID3::HandleAllTags | wp-includes/ID3/getid3.php | not started |  |
 | method | getID3::ProcessAudioStreams | wp-includes/ID3/getid3.php | not started |  |
 | method | getID3::__construct | wp-includes/ID3/getid3.php | not started |  |
@@ -10298,21 +10298,21 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_handler::saveAttachment | wp-includes/ID3/getid3.php | not started |  |
 | method | getid3_handler::setStringMode | wp-includes/ID3/getid3.php | not started |  |
 | method | getid3_handler::warning | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_asf::ASFIndexObjectIndexTypeLookup | wp-includes/ID3/module.audio-video.asf.php | not started |  |
+| method | getid3_asf::ASFIndexObjectIndexTypeLookup | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_index_object_index_type_lookup; suite:getid3_asf::ASFIndexObjectIndexTypeLookup |
 | method | getid3_asf::ASF_WMpicture | wp-includes/ID3/module.audio-video.asf.php | not started |  |
 | method | getid3_asf::Analyze | wp-includes/ID3/module.audio-video.asf.php | not started |  |
-| method | getid3_asf::BytestringToGUID | wp-includes/ID3/module.audio-video.asf.php | not started |  |
-| method | getid3_asf::FILETIMEtoUNIXtime | wp-includes/ID3/module.audio-video.asf.php | not started |  |
-| method | getid3_asf::GUIDname | wp-includes/ID3/module.audio-video.asf.php | not started |  |
-| method | getid3_asf::GUIDtoBytestring | wp-includes/ID3/module.audio-video.asf.php | not started |  |
+| method | getid3_asf::BytestringToGUID | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_bytestring_to_guid; suite:getid3_asf::BytestringToGUID |
+| method | getid3_asf::FILETIMEtoUNIXtime | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_filetime_to_unix_time; suite:getid3_asf::FILETIMEtoUNIXtime |
+| method | getid3_asf::GUIDname | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_guid_name; suite:getid3_asf::GUIDname |
+| method | getid3_asf::GUIDtoBytestring | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_guid_to_bytestring; suite:getid3_asf::GUIDtoBytestring |
 | method | getid3_asf::HeaderExtensionObjectDataParse | wp-includes/ID3/module.audio-video.asf.php | not started |  |
-| method | getid3_asf::KnownGUIDs | wp-includes/ID3/module.audio-video.asf.php | not started |  |
+| method | getid3_asf::KnownGUIDs | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_known_guids; suite:getid3_asf::KnownGUIDs |
 | method | getid3_asf::TrimConvert | wp-includes/ID3/module.audio-video.asf.php | not started |  |
-| method | getid3_asf::TrimTerm | wp-includes/ID3/module.audio-video.asf.php | not started |  |
-| method | getid3_asf::WMpictureTypeLookup | wp-includes/ID3/module.audio-video.asf.php | not started |  |
+| method | getid3_asf::TrimTerm | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_trim_term; suite:getid3_asf::TrimTerm |
+| method | getid3_asf::WMpictureTypeLookup | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_wm_picture_type_lookup; suite:getid3_asf::WMpictureTypeLookup |
 | method | getid3_asf::__construct | wp-includes/ID3/module.audio-video.asf.php | not started |  |
-| method | getid3_asf::codecListObjectTypeLookup | wp-includes/ID3/module.audio-video.asf.php | not started |  |
-| method | getid3_asf::metadataLibraryObjectDataTypeLookup | wp-includes/ID3/module.audio-video.asf.php | not started |  |
+| method | getid3_asf::codecListObjectTypeLookup | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_codec_list_object_type_lookup; suite:getid3_asf::codecListObjectTypeLookup |
+| method | getid3_asf::metadataLibraryObjectDataTypeLookup | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_metadata_library_object_data_type_lookup; suite:getid3_asf::metadataLibraryObjectDataTypeLookup |
 | method | AMFReader::__construct | wp-includes/ID3/module.audio-video.flv.php | not started |  |
 | method | AMFReader::readArray | wp-includes/ID3/module.audio-video.flv.php | not started |  |
 | method | AMFReader::readBoolean | wp-includes/ID3/module.audio-video.flv.php | not started |  |
@@ -10354,8 +10354,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_flv::audioRateLookup | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_modules::flv_audio_rate_lookup; suite:getid3_flv::audioRateLookup |
 | method | getid3_flv::videoCodecLookup | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_modules::flv_video_codec_lookup; suite:getid3_flv::videoCodecLookup |
 | method | getid3_matroska::Analyze | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
-| method | getid3_matroska::BlockLacingType | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
-| method | getid3_matroska::CodecIDtoCommonName | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
+| method | getid3_matroska::BlockLacingType | wp-includes/ID3/module.audio-video.matroska.php | verified | wprs_media::getid3_modules::mkv_block_lacing_type; suite:getid3_matroska::BlockLacingType |
+| method | getid3_matroska::CodecIDtoCommonName | wp-includes/ID3/module.audio-video.matroska.php | verified | wprs_media::getid3_modules::mkv_codec_id_to_common_name; suite:getid3_matroska::CodecIDtoCommonName |
 | method | getid3_matroska::EBML2Int | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
 | method | getid3_matroska::EBMLdate2unix | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
 | method | getid3_matroska::EBMLidName | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
@@ -10363,9 +10363,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_matroska::ExtractCommentsSimpleTag | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
 | method | getid3_matroska::HandleEMBLClusterBlock | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
 | method | getid3_matroska::HandleEMBLSimpleTag | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
-| method | getid3_matroska::TargetTypeValue | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
+| method | getid3_matroska::TargetTypeValue | wp-includes/ID3/module.audio-video.matroska.php | verified | wprs_media::getid3_modules::mkv_target_type_value; suite:getid3_matroska::TargetTypeValue |
 | method | getid3_matroska::calculatePlaytimeFromClusters | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
-| method | getid3_matroska::displayUnit | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
+| method | getid3_matroska::displayUnit | wp-includes/ID3/module.audio-video.matroska.php | verified | wprs_media::getid3_modules::mkv_display_unit; suite:getid3_matroska::displayUnit |
 | method | getid3_matroska::getDefaultStreamInfo | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
 | method | getid3_matroska::getEBMLelement | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
 | method | getid3_matroska::getTimecodeScale | wp-includes/ID3/module.audio-video.matroska.php | not started |  |
@@ -10402,17 +10402,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_quicktime::search_tag_by_pair | wp-includes/ID3/module.audio-video.quicktime.php | not started |  |
 | method | getid3_riff::Analyze | wp-includes/ID3/module.audio-video.riff.php | not started |  |
 | method | getid3_riff::EitherEndian2Int | wp-includes/ID3/module.audio-video.riff.php | not started |  |
-| method | getid3_riff::ParseBITMAPINFOHEADER | wp-includes/ID3/module.audio-video.riff.php | not started |  |
-| method | getid3_riff::ParseDIVXTAG | wp-includes/ID3/module.audio-video.riff.php | not started |  |
+| method | getid3_riff::ParseBITMAPINFOHEADER | wp-includes/ID3/module.audio-video.riff.php | verified | wprs_media::getid3_modules::riff_parse_bitmapinfoheader; suite:getid3_riff::ParseBITMAPINFOHEADER |
+| method | getid3_riff::ParseDIVXTAG | wp-includes/ID3/module.audio-video.riff.php | verified | wprs_media::getid3_modules::riff_parse_divxtag; suite:getid3_riff::ParseDIVXTAG |
 | method | getid3_riff::ParseRIFF | wp-includes/ID3/module.audio-video.riff.php | not started |  |
 | method | getid3_riff::ParseRIFFAMV | wp-includes/ID3/module.audio-video.riff.php | not started |  |
 | method | getid3_riff::ParseRIFFdata | wp-includes/ID3/module.audio-video.riff.php | not started |  |
-| method | getid3_riff::fourccLookup | wp-includes/ID3/module.audio-video.riff.php | not started |  |
-| method | getid3_riff::parseComments | wp-includes/ID3/module.audio-video.riff.php | not started |  |
-| method | getid3_riff::parseWAVEFORMATex | wp-includes/ID3/module.audio-video.riff.php | not started |  |
+| method | getid3_riff::fourccLookup | wp-includes/ID3/module.audio-video.riff.php | verified | wprs_media::getid3_modules::riff_fourcc_lookup; suite:getid3_riff::fourccLookup |
+| method | getid3_riff::parseComments | wp-includes/ID3/module.audio-video.riff.php | verified | wprs_media::getid3_modules::riff_parse_comments; suite:getid3_riff::parseComments |
+| method | getid3_riff::parseWAVEFORMATex | wp-includes/ID3/module.audio-video.riff.php | verified | wprs_media::getid3_modules::riff_parse_waveformatex; suite:getid3_riff::parseWAVEFORMATex |
 | method | getid3_riff::parseWavPackHeader | wp-includes/ID3/module.audio-video.riff.php | not started |  |
-| method | getid3_riff::wFormatTagLookup | wp-includes/ID3/module.audio-video.riff.php | not started |  |
-| method | getid3_riff::waveSNDMtagLookup | wp-includes/ID3/module.audio-video.riff.php | not started |  |
+| method | getid3_riff::wFormatTagLookup | wp-includes/ID3/module.audio-video.riff.php | verified | wprs_media::getid3_modules::riff_wformat_tag_lookup; suite:getid3_riff::wFormatTagLookup |
+| method | getid3_riff::waveSNDMtagLookup | wp-includes/ID3/module.audio-video.riff.php | verified | wprs_media::getid3_modules::riff_wave_sndm_tag_lookup; suite:getid3_riff::waveSNDMtagLookup |
 | method | getid3_ac3::Analyze | wp-includes/ID3/module.audio.ac3.php | not started |  |
 | method | getid3_ac3::audioCodingModeLookup | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_audio_coding_mode_lookup; suite:getid3_ac3::audioCodingModeLookup |
 | method | getid3_ac3::bitrateLookup | wp-includes/ID3/module.audio.ac3.php | verified | wprs_media::getid3_modules::ac3_bitrate_lookup; suite:getid3_ac3::bitrateLookup |
@@ -10449,27 +10449,27 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_flac::parseVORBIS_COMMENT | wp-includes/ID3/module.audio.flac.php | not started |  |
 | method | getid3_flac::pictureTypeLookup | wp-includes/ID3/module.audio.flac.php | verified | wprs_media::getid3_modules::flac_picture_type_lookup; suite:getid3_flac::pictureTypeLookup |
 | method | getid3_mp3::Analyze | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::ClosestStandardMP3Bitrate | wp-includes/ID3/module.audio.mp3.php | not started |  |
+| method | getid3_mp3::ClosestStandardMP3Bitrate | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_closest_standard_bitrate; suite:getid3_mp3::ClosestStandardMP3Bitrate |
 | method | getid3_mp3::FreeFormatFrameLength | wp-includes/ID3/module.audio.mp3.php | not started |  |
 | method | getid3_mp3::GuessEncoderOptions | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::LAMEmiscSourceSampleFrequencyLookup | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::LAMEmiscStereoModeLookup | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::LAMEpresetUsedLookup | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::LAMEsurroundInfoLookup | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::LAMEvbrMethodLookup | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::MPEGaudioBitrateArray | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::MPEGaudioChannelModeArray | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::MPEGaudioEmphasisArray | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::MPEGaudioFrameLength | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::MPEGaudioFrequencyArray | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::MPEGaudioHeaderBytesValid | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::MPEGaudioHeaderDecode | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::MPEGaudioHeaderValid | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::MPEGaudioLayerArray | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::MPEGaudioModeExtensionArray | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::MPEGaudioVersionArray | wp-includes/ID3/module.audio.mp3.php | not started |  |
+| method | getid3_mp3::LAMEmiscSourceSampleFrequencyLookup | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_lame_misc_source_sample_frequency_lookup; suite:getid3_mp3::LAMEmiscSourceSampleFrequencyLookup |
+| method | getid3_mp3::LAMEmiscStereoModeLookup | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_lame_misc_stereo_mode_lookup; suite:getid3_mp3::LAMEmiscStereoModeLookup |
+| method | getid3_mp3::LAMEpresetUsedLookup | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_lame_preset_used_lookup; suite:getid3_mp3::LAMEpresetUsedLookup |
+| method | getid3_mp3::LAMEsurroundInfoLookup | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_lame_surround_info_lookup; suite:getid3_mp3::LAMEsurroundInfoLookup |
+| method | getid3_mp3::LAMEvbrMethodLookup | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_lame_vbr_method_lookup; suite:getid3_mp3::LAMEvbrMethodLookup |
+| method | getid3_mp3::MPEGaudioBitrateArray | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_bitrate_array; suite:getid3_mp3::MPEGaudioBitrateArray |
+| method | getid3_mp3::MPEGaudioChannelModeArray | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_channel_mode_array; suite:getid3_mp3::MPEGaudioChannelModeArray |
+| method | getid3_mp3::MPEGaudioEmphasisArray | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_emphasis_array; suite:getid3_mp3::MPEGaudioEmphasisArray |
+| method | getid3_mp3::MPEGaudioFrameLength | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_frame_length; suite:getid3_mp3::MPEGaudioFrameLength |
+| method | getid3_mp3::MPEGaudioFrequencyArray | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_frequency_array; suite:getid3_mp3::MPEGaudioFrequencyArray |
+| method | getid3_mp3::MPEGaudioHeaderBytesValid | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_header_bytes_valid; suite:getid3_mp3::MPEGaudioHeaderBytesValid |
+| method | getid3_mp3::MPEGaudioHeaderDecode | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_header_decode; suite:getid3_mp3::MPEGaudioHeaderDecode |
+| method | getid3_mp3::MPEGaudioHeaderValid | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_header_valid; suite:getid3_mp3::MPEGaudioHeaderValid |
+| method | getid3_mp3::MPEGaudioLayerArray | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_layer_array; suite:getid3_mp3::MPEGaudioLayerArray |
+| method | getid3_mp3::MPEGaudioModeExtensionArray | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_mode_extension_array; suite:getid3_mp3::MPEGaudioModeExtensionArray |
+| method | getid3_mp3::MPEGaudioVersionArray | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_version_array; suite:getid3_mp3::MPEGaudioVersionArray |
 | method | getid3_mp3::RecursiveFrameScanning | wp-includes/ID3/module.audio.mp3.php | not started |  |
-| method | getid3_mp3::XingVBRidOffset | wp-includes/ID3/module.audio.mp3.php | not started |  |
+| method | getid3_mp3::XingVBRidOffset | wp-includes/ID3/module.audio.mp3.php | verified | wprs_media::getid3_modules::mp3_xing_vbr_id_offset; suite:getid3_mp3::XingVBRidOffset |
 | method | getid3_mp3::decodeMPEGaudioHeader | wp-includes/ID3/module.audio.mp3.php | not started |  |
 | method | getid3_mp3::getOnlyMPEGaudioInfo | wp-includes/ID3/module.audio.mp3.php | not started |  |
 | method | getid3_mp3::getOnlyMPEGaudioInfoBruteForce | wp-includes/ID3/module.audio.mp3.php | not started |  |
@@ -10495,19 +10495,19 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_id3v1::LookupGenreName | wp-includes/ID3/module.tag.id3v1.php | verified | wprs_media::getid3_modules::id3v1_lookup_genre_name; suite:getid3_id3v1::LookupGenreName |
 | method | getid3_id3v1::StandardiseID3v1GenreName | wp-includes/ID3/module.tag.id3v1.php | verified | wprs_media::getid3_modules::id3v1_standardise_genre_name; suite:getid3_id3v1::StandardiseID3v1GenreName |
 | method | getid3_id3v1::cutfield | wp-includes/ID3/module.tag.id3v1.php | verified | wprs_media::getid3_modules::id3v1_cutfield; suite:getid3_id3v1::cutfield |
-| method | getid3_id3v2::APICPictureTypeLookup | wp-includes/ID3/module.tag.id3v2.php | not started |  |
+| method | getid3_id3v2::APICPictureTypeLookup | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_apic_picture_type_lookup; suite:getid3_id3v2::APICPictureTypeLookup |
 | method | getid3_id3v2::Analyze | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::COMRReceivedAsLookup | wp-includes/ID3/module.tag.id3v2.php | not started |  |
+| method | getid3_id3v2::COMRReceivedAsLookup | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_comr_received_as_lookup; suite:getid3_id3v2::COMRReceivedAsLookup |
 | method | getid3_id3v2::DeUnsynchronise | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::ETCOEventLookup | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::FrameNameLongLookup | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::FrameNameShortLookup | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::ID3v22iTunesBrokenFrameName | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::ID3v2HeaderLength | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::IsANumber | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::IsValidDateStampString | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::IsValidID3v2FrameName | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::LanguageLookup | wp-includes/ID3/module.tag.id3v2.php | not started |  |
+| method | getid3_id3v2::ETCOEventLookup | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_etco_event_lookup; suite:getid3_id3v2::ETCOEventLookup |
+| method | getid3_id3v2::FrameNameLongLookup | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_frame_name_long_lookup; suite:getid3_id3v2::FrameNameLongLookup |
+| method | getid3_id3v2::FrameNameShortLookup | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_frame_name_short_lookup; suite:getid3_id3v2::FrameNameShortLookup |
+| method | getid3_id3v2::ID3v22iTunesBrokenFrameName | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_itunes_broken_frame_name; suite:getid3_id3v2::ID3v22iTunesBrokenFrameName |
+| method | getid3_id3v2::ID3v2HeaderLength | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_header_length; suite:getid3_id3v2::ID3v2HeaderLength |
+| method | getid3_id3v2::IsANumber | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_is_a_number; suite:getid3_id3v2::IsANumber |
+| method | getid3_id3v2::IsValidDateStampString | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_is_valid_date_stamp_string; suite:getid3_id3v2::IsValidDateStampString |
+| method | getid3_id3v2::IsValidID3v2FrameName | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_is_valid_frame_name; suite:getid3_id3v2::IsValidID3v2FrameName |
+| method | getid3_id3v2::LanguageLookup | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_language_lookup; suite:getid3_id3v2::LanguageLookup |
 | method | getid3_id3v2::LookupCurrencyCountry | wp-includes/ID3/module.tag.id3v2.php | not started |  |
 | method | getid3_id3v2::LookupCurrencyUnits | wp-includes/ID3/module.tag.id3v2.php | not started |  |
 | method | getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding | wp-includes/ID3/module.tag.id3v2.php | not started |  |
@@ -10515,14 +10515,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits | wp-includes/ID3/module.tag.id3v2.php | not started |  |
 | method | getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings | wp-includes/ID3/module.tag.id3v2.php | not started |  |
 | method | getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::MakeUTF16emptyStringEmpty | wp-includes/ID3/module.tag.id3v2.php | not started |  |
+| method | getid3_id3v2::MakeUTF16emptyStringEmpty | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_make_utf16_empty_string_empty; suite:getid3_id3v2::MakeUTF16emptyStringEmpty |
 | method | getid3_id3v2::ParseID3v2Frame | wp-includes/ID3/module.tag.id3v2.php | not started |  |
 | method | getid3_id3v2::ParseID3v2GenreString | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::RVA2ChannelTypeLookup | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::RemoveStringTerminator | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::SYTLContentTypeLookup | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::TextEncodingNameLookup | wp-includes/ID3/module.tag.id3v2.php | not started |  |
-| method | getid3_id3v2::TextEncodingTerminatorLookup | wp-includes/ID3/module.tag.id3v2.php | not started |  |
+| method | getid3_id3v2::RVA2ChannelTypeLookup | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_rva2_channel_type_lookup; suite:getid3_id3v2::RVA2ChannelTypeLookup |
+| method | getid3_id3v2::RemoveStringTerminator | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_remove_string_terminator; suite:getid3_id3v2::RemoveStringTerminator |
+| method | getid3_id3v2::SYTLContentTypeLookup | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_sytl_content_type_lookup; suite:getid3_id3v2::SYTLContentTypeLookup |
+| method | getid3_id3v2::TextEncodingNameLookup | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_text_encoding_name_lookup; suite:getid3_id3v2::TextEncodingNameLookup |
+| method | getid3_id3v2::TextEncodingTerminatorLookup | wp-includes/ID3/module.tag.id3v2.php | verified | wprs_media::getid3_modules::id3v2_text_encoding_terminator_lookup; suite:getid3_id3v2::TextEncodingTerminatorLookup |
 | method | getid3_lyrics3::Analyze | wp-includes/ID3/module.tag.lyrics3.php | not started |  |
 | method | getid3_lyrics3::IntString2Bool | wp-includes/ID3/module.tag.lyrics3.php | not started |  |
 | method | getid3_lyrics3::Lyrics3LyricsTimestampParse | wp-includes/ID3/module.tag.lyrics3.php | not started |  |
@@ -10635,7 +10635,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | PHPMailer\PHPMailer\PHPMailer::clearCustomHeaders | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call; suite:PHPMailer\PHPMailer\PHPMailer::clearCustomHeaders |
 | method | PHPMailer\PHPMailer\PHPMailer::clearQueuedAddresses | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::clear_queued_addresses; suite:PHPMailer\PHPMailer\PHPMailer::clearQueuedAddresses |
 | method | PHPMailer\PHPMailer\PHPMailer::clearReplyTos | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call; suite:PHPMailer\PHPMailer\PHPMailer::clearReplyTos |
-| method | PHPMailer\PHPMailer\PHPMailer::createBody | wp-includes/PHPMailer/PHPMailer.php | not started |  |
+| method | PHPMailer\PHPMailer\PHPMailer::createBody | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_mime::MailerObject::create_body; suite:PHPMailer\PHPMailer\PHPMailer::createBody |
 | method | PHPMailer\PHPMailer\PHPMailer::createHeader | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::create_header; suite:PHPMailer\PHPMailer\PHPMailer::createHeader |
 | method | PHPMailer\PHPMailer\PHPMailer::decodeHeader | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_mime::decode_header; suite:PHPMailer\PHPMailer\PHPMailer::decodeHeader |
 | method | PHPMailer\PHPMailer\PHPMailer::doCallback | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call (doCallback); suite:PHPMailer\PHPMailer\PHPMailer::doCallback |
@@ -10648,7 +10648,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | PHPMailer\PHPMailer\PHPMailer::endBoundary | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::end_boundary; suite:PHPMailer\PHPMailer\PHPMailer::endBoundary |
 | method | PHPMailer\PHPMailer\PHPMailer::fileIsAccessible | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::file_is_accessible; suite:PHPMailer\PHPMailer\PHPMailer::fileIsAccessible |
 | method | PHPMailer\PHPMailer\PHPMailer::filenameToType | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::phpmailer_lib::filename_to_type; suite:PHPMailer\PHPMailer\PHPMailer::filenameToType |
-| method | PHPMailer\PHPMailer\PHPMailer::generateId | wp-includes/PHPMailer/PHPMailer.php | not started |  |
+| method | PHPMailer\PHPMailer\PHPMailer::generateId | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_mime::MailerObject::generate_id; suite:PHPMailer\PHPMailer\PHPMailer::generateId |
 | method | PHPMailer\PHPMailer\PHPMailer::getAllRecipientAddresses | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call; suite:PHPMailer\PHPMailer\PHPMailer::getAllRecipientAddresses |
 | method | PHPMailer\PHPMailer\PHPMailer::getAttachments | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call; suite:PHPMailer\PHPMailer\PHPMailer::getAttachments |
 | method | PHPMailer\PHPMailer\PHPMailer::getBccAddresses | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call; suite:PHPMailer\PHPMailer\PHPMailer::getBccAddresses |
@@ -10699,14 +10699,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | PHPMailer\PHPMailer\PHPMailer::punyencodeAddress | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::punyencode_address; suite:PHPMailer\PHPMailer\PHPMailer::punyencodeAddress |
 | method | PHPMailer\PHPMailer\PHPMailer::quotedString | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::phpmailer_lib::quoted_string; suite:PHPMailer\PHPMailer\PHPMailer::quotedString |
 | method | PHPMailer\PHPMailer\PHPMailer::replaceCustomHeader | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::replace_custom_header; suite:PHPMailer\PHPMailer\PHPMailer::replaceCustomHeader |
-| method | PHPMailer\PHPMailer\PHPMailer::rfcDate | wp-includes/PHPMailer/PHPMailer.php | not started |  |
+| method | PHPMailer\PHPMailer\PHPMailer::rfcDate | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_mime::rfc_date; suite:PHPMailer\PHPMailer\PHPMailer::rfcDate |
 | method | PHPMailer\PHPMailer\PHPMailer::sanitiseDate | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_mime::sanitise_date; suite:PHPMailer\PHPMailer\PHPMailer::sanitiseDate |
 | method | PHPMailer\PHPMailer\PHPMailer::secureHeader | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::phpmailer_lib::secure_header; suite:PHPMailer\PHPMailer\PHPMailer::secureHeader |
 | method | PHPMailer\PHPMailer\PHPMailer::send | wp-includes/PHPMailer/PHPMailer.php | not started |  |
 | method | PHPMailer\PHPMailer\PHPMailer::sendmailSend | wp-includes/PHPMailer/PHPMailer.php | not started |  |
 | method | PHPMailer\PHPMailer\PHPMailer::serverHostname | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::server_hostname; suite:PHPMailer\PHPMailer\PHPMailer::serverHostname |
 | method | PHPMailer\PHPMailer\PHPMailer::set | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::set; suite:PHPMailer\PHPMailer\PHPMailer::set |
-| method | PHPMailer\PHPMailer\PHPMailer::setBoundaries | wp-includes/PHPMailer/PHPMailer.php | not started |  |
+| method | PHPMailer\PHPMailer\PHPMailer::setBoundaries | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_mime::MailerObject::set_boundaries; suite:PHPMailer\PHPMailer\PHPMailer::setBoundaries |
 | method | PHPMailer\PHPMailer\PHPMailer::setError | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::set_error; suite:PHPMailer\PHPMailer\PHPMailer::setError |
 | method | PHPMailer\PHPMailer\PHPMailer::setFrom | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::set_from; suite:PHPMailer\PHPMailer\PHPMailer::setFrom |
 | method | PHPMailer\PHPMailer\PHPMailer::setLE | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::call (setLE); suite:PHPMailer\PHPMailer\PHPMailer::setLE |

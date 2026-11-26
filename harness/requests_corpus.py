@@ -115,7 +115,7 @@ GETID3_FUNCS = ['BigEndian2Int', 'LittleEndian2Int', 'BigEndian2String', 'Little
                 'iconv_fallback_utf16le_iso88591', 'iconv_fallback_utf16_iso88591', 'iconv_fallback_utf16_utf8',
                 'Bin2Dec', 'Dec2Bin', 'Bin2String', 'BigEndian2Bin', 'LittleEndian2Bin', 'SafeDiv', 'DecimalizeFraction', 'DecimalBinary2Float', 'FixedPoint8_8',
                 'FixedPoint16_16', 'FixedPoint2_30', 'DateMac2Unix', 'PlaytimeString', 'RGADnameLookup', 'RGADoriginatorLookup', 'RGADadjustmentLookup',
-                'RGADgainString', 'RGADamplitude2dB', 'trimNullByte', 'ImageExtFromMime', 'BigEndian2Float', 'LittleEndian2Float',
+                'RGADgainString', 'RGADamplitude2dB', 'trimNullByte', 'ImageExtFromMime', 'BigEndian2Float', 'LittleEndian2Float', 'ksort_recursive', 'safe_inc',
                 'array_max', 'array_min', 'array_merge_clobber', 'array_merge_noclobber', 'flipped_array_merge_noclobber', 'CreateDeepArray', 'fileextension',
                 'mb_basename', 'PrintHexBytes', 'MultiByteCharString2HTML', 'recursiveMultiByteCharString2HTML', 'Float2BinaryDecimal', 'NormalizeBinaryPoint',
                 'Float2String']
@@ -139,7 +139,8 @@ MAILER_METHODS = ['isHTML', 'isSMTP', 'isMail', 'isSendmail', 'isQmail', 'parseS
                   'getAttachments', 'addAttachment', 'addStringAttachment', 'addEmbeddedImage', 'addStringEmbeddedImage',
                   '__construct', 'setLE', 'fileIsAccessible', 'isValidHost', 'serverHostname', 'setSMTPXclientAttribute', 'getSMTPXclientAttributes',
                   'sign', 'getBoundaries', 'getMailMIME', 'getSentMIMEMessage', 'encodeFile', 'attachAll', 'sanitiseDate', 'createHeader',
-                  'decodeHeader', 'parseEmailString', 'parseSimplerAddresses', 'parseAddresses', 'html2text', 'msgHTML', 'getOAuth', 'doCallback', 'edebug']
+                  'decodeHeader', 'parseEmailString', 'parseSimplerAddresses', 'parseAddresses', 'html2text', 'msgHTML', 'getOAuth', 'doCallback', 'edebug',
+                  'createBody', 'generateId', 'setBoundaries', 'rfcDate']
 for _m in MAILER_METHODS:
     COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
     SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
@@ -151,6 +152,19 @@ GETID3_MODULES = {
     'getid3_flac': ('module.audio.flac.php', ['metaBlockTypeLookup', 'applicationIDLookup', 'pictureTypeLookup']),
     'getid3_ogg': ('module.audio.ogg.php', ['SpeexBandModeLookup', 'OggPageSegmentLength', 'get_quality_from_nominal_bitrate', 'TheoraColorSpace', 'TheoraPixelFormat']),
     'getid3_flv': ('module.audio-video.flv.php', ['audioFormatLookup', 'audioRateLookup', 'audioBitDepthLookup', 'videoCodecLookup']),
+    'getid3_id3v2': ('module.tag.id3v2.php', ['LanguageLookup', 'ETCOEventLookup', 'SYTLContentTypeLookup', 'APICPictureTypeLookup', 'COMRReceivedAsLookup', 'RVA2ChannelTypeLookup',
+                                              'FrameNameLongLookup', 'FrameNameShortLookup', 'TextEncodingTerminatorLookup', 'TextEncodingNameLookup', 'RemoveStringTerminator',
+                                              'MakeUTF16emptyStringEmpty', 'IsValidID3v2FrameName', 'IsANumber', 'IsValidDateStampString', 'ID3v2HeaderLength',
+                                              'ID3v22iTunesBrokenFrameName']),
+    'getid3_mp3': ('module.audio.mp3.php', ['MPEGaudioVersionArray', 'MPEGaudioLayerArray', 'MPEGaudioBitrateArray', 'MPEGaudioFrequencyArray', 'MPEGaudioChannelModeArray',
+                                            'MPEGaudioModeExtensionArray', 'MPEGaudioEmphasisArray', 'MPEGaudioHeaderBytesValid', 'MPEGaudioHeaderValid', 'MPEGaudioHeaderDecode',
+                                            'MPEGaudioFrameLength', 'ClosestStandardMP3Bitrate', 'XingVBRidOffset', 'LAMEvbrMethodLookup', 'LAMEmiscStereoModeLookup',
+                                            'LAMEmiscSourceSampleFrequencyLookup', 'LAMEsurroundInfoLookup', 'LAMEpresetUsedLookup']),
+    'getid3_matroska': ('module.audio-video.matroska.php', ['TargetTypeValue', 'BlockLacingType', 'CodecIDtoCommonName', 'displayUnit']),
+    'getid3_riff': ('module.audio-video.riff.php', ['waveSNDMtagLookup', 'wFormatTagLookup', 'fourccLookup', 'parseWAVEFORMATex', 'ParseBITMAPINFOHEADER', 'ParseDIVXTAG', 'parseComments']),
+    'getid3_asf': ('module.audio-video.asf.php', ['codecListObjectTypeLookup', 'KnownGUIDs', 'GUIDname', 'ASFIndexObjectIndexTypeLookup', 'GUIDtoBytestring', 'BytestringToGUID',
+                                                  'FILETIMEtoUNIXtime', 'WMpictureTypeLookup', 'metadataLibraryObjectDataTypeLookup', 'TrimTerm']),
+    'getID3': ('getid3.php', ['GetFileFormatArray', 'GetFileFormat']),
     'getid3_id3v1': ('module.tag.id3v1.php', ['cutfield', 'ArrayOfGenres', 'LookupGenreName', 'LookupGenreID', 'StandardiseID3v1GenreName', 'GenerateID3v1Tag']),
 }
 for _c, (_f, _ms) in GETID3_MODULES.items():
@@ -1148,6 +1162,27 @@ def getid3_number(rng, floats=True):
 
 def getid3_program(rng, function):
     name = function.split('::')[1]
+    if name == 'ksort_recursive':
+        def tree(depth):
+            keys = rng.sample(['b', 'a', 'c', 'B', 'A', '10', '9', 'x1', 'x10', 'x2', '', '1.5', '05', ' 1', 'abc', 'Z', 'z'], rng.randint(0, 5))
+            if rng.random() < .5:
+                keys = [int(k) if k.isdigit() and str(int(k)) == k else k for k in keys]
+            if rng.random() < .3:
+                keys += rng.sample([3, 1, 2, 7, 0, -1], rng.randint(0, 3))
+            out = []
+            for k in dict.fromkeys(keys):
+                v = tree(depth + 1) if depth < 2 and rng.random() < .35 else rng.choice([1, hx('v'), None, True, 1.5])
+                out.append((k, v))
+            return arr(out)
+        value = tree(0) if rng.random() < .94 else rng.choice([None, 5, hx('abc'), True])
+        return {'byref': {'args': [value]}}
+    if name == 'safe_inc':
+        var = rng.choice([None, 0, 5, -3, 2**62, 2**63 - 1, 1.5, True, False, hx('7'), hx('1.5'), hx(''), hx('abc'), hx(' 3'), seq([]), 'unset'])
+        inc = rng.choice([1, 2, -1, 0, 2**62, 1.5, hx('3'), None, True, hx('x'), seq([1])])
+        args = [None if var == 'unset' else var]
+        if rng.random() < .7:
+            args.append(inc)
+        return {'byref': {'args': args}}
     if name in ('BigEndian2Int', 'LittleEndian2Int'):
         value = getid3_string(rng) if rng.random() < .93 else rng.choice(GETID3_ODD)
         args = [value] + ([getid3_flag(rng), getid3_flag(rng)] if name == 'BigEndian2Int' else [getid3_flag(rng)])
@@ -1668,6 +1703,8 @@ def mailer_op(rng, name, final=False):
         if rng.random() < .7:
             args.append(hx(rng.choice(MAILER_ENCODINGS)))
         return a(*args)
+    if name in ('createBody', 'generateId', 'setBoundaries', 'rfcDate'):
+        return {'m': name, 'a': [], 'norm': True}
     if name == 'attachAll':
         return a(hx(rng.choice(['attachment', 'inline', ''])), hx(rng.choice(['b1=_fixed', 'bound123'])))
     if name == 'sanitiseDate':
@@ -1784,6 +1821,27 @@ def mailer_program(rng, function):
     if name == 'getSMTPXclientAttributes':
         for _ in range(rng.choice([0, 1, 2])):
             ops.append(mailer_op(rng, 'setSMTPXclientAttribute'))
+    if name == 'createBody':
+        if rng.random() < .7:
+            ops = []
+        long_line = 'word ' * 220
+        ops.append({'prop': 'Body', 'value': hx(rng.choice(['Hello body', '<p>Hi there</p>', 'caf\u00e9 body', '', 'x', 'line1\nline2\r\nline3', long_line, 'tab\tsep']))})
+        if rng.random() < .6:
+            ops.append({'prop': 'AltBody', 'value': hx(rng.choice(['Plain alt', 'caf\u00e9 alt', long_line, 'alt\nbody']))})
+        ops.append({'prop': 'Encoding', 'value': hx(rng.choice(['8bit', '8bit', '8bit', '7bit', '7bit', 'base64', 'quoted-printable', 'binary', 'bogus']))})
+        if rng.random() < .3:
+            ops.append({'prop': 'Ical', 'value': hx(rng.choice(['BEGIN:VCALENDAR\nMETHOD:PUBLISH\nEND:VCALENDAR', 'BEGIN:VCALENDAR\nmethod:cancel\nEND:VCALENDAR', 'BEGIN:VCALENDAR\nEND:VCALENDAR', '0']))})
+        if rng.random() < .25:
+            ops.append({'prop': 'UseSMTPUTF8', 'value': rng.choice([True, False])})
+        if rng.random() < .2:
+            ops.append({'prop': 'CharSet', 'value': hx(rng.choice(['utf-8', 'iso-8859-1', 'us-ascii']))})
+        if rng.random() < .2:
+            ops.append({'prop': 'WordWrap', 'value': rng.choice([20, 40, 76])})
+        if rng.random() < .15:
+            ops.append({'prop': 'Mailer', 'value': hx(rng.choice(['smtp', 'sendmail', 'mail']))})
+        for _ in range(rng.choice([0, 0, 1, 2, 3])):
+            ops.append(mailer_op(rng, rng.choice(['addStringAttachment', 'addStringEmbeddedImage', 'addStringAttachment', 'addStringAttachment', 'addAttachment'])))
+        ops.append(mailer_op(rng, 'setMessageType'))
     if name == 'attachAll':
         ops.append(mailer_op(rng, 'addStringAttachment'))
         if rng.random() < .5:
@@ -1968,6 +2026,207 @@ def getid3_module_program(rng, function):
     # plain key lookups
     extra = flac_ids if name == 'applicationIDLookup' else []
     return {'args': [id3_key(rng, extra)]}
+
+
+def getid3_module_program2(rng, function):
+    name = function.split('::')[1]
+    cls = function.split('::')[0]
+    scalar = lambda: rng.choice([0, 1, 2, 3, 4, 5, 15, 16, 255, -1, hx(''), hx('1'), 1.5, None, True, False])
+    if cls == 'getid3_id3v2':
+        if name == 'LanguageLookup':
+            codes = ['eng', 'ENG', 'xxx', 'XXX', 'deu', 'fre', 'zho', 'abc', '', 'e', 'engl', 'Afar', 'aar', 'zul', 'tlh', 'mis', 'und']
+            return {'args': [hx(rng.choice(codes))] + ([rng.choice([True, False, 1, 0])] if rng.random() < .4 else [])} if rng.random() < .9 else {'args': [rng.choice([5, None, True, 1.5])]}
+        if name in ('FrameNameLongLookup', 'FrameNameShortLookup'):
+            frames = ['APIC', 'TIT2', 'TPE1', 'COMM', 'USLT', 'rgad', 'TFEA', 'TSTU', 'COM', 'WXX', 'WXXX', 'ZZZZ', '', 'apic', 'TALB', 'PRIV', 'CHAP', 'TXXX', 'UFID', 'A', 'RVA2', 'XXX']
+            return {'args': [hx(rng.choice(frames)) if rng.random() < .93 else rng.choice([None, 5, True, 1.5])]}
+        if name == 'RemoveStringTerminator':
+            strings = ['abc\x00', 'abc', '', '\x00', 'a\x00\x00', 'abc\x00\x00', 'x', '0', 'abcd']
+            terms = ['\x00', '\x00\x00', '', 'c', 'bc', 'abcd', 'abcde', '0']
+            return {'args': [hx(rng.choice(strings)), hx(rng.choice(terms))]}
+        if name == 'MakeUTF16emptyStringEmpty':
+            return {'args': [rng.choice([hx('\x00'), hx('\x00\x00'), hx(b'\xff\xfe'), hx(b'\xfe\xff'), hx(''), hx('a'), hx('0'), hx(' '), 0, None, True, False, 1.5, hx('\x00\x00\x00')])]}
+        if name == 'IsValidID3v2FrameName':
+            frames = ['TIT2', 'TIT', 'tit2', 'T1T2', '1IT2', 'TI', '', 'XTIT2X', 'ab', 'AB', 'ABC', 'ABCD', 'A1B2', 'a\nABC', 'TÄT2']
+            return {'args': [hx(rng.choice(frames)), rng.choice([2, 3, 4, 5, 0, hx('2'), hx('3'), 2.0, True, None, hx('x')])]}
+        if name == 'IsANumber':
+            nums = ['0', '12', '-5', '1.5', '-1.5', '.5', '5.', '', '1e3', ' 1', '1 ', '12\n', '1.5\n', '--1', '+1', '007', '1.2.3', 'abc', '-']
+            args = [hx(rng.choice(nums)) if rng.random() < .94 else rng.choice([5, 1.5, None, True])]
+            if rng.random() < .8:
+                args.append(rng.choice([True, False, 1, 0]))
+                if rng.random() < .8:
+                    args.append(rng.choice([True, False, 1, 0]))
+            return {'args': args}
+        if name == 'IsValidDateStampString':
+            dates = ['20240115', '19991231', '20240230', '20240231', '20240431', '20241301', '20240001', '20240100', '00000000', '30240115', '2024011', '202401155', '20240115\n', '2024-01-15',
+                     '20240229', '20240332', '20240631', '20241131', '20240930', 'abcdefgh', '', '11111111', '29990909', '20001010']
+            return {'args': [hx(rng.choice(dates)) if rng.random() < .94 else rng.choice([20240115, None, True, 1.5])]}
+        if name == 'ID3v2HeaderLength':
+            return {'args': [rng.choice([2, 3, 4, 5, 0, hx('2'), hx('3'), 2.0, True, None, hx('x'), -2])]}
+        if name == 'ID3v22iTunesBrokenFrameName':
+            names = ['BUF ', 'CNT\x00', 'COM ', 'TT2 ', 'TYE\x00', 'WXX ', 'XXX ', 'BUFF', 'BUF', 'TIT2', 'TAL ', '    ', '123 ', 'PIC\x00', '', 'ULT ', 'bUF ', 'WCP\x00']
+            return {'args': [hx(rng.choice(names)) if rng.random() < .94 else rng.choice([None, 5, True])]}
+        if name == 'APICPictureTypeLookup':
+            args = [rng.choice([0, 3, 20, 21, -1, hx('3'), None, True, 1.5, hx('x')])]
+            if rng.random() < .4:
+                args.append(rng.choice([True, False, 1, 0]))
+            return {'args': args}
+        if name == 'ETCOEventLookup':
+            return {'args': [rng.choice([0, 1, 0x16, 0x17, 0x18, 0xDF, 0xE0, 0xEF, 0xF0, 0xFC, 0xFD, 0xFE, 0xFF, 0x100, -1, hx('23'), hx('224'), hx('abc'), 22.5, 0xDF + 0.5, None, True, False, hx('')])]}
+        return {'args': [rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 255, -1, hx('2'), hx(''), 1.5, None, True, False])]}
+    if cls == 'getid3_mp3':
+        if name == 'MPEGaudioHeaderDecode':
+            raw = rng.choice([bytes([0xFF, 0xFB, 0x90, 0x00]), bytes([0xFF, 0xFA, 0x92, 0x44]), bytes([0xFF, 0xE3, 0x18, 0xC4]), bytes([0xFF, 0xF3, 0xA0, 0x0F]), bytes(rng.getrandbits(8) for _ in range(4)),
+                              bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 1, 3, 4, 5]))), b'\xff\xfb\x90'])
+            return {'args': [hx(raw)] if rng.random() < .95 else [rng.choice([None, 5, True])]}
+        if name == 'MPEGaudioHeaderBytesValid':
+            raw = rng.choice([bytes([0xFF, 0xFB, 0x90, 0x00]), bytes([0xFF, 0xFA, 0x92, 0x44]), bytes([0xFF, 0xE3, 0x18, 0xC4]), bytes([0xFF, 0xFB, 0xF0, 0x00]), bytes([0xFF, 0xF3, 0xA0, 0x0F]),
+                              bytes([0xFF, 0xFB, 0x90, 0x00]), bytes(rng.getrandbits(8) for _ in range(4)), bytes([0xFF, 0xEB, 0x00, 0x00]), b'\xff\xfb'])
+            args = [hx(raw)]
+            if rng.random() < .5:
+                args.append(rng.choice([True, False]))
+            return {'args': args}
+        if name == 'MPEGaudioHeaderValid':
+            def num(lo, hi):
+                return rng.choice([rng.randrange(lo, hi + 1), rng.randrange(lo, hi + 1), -1, hx(str(rng.randrange(lo, hi + 1))), None, 1.5])
+            pairs = [('synch', rng.choice([0x0FFE, 0x0FFF, 0x0FFF, 0x0FFE | 0x1000, 0, 0x0FFC, 0xFFE, None, hx('4094')])),
+                     ('version', num(0, 4)), ('layer', num(0, 4)), ('bitrate', num(0, 16)), ('sample_rate', num(0, 3)), ('channelmode', num(0, 4)), ('modeextension', num(0, 4)),
+                     ('emphasis', num(0, 4))]
+            if rng.random() < .85:
+                pairs = [(k, (v if k != 'synch' else 0x0FFF)) for k, v in pairs]
+            if rng.random() < .6:
+                good = {'synch': rng.choice([0x0FFF, 0x0FFE]), 'version': rng.choice([0, 2, 3]), 'layer': rng.choice([1, 2, 3]), 'bitrate': rng.choice([1, 5, 9, 14, 14, 15, 0]),
+                        'sample_rate': rng.choice([0, 1, 2]), 'channelmode': rng.choice([0, 1, 2, 3]), 'modeextension': rng.choice([0, 1, 2, 3]), 'emphasis': rng.choice([0, 1, 3])}
+                pairs = [(k, good[k]) for k, _ in pairs]
+                if rng.random() < .3:
+                    k = rng.choice(list(good))
+                    pairs = [(kk, (rng.choice([-1, 4, 7, 15, None]) if kk == k else vv)) for kk, vv in pairs]
+            if rng.random() < .1:
+                pairs = pairs[:rng.randrange(len(pairs))]
+            args = [arr(pairs) if rng.random() < .96 else rng.choice([None, 5, hx('x'), seq([])])]
+            if rng.random() < .5:
+                args.append(False)
+                if rng.random() < .7:
+                    args.append(rng.choice([True, False]))
+            return {'args': args}
+        if name == 'MPEGaudioFrameLength':
+            bitrate = rng.choice([32000, 64000, 128000, 192000, 320000, 8000, 0, -1, hx('free'), hx('128000'), 448000, 160000])
+            version = rng.choice([hx('1'), hx('2'), hx('2.5'), 1, 2, hx('x'), 1.0])
+            layer = rng.choice([1, 2, 3, hx('1'), hx('2'), hx('3'), 0, hx('x')])
+            return {'args': [bitrate, version, layer, rng.choice([0, 1, True, False, None]), rng.choice([44100, 48000, 32000, 22050, 24000, 16000, 11025, 8000, 0, -1, hx('44100')])]}
+        if name == 'ClosestStandardMP3Bitrate':
+            return {'args': [rng.choice([0, 1000, 8000, 7999, 8500, 31999, 33000, 40000, 44100, 48000, 50000, 64000, 100000, 127999, 128000, 129000, 190000, 250000, 300000, 319000, 320000, 321000, 400000, 500000,
+                                          1000000, 12345, 128000.5, 96123.7, hx('160000'), rng.randrange(0, 600000), rng.randrange(0, 400000) + rng.random()])]}
+        if name == 'XingVBRidOffset':
+            return {'args': [rng.choice([hx('1'), hx('2'), hx('2.5'), 1, 2, 2.5, hx('3'), None, True, hx('x')]), rng.choice([hx('mono'), hx('stereo'), hx('joint stereo'), hx('dual channel'), hx('x'), 0, None])]}
+        if name == 'LAMEpresetUsedLookup':
+            def tag():
+                pid = rng.choice([0, 8, 100, 128, 319, 320, 321, 410, 420, 430, 440, 450, 460, 470, 480, 490, 500, 1000, 1001, 1005, 1007, 1010, 1015, 1008, 999, 5, 9999, -1, hx('450'), hx('abc'), hx(''), None, 1.5, True])
+                vm = rng.choice([hx('cbr'), hx('abr'), hx('vbr-old / vbr-rh'), hx(''), 0, 3, None, True, hx('CBR')])
+                raw = rng.choice([4, 3, 0, hx('4'), None, 4.0])
+                pairs = [('preset_used_id', pid), ('vbr_method', vm), ('raw', arr([('vbr_method', raw)]))]
+                if rng.random() < .1:
+                    pairs = pairs[:2]
+                return arr(pairs)
+            return {'args': [tag() if rng.random() < .95 else rng.choice([None, 5, hx('x'), seq([])])]}
+        if name.endswith('Array'):
+            return {'args': []}
+        return {'args': [rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 255, -1, hx('2'), hx(''), 1.5, None, True, False])]}
+    if cls == 'getid3_matroska':
+        return {'args': [rng.choice([10, 20, 30, 40, 50, 60, 70, 0, 1, 2, 3, 4, 100, -1, hx('A_AAC'), hx('A_AC3'), hx('V_MPEG4/ISO/AVC'), hx('V_VP9'), hx('S_TEXT/UTF8'), hx('x'), hx(''), hx('10'), 1.5, None, True,
+                                  hx('A_MPEG/L3'), hx('A_PCM/INT/LIT')])]}
+
+    if cls == 'getid3_asf':
+        if name in ('KnownGUIDs',):
+            return {'args': []}
+        if name == 'GUIDname':
+            guids = ['14E6A5CB-C672-4332-8399-A96952065B5A', '75B22630-668E-11CF-A6D9-00AA0062CE6C', '8CABDCA1-A947-11CF-8EE4-00C00C205365', 'nope', '', '75b22630-668e-11cf-a6d9-00aa0062ce6c',
+                     'B7DC0791-A9B7-11CF-8EE6-00C00C205365', '0', 'F8699E40-5B4D-11CF-A8FD-00805F5C442B']
+            return {'args': [hx(rng.choice(guids)) if rng.random() < .93 else rng.choice([None, 0, 5, True, 1.5])]}
+        if name == 'GUIDtoBytestring':
+            guids = ['75B22630-668E-11CF-A6D9-00AA0062CE6C', '14E6A5CB-C672-4332-8399-A96952065B5A', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '00000000-0000-0000-0000-000000000000', '', 'short',
+                     '75B22630668E11CFA6D900AA0062CE6C', 'ZZZZZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZZ', '12345678-1234-1234-1234-1234567890AB', '75B22630-668E-11CF-A6D9-00AA0062CE6C-extra']
+            return {'args': [hx(rng.choice(guids)) if rng.random() < .94 else rng.choice([None, 5, True])]}
+        if name == 'BytestringToGUID':
+            raw = bytes(rng.getrandbits(8) for _ in range(rng.choice([16, 16, 16, 0, 1, 8, 15, 17, 20])))
+            return {'args': [hx(raw) if rng.random() < .94 else rng.choice([None, 5, True])]}
+        if name == 'FILETIMEtoUNIXtime':
+            ft = rng.choice([116444736000000000, 116444736000000001, 116444736005000000, 133000000000000000, 0, 116444735999999999, 129000000000000000, 2**62, 1.33e17, hx('133000000000000000'),
+                             hx('abc'), None, True, -5, 132999999999999999, 116444736000000000 + 5000000, 116444736000000000 + 15000000, 116444736000000000 + 25000000])
+            args = [ft]
+            if rng.random() < .6:
+                args.append(rng.choice([True, False, 1, 0]))
+            return {'args': args}
+        if name == 'TrimTerm':
+            return {'args': [hx(rng.choice(['abc\x00\x00', 'abc', '', '\x00\x00', '\x00', 'a\x00b\x00', 'x\x00\x00\x00\x00', 'ab\x00', b'a\x00\x00\x00'.decode('latin-1')]))]}
+        return {'args': [rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 0xFFFF, 0x10, 255, -1, hx('1'), hx(''), 1.5, None, True, False])]}
+    if cls == 'getid3_riff':
+        if name == 'parseWAVEFORMATex':
+            raw = bytes(rng.getrandbits(8) for _ in range(rng.choice([16, 18, 16, 20, 14, 2, 0, 17, 30])))
+            if rng.random() < .4:
+                raw = bytes([rng.choice([1, 2, 3, 0x11, 0x55, 0x161, 0xFFFE, 0xFFFF, 7, 0] ) & 0xff, rng.choice([0, 1, 2])]) + raw[2:]
+            return {'args': [hx(raw) if rng.random() < .96 else rng.choice([None, 5, True])]}
+        if name == 'ParseBITMAPINFOHEADER':
+            raw = bytes(rng.getrandbits(8) for _ in range(rng.choice([40, 40, 40, 36, 20, 0, 44, 16])))
+            args = [hx(raw) if rng.random() < .96 else rng.choice([None, 5, True])]
+            if rng.random() < .6:
+                args.append(rng.choice([True, False, 1, 0, None, hx('0')]))
+            return {'args': args}
+        if name == 'ParseDIVXTAG':
+            def tag():
+                parts = [rng.choice(['Title', '  padded  ', '', 'T' * 40]).ljust(32, ' ')[:32], rng.choice(['Artist', '', 'A' * 30]).ljust(28, '\x00')[:28],
+                         rng.choice(['2024', '99', '', 'abcd', '0000', ' 12 ']).ljust(4, ' ')[:4], rng.choice(['A comment', '', 'C' * 60]).ljust(48, ' ')[:48],
+                         rng.choice(['0', '7', '21', '22', '255', '', 'abc', ' 3']).ljust(3, ' ')[:3]]
+                return ''.join(parts).encode('latin-1') + bytes([rng.choice([0, 1, 3, 5, 6, 200])])
+            raw = tag() if rng.random() < .92 else bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 10, 100, 116, 130])))
+            args = [hx(raw) if rng.random() < .97 else rng.choice([None, 5])]
+            if rng.random() < .6:
+                args.append(rng.choice([True, False, 1, 0]))
+            return {'args': args}
+        if name == 'parseComments':
+            keys = ['IART', 'INAM', 'ICMT', 'IGNR', '____', 'IXXX', 'ISFT', 'ICRD']
+            info = []
+            for k in rng.sample(keys, rng.randint(0, 5)):
+                entries = [(rng.choice([0, 1, 'a']), arr([('data', hx(rng.choice(['Song', '  padded  ', '', '0', ' ', 'café', 'x\x00y'])))]) if rng.random() < .9 else arr([('size', 3)])) for _ in range(rng.randint(0, 3))]
+                info.append((k, arr(entries)))
+            target = []
+            for k in rng.sample(['artist', 'title', 'comment', 'genre', 'other'], rng.randint(0, 3)):
+                target.append((k, seq([hx('old')]) if rng.random() < .8 else seq([])))
+            return {'byref': {'args': [arr(info) if rng.random() < .96 else rng.choice([None, 5, hx('x'), seq([])]), arr(target) if rng.random() < .95 else None]}}
+        if name == 'wFormatTagLookup':
+            return {'args': [rng.choice([0, 1, 2, 3, 6, 7, 0x11, 0x55, 0x161, 0x2000, 0xFFFE, 0xFFFF, 0x10000, -1, 0x1234, 85, rng.randrange(0, 0x20000), 1.0, True, None])]}
+        if name == 'fourccLookup':
+            return {'args': [hx(rng.choice(['MJPG', 'DIVX', 'XVID', 'H264', 'avc1', 'swot', '____', 'ZPEG', 'YV12', 'cvid', 'mp4v', 'MSVC', 'nope', '', 'DIV', 'Mjpg', 'ébcd', 'WMV1', 'VP80'])) if rng.random() < .94 else rng.choice([None, 5, True])]}
+        return {'args': [hx(rng.choice(['©kwd', '©BPM', '©trt', 'kwd', 'nope', '', '©ZZZ', '©des', '©alb'])) if rng.random() < .94 else rng.choice([None, 5, True])]}
+    return {'args': [scalar()]}
+
+
+GETID3_SIGNATURES = [b'\x0b\x77', b'ADIF', b'\xff\xf1', b'\xff\xf9', b'\xff\xfb', b'\xff\xfa', b'\xff\xe3', b'ID3', b'OggS', b'fLaC', b'RIFF\x00\x00\x00\x00WAVE', b'RIFF\x00\x00\x00\x00AVI ',
+                     b'MThd', b'\x1a\x45\xdf\xa3', b'\x00\x00\x00\x18ftypmp42', b'\x00\x00\x00\x14ftypqt  ', b'FLV\x01', b'GIF89a', b'GIF87a', b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff\xe0',
+                     b'BM', b'PK\x03\x04', b'%PDF-1.4', b'7z\xbc\xaf\x27\x1c', b'MAC ', b'wvpk', b'TTA1', b'TTA2', b'FORM\x00\x00\x00\x00AIFF', b'.snd', b'MP+', b'MPCK', b'\x30\x26\xb2\x75\x8e\x66\xcf\x11',
+                     b'RIFX', b'\x00\x00\x01\xba', b'\x00\x00\x01\xb3', b'\x1f\x8b', b'Rar!\x1a\x07', b'\x7fELF', b'MZ', b'II*\x00', b'MM\x00*', b'RIFF\x00\x00\x00\x00WEBP', b'\x00\x00\x01\x00',
+                     b'%!PS', b'OggS\x00\x02', b'FWS', b'CWS', b'\x4d\x41\x43\x20', b'Creative Voice File', b'DTSHDHDR', b'\x7f\xfe\x80\x01', b'\xfe\x7f\x01\x80', b'SIT!', b'BZh', b'SZDD', b'\xd0\xcf\x11\xe0']
+
+
+def getid3_format_program(rng, function):
+    name = function.split('::')[1]
+    if name == 'GetFileFormatArray':
+        return {'inst': {}, 'args': []}
+    sig = rng.choice(GETID3_SIGNATURES)
+    r = rng.random()
+    if r < .55:
+        data = sig + bytes(rng.getrandbits(8) for _ in range(rng.randint(0, 40)))
+    elif r < .7:
+        data = bytes(rng.getrandbits(8) for _ in range(rng.randint(0, 20))) + sig
+    elif r < .85:
+        data = bytes(rng.getrandbits(8) for _ in range(rng.randint(0, 40)))
+    elif r < .92:
+        data = b'FILE "track.wav" WAVE\nTRACK 01 AUDIO'
+    else:
+        data = rng.choice([b'', b'\x00', b'\x40\x30\x20', b'\x51\x22\x60', b'\x01\x2a\x00'])
+    args = [hx(data)]
+    if rng.random() < .8:
+        args.append(hx(rng.choice(['', 'song.mp3', 'a.MP2', 'b.mp1', 'c.mpa', 'x.mpc', 'y.mpp', 'z.mp+', 'd.cue', 'e.CUE', 'f.txt', 'g.mp3\n', 'h.mp4', 'mp3', '.mp3', 'a.cue\n'])))
+    return {'inst': {}, 'args': args}
 
 
 def phpmailer_program2(rng, function):
@@ -3421,6 +3680,10 @@ def ai_model_config_program(rng, method):
 
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
+    if function.startswith('getID3::'):
+        return [getid3_format_program(rng, function) for _ in range(COUNTS[function])]
+    if function.split('::')[0] in ('getid3_id3v2', 'getid3_mp3', 'getid3_matroska', 'getid3_riff', 'getid3_asf'):
+        return [getid3_module_program2(rng, function) for _ in range(COUNTS[function])]
     if function.split('::')[0] in GETID3_MODULES:
         return [getid3_module_program(rng, function) for _ in range(COUNTS[function])]
     if function in MAIL_EXTRA:

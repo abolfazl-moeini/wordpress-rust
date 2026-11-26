@@ -1290,6 +1290,13 @@ impl MailerObject {
                 self.put("Debugoutput", s(b"echo"));
                 Ok(Value::Null)
             }
+            "createBody" => self.create_body().map(Value::String),
+            "setBoundaries" => {
+                self.set_boundaries();
+                Ok(Value::Null)
+            }
+            "generateId" => Ok(Value::String(MailerObject::generate_id())),
+            "rfcDate" => Ok(Value::String(crate::mailer_mime::rfc_date())),
             "getLE" => Ok(Value::String(self.le.clone())),
             "setLE" => {
                 self.le = arg(0).to_string_bytes();
