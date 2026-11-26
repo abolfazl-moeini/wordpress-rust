@@ -140,6 +140,13 @@ MAILER_METHODS = ['isHTML', 'isSMTP', 'isMail', 'isSendmail', 'isQmail', 'parseS
 for _m in MAILER_METHODS:
     COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
     SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
+MAIL_EXTRA = ['PHPMailer\\PHPMailer\\POP3::setError', 'PHPMailer\\PHPMailer\\POP3::getErrors', 'PHPMailer\\PHPMailer\\POP3::checkResponse', 'PHPMailer\\PHPMailer\\POP3::catchWarning',
+              'PHPMailer\\PHPMailer\\POP3::stripControls', 'PHPMailer\\PHPMailer\\DSNConfigurator::mailer', 'PHPMailer\\PHPMailer\\DSNConfigurator::configure', 'PHPMailer\\PHPMailer\\DSNConfigurator::parseDSN',
+              'PHPMailer\\PHPMailer\\DSNConfigurator::applyConfig', 'PHPMailer\\PHPMailer\\DSNConfigurator::configureSMTP', 'PHPMailer\\PHPMailer\\DSNConfigurator::configureOptions',
+              'PHPMailer\\PHPMailer\\DSNConfigurator::parseUrl', 'PHPMailer\\PHPMailer\\Exception::errorMessage']
+for _m in MAIL_EXTRA:
+    COUNTS[_m] = 192
+    SOURCES[_m] = 'wp-includes/PHPMailer/' + _m.split('\\')[2].split('::')[0] + '.php'
 SP_OBJ = {
     'SimplePie\\XML\\Declaration\\Parser': ('XML/Declaration/Parser.php', 'xmldecl', ['__construct', 'before_version_name', 'encoding_equals', 'encoding_name', 'encoding_value', 'get_value',
                                                                            'has_data', 'parse', 'skip_whitespace', 'standalone_equals', 'standalone_name', 'standalone_value',
@@ -1611,6 +1618,107 @@ def mailer_program(rng, function):
     return {'mailer': {'exceptions': exceptions, 'ops': ops}}
 
 
+MAIL_DSNS = ['smtp://user:pass@smtp.example.com:587', 'smtps://smtp.example.com', 'smtps://u:p@host:2525?SMTPAutoTLS=0', 'mail://localhost', 'sendmail://localhost', 'qmail://x',
+             'smtp://host?CharSet=utf-8&WordWrap=70&Priority=1&SMTPDebug=2', 'smtp://host?Unknown=1', 'smtp://host?Mailer=x', 'ftp://host', 'smtp:/nohost', 'nohost', '',
+             'smtp://host:99999999', 'smtp://:pass@host', 'smtp://user@host', 'smtp://host?AllowEmpty=true&SingleTo=0&do_verp=1', 'smtp://host?a[]=1',
+             'smtp://host?SMTPOptions[ssl][verify_peer]=0', 'smtp://host?Subject=a%20b&XMailer=', 'smtp://host?CustomHeader=x', 'smtp://host?0=1', 'smtp://host?',
+             'smtp://host?WordWrap[]=1', 'sendmail://h?Sender=x', 'smtp://user:p%40ss@h:25/path?x', '//host', 'smtp://[::1]:25', 'SMTP://host', 'smtp://host#frag', 'mail://u@h',
+             'smtp://h?Priority=abc', 'smtp://h?SMTPDebug=3x', 'smtp://h?Hostname=x&Port=1&Username=u&Password=p&ErrorInfo=e&SMTPAuth=1', 'smtp://h?ContentType=text/html&Encoding=base64',
+             'smtp://h?UseSendmailOptions=0&DKIM_copyHeaderFields=false&SMTPKeepAlive=yes', 'smtp://h?exceptions=1', 'smtp://h?Priority[]=5', 'smtp://h?SMTPSecure=ssl&SMTPAutoTLS=',
+             'smtp://h?CharSet=%C3%A9', 'smtp://h?a=1&a=2', 'smtp://h?%53%75bject=x', 'smtp://h?Sub ject=x', 'smtp://h?WordWrap=-5', 'smtp://h?Priority=9999999999999999999',
+             'mail://h?Mailer=smtp', 'x://h', 'smtp://h:0', 'smtp://h:65535', 'smtps://h:25', 'smtps://u@h', 'smtps://h?SMTPDebug=1', ' smtp://h', 'smtp://h ', 'smtp:///x', 'smtp://h?XMailer=%20', 'smtp://h?CharSet=utf-8', 'smtp://h?WordWrap=50&Subject=Hi', 'smtp://h?SMTPAutoTLS=0&do_verp=1', 'smtp://u:p@h:587?SMTPSecure=tls&Timeout=30', 'smtps://h?Encoding=base64&XMailer=Mine',
+             'smtp://h?Priority=3', 'smtp://h?AllowEmpty=1&SingleTo=1', 'sendmail://h?CharSet=iso-8859-1', 'mail://h?WordWrap=76', 'smtp://h?Host=other&AuthType=LOGIN&Helo=me.example']
+MAIL_OPTION_KEYS = ['CharSet', 'WordWrap', 'Priority', 'SMTPDebug', 'AllowEmpty', 'SingleTo', 'Subject', 'XMailer', 'Hostname', 'Mailer', 'Port', 'Nope', 'Body', 'SMTPSecure', 'do_verp',
+                    'UseSendmailOptions', 'DKIM_copyHeaderFields', 'SMTPKeepAlive', 'SMTPAutoTLS', 'ContentType', 'smtp', 'exceptions', 'ErrorInfo', 'Username']
+MAIL_OPTION_KEYS_OK = ['CharSet', 'WordWrap', 'Priority', 'SMTPDebug', 'AllowEmpty', 'SingleTo', 'Subject', 'XMailer', 'Body', 'SMTPSecure', 'do_verp', 'UseSendmailOptions',
+                       'DKIM_copyHeaderFields', 'SMTPKeepAlive', 'SMTPAutoTLS', 'ContentType', 'Encoding', 'Host', 'Timeout', 'AuthType', 'Helo', 'Sender', 'From', 'Debugoutput']
+MAIL_OPTION_VALUES = ['1', '0', '', 'abc', '70', 'false', 'true', 'x y', '5x', '-3', '1e2', ' 7']
+
+
+def mail_extra_program(rng, function):
+    name = function.split('::')[1]
+    if '\\POP3::' in function:
+        return pop3_program(rng, name)
+    if name == 'errorMessage':
+        pool = ['plain', '<b>bold</b> & "quoted" \'single\'', '', 'caf\u00e9 \u20ac', 'a&amp;b', 'tab\there\nnewline', '0']
+        if rng.random() < .25:
+            return {'mailexc': hx(bytes(rng.choice([0x41, 0xff, 0xc3, 0x28, 0x80, 0xe2, 0x82, 0xac, 0x3c, 0x26]) for _ in range(rng.randint(1, 8))))}
+        return {'mailexc': hx(rng.choice(pool))}
+    exceptions = rng.choice([None, None, True, False, 1, 0])
+    mailer = {'mailer_obj': 1}
+    dsn = hx(rng.choice(MAIL_DSNS)) if rng.random() < .96 else rng.choice([None, 5, True, seq([])])
+    if name == 'mailer':
+        args = [dsn] + ([rng.choice([None, True, False, 1, 0])] if rng.random() < .5 else [])
+    elif name == 'configure':
+        args = [mailer, dsn]
+    elif name in ('parseDSN', 'parseUrl'):
+        args = [dsn]
+    else:
+        def config():
+            pairs = []
+            if rng.random() < .93:
+                pairs.append(('scheme', hx(rng.choice(['smtp', 'smtps', 'mail', 'sendmail', 'qmail', 'ftp', '', '0', 'SMTP']))))
+            if rng.random() < .9:
+                pairs.append(('host', hx(rng.choice(['h.example.com', 'localhost', '', '0']))))
+            if rng.random() < .4:
+                pairs.append(('port', rng.choice([25, 465, 587, 0, 99999])))
+            if rng.random() < .4:
+                pairs.append(('user', hx(rng.choice(['u', '', '0', 'me@x']))))
+            if rng.random() < .4:
+                pairs.append(('pass', hx(rng.choice(['p', '', '0', 'secret']))))
+            if rng.random() < .4:
+                pairs.append(('query', options()))
+            return arr(pairs)
+
+        def options():
+            pairs = []
+            for _ in range(rng.choice([0, 1, 2, 3])):
+                key = rng.choice(MAIL_OPTION_KEYS_OK) if rng.random() < .75 else (rng.choice(MAIL_OPTION_KEYS) if rng.random() < .85 else rng.choice([0, 1]))
+                value = hx(rng.choice(MAIL_OPTION_VALUES)) if rng.random() < .85 else rng.choice([seq([hx('1')]), seq([]), None, True])
+                pairs.append((key, value))
+            return arr(pairs)
+        if name == 'configureOptions':
+            args = [mailer, options()]
+        else:
+            args = [mailer, config()]
+    return {'dsn': {'m': name, 'exceptions': exceptions, 'args': args}}
+
+
+POP3_TEXTS = ['+OK POP3 ready', '-ERR bad', '', '+OK', '+OKAY', ' +OK', 'ok', 'x+OK', '+ok', "+OK\r\n", 'Err: <x>', '0', 'caf\u00e9']
+
+
+def pop3_program(rng, name):
+    ops = []
+    for _ in range(rng.choice([0, 0, 1, 2, 3, 5])):
+        r = rng.random()
+        if r < .5:
+            ops.append({'m': 'checkResponse', 'a': [hx(rng.choice(POP3_TEXTS))]})
+        elif r < .8:
+            ops.append({'m': 'setError', 'a': [rng.choice([hx('boom'), hx(''), 5, None, True, seq([hx('x')])])]})
+        else:
+            ops.append({'m': 'catchWarning', 'a': [rng.choice([2, 8, 0, hx('x')]), hx(rng.choice(['fsockopen(): failed', '', 'a;b'])), hx('/p/f.php'), rng.choice([1, 99, 0])]})
+    if name == 'setError':
+        a = [rng.choice([hx('boom'), hx(''), hx('Not connected to POP3 server'), 5, 1.5, None, True, False, seq([hx('x')]), seq([])])]
+    elif name == 'getErrors':
+        a = []
+    elif name == 'checkResponse':
+        a = [hx(rng.choice(POP3_TEXTS)) if rng.random() < .93 else rng.choice([None, 5, True, seq([])])]
+    elif name == 'catchWarning':
+        a = [rng.choice([2, 8, 0, 256, hx('2'), None]), rng.choice([hx('fsockopen(): Unable'), hx(''), hx('a b'), 5, None]), rng.choice([hx('/p/f.php'), hx(''), None]), rng.choice([1, 99, 0, hx('7'), None])]
+    else:
+        text = rng.choice(['plain', 'a\x00b\x1fc\x7fd', '', 'caf\u00e9\n\t', '\r\n', 'x\x7f', '\x01\x02'])
+        if rng.random() < .2:
+            a = [hx(bytes(rng.choice([0x41, 0x00, 0xff, 0xc3, 0x28, 0x1f, 0x7f]) for _ in range(rng.randint(0, 6))))]
+        elif rng.random() < .1:
+            a = [rng.choice([None, 5, True, seq([])])]
+        else:
+            a = [hx(text)]
+    ops.append({'m': name, 'a': a})
+    if rng.random() < .4:
+        ops.append({'m': 'getErrors', 'a': []})
+    return {'pop3': ops}
+
+
 def phpmailer_program2(rng, function):
     name = function.split('::')[1]
     if name == 'utf8CharBoundary':
@@ -2790,6 +2898,8 @@ def ai_tok_exc_program(rng):
 
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
+    if function in MAIL_EXTRA:
+        return [mail_extra_program(rng, function) for _ in range(COUNTS[function])]
     cls, method = function.rsplit('::', 1)
     cls = cls.split('\\', 2)[2] if cls.startswith('WpOrg') else cls.split('\\')[-1]
     n = COUNTS[function]

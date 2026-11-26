@@ -6,11 +6,13 @@
 //! the PHPMailer object by reference) are refused explicitly.
 #![forbid(unsafe_code)]
 
+pub mod dsn;
 pub mod mailer_obj;
 mod mailer_tables;
 pub mod notify;
 pub mod phpmailer;
 pub mod phpmailer_lib;
+pub mod pop3;
 pub mod smtp_state;
 pub mod transport;
 

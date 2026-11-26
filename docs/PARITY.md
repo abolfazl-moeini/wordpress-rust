@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 108 |
-| class | 824 | 364 |
+| class | 824 | 366 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2461 |
 | hook | 3110 | 524 |
-| method | 7528 | 2968 |
+| method | 7528 | 2981 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -558,8 +558,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | IXR_Request | wp-includes/IXR/class-IXR-request.php | verified | wprs_http_client::ixr_classes; suite:IXR_Request::getXml |
 | class | IXR_Server | wp-includes/IXR/class-IXR-server.php | not started |  |
 | class | IXR_Value | wp-includes/IXR/class-IXR-value.php | verified | wprs_http_client::ixr_classes; suite:IXR_Value::getXml |
-| class | PHPMailer\PHPMailer\DSNConfigurator | wp-includes/PHPMailer/DSNConfigurator.php | not started |  |
-| class | PHPMailer\PHPMailer\Exception | wp-includes/PHPMailer/Exception.php | not started |  |
+| class | PHPMailer\PHPMailer\DSNConfigurator | wp-includes/PHPMailer/DSNConfigurator.php | verified | wprs_mail::dsn; suite:PHPMailer\PHPMailer\DSNConfigurator::applyConfig, suite:PHPMailer\PHPMailer\DSNConfigurator::configure, suite:PHPMailer\PHPMailer\DSNConfigurator::configureOptions, suite:PHPMailer\PHPMailer\DSNConfigurator::configureSMTP, suite:PHPMailer\PHPMailer\DSNConfigurator::mailer, suite:PHPMailer\PHPMailer\DSNConfigurator::parseDSN, suite:PHPMailer\PHPMailer\DSNConfigurator::parseUrl |
+| class | PHPMailer\PHPMailer\Exception | wp-includes/PHPMailer/Exception.php | verified | wprs_mail::dsn::error_message; suite:PHPMailer\PHPMailer\Exception::errorMessage |
 | class | PHPMailer\PHPMailer\OAuth | wp-includes/PHPMailer/OAuth.php | not started |  |
 | class | PHPMailer\PHPMailer\OAuthTokenProvider | wp-includes/PHPMailer/OAuthTokenProvider.php | not started |  |
 | class | PHPMailer\PHPMailer\PHPMailer | wp-includes/PHPMailer/PHPMailer.php | not started |  |
@@ -10585,14 +10585,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | IXR_Value::calculateType | wp-includes/IXR/class-IXR-value.php | verified | wprs_http_client::ixr_classes::calculateType; suite:IXR_Value::calculateType |
 | method | IXR_Value::getXml | wp-includes/IXR/class-IXR-value.php | verified | wprs_http_client::ixr_classes::getXml; suite:IXR_Value::getXml |
 | method | IXR_Value::isStruct | wp-includes/IXR/class-IXR-value.php | verified | wprs_http_client::ixr_classes::isStruct; suite:IXR_Value::isStruct |
-| method | PHPMailer\PHPMailer\DSNConfigurator::applyConfig | wp-includes/PHPMailer/DSNConfigurator.php | not started |  |
-| method | PHPMailer\PHPMailer\DSNConfigurator::configure | wp-includes/PHPMailer/DSNConfigurator.php | not started |  |
-| method | PHPMailer\PHPMailer\DSNConfigurator::configureOptions | wp-includes/PHPMailer/DSNConfigurator.php | not started |  |
-| method | PHPMailer\PHPMailer\DSNConfigurator::configureSMTP | wp-includes/PHPMailer/DSNConfigurator.php | not started |  |
-| method | PHPMailer\PHPMailer\DSNConfigurator::mailer | wp-includes/PHPMailer/DSNConfigurator.php | not started |  |
-| method | PHPMailer\PHPMailer\DSNConfigurator::parseDSN | wp-includes/PHPMailer/DSNConfigurator.php | not started |  |
-| method | PHPMailer\PHPMailer\DSNConfigurator::parseUrl | wp-includes/PHPMailer/DSNConfigurator.php | not started |  |
-| method | PHPMailer\PHPMailer\Exception::errorMessage | wp-includes/PHPMailer/Exception.php | not started |  |
+| method | PHPMailer\PHPMailer\DSNConfigurator::applyConfig | wp-includes/PHPMailer/DSNConfigurator.php | verified | wprs_mail::dsn::apply_config; suite:PHPMailer\PHPMailer\DSNConfigurator::applyConfig |
+| method | PHPMailer\PHPMailer\DSNConfigurator::configure | wp-includes/PHPMailer/DSNConfigurator.php | verified | wprs_mail::dsn::configure; suite:PHPMailer\PHPMailer\DSNConfigurator::configure |
+| method | PHPMailer\PHPMailer\DSNConfigurator::configureOptions | wp-includes/PHPMailer/DSNConfigurator.php | verified | wprs_mail::dsn::configure_options; suite:PHPMailer\PHPMailer\DSNConfigurator::configureOptions |
+| method | PHPMailer\PHPMailer\DSNConfigurator::configureSMTP | wp-includes/PHPMailer/DSNConfigurator.php | verified | wprs_mail::dsn::configure_smtp; suite:PHPMailer\PHPMailer\DSNConfigurator::configureSMTP |
+| method | PHPMailer\PHPMailer\DSNConfigurator::mailer | wp-includes/PHPMailer/DSNConfigurator.php | verified | wprs_mail::dsn::mailer; suite:PHPMailer\PHPMailer\DSNConfigurator::mailer |
+| method | PHPMailer\PHPMailer\DSNConfigurator::parseDSN | wp-includes/PHPMailer/DSNConfigurator.php | verified | wprs_mail::dsn::parse_dsn; suite:PHPMailer\PHPMailer\DSNConfigurator::parseDSN |
+| method | PHPMailer\PHPMailer\DSNConfigurator::parseUrl | wp-includes/PHPMailer/DSNConfigurator.php | verified | wprs_mail::dsn::parse_url; suite:PHPMailer\PHPMailer\DSNConfigurator::parseUrl |
+| method | PHPMailer\PHPMailer\Exception::errorMessage | wp-includes/PHPMailer/Exception.php | verified | wprs_mail::dsn::error_message; suite:PHPMailer\PHPMailer\Exception::errorMessage |
 | method | PHPMailer\PHPMailer\OAuth::__construct | wp-includes/PHPMailer/OAuth.php | not started |  |
 | method | PHPMailer\PHPMailer\OAuth::getGrant | wp-includes/PHPMailer/OAuth.php | not started |  |
 | method | PHPMailer\PHPMailer\OAuth::getOauth64 | wp-includes/PHPMailer/OAuth.php | not started |  |
@@ -10728,17 +10728,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | PHPMailer\PHPMailer\PHPMailer::validateEncoding | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::mailer_obj::MailerObject::validate_encoding; suite:PHPMailer\PHPMailer\PHPMailer::validateEncoding |
 | method | PHPMailer\PHPMailer\PHPMailer::wrapText | wp-includes/PHPMailer/PHPMailer.php | verified | wprs_mail::phpmailer_lib::wrap_text; suite:PHPMailer\PHPMailer\PHPMailer::wrapText |
 | method | PHPMailer\PHPMailer\POP3::authorise | wp-includes/PHPMailer/POP3.php | not started |  |
-| method | PHPMailer\PHPMailer\POP3::catchWarning | wp-includes/PHPMailer/POP3.php | not started |  |
-| method | PHPMailer\PHPMailer\POP3::checkResponse | wp-includes/PHPMailer/POP3.php | not started |  |
+| method | PHPMailer\PHPMailer\POP3::catchWarning | wp-includes/PHPMailer/POP3.php | verified | wprs_mail::pop3::Pop3::catch_warning; suite:PHPMailer\PHPMailer\POP3::catchWarning |
+| method | PHPMailer\PHPMailer\POP3::checkResponse | wp-includes/PHPMailer/POP3.php | verified | wprs_mail::pop3::Pop3::check_response; suite:PHPMailer\PHPMailer\POP3::checkResponse |
 | method | PHPMailer\PHPMailer\POP3::connect | wp-includes/PHPMailer/POP3.php | not started |  |
 | method | PHPMailer\PHPMailer\POP3::disconnect | wp-includes/PHPMailer/POP3.php | not started |  |
-| method | PHPMailer\PHPMailer\POP3::getErrors | wp-includes/PHPMailer/POP3.php | not started |  |
+| method | PHPMailer\PHPMailer\POP3::getErrors | wp-includes/PHPMailer/POP3.php | verified | wprs_mail::pop3::Pop3::call; suite:PHPMailer\PHPMailer\POP3::getErrors |
 | method | PHPMailer\PHPMailer\POP3::getResponse | wp-includes/PHPMailer/POP3.php | not started |  |
 | method | PHPMailer\PHPMailer\POP3::login | wp-includes/PHPMailer/POP3.php | not started |  |
 | method | PHPMailer\PHPMailer\POP3::popBeforeSmtp | wp-includes/PHPMailer/POP3.php | not started |  |
 | method | PHPMailer\PHPMailer\POP3::sendString | wp-includes/PHPMailer/POP3.php | not started |  |
-| method | PHPMailer\PHPMailer\POP3::setError | wp-includes/PHPMailer/POP3.php | not started |  |
-| method | PHPMailer\PHPMailer\POP3::stripControls | wp-includes/PHPMailer/POP3.php | not started |  |
+| method | PHPMailer\PHPMailer\POP3::setError | wp-includes/PHPMailer/POP3.php | verified | wprs_mail::pop3::Pop3::set_error; suite:PHPMailer\PHPMailer\POP3::setError |
+| method | PHPMailer\PHPMailer\POP3::stripControls | wp-includes/PHPMailer/POP3.php | verified | wprs_mail::pop3::strip_controls; suite:PHPMailer\PHPMailer\POP3::stripControls |
 | method | PHPMailer\PHPMailer\SMTP::authenticate | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | PHPMailer\PHPMailer\SMTP::client_send | wp-includes/PHPMailer/SMTP.php | not started |  |
 | method | PHPMailer\PHPMailer\SMTP::close | wp-includes/PHPMailer/SMTP.php | not started |  |

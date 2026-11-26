@@ -237,6 +237,37 @@ fn file_is_accessible(path_value: &Value) -> R<bool> {
     Ok(readable)
 }
 
+/// Properties declared `protected` (not visible to `get_object_vars()` from
+/// outside the class).
+const NON_PUBLIC: [&str; 26] = [
+    "MIMEBody",
+    "MIMEHeader",
+    "mailHeader",
+    "SMTPXClient",
+    "oauth",
+    "SingleToArray",
+    "smtp",
+    "to",
+    "cc",
+    "bcc",
+    "ReplyTo",
+    "all_recipients",
+    "RecipientsQueue",
+    "ReplyToQueue",
+    "attachment",
+    "CustomHeader",
+    "lastMessageID",
+    "message_type",
+    "boundary",
+    "error_count",
+    "sign_cert_file",
+    "sign_key_file",
+    "sign_extracerts_file",
+    "sign_key_pass",
+    "exceptions",
+    "uniqueid",
+];
+
 /// `PHPMailer::idnSupported()` of the reference build (intl and mbstring).
 pub fn idn_supported() -> bool {
     true
@@ -318,6 +349,18 @@ impl MailerObject {
     /// `PHPMailer::$language[ $name ]` as text.
     pub fn language_entry(&self, name: &[u8]) -> Option<Vec<u8>> {
         self.language.get_bytes(name).map(Value::to_string_bytes)
+    }
+
+    /// `get_object_vars( $mailer )` from outside the class: the public properties.
+    pub fn public_properties(&self) -> PhpArray {
+        let mut out = PhpArray::new();
+        for (k, v) in self.props.iter() {
+            let hidden = matches!(k, Key::String(n) if NON_PUBLIC.iter().any(|h| h.as_bytes() == n.as_slice()));
+            if !hidden {
+                out.insert(k.clone(), v.clone());
+            }
+        }
+        out
     }
 
     /// The instance properties in declaration order.

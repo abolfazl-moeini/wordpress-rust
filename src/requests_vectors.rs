@@ -3041,6 +3041,11 @@ fn mailer_program(spec: &Json) -> Result<Json, String> {
         });
         results.push(reply(result));
     }
+    Ok(json!({"results": results, "state": mailer_state(&mailer)}))
+}
+
+/// The object's properties plus the static validator/language summary.
+fn mailer_state(mailer: &wprs_mail::mailer_obj::MailerObject) -> Json {
     let mut state = mailer.properties();
     let text = |bytes: &[u8]| Value::String(bytes.to_vec());
     let put = |state: &mut wprs_php::PhpArray, name: &str, value: Value| {
@@ -3059,12 +3064,113 @@ fn mailer_program(spec: &Json) -> Result<Json, String> {
             .language_entry(b"invalid_address")
             .map_or(Value::Null, |v| text(&v)),
     );
-    Ok(json!({"results": results, "state": value_out(&Value::Array(state))}))
+    value_out(&Value::Array(state))
+}
+
+/// A `DSNConfigurator` call on a fresh PHPMailer; `{"mailer_obj": 1}` arguments
+/// are that mailer.
+fn dsn_program(spec: &Json) -> Result<Json, String> {
+    use wprs_mail::{dsn, mailer_obj::MailerObject};
+    let exceptions = match spec.get("exceptions") {
+        Some(v) => value_in(v)?,
+        None => Value::Null,
+    };
+    let mut mailer = MailerObject::new(&exceptions);
+    let name = spec.get("m").and_then(Json::as_str).ok_or("m")?;
+    let raw = spec.get("args").and_then(Json::as_array).ok_or("args")?;
+    let mut args: Vec<Option<Value>> = Vec::new();
+    for a in raw {
+        args.push(if a.get("mailer_obj").is_some() {
+            None
+        } else {
+            Some(value_in(a)?)
+        });
+    }
+    let arg = |i: usize| args.get(i).cloned().flatten().unwrap_or(Value::Null);
+    let object = || Value::Object {
+        class: "PHPMailer\\PHPMailer\\PHPMailer".to_owned(),
+        properties: wprs_php::PhpArray::new(),
+    };
+    let config = |v: Value| match v {
+        Value::Array(a) => a,
+        _ => wprs_php::PhpArray::new(),
+    };
+    let mut replaced: Option<MailerObject> = None;
+    let conv = |e: wprs_mail::phpmailer_lib::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let result: Result<Value, Thrown> = match name {
+        "parseUrl" => dsn::parse_url(&arg(0)).map_err(conv),
+        "parseDSN" => dsn::parse_dsn(&arg(0)).map(Value::Array).map_err(conv),
+        "applyConfig" => dsn::apply_config(&mut mailer, &config(arg(1)))
+            .map(|()| Value::Null)
+            .map_err(conv),
+        "configureSMTP" => {
+            dsn::configure_smtp(&mut mailer, &config(arg(1)));
+            Ok(Value::Null)
+        }
+        "configureOptions" => dsn::configure_options(&mut mailer, &arg(1))
+            .map(|()| Value::Null)
+            .map_err(conv),
+        "configure" => dsn::configure(&mut mailer, &arg(1))
+            .map(|()| object())
+            .map_err(conv),
+        "mailer" => dsn::mailer(&arg(0), &arg(1))
+            .map(|m| {
+                replaced = Some(m);
+                object()
+            })
+            .map_err(conv),
+        other => return Err(format!("unknown DSNConfigurator method {other}")),
+    };
+    let state = mailer_state(replaced.as_ref().unwrap_or(&mailer));
+    Ok(json!({"result": reply(result), "state": state}))
+}
+
+/// A POP3 object: each op (a method call or a property write), then its properties.
+fn pop3_program(spec: &Json) -> Result<Json, String> {
+    let mut pop3 = wprs_mail::pop3::Pop3::new();
+    let mut results = Vec::new();
+    for op in spec.as_array().ok_or("pop3 ops")? {
+        if let Some(prop) = op.get("prop").and_then(Json::as_str) {
+            pop3.assign(prop, value_in(op.get("value").ok_or("value")?)?);
+            results.push(json!({"ok": null}));
+            continue;
+        }
+        let name = op.get("m").and_then(Json::as_str).ok_or("m")?;
+        let args: Vec<Value> = match op.get("a").and_then(Json::as_array) {
+            Some(list) => list.iter().map(value_in).collect::<Result<_, _>>()?,
+            None => Vec::new(),
+        };
+        results.push(reply(pop3.call(name, &args).map_err(|e| Thrown {
+            class: e.class,
+            message: e.message,
+        })));
+    }
+    Ok(json!({"results": results, "state": value_out(&Value::Array(pop3.properties()))}))
+}
+
+/// `Exception::errorMessage()` for one message.
+fn mailexc_program(input: &Json) -> Result<Json, String> {
+    let message = value_in(input.get("mailexc").ok_or("mailexc")?)?;
+    Ok(reply(Ok(Value::String(wprs_mail::dsn::error_message(
+        &message.to_string_bytes(),
+    )))))
 }
 
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     if let Some(spec) = input.get("mailer") {
         return mailer_program(spec);
+    }
+    if let Some(spec) = input.get("dsn") {
+        return dsn_program(spec);
+    }
+    if let Some(spec) = input.get("pop3") {
+        return pop3_program(spec);
+    }
+    if input.get("mailexc").is_some() {
+        return mailexc_program(input);
     }
     if input.get("ai_enum").is_some() {
         return ai_enum_program(input);

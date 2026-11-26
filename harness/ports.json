@@ -48475,5 +48475,101 @@
     "cases": [
       "suite:PHPMailer\\PHPMailer\\PHPMailer::addStringEmbeddedImage"
     ]
+  },
+  "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::mailer": {
+    "rust": "wprs_mail::dsn::mailer",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::mailer"
+    ]
+  },
+  "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::configure": {
+    "rust": "wprs_mail::dsn::configure",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::configure"
+    ]
+  },
+  "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::parseDSN": {
+    "rust": "wprs_mail::dsn::parse_dsn",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::parseDSN"
+    ]
+  },
+  "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::applyConfig": {
+    "rust": "wprs_mail::dsn::apply_config",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::applyConfig"
+    ]
+  },
+  "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::configureSMTP": {
+    "rust": "wprs_mail::dsn::configure_smtp",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::configureSMTP"
+    ]
+  },
+  "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::configureOptions": {
+    "rust": "wprs_mail::dsn::configure_options",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::configureOptions"
+    ]
+  },
+  "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::parseUrl": {
+    "rust": "wprs_mail::dsn::parse_url",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::parseUrl"
+    ]
+  },
+  "method:wp-includes/PHPMailer/Exception.php:PHPMailer\\PHPMailer\\Exception::errorMessage": {
+    "rust": "wprs_mail::dsn::error_message",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\Exception::errorMessage"
+    ]
+  },
+  "class:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator": {
+    "rust": "wprs_mail::dsn",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::applyConfig",
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::configure",
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::configureOptions",
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::configureSMTP",
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::mailer",
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::parseDSN",
+      "suite:PHPMailer\\PHPMailer\\DSNConfigurator::parseUrl"
+    ]
+  },
+  "class:wp-includes/PHPMailer/Exception.php:PHPMailer\\PHPMailer\\Exception": {
+    "rust": "wprs_mail::dsn::error_message",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\Exception::errorMessage"
+    ]
+  },
+  "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::setError": {
+    "rust": "wprs_mail::pop3::Pop3::set_error",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\POP3::setError"
+    ]
+  },
+  "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::getErrors": {
+    "rust": "wprs_mail::pop3::Pop3::call",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\POP3::getErrors"
+    ]
+  },
+  "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::checkResponse": {
+    "rust": "wprs_mail::pop3::Pop3::check_response",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\POP3::checkResponse"
+    ]
+  },
+  "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::catchWarning": {
+    "rust": "wprs_mail::pop3::Pop3::catch_warning",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\POP3::catchWarning"
+    ]
+  },
+  "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::stripControls": {
+    "rust": "wprs_mail::pop3::strip_controls",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\POP3::stripControls"
+    ]
   }
 }
