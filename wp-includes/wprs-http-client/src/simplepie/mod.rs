@@ -3,6 +3,7 @@
 pub mod enclosure;
 pub mod gzdecode;
 pub mod http_parser;
+pub mod http_response;
 pub mod iri;
 pub mod misc;
 pub mod sniffer;
