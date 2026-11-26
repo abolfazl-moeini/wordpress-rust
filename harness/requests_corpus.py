@@ -96,7 +96,8 @@ for _m in ['uncompress', 'compress', 'check_ipv6', 'checkIPv6']:
     COUNTS[f'SimplePie\\Net\\IPv6::{_m}'] = 160
     SOURCES[f'SimplePie\\Net\\IPv6::{_m}'] = 'wp-includes/SimplePie/src/Net/IPv6.php'
 register('Utility\\FilteredIterator', 'Utility/FilteredIterator.php', ['__construct', '__unserialize', '__wakeup', 'current', 'unserialize'], 64)
-MISC_FUNCS = ['codepoint_to_utf8', 'is_remote_uri', 'space_separated_tokens', 'strip_comments', 'time_hms', 'uncomment_rfc822', 'atom_03_construct_type', 'atom_10_construct_type',
+MISC_FUNCS = ['absolutize_url', 'parse_url', 'compress_parse_url', 'normalize_url', 'fix_protocol', 'array_merge_recursive', 'element_implode', 'atom_10_content_construct_type',
+              'is_isegment_nz_nc', 'url_remove_credentials', 'encoding', 'codepoint_to_utf8', 'is_remote_uri', 'space_separated_tokens', 'strip_comments', 'time_hms', 'uncomment_rfc822', 'atom_03_construct_type', 'atom_10_construct_type',
               'parse_mime', 'percent_encoding_normalization', 'parse_str', 'windows_1252_to_utf8']
 for _m in MISC_FUNCS:
     COUNTS[f'SimplePie\\Misc::{_m}'] = 128
@@ -807,8 +808,96 @@ MISC_TEXT = ['', ' ', 'a', ' a  b\tc\nd\x0be\x0cf\rg ', 'plain text', 'x<!-- c -
 PERCENT = ['%41', '%7e', '%7E', '%5f', '%2f', '%2F', '%30', '%20', '%7f', '%ff', '%2d', '%2e', '%5a', '%61', '%7a', '%00']
 
 
+URL_BASES = ['http://example.com/a/b/c?x=1#f', 'https://user:pw@example.org:8080/dir/file.html?q=1', 'http://example.com', 'http://example.com/', 'ftp://ftp.example.net/pub/file.txt', 'file:///etc/hosts',
+             'http://EXAMPLE.com/%7Euser/a%2fb?q=%7e', 'mailto:someone@example.com', '/relative/only', 'no-scheme.example.com/path', '', 'http://[::1]/x', 'http://[2001:db8::1]:80/y', 'urn:isbn:0451450523',
+             'http://example.com/a/./b/../c', 'http://xn--bcher-kva.example/', 'http://bücher.example/ü?é#è', 'HTTP://Example.COM:80/', 'http://example.com:/p', 'tel:+1-816-555-1212',
+             'http://example.com/a b', 'javascript:alert(1)', '//cdn.example.com/lib.js', 'http://a.b/c?d', 'http://a.b/c#', 'http://user@host/', 'http://@host/', 'http://:pw@host/', 'http://host:99999/']
+URL_RELS = ['', 'x', '../x', './x', '/abs', '//other.example/y', '?q=2', '#frag', 'http://other.example/z', 'sub/dir/../file', '../../../../toohigh', 'a/b/c/../../d', '.', '..', 'x?y#z', 'mailto:a@b.c',
+            '%7Euser', 'café', 'a b', 'HTTP://UP.example/PATH', 'ftp://f/g', 'x:y', '1x:y', ':x', '[bad', 'a%zz', '//host', '//host:8080/p?q#f', 'g;x=1/../y', '/a/./b', '/a/../b', 'http:g', 'http:?y']
+
+
+def url_value(rng, pool=None):
+    pool = pool or URL_BASES + URL_RELS
+    return hx(rng.choice(pool))
+
+
+def misc_url_program(rng, name):
+    n = lambda: rng.choice(NON_STRINGS)
+    if name == 'absolutize_url':
+        if rng.random() < .06:
+            return {'args': [n(), url_value(rng)] if rng.random() < .5 else [url_value(rng), n()]}
+        return {'args': [url_value(rng, URL_RELS + URL_BASES), url_value(rng, URL_BASES)]}
+    if name in ('parse_url', 'normalize_url'):
+        return {'args': [url_value(rng) if rng.random() < .94 else n()]}
+    if name == 'compress_parse_url':
+        parts = [hx(rng.choice(['', 'http', 'https', 'HTTP', 'ftp', 'feed', '1x', 'a b', 'mailto'])), hx(rng.choice(['', 'example.com', 'user:pw@host:80', 'HOST:8080', '[::1]', 'bücher.example', 'a b', ':'])),
+                 hx(rng.choice(['', '/a/b', 'rel/path', '/a/./b/../c', '/%7e', '/a b', '//x', '/'])), hx(rng.choice(['', 'x=1', 'q=%7e&r', 'a b'])), rng.choice([hx(''), hx('frag'), None, hx('a b'), hx('%7e')])]
+        return {'args': parts[:rng.choice([0, 1, 2, 3, 4, 5, 5, 5])] if rng.random() < .95 else [n()]}
+    if name == 'fix_protocol':
+        urls = ['http://example.com/feed', 'https://example.com/feed.xml', 'feed://example.com/rss', 'feed:http://example.com/rss', 'example.com/feed', 'ftp://example.com/x', 'podcast://example.com/p',
+                'itpc://example.com/p', 'webcal://example.com/c', '', '/no-such-wprs-path-xyz', '/', 'no-such-wprs-file.xml', 'HTTP://UPPER.example.com/', 'localhost', 'example.com:8080/feed?x=1#f',
+                'http://example.com/feed?x=1#f', '//example.com/feed', 'feed://', 'x', 'urn:x:y', 'a b/c', 'ü.example/f']
+        args = [hx(rng.choice(urls))]
+        if rng.random() < .75:
+            args.append(rng.choice([1, 2, 3, 4, 0, 5, -1, hx('2'), 2.0, 3.0, True, None, hx('x'), seq([])]))
+        return {'args': args}
+    if name == 'array_merge_recursive':
+        def tree(depth):
+            out = []
+            for _ in range(rng.randint(0, 3)):
+                key = rng.choice([hx('a'), hx('b'), hx('c'), 0, 1, 2, hx('0'), hx('10'), hx('')])
+                if depth < 2 and rng.random() < .35:
+                    out.append((key, tree(depth + 1)))
+                else:
+                    out.append((key, rng.choice([hx('v'), 1, 2.5, True, None, hx(''), seq([hx('x')])])))
+            return arr(out)
+        if rng.random() < .07:
+            return {'args': [n(), tree(0)] if rng.random() < .5 else [tree(0), n()]}
+        return {'args': [tree(0), tree(0)]}
+    if name == 'element_implode':
+        def attribs():
+            items = []
+            for _ in range(rng.randint(0, 3)):
+                key = rng.choice([hx('href'), hx('CLASS'), hx('Title'), hx('data-x'), hx('')]) if rng.random() < .95 else rng.choice([0, 1])
+                data = rng.choice([hx('v'), hx('a "q" <b> & c'), hx(''), hx("it's"), hx('café'), hx(b'\xff\xfe'), hx('x&amp;y')]) if rng.random() < .93 else rng.choice([None, 5, 1.5, True])
+                items.append((key, arr([('data', data)]) if rng.random() < .95 else arr([])))
+            return arr(items)
+        element = [('tag', hx(rng.choice(['a', 'div', 'IMG', 'x-y', '']))), ('attribs', attribs()), ('self_closing', rng.choice([True, False, None, 0, 1, hx(''), hx('0'), hx('x')])),
+                   ('content', rng.choice([hx(''), hx('inner <b>text</b>'), hx('café'), None, 5]))]
+        if rng.random() < .1:
+            element = rng.sample(element, rng.randint(0, 3))
+        return {'args': [arr(element) if rng.random() < .95 else n()]}
+    if name == 'atom_10_content_construct_type':
+        types = ['text', 'html', 'xhtml', 'TEXT', ' Html ', 'text/plain', 'text/html', 'application/xhtml+xml', 'application/xml', 'image/svg+xml', 'application/json', '', 'x/xml', '+xml', '/xml', 'xml', 'Text/X', 'a+XML']
+        inner = [('type', hx(rng.choice(types)))] if rng.random() < .85 else ([('type', rng.choice([None, 5, 1.5, True, seq([])]))] if rng.random() < .5 else [])
+        attribs = arr([('', arr(inner))] if rng.random() < .93 else [('x', arr(inner))])
+        return {'args': [attribs if rng.random() < .96 else rng.choice([hx('str'), None, 5, seq([])])]}
+    if name == 'is_isegment_nz_nc':
+        pool = ['abc', 'a-b_c.d~e', 'café', '%41', '%4', '%zz', '%4a', '%4A', '', 'a b', 'a/b', 'a:b', 'a?b', 'a#b', ' ', '\u009f', '퟿' if False else '퟾', '豈', '﷏', '﷐', 'ﷰ', '￯', '￰',
+                '\U00010000', '\U0001fffd', '\U0001fffe', '\U000e0000', '\U000e1000', '\U000efffd', '\U000effff', 'a\n', 'a\n\n', '\n', 'a@b', "a'b", 'a!b$c&d(e)f*g+h,i;j=k', '[x]', '{x}', 'a\\b', '%41%42', 'a%', '%%41']
+        if rng.random() < .1:
+            return {'args': [hx(rng.choice([b'\xff', b'a\xc3', b'\xed\xa0\x80', b'abc\xff']))]}
+        return {'args': [hx(rng.choice(pool))]}
+    if name == 'url_remove_credentials':
+        pool = ['http://user:pw@example.com/x', 'https://u:p@h/', 'HTTP://U:P@H/', 'http://user@example.com/', 'http://:pw@example.com/', 'http://user:@example.com/', 'ftp://u:p@h/', 'http://u:p@h:80@x/', 'http://u:p/q@h/',
+                'http://a:b:c@h/', 'http://a:b@c@h/', 'http://u:p@', 'http://u:p@@h', 'no url', '', 'https://user:pass@sub.example.com:8080/path?x=y#z', ' http://u:p@h/', 'http://u:p@h/\nhttp://v:q@i/', 'httpx://u:p@h/', 'http//u:p@h']
+        return {'args': [hx(rng.choice(pool)) if rng.random() < .95 else n()]}
+    if name == 'encoding':
+        pool = ['UTF-8', 'utf8', 'ISO-8859-1', 'iso_8859_1', 'latin1', 'Latin-1', 'ISO 8859-15', 'windows-1252', 'CP1252', 'cp-1252', 'us-ascii', 'ASCII', 'Shift_JIS', 'sjis', 'EUC-KR', 'GB2312', 'Big5', 'KOI8-R',
+                'UTF-16LE', 'utf16', 'iso-8859-01', 'iso-8859-001', 'x-sjis', 'ISO-2022-JP', 'macintosh', 'mac roman', 'bogus-charset', '', '0', '00', 'a0', 'a00b', 'windows-1250', 'windows1250', 'Windows 125 0', 'ibm037',
+                'IBM-037', 'cp037', 'ebcdic-cp-us', 'adobe standard encoding', 'T.61', 'koi8_r', 'tis-620', 'viscii', 'é', 'utf-8é', 'unicode-1-1-utf-7', 'utf7']
+        return {'args': [hx(rng.choice(pool)) if rng.random() < .96 else n()]}
+    raise KeyError(name)
+
+
+MISC_URL_FUNCS = {'absolutize_url', 'parse_url', 'compress_parse_url', 'normalize_url', 'fix_protocol', 'array_merge_recursive', 'element_implode', 'atom_10_content_construct_type', 'is_isegment_nz_nc',
+                  'url_remove_credentials', 'encoding'}
+
+
 def misc_program(rng, function):
     name = function.split('::')[1]
+    if name in MISC_URL_FUNCS:
+        return misc_url_program(rng, name)
     n = lambda: rng.choice(NON_STRINGS)
     if name == 'codepoint_to_utf8':
         pool = [0, 1, 0x41, 0x7f, 0x80, 0x7ff, 0x800, 0xd7ff, 0xd800, 0xffff, 0x10000, 0x10ffff, 0x110000, -1, -1000, 2**31, hx('65'), hx('x'), None, 1.5, 65.0, True, seq([])]

@@ -38602,5 +38602,71 @@
     "cases": [
       "suite:SimplePie\\Content\\Type\\Sniffer::unknown"
     ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::absolutize_url": {
+    "rust": "wprs_http_client::simplepie::misc::absolutize_url",
+    "cases": [
+      "suite:SimplePie\\Misc::absolutize_url"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::parse_url": {
+    "rust": "wprs_http_client::simplepie::misc::parse_url",
+    "cases": [
+      "suite:SimplePie\\Misc::parse_url"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::compress_parse_url": {
+    "rust": "wprs_http_client::simplepie::misc::compress_parse_url",
+    "cases": [
+      "suite:SimplePie\\Misc::compress_parse_url"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::normalize_url": {
+    "rust": "wprs_http_client::simplepie::misc::normalize_url",
+    "cases": [
+      "suite:SimplePie\\Misc::normalize_url"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::fix_protocol": {
+    "rust": "wprs_http_client::simplepie::misc::fix_protocol",
+    "cases": [
+      "suite:SimplePie\\Misc::fix_protocol"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::array_merge_recursive": {
+    "rust": "wprs_http_client::simplepie::misc::array_merge_recursive",
+    "cases": [
+      "suite:SimplePie\\Misc::array_merge_recursive"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::element_implode": {
+    "rust": "wprs_http_client::simplepie::misc::element_implode",
+    "cases": [
+      "suite:SimplePie\\Misc::element_implode"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::atom_10_content_construct_type": {
+    "rust": "wprs_http_client::simplepie::misc::atom_10_content_construct_type",
+    "cases": [
+      "suite:SimplePie\\Misc::atom_10_content_construct_type"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::is_isegment_nz_nc": {
+    "rust": "wprs_http_client::simplepie::misc::is_isegment_nz_nc",
+    "cases": [
+      "suite:SimplePie\\Misc::is_isegment_nz_nc"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::url_remove_credentials": {
+    "rust": "wprs_http_client::simplepie::misc::url_remove_credentials",
+    "cases": [
+      "suite:SimplePie\\Misc::url_remove_credentials"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::encoding": {
+    "rust": "wprs_http_client::simplepie::misc::encoding",
+    "cases": [
+      "suite:SimplePie\\Misc::encoding"
+    ]
   }
 }

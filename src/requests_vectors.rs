@@ -896,6 +896,19 @@ fn misc(name: &str, args: &[Value]) -> Result<Json, String> {
                 ),
             }),
         },
+        "Misc::absolutize_url" => m::absolutize_url(&arg(0), &arg(1)),
+        "Misc::parse_url" => m::parse_url(&arg(0)),
+        "Misc::compress_parse_url" => m::compress_parse_url(args),
+        "Misc::normalize_url" => m::normalize_url(&arg(0)),
+        "Misc::fix_protocol" => m::fix_protocol(&arg(0), args.get(1)),
+        "Misc::array_merge_recursive" => m::array_merge_recursive(&arg(0), &arg(1)),
+        "Misc::element_implode" => m::element_implode(&arg(0)),
+        "Misc::atom_10_content_construct_type" => {
+            m::atom_10_content_construct_type(&arg(0)).map(Value::Int)
+        }
+        "Misc::is_isegment_nz_nc" => m::is_isegment_nz_nc(&arg(0)).map(Value::Bool),
+        "Misc::url_remove_credentials" => m::url_remove_credentials(&arg(0)).map(Value::String),
+        "Misc::encoding" => m::encoding(&arg(0)).map(Value::String),
         "Misc::parse_str" => string("parse_str", "str").map(|s| Value::Array(m::parse_str(&s))),
         "Misc::windows_1252_to_utf8" => string("windows_1252_to_utf8", "string")
             .map(|s| Value::String(m::windows_1252_to_utf8(&s))),
