@@ -3,6 +3,7 @@
 mod admin;
 mod assets;
 mod autoload_vectors;
+mod block_objects_vectors;
 mod block_processor_vectors;
 mod block_registries_vectors;
 mod block_vectors;
@@ -45,6 +46,7 @@ mod load_env_vectors;
 mod login;
 mod login_post;
 mod meta_api_vectors;
+mod nav_menu_walker;
 mod opml;
 mod option_api_vectors;
 mod option_vectors;

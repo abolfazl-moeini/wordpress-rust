@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 0 |
 | ajax-callback | 96 | 0 |
 | block | 115 | 0 |
-| class | 824 | 5 |
+| class | 824 | 11 |
 | cli-command | 415 | 0 |
-| function | 4383 | 39 |
+| function | 4383 | 44 |
 | hook | 3110 | 0 |
-| method | 7528 | 59 |
+| method | 7528 | 104 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -755,7 +755,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | Walker_CategoryDropdown | wp-includes/class-walker-category-dropdown.php | implemented | src/category_template.rs::WalkerCategoryDropdown; theme-api:category-template |
 | class | Walker_Category | wp-includes/class-walker-category.php | implemented | src/category_template.rs::WalkerCategory; theme-api:category-template |
 | class | Walker_Comment | wp-includes/class-walker-comment.php | implemented | wprs_theme::classic::comment_walker; theme:tags-list-comments |
-| class | Walker_Nav_Menu | wp-includes/class-walker-nav-menu.php | not started |  |
+| class | Walker_Nav_Menu | wp-includes/class-walker-nav-menu.php | verified | src/nav_menu_walker.rs::WalkerNavMenu; suite:Walker_Nav_Menu::start_el |
 | class | Walker_PageDropdown | wp-includes/class-walker-page-dropdown.php | not started |  |
 | class | Walker_Page | wp-includes/class-walker-page.php | not started |  |
 | class | WP_Admin_Bar | wp-includes/class-wp-admin-bar.php | not started |  |
@@ -764,8 +764,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Block_Bindings_Registry | wp-includes/class-wp-block-bindings-registry.php | implemented | wprs-theme::bindings; theme:dynamic-blocks |
 | class | WP_Block_Bindings_Source | wp-includes/class-wp-block-bindings-source.php | verified | wprs_blocks::registries::BlockBindingsSource; suite:WP_Block_Bindings_Registry::register |
 | class | WP_Block_Editor_Context | wp-includes/class-wp-block-editor-context.php | verified | wprs_blocks::registries::BlockEditorContext; suite:WP_Block_Editor_Context::__construct |
-| class | WP_Block_List | wp-includes/class-wp-block-list.php | not started |  |
-| class | WP_Block_Metadata_Registry | wp-includes/class-wp-block-metadata-registry.php | not started |  |
+| class | WP_Block_List | wp-includes/class-wp-block-list.php | verified | wprs_blocks::block_objects::BlockList; suite:WP_Block_List::__construct |
+| class | WP_Block_Metadata_Registry | wp-includes/class-wp-block-metadata-registry.php | verified | wprs_blocks::block_objects::BlockMetadataRegistry; suite:WP_Block_Metadata_Registry::register_collection |
 | class | WP_Block_Parser_Block | wp-includes/class-wp-block-parser-block.php | verified | wprs_blocks::parser::Block; suite:WP_Block_Parser::freeform |
 | class | WP_Block_Parser_Frame | wp-includes/class-wp-block-parser-frame.php | verified | wprs_blocks::parser::Frame; suite:WP_Block_Parser::freeform |
 | class | WP_Block_Parser | wp-includes/class-wp-block-parser.php | implemented | wprs-blocks::Parser (3 ported method(s)); suite:parse_blocks |
@@ -773,7 +773,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Block_Patterns_Registry | wp-includes/class-wp-block-patterns-registry.php | implemented | wprs-theme::patterns; theme:patterns |
 | class | WP_Block_Processor | wp-includes/class-wp-block-processor.php | implemented | wprs-blocks::block_processor::BlockProcessor; suite:WP_Block_Processor::next_token |
 | class | WP_Block_Styles_Registry | wp-includes/class-wp-block-styles-registry.php | verified | wprs_blocks::registries::BlockStylesRegistry; suite:WP_Block_Styles_Registry::register |
-| class | WP_Block_Supports | wp-includes/class-wp-block-supports.php | not started |  |
+| class | WP_Block_Supports | wp-includes/class-wp-block-supports.php | verified | wprs_blocks::block_objects::BlockSupports; suite:WP_Block_Supports::apply_block_supports |
 | class | WP_Block_Template | wp-includes/class-wp-block-template.php | implemented | wprs-theme::block_templates::BlockTemplate; theme:block-template-api |
 | class | WP_Block_Templates_Registry | wp-includes/class-wp-block-templates-registry.php | implemented | wprs-theme::block_templates::BlockTemplatesRegistry; theme:block-template-api |
 | class | WP_Block_Type_Registry | wp-includes/class-wp-block-type-registry.php | implemented | wprs-blocks::registry; blocks:registry |
@@ -921,7 +921,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Font_Library | wp-includes/fonts/class-wp-font-library.php | not started |  |
 | class | WP_Font_Utils | wp-includes/fonts/class-wp-font-utils.php | not started |  |
 | class | WP_HTML_Active_Formatting_Elements | wp-includes/html-api/class-wp-html-active-formatting-elements.php | implemented | wprs-html::processor::ActiveFormattingElements; suite:WP_HTML_Processor::next_token |
-| class | WP_HTML_Attribute_Token | wp-includes/html-api/class-wp-html-attribute-token.php | not started |  |
+| class | WP_HTML_Attribute_Token | wp-includes/html-api/class-wp-html-attribute-token.php | verified | wprs_html::tag_processor::HtmlAttributeToken; suite:WP_HTML_Attribute_Token::__construct |
 | class | WP_HTML_Decoder | wp-includes/html-api/class-wp-html-decoder.php | implemented | wprs-html::decoder (6 ported method(s)); suite:WP_HTML_Decoder::decode |
 | class | WP_HTML_Doctype_Info | wp-includes/html-api/class-wp-html-doctype-info.php | implemented | wprs-html::doctype::DoctypeInfo; suite:WP_HTML_Doctype_Info::from_doctype_token |
 | class | WP_HTML_Open_Elements | wp-includes/html-api/class-wp-html-open-elements.php | implemented | wprs-html::processor::OpenElements; suite:WP_HTML_Processor::next_token |
@@ -930,7 +930,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_HTML_Span | wp-includes/html-api/class-wp-html-span.php | not started |  |
 | class | WP_HTML_Stack_Event | wp-includes/html-api/class-wp-html-stack-event.php | implemented | wprs-html::processor::StackEvent; suite:WP_HTML_Processor::next_token |
 | class | WP_HTML_Tag_Processor | wp-includes/html-api/class-wp-html-tag-processor.php | implemented | wprs-html::tag_processor (44 ported method(s)); suite:WP_HTML_Tag_Processor::next_token |
-| class | WP_HTML_Text_Replacement | wp-includes/html-api/class-wp-html-text-replacement.php | not started |  |
+| class | WP_HTML_Text_Replacement | wp-includes/html-api/class-wp-html-text-replacement.php | verified | wprs_html::tag_processor::HtmlTextReplacement; suite:WP_HTML_Attribute_Token::__construct |
 | class | WP_HTML_Token | wp-includes/html-api/class-wp-html-token.php | implemented | wprs-html::processor::Token; suite:WP_HTML_Processor::next_token |
 | class | WP_HTML_Unsupported_Exception | wp-includes/html-api/class-wp-html-unsupported-exception.php | implemented | wprs-html::processor::UnsupportedException; suite:WP_HTML_Processor::next_token |
 | class | WP_Interactivity_API_Directives_Processor | wp-includes/interactivity-api/class-wp-interactivity-api-directives-processor.php | not started |  |
@@ -2661,7 +2661,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_block_pattern_category | wp-includes/block-patterns.php | verified | wprs_blocks::registries::register_block_pattern_category; suite:WP_Block_Pattern_Categories_Registry::register |
 | function | unregister_block_pattern | wp-includes/block-patterns.php | verified | wprs_blocks::registries::unregister_block_pattern; suite:WP_Block_Patterns_Registry::register |
 | function | unregister_block_pattern_category | wp-includes/block-patterns.php | verified | wprs_blocks::registries::unregister_block_pattern_category; suite:WP_Block_Pattern_Categories_Registry::register |
-| function | wp_normalize_remote_block_pattern | wp-includes/block-patterns.php | not started |  |
+| function | wp_normalize_remote_block_pattern | wp-includes/block-patterns.php | verified | wprs_blocks::block_objects::wp_normalize_remote_block_pattern; suite:WP_Block::__construct |
 | function | wp_apply_alignment_support | wp-includes/block-supports/align.php | implemented | wprs-theme::blocks::wrapper_attributes (WP_Block_Supports::apply_block_supports order); theme:block-supports |
 | function | wp_register_alignment_support | wp-includes/block-supports/align.php | not started |  |
 | function | wp_apply_anchor_support | wp-includes/block-supports/anchor.php | implemented | wprs-theme::blocks::wrapper_attributes (WP_Block_Supports::apply_block_supports order); theme:block-supports |
@@ -2788,7 +2788,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | resolve_block_template | wp-includes/block-template.php | implemented | wprs-theme::block_templates::resolve_block_template_from_candidates; theme:block-template-api |
 | function | unregister_block_template | wp-includes/block-template.php | implemented | wprs-theme::block_templates::unregister_block_template; theme:block-template-api |
 | function | wp_render_empty_block_template_warning | wp-includes/block-template.php | implemented | wprs-theme::block_templates::render_empty_block_template_warning; theme:block-template-api |
-| function | _excerpt_render_inner_blocks | wp-includes/blocks.php | not started |  |
+| function | _excerpt_render_inner_blocks | wp-includes/blocks.php | verified | wprs_blocks::block_objects::excerpt_render_inner_blocks; suite:WP_Block::__construct |
 | function | _filter_block_content_callback | wp-includes/blocks.php | implemented | wprs-formatting::kses::repair_block_comments; suite:filter_block_content |
 | function | _restore_wpautop_hook | wp-includes/blocks.php | implemented | wprs-feeds::content; http:feed |
 | function | _wp_apply_block_content_filters | wp-includes/blocks.php | not started |  |
@@ -2849,7 +2849,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | unregister_block_type | wp-includes/blocks.php | verified | wprs_blocks::registries::unregister_block_type; suite:WP_Block_Type_Registry::register |
 | function | update_ignored_hooked_blocks_postmeta | wp-includes/blocks.php | not started |  |
 | function | wp_migrate_old_typography_shape | wp-includes/blocks.php | implemented | wprs-blocks::block_functions::wp_migrate_old_typography_shape; suite:wp_migrate_old_typography_shape |
-| function | wp_register_block_metadata_collection | wp-includes/blocks.php | not started |  |
+| function | wp_register_block_metadata_collection | wp-includes/blocks.php | verified | wprs_blocks::block_objects::wp_register_block_metadata_collection; suite:WP_Block_Metadata_Registry::register_collection |
 | function | wp_register_block_types_from_metadata_collection | wp-includes/blocks.php | not started |  |
 | function | block_core_accordion_item_render | wp-includes/blocks/accordion-item.php | implemented | wprs-theme::accordion::item; theme:dynamic-blocks |
 | function | register_block_core_accordion_item | wp-includes/blocks/accordion-item.php | not started |  |
@@ -4902,11 +4902,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_update_blog_public_option_on_site_update | wp-includes/ms-site.php | not started |  |
 | function | wp_update_site | wp-includes/ms-site.php | not started |  |
 | function | wp_validate_site_data | wp-includes/ms-site.php | not started |  |
-| function | _nav_menu_item_id_use_once | wp-includes/nav-menu-template.php | not started |  |
+| function | _nav_menu_item_id_use_once | wp-includes/nav-menu-template.php | verified | src/nav_menu_walker.rs::nav_menu_item_id_use_once; suite:Walker_Nav_Menu::start_el |
 | function | _wp_menu_item_classes_by_context | wp-includes/nav-menu-template.php | not started |  |
 | function | walk_nav_menu_tree | wp-includes/nav-menu-template.php | implemented | src/admin/nav_menus.rs::checklist; admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu |
 | function | wp_nav_menu | wp-includes/nav-menu-template.php | not started |  |
-| function | wp_nav_menu_remove_menu_item_has_children_class | wp-includes/nav-menu-template.php | not started |  |
+| function | wp_nav_menu_remove_menu_item_has_children_class | wp-includes/nav-menu-template.php | verified | src/nav_menu_walker.rs::wp_nav_menu_remove_menu_item_has_children_class; suite:Walker_Nav_Menu::start_el |
 | function | _is_valid_nav_menu_item | wp-includes/nav-menu.php | not started |  |
 | function | _wp_auto_add_pages_to_menu | wp-includes/nav-menu.php | not started |  |
 | function | _wp_delete_customize_changeset_dependent_auto_drafts | wp-includes/nav-menu.php | not started |  |
@@ -11794,12 +11794,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | Walker_Comment::ping | wp-includes/class-walker-comment.php | implemented | wprs_theme::classic::comment_walker; theme:tags-list-comments |
 | method | Walker_Comment::start_el | wp-includes/class-walker-comment.php | implemented | wprs_theme::classic::comment_walker; theme:tags-list-comments |
 | method | Walker_Comment::start_lvl | wp-includes/class-walker-comment.php | implemented | wprs_theme::classic::comment_walker; theme:tags-list-comments |
-| method | Walker_Nav_Menu::__construct | wp-includes/class-walker-nav-menu.php | not started |  |
-| method | Walker_Nav_Menu::build_atts | wp-includes/class-walker-nav-menu.php | not started |  |
-| method | Walker_Nav_Menu::end_el | wp-includes/class-walker-nav-menu.php | not started |  |
-| method | Walker_Nav_Menu::end_lvl | wp-includes/class-walker-nav-menu.php | not started |  |
-| method | Walker_Nav_Menu::start_el | wp-includes/class-walker-nav-menu.php | not started |  |
-| method | Walker_Nav_Menu::start_lvl | wp-includes/class-walker-nav-menu.php | not started |  |
+| method | Walker_Nav_Menu::__construct | wp-includes/class-walker-nav-menu.php | verified | src/nav_menu_walker.rs::WalkerNavMenu::__construct; suite:Walker_Nav_Menu::start_el |
+| method | Walker_Nav_Menu::build_atts | wp-includes/class-walker-nav-menu.php | verified | src/nav_menu_walker.rs::WalkerNavMenu::build_atts; suite:Walker_Nav_Menu::start_el |
+| method | Walker_Nav_Menu::end_el | wp-includes/class-walker-nav-menu.php | verified | src/nav_menu_walker.rs::WalkerNavMenu::end_el; suite:Walker_Nav_Menu::start_el |
+| method | Walker_Nav_Menu::end_lvl | wp-includes/class-walker-nav-menu.php | verified | src/nav_menu_walker.rs::WalkerNavMenu::end_lvl; suite:Walker_Nav_Menu::start_el |
+| method | Walker_Nav_Menu::start_el | wp-includes/class-walker-nav-menu.php | verified | src/nav_menu_walker.rs::WalkerNavMenu::start_el; suite:Walker_Nav_Menu::start_el |
+| method | Walker_Nav_Menu::start_lvl | wp-includes/class-walker-nav-menu.php | verified | src/nav_menu_walker.rs::WalkerNavMenu::start_lvl; suite:Walker_Nav_Menu::start_el |
 | method | Walker_PageDropdown::start_el | wp-includes/class-walker-page-dropdown.php | not started |  |
 | method | Walker_Page::end_el | wp-includes/class-walker-page.php | not started |  |
 | method | Walker_Page::end_lvl | wp-includes/class-walker-page.php | not started |  |
@@ -11852,25 +11852,25 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Block_Bindings_Source::__wakeup | wp-includes/class-wp-block-bindings-source.php | verified | wprs_blocks::registries::BlockBindingsSource::__wakeup; suite:WP_Block_Bindings_Registry::register |
 | method | WP_Block_Bindings_Source::get_value | wp-includes/class-wp-block-bindings-source.php | verified | wprs_blocks::registries::BlockBindingsSource::get_value; suite:WP_Block_Bindings_Registry::register |
 | method | WP_Block_Editor_Context::__construct | wp-includes/class-wp-block-editor-context.php | verified | wprs_blocks::registries::BlockEditorContext::new; suite:WP_Block_Editor_Context::__construct |
-| method | WP_Block_List::__construct | wp-includes/class-wp-block-list.php | not started |  |
-| method | WP_Block_List::count | wp-includes/class-wp-block-list.php | not started |  |
-| method | WP_Block_List::current | wp-includes/class-wp-block-list.php | not started |  |
-| method | WP_Block_List::key | wp-includes/class-wp-block-list.php | not started |  |
-| method | WP_Block_List::next | wp-includes/class-wp-block-list.php | not started |  |
-| method | WP_Block_List::offsetExists | wp-includes/class-wp-block-list.php | not started |  |
-| method | WP_Block_List::offsetGet | wp-includes/class-wp-block-list.php | not started |  |
-| method | WP_Block_List::offsetSet | wp-includes/class-wp-block-list.php | not started |  |
-| method | WP_Block_List::offsetUnset | wp-includes/class-wp-block-list.php | not started |  |
-| method | WP_Block_List::rewind | wp-includes/class-wp-block-list.php | not started |  |
-| method | WP_Block_List::valid | wp-includes/class-wp-block-list.php | not started |  |
-| method | WP_Block_Metadata_Registry::default_identifier_callback | wp-includes/class-wp-block-metadata-registry.php | not started |  |
-| method | WP_Block_Metadata_Registry::find_collection_path | wp-includes/class-wp-block-metadata-registry.php | not started |  |
-| method | WP_Block_Metadata_Registry::get_collection_block_metadata_files | wp-includes/class-wp-block-metadata-registry.php | not started |  |
-| method | WP_Block_Metadata_Registry::get_default_collection_roots | wp-includes/class-wp-block-metadata-registry.php | not started |  |
-| method | WP_Block_Metadata_Registry::get_metadata | wp-includes/class-wp-block-metadata-registry.php | not started |  |
-| method | WP_Block_Metadata_Registry::has_metadata | wp-includes/class-wp-block-metadata-registry.php | not started |  |
-| method | WP_Block_Metadata_Registry::is_valid_collection_path | wp-includes/class-wp-block-metadata-registry.php | not started |  |
-| method | WP_Block_Metadata_Registry::register_collection | wp-includes/class-wp-block-metadata-registry.php | not started |  |
+| method | WP_Block_List::__construct | wp-includes/class-wp-block-list.php | verified | wprs_blocks::block_objects::BlockList::__construct; suite:WP_Block_List::__construct |
+| method | WP_Block_List::count | wp-includes/class-wp-block-list.php | verified | wprs_blocks::block_objects::BlockList::count; suite:WP_Block_List::__construct |
+| method | WP_Block_List::current | wp-includes/class-wp-block-list.php | verified | wprs_blocks::block_objects::BlockList::current; suite:WP_Block_List::__construct |
+| method | WP_Block_List::key | wp-includes/class-wp-block-list.php | verified | wprs_blocks::block_objects::BlockList::key; suite:WP_Block_List::__construct |
+| method | WP_Block_List::next | wp-includes/class-wp-block-list.php | verified | wprs_blocks::block_objects::BlockList::next; suite:WP_Block_List::__construct |
+| method | WP_Block_List::offsetExists | wp-includes/class-wp-block-list.php | verified | wprs_blocks::block_objects::BlockList::offsetExists; suite:WP_Block_List::__construct |
+| method | WP_Block_List::offsetGet | wp-includes/class-wp-block-list.php | verified | wprs_blocks::block_objects::BlockList::offsetGet; suite:WP_Block_List::__construct |
+| method | WP_Block_List::offsetSet | wp-includes/class-wp-block-list.php | verified | wprs_blocks::block_objects::BlockList::offsetSet; suite:WP_Block_List::__construct |
+| method | WP_Block_List::offsetUnset | wp-includes/class-wp-block-list.php | verified | wprs_blocks::block_objects::BlockList::offsetUnset; suite:WP_Block_List::__construct |
+| method | WP_Block_List::rewind | wp-includes/class-wp-block-list.php | verified | wprs_blocks::block_objects::BlockList::rewind; suite:WP_Block_List::__construct |
+| method | WP_Block_List::valid | wp-includes/class-wp-block-list.php | verified | wprs_blocks::block_objects::BlockList::valid; suite:WP_Block_List::__construct |
+| method | WP_Block_Metadata_Registry::default_identifier_callback | wp-includes/class-wp-block-metadata-registry.php | verified | wprs_blocks::block_objects::BlockMetadataRegistry::default_identifier_callback; suite:WP_Block_Metadata_Registry::register_collection |
+| method | WP_Block_Metadata_Registry::find_collection_path | wp-includes/class-wp-block-metadata-registry.php | verified | wprs_blocks::block_objects::BlockMetadataRegistry::find_collection_path; suite:WP_Block_Metadata_Registry::register_collection |
+| method | WP_Block_Metadata_Registry::get_collection_block_metadata_files | wp-includes/class-wp-block-metadata-registry.php | verified | wprs_blocks::block_objects::BlockMetadataRegistry::get_collection_block_metadata_files; suite:WP_Block_Metadata_Registry::register_collection |
+| method | WP_Block_Metadata_Registry::get_default_collection_roots | wp-includes/class-wp-block-metadata-registry.php | verified | wprs_blocks::block_objects::BlockMetadataRegistry::get_default_collection_roots; suite:WP_Block_Metadata_Registry::register_collection |
+| method | WP_Block_Metadata_Registry::get_metadata | wp-includes/class-wp-block-metadata-registry.php | verified | wprs_blocks::block_objects::BlockMetadataRegistry::get_metadata; suite:WP_Block_Metadata_Registry::register_collection |
+| method | WP_Block_Metadata_Registry::has_metadata | wp-includes/class-wp-block-metadata-registry.php | verified | wprs_blocks::block_objects::BlockMetadataRegistry::has_metadata; suite:WP_Block_Metadata_Registry::register_collection |
+| method | WP_Block_Metadata_Registry::is_valid_collection_path | wp-includes/class-wp-block-metadata-registry.php | verified | wprs_blocks::block_objects::BlockMetadataRegistry::is_valid_collection_path; suite:WP_Block_Metadata_Registry::register_collection |
+| method | WP_Block_Metadata_Registry::register_collection | wp-includes/class-wp-block-metadata-registry.php | verified | wprs_blocks::block_objects::BlockMetadataRegistry::register_collection; suite:WP_Block_Metadata_Registry::register_collection |
 | method | WP_Block_Parser_Block::__construct | wp-includes/class-wp-block-parser-block.php | verified | wprs_blocks::parser::Block::from_parts; suite:WP_Block_Parser::freeform |
 | method | WP_Block_Parser_Frame::__construct | wp-includes/class-wp-block-parser-frame.php | verified | wprs_blocks::parser::Frame::new; suite:WP_Block_Parser::freeform |
 | method | WP_Block_Parser::add_block_from_stack | wp-includes/class-wp-block-parser.php | verified | wprs_blocks::parser::Parser::add_block_from_stack; suite:WP_Block_Parser::freeform |
@@ -11925,11 +11925,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Block_Styles_Registry::is_registered | wp-includes/class-wp-block-styles-registry.php | verified | wprs_blocks::registries::BlockStylesRegistry::is_registered; suite:WP_Block_Styles_Registry::register |
 | method | WP_Block_Styles_Registry::register | wp-includes/class-wp-block-styles-registry.php | verified | wprs_blocks::registries::BlockStylesRegistry::register; suite:WP_Block_Styles_Registry::register |
 | method | WP_Block_Styles_Registry::unregister | wp-includes/class-wp-block-styles-registry.php | verified | wprs_blocks::registries::BlockStylesRegistry::unregister; suite:WP_Block_Styles_Registry::register |
-| method | WP_Block_Supports::apply_block_supports | wp-includes/class-wp-block-supports.php | not started |  |
-| method | WP_Block_Supports::get_instance | wp-includes/class-wp-block-supports.php | not started |  |
-| method | WP_Block_Supports::init | wp-includes/class-wp-block-supports.php | not started |  |
-| method | WP_Block_Supports::register | wp-includes/class-wp-block-supports.php | not started |  |
-| method | WP_Block_Supports::register_attributes | wp-includes/class-wp-block-supports.php | not started |  |
+| method | WP_Block_Supports::apply_block_supports | wp-includes/class-wp-block-supports.php | verified | wprs_blocks::block_objects::BlockSupports::apply_block_supports; suite:WP_Block_Supports::apply_block_supports |
+| method | WP_Block_Supports::get_instance | wp-includes/class-wp-block-supports.php | verified | wprs_blocks::block_objects::BlockSupports::get_instance; suite:WP_Block_Supports::apply_block_supports |
+| method | WP_Block_Supports::init | wp-includes/class-wp-block-supports.php | verified | wprs_blocks::block_objects::BlockSupports::init; suite:WP_Block_Supports::apply_block_supports |
+| method | WP_Block_Supports::register | wp-includes/class-wp-block-supports.php | verified | wprs_blocks::block_objects::BlockSupports::register; suite:WP_Block_Supports::apply_block_supports |
+| method | WP_Block_Supports::register_attributes | wp-includes/class-wp-block-supports.php | verified | wprs_blocks::block_objects::BlockSupports::register_attributes; suite:WP_Block_Supports::apply_block_supports |
 | method | WP_Block_Templates_Registry::get_all_registered | wp-includes/class-wp-block-templates-registry.php | implemented | wprs-theme::block_templates::BlockTemplatesRegistry::get_all_registered; theme:block-template-api |
 | method | WP_Block_Templates_Registry::get_by_query | wp-includes/class-wp-block-templates-registry.php | implemented | wprs-theme::block_templates::BlockTemplatesRegistry::get_by_query; theme:block-template-api |
 | method | WP_Block_Templates_Registry::get_by_slug | wp-includes/class-wp-block-templates-registry.php | implemented | wprs-theme::block_templates::BlockTemplatesRegistry::get_by_slug; theme:block-template-api |
@@ -11956,15 +11956,15 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Block_Type::prepare_attributes_for_render | wp-includes/class-wp-block-type.php | implemented | wp-includes/wprs-theme/src/loginout.rs::bool_attr; theme:dynamic-blocks |
 | method | WP_Block_Type::render | wp-includes/class-wp-block-type.php | verified | wprs_blocks::registries::DynamicBlockType::render; suite:WP_Block_Type_Registry::register |
 | method | WP_Block_Type::set_props | wp-includes/class-wp-block-type.php | verified | wprs_blocks::registries::DynamicBlockType::set_props; suite:WP_Block_Type_Registry::register |
-| method | WP_Block::__construct | wp-includes/class-wp-block.php | not started |  |
-| method | WP_Block::__get | wp-includes/class-wp-block.php | not started |  |
-| method | WP_Block::get_block_bindings_processor | wp-includes/class-wp-block.php | not started |  |
-| method | WP_Block::process_block_bindings | wp-includes/class-wp-block.php | not started |  |
-| method | WP_Block::refresh_context_dependents | wp-includes/class-wp-block.php | not started |  |
-| method | WP_Block::refresh_parsed_block_dependents | wp-includes/class-wp-block.php | not started |  |
+| method | WP_Block::__construct | wp-includes/class-wp-block.php | verified | wprs_blocks::block_objects::BlockInstance::__construct; suite:WP_Block::__construct |
+| method | WP_Block::__get | wp-includes/class-wp-block.php | verified | wprs_blocks::block_objects::BlockInstance::__get; suite:WP_Block::__construct |
+| method | WP_Block::get_block_bindings_processor | wp-includes/class-wp-block.php | verified | wprs_blocks::block_objects::BlockInstance::get_block_bindings_processor; suite:WP_Block::__construct |
+| method | WP_Block::process_block_bindings | wp-includes/class-wp-block.php | verified | wprs_blocks::block_objects::BlockInstance::process_block_bindings; suite:WP_Block::__construct |
+| method | WP_Block::refresh_context_dependents | wp-includes/class-wp-block.php | verified | wprs_blocks::block_objects::BlockInstance::refresh_context_dependents; suite:WP_Block::__construct |
+| method | WP_Block::refresh_parsed_block_dependents | wp-includes/class-wp-block.php | verified | wprs_blocks::block_objects::BlockInstance::refresh_parsed_block_dependents; suite:WP_Block::__construct |
 | method | WP_Block::render | wp-includes/class-wp-block.php | implemented | wprs-blocks::render::render (static path, style enqueue/dequeue); suite:do_blocks |
-| method | WP_Block::replace_html | wp-includes/class-wp-block.php | not started |  |
-| method | anonymous@439::replace_rich_text | wp-includes/class-wp-block.php | not started |  |
+| method | WP_Block::replace_html | wp-includes/class-wp-block.php | verified | wprs_blocks::block_objects::BlockInstance::replace_html; suite:WP_Block::__construct |
+| method | anonymous@439::replace_rich_text | wp-includes/class-wp-block.php | verified | wprs_blocks::block_objects::BlockInstance::replace_rich_text; suite:WP_Block::__construct |
 | method | WP_Classic_To_Block_Menu_Converter::convert | wp-includes/class-wp-classic-to-block-menu-converter.php | not started |  |
 | method | WP_Classic_To_Block_Menu_Converter::group_by_parent_id | wp-includes/class-wp-classic-to-block-menu-converter.php | not started |  |
 | method | WP_Classic_To_Block_Menu_Converter::to_blocks | wp-includes/class-wp-classic-to-block-menu-converter.php | not started |  |
@@ -13748,7 +13748,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_HTML_Active_Formatting_Elements::remove_node | wp-includes/html-api/class-wp-html-active-formatting-elements.php | implemented | wprs-html::processor::ActiveFormattingElements::remove_node; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Active_Formatting_Elements::walk_down | wp-includes/html-api/class-wp-html-active-formatting-elements.php | implemented | wprs-html::processor::ActiveFormattingElements::walk_down; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Active_Formatting_Elements::walk_up | wp-includes/html-api/class-wp-html-active-formatting-elements.php | implemented | wprs-html::processor::ActiveFormattingElements::walk_up; suite:WP_HTML_Processor::next_token |
-| method | WP_HTML_Attribute_Token::__construct | wp-includes/html-api/class-wp-html-attribute-token.php | not started |  |
+| method | WP_HTML_Attribute_Token::__construct | wp-includes/html-api/class-wp-html-attribute-token.php | verified | wprs_html::tag_processor::HtmlAttributeToken::new; suite:WP_HTML_Attribute_Token::__construct |
 | method | WP_HTML_Decoder::attribute_starts_with | wp-includes/html-api/class-wp-html-decoder.php | implemented | wprs-html::decoder::attribute_starts_with (byte API; explicit data/attribute contexts, nonnegative offsets); suite:WP_HTML_Decoder::decode |
 | method | WP_HTML_Decoder::code_point_to_utf8_bytes | wp-includes/html-api/class-wp-html-decoder.php | implemented | wprs-html::decoder::code_point_to_utf8_bytes (byte API; explicit data/attribute contexts, nonnegative offsets); suite:WP_HTML_Decoder::decode |
 | method | WP_HTML_Decoder::decode | wp-includes/html-api/class-wp-html-decoder.php | implemented | wprs-html::decoder::decode (byte API; explicit data/attribute contexts, nonnegative offsets); suite:WP_HTML_Decoder::decode |
@@ -13757,7 +13757,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_HTML_Decoder::read_character_reference | wp-includes/html-api/class-wp-html-decoder.php | implemented | wprs-html::decoder::read_character_reference (byte API; explicit data/attribute contexts, nonnegative offsets); suite:WP_HTML_Decoder::decode |
 | method | WP_HTML_Doctype_Info::__construct | wp-includes/html-api/class-wp-html-doctype-info.php | implemented | wprs-html::doctype::DoctypeInfo::__construct; suite:WP_HTML_Doctype_Info::from_doctype_token |
 | method | WP_HTML_Doctype_Info::from_doctype_token | wp-includes/html-api/class-wp-html-doctype-info.php | implemented | wprs-html::doctype::DoctypeInfo::from_doctype_token; suite:WP_HTML_Doctype_Info::from_doctype_token |
-| method | WP_HTML_Open_Elements::__wakeup | wp-includes/html-api/class-wp-html-open-elements.php | not started |  |
+| method | WP_HTML_Open_Elements::__wakeup | wp-includes/html-api/class-wp-html-open-elements.php | verified | wprs_html::processor::tokens::OpenElements::wakeup; suite:WP_HTML_Attribute_Token::__construct |
 | method | WP_HTML_Open_Elements::after_element_pop | wp-includes/html-api/class-wp-html-open-elements.php | implemented | wprs-html::processor::OpenElements (the push/pop handlers run in Processor::stack_push and after_element_pop)::after_element_pop; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Open_Elements::after_element_push | wp-includes/html-api/class-wp-html-open-elements.php | implemented | wprs-html::processor::OpenElements (the push/pop handlers run in Processor::stack_push and after_element_pop)::after_element_push; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Open_Elements::at | wp-includes/html-api/class-wp-html-open-elements.php | implemented | wprs-html::processor::OpenElements (the push/pop handlers run in Processor::stack_push and after_element_pop)::at; suite:WP_HTML_Processor::next_token |
@@ -13772,7 +13772,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_HTML_Open_Elements::has_element_in_button_scope | wp-includes/html-api/class-wp-html-open-elements.php | implemented | wprs-html::processor::OpenElements (the push/pop handlers run in Processor::stack_push and after_element_pop)::has_element_in_button_scope; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Open_Elements::has_element_in_list_item_scope | wp-includes/html-api/class-wp-html-open-elements.php | implemented | wprs-html::processor::OpenElements (the push/pop handlers run in Processor::stack_push and after_element_pop)::has_element_in_list_item_scope; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Open_Elements::has_element_in_scope | wp-includes/html-api/class-wp-html-open-elements.php | implemented | wprs-html::processor::OpenElements (the push/pop handlers run in Processor::stack_push and after_element_pop)::has_element_in_scope; suite:WP_HTML_Processor::next_token |
-| method | WP_HTML_Open_Elements::has_element_in_select_scope | wp-includes/html-api/class-wp-html-open-elements.php | not started |  |
+| method | WP_HTML_Open_Elements::has_element_in_select_scope | wp-includes/html-api/class-wp-html-open-elements.php | verified | wprs_html::processor::tokens::OpenElements::has_element_in_select_scope; suite:WP_HTML_Attribute_Token::__construct |
 | method | WP_HTML_Open_Elements::has_element_in_specific_scope | wp-includes/html-api/class-wp-html-open-elements.php | implemented | wprs-html::processor::OpenElements (the push/pop handlers run in Processor::stack_push and after_element_pop)::has_element_in_specific_scope; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Open_Elements::has_element_in_table_scope | wp-includes/html-api/class-wp-html-open-elements.php | implemented | wprs-html::processor::OpenElements (the push/pop handlers run in Processor::stack_push and after_element_pop)::has_element_in_table_scope; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Open_Elements::has_p_in_button_scope | wp-includes/html-api/class-wp-html-open-elements.php | implemented | wprs-html::processor::OpenElements (the push/pop handlers run in Processor::stack_push and after_element_pop)::has_p_in_button_scope; suite:WP_HTML_Processor::next_token |
@@ -13867,8 +13867,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_HTML_Span::__construct | wp-includes/html-api/class-wp-html-span.php | implemented | wprs-html::tag_processor::Span::__construct; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Stack_Event::__construct | wp-includes/html-api/class-wp-html-stack-event.php | implemented | wprs-html::processor::StackEvent::__construct; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Tag_Processor::__construct | wp-includes/html-api/class-wp-html-tag-processor.php | implemented | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Tag_Processor::__toString | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
-| method | WP_HTML_Tag_Processor::__wakeup | wp-includes/html-api/class-wp-html-tag-processor.php | not started |  |
+| method | WP_HTML_Tag_Processor::__toString | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs_html::tag_processor::TagProcessor::to_string_bytes; suite:WP_HTML_Attribute_Token::__construct |
+| method | WP_HTML_Tag_Processor::__wakeup | wp-includes/html-api/class-wp-html-tag-processor.php | verified | wprs_html::tag_processor::TagProcessor::wakeup; suite:WP_HTML_Attribute_Token::__construct |
 | method | WP_HTML_Tag_Processor::add_class | wp-includes/html-api/class-wp-html-tag-processor.php | implemented | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
 | method | WP_HTML_Tag_Processor::after_tag | wp-includes/html-api/class-wp-html-tag-processor.php | implemented | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
 | method | WP_HTML_Tag_Processor::apply_attributes_updates | wp-includes/html-api/class-wp-html-tag-processor.php | implemented | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
@@ -13917,10 +13917,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_HTML_Tag_Processor::skip_whitespace | wp-includes/html-api/class-wp-html-tag-processor.php | implemented | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
 | method | WP_HTML_Tag_Processor::sort_start_ascending | wp-includes/html-api/class-wp-html-tag-processor.php | implemented | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
 | method | WP_HTML_Tag_Processor::subdivide_text_appropriately | wp-includes/html-api/class-wp-html-tag-processor.php | implemented | wprs-html::tag_processor::TagProcessor; suite:WP_HTML_Tag_Processor::next_token |
-| method | WP_HTML_Text_Replacement::__construct | wp-includes/html-api/class-wp-html-text-replacement.php | not started |  |
+| method | WP_HTML_Text_Replacement::__construct | wp-includes/html-api/class-wp-html-text-replacement.php | verified | wprs_html::tag_processor::HtmlTextReplacement::new; suite:WP_HTML_Attribute_Token::__construct |
 | method | WP_HTML_Token::__construct | wp-includes/html-api/class-wp-html-token.php | implemented | wprs-html::processor::Token (Drop queues the bookmark release)::__construct; suite:WP_HTML_Processor::next_token |
 | method | WP_HTML_Token::__destruct | wp-includes/html-api/class-wp-html-token.php | implemented | wprs-html::processor::Token (Drop queues the bookmark release)::__destruct; suite:WP_HTML_Processor::next_token |
-| method | WP_HTML_Token::__wakeup | wp-includes/html-api/class-wp-html-token.php | not started |  |
+| method | WP_HTML_Token::__wakeup | wp-includes/html-api/class-wp-html-token.php | verified | wprs_html::processor::tokens::Token::wakeup; suite:WP_HTML_Attribute_Token::__construct |
 | method | WP_HTML_Unsupported_Exception::__construct | wp-includes/html-api/class-wp-html-unsupported-exception.php | implemented | wprs-html::processor::UnsupportedException::__construct; suite:WP_HTML_Processor::next_token |
 | method | WP_Interactivity_API_Directives_Processor::append_content_after_template_tag_closer | wp-includes/interactivity-api/class-wp-interactivity-api-directives-processor.php | not started |  |
 | method | WP_Interactivity_API_Directives_Processor::get_after_opener_tag_and_before_closer_tag_positions | wp-includes/interactivity-api/class-wp-interactivity-api-directives-processor.php | not started |  |

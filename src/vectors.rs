@@ -1521,6 +1521,16 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WP_Block_Editor_Context::__construct", block_registries),
     ("WP_Block_Parser::freeform", block_registries),
     ("WP_Block_Type_Registry::register", block_registries),
+    // Block metadata, supports, block list, WP_Block, remaining HTML API, and Walker_Nav_Menu.
+    (
+        "WP_Block_Metadata_Registry::register_collection",
+        block_objects,
+    ),
+    ("WP_Block_Supports::apply_block_supports", block_objects),
+    ("WP_Block_List::__construct", block_objects),
+    ("WP_Block::__construct", block_objects),
+    ("WP_HTML_Attribute_Token::__construct", block_objects),
+    ("Walker_Nav_Menu::start_el", block_objects),
 ];
 
 /// Run the vectors command: one JSON value per stdin line in, one per line out.
@@ -1621,6 +1631,10 @@ fn requests(function: &str, input: Json) -> Result<Json> {
 
 fn block_registries(function: &str, input: Json) -> Result<Json> {
     crate::block_registries_vectors::evaluate(function, &input)
+}
+
+fn block_objects(function: &str, input: Json) -> Result<Json> {
+    crate::block_objects_vectors::evaluate(function, &input)
 }
 
 fn comment_api(function: &str, input: Json) -> Result<Json> {
