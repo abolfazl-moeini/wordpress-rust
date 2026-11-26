@@ -1,0 +1,7 @@
+{"reference_version":"7.1.4","function":"print_emoji_detection_script","reference":"wp-includes/formatting.php::print_emoji_detection_script",
+"cases":[
+{"id":"golden:print_emoji_detection_script:0000","input":{"admin":false,"did_footer":0},"expected":{"array":[[{"hex":"7072696e746564"},false],[{"hex":"686f6f6b65645f7770"},true],[{"hex":"686f6f6b65645f61646d696e"},false]]}},
+{"id":"golden:print_emoji_detection_script:0001","input":{"admin":false,"did_footer":1},"expected":{"array":[[{"hex":"7072696e746564"},true],[{"hex":"686f6f6b65645f7770"},false],[{"hex":"686f6f6b65645f61646d696e"},false]]}},
+{"id":"golden:print_emoji_detection_script:0002","input":{"admin":true,"did_footer":0},"expected":{"array":[[{"hex":"7072696e746564"},false],[{"hex":"686f6f6b65645f7770"},false],[{"hex":"686f6f6b65645f61646d696e"},true]]}},
+{"id":"golden:print_emoji_detection_script:0003","input":{"admin":true,"did_footer":1},"expected":{"array":[[{"hex":"7072696e746564"},true],[{"hex":"686f6f6b65645f7770"},false],[{"hex":"686f6f6b65645f61646d696e"},false]]}}
+]}

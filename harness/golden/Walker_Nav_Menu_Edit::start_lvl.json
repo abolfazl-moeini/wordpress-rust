@@ -1,0 +1,7 @@
+{"reference_version":"7.1.4","function":"Walker_Nav_Menu_Edit::start_lvl","reference":"wp-admin/includes/class-walker-nav-menu-edit.php::Walker_Nav_Menu_Edit::start_lvl",
+"cases":[
+{"id":"golden:Walker_Nav_Menu_Edit::start_lvl:0000","input":{"out":"","depth":1},"expected":{"hex":""}},
+{"id":"golden:Walker_Nav_Menu_Edit::start_lvl:0001","input":{"out":"","depth":2},"expected":{"hex":""}},
+{"id":"golden:Walker_Nav_Menu_Edit::start_lvl:0002","input":{"out":"","depth":0},"expected":{"hex":""}},
+{"id":"golden:Walker_Nav_Menu_Edit::start_lvl:0003","input":{"out":"","depth":1},"expected":{"hex":""}}
+]}

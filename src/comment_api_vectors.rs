@@ -159,6 +159,30 @@ impl HookContext for CommentVecCtx {
     }
 }
 
+impl wprs_options::OptionsContext for CommentVecCtx {
+    fn cache(&mut self) -> &mut ObjectCache {
+        &mut self.cache
+    }
+    fn option_flags(&self) -> wprs_options::Flags {
+        wprs_options::Flags::default()
+    }
+    fn option_rows(
+        &mut self,
+        _autoload: Option<&[Vec<u8>]>,
+    ) -> Result<wprs_options::Rows, wprs_options::OptionError> {
+        Ok(Vec::new())
+    }
+    fn option_rows_named(
+        &mut self,
+        _names: &[Vec<u8>],
+    ) -> Result<wprs_options::Rows, wprs_options::OptionError> {
+        Ok(Vec::new())
+    }
+    fn option_value(&mut self, _name: &[u8]) -> Result<Option<Vec<u8>>, wprs_options::OptionError> {
+        Ok(None)
+    }
+}
+
 impl MetaApiContext for CommentVecCtx {
     fn meta_registry(&mut self) -> &mut MetaRegistry {
         &mut self.meta_registry

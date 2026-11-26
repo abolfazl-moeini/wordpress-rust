@@ -31,6 +31,7 @@ SUITE_PATHS = {
     'theme:tags-logo-page': ['/?page_id=12'],
     'theme:tags-logo-paged': ['/?paged=2'],
 }
+SUITE_PATHS['theme:tags-post'] = PATHS + ['/?p=5&page=2', '/?page_id=12&page=3', '/?attachment_id=28']
 
 
 def _op(fn, *args):
@@ -171,6 +172,23 @@ SUITES = {
         _op('get_search_form', {'echo': True, 'aria_label': 'Site <search>'}),
         _op('get_search_form', {'echo': False, 'aria_label': 'Find'}),
     ], False),
+    'theme:tags-post': ([
+        _op('get_the_ID'), _op('the_ID'),
+        _op('the_title'), _op('the_title', '<h1>', '</h1>'), _op('the_title', '[', ']', False), _op('the_title', '', '', 0),
+        _op('the_title_attribute'), _op('the_title_attribute', {'before': '<b>A', 'after': '"z</b>'}),
+        _op('the_title_attribute', {'echo': False}), _op('the_title_attribute', {'post': 5, 'echo': 0}),
+        _op('the_title_attribute', {'post': 999999, 'echo': 0}), _op('the_title_attribute', {'post': 12}),
+        *[_op(fn, post) for fn in ('get_the_guid', 'has_excerpt', 'has_post_parent', 'get_page_template_slug')
+          for post in (0, None, 1, 5, 12, 14, 28, 999999, '5')],
+        _op('get_the_guid'), _op('has_excerpt'), _op('has_post_parent'), _op('get_page_template_slug'),
+        *[_op('is_page_template', t) for t in ('', 'default', 'page-no-title', 'x.php', ['default'], ['x', 'page-no-title'], [], 0)],
+        _op('is_page_template'),
+        *[_op('post_custom', k) for k in ('', '_edit_lock', '_wp_page_template', '_thumbnail_id', 'nope', '_edit_last',
+                                          '_wp_attachment_metadata', 'footnotes')],
+        _op('wp_link_pages'), _op('wp_link_pages', {'echo': 0}), _op('wp_link_pages', {'next_or_number': 'next'}),
+        _op('wp_link_pages', {'before': '<nav>', 'after': '</nav>', 'link_before': '<i>', 'link_after': '</i>', 'separator': '|',
+                              'pagelink': 'P%', 'echo': 0}),
+    ], True),
     'theme:tags-archives': ([
         _op('get_calendar', {'initial': True, 'display': False}),
         *[_op('wp_get_archives', {'type': kind, 'format': fmt, 'show_post_count': count, 'echo': 0})

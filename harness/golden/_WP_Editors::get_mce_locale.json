@@ -1,0 +1,15 @@
+{"reference_version":"7.1.4","function":"_WP_Editors::get_mce_locale","reference":"wp-includes/class-wp-editor.php::_WP_Editors::get_mce_locale",
+"cases":[
+{"id":"golden:_WP_Editors::get_mce_locale:0000","input":{"locale":{"hex":"656e5f5553"}},"expected":{"hex":"656e"}},
+{"id":"golden:_WP_Editors::get_mce_locale:0001","input":{"locale":{"hex":"64655f4445"}},"expected":{"hex":"6465"}},
+{"id":"golden:_WP_Editors::get_mce_locale:0002","input":{"locale":{"hex":"66725f4652"}},"expected":{"hex":"6672"}},
+{"id":"golden:_WP_Editors::get_mce_locale:0003","input":{"locale":{"hex":"70745f4252"}},"expected":{"hex":"7074"}},
+{"id":"golden:_WP_Editors::get_mce_locale:0004","input":{"locale":{"hex":"7a685f434e"}},"expected":{"hex":"7a68"}},
+{"id":"golden:_WP_Editors::get_mce_locale:0005","input":{"locale":{"hex":"6a61"}},"expected":{"hex":"6a61"}},
+{"id":"golden:_WP_Editors::get_mce_locale:0006","input":{"locale":{"hex":"454e5f7573"}},"expected":{"hex":"656e"}},
+{"id":"golden:_WP_Editors::get_mce_locale:0007","input":{"locale":{"hex":"61"}},"expected":{"hex":"61"}},
+{"id":"golden:_WP_Editors::get_mce_locale:0008","input":{"locale":{"hex":""}},"expected":{"hex":"656e"}},
+{"id":"golden:_WP_Editors::get_mce_locale:0009","input":{"locale":{"hex":"785f59"}},"expected":{"hex":"785f"}},
+{"id":"golden:_WP_Editors::get_mce_locale:0010","input":{"locale":{"hex":"5a485f636e"}},"expected":{"hex":"7a68"}},
+{"id":"golden:_WP_Editors::get_mce_locale:0011","input":{"locale":{"hex":"7074"}},"expected":{"hex":"7074"}}
+]}

@@ -43,9 +43,18 @@ import blocks_pure_corpus
 import scripts_pure_corpus
 import theme_pure_corpus
 import block_processor_corpus
+import wpdb_corpus
+import load_env_corpus
 import requests_corpus
 import sodium_corpus
-GOLDEN_MODULES = [(html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php'), (theme_pure_corpus, 'harness/php/theme-pure-golden.php'), (block_processor_corpus, 'harness/php/block-processor-golden.php'), (requests_corpus, 'harness/php/requests-golden.php'), (sodium_corpus, 'harness/php/sodium-golden.php')]
+import block_registries_corpus
+import block_objects_corpus
+import page_walkers_corpus
+import fonts_corpus
+import checklist_walkers_corpus
+import scripts_wrappers_corpus
+import editor_corpus
+GOLDEN_MODULES = [(html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php'), (theme_pure_corpus, 'harness/php/theme-pure-golden.php'), (block_processor_corpus, 'harness/php/block-processor-golden.php'), (requests_corpus, 'harness/php/requests-golden.php'), (sodium_corpus, 'harness/php/sodium-golden.php'), (block_registries_corpus, 'harness/php/block-registries-golden.php'), (block_objects_corpus, 'harness/php/block-objects-golden.php'), (page_walkers_corpus, 'harness/php/page-walkers-golden.php'), (fonts_corpus, 'harness/php/fonts-golden.php'), (checklist_walkers_corpus, 'harness/php/checklist-walkers-golden.php'), (scripts_wrappers_corpus, 'harness/php/scripts-wrappers-golden.php'), (editor_corpus, 'harness/php/editor-golden.php')]
 from shortcodes_corpus import programs as shortcodes_programs, FUNCTIONS as SHORTCODES_FUNCTIONS
 from autop_corpus import programs as autop_programs, FUNCTIONS as AUTOP_FUNCTIONS
 from render_corpus import programs as render_programs, FUNCTION as RENDER_FUNCTION, SOURCE as RENDER_SOURCE, COUNT as RENDER_COUNT
@@ -95,8 +104,17 @@ GOLDENS = {
     **scripts_pure_corpus.GOLDENS,
     **theme_pure_corpus.GOLDENS,
     **block_processor_corpus.GOLDENS,
+    **wpdb_corpus.GOLDENS,
+    **load_env_corpus.GOLDENS,
     **requests_corpus.GOLDENS,
     **sodium_corpus.GOLDENS,
+    **block_registries_corpus.GOLDENS,
+    **block_objects_corpus.GOLDENS,
+    **page_walkers_corpus.GOLDENS,
+    **fonts_corpus.GOLDENS,
+    **checklist_walkers_corpus.GOLDENS,
+    **scripts_wrappers_corpus.GOLDENS,
+    **editor_corpus.GOLDENS,
     **SHORTCODES_FUNCTIONS,
     **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
     'wp_allowed_protocols': ('wp-includes/functions.php', 18),

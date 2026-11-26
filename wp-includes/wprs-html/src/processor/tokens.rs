@@ -58,6 +58,14 @@ impl Token {
     pub fn set_namespace(&self, namespace: &'static str) {
         self.namespace.set(namespace);
     }
+
+    /// `WP_HTML_Token::__wakeup()`
+    pub fn wakeup() -> Result<(), (&'static str, &'static str)> {
+        Err((
+            "LogicException",
+            "WP_HTML_Token should never be unserialized",
+        ))
+    }
     pub fn integration_node_type(&self) -> Option<&'static str> {
         self.integration_node_type.get()
     }
@@ -268,6 +276,19 @@ pub struct OpenElements {
 }
 
 impl OpenElements {
+    /// `WP_HTML_Open_Elements::has_element_in_select_scope( string $tag_name )` (deprecated 7.1.0).
+    pub fn has_element_in_select_scope(&self, _tag_name: &[u8]) -> bool {
+        false
+    }
+
+    /// `WP_HTML_Open_Elements::__wakeup()`
+    pub fn wakeup() -> Result<(), (&'static str, &'static str)> {
+        Err((
+            "LogicException",
+            "WP_HTML_Open_Elements should never be unserialized",
+        ))
+    }
+
     /// 1-based, from the bottom of the stack.
     pub fn at(&self, nth: usize) -> Option<Tok> {
         if nth == 0 {

@@ -51,6 +51,87 @@ fn arg_bool(args: &[Json], index: usize, default: bool) -> bool {
 }
 
 /// One tag call: the return value (null for void functions).
+/// post-template.php tags in src/post_template.rs.
+const POST_TEMPLATE_TAGS: &[&str] = &[
+    "get_the_ID",
+    "the_ID",
+    "the_title",
+    "the_title_attribute",
+    "get_the_guid",
+    "has_excerpt",
+    "has_post_parent",
+    "get_page_template_slug",
+    "is_page_template",
+    "post_custom",
+    "wp_link_pages",
+];
+
+fn post_template_tag(
+    ctx: &mut Ctx,
+    name: &str,
+    args: &[Json],
+) -> std::result::Result<Json, wprs_theme::ThemeError> {
+    use crate::post_template as pt;
+    let fail = |e: String| wprs_theme::ThemeError::Unsupported(e);
+    let arg = |i: usize| {
+        args.get(i).map_or(wprs_php::Value::Null, |a| {
+            wprs_php::Value::from_json(a.clone())
+        })
+    };
+    let present = |i: usize| args.get(i).is_some();
+    let echo_ret = |ctx: &mut Ctx, (ret, out): (wprs_php::Value, Vec<u8>)| {
+        classic::echo(ctx, out);
+        value_json(ret)
+    };
+    Ok(match name {
+        "get_the_ID" => value_json(pt::get_the_id(ctx)),
+        "the_ID" => {
+            let id = pt::get_the_id(ctx);
+            classic::echo(ctx, id.to_string_bytes());
+            Json::Null
+        }
+        "the_title" => {
+            let before = if present(0) {
+                arg(0).to_string_bytes()
+            } else {
+                Vec::new()
+            };
+            let after = if present(1) {
+                arg(1).to_string_bytes()
+            } else {
+                Vec::new()
+            };
+            let display = if present(2) { arg(2).to_bool() } else { true };
+            let r = pt::the_title(ctx, &before, &after, display).map_err(fail)?;
+            echo_ret(ctx, r)
+        }
+        "the_title_attribute" => {
+            let r = pt::the_title_attribute(ctx, &arg(0)).map_err(fail)?;
+            echo_ret(ctx, r)
+        }
+        "get_the_guid" => value_json(pt::get_the_guid(ctx, &arg(0)).map_err(fail)?),
+        "has_excerpt" => json!(pt::has_excerpt(ctx, &arg(0)).map_err(fail)?),
+        "has_post_parent" => json!(pt::has_post_parent(ctx, &arg(0)).map_err(fail)?),
+        "get_page_template_slug" => {
+            value_json(pt::get_page_template_slug(ctx, &arg(0)).map_err(fail)?)
+        }
+        "is_page_template" => json!(pt::is_page_template(ctx, &arg(0)).map_err(fail)?),
+        "post_custom" => {
+            let v = pt::post_custom(ctx, &arg(0)).map_err(fail)?;
+            match v {
+                wprs_php::Value::Array(a) => {
+                    Json::Array(a.iter().map(|(_, x)| value_json(x.clone())).collect())
+                }
+                other => value_json(other),
+            }
+        }
+        _ => {
+            let r = pt::wp_link_pages(ctx, &arg(0)).map_err(fail)?;
+            echo_ret(ctx, r)
+        }
+    })
+}
+
 fn call(
     ctx: &mut Ctx,
     name: &str,
@@ -59,6 +140,7 @@ fn call(
 ) -> std::result::Result<Json, wprs_theme::ThemeError> {
     Ok(match name {
         "wprs_list_comments" => list_comments(ctx, args)?,
+        _ if POST_TEMPLATE_TAGS.contains(&name) => post_template_tag(ctx, name, args)?,
         // add_filter( $hook, '__return_*', $priority ) / remove_filter with
         // core's constant callbacks.
         "add_filter" | "remove_filter" => {

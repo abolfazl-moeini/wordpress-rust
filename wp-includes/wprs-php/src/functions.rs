@@ -560,3 +560,110 @@ mod parse_lists_tests {
         assert_eq!(parsed.iter().count(), 4);
     }
 }
+
+/// PHP's strnatcmp_ex() (ext/standard/strnatcmp.c): strnatcmp() and, with
+/// `fold_case`, strnatcasecmp(). Reads past the end see the terminating NUL,
+/// as in C.
+pub fn strnatcmp_ex(a: &[u8], b: &[u8], fold_case: bool) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    if a.is_empty() || b.is_empty() {
+        return a.len().cmp(&b.len());
+    }
+    let at = |s: &[u8], i: usize| s.get(i).copied().unwrap_or(0);
+    let digit = |c: u8| c.is_ascii_digit();
+    let space = |c: u8| matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r');
+    let (mut ap, mut bp) = (0usize, 0usize);
+    let (aend, bend) = (a.len(), b.len());
+    let mut leading = true;
+    loop {
+        let mut ca = at(a, ap);
+        let mut cb = at(b, bp);
+        while leading && ca == b'0' && ap + 1 < aend && digit(at(a, ap + 1)) {
+            ap += 1;
+            ca = at(a, ap);
+        }
+        while leading && cb == b'0' && bp + 1 < bend && digit(at(b, bp + 1)) {
+            bp += 1;
+            cb = at(b, bp);
+        }
+        leading = false;
+        while space(ca) {
+            ap += 1;
+            ca = at(a, ap);
+        }
+        while space(cb) {
+            bp += 1;
+            cb = at(b, bp);
+        }
+        if digit(ca) && digit(cb) {
+            let fractional = ca == b'0' || cb == b'0';
+            let result = if fractional {
+                // compare_left(): the first different digit wins.
+                loop {
+                    let a_done = ap >= aend || !digit(at(a, ap));
+                    let b_done = bp >= bend || !digit(at(b, bp));
+                    if a_done && b_done {
+                        break Ordering::Equal;
+                    } else if a_done {
+                        break Ordering::Less;
+                    } else if b_done {
+                        break Ordering::Greater;
+                    }
+                    match at(a, ap).cmp(&at(b, bp)) {
+                        Ordering::Equal => {}
+                        other => break other,
+                    }
+                    ap += 1;
+                    bp += 1;
+                }
+            } else {
+                // compare_right(): the longest run wins, then the bias.
+                let mut bias = Ordering::Equal;
+                loop {
+                    let a_done = ap >= aend || !digit(at(a, ap));
+                    let b_done = bp >= bend || !digit(at(b, bp));
+                    if a_done && b_done {
+                        break bias;
+                    } else if a_done {
+                        break Ordering::Less;
+                    } else if b_done {
+                        break Ordering::Greater;
+                    }
+                    if bias == Ordering::Equal {
+                        bias = at(a, ap).cmp(&at(b, bp));
+                    }
+                    ap += 1;
+                    bp += 1;
+                }
+            };
+            if result != Ordering::Equal {
+                return result;
+            } else if ap >= aend && bp >= bend {
+                return Ordering::Equal;
+            } else if ap >= aend {
+                return Ordering::Less;
+            } else if bp >= bend {
+                return Ordering::Greater;
+            }
+            ca = at(a, ap);
+            cb = at(b, bp);
+        }
+        if fold_case {
+            ca = ca.to_ascii_uppercase();
+            cb = cb.to_ascii_uppercase();
+        }
+        match ca.cmp(&cb) {
+            Ordering::Equal => {}
+            other => return other,
+        }
+        ap += 1;
+        bp += 1;
+        if ap >= aend && bp >= bend {
+            return Ordering::Equal;
+        } else if ap >= aend {
+            return Ordering::Less;
+        } else if bp >= bend {
+            return Ordering::Greater;
+        }
+    }
+}
