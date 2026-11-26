@@ -383,6 +383,13 @@ function wprs_widget_class_program(array $in) {
                     case 'set_option': update_option($a[0], $a[1]); break;
                     case 'set_sidebars': update_option('sidebars_widgets', $a[0]); break;
                     case 'set_alt': $w->alt_option_name = $a[0]; break;
+                    case 'php4':
+                        $seen = [];
+                        add_action('deprecated_constructor_run', static function (...$p) use (&$seen) { $seen[] = array_slice($p, 0, 3); }, 10, 3);
+                        add_filter('deprecated_constructor_trigger_error', '__return_false');
+                        $w->WP_Widget($a[0], $a[1], $a[2], $a[3]);
+                        $res = $seen;
+                        break;
                     case 'dump_props': $res = ['id_base' => $w->id_base, 'name' => $w->name, 'option_name' => $w->option_name, 'widget_options' => $w->widget_options,
                         'control_options' => $w->control_options, 'number' => $w->number, 'id' => $w->id, 'updated' => $w->updated]; break;
                     case 'get_field_name': $res = $w->get_field_name($a[0]); break;
@@ -474,6 +481,13 @@ function wprs_widget_factory_program(array $in) {
                     case 'unregister_class': $factory->unregister($a[0]); break;
                     case 'preregister': wp_register_sidebar_widget($a[0], 'N', 'wprs_wcb_a'); break;
                     case 'set_option': update_option($a[0], $a[1]); break;
+                    case 'factory_php4':
+                        $seen = [];
+                        add_action('deprecated_constructor_run', static function (...$p) use (&$seen) { $seen[] = array_slice($p, 0, 3); }, 10, 3);
+                        add_filter('deprecated_constructor_trigger_error', '__return_false');
+                        $factory->WP_Widget_Factory();
+                        $res = $seen;
+                        break;
                     case 'register_widgets': $factory->_register_widgets(); break;
                     case 'do_init': do_action('widgets_init'); break;
                     case 'has_init': $res = has_action('widgets_init', [$factory, '_register_widgets']); break;

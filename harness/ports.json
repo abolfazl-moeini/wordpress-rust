@@ -36366,5 +36366,17 @@
     "cases": [
       "theme:tags-comment-db"
     ]
+  },
+  "method:wp-includes/class-wp-widget.php:WP_Widget::WP_Widget": {
+    "rust": "wprs_model::widget_class::WpWidget (deprecated PHP 4 constructor: _deprecated_constructor, then __construct)",
+    "cases": [
+      "suite:WP_Widget::WP_Widget"
+    ]
+  },
+  "method:wp-includes/class-wp-widget-factory.php:WP_Widget_Factory::WP_Widget_Factory": {
+    "rust": "wprs_model::widget_factory::WidgetFactory (deprecated PHP 4 constructor)",
+    "cases": [
+      "suite:WP_Widget_Factory::WP_Widget_Factory"
+    ]
   }
 }

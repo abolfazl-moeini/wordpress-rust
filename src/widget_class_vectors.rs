@@ -207,6 +207,42 @@ pub fn replay(input: &Json) -> Result<Json, String> {
                         widget.alt_option_name = Some(arg(0).to_string_bytes());
                         Value::Null
                     }
+                    "php4" => {
+                        // WP_Widget::WP_Widget(): _deprecated_constructor(), then __construct().
+                        let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+                        let sink = Arc::clone(&seen);
+                        ctx.hooks.add(
+                            "deprecated_constructor_run",
+                            "oracle_php4",
+                            10,
+                            Callback {
+                                function: Arc::new(move |_, args| {
+                                    sink.lock()
+                                        .expect("seen")
+                                        .push(list(args.iter().take(3).cloned().collect()));
+                                    Value::Null
+                                }),
+                                accepted_args: 3,
+                            },
+                        );
+                        wprs_hooks::deprecated_constructor(
+                            &mut ctx,
+                            b"WP_Widget",
+                            b"4.3.0",
+                            CLASSES[class].as_bytes(),
+                            false,
+                        );
+                        *widget = WpWidget::new(
+                            &mut ctx,
+                            CLASSES[class],
+                            &arg(0),
+                            &arg(1),
+                            &arg(2),
+                            &arg(3),
+                        );
+                        let seen = seen.lock().expect("seen").clone();
+                        list(seen)
+                    }
                     "dump_props" => {
                         let mut out = PhpArray::new();
                         out.insert(key("id_base"), Value::String(widget.id_base.clone()));
