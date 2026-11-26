@@ -1267,10 +1267,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Style_Engine_Processor | wp-includes/style-engine/class-wp-style-engine-processor.php | implemented | wprs-theme::style_engine::StyleEngineProcessor; theme:style-engine |
 | class | WP_Style_Engine | wp-includes/style-engine/class-wp-style-engine.php | implemented | wprs-theme::style_engine; theme:style-engine |
 | class | WP_Nav_Menu_Widget | wp-includes/widgets/class-wp-nav-menu-widget.php | implemented | wprs_model::core_widgets::core_widget; wprs_theme::classic::legacy_widgets::widget; suite:WP_Nav_Menu_Widget::__construct, theme:tags-core-widgets |
-| class | WP_Widget_Archives | wp-includes/widgets/class-wp-widget-archives.php | not started |  |
+| class | WP_Widget_Archives | wp-includes/widgets/class-wp-widget-archives.php | implemented | wprs_model::core_widgets::core_widget; wprs_rest::widget_update::update; wprs_theme::classic::legacy_widgets::widget; wprs_theme::classic::widget_forms::form; suite:WP_Widget_Archives::__construct, theme:tags-core-widgets |
 | class | WP_Widget_Block | wp-includes/widgets/class-wp-widget-block.php | not started |  |
-| class | WP_Widget_Calendar | wp-includes/widgets/class-wp-widget-calendar.php | not started |  |
-| class | WP_Widget_Categories | wp-includes/widgets/class-wp-widget-categories.php | not started |  |
+| class | WP_Widget_Calendar | wp-includes/widgets/class-wp-widget-calendar.php | implemented | wprs_model::core_widgets::core_widget; wprs_rest::widget_update::update; wprs_theme::classic::legacy_widgets::widget; wprs_theme::classic::widget_forms::form; suite:WP_Widget_Calendar::__construct, theme:tags-core-widgets |
+| class | WP_Widget_Categories | wp-includes/widgets/class-wp-widget-categories.php | implemented | wprs_model::core_widgets::core_widget; wprs_rest::widget_update::update; wprs_theme::classic::legacy_widgets::widget; wprs_theme::classic::widget_forms::form; suite:WP_Widget_Categories::__construct, theme:tags-core-widgets |
 | class | WP_Widget_Custom_HTML | wp-includes/widgets/class-wp-widget-custom-html.php | not started |  |
 | class | WP_Widget_Links | wp-includes/widgets/class-wp-widget-links.php | not started |  |
 | class | WP_Widget_Media_Audio | wp-includes/widgets/class-wp-widget-media-audio.php | not started |  |
@@ -1278,12 +1278,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Widget_Media_Image | wp-includes/widgets/class-wp-widget-media-image.php | not started |  |
 | class | WP_Widget_Media_Video | wp-includes/widgets/class-wp-widget-media-video.php | not started |  |
 | class | WP_Widget_Media | wp-includes/widgets/class-wp-widget-media.php | not started |  |
-| class | WP_Widget_Meta | wp-includes/widgets/class-wp-widget-meta.php | not started |  |
-| class | WP_Widget_Pages | wp-includes/widgets/class-wp-widget-pages.php | not started |  |
+| class | WP_Widget_Meta | wp-includes/widgets/class-wp-widget-meta.php | implemented | wprs_model::core_widgets::core_widget; wprs_rest::widget_update::update; wprs_theme::classic::legacy_widgets::widget; wprs_theme::classic::widget_forms::form; suite:WP_Widget_Meta::__construct, theme:tags-core-widgets |
+| class | WP_Widget_Pages | wp-includes/widgets/class-wp-widget-pages.php | implemented | wprs_model::core_widgets::core_widget; wprs_rest::widget_update::update; wprs_theme::classic::legacy_widgets::widget; wprs_theme::classic::widget_forms::form; suite:WP_Widget_Pages::__construct, theme:tags-core-widgets |
 | class | WP_Widget_Recent_Comments | wp-includes/widgets/class-wp-widget-recent-comments.php | not started |  |
-| class | WP_Widget_Recent_Posts | wp-includes/widgets/class-wp-widget-recent-posts.php | not started |  |
+| class | WP_Widget_Recent_Posts | wp-includes/widgets/class-wp-widget-recent-posts.php | implemented | wprs_model::core_widgets::core_widget; wprs_rest::widget_update::update; wprs_theme::classic::legacy_widgets::widget; wprs_theme::classic::widget_forms::form; suite:WP_Widget_Recent_Posts::__construct, theme:tags-core-widgets |
 | class | WP_Widget_RSS | wp-includes/widgets/class-wp-widget-rss.php | not started |  |
-| class | WP_Widget_Search | wp-includes/widgets/class-wp-widget-search.php | not started |  |
+| class | WP_Widget_Search | wp-includes/widgets/class-wp-widget-search.php | implemented | wprs_model::core_widgets::core_widget; wprs_rest::widget_update::update; wprs_theme::classic::legacy_widgets::widget; wprs_theme::classic::widget_forms::form; suite:WP_Widget_Search::__construct, theme:tags-core-widgets |
 | class | WP_Widget_Tag_Cloud | wp-includes/widgets/class-wp-widget-tag-cloud.php | not started |  |
 | class | WP_Widget_Text | wp-includes/widgets/class-wp-widget-text.php | not started |  |
 | cli-command | wp cache | WP-CLI 2.11.0 | implemented | src/cli/mod.rs (wp cache usage and subcommand suggestions); cli:cache:usage |
