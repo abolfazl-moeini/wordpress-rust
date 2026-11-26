@@ -10,6 +10,7 @@ use wprs_auth::sodium::{
     blake2b::{self, Blake2bContext, Word64},
     chacha20::{self, ChaCha20Ctx},
     curve25519::{self as curve, Fe, GeArg, GeCached, GeP1p1, GeP2, GeP3, GePrecomp},
+    curve25519_ge as ge,
     poly1305::{self, Poly1305State},
     require_string, salsa20,
     secretstream::SecretStreamState,
@@ -959,10 +960,6 @@ fn curve_fe_from(v: &Json) -> Option<Fe> {
     Some(Fe::new(&ints))
 }
 
-fn curve_fe_json(fe: &Fe) -> Json {
-    json!(fe.e)
-}
-
 fn curve_ge_arg(v: &Json) -> Result<GeArg, String> {
     if v.is_null() {
         return Ok(GeArg::Null);
@@ -973,46 +970,293 @@ fn curve_ge_arg(v: &Json) -> Result<GeArg, String> {
     Ok(GeArg::Other)
 }
 
-fn curve_fe_arg(args: &[Json], i: usize) -> Result<Fe, SodiumError> {
-    args.get(i)
-        .and_then(curve_fe_from)
-        .ok_or_else(|| SodiumError::runtime("fe arg"))
+/// A decoded argument of a `Curve25519::*` golden call.
+enum CurveArg {
+    Fe(Fe),
+    P3(GeP3),
+    P2(GeP2),
+    P1p1(GeP1p1),
+    Cached(GeCached),
+    Precomp(GePrecomp),
+    CachedList(Vec<GeCached>),
+    Bytes(Vec<u8>),
+    Val(Value),
 }
 
-fn curve_fe_fn(name: &str, args: &[Json]) -> Result<Json, SodiumError> {
-    let fe = |i: usize| curve_fe_arg(args, i);
-    let out = |f: Fe| Ok(json!({"fe": curve_fe_json(&f)}));
-    match name {
-        "fe_0" => out(curve::fe_0()),
-        "fe_1" => out(curve::fe_1()),
-        "fe_add" => out(curve::fe_add(&fe(0)?, &fe(1)?)),
-        "fe_sub" => out(curve::fe_sub(&fe(0)?, &fe(1)?)),
-        "fe_mul" => out(curve::fe_mul(&fe(0)?, &fe(1)?)),
-        "fe_cmov" => out(curve::fe_cmov(
-            &fe(0)?,
-            &fe(1)?,
-            args.get(2).and_then(Json::as_i64).unwrap_or(0),
-        )),
-        "fe_copy" => out(curve::fe_copy(&fe(0)?)),
-        "fe_neg" => out(curve::fe_neg(&fe(0)?)),
-        "fe_sq" => out(curve::fe_sq(&fe(0)?)),
-        "fe_sq2" => out(curve::fe_sq2(&fe(0)?)),
-        "fe_invert" => out(curve::fe_invert(&fe(0)?)),
-        "fe_pow22523" => out(curve::fe_pow22523(&fe(0)?)),
-        "fe_normalize" => out(curve::fe_normalize(&fe(0)?)),
-        "fe_frombytes" => {
-            let s = hex_decode(
-                args.first()
-                    .and_then(|v| v.get("hex"))
-                    .and_then(Json::as_str)
-                    .unwrap_or(""),
-            )
-            .map_err(SodiumError::runtime)?;
-            out(curve::fe_frombytes(&s)?)
+fn curve_fes(v: &Json) -> Result<Vec<Fe>, SodiumError> {
+    v.as_array()
+        .ok_or_else(|| SodiumError::runtime("fe list"))?
+        .iter()
+        .map(|x| {
+            let ints: Vec<i64> = x
+                .as_array()
+                .map(|a| a.iter().map(|n| n.as_i64().unwrap_or(0)).collect())
+                .unwrap_or_default();
+            Ok(Fe::new(&ints))
+        })
+        .collect()
+}
+
+fn curve_hex(v: &Json) -> Result<Vec<u8>, SodiumError> {
+    hex_decode(v.as_str().unwrap_or("")).map_err(SodiumError::runtime)
+}
+
+fn curve_p3(v: &Json) -> Result<GeP3, SodiumError> {
+    match curve_arg(v)? {
+        CurveArg::P3(p) => Ok(p),
+        _ => Err(SodiumError::runtime("expected a P3 argument")),
+    }
+}
+
+fn curve_arg(v: &Json) -> Result<CurveArg, SodiumError> {
+    let Some(map) = v.as_object() else {
+        return Ok(CurveArg::Val(value_in(v).map_err(SodiumError::runtime)?));
+    };
+    let ge = |key: &str| curve_fes(&map[key]);
+    if let Some(fe) = curve_fe_from(v) {
+        return Ok(CurveArg::Fe(fe));
+    }
+    if map.contains_key("p3") {
+        let f = ge("p3")?;
+        return Ok(CurveArg::P3(GeP3 {
+            x: f[0],
+            y: f[1],
+            z: f[2],
+            t: f[3],
+        }));
+    }
+    if map.contains_key("p2") {
+        let f = ge("p2")?;
+        return Ok(CurveArg::P2(GeP2 {
+            x: f[0],
+            y: f[1],
+            z: f[2],
+        }));
+    }
+    if map.contains_key("p1p1") {
+        let f = ge("p1p1")?;
+        return Ok(CurveArg::P1p1(GeP1p1 {
+            x: f[0],
+            y: f[1],
+            z: f[2],
+            t: f[3],
+        }));
+    }
+    if map.contains_key("cached") {
+        let f = ge("cached")?;
+        return Ok(CurveArg::Cached(GeCached {
+            y_plus_x: f[0],
+            y_minus_x: f[1],
+            z: f[2],
+            t2d: f[3],
+        }));
+    }
+    if map.contains_key("precomp") {
+        let f = ge("precomp")?;
+        return Ok(CurveArg::Precomp(GePrecomp {
+            yplusx: f[0],
+            yminusx: f[1],
+            xy2d: f[2],
+        }));
+    }
+    if let Some(k) = map.get("scalarbase") {
+        return Ok(CurveArg::P3(ge::ge_scalarmult_base(&curve_hex(k)?)?));
+    }
+    if let Some(p) = map.get("p3bytes_of") {
+        return Ok(CurveArg::Bytes(ge::ge_p3_tobytes(&curve_p3(p)?).to_vec()));
+    }
+    if let Some(p) = map.get("cached_of") {
+        return Ok(CurveArg::Cached(ge::ge_p3_to_cached(&curve_p3(p)?)));
+    }
+    if let Some(p) = map.get("p2_of") {
+        return Ok(CurveArg::P2(ge::ge_p3_to_p2(&curve_p3(p)?)));
+    }
+    if let Some(p) = map.get("p1p1_dbl_of") {
+        return Ok(CurveArg::P1p1(ge::ge_p3_dbl(&curve_p3(p)?)));
+    }
+    if let Some(list) = map.get("cachedlist").and_then(Json::as_array) {
+        let mut out = Vec::new();
+        for k in list {
+            out.push(ge::ge_p3_to_cached(&ge::ge_scalarmult_base(&curve_hex(
+                k,
+            )?)?));
         }
-        "fe_tobytes" => Ok(json!({"hex": hex_encode(&curve::fe_tobytes(&fe(0)?))})),
-        "fe_isnegative" => Ok(json!(curve::fe_isnegative(&fe(0)?))),
-        "fe_isnonzero" => Ok(json!(curve::fe_isnonzero(&fe(0)?))),
+        return Ok(CurveArg::CachedList(out));
+    }
+    if let Some(sel) = map.get("precomp_select").and_then(Json::as_array) {
+        let pos = value_in(&sel[0]).map_err(SodiumError::runtime)?;
+        return Ok(CurveArg::Precomp(ge::ge_select(
+            &pos,
+            sel[1].as_i64().unwrap_or(0),
+        )?));
+    }
+    if map.contains_key("hex") {
+        return Ok(CurveArg::Bytes(curve_hex(&map["hex"])?));
+    }
+    Ok(CurveArg::Val(value_in(v).map_err(SodiumError::runtime)?))
+}
+
+fn curve_out(arg: CurveArg) -> Json {
+    let limbs = |fes: Vec<Fe>| fes.iter().map(|f| json!(f.e)).collect::<Vec<_>>();
+    match arg {
+        CurveArg::Fe(f) => json!({"fe": f.e}),
+        CurveArg::P3(p) => json!({"p3": limbs(p.fields())}),
+        CurveArg::P2(p) => json!({"p2": limbs(p.fields())}),
+        CurveArg::P1p1(p) => json!({"p1p1": limbs(p.fields())}),
+        CurveArg::Cached(p) => json!({"cached": limbs(p.fields())}),
+        CurveArg::Precomp(p) => json!({"precomp": limbs(p.fields())}),
+        CurveArg::Bytes(b) => json!({"hex": hex_encode(&b)}),
+        CurveArg::CachedList(_) => Json::Null,
+        CurveArg::Val(v) => match v {
+            Value::Int(i) => json!(i),
+            Value::Bool(b) => json!(b),
+            _ => Json::Null,
+        },
+    }
+}
+
+fn curve_fn(name: &str, args: &[Json]) -> Result<Json, SodiumError> {
+    let mut decoded: Vec<Option<CurveArg>> = Vec::new();
+    for a in args {
+        decoded.push(Some(curve_arg(a)?));
+    }
+    let bad = || SodiumError::runtime("curve argument has the wrong type");
+    macro_rules! arg {
+        ($i:expr, $variant:ident) => {
+            match decoded.get_mut($i).and_then(Option::take) {
+                Some(CurveArg::$variant(v)) => v,
+                _ => return Err(bad()),
+            }
+        };
+    }
+    let int = |i: usize| args.get(i).and_then(Json::as_i64).unwrap_or(0);
+    let bytes = |decoded: &mut Vec<Option<CurveArg>>, i: usize| match decoded
+        .get_mut(i)
+        .and_then(Option::take)
+    {
+        Some(CurveArg::Bytes(b)) => Ok(b),
+        _ => Err(SodiumError::runtime("curve argument has the wrong type")),
+    };
+    let out = |a: CurveArg| Ok(curve_out(a));
+    match name {
+        "fe_0" => out(CurveArg::Fe(curve::fe_0())),
+        "fe_1" => out(CurveArg::Fe(curve::fe_1())),
+        "fe_add" => out(CurveArg::Fe(curve::fe_add(&arg!(0, Fe), &arg!(1, Fe)))),
+        "fe_sub" => out(CurveArg::Fe(curve::fe_sub(&arg!(0, Fe), &arg!(1, Fe)))),
+        "fe_mul" => out(CurveArg::Fe(curve::fe_mul(&arg!(0, Fe), &arg!(1, Fe)))),
+        "fe_cmov" => out(CurveArg::Fe(curve::fe_cmov(
+            &arg!(0, Fe),
+            &arg!(1, Fe),
+            int(2),
+        ))),
+        "fe_copy" => out(CurveArg::Fe(curve::fe_copy(&arg!(0, Fe)))),
+        "fe_neg" => out(CurveArg::Fe(curve::fe_neg(&arg!(0, Fe)))),
+        "fe_sq" => out(CurveArg::Fe(curve::fe_sq(&arg!(0, Fe)))),
+        "fe_sq2" => out(CurveArg::Fe(curve::fe_sq2(&arg!(0, Fe)))),
+        "fe_invert" => out(CurveArg::Fe(curve::fe_invert(&arg!(0, Fe)))),
+        "fe_pow22523" => out(CurveArg::Fe(curve::fe_pow22523(&arg!(0, Fe)))),
+        "fe_normalize" => out(CurveArg::Fe(curve::fe_normalize(&arg!(0, Fe)))),
+        "fe_frombytes" => out(CurveArg::Fe(curve::fe_frombytes(&bytes(&mut decoded, 0)?)?)),
+        "fe_tobytes" => out(CurveArg::Bytes(curve::fe_tobytes(&arg!(0, Fe)).to_vec())),
+        "fe_isnegative" => Ok(json!(curve::fe_isnegative(&arg!(0, Fe)))),
+        "fe_isnonzero" => Ok(json!(curve::fe_isnonzero(&arg!(0, Fe)))),
+        "ge_add" => out(CurveArg::P1p1(ge::ge_add(&arg!(0, P3), &arg!(1, Cached)))),
+        "ge_sub" => out(CurveArg::P1p1(ge::ge_sub(&arg!(0, P3), &arg!(1, Cached)))),
+        "slide" => Ok(json!(ge::slide(&bytes(&mut decoded, 0)?)?)),
+        "ge_frombytes_negate_vartime" => out(CurveArg::P3(ge::ge_frombytes_negate_vartime(
+            &bytes(&mut decoded, 0)?,
+        )?)),
+        "ge_madd" => out(CurveArg::P1p1(ge::ge_madd(
+            &arg!(0, P1p1),
+            &arg!(1, P3),
+            &arg!(2, Precomp),
+        ))),
+        "ge_msub" => out(CurveArg::P1p1(ge::ge_msub(
+            &arg!(0, P1p1),
+            &arg!(1, P3),
+            &arg!(2, Precomp),
+        ))),
+        "ge_p1p1_to_p2" => out(CurveArg::P2(ge::ge_p1p1_to_p2(&arg!(0, P1p1)))),
+        "ge_p1p1_to_p3" => out(CurveArg::P3(ge::ge_p1p1_to_p3(&arg!(0, P1p1)))),
+        "ge_p2_0" => out(CurveArg::P2(ge::ge_p2_0())),
+        "ge_p2_dbl" => out(CurveArg::P1p1(ge::ge_p2_dbl(&arg!(0, P2)))),
+        "ge_p3_0" => out(CurveArg::P3(ge::ge_p3_0())),
+        "ge_p3_to_cached" => out(CurveArg::Cached(ge::ge_p3_to_cached(&arg!(0, P3)))),
+        "ge_p3_to_p2" => out(CurveArg::P2(ge::ge_p3_to_p2(&arg!(0, P3)))),
+        "ge_p3_tobytes" => out(CurveArg::Bytes(ge::ge_p3_tobytes(&arg!(0, P3)).to_vec())),
+        "ge_p3_dbl" => out(CurveArg::P1p1(ge::ge_p3_dbl(&arg!(0, P3)))),
+        "ge_precomp_0" => out(CurveArg::Precomp(ge::ge_precomp_0())),
+        "equal" => Ok(json!(ge::equal(int(0), int(1)))),
+        "negative" => {
+            let v = match decoded.get_mut(0).and_then(Option::take) {
+                Some(CurveArg::Val(v)) => v,
+                Some(CurveArg::Bytes(b)) => Value::String(b),
+                _ => return Err(bad()),
+            };
+            Ok(json!(ge::negative(&v)?))
+        }
+        "cmov" => {
+            let t = arg!(0, Precomp);
+            let u = arg!(1, Precomp);
+            let b = match decoded.get_mut(2).and_then(Option::take) {
+                Some(CurveArg::Val(v)) => v,
+                Some(CurveArg::Bytes(b)) => Value::String(b),
+                _ => return Err(bad()),
+            };
+            out(CurveArg::Precomp(ge::cmov(&t, &u, &b)?))
+        }
+        "ge_cmov_cached" => out(CurveArg::Cached(ge::ge_cmov_cached(
+            &arg!(0, Cached),
+            &arg!(1, Cached),
+            int(2),
+        ))),
+        "ge_cmov8_cached" => {
+            let list: [GeCached; 8] = arg!(0, CachedList).try_into().map_err(|_| bad())?;
+            out(CurveArg::Cached(ge::ge_cmov8_cached(&list, int(1))))
+        }
+        "ge_select" => {
+            let pos = value_in(&args[0]).map_err(SodiumError::runtime)?;
+            out(CurveArg::Precomp(ge::ge_select(&pos, int(1))?))
+        }
+        "ge_double_scalarmult_vartime" => {
+            let a = bytes(&mut decoded, 0)?;
+            let p = arg!(1, P3);
+            let b = bytes(&mut decoded, 2)?;
+            out(CurveArg::P2(ge::ge_double_scalarmult_vartime(&a, &p, &b)?))
+        }
+        "ge_scalarmult" => {
+            let a = bytes(&mut decoded, 0)?;
+            out(CurveArg::P3(ge::ge_scalarmult(&a, &arg!(1, P3))?))
+        }
+        "ge_scalarmult_base" => out(CurveArg::P3(ge::ge_scalarmult_base(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "ge_tobytes" => out(CurveArg::Bytes(ge::ge_tobytes(&arg!(0, P2)).to_vec())),
+        "sc_muladd" => {
+            let (a, b, c) = (
+                bytes(&mut decoded, 0)?,
+                bytes(&mut decoded, 1)?,
+                bytes(&mut decoded, 2)?,
+            );
+            out(CurveArg::Bytes(ge::sc_muladd(&a, &b, &c)?))
+        }
+        "sc_reduce" => out(CurveArg::Bytes(ge::sc_reduce(&bytes(&mut decoded, 0)?)?)),
+        "ge_mul_l" => out(CurveArg::P3(ge::ge_mul_l(&arg!(0, P3)))),
+        "sc25519_mul" => {
+            let (a, b) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 1)?);
+            out(CurveArg::Bytes(ge::sc25519_mul(&a, &b)?))
+        }
+        "sc25519_sq" => out(CurveArg::Bytes(ge::sc25519_sq(&bytes(&mut decoded, 0)?)?)),
+        "sc25519_sqmul" => {
+            let (s0, a) = (bytes(&mut decoded, 0)?, bytes(&mut decoded, 2)?);
+            out(CurveArg::Bytes(ge::sc25519_sqmul(&s0, int(1), &a)?))
+        }
+        "sc25519_invert" => out(CurveArg::Bytes(ge::sc25519_invert(&bytes(
+            &mut decoded,
+            0,
+        )?)?)),
+        "clamp" => out(CurveArg::Bytes(ge::clamp(&bytes(&mut decoded, 0)?))),
         other => Err(SodiumError::runtime(format!("unknown curve fn: {other}"))),
     }
 }
@@ -1070,7 +1314,7 @@ fn replay_curve(spec: &Json) -> Result<Json, String> {
             let args = spec["args"]
                 .as_array()
                 .ok_or_else(|| SodiumError::runtime("args"))?;
-            curve_fe_fn(name, args)
+            curve_fn(name, args)
         }
         "ge_ctor" => {
             let args = spec["args"]

@@ -495,16 +495,50 @@ function wprs_sodium_aegis(array $spec): array {
     }
 }
 
+function wprs_curve_limbs(ParagonIE_Sodium_Core_Curve25519_Fe $v): array {
+    return [$v->e0, $v->e1, $v->e2, $v->e3, $v->e4, $v->e5, $v->e6, $v->e7, $v->e8, $v->e9];
+}
+
 function wprs_curve_arg($v) {
-    if (is_array($v) && isset($v['fe'])) {
-        return ParagonIE_Sodium_Core_Curve25519_Fe::fromArray($v['fe']);
+    if (!is_array($v)) {
+        return wprs_sodium_in($v);
     }
+    $fe = static fn(array $limbs) => ParagonIE_Sodium_Core_Curve25519_Fe::fromArray($limbs);
+    if (isset($v['fe'])) {
+        return $fe($v['fe']);
+    }
+    $C = 'ParagonIE_Sodium_Core_Curve25519';
+    if (isset($v['p3'])) { return new ParagonIE_Sodium_Core_Curve25519_Ge_P3(...array_map($fe, $v['p3'])); }
+    if (isset($v['p2'])) { return new ParagonIE_Sodium_Core_Curve25519_Ge_P2(...array_map($fe, $v['p2'])); }
+    if (isset($v['p1p1'])) { return new ParagonIE_Sodium_Core_Curve25519_Ge_P1p1(...array_map($fe, $v['p1p1'])); }
+    if (isset($v['cached'])) { return new ParagonIE_Sodium_Core_Curve25519_Ge_Cached(...array_map($fe, $v['cached'])); }
+    if (isset($v['precomp'])) { return new ParagonIE_Sodium_Core_Curve25519_Ge_Precomp(...array_map($fe, $v['precomp'])); }
+    if (isset($v['scalarbase'])) { return $C::ge_scalarmult_base(hex2bin($v['scalarbase'])); }
+    if (isset($v['p3bytes_of'])) { return $C::ge_p3_tobytes(wprs_curve_arg($v['p3bytes_of'])); }
+    if (isset($v['cached_of'])) { return $C::ge_p3_to_cached(wprs_curve_arg($v['cached_of'])); }
+    if (isset($v['p2_of'])) { return $C::ge_p3_to_p2(wprs_curve_arg($v['p2_of'])); }
+    if (isset($v['p1p1_dbl_of'])) { return $C::ge_p3_dbl(wprs_curve_arg($v['p1p1_dbl_of'])); }
+    if (isset($v['cachedlist'])) {
+        return array_map(static fn($k) => $C::ge_p3_to_cached($C::ge_scalarmult_base(hex2bin($k))), $v['cachedlist']);
+    }
+    if (isset($v['precomp_select'])) { return $C::ge_select($v['precomp_select'][0], $v['precomp_select'][1]); }
     return wprs_sodium_in($v);
 }
 
 function wprs_curve_out($v) {
     if ($v instanceof ParagonIE_Sodium_Core_Curve25519_Fe) {
-        return ['fe' => [$v->e0, $v->e1, $v->e2, $v->e3, $v->e4, $v->e5, $v->e6, $v->e7, $v->e8, $v->e9]];
+        return ['fe' => wprs_curve_limbs($v)];
+    }
+    foreach ([
+        'P3' => ['p3', ['X', 'Y', 'Z', 'T']],
+        'P2' => ['p2', ['X', 'Y', 'Z']],
+        'P1p1' => ['p1p1', ['X', 'Y', 'Z', 'T']],
+        'Cached' => ['cached', ['YplusX', 'YminusX', 'Z', 'T2d']],
+        'Precomp' => ['precomp', ['yplusx', 'yminusx', 'xy2d']],
+    ] as $cls => [$key, $props]) {
+        if ($v instanceof ('ParagonIE_Sodium_Core_Curve25519_Ge_' . $cls)) {
+            return [$key => array_map(static fn($p) => wprs_curve_limbs($v->$p), $props)];
+        }
     }
     if (is_string($v)) {
         return ['hex' => bin2hex($v)];

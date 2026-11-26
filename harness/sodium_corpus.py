@@ -142,6 +142,15 @@ register('ParagonIE_Sodium_Core_Curve25519', 'src/Core/Curve25519.php', [
     'fe_normalize',
 ], 64)
 
+# Slice 7: Core\Curve25519 group/scalar functions (34 methods)
+register('ParagonIE_Sodium_Core_Curve25519', 'src/Core/Curve25519.php', [
+    'ge_add', 'slide', 'ge_frombytes_negate_vartime', 'ge_madd', 'ge_msub', 'ge_p1p1_to_p2', 'ge_p1p1_to_p3',
+    'ge_p2_0', 'ge_p2_dbl', 'ge_p3_0', 'ge_p3_to_cached', 'ge_p3_to_p2', 'ge_p3_tobytes', 'ge_p3_dbl',
+    'ge_precomp_0', 'equal', 'negative', 'cmov', 'ge_cmov_cached', 'ge_cmov8_cached', 'ge_select', 'ge_sub',
+    'ge_tobytes', 'ge_double_scalarmult_vartime', 'ge_scalarmult', 'ge_scalarmult_base', 'sc_muladd',
+    'sc_reduce', 'ge_mul_l', 'sc25519_mul', 'sc25519_sq', 'sc25519_sqmul', 'sc25519_invert', 'clamp',
+], 64)
+
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
 
@@ -1693,6 +1702,151 @@ def curve_programs(rng, cls, method, n):
     raise KeyError((cls, method))
 
 
+def curve_group_programs(rng, method, n):
+    def limb():
+        r = rng.random()
+        if r < 0.1:
+            return rng.choice([0, 1, -1, 2 ** 25, 2 ** 26 - 1, 2 ** 27 - 1, -(2 ** 25), -(2 ** 27 - 1)])
+        if r < 0.85:
+            return rng.randint(-(2 ** 26), 2 ** 26)
+        return rng.randint(-(2 ** 28), 2 ** 28)
+
+    def fe():
+        return [limb() for _ in range(10)]
+
+    def key(nbytes=32):
+        return rand_bytes(rng, nbytes, nbytes).hex()
+
+    def p3():
+        if rng.random() < 0.6:
+            return {'scalarbase': key()}
+        return {'p3': [fe() for _ in range(4)]}
+
+    def p2():
+        return {'p2': [fe() for _ in range(3)]} if rng.random() < 0.5 else {'p2_of': p3()}
+
+    def p1p1():
+        return {'p1p1': [fe() for _ in range(4)]} if rng.random() < 0.5 else {'p1p1_dbl_of': p3()}
+
+    def cached():
+        return {'cached': [fe() for _ in range(4)]} if rng.random() < 0.5 else {'cached_of': p3()}
+
+    def precomp():
+        if rng.random() < 0.5:
+            return {'precomp': [fe() for _ in range(3)]}
+        return {'precomp_select': [rng.randint(0, 31), rng.randint(-8, 8)]}
+
+    def scalar():
+        r = rng.random()
+        if r < 0.05:
+            return hx(b'\x00' * 32)
+        if r < 0.1:
+            return hx(b'\xff' * 32)
+        if r < 0.15:
+            return hx(rand_bytes(rng, 0, 40))
+        return hx(rand_bytes(rng, 32, 32))
+
+    def fn(name, *args):
+        return {'curve': {'op': 'fe_fn', 'fn': name, 'args': list(args)}}
+
+    out = []
+    if method == 'ge_add' or method == 'ge_sub':
+        out = [fn(method, p3(), cached()) for _ in range(n)]
+    elif method == 'slide':
+        lens = [0, 1, 5, 15, 16, 17, 31, 32, 32, 33, 40, 255, 256, 300]
+        for i in range(n):
+            ln = lens[i] if i < len(lens) else rng.choice([32, 32, 32, rng.randint(0, 64)])
+            out.append(fn(method, hx(rand_bytes(rng, ln, ln))))
+    elif method == 'ge_frombytes_negate_vartime':
+        for i in range(n):
+            r = rng.random()
+            if r < 0.5:
+                out.append(fn(method, {'p3bytes_of': p3()}))
+            elif r < 0.9:
+                out.append(fn(method, hx(rand_bytes(rng, 32, 32))))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 0, 40))))
+    elif method in ('ge_madd', 'ge_msub'):
+        out = [fn(method, p1p1(), p3(), precomp()) for _ in range(n)]
+    elif method in ('ge_p1p1_to_p2', 'ge_p1p1_to_p3'):
+        out = [fn(method, p1p1()) for _ in range(n)]
+    elif method in ('ge_p2_0', 'ge_p3_0', 'ge_precomp_0'):
+        out = [fn(method) for _ in range(n)]
+    elif method == 'ge_p2_dbl':
+        out = [fn(method, p2()) for _ in range(n)]
+    elif method in ('ge_p3_to_cached', 'ge_p3_to_p2', 'ge_p3_tobytes', 'ge_p3_dbl', 'ge_mul_l'):
+        out = [fn(method, p3()) for _ in range(n)]
+    elif method == 'ge_tobytes':
+        out = [fn(method, p2()) for _ in range(n)]
+    elif method == 'equal':
+        pairs = [(0, 0), (1, 1), (1, 2), (-1, -1), (255, 255), (255, 254), (2 ** 31, 0), (2 ** 32, 2 ** 32), (7, 7 + 2 ** 32)]
+        for i in range(n):
+            if i < len(pairs):
+                b, c = pairs[i]
+            else:
+                b = rng.randint(-20, 20)
+                c = b if rng.random() < 0.4 else rng.randint(-20, 20)
+            out.append(fn(method, b, c))
+    elif method == 'negative':
+        vals = [0, 1, -1, 255, -128, 2 ** 62, -(2 ** 62), hx(''), hx('a'), hx('\xff'), hx('abc'), None, 1.5, True]
+        for i in range(n):
+            out.append(fn(method, vals[i] if i < len(vals) else rng.choice([rng.randint(-300, 300), hx(rand_bytes(rng, 0, 3))])))
+    elif method == 'cmov':
+        for i in range(n):
+            b = rng.choice([0, 1, 0, 1, -1, 2, rng.randint(-5, 5), None, 1.0, True, hx('1')])
+            out.append(fn(method, precomp(), precomp(), b))
+    elif method == 'ge_cmov_cached':
+        for i in range(n):
+            out.append(fn(method, cached(), cached(), rng.choice([0, 1, 2, 3, -1, rng.randint(-9, 9)])))
+    elif method == 'ge_cmov8_cached':
+        for i in range(n):
+            out.append(fn(method, {'cachedlist': [key() for _ in range(8)]}, rng.choice([rng.randint(-8, 8), rng.randint(-8, 8), 0, 9, -9, 100])))
+    elif method == 'ge_select':
+        for i in range(n):
+            pos = rng.randint(0, 31) if rng.random() < 0.8 else rng.choice([-1, 32, 100, None, 1.5, True, hx('3')])
+            out.append(fn(method, pos, rng.choice([rng.randint(-8, 8), rng.randint(-8, 8), 0, 9, -9])))
+    elif method == 'ge_double_scalarmult_vartime':
+        for i in range(n):
+            out.append(fn(method, scalar(), p3(), scalar()))
+    elif method == 'ge_scalarmult':
+        for i in range(n):
+            out.append(fn(method, scalar(), p3()))
+    elif method == 'ge_scalarmult_base':
+        for i in range(n):
+            out.append(fn(method, scalar()))
+    elif method == 'sc_muladd':
+        for i in range(n):
+            out.append(fn(method, scalar(), scalar(), scalar()))
+    elif method == 'sc_reduce':
+        for i in range(n):
+            r = rng.random()
+            if r < 0.05:
+                out.append(fn(method, hx(b'\xff' * 64)))
+            elif r < 0.1:
+                out.append(fn(method, hx(rand_bytes(rng, 0, 70))))
+            else:
+                out.append(fn(method, hx(rand_bytes(rng, 64, 64))))
+    elif method == 'sc25519_mul':
+        for i in range(n):
+            out.append(fn(method, scalar(), scalar()))
+    elif method == 'sc25519_sq':
+        for i in range(n):
+            out.append(fn(method, scalar()))
+    elif method == 'sc25519_sqmul':
+        for i in range(n):
+            out.append(fn(method, scalar(), rng.choice([0, 1, 2, 3, 5, 8, -1]), scalar()))
+    elif method == 'sc25519_invert':
+        for i in range(n):
+            out.append(fn(method, scalar()))
+    elif method == 'clamp':
+        for i in range(n):
+            ln = [0, 1, 5, 30, 31, 32, 33, 40][i] if i < 8 else rng.choice([32, 32, rng.randint(0, 48)])
+            out.append(fn(method, hx(rand_bytes(rng, ln, ln))))
+    else:
+        raise KeyError(method)
+    return out[:n]
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
@@ -1721,6 +1875,11 @@ def programs_for(function):
         return secretstream_programs(rng, method, n)
     if cls in ('ParagonIE_Sodium_Core_AES', 'ParagonIE_Sodium_Core_AES_Block', 'ParagonIE_Sodium_Core_AES_KeySchedule'):
         return aes_programs(rng, cls, method, n)
+    if cls == 'ParagonIE_Sodium_Core_Curve25519' and method not in (
+            'fe_0', 'fe_1', 'fe_add', 'fe_cmov', 'fe_copy', 'fe_frombytes', 'fe_tobytes', 'fe_isnegative',
+            'fe_isnonzero', 'fe_mul', 'fe_neg', 'fe_sq', 'fe_sq2', 'fe_invert', 'fe_pow22523', 'fe_sub',
+            'fe_normalize'):
+        return curve_group_programs(rng, method, n)
     if cls.startswith('ParagonIE_Sodium_Core_Curve25519'):
         return curve_programs(rng, cls, method, n)
     if cls.startswith('ParagonIE_Sodium_Core_AEGIS'):

@@ -9,6 +9,8 @@ pub mod base64;
 pub mod blake2b;
 pub mod chacha20;
 pub mod curve25519;
+pub mod curve25519_ge;
+pub mod curve25519_h;
 pub mod poly1305;
 pub mod salsa20;
 pub mod secretstream;
