@@ -658,6 +658,13 @@ foreach ($input['calls'] as $case) {
         case '_wp_filter_taxonomy_base':
             $val = _wp_filter_taxonomy_base($cargs[0]);
             break;
+        case 'wp_resolve_numeric_slug_conflicts': {
+            $old_perm = get_option('permalink_structure');
+            update_option('permalink_structure', $cargs[0]);
+            $val = wp_resolve_numeric_slug_conflicts($cargs[1]);
+            update_option('permalink_structure', $old_perm);
+            break;
+        }
         case 'wp_constrain_dimensions':
             $val = wp_constrain_dimensions($cargs[0], $cargs[1], $cargs[2] ?? 0, $cargs[3] ?? 0);
             break;

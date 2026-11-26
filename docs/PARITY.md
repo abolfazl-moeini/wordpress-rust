@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 115 |
 | class | 824 | 333 |
 | cli-command | 415 | 221 |
-| function | 4383 | 2344 |
+| function | 4383 | 2345 |
 | hook | 3110 | 597 |
 | method | 7528 | 2540 |
 | rest-route | 257 | 255 |
@@ -5429,7 +5429,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | remove_permastruct | wp-includes/rewrite.php | verified | wprs-query::rewrite_functions::remove_permastruct; taxonomy-api:rewrite-functions
 | function | remove_rewrite_tag | wp-includes/rewrite.php | verified | wprs-query::rewrite_functions::remove_rewrite_tag; taxonomy-api:rewrite-functions
 | function | url_to_postid | wp-includes/rewrite.php | verified | wprs-rest::oembed::url_to_postid + wprs-query::wp::url_to_postid_rewrite (plain and pretty permalinks, static front page); http:rest-oembed-embed-local-post, http:rest-oembed-proxy-post, editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-front-page, editor:anonymous:oembed-embed-image-attachment, editor:anonymous:oembed-embed-pretty-post, editor:anonymous:oembed-embed-pretty-page, editor:anonymous:oembed-embed-pretty-missing |
-| function | wp_resolve_numeric_slug_conflicts | wp-includes/rewrite.php | not started |  |
+| function | wp_resolve_numeric_slug_conflicts | wp-includes/rewrite.php | verified | wprs-query::wp::resolve_numeric_slug_conflicts; taxonomy-api:numeric-slugs
 | function | wp_robots | wp-includes/robots-template.php | verified | wprs-theme::page::robots (core filters); http:home, http:category, http:tag, http:author, http:date, http:page-two |
 | function | wp_robots_max_image_preview_large | wp-includes/robots-template.php | not started |  |
 | function | wp_robots_no_robots | wp-includes/robots-template.php | verified | wprs-theme::page::robots (replytocom, unapproved comment preview); http:post-replytocom, http:post-unapproved-preview |

@@ -45126,5 +45126,11 @@
     "cases": [
       "taxonomy-api:rewrite-functions"
     ]
+  },
+  "function:wp-includes/rewrite.php:wp_resolve_numeric_slug_conflicts": {
+    "rust": "wprs-query::wp::resolve_numeric_slug_conflicts",
+    "cases": [
+      "taxonomy-api:numeric-slugs"
+    ]
   }
 }

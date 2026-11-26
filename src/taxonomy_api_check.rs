@@ -1550,6 +1550,19 @@ fn dispatch(
             put(&mut res, "qvs", strs(&new_qvs));
             Value::Array(res)
         }
+        "wp_resolve_numeric_slug_conflicts" => {
+            let old = wprs_options::get(ctx, "permalink_structure", None)?;
+            wprs_options::update(
+                ctx,
+                "permalink_structure",
+                Value::String(bytes_arg(args, 0, "")),
+                &Value::Null,
+            )?;
+            let vars = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            let out = wprs_query::wp::resolve_numeric_slug_conflicts(ctx, vars);
+            wprs_options::update(ctx, "permalink_structure", old, &Value::Null)?;
+            Value::Array(out?)
+        }
         "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
             ctx,
             arg(0).to_int(),

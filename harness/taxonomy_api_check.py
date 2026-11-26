@@ -118,6 +118,13 @@ def dataset():
             for pid, par in [(1006, 0), (1007, 1006), (1008, 1007), (1009, 1010), (1010, 1009), (1011, 1011)]
         )
     )
+    setup.append(
+        'INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,'
+        'post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,'
+        'post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES '
+        "(1012,1,'2025-03-05 00:00:00','2025-03-05 00:00:00','a<!--nextpage-->b<!--nextpage-->c','Num','','publish','open','open','','2025','','','2025-03-05 00:00:00','2025-03-05 00:00:00','',0,'',0,'post','',0),"
+        "(1013,1,'2024-07-01 00:00:00','2024-07-01 00:00:00','single page','Num2','','publish','open','open','','07','','','2024-07-01 00:00:00','2024-07-01 00:00:00','',0,'',0,'post','',0)"
+    )
     rels = [
         (1001, 110, 0),  # Post 1 -> News
         (1002, 110, 0),  # Post 2 -> News
@@ -1226,6 +1233,26 @@ def rewrite_function_calls():
     return calls
 
 
+def numeric_slug_calls():
+    calls = []
+    for perm, vars_ in [
+        ('/%postname%/', {'year': '2025'}), ('/%postname%/', {'year': '2025', 'monthnum': '2'}), ('/%postname%/', {'year': '2025', 'monthnum': '3'}),
+        ('/%postname%/', {'year': '2025', 'monthnum': '3/'}), ('/%postname%/', {'monthnum': '2025'}), ('/%postname%/', {'day': '2025'}),
+        ('/%postname%/', {'year': 'post-1'}), ('/%postname%/', {'year': 'nonexistent'}), ('/%postname%/', {}), ('/%postname%/', {'name': 'x'}),
+        ('/%postname%/', {'year': '2025', 'monthnum': 'x', 'day': '1'}),
+        ('/%year%/%postname%/', {'year': '2025', 'monthnum': '07'}), ('/%year%/%postname%/', {'year': '2024', 'monthnum': '07'}),
+        ('/%year%/%postname%/', {'year': '2024', 'monthnum': '07', 'day': '3'}), ('/%year%/%postname%/', {'year': '2025', 'day': '07'}),
+        ('/%year%/%postname%/', {'year': '2024', 'day': '07'}), ('/%year%/%postname%/', {'year': '2024'}), ('/%year%/%postname%/', {'monthnum': '07'}),
+        ('/%year%/%monthnum%/%postname%/', {'year': '2024', 'monthnum': '07', 'day': '07'}), ('/%year%/%monthnum%/%postname%/', {'year': '2024', 'monthnum': '06', 'day': '07'}),
+        ('/%year%/%monthnum%/%postname%/', {'year': '2025', 'monthnum': '03', 'day': '2025'}), ('/%year%/%monthnum%/%postname%/', {'year': '2025', 'monthnum': '03', 'day': '2'}),
+        ('/%year%/%monthnum%/%postname%/', {'year': '2025', 'monthnum': '03'}),
+        ('/%category%/%postname%/', {'year': '2025'}), ('/archives/%post_id%', {'year': '2025'}), ('', {'year': '2025'}), ('/blog/%postname%', {'year': '2025'}),
+        ('/%postname%/', {'year': '2025', 'monthnum': '2', 'day': '3', 'name': 'keep', 'page': 5}),
+    ]:
+        calls.append({'fn': 'wp_resolve_numeric_slug_conflicts', 'args': [perm, vars_]})
+    return calls
+
+
 def run_suite(suite, native, root, local, binary, config, selected, calls):
     if selected is not None and selected != suite:
         return []
@@ -1315,5 +1342,6 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:media-filters', native, root, local, binary, config, selected, media_filter_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
+        + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
         + run_suite('taxonomy-api:writes', native, root, local, binary, config, selected, write_calls())
     )
