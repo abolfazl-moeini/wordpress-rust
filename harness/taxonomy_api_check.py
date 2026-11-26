@@ -14,7 +14,7 @@ def esc(s):
 def dataset():
     """Deterministic taxonomy hierarchy, tags, shared terms, link categories, and posts."""
     setup = []
-    for table in ('terms', 'term_taxonomy', 'term_relationships', 'termmeta', 'posts', 'options'):
+    for table in ('terms', 'term_taxonomy', 'term_relationships', 'termmeta', 'posts', 'postmeta', 'options'):
         setup.append(f'CREATE TEMPORARY TABLE {{prefix}}tax_probe_{table} LIKE {{prefix}}{table}')
         if table == 'options':
             setup.append(f'INSERT INTO {{prefix}}tax_probe_{table} SELECT * FROM {{prefix}}{table}')
@@ -125,6 +125,35 @@ def dataset():
         "(1012,1,'2025-03-05 00:00:00','2025-03-05 00:00:00','a<!--nextpage-->b<!--nextpage-->c','Num','','publish','open','open','','2025','','','2025-03-05 00:00:00','2025-03-05 00:00:00','',0,'',0,'post','',0),"
         "(1013,1,'2024-07-01 00:00:00','2024-07-01 00:00:00','single page','Num2','','publish','open','open','','07','','','2024-07-01 00:00:00','2024-07-01 00:00:00','',0,'',0,'post','',0)"
     )
+    def php_ser(v):
+        if isinstance(v, dict):
+            return 'a:%d:{' % len(v) + ''.join(php_ser(k) + php_ser(x) for k, x in v.items()) + '}'
+        if isinstance(v, int):
+            return 'i:%d;' % v
+        b = v.encode()
+        return 's:%d:"%s";' % (len(b), v)
+    jpeg_meta = {'width': 1000, 'height': 800, 'file': '2025/01/a.jpg', 'sizes': {
+        'thumbnail': {'file': 'a-150x150.jpg', 'width': 150, 'height': 150, 'mime-type': 'image/jpeg'},
+        'medium': {'file': 'a-300x240.jpg', 'width': 300, 'height': 240, 'mime-type': 'image/jpeg'},
+        'medium_large': {'file': 'a-768x614.jpg', 'width': 768, 'height': 614, 'mime-type': 'image/jpeg'}},
+        'image_meta': {'aperture': '0', 'credit': ''}}
+    png_meta = {'width': 64, 'height': 48, 'file': '2025/01/b.png', 'sizes': {}}
+    att_rows = [(2001, 'a', 'image/jpeg', '2025/01/a.jpg', jpeg_meta), (2002, 'b', 'image/png', '2025/01/b.png', png_meta),
+                (2003, 'c', 'application/pdf', '2025/01/c.pdf', None), (2004, 'd', 'image/jpeg', '2025/01/d.jpg', None)]
+    setup.append(
+        'INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,'
+        'post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,'
+        'post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES '
+        + ','.join(
+            f"({pid},1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Att {nm}','','inherit','open','closed','','att-{nm}','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'http://127.0.0.1:8081/wp-content/uploads/{rel}',0,'attachment',{esc(mime)},0)"
+            for pid, nm, mime, rel, _ in att_rows
+        )
+    )
+    for pid, nm, mime, rel, meta in att_rows:
+        setup.append(f"-- both:INSERT INTO {{prefix}}postmeta (post_id, meta_key, meta_value) VALUES ({pid}, '_wp_attached_file', {esc(rel)})")
+        if meta is not None:
+            setup.append(f"-- php:INSERT INTO {{prefix}}postmeta (post_id, meta_key, meta_value) VALUES ({pid}, '_wp_attachment_metadata', {esc(php_ser(meta))})")
+            setup.append(f"-- rust:INSERT INTO {{prefix}}postmeta (post_id, meta_key, meta_value) VALUES ({pid}, '_wp_attachment_metadata', {esc(json.dumps(meta, separators=(',', ':')))})")
     rels = [
         (1001, 110, 0),  # Post 1 -> News
         (1002, 110, 0),  # Post 2 -> News
@@ -1152,6 +1181,22 @@ def media_filter_calls():
         calls.append({'fn': 'wp_caption_input_textarea', 'args': [post]})
         for checked in ('none', 'left', 'center', 'right', 'bogus', 'LEFT', 0, '0', 5):
             calls.append({'fn': 'image_align_input_fields', 'args': [post, checked]})
+    for aid in (2001, 2002, 2003, 2004, 2005, 0):
+        for size in ('thumbnail', 'medium', 'medium_large', 'large', 'full', 'bogus'):
+            calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size]})
+    for hook in ('wp_get_attachment_image_src', 'editor_max_image_size', 'wp_constrain_dimensions', 'image_downsize'):
+        for aid, size in ((2001, 'medium'), (2001, 'full'), (2002, 'large'), (2003, 'full'), (99999, 'full')):
+            calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'record_hooks': [hook]})
+    for aid, size in ((2001, 'medium'), (2001, 'full'), (2003, 'full'), (99999, 'full')):
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size],
+                      'filters': {'wp_get_attachment_image_src': ['http://x/y.jpg', '55', '66', False]}})
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'wp_get_attachment_image_src': False}})
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'wp_get_attachment_image_src': 'nope'}})
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'image_downsize': ['http://d/z.jpg', 11, 12, True]}})
+    for aid, size in ((2001, 'medium'), (2001, 'full'), (2001, 'large'), (2002, 'full')):
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'editor_max_image_size': [100, 100]}})
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'editor_max_image_size': [0, 0]}})
+        calls.append({'fn': 'wp_get_attachment_image_src', 'args': [aid, size], 'filters': {'wp_constrain_dimensions': [7, 8]}})
     for url in ('https://example.com/a.mp3', 'a b.mp3?x=1&y=2', '', "http://x/'q\"'"):
         calls.append({'fn': 'wp_mediaelement_fallback', 'args': [url]})
     calls.append({'fn': 'wp_mediaelement_fallback', 'args': ['https://example.com/a.mp3'], 'record_hooks': ['wp_mediaelement_fallback']})

@@ -472,10 +472,15 @@ fn run(
     };
     let prefix = database.prefix().to_string();
     for statement in input["setup"].as_array().into_iter().flatten() {
-        let sql = statement
-            .as_str()
-            .unwrap_or_default()
-            .replace("{prefix}", &prefix);
+        let raw = statement.as_str().unwrap_or_default();
+        if raw.starts_with("-- php:") {
+            continue;
+        }
+        let raw = raw
+            .strip_prefix("-- rust:")
+            .or_else(|| raw.strip_prefix("-- both:"))
+            .unwrap_or(raw);
+        let sql = raw.replace("{prefix}", &prefix);
         database.query_rows(&mut ctx.connection, &sql)?;
     }
 
@@ -1610,6 +1615,28 @@ fn dispatch(
                 &bytes_arg(args, 0, ""),
                 &allowed,
             ))
+        }
+        "wp_get_attachment_image_src" => {
+            let size = if args.len() > 1 {
+                bytes_arg(args, 1, "")
+            } else {
+                b"thumbnail".to_vec()
+            };
+            match wprs_theme::attachment::wp_get_attachment_image_src(ctx, arg(0).to_int(), &size) {
+                Ok(Some((url, w, h))) => {
+                    let mut out = PhpArray::new();
+                    out.insert(Key::Int(0), Value::String(url));
+                    out.insert(Key::Int(1), Value::Int(w));
+                    out.insert(Key::Int(2), Value::Int(h));
+                    Value::Array(out)
+                }
+                Ok(None) => Value::Bool(false),
+                Err(error) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_theme_error", text(&format!("{error:?}")));
+                    Value::Array(entry)
+                }
+            }
         }
         "wp_constrain_dimensions" => wprs_theme::media_filters::wp_constrain_dimensions(
             ctx,

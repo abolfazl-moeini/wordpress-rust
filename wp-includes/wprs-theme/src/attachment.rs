@@ -226,7 +226,6 @@ fn constrain_for_editor<C: ThemeContext>(
     height: i64,
     size: &[u8],
 ) -> Result<(i64, i64), ThemeError> {
-    require_unhooked(ctx, &["editor_max_image_size"])?;
     // $content_width (a classic theme's) and the theme's add_image_size()
     // registrations; the context is 'display' on the front end.
     let content_width = ctx.feed_state().content_width.unwrap_or(0);
@@ -273,6 +272,22 @@ fn constrain_for_editor<C: ThemeContext>(
             })
             .unwrap_or((width, height)),
     };
+    let mut max = PhpArray::new();
+    max.insert(Key::Int(0), Value::Int(max_width));
+    max.insert(Key::Int(1), Value::Int(max_height));
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "editor_max_image_size",
+        Value::Array(max),
+        &[Value::String(size.to_vec()), text(b"display")],
+    );
+    let (max_width, max_height) = match &filtered {
+        Value::Array(a) => (
+            a.get(&Key::Int(0)).map_or(0, Value::to_int),
+            a.get(&Key::Int(1)).map_or(0, Value::to_int),
+        ),
+        _ => (0, 0),
+    };
     constrain_dimensions(ctx, width, height, max_width, max_height)
 }
 
@@ -287,7 +302,6 @@ fn constrain_dimensions<C: ThemeContext>(
     if max_width == 0 && max_height == 0 {
         return Ok((width, height));
     }
-    require_unhooked(ctx, &["wp_constrain_dimensions"])?;
     let (mut width_ratio, mut height_ratio) = (1.0_f64, 1.0_f64);
     let (mut did_width, mut did_height) = (false, false);
     if max_width > 0 && width > 0 && width > max_width {
@@ -315,7 +329,27 @@ fn constrain_dimensions<C: ThemeContext>(
     if did_height && h == max_height - 1 {
         h = max_height;
     }
-    Ok((w, h))
+    let mut pair = PhpArray::new();
+    pair.insert(Key::Int(0), Value::Int(w));
+    pair.insert(Key::Int(1), Value::Int(h));
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_constrain_dimensions",
+        Value::Array(pair),
+        &[
+            Value::Int(width),
+            Value::Int(height),
+            Value::Int(max_width),
+            Value::Int(max_height),
+        ],
+    );
+    Ok(match &filtered {
+        Value::Array(a) => (
+            a.get(&Key::Int(0)).map_or(0, Value::to_int),
+            a.get(&Key::Int(1)).map_or(0, Value::to_int),
+        ),
+        _ => (0, 0),
+    })
 }
 
 /// wp_image_matches_ratio.
@@ -347,7 +381,28 @@ fn image_downsize<C: ThemeContext>(
     size: &[u8],
 ) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
     let image = is_image(attachment)?;
-    require_unhooked(ctx, &["image_downsize", "image_get_intermediate_size"])?;
+    require_unhooked(ctx, &["image_get_intermediate_size"])?;
+    let out = wprs_hooks::apply_filters(
+        ctx,
+        "image_downsize",
+        Value::Bool(false),
+        &[
+            Value::Int(Value::String(content::field(&attachment.post, "ID")).to_int()),
+            Value::String(size.to_vec()),
+        ],
+    );
+    if out.to_bool() {
+        if let Value::Array(a) = &out
+            && let Some(Value::String(url)) = a.get(&Key::Int(0))
+        {
+            return Ok(Some((
+                url.clone(),
+                a.get(&Key::Int(1)).map_or(0, Value::to_int),
+                a.get(&Key::Int(2)).map_or(0, Value::to_int),
+            )));
+        }
+        return unsupported("an image_downsize filter result that is not an image array");
+    }
     let empty = PhpArray::new();
     let meta = attachment.meta.as_ref().unwrap_or(&empty);
     if !image {
@@ -1134,11 +1189,80 @@ pub fn wp_get_attachment_image_src<C: ThemeContext>(
     id: i64,
     size: &[u8],
 ) -> Result<Option<(Vec<u8>, i64, i64)>, ThemeError> {
-    require_unhooked(ctx, &["wp_get_attachment_image_src"])?;
-    let Some(attachment) = attachment(ctx, id)? else {
-        return Ok(None);
+    let image = match attachment(ctx, id)? {
+        Some(attachment) => image_downsize(ctx, &attachment, size)?,
+        None => {
+            // image_downsize() still applies its filter for an id that is not an attachment.
+            let out = wprs_hooks::apply_filters(
+                ctx,
+                "image_downsize",
+                Value::Bool(false),
+                &[Value::Int(id), Value::String(size.to_vec())],
+            );
+            match &out {
+                Value::Array(a) if out.to_bool() => match a.get(&Key::Int(0)) {
+                    Some(Value::String(url)) => Some((
+                        url.clone(),
+                        a.get(&Key::Int(1)).map_or(0, Value::to_int),
+                        a.get(&Key::Int(2)).map_or(0, Value::to_int),
+                    )),
+                    _ => None,
+                },
+                _ => None,
+            }
+        }
     };
-    image_downsize(ctx, &attachment, size)
+    // The filter receives array( $url, $width, $height, $is_intermediate ) or false.
+    let value = match &image {
+        Some((url, w, h)) => {
+            let mut a = PhpArray::new();
+            a.insert(Key::Int(0), Value::String(url.clone()));
+            a.insert(Key::Int(1), Value::Int(*w));
+            a.insert(Key::Int(2), Value::Int(*h));
+            let intermediate = !size.is_empty() && attachment_has_intermediate(ctx, id, size)?;
+            a.insert(Key::Int(3), Value::Bool(intermediate));
+            Value::Array(a)
+        }
+        None => Value::Bool(false),
+    };
+    let source = wprs_hooks::apply_filters(
+        ctx,
+        "wp_get_attachment_image_src",
+        value,
+        &[
+            Value::Int(id),
+            Value::String(size.to_vec()),
+            Value::Bool(false),
+        ],
+    );
+    Ok(match &source {
+        Value::Array(a) => match a.get(&Key::Int(0)) {
+            Some(Value::String(url)) => Some((
+                url.clone(),
+                a.get(&Key::Int(1)).map_or(0, Value::to_int),
+                a.get(&Key::Int(2)).map_or(0, Value::to_int),
+            )),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+/// Whether `$meta['sizes'][ $size ]` exists, i.e. whether image_downsize() used an intermediate size.
+fn attachment_has_intermediate<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    size: &[u8],
+) -> Result<bool, ThemeError> {
+    let Some(attachment) = attachment(ctx, id)? else {
+        return Ok(false);
+    };
+    let empty = PhpArray::new();
+    let meta = attachment.meta.as_ref().unwrap_or(&empty);
+    Ok(is_image(&attachment)?
+        && array(meta.get(&key("sizes")))
+            .and_then(|sizes| array(sizes.get(&Key::from_bytes(size.to_vec()))))
+            .is_some_and(|data| !data.is_empty()))
 }
 
 /// media.php::_wp_get_image_size_from_meta.

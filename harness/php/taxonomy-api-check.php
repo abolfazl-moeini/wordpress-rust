@@ -11,6 +11,10 @@ require_once ABSPATH . 'wp-admin/includes/media.php';
 $input = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $wpdb->suppress_errors(true);
 foreach ($input['setup'] as $statement) {
+    if (str_starts_with($statement, '-- rust:')) {
+        continue;
+    }
+    $statement = preg_replace('/^-- (php|both):/', '', $statement);
     $wpdb->query(str_replace('{prefix}', $wpdb->prefix, $statement));
     if ($wpdb->last_error) {
         fwrite(STDERR, 'setup failed: ' . $wpdb->last_error . "\n");
@@ -689,6 +693,11 @@ foreach ($input['calls'] as $case) {
             }
             $allowed_files = $cargs[1] ?? [];
             $val = get_file_description($cargs[0]);
+            break;
+        }
+        case 'wp_get_attachment_image_src': {
+            $r = wp_get_attachment_image_src($cargs[0], $cargs[1] ?? 'thumbnail');
+            $val = $r ? array_slice($r, 0, 3) : false;
             break;
         }
         case 'wp_constrain_dimensions':

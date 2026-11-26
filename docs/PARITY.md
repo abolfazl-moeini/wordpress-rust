@@ -13,7 +13,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | 824 | 361 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2345 |
-| hook | 3110 | 597 |
+| hook | 3110 | 600 |
 | method | 7528 | 2688 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
@@ -4649,8 +4649,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_previous_image_link | wp-includes/media.php | verified | wprs-theme::attachment::get_previous_image_link; media:content-tags |
 | function | get_taxonomies_for_attachments | wp-includes/media.php | verified | wprs-query::wp_query; query:main |
 | function | has_image_size | wp-includes/media.php | verified | wprs-theme::classic::has_image_size; media:content-tags |
-| function | image_constrain_size_for_editor | wp-includes/media.php | verified | wprs-theme::attachment::constrain_for_editor; media:upload |
-| function | image_downsize | wp-includes/media.php | verified | wprs-theme::attachment::image_downsize, image_downsize_array and image_downsize_dims; media:upload |
+| function | image_constrain_size_for_editor | wp-includes/media.php | verified | wprs-theme::attachment::constrain_for_editor; media:upload, taxonomy-api:media-filters
+| function | image_downsize | wp-includes/media.php | verified | wprs-theme::attachment::image_downsize; media:upload, taxonomy-api:media-filters
 | function | image_get_intermediate_size | wp-includes/media.php | verified | wprs-theme::attachment::intermediate_size_dims and image_downsize; media:upload |
 | function | image_hwstring | wp-includes/media.php | verified | wprs-media::srcset::image_hwstring; media:content-tags, media:upload |
 | function | image_make_intermediate_size | wp-includes/media.php | verified | wprs-media::editor::image_make_intermediate_size; media:content-tags, media:upload |
@@ -4674,7 +4674,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_get_attachment_id3_keys | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_id3_keys; wprs-theme::media_filters::wp_get_attachment_id3_keys; media:content-tags, taxonomy-api:media-filters
 | function | wp_get_attachment_image | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_image, wp_get_attachment_image_with, wp_get_attachment_image_value, wp_get_attachment_image_dims and wp_get_attachment_image_full; media:content-tags, media:upload, media_blocks_check |
 | function | wp_get_attachment_image_sizes | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_image_sizes; media:content-tags, media:upload |
-| function | wp_get_attachment_image_src | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_image_src, wp_get_attachment_image_src_dims and wp_get_attachment_image_src_value; media:content-tags, media:upload, media_blocks_check |
+| function | wp_get_attachment_image_src | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_image_src; media:content-tags, media:upload, media_blocks_check, taxonomy-api:media-filters
 | function | wp_get_attachment_image_srcset | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_image_srcset; media:content-tags, media:upload |
 | function | wp_get_attachment_image_url | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_image_url_value and image_url_for_box; media:content-tags, media:upload |
 | function | wp_get_audio_extensions | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_audio_extensions; wprs-theme::media_filters::wp_get_audio_extensions; media:content-tags, taxonomy-api:media-filters
@@ -8087,7 +8087,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | attachment_url_to_postid | wp-includes/media.php | not started |  |
 | hook | disable_captions | wp-includes/media.php | not started |  |
 | hook | dynamic: "{$adjacent}_image_link", $output, $attachment_id, $size, $text ); } /** * Displays next or previous image link that has the same post parent. * * Retrieves the current attachment object from the $post global. * * @since 2.5.0 * * @param bool $prev Optional. Whether to display the next (false) or previous (true) link. Default true. * @param string\|int[] $size Optional. Image size. Accepts any registered image size name, or an array * of width and height values in pixels (in that order). Default 'thumbnail'. * @param bool $text Optional. Link text. Default false. */ function adjacent_image_link( $prev = true, $size = 'thumbnail', $text = false ) { echo get_adjacent_image_link( $prev, $size, $text ); } /** * Retrieves taxonomies attached to given the attachment. * * @since 2.5.0 * @since 4.7.0 Introduced the `$output` parameter. * * @param int\|array\|object $attachment Attachment ID, data array, or data object. * @param string $output Output type. 'names' to return an array of taxonomy names, * or 'objects' to return an array of taxonomy objects. * Default is 'names'. * @return string[]\|WP_Taxonomy[] List of taxonomies or taxonomy names. Empty array on failure. */ function get_attachment_taxonomies( $attachment, $output = 'names' ) { if ( is_int( $attachment | wp-includes/media.php | not started |  |
-| hook | editor_max_image_size | wp-includes/media.php | not started |  |
+| hook | editor_max_image_size | wp-includes/media.php | verified | wprs-theme::attachment::constrain_for_editor; taxonomy-api:media-filters
 | hook | gallery_style | wp-includes/media.php | not started |  |
 | hook | get_attached_media | wp-includes/media.php | not started |  |
 | hook | get_attached_media_args | wp-includes/media.php | not started |  |
@@ -8096,7 +8096,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | get_post_galleries | wp-includes/media.php | not started |  |
 | hook | get_post_gallery | wp-includes/media.php | not started |  |
 | hook | icon_dir | wp-includes/media.php | not started |  |
-| hook | image_downsize | wp-includes/media.php | not started |  |
+| hook | image_downsize | wp-includes/media.php | verified | wprs-theme::attachment::image_downsize; taxonomy-api:media-filters
 | hook | image_editor_output_format | wp-includes/media.php | not started |  |
 | hook | image_get_intermediate_size | wp-includes/media.php | not started |  |
 | hook | image_resize_dimensions | wp-includes/media.php | verified | wprs-theme::media_filters::image_resize_dimensions; taxonomy-api:media-filters
@@ -8139,7 +8139,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_get_attachment_image | wp-includes/media.php | not started |  |
 | hook | wp_get_attachment_image_attributes | wp-includes/media.php | verified | wprs-theme::attachment::image_tag; media:content-tags, media:upload, media_blocks_check |
 | hook | wp_get_attachment_image_context | wp-includes/media.php | verified | wprs-theme::attachment::image_tag; media:content-tags, media:upload, media_blocks_check |
-| hook | wp_get_attachment_image_src | wp-includes/media.php | not started |  |
+| hook | wp_get_attachment_image_src | wp-includes/media.php | verified | wprs-theme::attachment::wp_get_attachment_image_src; taxonomy-api:media-filters
 | hook | wp_get_loading_optimization_attributes | wp-includes/media.php | verified | wprs-feeds::media::wp_get_loading_optimization_attributes; media:content-tags, media:upload |
 | hook | wp_iframe_tag_add_loading_attr | wp-includes/media.php | verified | wprs-feeds::media::wp_iframe_tag_add_loading_attr; media:content-tags |
 | hook | wp_image_editors | wp-includes/media.php | not started |  |
