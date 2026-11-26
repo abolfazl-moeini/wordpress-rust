@@ -38170,5 +38170,119 @@
     "cases": [
       "suite:getid3_lib::LittleEndian2Float"
     ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::normalizeBreaks": {
+    "rust": "wprs_mail::phpmailer_lib::normalize_breaks",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::normalizeBreaks"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::stripTrailingWSP": {
+    "rust": "wprs_mail::phpmailer_lib::strip_trailing_wsp",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::stripTrailingWSP"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::stripTrailingBreaks": {
+    "rust": "wprs_mail::phpmailer_lib::strip_trailing_breaks",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::stripTrailingBreaks"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::getLE": {
+    "rust": "wprs_mail::phpmailer_lib::get_le",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::getLE"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::hasLineLongerThanMax": {
+    "rust": "wprs_mail::phpmailer_lib::has_line_longer_than_max",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::hasLineLongerThanMax"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::quotedString": {
+    "rust": "wprs_mail::phpmailer_lib::quoted_string",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::quotedString"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::isPermittedPath": {
+    "rust": "wprs_mail::phpmailer_lib::is_permitted_path",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::isPermittedPath"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::isShellSafe": {
+    "rust": "wprs_mail::phpmailer_lib::is_shell_safe",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::isShellSafe"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::mb_pathinfo": {
+    "rust": "wprs_mail::phpmailer_lib::mb_pathinfo",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::mb_pathinfo"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::_mime_types": {
+    "rust": "wprs_mail::phpmailer_lib::mime_types",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::_mime_types"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::filenameToType": {
+    "rust": "wprs_mail::phpmailer_lib::filename_to_type",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::filenameToType"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::secureHeader": {
+    "rust": "wprs_mail::phpmailer_lib::secure_header",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::secureHeader"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::has8bitChars": {
+    "rust": "wprs_mail::phpmailer_lib::has_8bit_chars",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::has8bitChars"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::headerLine": {
+    "rust": "wprs_mail::phpmailer_lib::header_line",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::headerLine"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::textLine": {
+    "rust": "wprs_mail::phpmailer_lib::text_line",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::textLine"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::encodeQP": {
+    "rust": "wprs_mail::phpmailer_lib::encode_qp",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::encodeQP"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::encodeQ": {
+    "rust": "wprs_mail::phpmailer_lib::encode_q",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::encodeQ"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::encodeString": {
+    "rust": "wprs_mail::phpmailer_lib::encode_string",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::encodeString"
+    ]
+  },
+  "method:wp-includes/PHPMailer/PHPMailer.php:PHPMailer\\PHPMailer\\PHPMailer::hasMultiBytes": {
+    "rust": "wprs_mail::phpmailer_lib::has_multi_bytes",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\PHPMailer::hasMultiBytes"
+    ]
   }
 }

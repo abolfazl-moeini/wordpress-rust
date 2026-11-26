@@ -118,6 +118,13 @@ GETID3_FUNCS = ['BigEndian2Int', 'LittleEndian2Int', 'BigEndian2String', 'Little
 for _m in GETID3_FUNCS:
     COUNTS[f'getid3_lib::{_m}'] = 192
     SOURCES[f'getid3_lib::{_m}'] = 'wp-includes/ID3/getid3.lib.php'
+PHPMAILER_FUNCS = ['normalizeBreaks', 'stripTrailingWSP', 'stripTrailingBreaks', 'getLE', 'hasLineLongerThanMax', 'quotedString', 'isPermittedPath', 'isShellSafe',
+                   'mb_pathinfo', '_mime_types', 'filenameToType', 'secureHeader', 'has8bitChars', 'headerLine', 'textLine', 'encodeQP', 'encodeQ', 'encodeString',
+                   'hasMultiBytes']
+PHPMAILER_INSTANCE = {'secureHeader', 'has8bitChars', 'headerLine', 'textLine', 'encodeQP', 'encodeQ', 'encodeString', 'hasMultiBytes'}
+for _m in PHPMAILER_FUNCS:
+    COUNTS[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 192
+    SOURCES[f'PHPMailer\\PHPMailer\\PHPMailer::{_m}'] = 'wp-includes/PHPMailer/PHPMailer.php'
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -958,6 +965,89 @@ def getid3_program(rng, function):
     return {'args': args}
 
 
+MAIL_TEXT = ['', 'plain', 'a\r\nb', 'a\rb', 'a\nb', 'a\n\rb', '\r\n\r\n', '\r\r\n\n', 'trail \r\n\t ', ' \t\r\nlead', 'x\n', 'x\r', 'x\r\n', 'mix\r\nof\rbreaks\nall', 'caf\u00e9 \u20ac', 'tab\there',
+             'a=b', 'sp ace', 'q?m_u=d', 'null\x00byte', '\x01\x02ctl', '\x7f', 'a' * 74, 'a' * 76, 'a' * 77, 'b' * 150, 'line1\n' + 'c' * 1000, 'd' * 998, 'd' * 999 + '\r\n', 'd' * 1000, 'e' * 998 + '\r\n' + 'f' * 5,
+             'ok\r\n' + 'g' * 999 + '\r\nok', 'h' * 1001 + '\n', 'name <a@b.c>', '"quoted"', "it's", '(x)', '[y]', 'z/w', 'a@b', 'a,b', 'a;b', 'a:b', '<tag>', 'p?q', '\\back', '=?utf-8?B?x?=', 'all !*+/- ok', '#$%&', '~`{|}^']
+
+
+def mail_text(rng):
+    r = rng.random()
+    if r < .75:
+        return hx(rng.choice(MAIL_TEXT))
+    if r < .88:
+        return hx(bytes(rng.choice([0, 9, 10, 13, 32, 61, 63, 95, 65, 0x7f, 0x80, 0xe9, 0xff, rng.randrange(256)]) for _ in range(rng.randint(0, 24))))
+    return rng.choice([None, True, False, 0, 5, -3, 1.5, 12345])
+
+
+MAIL_PATHS = ['', 'file.txt', '/a/b/c.tar.gz', 'dir/', 'dir\\sub\\file.docx', 'noext', '.hidden', 'a.b.c', '/', '//', 'a//b', 'C:\\x\\y.PDF', 'file.', 'dir.d/file', '/a/b.c/', 'a/b/.', 'a/b/..', '.', '..',
+              'x.JPG', 'x.Jpeg', 'img.png?v=1', 'doc.pdf?download=1&x=2', 'path/to/file.xlsx#frag', 'caf\u00e9/\u00fc.txt', 'a\nb.txt', 'a.txt\nb.pdf', 'trailing/slash/file.zip/', 'a.', 'a..b', 'a b.gif', 'x.tar.GZ', 'x.unknownext',
+              'http://example.com/dir/file.mp3', 's3://bucket/key.csv', 'file:///etc/passwd', 'phar://x.phar/y', 'HTTP://x/y', 'a+b.c://x', '1http://x', '://x', 'http:/x', 'http//x', 'x-y.z://q', 'ftp://']
+
+
+def mail_path(rng):
+    r = rng.random()
+    if r < .85:
+        return hx(rng.choice(MAIL_PATHS))
+    return rng.choice([None, True, 0, 5, 1.5, seq([])])
+
+
+def mail_ext(rng):
+    exts = ['', 'jpg', 'JPG', 'png', 'pdf', 'doc', 'docx', 'xlsx', 'zip', 'mp3', 'mp4', 'txt', 'html', 'htm', 'xl', 'js', 'xyz', 'tar', 'gz', ' png', 'png ', '0', '1', 'eml', 'ics', 'svg', 'webp', 'wav', 'avi', 'csv', 'ttf', 'woff2', 'JSON', 'json', 'php', 'exe']
+    r = rng.random()
+    if r < .9:
+        return hx(rng.choice(exts))
+    return rng.choice([None, True, 0, 5, seq([])])
+
+
+def phpmailer_program(rng, function):
+    name = function.split('::')[1]
+    charsets = ['utf-8', 'UTF-8', 'utf8', 'UTF8', 'iso-8859-1', 'ISO-8859-1', 'latin1', 'us-ascii', 'ASCII', 'windows-1252', 'cp1252', 'bogus', '']
+    if name == 'normalizeBreaks':
+        args = [mail_text(rng)]
+        if rng.random() < .6:
+            args.append(rng.choice([hx('\r\n'), hx('\n'), hx('\r'), hx('<br>'), hx(''), None, 5, True, False, 1.5, hx('\n\n')]))
+        return {'args': args}
+    if name in ('stripTrailingWSP', 'stripTrailingBreaks', 'hasLineLongerThanMax', 'isPermittedPath'):
+        if name == 'isPermittedPath':
+            return {'args': [mail_path(rng)]}
+        return {'args': [mail_text(rng) if rng.random() < .93 else seq([hx('a')])]}
+    if name == 'getLE':
+        return {'args': []}
+    if name == 'quotedString':
+        return {'args': [mail_text(rng) if rng.random() < .96 else seq([hx('a')])]}
+    if name == 'isShellSafe':
+        pool = ['', 'abc', 'a.b-c_d@e', 'with space', 'semi;colon', 'back`tick', '$var', 'a|b', 'a&b', 'a>b', "it's", 'quote"d', 'caf\u00e9', 'ABC123', '/usr/sbin/sendmail', '-bs', 'a\\b', 'tab\t', 'nl\n', '*', '?', '~', '#', '!', '(', ')', '{', '}', '[', ']', '<', '=', '+', ',', ':', '%', '^']
+        if rng.random() < .1:
+            return {'args': [rng.choice([None, True, 0, 5, 1.5, hx('a\x00b'), seq([]), hx('\x00')])]}
+        return {'args': [hx(rng.choice(pool))]}
+    if name == 'mb_pathinfo':
+        args = [mail_path(rng)]
+        if rng.random() < .8:
+            args.append(rng.choice([1, 2, 4, 8, 15, 0, 3, None, True, False, hx('dirname'), hx('basename'), hx('extension'), hx('filename'), hx('DIRNAME'), hx('x'), hx('1'), hx('4'), 1.0, 4.0, 5, -1, seq([])]))
+        return {'args': args}
+    if name == '_mime_types':
+        return {'args': [mail_ext(rng)] if rng.random() < .95 else []}
+    if name == 'filenameToType':
+        return {'args': [mail_path(rng)]}
+    inst = {}
+    if name == 'hasMultiBytes':
+        inst['CharSet'] = hx(rng.choice(charsets))
+        return {'inst': inst, 'args': [mail_text(rng)]}
+    if name == 'headerLine':
+        return {'inst': inst, 'args': [mail_text(rng), mail_text(rng)]}
+    if name == 'encodeQ':
+        args = [mail_text(rng)]
+        if rng.random() < .85:
+            args.append(rng.choice([hx('text'), hx('phrase'), hx('comment'), hx('PHRASE'), hx('Comment'), hx(''), hx('other'), None, 5, seq([])]))
+        return {'inst': inst, 'args': args}
+    if name == 'encodeString':
+        args = [mail_text(rng) if rng.random() < .95 else seq([hx('a')])]
+        if rng.random() < .9:
+            args.append(rng.choice([hx('base64'), hx('BASE64'), hx('7bit'), hx('8bit'), hx('binary'), hx('quoted-printable'), hx('Quoted-Printable'), hx('xyz'), hx(''), None, 5, True]))
+        return {'inst': inst, 'args': args}
+    return {'inst': inst, 'args': [mail_text(rng) if rng.random() < .96 else seq([hx('a')])]}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
@@ -970,6 +1060,8 @@ def programs_for(function):
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls == 'PHPMailer':
+        return [phpmailer_program(rng, function) for _ in range(n)]
     if cls == 'getid3_lib':
         return [getid3_program(rng, function) for _ in range(n)]
     if cls == 'Misc':

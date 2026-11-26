@@ -8,6 +8,7 @@
 
 pub mod notify;
 pub mod phpmailer;
+pub mod phpmailer_lib;
 pub mod transport;
 
 use phpmailer::{AddError, BuildError, Exception, Mailer, Mode};

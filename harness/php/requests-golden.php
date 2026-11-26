@@ -3,6 +3,9 @@ require_once __DIR__ . "/golden-output.php";
 // SimplePie classes load through the autoloader this file registers.
 require_once ABSPATH . WPINC . '/class-simplepie.php';
 require_once ABSPATH . WPINC . '/ID3/getid3.lib.php';
+require_once ABSPATH . WPINC . '/PHPMailer/PHPMailer.php';
+require_once ABSPATH . WPINC . '/PHPMailer/Exception.php';
+require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
 // Test oracle only. Runs the real pinned classes of wp-includes/Requests/src.
 class Wprs_Rq_Stringable { public function __toString(): string { return 'stringable'; } }
 class Wprs_Rq_ArrayAccess implements ArrayAccess {
@@ -425,6 +428,16 @@ foreach ($inputs['cases'] as $case) {
     }
     if (isset($in['ops'])) {
         $value = wprs_rq_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['inst'])) {
+        // An instance method: a fresh object with the listed properties set.
+        $call = array_map('wprs_rq_in', $in['args'] ?? []);
+        $obj = new $class();
+        foreach ($in['inst'] as $prop => $propValue) { $obj->$prop = wprs_rq_in($propValue); }
+        $invoke = Closure::bind(fn() => $this->$method(...$call), $obj, $class);
+        $value = wprs_rq_run($invoke);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
         continue;
     }

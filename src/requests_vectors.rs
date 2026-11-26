@@ -904,6 +904,54 @@ fn misc(name: &str, args: &[Value]) -> Result<Json, String> {
     Ok(reply(result))
 }
 
+/// `PHPMailer` string helpers; instance methods read their properties from `input["inst"]`.
+fn phpmailer(name: &str, input: &Json, args: &[Value]) -> Result<Json, String> {
+    use wprs_mail::phpmailer_lib as p;
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let convert = |e: p::Thrown| Thrown {
+        class: e.class,
+        message: e.message,
+    };
+    let bytes = |r: Result<Vec<u8>, p::Thrown>| r.map(Value::String).map_err(convert);
+    let flag = |r: Result<bool, p::Thrown>| r.map(Value::Bool).map_err(convert);
+    let result: Result<Value, Thrown> = match name.trim_start_matches("PHPMailer::") {
+        "normalizeBreaks" => bytes(p::normalize_breaks(&arg(0), &arg(1))),
+        "stripTrailingWSP" => bytes(p::strip_trailing_wsp(&arg(0))),
+        "stripTrailingBreaks" => bytes(p::strip_trailing_breaks(&arg(0))),
+        "getLE" => Ok(Value::String(p::get_le())),
+        "hasLineLongerThanMax" => flag(p::has_line_longer_than_max(&arg(0))),
+        "quotedString" => p::quoted_string(&arg(0)).map_err(convert),
+        "isPermittedPath" => flag(p::is_permitted_path(&arg(0))),
+        "isShellSafe" => flag(p::is_shell_safe(&arg(0))),
+        "mb_pathinfo" => p::mb_pathinfo(&arg(0), &arg(1)).map_err(convert),
+        "_mime_types" => bytes(p::mime_types(&arg(0))),
+        "filenameToType" => bytes(p::filename_to_type(&arg(0))),
+        "secureHeader" => bytes(p::secure_header(&arg(0))),
+        "has8bitChars" => flag(p::has_8bit_chars(&arg(0))),
+        "headerLine" => Ok(Value::String(p::header_line(&arg(0), &arg(1)))),
+        "textLine" => Ok(Value::String(p::text_line(&arg(0)))),
+        "encodeQP" => bytes(p::encode_qp(&arg(0))),
+        "encodeQ" => bytes(p::encode_q(&arg(0), &arg(1))),
+        "encodeString" => p::encode_string(
+            &arg(0),
+            &args
+                .get(1)
+                .cloned()
+                .unwrap_or(Value::String(b"base64".to_vec())),
+        )
+        .map_err(convert),
+        "hasMultiBytes" => {
+            let charset = match input.get("inst").and_then(|i| i.get("CharSet")) {
+                Some(v) => value_in(v)?,
+                None => Value::String(b"utf-8".to_vec()),
+            };
+            flag(p::has_multi_bytes(&arg(0), &charset))
+        }
+        other => return Err(format!("unknown PHPMailer vector {other}")),
+    };
+    Ok(reply(result))
+}
+
 /// `getid3_lib` helpers.
 fn getid3(name: &str, args: &[Value]) -> Result<Json, String> {
     use wprs_media::getid3_lib as g;
@@ -1198,6 +1246,7 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
         "Ipv6::check_ipv6" => reply(ipv6::check_ipv6(&arg(0)).map(Value::Bool)),
         name if name.starts_with("Misc::") => return misc(name, &args),
         name if name.starts_with("getid3_lib::") => return getid3(name, &args),
+        name if name.starts_with("PHPMailer::") => return phpmailer(name, input, &args),
         "IPv6::uncompress" => reply(ipv6::simplepie::uncompress(&arg(0)).map(text)),
         "IPv6::compress" => reply(ipv6::simplepie::compress(&arg(0)).map(text)),
         "IPv6::check_ipv6" => reply(ipv6::simplepie::check_ipv6(&arg(0)).map(Value::Bool)),
