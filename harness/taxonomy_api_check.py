@@ -1245,6 +1245,32 @@ def image_caption_calls():
     return calls
 
 
+def sanitize_register_hook_calls():
+    calls = []
+    hooks_by_context = {
+        'edit': ['edit_term_{f}', 'edit_{t}_{f}'],
+        'db': ['pre_term_{f}', 'pre_{t}_{f}'],
+        'rss': ['term_{f}_rss', '{t}_{f}_rss'],
+        'display': ['term_{f}', '{t}_{f}'],
+        'attribute': ['term_{f}', '{t}_{f}'],
+        'js': ['term_{f}', '{t}_{f}'],
+        'raw': ['term_{f}', '{t}_{f}'],
+    }
+    values = {'name': 'Tom & "Jerry" <b>', 'description': "It's <i>a</i> desc", 'slug': 'my slug', 'term_id': '17'}
+    for field, value in values.items():
+        for tax in ('category', 'post_tag'):
+            for context, patterns in hooks_by_context.items():
+                names = [p.format(f=field, t=tax) for p in patterns]
+                calls.append({'fn': 'sanitize_term_field', 'args': [field, value, 7, tax, context]})
+                calls.append({'fn': 'sanitize_term_field', 'args': [field, value, 7, tax, context], 'record_hooks': names})
+                for name in names:
+                    calls.append({'fn': 'sanitize_term_field', 'args': [field, value, 7, tax, context], 'filters': {name: 'FILTERED'}})
+    for name, obj in (('genre', 'post'), ('Bad Name', 'post'), ('shelf', ['post', 'page']), ('', 'post')):
+        calls.append({'fn': 'register_taxonomy', 'args': [name, obj, {'public': True, 'hierarchical': True}]})
+        calls.append({'fn': 'register_taxonomy', 'args': [name, obj, {}], 'record_hooks': ['registered_taxonomy_' + name, 'registered_taxonomy', 'taxonomy_labels_' + name]})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -1674,6 +1700,7 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:category-template', native, root, local, binary, config, selected, category_template_calls())
         + run_suite('taxonomy-api:url-to-postid', native, root, local, binary, config, selected, url_to_postid_calls())
         + run_suite('taxonomy-api:image-caption', native, root, local, binary, config, selected, image_caption_calls())
+        + run_suite('taxonomy-api:sanitize-register-hooks', native, root, local, binary, config, selected, sanitize_register_hook_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

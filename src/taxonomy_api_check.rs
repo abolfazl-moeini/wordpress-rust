@@ -978,6 +978,28 @@ fn dispatch(
             let context = bytes_arg(args, 1, "display");
             sanitize_category(ctx, cat, &context)?
         }
+        "sanitize_term_field" => wprs_model::taxonomy_api::sanitize_term_field(
+            ctx,
+            &bytes_arg(args, 0, ""),
+            arg(1),
+            arg(2).to_int(),
+            &bytes_arg(args, 3, ""),
+            &bytes_arg(args, 4, ""),
+        )?,
+        "register_taxonomy" => {
+            match wprs_model::taxonomy_api::register_taxonomy(
+                ctx,
+                reg,
+                &bytes_arg(args, 0, ""),
+                &arg(1),
+                &arg(2),
+                false,
+                b"",
+            ) {
+                Ok(object) => Value::String(object.name),
+                Err(_) => text("wp_error"),
+            }
+        }
         "sanitize_category_field" => {
             let field = bytes_arg(args, 0, "");
             let val = arg(1);

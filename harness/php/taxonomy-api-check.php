@@ -744,6 +744,13 @@ foreach ($input['calls'] as $case) {
         case 'image_add_caption':
             $val = image_add_caption(...$cargs);
             break;
+        case 'sanitize_term_field':
+            $val = sanitize_term_field(...$cargs);
+            break;
+        case 'register_taxonomy':
+            $r = register_taxonomy(...$cargs);
+            $val = is_wp_error($r) ? 'wp_error' : $r->name;
+            break;
         case 'get_upload_iframe_src':
             $val = get_upload_iframe_src(...$cargs);
             break;
