@@ -111,7 +111,10 @@ GETID3_FUNCS = ['BigEndian2Int', 'LittleEndian2Int', 'BigEndian2String', 'Little
                 'iconv_fallback_int_utf8', 'iconv_fallback_iso88591_utf8', 'iconv_fallback_iso88591_utf16be', 'iconv_fallback_iso88591_utf16le',
                 'iconv_fallback_iso88591_utf16', 'iconv_fallback_utf8_iso88591', 'iconv_fallback_utf8_utf16be', 'iconv_fallback_utf8_utf16le',
                 'iconv_fallback_utf8_utf16', 'iconv_fallback_utf16be_utf8', 'iconv_fallback_utf16le_utf8', 'iconv_fallback_utf16be_iso88591',
-                'iconv_fallback_utf16le_iso88591', 'iconv_fallback_utf16_iso88591', 'iconv_fallback_utf16_utf8']
+                'iconv_fallback_utf16le_iso88591', 'iconv_fallback_utf16_iso88591', 'iconv_fallback_utf16_utf8',
+                'Bin2Dec', 'Dec2Bin', 'Bin2String', 'BigEndian2Bin', 'LittleEndian2Bin', 'SafeDiv', 'DecimalizeFraction', 'DecimalBinary2Float', 'FixedPoint8_8',
+                'FixedPoint16_16', 'FixedPoint2_30', 'DateMac2Unix', 'PlaytimeString', 'RGADnameLookup', 'RGADoriginatorLookup', 'RGADadjustmentLookup',
+                'RGADgainString', 'RGADamplitude2dB', 'trimNullByte', 'ImageExtFromMime', 'BigEndian2Float', 'LittleEndian2Float']
 for _m in GETID3_FUNCS:
     COUNTS[f'getid3_lib::{_m}'] = 192
     SOURCES[f'getid3_lib::{_m}'] = 'wp-includes/ID3/getid3.lib.php'
@@ -866,6 +869,87 @@ def getid3_program(rng, function):
     if name == 'iconv_fallback_int_utf8':
         pool = GETID3_NUMS[:30] + [-1, -128, 2**31, 2**40, 2**62] + [65.0, 65.5, 300.7, 1e5, None, True, False, hx('65'), hx('300'), hx('70000')]
         return {'args': [rng.choice(pool)]}
+    if name in ('Bin2Dec', 'Bin2String', 'DecimalBinary2Float'):
+        bits = hx(''.join(rng.choice('01') for _ in range(rng.choice([0, 1, 2, 3, 7, 8, 9, 15, 16, 24, 32, 52, 62, 63, 64, 65, 70, 100]))))
+        odd = rng.random()
+        if odd < .1:
+            value = rng.choice([hx('102'), hx('9'), hx('99999999'), hx('1x1'), hx('-1'), hx(' 1'), hx('1.1'), hx('\x01'), 0, 1, 101, 5.5, None, True, False, seq([]), seq([hx('1')])])
+        elif odd < .2:
+            value = hx('1' * rng.choice([62, 63, 64, 65, 70]))
+        else:
+            value = bits
+        if name == 'Bin2Dec':
+            return {'args': [value] + ([getid3_flag(rng)] if rng.random() < .6 else [])}
+        return {'args': [value]}
+    if name == 'Dec2Bin':
+        pool = GETID3_NUMS + GETID3_FLOATS + [None, True, False, hx('300'), hx('65.5'), hx(' 7'), hx('7 '), hx('1e3'), hx('abc'), hx(''), hx('0x1f'), hx('5x'), seq([]), seq([1]), obj('plain')]
+        pool = [v for v in pool if v not in (1e300, -1e300, 1e30)] + [1e300, 1e30]
+        return {'args': [rng.choice(pool)]}
+    if name in ('BigEndian2Bin', 'LittleEndian2Bin', 'trimNullByte', 'FixedPoint8_8', 'FixedPoint16_16', 'FixedPoint2_30'):
+        value = getid3_string(rng) if rng.random() < .9 else rng.choice(GETID3_ODD)
+        if name == 'trimNullByte' and rng.random() < .5:
+            value = hx(b'\x00' * rng.randint(0, 3) + bytes(rng.choice([0, 65, 66, 0xff]) for _ in range(rng.randint(0, 4))) + b'\x00' * rng.randint(0, 3))
+        return {'args': [value]}
+    if name == 'SafeDiv':
+        pool = [0, 1, -1, 7, 10, 255, 2**31, 2**62, -2**62, 1.5, -2.5, 0.0, 1e300, 0.1, hx('4'), hx('0'), hx('0.0'), hx(' 0'), hx('2.5'), hx('1e2'), hx('abc'), hx(''), hx('5x'),
+                None, True, False, seq([]), seq([1]), hx('-9223372036854775808'), -2**63 + 1]
+        args = [rng.choice(pool), rng.choice(pool)]
+        if rng.random() < .4:
+            args.append(rng.choice([None, hx('fallback'), -1, 1.5, seq([1]), False]))
+        return {'args': args}
+    if name == 'DecimalizeFraction':
+        pool = ['1/2', '3/4', '10/0', '10/1', '7', '', '/', '5/', '/5', '1/2/3', 'a/b', '12abc/4', '9/0.0', '9/ 0', '1.5/2', '-3/4', ' 8/2', '4/-2', '1/0.5', '9223372036854775807/1', '1/1e1', '0/0']
+        return {'args': [hx(rng.choice(pool)) if rng.random() < .9 else rng.choice([None, 5, 1.5, True, seq([])])]}
+    if name == 'DateMac2Unix':
+        pool = [0, 2082844800, 2082844801, 3000000000, 1, -1, 2**31, 2**62, 2**63 - 1, -2**62, -2**63 + 1, 1.5, 2082844800.5, 1e10, 1e19, -1e19, None, True, False, hx('2082844900'), hx('1.5'), hx('5x'),
+                hx('abc'), hx(''), hx(' 7'), seq([])]
+        return {'args': [rng.choice(pool)]}
+    if name == 'PlaytimeString':
+        pool = [0, 1, 59, 60, 61, 3599, 3600, 3601, 3661, 86399, 86400, 100000, 359999, 1e6, 12345678, 0.4, 0.5, 0.6, 59.5, 59.4, 3599.5, 3599.4, 3600.5, 61.49, 90.5, 119.5, 1.5, 2.5, -1, -60, -3661, -0.4, -0.5, -0.6,
+                -59.5, -3599.5, 1e12, 1e15, 1e18, 1e19, 2**62, -2**62, 2**63 - 1, None, True, False, hx('3661'), hx('59.5'), hx('-61'), hx(' 5'), hx('abc'), hx('5x'), hx(''), seq([])]
+        return {'args': [rng.choice(pool)]}
+    if name in ('RGADnameLookup', 'RGADoriginatorLookup'):
+        pool = [0, 1, 2, 3, 4, -1, 100, 1.0, 1.5, 2.9, -0.5, True, False, None, hx('0'), hx('1'), hx('2'), hx('3'), hx('01'), hx(' 1'), hx('1 '), hx('-1'), hx('-0'), hx('1.0'), hx('abc'), hx(''), 2**40]
+        return {'args': [rng.choice(pool)]}
+    if name == 'RGADadjustmentLookup':
+        raws = [0, 1, 5, 10, 123, 511, 512, -5, 1.5, 99.99, 1e20, None, True, False, hx('45'), hx('4.5'), hx('x'), hx(''), hx('12abc'), seq([]), seq([1])]
+        signs = [0, 1, 2, -1, 1.0, 1.5, None, True, False, hx('1'), hx('1.0'), hx(' 1'), hx('1 '), hx('0'), hx('x'), hx(''), hx('01'), seq([]), seq([1])]
+        return {'args': [rng.choice(raws), rng.choice(signs)]}
+    if name == 'RGADgainString':
+        codes = [0, 1, 2, 3, 4, 7, 8, -1, 1.0, 1.5, None, True, False, hx('1'), hx('2'), hx('x'), hx(''), hx('3x'), seq([]), 1e30]
+        gains = [0, 1, -1, 0.1, -0.1, 0.05, -0.05, 0.04, -0.04, 6.0, -6.0, 51.1, -51.1, 51.15, 100, -100, 1e5, 1e20, 0.123456, None, True, False, hx('2.5'), hx('-2.5'), hx('x'), hx('3x'), hx(''), seq([]), seq([1])]
+        return {'args': [rng.choice(codes) if rng.random() < .7 else rng.choice([0, 1, 2]), rng.choice(codes) if rng.random() < .7 else rng.choice([0, 1, 2, 3]), rng.choice(gains)]}
+    if name == 'RGADamplitude2dB':
+        pool = [1, 0, 0.5, 2, 10, 100, 0.1, 0.001, 1e-300, 1e300, 32768, 1.5, -1, -0.5, 3, 7, 12345.678, None, True, False, hx('10'), hx('0.5'), hx(' 4'), hx('4 '), hx('x'), hx('5x'), hx(''), seq([]), seq([1])]
+        return {'args': [rng.choice(pool)]}
+    if name == 'ImageExtFromMime':
+        pool = ['image/jpeg', 'image/png', 'image/x-icon', 'image/x-ms-bmp', 'image/gif', 'jpeg', 'x-', 'image/', 'image/image/xx-x-jpegjpeg', 'IMAGE/JPEG', 'audio/x-wav', '', 'image/jpeg2000', 'x-image/x-x-', 'ximage/jpeg', 'imagex-/']
+        if rng.random() < .1:
+            return {'args': [rng.choice([None, 5, 1.5, True, False, seq([hx('image/jpeg'), 5, hx('x-y')]), seq([seq([hx('image/jpeg')]), hx('image/x-a')]), arr([('k', hx('x-image/jpeg'))])])]}
+        return {'args': [hx(rng.choice(pool))]}
+    if name in ('BigEndian2Float', 'LittleEndian2Float'):
+        import struct
+        r = rng.random()
+        if r < .45:
+            value = rng.choice([0.0, -0.0, 1.0, -1.0, 0.5, 3.14159, 1e10, 1e-10, 1e38, 1e-38, 3.4e38, 1.4e-45, 1e300, 5e-324, 2.2250738585072014e-308, float('inf'), float('-inf'), float('nan'), 123456.789, -0.1])
+            fmt = rng.choice(['>f', '>d'])
+            try:
+                raw = struct.pack(fmt, value)
+            except OverflowError:
+                raw = struct.pack('>f', float('inf'))
+            if name == 'LittleEndian2Float':
+                raw = raw[::-1]
+            return {'args': [hx(raw)]}
+        if r < .6:
+            exp = rng.choice([0, 1, 0x3fff, 0x4000, 0x7fff, 0x3ffe, 0x4010, 0x0001, 0x8000 | 0x3fff, 0x7ffe, 0x0000])
+            frac = rng.choice([0, 1, 0x8000000000000000, 0xc000000000000000, 0xffffffffffffffff, rng.getrandbits(64), 0x7fffffffffffffff])
+            raw = struct.pack('>H', exp) + struct.pack('>Q', frac)
+            if name == 'LittleEndian2Float':
+                raw = raw[::-1]
+            return {'args': [hx(raw)]}
+        if r < .9:
+            return {'args': [hx(bytes(rng.getrandbits(8) for _ in range(rng.choice([0, 1, 2, 3, 4, 4, 5, 8, 8, 8, 10, 10, 12]))))]}
+        return {'args': [rng.choice(GETID3_ODD)]}
     value = getid3_string(rng) if rng.random() < .92 else rng.choice(GETID3_ODD)
     args = [value]
     if name in ('iconv_fallback_iso88591_utf8', 'iconv_fallback_iso88591_utf16be', 'iconv_fallback_iso88591_utf16le', 'iconv_fallback_utf8_utf16be',
