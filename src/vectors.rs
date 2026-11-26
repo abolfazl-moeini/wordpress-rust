@@ -3366,6 +3366,10 @@ const VECTORS: &[(&str, Replay)] = &[
     ("get_query_template", template),
     ("locate_template", template),
     ("wp_finalize_template_enhancement_output_buffer", template),
+    // wp-includes/author-template.php & get_header/footer/sidebar.
+    ("get_the_author", author_template),
+    ("wp_list_authors", author_template),
+    ("get_header", author_template),
     // _WP_Editors helpers.
     ("_WP_Editors::get_translation", editor),
     ("_WP_Editors::wp_mce_translation", editor),
@@ -3533,6 +3537,10 @@ fn scripts_functions(function: &str, input: Json) -> Result<Json> {
 
 fn template(function: &str, input: Json) -> Result<Json> {
     crate::template_vectors::evaluate(function, &input)
+}
+
+fn author_template(function: &str, input: Json) -> Result<Json> {
+    crate::author_template_vectors::evaluate(function, &input)
 }
 
 fn editor(function: &str, input: Json) -> Result<Json> {

@@ -58,7 +58,8 @@ import theme_patterns_corpus
 import tinymce_corpus
 import scripts_functions_corpus
 import template_corpus
-GOLDEN_MODULES = [(html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php'), (theme_pure_corpus, 'harness/php/theme-pure-golden.php'), (block_processor_corpus, 'harness/php/block-processor-golden.php'), (requests_corpus, 'harness/php/requests-golden.php'), (sodium_corpus, 'harness/php/sodium-golden.php'), (block_registries_corpus, 'harness/php/block-registries-golden.php'), (block_objects_corpus, 'harness/php/block-objects-golden.php'), (page_walkers_corpus, 'harness/php/page-walkers-golden.php'), (fonts_corpus, 'harness/php/fonts-golden.php'), (checklist_walkers_corpus, 'harness/php/checklist-walkers-golden.php'), (scripts_wrappers_corpus, 'harness/php/scripts-wrappers-golden.php'), (editor_corpus, 'harness/php/editor-golden.php'), (theme_patterns_corpus, 'harness/php/theme-patterns-golden.php'), (tinymce_corpus, 'harness/php/tinymce-golden.php'), (scripts_functions_corpus, 'harness/php/scripts-functions-golden.php'), (template_corpus, 'harness/php/template-golden.php')]
+import author_template_corpus
+GOLDEN_MODULES = [(html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php'), (theme_pure_corpus, 'harness/php/theme-pure-golden.php'), (block_processor_corpus, 'harness/php/block-processor-golden.php'), (requests_corpus, 'harness/php/requests-golden.php'), (sodium_corpus, 'harness/php/sodium-golden.php'), (block_registries_corpus, 'harness/php/block-registries-golden.php'), (block_objects_corpus, 'harness/php/block-objects-golden.php'), (page_walkers_corpus, 'harness/php/page-walkers-golden.php'), (fonts_corpus, 'harness/php/fonts-golden.php'), (checklist_walkers_corpus, 'harness/php/checklist-walkers-golden.php'), (scripts_wrappers_corpus, 'harness/php/scripts-wrappers-golden.php'), (editor_corpus, 'harness/php/editor-golden.php'), (theme_patterns_corpus, 'harness/php/theme-patterns-golden.php'), (tinymce_corpus, 'harness/php/tinymce-golden.php'), (scripts_functions_corpus, 'harness/php/scripts-functions-golden.php'), (template_corpus, 'harness/php/template-golden.php'), (author_template_corpus, 'harness/php/author-template-golden.php')]
 from shortcodes_corpus import programs as shortcodes_programs, FUNCTIONS as SHORTCODES_FUNCTIONS
 from autop_corpus import programs as autop_programs, FUNCTIONS as AUTOP_FUNCTIONS
 from render_corpus import programs as render_programs, FUNCTION as RENDER_FUNCTION, SOURCE as RENDER_SOURCE, COUNT as RENDER_COUNT
@@ -123,6 +124,7 @@ GOLDENS = {
     **tinymce_corpus.GOLDENS,
     **scripts_functions_corpus.GOLDENS,
     **template_corpus.GOLDENS,
+    **author_template_corpus.GOLDENS,
     **SHORTCODES_FUNCTIONS,
     **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
     'wp_allowed_protocols': ('wp-includes/functions.php', 18),

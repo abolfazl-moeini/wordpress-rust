@@ -412,6 +412,60 @@ pub fn get_attachment_template<C: HookContext>(ctx: &mut C, env: &mut TemplateEn
     get_query_template(ctx, env, "attachment", templates)
 }
 
+fn load_named_template<C: HookContext>(
+    ctx: &mut C,
+    env: &mut TemplateEnv,
+    base: &str,
+    name: Option<&str>,
+    args: Value,
+) -> bool {
+    let name_val = match name {
+        Some(n) => text(n.as_bytes()),
+        None => Value::Null,
+    };
+    do_action(ctx, &format!("get_{base}"), &[name_val, args.clone()]);
+
+    let mut templates = Vec::new();
+    if let Some(n) = name
+        && !n.is_empty()
+    {
+        templates.push(format!("{base}-{n}.php").into_bytes());
+    }
+    templates.push(format!("{base}.php").into_bytes());
+
+    !locate_template(ctx, env, &templates, true, true, args).is_empty()
+}
+
+/// Port of `wp-includes/general-template.php::get_header()`.
+pub fn get_header<C: HookContext>(
+    ctx: &mut C,
+    env: &mut TemplateEnv,
+    name: Option<&str>,
+    args: Value,
+) -> bool {
+    load_named_template(ctx, env, "header", name, args)
+}
+
+/// Port of `wp-includes/general-template.php::get_footer()`.
+pub fn get_footer<C: HookContext>(
+    ctx: &mut C,
+    env: &mut TemplateEnv,
+    name: Option<&str>,
+    args: Value,
+) -> bool {
+    load_named_template(ctx, env, "footer", name, args)
+}
+
+/// Port of `wp-includes/general-template.php::get_sidebar()`.
+pub fn get_sidebar<C: HookContext>(
+    ctx: &mut C,
+    env: &mut TemplateEnv,
+    name: Option<&str>,
+    args: Value,
+) -> bool {
+    load_named_template(ctx, env, "sidebar", name, args)
+}
+
 // ---------------------------------------------------------------------------
 // Template enhancement output buffer (WP 6.9+)
 // ---------------------------------------------------------------------------

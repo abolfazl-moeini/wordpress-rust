@@ -2,6 +2,7 @@
 
 mod admin;
 mod assets;
+mod author_template_vectors;
 mod autoload_vectors;
 mod block_objects_vectors;
 mod block_processor_vectors;

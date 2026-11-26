@@ -12,8 +12,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 19 |
 | cli-command | 415 | 0 |
-| function | 4383 | 138 |
-| hook | 3110 | 36 |
+| function | 4383 | 155 |
+| hook | 3110 | 46 |
 | method | 7528 | 182 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
@@ -2610,22 +2610,22 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_enqueue_admin_bar_header_styles | wp-includes/admin-bar.php | implemented | wprs-theme::page::render (toolbar print style); http:front-administrator-home, http:front-administrator-post, http:front-administrator-page, http:front-administrator-archive, http:front-administrator-search, http:front-administrator-404, http:front-editor-home, http:front-editor-post, http:front-editor-page, http:front-editor-archive, http:front-editor-search, http:front-editor-404, http:front-author-home, http:front-author-post, http:front-author-page, http:front-author-archive, http:front-author-search, http:front-author-404, http:front-subscriber-home, http:front-subscriber-post, http:front-subscriber-page, http:front-subscriber-archive, http:front-subscriber-search, http:front-subscriber-404 |
 | function | wp_ai_client_prompt | wp-includes/ai-client.php | not started |  |
 | function | wp_supports_ai | wp-includes/ai-client.php | not started |  |
-| function | __clear_multi_author_cache | wp-includes/author-template.php | not started |  |
+| function | __clear_multi_author_cache | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::clear_multi_author_cache; suite:get_the_author |
 | function | get_author_posts_url | wp-includes/author-template.php | implemented | wprs-rest::users::author_posts_url (plain permalinks); http:rest-users |
-| function | get_the_author | wp-includes/author-template.php | not started |  |
-| function | get_the_author_link | wp-includes/author-template.php | not started |  |
+| function | get_the_author | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::get_the_author; suite:get_the_author |
+| function | get_the_author_link | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::get_the_author_link; suite:get_the_author |
 | function | get_the_author_meta | wp-includes/author-template.php | implemented | src/admin/revision.rs::display_name; admin:core, admin:core-writes |
-| function | get_the_author_posts | wp-includes/author-template.php | not started |  |
-| function | get_the_author_posts_link | wp-includes/author-template.php | not started |  |
-| function | get_the_modified_author | wp-includes/author-template.php | not started |  |
-| function | is_multi_author | wp-includes/author-template.php | not started |  |
-| function | the_author | wp-includes/author-template.php | not started |  |
-| function | the_author_link | wp-includes/author-template.php | not started |  |
-| function | the_author_meta | wp-includes/author-template.php | not started |  |
-| function | the_author_posts | wp-includes/author-template.php | not started |  |
-| function | the_author_posts_link | wp-includes/author-template.php | not started |  |
-| function | the_modified_author | wp-includes/author-template.php | not started |  |
-| function | wp_list_authors | wp-includes/author-template.php | not started |  |
+| function | get_the_author_posts | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::get_the_author_posts; suite:get_the_author |
+| function | get_the_author_posts_link | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::get_the_author_posts_link; suite:get_the_author |
+| function | get_the_modified_author | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::get_the_modified_author; suite:get_the_author |
+| function | is_multi_author | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::is_multi_author; suite:get_the_author |
+| function | the_author | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::the_author; suite:get_the_author |
+| function | the_author_link | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::the_author_link; suite:get_the_author |
+| function | the_author_meta | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::the_author_meta; suite:get_the_author |
+| function | the_author_posts | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::the_author_posts; suite:get_the_author |
+| function | the_author_posts_link | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::the_author_posts_link; suite:get_the_author |
+| function | the_modified_author | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::the_modified_author; suite:get_the_author |
+| function | wp_list_authors | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::wp_list_authors; suite:wp_list_authors |
 | function | get_all_registered_block_bindings_sources | wp-includes/block-bindings.php | verified | wprs_blocks::registries::get_all_registered_block_bindings_sources; suite:WP_Block_Bindings_Registry::register |
 | function | get_block_bindings_source | wp-includes/block-bindings.php | verified | wprs_blocks::registries::get_block_bindings_source; suite:WP_Block_Bindings_Registry::register |
 | function | get_block_bindings_supported_attributes | wp-includes/block-bindings.php | verified | wprs_blocks::registries::get_block_bindings_supported_attributes; suite:WP_Block_Bindings_Registry::register |
@@ -4195,8 +4195,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_bloginfo | wp-includes/general-template.php | implemented | wprs-theme::classic::general::get_bloginfo_filtered (theme URIs stylesheet_url/template_url/*_directory unsupported); theme:tags-bloginfo |
 | function | get_calendar | wp-includes/general-template.php | implemented | wprs-theme::calendar::get_calendar_default (initial true, display false, post type post); theme:tags-archives |
 | function | get_custom_logo | wp-includes/general-template.php | implemented | wprs-theme::classic::mods::get_custom_logo; theme:tags-logo, theme:tags-logo-post, theme:tags-logo-page, theme:tags-logo-paged |
-| function | get_footer | wp-includes/general-template.php | not started |  |
-| function | get_header | wp-includes/general-template.php | not started |  |
+| function | get_footer | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/template_api.rs::get_footer; suite:get_header |
+| function | get_header | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/template_api.rs::get_header; suite:get_header |
 | function | get_language_attributes | wp-includes/general-template.php | implemented | wprs-theme::classic::general::get_language_attributes_doctype (en_US only); theme:tags-language |
 | function | get_post_datetime | wp-includes/general-template.php | implemented | wprs-theme::classic::datetime::get_post_datetime; theme:tags-datetime |
 | function | get_post_modified_time | wp-includes/general-template.php | implemented | wprs-theme::classic::datetime::get_post_time (modified); theme:tags-datetime |
@@ -4204,7 +4204,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_post_timestamp | wp-includes/general-template.php | implemented | wprs-theme::classic::datetime::get_post_timestamp; theme:tags-datetime |
 | function | get_search_form | wp-includes/general-template.php | implemented | wprs-theme::classic::general::get_search_form_value (bundled/classic themes without hooks); theme:tags-site |
 | function | get_search_query | wp-includes/general-template.php | implemented | wprs-theme::classic::general::get_search_query; theme:tags-search |
-| function | get_sidebar | wp-includes/general-template.php | not started |  |
+| function | get_sidebar | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/template_api.rs::get_sidebar; suite:get_header |
 | function | get_site_icon_url | wp-includes/general-template.php | implemented | wp-includes/wprs-theme/src/page.rs::site_icon_url; http:home |
 | function | get_template_part | wp-includes/general-template.php | verified | wprs-theme::classic::tags::get_template_part; general-template:funcs |
 | function | get_the_archive_description | wp-includes/general-template.php | implemented | wprs-theme::classic::general::get_the_archive_description (post type archives unsupported); theme:tags-titles |
@@ -6933,13 +6933,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | author_link | wp-includes/author-template.php | implemented | wp-includes/wprs-rest/src/users.rs (dispatches author_link); http:rest-comments, http:rest-index, http:rest-posts, http:rest-users |
 | hook | dynamic: "get_the_author_{$field}", $value, $user_id, $original_user_id ); } /** * Outputs the field from the user's DB object. Defaults to current post's author. * * @since 2.8.0 * * @param string $field Selects the field of the users record. See get_the_author_meta() * for the list of possible fields. * @param int\|false $user_id Optional. User ID. Defaults to the current post author. * * @see get_the_author_meta() */ function the_author_meta( $field = '', $user_id = false ) { $author_meta = get_the_author_meta( $field, $user_id ); /** * Filters the value of the requested user metadata. * * The filter name is dynamic and depends on the $field parameter of the function. * * @since 2.8.0 * * @param string $author_meta The value of the metadata. * @param int\|false $user_id The user ID. */ echo apply_filters( "the_author_{$field}", $author_meta, $user_id ); } /** * Retrieves either author's link or author's name. * * If the author has a home page set, return an HTML link, otherwise just return * the author's name. * * @since 3.0.0 * @since 7.0.0 Added `$use_title_attr` parameter. * * @global WP_User $authordata The current author's data. * * @param bool $use_title_attr Optional. Whether to add a title attribute. * Default true. * @return string An HTML link if the author's URL exists in user meta, * otherwise the result of get_the_author(). */ function get_the_author_link( $use_title_attr = true ) { if ( get_the_author_meta( 'url' ) ) { global $authordata; $author_url = get_the_author_meta( 'url' ); $author_display_name = get_the_author(); /* translators: %s: Author's display name. */ $author_title = sprintf( __( 'Visit %s&#8217;s website' | wp-includes/author-template.php | not started |  |
 | hook | dynamic: "the_author_{$field}", $author_meta, $user_id ); } /** * Retrieves either author's link or author's name. * * If the author has a home page set, return an HTML link, otherwise just return * the author's name. * * @since 3.0.0 * @since 7.0.0 Added `$use_title_attr` parameter. * * @global WP_User $authordata The current author's data. * * @param bool $use_title_attr Optional. Whether to add a title attribute. * Default true. * @return string An HTML link if the author's URL exists in user meta, * otherwise the result of get_the_author(). */ function get_the_author_link( $use_title_attr = true ) { if ( get_the_author_meta( 'url' | wp-includes/author-template.php | not started |  |
-| hook | is_multi_author | wp-includes/author-template.php | not started |  |
-| hook | pre_wp_list_authors_post_counts_query | wp-includes/author-template.php | not started |  |
-| hook | the_author | wp-includes/author-template.php | not started |  |
-| hook | the_author_link | wp-includes/author-template.php | not started |  |
-| hook | the_author_posts_link | wp-includes/author-template.php | not started |  |
-| hook | the_modified_author | wp-includes/author-template.php | not started |  |
-| hook | wp_list_authors_args | wp-includes/author-template.php | not started |  |
+| hook | is_multi_author | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::is_multi_author; suite:get_the_author |
+| hook | pre_wp_list_authors_post_counts_query | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::wp_list_authors; suite:wp_list_authors |
+| hook | the_author | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::get_the_author; suite:get_the_author |
+| hook | the_author_link | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::get_the_author_link; suite:get_the_author |
+| hook | the_author_posts_link | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::get_the_author_posts_link; suite:get_the_author |
+| hook | the_modified_author | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::get_the_modified_author; suite:get_the_author |
+| hook | wp_list_authors_args | wp-includes/author-template.php | verified | wp-includes/wprs-theme/src/author_template.rs::wp_list_authors; suite:wp_list_authors |
 | hook | block_bindings_supported_attributes | wp-includes/block-bindings.php | not started |  |
 | hook | dynamic: "block_bindings_supported_attributes_{$block_type}", $supported_block_attributes ); return $supported_block_attributes; } | wp-includes/block-bindings.php | not started |  |
 | hook | allowed_block_types | wp-includes/block-editor.php | not started |  |
@@ -7874,13 +7874,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | get_calendar_args | wp-includes/general-template.php | not started |  |
 | hook | get_custom_logo | wp-includes/general-template.php | not started |  |
 | hook | get_custom_logo_image_attributes | wp-includes/general-template.php | not started |  |
-| hook | get_footer | wp-includes/general-template.php | not started |  |
-| hook | get_header | wp-includes/general-template.php | not started |  |
+| hook | get_footer | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/template_api.rs::get_footer; suite:get_header |
+| hook | get_header | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/template_api.rs::get_header; suite:get_header |
 | hook | get_post_modified_time | wp-includes/general-template.php | not started |  |
 | hook | get_post_time | wp-includes/general-template.php | not started |  |
 | hook | get_search_form | wp-includes/general-template.php | not started |  |
 | hook | get_search_query | wp-includes/general-template.php | not started |  |
-| hook | get_sidebar | wp-includes/general-template.php | not started |  |
+| hook | get_sidebar | wp-includes/general-template.php | verified | wp-includes/wprs-theme/src/template_api.rs::get_sidebar; suite:get_header |
 | hook | get_site_icon_url | wp-includes/general-template.php | not started |  |
 | hook | get_template_part | wp-includes/general-template.php | not started |  |
 | hook | get_the_archive_description | wp-includes/general-template.php | not started |  |
