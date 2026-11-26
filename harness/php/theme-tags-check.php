@@ -49,6 +49,15 @@ function wprs_trackback($sc) {
     wprs_ping_reset($sc);
     return ['ret' => trackback($sc['url'], $sc['title'], $sc['excerpt'], $sc['post']), 'state' => wprs_ping_state($sc['post'])];
 }
+/** One weblog_ping() / generic_ping() scenario (see comment_pings.rs). */
+function wprs_weblog_ping($sc) {
+    foreach (['blogname' => 'blogname', 'ping_sites' => 'sites'] as $option => $key) {
+        if (isset($sc[$key])) { update_option($option, $sc[$key]); }
+    }
+    if (!empty($sc['generic'])) { return ['ret' => generic_ping($sc['post'] ?? 0)]; }
+    weblog_ping($sc['server'] ?? '', $sc['path'] ?? '');
+    return ['ret' => null];
+}
 function wprs_wp_comment_magic($id, $names) {
     $c = WP_Comment::get_instance($id);
     if (!$c) { return ['instance' => false]; }
