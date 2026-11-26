@@ -171,12 +171,77 @@ function wprs_rq_obj_program(array $in) {
     $props = null === $obj ? null : (array) $obj;
     return ['results' => $results, 'hooks' => wprs_rq_out($hooks_dump), 'obj' => wprs_rq_out($props)];
 }
+class Wprs_Rq_Caller {
+    public static function ia(...$a) { return \WpOrg\Requests\Exception\InvalidArgument::create($a[0], $a[1], $a[2], gettype($a[3])); }
+    public static function ac(...$a) { return \WpOrg\Requests\Exception\ArgumentCount::create(...$a); }
+}
+/** An Exception object as the oracle dumps it. */
+function wprs_rq_exc_dump(Throwable $e) {
+    return ['class' => get_class($e), 'message' => $e->getMessage(), 'code' => $e->getCode(), 'type' => method_exists($e, 'getType') ? $e->getType() : null,
+        'data' => method_exists($e, 'getData') ? $e->getData() : null, 'reason' => method_exists($e, 'getReason') ? $e->getReason() : null];
+}
+/** A value that may be a Response ({response: status_code}) or a plain value. */
+function wprs_rq_resp_in($v) {
+    if (is_array($v) && array_key_exists('response', $v)) {
+        $r = new \WpOrg\Requests\Response();
+        $r->status_code = wprs_rq_in($v['response']);
+        return $r;
+    }
+    return wprs_rq_in($v);
+}
+/** One exception / create / Response program. */
+function wprs_rq_misc_program(array $in) {
+    set_error_handler(static fn() => true);
+    try {
+        if (isset($in['exc'])) {
+            $e = $in['exc'];
+            $args = array_map('wprs_rq_resp_in', $e['args']);
+            $class = match ($e['kind']) {
+                'exception' => \WpOrg\Requests\Exception::class,
+                'curl' => \WpOrg\Requests\Exception\Transport\Curl::class,
+                'Http' => \WpOrg\Requests\Exception\Http::class,
+                default => '\\WpOrg\\Requests\\Exception\\Http\\' . $e['kind'],
+            };
+            return ['ok' => wprs_rq_out(wprs_rq_exc_dump(new $class(...$args)))];
+        }
+        if (isset($in['get_class'])) {
+            return ['ok' => wprs_rq_out(\WpOrg\Requests\Exception\Http::get_class(wprs_rq_in($in['get_class'])))];
+        }
+        if (isset($in['create'])) {
+            $a = array_map('wprs_rq_in', $in['args']);
+            $e = 'ia' === $in['create'] ? Wprs_Rq_Caller::ia(...$a) : Wprs_Rq_Caller::ac(...$a);
+            return ['ok' => wprs_rq_out(['class' => get_class($e), 'message' => $e->getMessage(), 'type' => $e instanceof \WpOrg\Requests\Exception ? $e->getType() : null])];
+        }
+        $r = new \WpOrg\Requests\Response();
+        foreach ($in['response'] as $k => $v) { $r->$k = wprs_rq_in($v); }
+        $results = [];
+        foreach ($in['ops'] as $op) {
+            $a = array_map('wprs_rq_in', array_slice($op, 1));
+            $results[] = wprs_rq_run(static function () use ($r, $op, $a) {
+                switch ($op[0]) {
+                    case 'is_redirect': return $r->is_redirect();
+                    case 'throw': $r->throw_for_status(...$a); return null;
+                    case 'decode': return $r->decode_body(...$a);
+                    case 'construct': $n = new \WpOrg\Requests\Response(); return ['headers' => get_class($n->headers), 'cookies' => get_class($n->cookies), 'body' => $n->body, 'status' => $n->status_code, 'redirects' => $n->redirects];
+                }
+            });
+        }
+        return ['results' => $results];
+    } finally {
+        restore_error_handler();
+    }
+}
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
 [$class, $method] = explode('::', $function);
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
+    if (isset($in['exc']) || isset($in['get_class']) || isset($in['create']) || isset($in['response'])) {
+        $value = wprs_rq_misc_program($in);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (isset($in['kind'])) {
         $value = wprs_rq_obj_program($in);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];

@@ -7,7 +7,7 @@ use wprs_http_client::requests::{
     hooks::{Basic, Hooks, Proxy},
     idna, input_validator as iv, ipv6,
     iri::Iri,
-    ssl,
+    response, ssl,
 };
 use wprs_php::{Key, PhpArray, Value};
 
@@ -37,6 +37,14 @@ pub(crate) fn value_in(v: &Json) -> Result<Value, String> {
     if let Some(kind) = v.get("obj").and_then(Json::as_str) {
         return Ok(object(kind));
     }
+    if let Some(code) = v.get("response") {
+        let mut properties = PhpArray::new();
+        properties.insert(Key::from_bytes(b"status_code".to_vec()), value_in(code)?);
+        return Ok(Value::Object {
+            class: "WpOrg\\Requests\\Response".to_owned(),
+            properties,
+        });
+    }
     if let Some(tag) = v.get("cb") {
         let mut properties = PhpArray::new();
         properties.insert(Key::from_bytes(b"tag".to_vec()), value_in(tag)?);
@@ -54,6 +62,9 @@ pub(crate) fn value_out(v: &Value) -> Json {
         Value::Null => Json::Null,
         Value::Bool(b) => json!(b),
         Value::Int(i) => json!(i),
+        Value::Float(f) if !f.is_finite() => {
+            json!({"float": if f.is_nan() { "NAN" } else if *f < 0.0 { "-INF" } else { "INF" }})
+        }
         Value::Float(f) => json!(f),
         Value::String(s) => json!({"hex": crate::comment_api_vectors::hex_out(s)}),
         Value::Array(a) => Json::Object(
@@ -385,7 +396,161 @@ fn object_program(input: &Json) -> Result<Json, String> {
     Ok(json!({"results": results, "hooks": value_out(&hooks.dump()), "obj": value_out(&props)}))
 }
 
+/// One exception, `create()` or Response program.
+fn misc_program(input: &Json) -> Result<Json, String> {
+    let decode = |key: &str| -> Result<Vec<Value>, String> {
+        input
+            .get(key)
+            .and_then(Json::as_array)
+            .ok_or("args")?
+            .iter()
+            .map(value_in)
+            .collect()
+    };
+    if let Some(exc) = input.get("exc") {
+        let kind = exc.get("kind").and_then(Json::as_str).ok_or("kind")?;
+        let args: Vec<Value> = exc
+            .get("args")
+            .and_then(Json::as_array)
+            .ok_or("args")?
+            .iter()
+            .map(value_in)
+            .collect::<Result<_, _>>()?;
+        let arg = |i: usize, default: Value| args.get(i).cloned().unwrap_or(default);
+        let raised = match kind {
+            "exception" => response::exception(
+                &arg(0, Value::Null),
+                &arg(1, Value::Null),
+                &arg(2, Value::Null),
+                &arg(3, Value::Int(0)),
+            ),
+            "curl" => response::transport_curl(
+                &arg(0, Value::Null),
+                &arg(1, Value::Null),
+                &arg(2, Value::Null),
+                &arg(3, Value::Int(0)),
+            ),
+            other => {
+                response::http(other, &arg(0, Value::Null), &arg(1, Value::Null)).ok_or("class")?
+            }
+        };
+        return Ok(json!({"ok": value_out(&raised.dump())}));
+    }
+    if let Some(code) = input.get("get_class") {
+        return Ok(
+            json!({"ok": value_out(&Value::String(response::http_get_class(&value_in(code)?)))}),
+        );
+    }
+    if let Some(kind) = input.get("create").and_then(Json::as_str) {
+        let a: Vec<Value> = input
+            .get("args")
+            .and_then(Json::as_array)
+            .ok_or("args")?
+            .iter()
+            .map(value_in)
+            .collect::<Result<_, _>>()?;
+        let arg = |i: usize| a.get(i).cloned().unwrap_or(Value::Null);
+        let mut out = PhpArray::new();
+        let mut put = |k: &str, v: Value| out.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+        if kind == "ia" {
+            let e = wprs_http_client::requests::invalid_argument(
+                "Wprs_Rq_Caller",
+                "ia",
+                arg(0).to_int() as usize,
+                &String::from_utf8_lossy(&arg(1).to_string_bytes()),
+                &String::from_utf8_lossy(&arg(2).to_string_bytes()),
+                &arg(3),
+            );
+            put("class", Value::String(e.class.as_bytes().to_vec()));
+            put("message", Value::String(e.message.into_bytes()));
+            put("type", Value::Null);
+        } else {
+            put(
+                "class",
+                Value::String(b"WpOrg\\Requests\\Exception\\ArgumentCount".to_vec()),
+            );
+            put(
+                "message",
+                Value::String(
+                    format!(
+                        "Wprs_Rq_Caller::ac() expects {}, {} given",
+                        String::from_utf8_lossy(&arg(0).to_string_bytes()),
+                        arg(1).to_int()
+                    )
+                    .into_bytes(),
+                ),
+            );
+            put("type", arg(2));
+        }
+        return Ok(json!({"ok": value_out(&Value::Array(out))}));
+    }
+    let _ = decode;
+    let mut status_code = Value::Bool(false);
+    let mut success = Value::Bool(false);
+    let mut body = Value::String(Vec::new());
+    if let Some(Json::Object(props)) = input.get("response") {
+        for (k, v) in props {
+            let v = value_in(v)?;
+            match k.as_str() {
+                "status_code" => status_code = v,
+                "success" => success = v,
+                "body" => body = v,
+                _ => {}
+            }
+        }
+    }
+    let mut results = Vec::new();
+    for op in input.get("ops").and_then(Json::as_array).ok_or("ops")? {
+        let op = op.as_array().ok_or("op")?;
+        let name = op[0].as_str().ok_or("op name")?;
+        let a: Vec<Value> = op[1..].iter().map(value_in).collect::<Result<_, _>>()?;
+        let result: Result<Value, Thrown> = match name {
+            "is_redirect" => Ok(Value::Bool(response::is_redirect(&status_code))),
+            "throw" => {
+                let allow = a.first().cloned().unwrap_or(Value::Bool(true));
+                match response::throw_for_status(&status_code, &success, &allow) {
+                    Some(raised) => Err(Thrown {
+                        class: Box::leak(raised.class.clone().into_boxed_str()),
+                        message: String::from_utf8_lossy(&raised.message).into_owned(),
+                    }),
+                    None => Ok(Value::Null),
+                }
+            }
+            "decode" => {
+                response::decode_body(&body.to_string_bytes(), a.get(1).map_or(512, Value::to_int))
+            }
+            "construct" => {
+                let mut out = PhpArray::new();
+                let mut put =
+                    |k: &str, v: Value| out.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+                put(
+                    "headers",
+                    Value::String(b"WpOrg\\Requests\\Response\\Headers".to_vec()),
+                );
+                put(
+                    "cookies",
+                    Value::String(b"WpOrg\\Requests\\Cookie\\Jar".to_vec()),
+                );
+                put("body", Value::String(Vec::new()));
+                put("status", Value::Bool(false));
+                put("redirects", Value::Int(0));
+                Ok(Value::Array(out))
+            }
+            other => return Err(format!("unknown op {other}")),
+        };
+        results.push(reply(result));
+    }
+    Ok(json!({"results": results}))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if input.get("exc").is_some()
+        || input.get("get_class").is_some()
+        || input.get("create").is_some()
+        || input.get("response").is_some()
+    {
+        return misc_program(input);
+    }
     if input.get("kind").is_some() {
         return object_program(input);
     }

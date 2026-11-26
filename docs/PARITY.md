@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 115 |
-| class | 824 | 186 |
+| class | 824 | 226 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2170 |
 | hook | 3110 | 509 |
-| method | 7528 | 1640 |
+| method | 7528 | 1655 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -571,45 +571,45 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WpOrg\Requests\Capability | wp-includes/Requests/src/Capability.php | not started |  |
 | class | WpOrg\Requests\Cookie | wp-includes/Requests/src/Cookie.php | not started |  |
 | class | WpOrg\Requests\Cookie\Jar | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
-| class | WpOrg\Requests\Exception | wp-includes/Requests/src/Exception.php | not started |  |
-| class | WpOrg\Requests\Exception\ArgumentCount | wp-includes/Requests/src/Exception/ArgumentCount.php | not started |  |
-| class | WpOrg\Requests\Exception\Http | wp-includes/Requests/src/Exception/Http.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status304 | wp-includes/Requests/src/Exception/Http/Status304.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status305 | wp-includes/Requests/src/Exception/Http/Status305.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status306 | wp-includes/Requests/src/Exception/Http/Status306.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status400 | wp-includes/Requests/src/Exception/Http/Status400.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status401 | wp-includes/Requests/src/Exception/Http/Status401.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status402 | wp-includes/Requests/src/Exception/Http/Status402.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status403 | wp-includes/Requests/src/Exception/Http/Status403.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status404 | wp-includes/Requests/src/Exception/Http/Status404.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status405 | wp-includes/Requests/src/Exception/Http/Status405.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status406 | wp-includes/Requests/src/Exception/Http/Status406.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status407 | wp-includes/Requests/src/Exception/Http/Status407.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status408 | wp-includes/Requests/src/Exception/Http/Status408.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status409 | wp-includes/Requests/src/Exception/Http/Status409.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status410 | wp-includes/Requests/src/Exception/Http/Status410.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status411 | wp-includes/Requests/src/Exception/Http/Status411.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status412 | wp-includes/Requests/src/Exception/Http/Status412.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status413 | wp-includes/Requests/src/Exception/Http/Status413.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status414 | wp-includes/Requests/src/Exception/Http/Status414.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status415 | wp-includes/Requests/src/Exception/Http/Status415.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status416 | wp-includes/Requests/src/Exception/Http/Status416.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status417 | wp-includes/Requests/src/Exception/Http/Status417.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status418 | wp-includes/Requests/src/Exception/Http/Status418.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status428 | wp-includes/Requests/src/Exception/Http/Status428.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status429 | wp-includes/Requests/src/Exception/Http/Status429.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status431 | wp-includes/Requests/src/Exception/Http/Status431.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status500 | wp-includes/Requests/src/Exception/Http/Status500.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status501 | wp-includes/Requests/src/Exception/Http/Status501.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status502 | wp-includes/Requests/src/Exception/Http/Status502.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status503 | wp-includes/Requests/src/Exception/Http/Status503.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status504 | wp-includes/Requests/src/Exception/Http/Status504.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status505 | wp-includes/Requests/src/Exception/Http/Status505.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\Status511 | wp-includes/Requests/src/Exception/Http/Status511.php | not started |  |
-| class | WpOrg\Requests\Exception\Http\StatusUnknown | wp-includes/Requests/src/Exception/Http/StatusUnknown.php | not started |  |
-| class | WpOrg\Requests\Exception\InvalidArgument | wp-includes/Requests/src/Exception/InvalidArgument.php | not started |  |
-| class | WpOrg\Requests\Exception\Transport | wp-includes/Requests/src/Exception/Transport.php | not started |  |
-| class | WpOrg\Requests\Exception\Transport\Curl | wp-includes/Requests/src/Exception/Transport/Curl.php | not started |  |
+| class | WpOrg\Requests\Exception | wp-includes/Requests/src/Exception.php | verified | wprs_http_client::requests::response; suite:WpOrg\Requests\Exception::__construct, suite:WpOrg\Requests\Exception::getData, suite:WpOrg\Requests\Exception::getType |
+| class | WpOrg\Requests\Exception\ArgumentCount | wp-includes/Requests/src/Exception/ArgumentCount.php | verified | wprs_http_client::requests::invalid_argument; suite:WpOrg\Requests\Exception\ArgumentCount::create |
+| class | WpOrg\Requests\Exception\Http | wp-includes/Requests/src/Exception/Http.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status304 | wp-includes/Requests/src/Exception/Http/Status304.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status305 | wp-includes/Requests/src/Exception/Http/Status305.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status306 | wp-includes/Requests/src/Exception/Http/Status306.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status400 | wp-includes/Requests/src/Exception/Http/Status400.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status401 | wp-includes/Requests/src/Exception/Http/Status401.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status402 | wp-includes/Requests/src/Exception/Http/Status402.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status403 | wp-includes/Requests/src/Exception/Http/Status403.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status404 | wp-includes/Requests/src/Exception/Http/Status404.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status405 | wp-includes/Requests/src/Exception/Http/Status405.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status406 | wp-includes/Requests/src/Exception/Http/Status406.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status407 | wp-includes/Requests/src/Exception/Http/Status407.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status408 | wp-includes/Requests/src/Exception/Http/Status408.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status409 | wp-includes/Requests/src/Exception/Http/Status409.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status410 | wp-includes/Requests/src/Exception/Http/Status410.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status411 | wp-includes/Requests/src/Exception/Http/Status411.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status412 | wp-includes/Requests/src/Exception/Http/Status412.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status413 | wp-includes/Requests/src/Exception/Http/Status413.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status414 | wp-includes/Requests/src/Exception/Http/Status414.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status415 | wp-includes/Requests/src/Exception/Http/Status415.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status416 | wp-includes/Requests/src/Exception/Http/Status416.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status417 | wp-includes/Requests/src/Exception/Http/Status417.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status418 | wp-includes/Requests/src/Exception/Http/Status418.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status428 | wp-includes/Requests/src/Exception/Http/Status428.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status429 | wp-includes/Requests/src/Exception/Http/Status429.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status431 | wp-includes/Requests/src/Exception/Http/Status431.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status500 | wp-includes/Requests/src/Exception/Http/Status500.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status501 | wp-includes/Requests/src/Exception/Http/Status501.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status502 | wp-includes/Requests/src/Exception/Http/Status502.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status503 | wp-includes/Requests/src/Exception/Http/Status503.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status504 | wp-includes/Requests/src/Exception/Http/Status504.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status505 | wp-includes/Requests/src/Exception/Http/Status505.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\Status511 | wp-includes/Requests/src/Exception/Http/Status511.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http::__construct, suite:WpOrg\Requests\Exception\Http::getReason, suite:WpOrg\Requests\Exception\Http::get_class |
+| class | WpOrg\Requests\Exception\Http\StatusUnknown | wp-includes/Requests/src/Exception/Http/StatusUnknown.php | verified | wprs_http_client::requests::response::http; suite:WpOrg\Requests\Exception\Http\StatusUnknown::__construct |
+| class | WpOrg\Requests\Exception\InvalidArgument | wp-includes/Requests/src/Exception/InvalidArgument.php | verified | wprs_http_client::requests::invalid_argument; suite:WpOrg\Requests\Exception\InvalidArgument::create |
+| class | WpOrg\Requests\Exception\Transport | wp-includes/Requests/src/Exception/Transport.php | verified | wprs_http_client::requests::response::transport_curl; suite:WpOrg\Requests\Exception\Transport\Curl::__construct, suite:WpOrg\Requests\Exception\Transport\Curl::getReason |
+| class | WpOrg\Requests\Exception\Transport\Curl | wp-includes/Requests/src/Exception/Transport/Curl.php | verified | wprs_http_client::requests::response::transport_curl; suite:WpOrg\Requests\Exception\Transport\Curl::__construct, suite:WpOrg\Requests\Exception\Transport\Curl::getReason |
 | class | WpOrg\Requests\HookManager | wp-includes/Requests/src/HookManager.php | not started |  |
 | class | WpOrg\Requests\Hooks | wp-includes/Requests/src/Hooks.php | verified | wprs_http_client::requests::hooks::Hooks; suite:WpOrg\Requests\Hooks::register, suite:WpOrg\Requests\Hooks::dispatch, suite:WpOrg\Requests\Hooks::__wakeup |
 | class | WpOrg\Requests\IdnaEncoder | wp-includes/Requests/src/IdnaEncoder.php | verified | wprs_http_client::requests::idna; suite:WpOrg\Requests\IdnaEncoder::encode, suite:WpOrg\Requests\IdnaEncoder::to_ascii, suite:WpOrg\Requests\IdnaEncoder::is_ascii, suite:WpOrg\Requests\IdnaEncoder::nameprep, suite:WpOrg\Requests\IdnaEncoder::utf8_to_codepoints, suite:WpOrg\Requests\IdnaEncoder::punycode_encode, suite:WpOrg\Requests\IdnaEncoder::digit_to_char, suite:WpOrg\Requests\IdnaEncoder::adapt |
@@ -619,7 +619,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WpOrg\Requests\Proxy | wp-includes/Requests/src/Proxy.php | not started |  |
 | class | WpOrg\Requests\Proxy\Http | wp-includes/Requests/src/Proxy/Http.php | not started |  |
 | class | WpOrg\Requests\Requests | wp-includes/Requests/src/Requests.php | not started |  |
-| class | WpOrg\Requests\Response | wp-includes/Requests/src/Response.php | not started |  |
+| class | WpOrg\Requests\Response | wp-includes/Requests/src/Response.php | verified | wprs_http_client::requests::response; suite:WpOrg\Requests\Response::__construct, suite:WpOrg\Requests\Response::is_redirect, suite:WpOrg\Requests\Response::throw_for_status, suite:WpOrg\Requests\Response::decode_body |
 | class | WpOrg\Requests\Response\Headers | wp-includes/Requests/src/Response/Headers.php | verified | wprs_http_client::requests::dictionary; suite:WpOrg\Requests\Response\Headers::offsetGet, suite:WpOrg\Requests\Response\Headers::offsetSet, suite:WpOrg\Requests\Response\Headers::getValues, suite:WpOrg\Requests\Response\Headers::flatten, suite:WpOrg\Requests\Response\Headers::getIterator |
 | class | WpOrg\Requests\Session | wp-includes/Requests/src/Session.php | not started |  |
 | class | WpOrg\Requests\Ssl | wp-includes/Requests/src/Ssl.php | verified | wprs_http_client::requests::ssl; suite:WpOrg\Requests\Ssl::verify_reference_name, suite:WpOrg\Requests\Ssl::match_domain, suite:WpOrg\Requests\Ssl::verify_certificate |
@@ -10812,17 +10812,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WpOrg\Requests\Cookie\Jar::offsetSet | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
 | method | WpOrg\Requests\Cookie\Jar::offsetUnset | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
 | method | WpOrg\Requests\Cookie\Jar::register | wp-includes/Requests/src/Cookie/Jar.php | not started |  |
-| method | WpOrg\Requests\Exception::__construct | wp-includes/Requests/src/Exception.php | not started |  |
-| method | WpOrg\Requests\Exception::getData | wp-includes/Requests/src/Exception.php | not started |  |
-| method | WpOrg\Requests\Exception::getType | wp-includes/Requests/src/Exception.php | not started |  |
-| method | WpOrg\Requests\Exception\ArgumentCount::create | wp-includes/Requests/src/Exception/ArgumentCount.php | not started |  |
-| method | WpOrg\Requests\Exception\Http::__construct | wp-includes/Requests/src/Exception/Http.php | not started |  |
-| method | WpOrg\Requests\Exception\Http::getReason | wp-includes/Requests/src/Exception/Http.php | not started |  |
-| method | WpOrg\Requests\Exception\Http::get_class | wp-includes/Requests/src/Exception/Http.php | not started |  |
-| method | WpOrg\Requests\Exception\Http\StatusUnknown::__construct | wp-includes/Requests/src/Exception/Http/StatusUnknown.php | not started |  |
-| method | WpOrg\Requests\Exception\InvalidArgument::create | wp-includes/Requests/src/Exception/InvalidArgument.php | not started |  |
-| method | WpOrg\Requests\Exception\Transport\Curl::__construct | wp-includes/Requests/src/Exception/Transport/Curl.php | not started |  |
-| method | WpOrg\Requests\Exception\Transport\Curl::getReason | wp-includes/Requests/src/Exception/Transport/Curl.php | not started |  |
+| method | WpOrg\Requests\Exception::__construct | wp-includes/Requests/src/Exception.php | verified | wprs_http_client::requests::response::__construct; suite:WpOrg\Requests\Exception::__construct |
+| method | WpOrg\Requests\Exception::getData | wp-includes/Requests/src/Exception.php | verified | wprs_http_client::requests::response::getData; suite:WpOrg\Requests\Exception::getData |
+| method | WpOrg\Requests\Exception::getType | wp-includes/Requests/src/Exception.php | verified | wprs_http_client::requests::response::getType; suite:WpOrg\Requests\Exception::getType |
+| method | WpOrg\Requests\Exception\ArgumentCount::create | wp-includes/Requests/src/Exception/ArgumentCount.php | verified | wprs_http_client::requests::response::create; suite:WpOrg\Requests\Exception\ArgumentCount::create |
+| method | WpOrg\Requests\Exception\Http::__construct | wp-includes/Requests/src/Exception/Http.php | verified | wprs_http_client::requests::response::__construct; suite:WpOrg\Requests\Exception\Http::__construct |
+| method | WpOrg\Requests\Exception\Http::getReason | wp-includes/Requests/src/Exception/Http.php | verified | wprs_http_client::requests::response::getReason; suite:WpOrg\Requests\Exception\Http::getReason |
+| method | WpOrg\Requests\Exception\Http::get_class | wp-includes/Requests/src/Exception/Http.php | verified | wprs_http_client::requests::response::get_class; suite:WpOrg\Requests\Exception\Http::get_class |
+| method | WpOrg\Requests\Exception\Http\StatusUnknown::__construct | wp-includes/Requests/src/Exception/Http/StatusUnknown.php | verified | wprs_http_client::requests::response::__construct; suite:WpOrg\Requests\Exception\Http\StatusUnknown::__construct |
+| method | WpOrg\Requests\Exception\InvalidArgument::create | wp-includes/Requests/src/Exception/InvalidArgument.php | verified | wprs_http_client::requests::response::create; suite:WpOrg\Requests\Exception\InvalidArgument::create |
+| method | WpOrg\Requests\Exception\Transport\Curl::__construct | wp-includes/Requests/src/Exception/Transport/Curl.php | verified | wprs_http_client::requests::response::__construct; suite:WpOrg\Requests\Exception\Transport\Curl::__construct |
+| method | WpOrg\Requests\Exception\Transport\Curl::getReason | wp-includes/Requests/src/Exception/Transport/Curl.php | verified | wprs_http_client::requests::response::getReason; suite:WpOrg\Requests\Exception\Transport\Curl::getReason |
 | method | WpOrg\Requests\HookManager::dispatch | wp-includes/Requests/src/HookManager.php | not started |  |
 | method | WpOrg\Requests\HookManager::register | wp-includes/Requests/src/HookManager.php | not started |  |
 | method | WpOrg\Requests\Hooks::__wakeup | wp-includes/Requests/src/Hooks.php | verified | wprs_http_client::requests::hooks::Hooks::__wakeup; suite:WpOrg\Requests\Hooks::__wakeup |
@@ -10902,10 +10902,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WpOrg\Requests\Requests::set_certificate_path | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::set_defaults | wp-includes/Requests/src/Requests.php | not started |  |
 | method | WpOrg\Requests\Requests::trace | wp-includes/Requests/src/Requests.php | not started |  |
-| method | WpOrg\Requests\Response::__construct | wp-includes/Requests/src/Response.php | not started |  |
-| method | WpOrg\Requests\Response::decode_body | wp-includes/Requests/src/Response.php | not started |  |
-| method | WpOrg\Requests\Response::is_redirect | wp-includes/Requests/src/Response.php | not started |  |
-| method | WpOrg\Requests\Response::throw_for_status | wp-includes/Requests/src/Response.php | not started |  |
+| method | WpOrg\Requests\Response::__construct | wp-includes/Requests/src/Response.php | verified | wprs_http_client::requests::response::__construct; suite:WpOrg\Requests\Response::__construct |
+| method | WpOrg\Requests\Response::decode_body | wp-includes/Requests/src/Response.php | verified | wprs_http_client::requests::response::decode_body; suite:WpOrg\Requests\Response::decode_body |
+| method | WpOrg\Requests\Response::is_redirect | wp-includes/Requests/src/Response.php | verified | wprs_http_client::requests::response::is_redirect; suite:WpOrg\Requests\Response::is_redirect |
+| method | WpOrg\Requests\Response::throw_for_status | wp-includes/Requests/src/Response.php | verified | wprs_http_client::requests::response::throw_for_status; suite:WpOrg\Requests\Response::throw_for_status |
 | method | WpOrg\Requests\Response\Headers::flatten | wp-includes/Requests/src/Response/Headers.php | verified | wprs_http_client::requests::dictionary::Dictionary::flatten; suite:WpOrg\Requests\Response\Headers::flatten |
 | method | WpOrg\Requests\Response\Headers::getIterator | wp-includes/Requests/src/Response/Headers.php | verified | wprs_http_client::requests::dictionary::Dictionary::getIterator; suite:WpOrg\Requests\Response\Headers::getIterator |
 | method | WpOrg\Requests\Response\Headers::getValues | wp-includes/Requests/src/Response/Headers.php | verified | wprs_http_client::requests::dictionary::Dictionary::getValues; suite:WpOrg\Requests\Response\Headers::getValues |

@@ -36938,5 +36938,408 @@
       "suite:WpOrg\\Requests\\Hooks::dispatch",
       "suite:WpOrg\\Requests\\Hooks::__wakeup"
     ]
+  },
+  "method:wp-includes/Requests/src/Exception.php:WpOrg\\Requests\\Exception::__construct": {
+    "rust": "wprs_http_client::requests::response::__construct",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception::__construct"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception.php:WpOrg\\Requests\\Exception::getData": {
+    "rust": "wprs_http_client::requests::response::getData",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception::getData"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception.php:WpOrg\\Requests\\Exception::getType": {
+    "rust": "wprs_http_client::requests::response::getType",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception::getType"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception/Http.php:WpOrg\\Requests\\Exception\\Http::__construct": {
+    "rust": "wprs_http_client::requests::response::__construct",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception/Http.php:WpOrg\\Requests\\Exception\\Http::getReason": {
+    "rust": "wprs_http_client::requests::response::getReason",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception/Http.php:WpOrg\\Requests\\Exception\\Http::get_class": {
+    "rust": "wprs_http_client::requests::response::get_class",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception/Http/StatusUnknown.php:WpOrg\\Requests\\Exception\\Http\\StatusUnknown::__construct": {
+    "rust": "wprs_http_client::requests::response::__construct",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http\\StatusUnknown::__construct"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception/Transport/Curl.php:WpOrg\\Requests\\Exception\\Transport\\Curl::__construct": {
+    "rust": "wprs_http_client::requests::response::__construct",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Transport\\Curl::__construct"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception/Transport/Curl.php:WpOrg\\Requests\\Exception\\Transport\\Curl::getReason": {
+    "rust": "wprs_http_client::requests::response::getReason",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Transport\\Curl::getReason"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception/ArgumentCount.php:WpOrg\\Requests\\Exception\\ArgumentCount::create": {
+    "rust": "wprs_http_client::requests::response::create",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\ArgumentCount::create"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception/InvalidArgument.php:WpOrg\\Requests\\Exception\\InvalidArgument::create": {
+    "rust": "wprs_http_client::requests::response::create",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\InvalidArgument::create"
+    ]
+  },
+  "method:wp-includes/Requests/src/Response.php:WpOrg\\Requests\\Response::__construct": {
+    "rust": "wprs_http_client::requests::response::__construct",
+    "cases": [
+      "suite:WpOrg\\Requests\\Response::__construct"
+    ]
+  },
+  "method:wp-includes/Requests/src/Response.php:WpOrg\\Requests\\Response::is_redirect": {
+    "rust": "wprs_http_client::requests::response::is_redirect",
+    "cases": [
+      "suite:WpOrg\\Requests\\Response::is_redirect"
+    ]
+  },
+  "method:wp-includes/Requests/src/Response.php:WpOrg\\Requests\\Response::throw_for_status": {
+    "rust": "wprs_http_client::requests::response::throw_for_status",
+    "cases": [
+      "suite:WpOrg\\Requests\\Response::throw_for_status"
+    ]
+  },
+  "method:wp-includes/Requests/src/Response.php:WpOrg\\Requests\\Response::decode_body": {
+    "rust": "wprs_http_client::requests::response::decode_body",
+    "cases": [
+      "suite:WpOrg\\Requests\\Response::decode_body"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception.php:WpOrg\\Requests\\Exception": {
+    "rust": "wprs_http_client::requests::response",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception::__construct",
+      "suite:WpOrg\\Requests\\Exception::getData",
+      "suite:WpOrg\\Requests\\Exception::getType"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/ArgumentCount.php:WpOrg\\Requests\\Exception\\ArgumentCount": {
+    "rust": "wprs_http_client::requests::invalid_argument",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\ArgumentCount::create"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/InvalidArgument.php:WpOrg\\Requests\\Exception\\InvalidArgument": {
+    "rust": "wprs_http_client::requests::invalid_argument",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\InvalidArgument::create"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http.php:WpOrg\\Requests\\Exception\\Http": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status304.php:WpOrg\\Requests\\Exception\\Http\\Status304": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status305.php:WpOrg\\Requests\\Exception\\Http\\Status305": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status306.php:WpOrg\\Requests\\Exception\\Http\\Status306": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status400.php:WpOrg\\Requests\\Exception\\Http\\Status400": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status401.php:WpOrg\\Requests\\Exception\\Http\\Status401": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status402.php:WpOrg\\Requests\\Exception\\Http\\Status402": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status403.php:WpOrg\\Requests\\Exception\\Http\\Status403": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status404.php:WpOrg\\Requests\\Exception\\Http\\Status404": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status405.php:WpOrg\\Requests\\Exception\\Http\\Status405": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status406.php:WpOrg\\Requests\\Exception\\Http\\Status406": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status407.php:WpOrg\\Requests\\Exception\\Http\\Status407": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status408.php:WpOrg\\Requests\\Exception\\Http\\Status408": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status409.php:WpOrg\\Requests\\Exception\\Http\\Status409": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status410.php:WpOrg\\Requests\\Exception\\Http\\Status410": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status411.php:WpOrg\\Requests\\Exception\\Http\\Status411": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status412.php:WpOrg\\Requests\\Exception\\Http\\Status412": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status413.php:WpOrg\\Requests\\Exception\\Http\\Status413": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status414.php:WpOrg\\Requests\\Exception\\Http\\Status414": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status415.php:WpOrg\\Requests\\Exception\\Http\\Status415": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status416.php:WpOrg\\Requests\\Exception\\Http\\Status416": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status417.php:WpOrg\\Requests\\Exception\\Http\\Status417": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status418.php:WpOrg\\Requests\\Exception\\Http\\Status418": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status428.php:WpOrg\\Requests\\Exception\\Http\\Status428": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status429.php:WpOrg\\Requests\\Exception\\Http\\Status429": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status431.php:WpOrg\\Requests\\Exception\\Http\\Status431": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status500.php:WpOrg\\Requests\\Exception\\Http\\Status500": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status501.php:WpOrg\\Requests\\Exception\\Http\\Status501": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status502.php:WpOrg\\Requests\\Exception\\Http\\Status502": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status503.php:WpOrg\\Requests\\Exception\\Http\\Status503": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status504.php:WpOrg\\Requests\\Exception\\Http\\Status504": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status505.php:WpOrg\\Requests\\Exception\\Http\\Status505": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/Status511.php:WpOrg\\Requests\\Exception\\Http\\Status511": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Http/StatusUnknown.php:WpOrg\\Requests\\Exception\\Http\\StatusUnknown": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http\\StatusUnknown::__construct"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Transport.php:WpOrg\\Requests\\Exception\\Transport": {
+    "rust": "wprs_http_client::requests::response::transport_curl",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Transport\\Curl::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Transport\\Curl::getReason"
+    ]
+  },
+  "class:wp-includes/Requests/src/Exception/Transport/Curl.php:WpOrg\\Requests\\Exception\\Transport\\Curl": {
+    "rust": "wprs_http_client::requests::response::transport_curl",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Transport\\Curl::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Transport\\Curl::getReason"
+    ]
+  },
+  "class:wp-includes/Requests/src/Response.php:WpOrg\\Requests\\Response": {
+    "rust": "wprs_http_client::requests::response",
+    "cases": [
+      "suite:WpOrg\\Requests\\Response::__construct",
+      "suite:WpOrg\\Requests\\Response::is_redirect",
+      "suite:WpOrg\\Requests\\Response::throw_for_status",
+      "suite:WpOrg\\Requests\\Response::decode_body"
+    ]
   }
 }

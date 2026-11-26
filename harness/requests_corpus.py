@@ -78,6 +78,13 @@ register('IdnaEncoder', 'IdnaEncoder.php', ['encode', 'to_ascii', 'is_ascii', 'n
 register('Hooks', 'Hooks.php', ['register', 'dispatch', '__wakeup'], 96)
 register('Auth\\Basic', 'Auth/Basic.php', ['__construct', 'register', 'fsockopen_header', 'getAuthString'], 96)
 register('Proxy\\Http', 'Proxy/Http.php', ['__construct', 'register', 'fsockopen_remote_socket', 'fsockopen_remote_host_path', 'fsockopen_header', 'get_auth_string'], 96)
+register('Exception', 'Exception.php', ['__construct', 'getData', 'getType'], 64)
+register('Exception\\Http', 'Exception/Http.php', ['__construct', 'getReason', 'get_class'], 128)
+register('Exception\\Http\\StatusUnknown', 'Exception/Http/StatusUnknown.php', ['__construct'], 64)
+register('Exception\\Transport\\Curl', 'Exception/Transport/Curl.php', ['__construct', 'getReason'], 64)
+register('Exception\\ArgumentCount', 'Exception/ArgumentCount.php', ['create'], 32)
+register('Exception\\InvalidArgument', 'Exception/InvalidArgument.php', ['create'], 48)
+register('Response', 'Response.php', ['__construct', 'is_redirect', 'throw_for_status', 'decode_body'], 96)
 GOLDENS = {name: (SOURCES[name], count) for name, count in COUNTS.items()}
 
 KEYS = ['0', '1', '-1', '-0', '12', '12\n', '\n12', ' 1', '1 ', '1.5', 'a', '', '-', '--1', '+1', '1e3', '0x1', '٣', '99999999999999999999']
@@ -380,6 +387,57 @@ def obj_program(rng, function):
     return {'kind': kind, 'ctor': ctor, 'ops': ops}
 
 
+STATUS_CODES = [304, 305, 306, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 428, 429, 431, 500, 501, 502, 503, 504, 505, 511]
+CODE_VALUES = [200, 201, 204, 300, 301, 302, 303, 304, 305, 306, 307, 308, 310, 399, 400, 404, 418, 499, 500, 503, 511, 599, 0, 1, -404, 99999999999, 404.7, 307.5, 399.9, 400.0, hx('404'), hx('301'), hx('307'),
+               hx('308'), hx(''), hx('0'), hx(' 404'), hx('404abc'), hx('x'), False, None, True]
+REASONS = [None, None, hx('Custom'), hx(''), hx('Not Found!'), 5, hx('0')]
+
+
+def response_value(rng):
+    return rng.choice([{'response': rng.choice([200, 404, 500, 0, hx('403')])}, None, hx('data'), 5, seq([hx('d')])])
+
+
+def misc_program(rng, function):
+    cls, method = function.rsplit('::', 1)
+    cls = cls.split('\\', 2)[2]
+    if cls == 'Exception':
+        args = [hx(rng.choice(['msg', '', 'Ünï', '404 x'])), rng.choice([hx('type.a'), hx(''), None, 5]), rng.choice([None, hx('d'), seq([1]), {'response': 404}, 5]), rng.choice([0, 1, -1, 404, 0, 99999])]
+        return {'exc': {'kind': 'exception', 'args': args[:rng.choice([2, 3, 4])]}}
+    if cls == 'Exception\\Http':
+        if method == 'get_class':
+            return {'get_class': rng.choice(CODE_VALUES + STATUS_CODES + STATUS_CODES)}
+        kind = rng.choice(['Http', 'Http'] + [f'Status{c}' for c in STATUS_CODES])
+        return {'exc': {'kind': kind, 'args': [rng.choice(REASONS), response_value(rng)][:rng.choice([0, 1, 2])]}}
+    if cls == 'Exception\\Http\\StatusUnknown':
+        return {'exc': {'kind': 'StatusUnknown', 'args': [rng.choice(REASONS), response_value(rng)][:rng.choice([0, 1, 2])]}}
+    if cls == 'Exception\\Transport\\Curl':
+        args = [rng.choice([hx('cURL error'), None, hx(''), 5]), rng.choice([hx('cURLEasy'), hx('cURLMulti'), None, hx('x')]), rng.choice([None, hx('d'), {'response': 1}]), rng.choice([0, 28, 6, None, -1, 7])]
+        return {'exc': {'kind': 'curl', 'args': args[:rng.choice([2, 3, 4])]}}
+    if cls == 'Exception\\InvalidArgument':
+        return {'create': 'ia', 'args': [rng.choice([1, 2, 3]), hx(rng.choice(['$a', '$hook', '$x'])), hx(rng.choice(['string', 'string|Stringable', 'array|ArrayAccess'])), rng.choice([None, True, 5, 1.5, hx('s'), seq([]), obj('plain')])]}
+    if cls == 'Exception\\ArgumentCount':
+        return {'create': 'ac', 'args': [hx(rng.choice(['an array with exactly two elements', 'one or three'])), rng.choice([0, 1, 3, 10]), hx(rng.choice(['authbasicbadargs', 'x']))]}
+    # Response
+    props = {}
+    if rng.random() < .9:
+        props['status_code'] = rng.choice(CODE_VALUES)
+    if rng.random() < .7:
+        props['success'] = rng.choice([True, False, None, 1, 0, hx(''), hx('0')])
+    if rng.random() < .8:
+        props['body'] = hx(rng.choice(['{"a":1}', '[1,2,{"b":[true,null]}]', '', 'not json', '{"a":', '"str"', '12', '{"a":{"b":{"c":1}}}', '[[1]]', '\xff', '{"a":1}x', ' [] ', 'null', '"\\ud800"', '1e400', '{"":1}', '{"0":1,"1":2}']))
+    ops = []
+    for _ in range(rng.randint(1, 4)):
+        k = rng.choice(['is_redirect', 'throw', 'throw', 'decode', 'decode', 'construct'])
+        if k == 'throw':
+            ops.append(['throw'] + rng.choice([[], [True], [False], [None], [0], [hx('1')]]))
+        elif k == 'decode':
+            ops.append(['decode', True, rng.choice([512, 1, 2, 3, 0, -1, 512])])
+        else:
+            ops.append([k])
+    ops.insert(rng.randint(0, len(ops)), {'__construct': ['construct'], 'is_redirect': ['is_redirect'], 'throw_for_status': ['throw'], 'decode_body': ['decode', True, 512]}[method])
+    return {'response': props, 'ops': ops}
+
+
 def programs_for(function):
     rng = random.Random(f'requests-{function}')
     cls, method = function.rsplit('::', 1)
@@ -392,6 +450,8 @@ def programs_for(function):
         pool = [hx(k) for k in KEYS] + [0, 1, -7, None, True, 1.5, seq([]), arr([('a', 1)]), obj('plain'), obj('stringable'),
                                          obj('arrayaccess'), obj('traversable'), obj('curlhandle'), hx('abc')]
         return [{'args': [pool[i % len(pool)]]} for i in range(n)]
+    if cls in ('Exception', 'Exception\\Http', 'Exception\\Http\\StatusUnknown', 'Exception\\Transport\\Curl', 'Exception\\InvalidArgument', 'Exception\\ArgumentCount', 'Response'):
+        return [misc_program(rng, function) for _ in range(n)]
     if cls in ('Hooks', 'Auth\\Basic', 'Proxy\\Http'):
         return [obj_program(rng, function) for _ in range(n)]
     if cls == 'IdnaEncoder':
