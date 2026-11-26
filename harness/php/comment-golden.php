@@ -1215,6 +1215,24 @@ foreach ($inputs['cases'] as $case) {
                     ['do_all_pingbacks', 'do_all_enclosures', 'do_all_trackbacks', 'generic_ping']);
             }
         ),
+        'wp_check_widget_editor_deps' => (static function () use ($in) {
+            $saved = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $scripts = wp_scripts();
+            $styles = wp_styles();
+            $saved_queues = [$scripts->queue, $styles->queue];
+            $calls = [];
+            try {
+                $scripts->queue = $in['scripts'];
+                $styles->queue = $in['styles'];
+                add_action('doing_it_wrong_run', static function (...$args) use (&$calls) { $calls[] = ['doing_it_wrong_run', array_map('wprs_url_transport', $args)]; }, 10, 3);
+                add_filter('doing_it_wrong_trigger_error', '__return_false');
+                wp_check_widget_editor_deps();
+                return ['result' => null, 'calls' => $calls];
+            } finally {
+                [$scripts->queue, $styles->queue] = $saved_queues;
+                $GLOBALS['wp_filter'] = $saved;
+            }
+        })(),
         'check_comment_flood_db' => (static function () use ($in) {
             $saved = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
             try {

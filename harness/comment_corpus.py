@@ -158,8 +158,8 @@ SOURCES.update({name: 'wp-includes/class-wp-customize-manager.php' for name in C
 RSSW_FUNCS = ['WP_Widget_RSS::form', 'WP_Widget_RSS::update']
 COUNTS.update({name: 48 for name in RSSW_FUNCS})
 SOURCES.update({name: 'wp-includes/widgets/class-wp-widget-rss.php' for name in RSSW_FUNCS})
-COUNTS.update({'WP_REST_Request::from_url': 96, 'check_comment_flood_db': 12, 'wp_create_initial_comment_meta': 2})
-SOURCES.update({'WP_REST_Request::from_url': REQ})
+COUNTS.update({'wp_check_widget_editor_deps': 16, 'WP_REST_Request::from_url': 96, 'check_comment_flood_db': 12, 'wp_create_initial_comment_meta': 2})
+SOURCES.update({'WP_REST_Request::from_url': REQ, 'wp_check_widget_editor_deps': WIDGETS})
 FUNCTIONS = {name: (SOURCES.get(name, COMMENT), count) for name, count in COUNTS.items()}
 
 
@@ -1601,6 +1601,10 @@ def programs(function):
             item = {'entries': entries}
         elif function == 'rest_ensure_request':
             item = {'value': rng.choice([hx('/wp/v2/posts'), hx(''), arr([('args', arr([]))]), {'array': []}, arr([('a', 1)])])}
+        elif function == 'wp_check_widget_editor_deps':
+            n = len(out)
+            item = {'scripts': [h for i, h in enumerate(['wp-edit-widgets', 'wp-customize-widgets', 'wp-editor']) if n >> i & 1],
+                    'styles': ['wp-edit-post'] if n >> 3 & 1 else []}
         elif function == 'check_comment_flood_db':
             item = {'pre': rng.choice([[], [10], [5], [15], [5, 15], [5, 10, 15]]), 'times': rng.choice([0, 1, 2])}
         elif function == 'wp_create_initial_comment_meta':

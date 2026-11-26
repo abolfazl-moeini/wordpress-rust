@@ -1375,3 +1375,35 @@ pub fn wp_sidebar_description<C: wprs_formatting::kses::KsesContext>(
     .ok()
     .map(Value::String)
 }
+
+/// wp-includes/widgets.php::wp_check_widget_editor_deps(): `scripts` and
+/// `styles` answer `$wp_scripts->query( $handle, 'enqueued' )` and the same on
+/// `$wp_styles`. Messages are the English source strings.
+pub fn wp_check_widget_editor_deps<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    scripts: &dyn Fn(&str) -> bool,
+    styles: &dyn Fn(&str) -> bool,
+    wp_debug: bool,
+) {
+    if !(scripts("wp-edit-widgets") || scripts("wp-customize-widgets")) {
+        return;
+    }
+    if scripts("wp-editor") {
+        wprs_hooks::doing_it_wrong(
+            ctx,
+            b"wp_enqueue_script()",
+            b"\"wp-editor\" script should not be enqueued together with the new widgets editor (wp-edit-widgets or wp-customize-widgets).",
+            b"5.8.0",
+            wp_debug,
+        );
+    }
+    if styles("wp-edit-post") {
+        wprs_hooks::doing_it_wrong(
+            ctx,
+            b"wp_enqueue_style()",
+            b"\"wp-edit-post\" style should not be enqueued together with the new widgets editor (wp-edit-widgets or wp-customize-widgets).",
+            b"5.8.0",
+            wp_debug,
+        );
+    }
+}

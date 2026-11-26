@@ -36279,5 +36279,18 @@
       "site-editor:administrator:screen-root",
       "admin:core"
     ]
+  },
+  "function:wp-includes/widgets.php:wp_check_widget_editor_deps": {
+    "rust": "wprs_model::widgets_api::wp_check_widget_editor_deps",
+    "cases": [
+      "suite:wp_check_widget_editor_deps"
+    ]
+  },
+  "function:wp-includes/comment-template.php:wp_comment_form_unfiltered_html_nonce": {
+    "rust": "wprs-theme::comments::comment_form (logged-in unfiltered_html nonce field and script)",
+    "cases": [
+      "http:front-administrator-post",
+      "http:front-administrator-home"
+    ]
   }
 }
