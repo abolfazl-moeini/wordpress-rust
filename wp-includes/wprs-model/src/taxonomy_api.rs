@@ -1275,6 +1275,76 @@ pub fn unregister_taxonomy_for_object_type_in<C: HookContext>(
 // Term Meta Registration & Lazyloader
 // ---------------------------------------------------------------------------
 
+/// `wp-includes/post.php::wp_queue_posts_for_term_meta_lazyload( $posts )` for
+/// `(ID, post_type)` of each `WP_Post` in the list (other entries are skipped
+/// by the caller): the term IDs already cached for those posts are queued.
+pub fn wp_queue_posts_for_term_meta_lazyload<C: LazyloaderContext>(
+    ctx: &mut C,
+    reg: &TaxonomyRegistry,
+    posts: &[(i64, Vec<u8>)],
+) {
+    let mut type_taxonomies: Vec<(Vec<u8>, Vec<Vec<u8>>)> = Vec::new();
+    let mut prime: Vec<(Vec<u8>, Vec<i64>)> = Vec::new();
+    for (id, post_type) in posts {
+        let known = type_taxonomies.iter().position(|(t, _)| t == post_type);
+        let at = match known {
+            Some(at) => at,
+            None => {
+                let names = get_object_taxonomies(reg, &Value::String(post_type.clone()), b"names");
+                let list = names.iter().map(|(_, v)| v.to_string_bytes()).collect();
+                type_taxonomies.push((post_type.clone(), list));
+                type_taxonomies.len() - 1
+            }
+        };
+        for taxonomy in &type_taxonomies[at].1 {
+            match prime.iter_mut().find(|(t, _)| t == taxonomy) {
+                Some((_, ids)) => ids.push(*id),
+                None => prime.push((taxonomy.clone(), vec![*id])),
+            }
+        }
+    }
+    let mut term_ids: Vec<i64> = Vec::new();
+    for (taxonomy, post_ids) in &prime {
+        let group = format!("{}_relationships", String::from_utf8_lossy(taxonomy));
+        for post_id in post_ids {
+            let found = ctx
+                .object_cache()
+                .get(&Value::Int(*post_id), group.as_bytes(), false);
+            let Ok(lookup) = found else { continue };
+            // array_filter() drops every falsy entry, including a missing one.
+            if !lookup.found || !lookup.value.to_bool() {
+                continue;
+            }
+            let Value::Array(entries) = lookup.value else {
+                continue;
+            };
+            for (_, term) in entries.iter() {
+                match term {
+                    Value::Int(i) => term_ids.push(*i),
+                    Value::Float(_) => term_ids.push(term.to_int()),
+                    Value::String(s) if is_numeric_bytes(s) => term_ids.push(term.to_int()),
+                    Value::Object { properties, .. } => {
+                        if let Some(v) = properties
+                            .get_bytes(b"term_id")
+                            .filter(|v| !matches!(v, Value::Null))
+                        {
+                            term_ids.push(v.to_int());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let mut unique: Vec<i64> = Vec::new();
+    for id in term_ids {
+        if !unique.contains(&id) {
+            unique.push(id);
+        }
+    }
+    wp_lazyload_term_meta(ctx, &unique);
+}
+
 /// `wp-includes/taxonomy.php::register_term_meta( $taxonomy, $meta_key, array $args )`.
 pub fn register_term_meta<C: MetaApiContext + 'static>(
     ctx: &mut C,

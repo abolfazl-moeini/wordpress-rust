@@ -150,7 +150,7 @@ COUNTS = {
     'update_post_cache': 64, 'clean_attachment_cache': 48, 'update_postmeta_cache': 48, 'wp_create_initial_post_meta': 2,
     'wp_get_attachment_url': 128, 'wp_get_original_image_url': 96,
     'register_post_type': 96, 'unregister_post_type': 48, 'create_initial_post_types': 6,
-    'add_rewrite_endpoint': 64, '_wp_filter_taxonomy_base': 64,
+    'add_rewrite_endpoint': 64, '_wp_filter_taxonomy_base': 64, 'wp_queue_posts_for_term_meta_lazyload': 64,
 }
 PLUGIN = {
     '_wp_filter_build_unique_id', 'plugin_basename', 'wp_register_plugin_realpath',
@@ -215,7 +215,7 @@ POST = {
     'wp_transition_post_status', 'get_page_uri', 'get_post_ancestors', 'get_to_ping',
     'update_post_cache', 'clean_attachment_cache', 'update_postmeta_cache', 'wp_create_initial_post_meta',
     'wp_get_attachment_url', 'wp_get_original_image_url',
-    'register_post_type', 'unregister_post_type', 'create_initial_post_types',
+    'register_post_type', 'unregister_post_type', 'create_initial_post_types', 'wp_queue_posts_for_term_meta_lazyload',
 }
 REWRITE = {'add_rewrite_endpoint', '_wp_filter_taxonomy_base'}
 TAXONOMY = {
@@ -3004,6 +3004,17 @@ def programs(function):
             posts, ids = url_set(rng)
             item = {'posts': posts, 'id': rng.choice(ids + ids + [9200001, 0]), 'upload': url_upload(rng),
                     'global': post_object(rng, ids) if rng.random() < .25 else None}
+        elif function == 'wp_queue_posts_for_term_meta_lazyload':
+            types = ['post', 'page', 'attachment', 'wp_template', 'wp_template_part', 'wp_block', 'nope', 'nav_menu_item', 'revision']
+            posts = [{'id': rng.randint(900000, 900040), 'type': rng.choice(types).encode().hex(), 'kind': rng.choice(['post', 'post', 'post', 'array', 'int'])}
+                     for _ in range(rng.randint(0, 6))]
+            cache = []
+            for post in posts:
+                for tax in ('category', 'post_tag', 'post_format', 'wp_theme', 'nav_menu'):
+                    if rng.random() < .45:
+                        terms = [rng.choice([rng.randint(1, 30), {'s': str(rng.randint(1, 30))}, {'o': rng.randint(1, 30)}, 'junk']) for _ in range(rng.randint(0, 3))]
+                        cache.append({'taxonomy': tax.encode().hex(), 'post_id': post['id'], 'terms': terms, 'raw': rng.random() < .1})
+            item = {'posts': posts, 'cache': cache}
         elif function == 'add_rewrite_endpoint':
             item = rewrite_program(rng)
         elif function == '_wp_filter_taxonomy_base':

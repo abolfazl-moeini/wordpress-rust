@@ -38573,5 +38573,11 @@
     "cases": [
       "login:password-sign-on"
     ]
+  },
+  "function:wp-includes/post.php:wp_queue_posts_for_term_meta_lazyload": {
+    "rust": "wprs_model::taxonomy_api::wp_queue_posts_for_term_meta_lazyload",
+    "cases": [
+      "suite:wp_queue_posts_for_term_meta_lazyload"
+    ]
   }
 }

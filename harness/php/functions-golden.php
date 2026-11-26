@@ -4415,6 +4415,35 @@ foreach ($inputs['cases'] as $case) {
                 else { wp_cache_set('last_changed', $saved_prev, 'terms'); }
             }
         })(),
+        'wp_queue_posts_for_term_meta_lazyload' => (static function () use ($in) {
+            $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
+            $loader = wp_metadata_lazyloader();
+            $loader->reset_queue('term');
+            $primed = [];
+            try {
+                foreach ($in['cache'] as $row) {
+                    $group = hex2bin($row['taxonomy']) . '_relationships';
+                    $terms = [];
+                    foreach ($row['terms'] as $t) {
+                        $terms[] = isset($t['o']) ? (object) ['term_id' => $t['o']] : (isset($t['s']) ? (string) $t['s'] : $t);
+                    }
+                    wp_cache_set($row['post_id'], $row['raw'] ? [] : $terms, $group);
+                    $primed[] = [$row['post_id'], $group];
+                }
+                $posts = [];
+                foreach ($in['posts'] as $post) {
+                    $posts[] = 'post' === $post['kind'] ? new WP_Post((object) ['ID' => $post['id'], 'post_type' => hex2bin($post['type'])]) : ('int' === $post['kind'] ? $post['id'] : ['ID' => $post['id']]);
+                }
+                wp_queue_posts_for_term_meta_lazyload($posts);
+                $prop = new ReflectionProperty($loader, 'pending_objects');
+                $pending_map = $prop->getValue($loader);
+                return ['pending' => array_map('intval', array_keys($pending_map['term'] ?? [])), 'has_filter' => false !== has_filter('get_term_metadata', [$loader, 'lazyload_meta_callback'])];
+            } finally {
+                $loader->reset_queue('term');
+                foreach ($primed as [$id, $group]) { wp_cache_delete($id, $group); }
+                $GLOBALS['wp_filter'] = $saved_filters;
+            }
+        })(),
         'wp_lazyload_term_meta' => (static function () use ($in) {
             $saved_filters = array_map(fn($v) => is_object($v) ? clone $v : $v, $GLOBALS['wp_filter']);
             $loader = wp_metadata_lazyloader();
@@ -4498,7 +4527,7 @@ $post_fns = [
     'wp_transition_post_status', 'get_page_uri', 'get_post_ancestors', 'get_to_ping',
     'update_post_cache', 'clean_attachment_cache', 'update_postmeta_cache', 'wp_create_initial_post_meta',
     'wp_get_attachment_url', 'wp_get_original_image_url',
-    'register_post_type', 'unregister_post_type', 'create_initial_post_types',
+    'register_post_type', 'unregister_post_type', 'create_initial_post_types', 'wp_queue_posts_for_term_meta_lazyload',
 ];
 $rewrite_fns = ['add_rewrite_endpoint', '_wp_filter_taxonomy_base'];
 $taxonomy_fns = [
