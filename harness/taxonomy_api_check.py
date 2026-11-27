@@ -3608,6 +3608,20 @@ def term_data_embed_hooks_calls():
     ]
 
 
+def site_icon_tag_cloud_calls():
+    return [
+        {'fn': 'site_icon_ops'},
+        {'fn': 'widget_tag_cloud_ops'},
+    ]
+
+
+def template_post_media_calls():
+    return [
+        {'fn': 'template_media_checklist_ops'},
+        {'fn': 'post_taxonomy_media_ops'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3653,6 +3667,8 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:edit-tags-hooks', native, root, local, binary, config, selected, edit_tags_hooks_calls())
         + run_suite('taxonomy-api:custom-background', native, root, local, binary, config, selected, custom_background_calls())
         + run_suite('taxonomy-api:term-data-embed-hooks', native, root, local, binary, config, selected, term_data_embed_hooks_calls())
+        + run_suite('taxonomy-api:site-icon-tag-cloud', native, root, local, binary, config, selected, site_icon_tag_cloud_calls())
+        + run_suite('taxonomy-api:template-post-media', native, root, local, binary, config, selected, template_post_media_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
