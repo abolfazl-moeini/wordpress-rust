@@ -3027,6 +3027,537 @@ def embed_functions_calls():
     return calls
 
 
+class LocalFtpServer:
+    """Deterministic in-memory loopback FTP server for WP_Filesystem_{FTPext,ftpsockets} parity."""
+
+    def __init__(self):
+        import socket
+        import threading
+
+        self._lock = threading.Lock()
+        self._stop = False
+        self.reset()
+        self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._sock.bind(('127.0.0.1', 0))
+        self.port = self._sock.getsockname()[1]
+        self._sock.listen(16)
+        self._sock.settimeout(0.2)
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+        self._thread.start()
+
+    def reset(self):
+        with self._lock:
+            self.dirs = {'/': 0o755}
+            self.files = {}
+
+    def stop(self):
+        self._stop = True
+        try:
+            self._sock.close()
+        except OSError:
+            pass
+        self._thread.join(timeout=2.0)
+
+    def _serve(self):
+        import threading
+
+        while not self._stop:
+            try:
+                conn, _ = self._sock.accept()
+            except OSError:
+                continue
+            t = threading.Thread(target=self._handle_client, args=(conn,), daemon=True)
+            t.start()
+
+    @staticmethod
+    def _norm(cwd, arg):
+        import posixpath
+
+        if not arg:
+            return cwd
+        if arg.startswith('/'):
+            p = posixpath.normpath(arg)
+        else:
+            p = posixpath.normpath(posixpath.join(cwd, arg))
+        return p if p.startswith('/') else '/' + p
+
+    @staticmethod
+    def _mode_str(is_dir, mode):
+        lead = 'd' if is_dir else '-'
+        bits = ''
+        for shift in (6, 3, 0):
+            v = (mode >> shift) & 7
+            bits += ('r' if v & 4 else '-') + ('w' if v & 2 else '-') + ('x' if v & 1 else '-')
+        return lead + bits
+
+    def _handle_client(self, conn):
+        import posixpath
+        import socket
+
+        conn.settimeout(5.0)
+        cwd = '/'
+        user = ''
+        authed = False
+        rnfr = None
+        pasv_sock = None
+
+        def send(line):
+            conn.sendall((line + '\r\n').encode('utf-8'))
+
+        def close_pasv():
+            nonlocal pasv_sock
+            if pasv_sock is not None:
+                try:
+                    pasv_sock.close()
+                except OSError:
+                    pass
+                pasv_sock = None
+
+        try:
+            send('220 Local WPRS FTP Server')
+            buf = b''
+            while not self._stop:
+                while b'\n' not in buf:
+                    chunk = conn.recv(4096)
+                    if not chunk:
+                        return
+                    buf += chunk
+                raw_line, buf = buf.split(b'\n', 1)
+                line = raw_line.decode('utf-8', errors='replace').rstrip('\r')
+                if not line:
+                    continue
+                parts = line.split(' ', 1)
+                cmd = parts[0].upper()
+                arg = parts[1] if len(parts) > 1 else ''
+
+                if cmd == 'USER':
+                    user = arg.strip()
+                    send('331 Password required')
+                elif cmd == 'PASS':
+                    if user == 'wpuser' and arg == 'wppass':
+                        authed = True
+                        send('230 Logged in')
+                    else:
+                        authed = False
+                        send('530 Login incorrect')
+                elif cmd == 'QUIT':
+                    send('221 Goodbye')
+                    return
+                elif not authed:
+                    send('530 Not logged in')
+                elif cmd == 'SYST':
+                    send('215 UNIX Type: L8')
+                elif cmd == 'FEAT':
+                    send('211-Features:\r\n MDTM\r\n SIZE\r\n211 End')
+                elif cmd == 'TYPE':
+                    send('200 Type set')
+                elif cmd == 'PWD':
+                    send(f'257 "{cwd}" is current directory')
+                elif cmd == 'CWD':
+                    target = self._norm(cwd, arg.strip())
+                    with self._lock:
+                        ok = target in self.dirs
+                    if ok:
+                        cwd = target
+                        send('250 OK')
+                    else:
+                        send('550 No such directory')
+                elif cmd == 'CDUP':
+                    cwd = posixpath.dirname(cwd) or '/'
+                    send('250 OK')
+                elif cmd == 'PASV':
+                    close_pasv()
+                    pasv_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                    pasv_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    pasv_sock.bind(('127.0.0.1', 0))
+                    pasv_sock.listen(1)
+                    pasv_sock.settimeout(5.0)
+                    p = pasv_sock.getsockname()[1]
+                    send(f'227 Entering Passive Mode (127,0,0,1,{p >> 8},{p & 255}).')
+                elif cmd == 'MKD':
+                    target = self._norm(cwd, arg.strip())
+                    parent = posixpath.dirname(target)
+                    with self._lock:
+                        if parent in self.dirs and target not in self.dirs and target not in self.files:
+                            self.dirs[target] = 0o755
+                            ok = True
+                        else:
+                            ok = False
+                    if ok:
+                        send(f'257 "{target}" created')
+                    else:
+                        send('550 Cannot create directory')
+                elif cmd == 'RMD':
+                    target = self._norm(cwd, arg.strip())
+                    prefix = '/' if target == '/' else target + '/'
+                    with self._lock:
+                        has_child = any(k.startswith(prefix) and k != target for k in self.dirs) or any(
+                            k.startswith(prefix) for k in self.files
+                        )
+                        if target != '/' and target in self.dirs and not has_child:
+                            del self.dirs[target]
+                            ok = True
+                        else:
+                            ok = False
+                    send('250 Removed' if ok else '550 Cannot remove directory')
+                elif cmd == 'DELE':
+                    target = self._norm(cwd, arg.strip())
+                    with self._lock:
+                        ok = self.files.pop(target, None) is not None
+                    send('250 Deleted' if ok else '550 Not found')
+                elif cmd == 'RNFR':
+                    target = self._norm(cwd, arg.strip())
+                    with self._lock:
+                        exists = target in self.files or target in self.dirs
+                    if exists:
+                        rnfr = target
+                        send('350 Ready for RNTO')
+                    else:
+                        rnfr = None
+                        send('550 Not found')
+                elif cmd == 'RNTO':
+                    target = self._norm(cwd, arg.strip())
+                    parent = posixpath.dirname(target)
+                    with self._lock:
+                        ok = False
+                        if rnfr is not None and parent in self.dirs:
+                            if rnfr in self.files:
+                                self.files[target] = self.files.pop(rnfr)
+                                ok = True
+                            elif rnfr in self.dirs and rnfr != '/':
+                                old_pref = rnfr + '/'
+                                new_pref = target + '/'
+                                moved_dirs = {
+                                    (target if k == rnfr else new_pref + k[len(old_pref):]): v
+                                    for k, v in list(self.dirs.items())
+                                    if k == rnfr or k.startswith(old_pref)
+                                }
+                                for k in list(self.dirs.keys()):
+                                    if k == rnfr or k.startswith(old_pref):
+                                        del self.dirs[k]
+                                self.dirs.update(moved_dirs)
+                                moved_files = {
+                                    (new_pref + k[len(old_pref):]): v
+                                    for k, v in list(self.files.items())
+                                    if k.startswith(old_pref)
+                                }
+                                for k in list(self.files.keys()):
+                                    if k.startswith(old_pref):
+                                        del self.files[k]
+                                self.files.update(moved_files)
+                                ok = True
+                    rnfr = None
+                    send('250 Renamed' if ok else '550 Cannot rename')
+                elif cmd == 'SIZE':
+                    target = self._norm(cwd, arg.strip())
+                    with self._lock:
+                        entry = self.files.get(target)
+                    if entry is not None:
+                        send(f'213 {len(entry["data"])}')
+                    else:
+                        send('550 Not found')
+                elif cmd == 'MDTM':
+                    target = self._norm(cwd, arg.strip())
+                    with self._lock:
+                        entry = self.files.get(target)
+                    if entry is not None:
+                        send('213 20231114221320')
+                    else:
+                        send('550 Not found')
+                elif cmd == 'SITE':
+                    sp = arg.strip().split(' ', 2)
+                    if len(sp) == 3 and sp[0].upper() == 'CHMOD':
+                        try:
+                            mode = int(sp[1], 8)
+                        except ValueError:
+                            send('500 Invalid mode')
+                            continue
+                        target = self._norm(cwd, sp[2].strip())
+                        with self._lock:
+                            if target in self.files:
+                                self.files[target]['mode'] = mode
+                                ok = True
+                            elif target in self.dirs:
+                                self.dirs[target] = mode
+                                ok = True
+                            else:
+                                ok = False
+                        send('200 OK' if ok else '550 Not found')
+                    else:
+                        send('500 Unknown SITE')
+                elif cmd == 'RETR':
+                    target = self._norm(cwd, arg.strip())
+                    with self._lock:
+                        entry = self.files.get(target)
+                        data = entry['data'] if entry is not None else None
+                    if data is None or pasv_sock is None:
+                        close_pasv()
+                        send('550 Not found')
+                    else:
+                        send('150 Opening data connection')
+                        data_conn, _ = pasv_sock.accept()
+                        try:
+                            data_conn.sendall(data)
+                        finally:
+                            data_conn.close()
+                            close_pasv()
+                        send('226 Transfer complete')
+                elif cmd == 'STOR':
+                    target = self._norm(cwd, arg.strip())
+                    parent = posixpath.dirname(target)
+                    with self._lock:
+                        ok = parent in self.dirs
+                    if not ok or pasv_sock is None:
+                        close_pasv()
+                        send('550 Cannot store')
+                    else:
+                        send('150 Opening data connection')
+                        data_conn, _ = pasv_sock.accept()
+                        chunks = []
+                        try:
+                            while True:
+                                c = data_conn.recv(8192)
+                                if not c:
+                                    break
+                                chunks.append(c)
+                        finally:
+                            data_conn.close()
+                            close_pasv()
+                        with self._lock:
+                            self.files[target] = {'data': b''.join(chunks), 'mode': 0o644, 'mtime': 1700000000}
+                        send('226 Transfer complete')
+                elif cmd in ('NLST', 'LIST'):
+                    toks = [t for t in arg.strip().split(' ') if t]
+                    path_toks = [t for t in toks if not t.startswith('-')]
+                    raw_target = ' '.join(path_toks)
+                    target = self._norm(cwd, raw_target)
+                    with self._lock:
+                        in_files = target in self.files
+                        in_dirs = target in self.dirs
+                        lines = []
+                        if cmd == 'NLST':
+                            if in_files:
+                                lines = [raw_target or posixpath.basename(target)]
+                            elif in_dirs:
+                                prefix = '/' if target == '/' else target + '/'
+                                children = []
+                                for k in sorted(self.dirs.keys()):
+                                    if k != target and k.startswith(prefix):
+                                        rest = k[len(prefix):]
+                                        if '/' not in rest:
+                                            children.append(rest)
+                                for k in sorted(self.files.keys()):
+                                    if k.startswith(prefix):
+                                        rest = k[len(prefix):]
+                                        if '/' not in rest:
+                                            children.append(rest)
+                                lines = sorted(children)
+                        else:
+                            if in_files:
+                                ent = self.files[target]
+                                mstr = self._mode_str(False, ent['mode'])
+                                lines = [f'{mstr} 1 wpuser wpgroup {len(ent["data"])} Nov 14 2023 {posixpath.basename(target)}']
+                            elif in_dirs:
+                                dmode = self._mode_str(True, self.dirs[target])
+                                lines.append(f'{dmode} 1 wpuser wpgroup 0 Nov 14 2023 .')
+                                lines.append(f'{dmode} 1 wpuser wpgroup 0 Nov 14 2023 ..')
+                                prefix = '/' if target == '/' else target + '/'
+                                items = []
+                                for k, m in self.dirs.items():
+                                    if k != target and k.startswith(prefix):
+                                        rest = k[len(prefix):]
+                                        if '/' not in rest:
+                                            items.append((rest, True, m, 0))
+                                for k, ent in self.files.items():
+                                    if k.startswith(prefix):
+                                        rest = k[len(prefix):]
+                                        if '/' not in rest:
+                                            items.append((rest, False, ent['mode'], len(ent['data'])))
+                                for name, is_d, m, sz in sorted(items):
+                                    mstr = self._mode_str(is_d, m)
+                                    lines.append(f'{mstr} 1 wpuser wpgroup {sz} Nov 14 2023 {name}')
+                    if (not in_files and not in_dirs) or pasv_sock is None:
+                        close_pasv()
+                        send('550 Not found')
+                    else:
+                        send('150 Opening ASCII data connection')
+                        data_conn, _ = pasv_sock.accept()
+                        try:
+                            payload = ('\r\n'.join(lines) + ('\r\n' if lines else '')).encode('utf-8')
+                            if payload:
+                                data_conn.sendall(payload)
+                        finally:
+                            data_conn.close()
+                            close_pasv()
+                        send('226 Transfer complete')
+                else:
+                    send(f'502 Command {cmd} not implemented')
+        except OSError:
+            pass
+        finally:
+            close_pasv()
+            try:
+                conn.close()
+            except OSError:
+                pass
+
+
+def fs_remote_calls(port, closed_port):
+    calls = []
+    # 1. WP_Filesystem_FTPext: constructor validation, connect errors, retry, full CRUD & parselisting
+    calls.append({'fn': 'fs_ftpext', 'args': [None, [['state'], ['connect'], ['state']]]})
+    calls.append({'fn': 'fs_ftpext', 'args': [
+        {'hostname': '127.0.0.1', 'port': closed_port, 'username': 'wpuser', 'password': 'wppass', 'connection_type': 'ftps'},
+        [['state'], ['connect'], ['state']],
+    ]})
+    calls.append({'fn': 'fs_ftpext', 'args': [
+        {'hostname': '127.0.0.1', 'port': port, 'username': 'wpuser', 'password': 'wrong'},
+        [['connect'], ['state']],
+    ]})
+    calls.append({'fn': 'fs_ftpext', 'args': [
+        {'hostname': '127.0.0.1', 'port': port, 'username': 'wpuser', 'password': 'wppass'},
+        [
+            ['connect'], ['cwd'],
+            ['mkdir', '/a'], ['mkdir', '/a/sub'], ['mkdir', ''], ['mkdir', '/m', 0o700],
+            ['exists', '/a'], ['exists', '/a/sub'], ['exists', ''], ['exists', '/nope'],
+            ['is_dir', '/a'], ['is_dir', '/a/sub'], ['is_dir', '/nope'],
+            ['put_contents', '/a/hello.txt', "line1\nline2\nline3"],
+            ['put_contents', '/a/.hidden', 'secret', 0o600],
+            ['put_contents', '/a/sub/deep.txt', 'deep'],
+            ['get_contents', '/a/hello.txt'], ['get_contents', '/a/nope.txt'],
+            ['get_contents_array', '/a/hello.txt'], ['get_contents_array', '/a/nope.txt'],
+            ['exists', '/a/hello.txt'], ['is_file', '/a/hello.txt'], ['is_file', '/a'],
+            ['is_readable', '/a/hello.txt'], ['is_writable', '/a/hello.txt'],
+            ['atime', '/a/hello.txt'], ['mtime', '/a/hello.txt'], ['mtime', '/a/nope.txt'],
+            ['size', '/a/hello.txt'], ['size', '/a/nope.txt'], ['touch', '/a/hello.txt', 1700000000, 1700000000],
+            ['chmod', '/a/hello.txt', 0o640], ['chmod', '/a/sub', 0o750, True], ['chmod', '/nope'],
+            ['chdir', '/a'], ['cwd'],
+            ['owner', 'hello.txt'], ['group', 'hello.txt'], ['getchmod', 'hello.txt'],
+            ['owner', '/a/hello.txt'], ['getchmod', '/a/hello.txt'],
+            ['chdir', '/'], ['cwd'],
+            ['dirlist', '/a'], ['dirlist', '/a', False], ['dirlist', '/a', True, True],
+            ['dirlist', '/a/hello.txt'], ['dirlist', '/nope'],
+            ['copy', '/a/hello.txt', '/a/copy.txt'], ['copy', '/a/hello.txt', '/a/copy.txt'],
+            ['copy', '/a/hello.txt', '/a/copy.txt', True, 0o600], ['copy', '/a/nope', '/a/x'],
+            ['move', '/a/copy.txt', '/a/moved.txt'], ['exists', '/a/copy.txt'], ['get_contents', '/a/moved.txt'],
+            ['delete', ''], ['delete', '/a/moved.txt', False, 'f'], ['exists', '/a/moved.txt'],
+            ['delete', '/a'], ['rmdir', '/a', True], ['exists', '/a'],
+            ['parselisting', '-rw-r--r-- 1 alice staff 1234 Jan 15 2024 hello.txt'],
+            ['parselisting', 'drwxr-xr-x 2 bob dev 4096 2025-03-20 14:05 subdir'],
+            ['parselisting', 'lrwxrwxrwx 1 root wheel 11 Nov 14 2023 link -> target.txt'],
+            ['parselisting', 'total 4'],
+            ['destruct'],
+        ],
+    ]})
+
+    # 2. WP_Filesystem_ftpsockets: constructor validation, connect errors, full CRUD
+    calls.append({'fn': 'fs_ftpsockets', 'args': [None, [['state'], ['connect'], ['state']]]})
+    calls.append({'fn': 'fs_ftpsockets', 'args': [
+        {'hostname': '127.0.0.1', 'port': str(closed_port), 'username': 'wpuser', 'password': 'wppass'},
+        [['state'], ['connect'], ['state']],
+    ]})
+    calls.append({'fn': 'fs_ftpsockets', 'args': [
+        {'hostname': '127.0.0.1', 'port': port, 'username': 'wpuser', 'password': 'wrong'},
+        [['connect'], ['state']],
+    ]})
+    calls.append({'fn': 'fs_ftpsockets', 'args': [
+        {'hostname': '127.0.0.1', 'port': port, 'username': 'wpuser', 'password': 'wppass'},
+        [
+            ['connect'], ['cwd'],
+            ['mkdir', '/s'], ['mkdir', '/s/sub'], ['mkdir', ''], ['mkdir', '/sm', 0o700],
+            ['exists', '/s'], ['exists', '/s/sub'], ['exists', ''], ['exists', '/nope'],
+            ['is_dir', '/s'], ['is_dir', '/s/sub'], ['is_dir', '/nope'],
+            ['put_contents', '/s/hello.txt', "line1\nline2\nline3"],
+            ['put_contents', '/s/.hidden', 'secret', 0o600],
+            ['put_contents', '/s/sub/deep.txt', 'deep'],
+            ['get_contents', '/s/hello.txt'], ['get_contents', '/s/nope.txt'],
+            ['get_contents_array', '/s/hello.txt'], ['get_contents_array', '/s/nope.txt'],
+            ['exists', '/s/hello.txt'], ['is_file', '/s/hello.txt'], ['is_file', '/s'],
+            ['is_readable', '/s/hello.txt'], ['is_writable', '/s/hello.txt'],
+            ['atime', '/s/hello.txt'], ['mtime', '/s/hello.txt'], ['mtime', '/s/nope.txt'],
+            ['size', '/s/hello.txt'], ['size', '/s/nope.txt'], ['touch', '/s/hello.txt', 1700000000, 1700000000],
+            ['chmod', '/s/hello.txt', 0o640], ['chmod', '/s/sub', 0o750, True], ['chmod', '/nope'],
+            ['chdir', '/s'], ['cwd'],
+            ['owner', 'hello.txt'], ['group', 'hello.txt'], ['getchmod', 'hello.txt'],
+            ['owner', '/s/hello.txt'], ['getchmod', '/s/hello.txt'],
+            ['chdir', '/'], ['cwd'],
+            ['dirlist', '/s'], ['dirlist', '/s', False], ['dirlist', '/s', True, True],
+            ['dirlist', '/s/hello.txt'], ['dirlist', '/nope'],
+            ['copy', '/s/hello.txt', '/s/copy.txt'], ['copy', '/s/hello.txt', '/s/copy.txt'],
+            ['copy', '/s/hello.txt', '/s/copy.txt', True, 0o600], ['copy', '/s/nope', '/s/x'],
+            ['move', '/s/copy.txt', '/s/moved.txt'], ['exists', '/s/copy.txt'], ['get_contents', '/s/moved.txt'],
+            ['delete', ''], ['delete', '/s/moved.txt', False, 'f'], ['exists', '/s/moved.txt'],
+            ['delete', '/s'], ['rmdir', '/s', True], ['exists', '/s'],
+            ['destruct'],
+        ],
+    ]})
+
+    # 3. WP_Filesystem_SSH2: constructor (no_ssh2_ext) + all 30 methods
+    calls.append({'fn': 'fs_ssh2', 'args': [
+        {'hostname': '127.0.0.1', 'username': 'wp', 'password': 'secret'},
+        [
+            ['state'], ['connect'], ['state'],
+            ['sftp_path', '/'], ['sftp_path', '/var/www/html'], ['sftp_path', 'rel/file.txt'],
+            ['set_sftp_link', '99'], ['sftp_path', '/'], ['sftp_path', '/a/b'], ['set_sftp_link', None],
+            ['run_command', 'ls'], ['run_command', 'ls', True],
+            ['get_contents', '/x'], ['get_contents_array', '/x'], ['put_contents', '/x', 'hi'],
+            ['cwd'], ['chdir', '/tmp'], ['chgrp', '/x', 'staff'], ['chmod', '/x', 0o644], ['chown', '/x', 'wp'],
+            ['owner', '/x'], ['getchmod', '/x'], ['group', '/x'],
+            ['copy', '/x', '/y'], ['move', '/x', '/y'], ['delete', '/x'], ['rmdir', '/x'],
+            ['exists', '/x'], ['is_file', '/x'], ['is_dir', '/x'],
+            ['is_readable', '/x'], ['is_writable', '/x'],
+            ['atime', '/x'], ['mtime', '/x'], ['size', '/x'], ['touch', '/x'],
+            ['mkdir', '/x'], ['dirlist', '/x'],
+        ],
+    ]})
+    return calls
+
+
+def run_fs_remote_suite(native, root, local, binary, config, selected):
+    suite = 'taxonomy-api:fs-remote'
+    if selected is not None and selected != suite:
+        return []
+    import socket
+
+    # Reserve an unused port for refused-connection tests.
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.bind(('127.0.0.1', 0))
+    closed_port = s.getsockname()[1]
+    s.close()
+
+    server = LocalFtpServer()
+    calls = fs_remote_calls(server.port, closed_port)
+    payload = {'setup': dataset(), 'calls': calls}
+    inputs = local / f'taxonomy-api-fs-remote-{os.getpid()}.json'
+    inputs.write_text(json.dumps(payload))
+    try:
+        server.reset()
+        expected = json.loads(native.wp('eval-file', str(root / 'harness/php/taxonomy-api-check.php'), str(inputs)))
+        server.reset()
+        result = subprocess.run([str(binary), 'taxonomy-api-check', '--config', str(config), str(inputs)],
+                                text=True, capture_output=True, timeout=600)
+    finally:
+        server.stop()
+        inputs.unlink(missing_ok=True)
+    if result.returncode:
+        raise RuntimeError(f'taxonomy-api-check failed: {result.stderr}')
+    actual = json.loads(result.stdout)
+    differences = []
+    for call, want, got in zip(calls, expected, actual):
+        if want != got:
+            differences.append({'call': call, 'reference': want, 'wprs': got})
+    if len(expected) != len(actual):
+        differences.append({'count': [len(expected), len(actual)]})
+    return [{
+        'id': suite,
+        'kind': 'taxonomy-api',
+        'passed': not differences,
+        'programs': len(calls),
+        'differences': differences[:int(os.environ.get('WPRS_DIFF_LIMIT', 25))],
+    }]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3049,6 +3580,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:adjacent-image', native, root, local, binary, config, selected, adjacent_image_calls())
         + run_suite('taxonomy-api:insert-url-form', native, root, local, binary, config, selected, insert_url_form_calls())
         + run_suite('taxonomy-api:fs-direct', native, root, local, binary, config, selected, fs_direct_calls())
+        + run_fs_remote_suite(native, root, local, binary, config, selected)
         + run_suite('taxonomy-api:file-media-ops', native, root, local, binary, config, selected, file_media_ops_calls())
         + run_suite('taxonomy-api:media-ops', native, root, local, binary, config, selected, media_ops_calls())
         + run_suite('taxonomy-api:media-upload-hooks', native, root, local, binary, config, selected, media_upload_hook_calls())

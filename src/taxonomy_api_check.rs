@@ -7596,6 +7596,260 @@ fn dispatch(
             put(&mut out, "dialog_post", Value::String(dialog_post));
             Value::Array(out)
         }
+        "fs_ftpext" => {
+            use crate::admin::filesystem_remote::FsFtpext;
+            let opt = arg(0);
+            let mut fs = FsFtpext::new(Some(&opt), true);
+            let mut out = PhpArray::new();
+            if let Value::Array(steps) = arg(1) {
+                for (idx, (_, step_val)) in steps.iter().enumerate() {
+                    let Value::Array(step) = step_val else {
+                        continue;
+                    };
+                    let elems: Vec<Value> = step.iter().map(|(_, v)| v.clone()).collect();
+                    let op = elems
+                        .first()
+                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                        .unwrap_or_default();
+                    let s = |i: usize| -> String {
+                        elems
+                            .get(i)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default()
+                    };
+                    let b =
+                        |i: usize, def: bool| -> bool { elems.get(i).map_or(def, Value::to_bool) };
+                    let v =
+                        |i: usize| -> Value { elems.get(i).cloned().unwrap_or(Value::Bool(false)) };
+                    let res = match op.as_str() {
+                        "state" => {
+                            let mut st = PhpArray::new();
+                            put(
+                                &mut st,
+                                "method",
+                                Value::String(fs.method.as_bytes().to_vec()),
+                            );
+                            put(&mut st, "options", Value::Array(fs.options.clone()));
+                            put(&mut st, "errors", fs.errors.to_php_array());
+                            Value::Array(st)
+                        }
+                        "connect" => Value::Bool(fs.connect()),
+                        "cwd" => fs.cwd(),
+                        "chdir" => Value::Bool(fs.chdir(&s(1))),
+                        "mkdir" => Value::Bool(fs.mkdir(&s(1), &v(2))),
+                        "rmdir" => Value::Bool(fs.rmdir(&s(1), b(2, false))),
+                        "put_contents" => Value::Bool(fs.put_contents(
+                            &s(1),
+                            &elems.get(2).map(Value::to_string_bytes).unwrap_or_default(),
+                            &v(3),
+                        )),
+                        "get_contents" => fs.get_contents(&s(1)),
+                        "get_contents_array" => fs.get_contents_array(&s(1)),
+                        "exists" => Value::Bool(fs.exists(&s(1))),
+                        "is_file" => Value::Bool(fs.is_file(&s(1))),
+                        "is_dir" => Value::Bool(fs.is_dir(&s(1))),
+                        "is_readable" => Value::Bool(fs.is_readable(&s(1))),
+                        "is_writable" => Value::Bool(fs.is_writable(&s(1))),
+                        "atime" => fs.atime(&s(1)),
+                        "mtime" => fs.mtime(&s(1)),
+                        "size" => fs.size(&s(1)),
+                        "touch" => Value::Bool(fs.touch(
+                            &s(1),
+                            elems.get(2).map_or(0, Value::to_int),
+                            elems.get(3).map_or(0, Value::to_int),
+                        )),
+                        "chmod" => Value::Bool(fs.chmod(&s(1), &v(2), b(3, false))),
+                        "owner" => fs.owner(&s(1)),
+                        "group" => fs.group(&s(1)),
+                        "getchmod" => fs.getchmod(&s(1)),
+                        "copy" => Value::Bool(fs.copy(&s(1), &s(2), b(3, false), &v(4))),
+                        "move" => Value::Bool(fs.move_path(&s(1), &s(2), b(3, false))),
+                        "delete" => Value::Bool(fs.delete(&s(1), b(2, false), &v(3))),
+                        "parselisting" => fs.parselisting(&s(1)),
+                        "dirlist" => fs.dirlist(&s(1), b(2, true), b(3, false)),
+                        "destruct" => {
+                            fs.destruct();
+                            Value::Bool(true)
+                        }
+                        _ => Value::Null,
+                    };
+                    out.insert(Key::Int(idx as i64), res);
+                }
+            }
+            Value::Array(out)
+        }
+        "fs_ftpsockets" => {
+            use crate::admin::filesystem_remote::FsFtpsockets;
+            let opt = arg(0);
+            let mut fs = FsFtpsockets::new(Some(&opt));
+            let mut out = PhpArray::new();
+            if let Value::Array(steps) = arg(1) {
+                for (idx, (_, step_val)) in steps.iter().enumerate() {
+                    let Value::Array(step) = step_val else {
+                        continue;
+                    };
+                    let elems: Vec<Value> = step.iter().map(|(_, v)| v.clone()).collect();
+                    let op = elems
+                        .first()
+                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                        .unwrap_or_default();
+                    let s = |i: usize| -> String {
+                        elems
+                            .get(i)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default()
+                    };
+                    let b =
+                        |i: usize, def: bool| -> bool { elems.get(i).map_or(def, Value::to_bool) };
+                    let v =
+                        |i: usize| -> Value { elems.get(i).cloned().unwrap_or(Value::Bool(false)) };
+                    let res = match op.as_str() {
+                        "state" => {
+                            let mut st = PhpArray::new();
+                            put(
+                                &mut st,
+                                "method",
+                                Value::String(fs.method.as_bytes().to_vec()),
+                            );
+                            put(&mut st, "options", Value::Array(fs.options.clone()));
+                            put(&mut st, "errors", fs.errors.to_php_array());
+                            Value::Array(st)
+                        }
+                        "connect" => Value::Bool(fs.connect()),
+                        "cwd" => fs.cwd(),
+                        "chdir" => Value::Bool(fs.chdir(&s(1))),
+                        "mkdir" => Value::Bool(fs.mkdir(&s(1), &v(2))),
+                        "rmdir" => Value::Bool(fs.rmdir(&s(1), b(2, false))),
+                        "put_contents" => Value::Bool(fs.put_contents(
+                            &s(1),
+                            &elems.get(2).map(Value::to_string_bytes).unwrap_or_default(),
+                            &v(3),
+                        )),
+                        "get_contents" => fs.get_contents(&s(1)),
+                        "get_contents_array" => fs.get_contents_array(&s(1)),
+                        "exists" => Value::Bool(fs.exists(&s(1))),
+                        "is_file" => Value::Bool(fs.is_file(&s(1))),
+                        "is_dir" => Value::Bool(fs.is_dir(&s(1))),
+                        "is_readable" => Value::Bool(fs.is_readable(&s(1))),
+                        "is_writable" => Value::Bool(fs.is_writable(&s(1))),
+                        "atime" => fs.atime(&s(1)),
+                        "mtime" => fs.mtime(&s(1)),
+                        "size" => fs.size(&s(1)),
+                        "touch" => Value::Bool(fs.touch(
+                            &s(1),
+                            elems.get(2).map_or(0, Value::to_int),
+                            elems.get(3).map_or(0, Value::to_int),
+                        )),
+                        "chmod" => Value::Bool(fs.chmod(&s(1), &v(2), b(3, false))),
+                        "owner" => fs.owner(&s(1)),
+                        "group" => fs.group(&s(1)),
+                        "getchmod" => fs.getchmod(&s(1)),
+                        "copy" => Value::Bool(fs.copy(&s(1), &s(2), b(3, false), &v(4))),
+                        "move" => Value::Bool(fs.move_path(&s(1), &s(2), b(3, false))),
+                        "delete" => Value::Bool(fs.delete(&s(1), b(2, false), &v(3))),
+                        "dirlist" => fs.dirlist(&s(1), b(2, true), b(3, false)),
+                        "destruct" => {
+                            fs.destruct();
+                            Value::Bool(true)
+                        }
+                        _ => Value::Null,
+                    };
+                    out.insert(Key::Int(idx as i64), res);
+                }
+            }
+            Value::Array(out)
+        }
+        "fs_ssh2" => {
+            use crate::admin::filesystem_remote::FsSsh2;
+            let opt = arg(0);
+            let mut fs = FsSsh2::new(Some(&opt), false, None);
+            let mut out = PhpArray::new();
+            if let Value::Array(steps) = arg(1) {
+                for (idx, (_, step_val)) in steps.iter().enumerate() {
+                    let Value::Array(step) = step_val else {
+                        continue;
+                    };
+                    let elems: Vec<Value> = step.iter().map(|(_, v)| v.clone()).collect();
+                    let op = elems
+                        .first()
+                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                        .unwrap_or_default();
+                    let s = |i: usize| -> String {
+                        elems
+                            .get(i)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default()
+                    };
+                    let b =
+                        |i: usize, def: bool| -> bool { elems.get(i).map_or(def, Value::to_bool) };
+                    let v =
+                        |i: usize| -> Value { elems.get(i).cloned().unwrap_or(Value::Bool(false)) };
+                    let res = match op.as_str() {
+                        "state" => {
+                            let mut st = PhpArray::new();
+                            put(
+                                &mut st,
+                                "method",
+                                Value::String(fs.method.as_bytes().to_vec()),
+                            );
+                            put(&mut st, "options", Value::Array(fs.options.clone()));
+                            put(&mut st, "keys", Value::Bool(fs.keys));
+                            put(&mut st, "errors", fs.errors.to_php_array());
+                            Value::Array(st)
+                        }
+                        "set_sftp_link" => {
+                            fs.sftp_link = match elems.get(1) {
+                                Some(Value::Null) | None => None,
+                                Some(x) => {
+                                    Some(String::from_utf8_lossy(&x.to_string_bytes()).into_owned())
+                                }
+                            };
+                            Value::Bool(true)
+                        }
+                        "connect" => Value::Bool(fs.connect()),
+                        "sftp_path" => Value::String(fs.sftp_path(&s(1)).into_bytes()),
+                        "run_command" => fs.run_command(&s(1), b(2, false)),
+                        "get_contents" => fs.get_contents(&s(1)),
+                        "get_contents_array" => fs.get_contents_array(&s(1)),
+                        "put_contents" => Value::Bool(fs.put_contents(
+                            &s(1),
+                            &elems.get(2).map(Value::to_string_bytes).unwrap_or_default(),
+                            &v(3),
+                        )),
+                        "cwd" => fs.cwd(),
+                        "chdir" => Value::Bool(fs.chdir(&s(1))),
+                        "chgrp" => Value::Bool(fs.chgrp(&s(1), &s(2), b(3, false))),
+                        "chmod" => Value::Bool(fs.chmod(&s(1), &v(2), b(3, false))),
+                        "chown" => Value::Bool(fs.chown(&s(1), &s(2), b(3, false))),
+                        "owner" => fs.owner(&s(1)),
+                        "getchmod" => fs.getchmod(&s(1)),
+                        "group" => fs.group(&s(1)),
+                        "copy" => Value::Bool(fs.copy(&s(1), &s(2), b(3, false), &v(4))),
+                        "move" => Value::Bool(fs.move_path(&s(1), &s(2), b(3, false))),
+                        "delete" => Value::Bool(fs.delete(&s(1), b(2, false), &v(3))),
+                        "rmdir" => Value::Bool(fs.rmdir(&s(1), b(2, false))),
+                        "exists" => Value::Bool(fs.exists(&s(1))),
+                        "is_file" => Value::Bool(fs.is_file(&s(1))),
+                        "is_dir" => Value::Bool(fs.is_dir(&s(1))),
+                        "is_readable" => Value::Bool(fs.is_readable(&s(1))),
+                        "is_writable" => Value::Bool(fs.is_writable(&s(1))),
+                        "atime" => fs.atime(&s(1)),
+                        "mtime" => fs.mtime(&s(1)),
+                        "size" => fs.size(&s(1)),
+                        "touch" => Value::Bool(fs.touch(
+                            &s(1),
+                            elems.get(2).map_or(0, Value::to_int),
+                            elems.get(3).map_or(0, Value::to_int),
+                        )),
+                        "mkdir" => Value::Bool(fs.mkdir(&s(1), &v(2), &v(3), &v(4))),
+                        "dirlist" => fs.dirlist(&s(1), b(2, true), b(3, false)),
+                        _ => Value::Null,
+                    };
+                    out.insert(Key::Int(idx as i64), res);
+                }
+            }
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

@@ -5041,6 +5041,75 @@ foreach ($input['calls'] as $case) {
             ];
             break;
         }
+        case 'fs_ftpext': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-ftpext.php';
+            if (!defined('FS_CHMOD_FILE')) { define('FS_CHMOD_FILE', 0644); }
+            if (!defined('FS_CHMOD_DIR')) { define('FS_CHMOD_DIR', 0755); }
+            if (!defined('FS_CONNECT_TIMEOUT')) { define('FS_CONNECT_TIMEOUT', 30); }
+            if (!defined('FS_TIMEOUT')) { define('FS_TIMEOUT', 4 * MINUTE_IN_SECONDS); }
+            $fs = new WP_Filesystem_FTPext($cargs[0] ?? null);
+            $val = [];
+            foreach ($cargs[1] as $step) {
+                $op = array_shift($step);
+                if ($op === 'state') {
+                    $val[] = ['method' => $fs->method, 'options' => $fs->options, 'errors' => $fs->errors->errors];
+                } elseif ($op === 'destruct') {
+                    $fs->__destruct();
+                    $fs->link = false;
+                    $val[] = true;
+                } else {
+                    $val[] = @$fs->$op(...$step);
+                }
+            }
+            break;
+        }
+        case 'fs_ftpsockets': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-ftpsockets.php';
+            if (!defined('FS_CHMOD_FILE')) { define('FS_CHMOD_FILE', 0644); }
+            if (!defined('FS_CHMOD_DIR')) { define('FS_CHMOD_DIR', 0755); }
+            if (!defined('FS_CONNECT_TIMEOUT')) { define('FS_CONNECT_TIMEOUT', 30); }
+            if (!defined('FS_TIMEOUT')) { define('FS_TIMEOUT', 4 * MINUTE_IN_SECONDS); }
+            $fs = new WP_Filesystem_ftpsockets($cargs[0] ?? null);
+            require_once ABSPATH . 'wp-admin/includes/class-ftp-pure.php';
+            $fs->ftp = new ftp_pure();
+            $val = [];
+            foreach ($cargs[1] as $step) {
+                $op = array_shift($step);
+                if ($op === 'state') {
+                    $val[] = ['method' => $fs->method, 'options' => $fs->options, 'errors' => $fs->errors->errors];
+                } elseif ($op === 'destruct') {
+                    $fs->__destruct();
+                    $val[] = true;
+                } else {
+                    $val[] = @$fs->$op(...$step);
+                }
+            }
+            break;
+        }
+        case 'fs_ssh2': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-ssh2.php';
+            if (!defined('FS_CHMOD_FILE')) { define('FS_CHMOD_FILE', 0644); }
+            if (!defined('FS_CHMOD_DIR')) { define('FS_CHMOD_DIR', 0755); }
+            if (!defined('FS_CONNECT_TIMEOUT')) { define('FS_CONNECT_TIMEOUT', 30); }
+            if (!defined('FS_TIMEOUT')) { define('FS_TIMEOUT', 4 * MINUTE_IN_SECONDS); }
+            $fs = new WP_Filesystem_SSH2($cargs[0] ?? null);
+            $val = [];
+            foreach ($cargs[1] as $step) {
+                $op = array_shift($step);
+                if ($op === 'state') {
+                    $val[] = ['method' => $fs->method, 'options' => $fs->options, 'keys' => $fs->keys, 'errors' => $fs->errors->errors];
+                } elseif ($op === 'set_sftp_link') {
+                    $fs->sftp_link = $step[0] ?? null;
+                    $val[] = true;
+                } else {
+                    $val[] = @$fs->$op(...$step);
+                }
+            }
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
