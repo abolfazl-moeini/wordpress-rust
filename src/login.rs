@@ -515,11 +515,19 @@ pub(crate) fn sanitized_redirect(location: &[u8]) -> Result<()> {
 /// The WP_Error the login screens build: codes in insertion order, each with
 /// its messages and optional 'message' severity data.
 #[derive(Default)]
-struct WpError {
-    errors: Vec<(&'static str, Vec<Vec<u8>>, bool)>,
+pub(crate) struct WpError {
+    pub(crate) errors: Vec<(std::borrow::Cow<'static, str>, Vec<Vec<u8>>, bool)>,
 }
 impl WpError {
     fn add(&mut self, code: &'static str, message: Vec<u8>, is_message: bool) {
+        self.add_owned(std::borrow::Cow::Borrowed(code), message, is_message);
+    }
+    pub(crate) fn add_owned(
+        &mut self,
+        code: std::borrow::Cow<'static, str>,
+        message: Vec<u8>,
+        is_message: bool,
+    ) {
         match self.errors.iter_mut().find(|(c, _, _)| *c == code) {
             Some(entry) => {
                 entry.1.push(message);
@@ -530,11 +538,64 @@ impl WpError {
             None => self.errors.push((code, vec![message], is_message)),
         }
     }
-    fn code(&self) -> Option<&'static str> {
-        self.errors.first().map(|(c, _, _)| *c)
+    fn code(&self) -> Option<&str> {
+        self.errors.first().map(|(c, _, _)| c.as_ref())
     }
-    fn has_errors(&self) -> bool {
+    pub(crate) fn has_errors(&self) -> bool {
         !self.errors.is_empty()
+    }
+    pub(crate) fn to_value(&self) -> Value {
+        let mut errs = PhpArray::new();
+        for (code, messages, _) in &self.errors {
+            let mut list = PhpArray::new();
+            for (i, m) in messages.iter().enumerate() {
+                list.insert(Key::Int(i as i64), Value::String(m.clone()));
+            }
+            errs.insert(
+                Key::from_bytes(code.as_bytes().to_vec()),
+                Value::Array(list),
+            );
+        }
+        let mut props = PhpArray::new();
+        props.insert(Key::from_bytes(b"errors".to_vec()), Value::Array(errs));
+        props.insert(
+            Key::from_bytes(b"error_data".to_vec()),
+            Value::Array(PhpArray::new()),
+        );
+        Value::Object {
+            class: "WP_Error".into(),
+            properties: props,
+        }
+    }
+    pub(crate) fn from_value(value: Value, fallback: Self) -> Self {
+        let Value::Object {
+            class, properties, ..
+        } = value
+        else {
+            return fallback;
+        };
+        if !class.eq_ignore_ascii_case("WP_Error") {
+            return fallback;
+        }
+        let mut out = Self::default();
+        if let Some(Value::Array(errs)) = properties.get(&Key::from_bytes(b"errors".to_vec())) {
+            for (k, v) in errs.iter() {
+                let code = match k {
+                    Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    Key::Int(i) => i.to_string(),
+                };
+                if let Value::Array(msgs) = v {
+                    for (_, m) in msgs.iter() {
+                        out.add_owned(
+                            std::borrow::Cow::Owned(code.clone()),
+                            m.to_string_bytes(),
+                            false,
+                        );
+                    }
+                }
+            }
+        }
+        out
     }
 }
 
@@ -653,7 +714,7 @@ fn admin_notice(
 }
 
 /// The anonymous request's page state (the wp-login.php globals).
-struct Login {
+pub(crate) struct Login {
     action: String,
     interim_login: bool,
     /// $login_link_separator ('login_link_separator' filter of " | ").
@@ -1286,16 +1347,8 @@ impl Login {
     }
 
     /// retrieve_password( $user_login ) with the login (or $_POST's) given.
-    fn retrieve_password_for(ctx: &mut Ctx, raw: &[u8]) -> Result<Option<WpError>> {
-        for hook in [
-            "lostpassword_user_data",
-            "lostpassword_post",
-            "lostpassword_errors",
-            "retreive_password",
-            "random_password",
-        ] {
-            require_unhooked(ctx, hook)?;
-        }
+    pub(crate) fn retrieve_password_for(ctx: &mut Ctx, raw: &[u8]) -> Result<Option<WpError>> {
+        require_unhooked(ctx, "random_password")?;
         let mut errors = WpError::default();
         let user_login = wprs_auth::pluggable::php_trim(raw).to_vec();
         let mut user_id = None;
@@ -1344,6 +1397,46 @@ impl Login {
                 .map_err(|e| e.to_string())?
                 .map(|u| u.id);
         }
+        let user_val = match user_id {
+            Some(uid) => {
+                let mut properties = PhpArray::new();
+                properties.insert(Key::from_bytes(b"ID".to_vec()), Value::Int(uid as i64));
+                Value::Object {
+                    class: "WP_User".into(),
+                    properties,
+                }
+            }
+            None => Value::Bool(false),
+        };
+        let err_val = errors.to_value();
+        let filtered_user = apply_filters(
+            ctx,
+            "lostpassword_user_data",
+            user_val,
+            std::slice::from_ref(&err_val),
+        );
+        user_id = match &filtered_user {
+            Value::Object {
+                class, properties, ..
+            } if class.eq_ignore_ascii_case("WP_User") => properties
+                .get(&Key::from_bytes(b"ID".to_vec()))
+                .map(|v| v.to_int().max(0) as u64)
+                .filter(|&id| id > 0),
+            Value::Bool(false) | Value::Null => None,
+            _ => user_id,
+        };
+        do_action(
+            ctx,
+            "lostpassword_post",
+            &[err_val.clone(), filtered_user.clone()],
+        );
+        let filtered_err = apply_filters(
+            ctx,
+            "lostpassword_errors",
+            err_val,
+            std::slice::from_ref(&filtered_user),
+        );
+        errors = WpError::from_value(filtered_err, errors);
         if errors.has_errors() {
             return Ok(Some(errors));
         }
@@ -1364,16 +1457,6 @@ impl Login {
                 properties,
             }
         };
-        if !apply_filters(
-            ctx,
-            "send_retrieve_password_email",
-            Value::Bool(true),
-            &[Value::String(user_login.clone()), user_object()],
-        )
-        .to_bool()
-        {
-            return Ok(None);
-        }
         let row = {
             use wprs_query::QueryContext;
             let prefix = ctx.table_prefix();
@@ -1392,6 +1475,21 @@ impl Login {
         };
         let user_login = column("user_login");
         let user_email = column("user_email");
+        do_action(
+            ctx,
+            "retreive_password",
+            &[Value::String(user_login.clone())],
+        );
+        if !apply_filters(
+            ctx,
+            "send_retrieve_password_email",
+            Value::Bool(true),
+            &[Value::String(user_login.clone()), user_object()],
+        )
+        .to_bool()
+        {
+            return Ok(None);
+        }
 
         // get_password_reset_key().
         let Some(key) = get_password_reset_key(ctx, user_id, &user_login)? else {
@@ -2210,7 +2308,7 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             if ctx.method == "POST" {
                 match register::register_new_user(ctx, &user_login, &user_email)? {
                     register::Registered::Errors(failed) => errors = failed,
-                    register::Registered::User => {
+                    register::Registered::User(_) => {
                         let location = match page.post.get(&key("redirect_to")) {
                             Some(Value::String(v)) if !v.is_empty() && v != b"0" => v.clone(),
                             Some(Value::String(_)) | None => {

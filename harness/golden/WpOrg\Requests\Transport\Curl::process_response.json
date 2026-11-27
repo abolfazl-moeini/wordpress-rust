@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Curl.php::WpOrg\\Requests\\Transport\\Curl::process_response","function":"WpOrg\\Requests\\Transport\\Curl::process_response",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Transport\\Curl::process_response:0000","input":{"headers":"HTTP/1.1 200 OK\r\n\r\n","response":"body-text","blocking":true},"expected":{"result":"HTTP/1.1 200 OK\r\n\r\nbody-text"}},
+{"id":"golden:WpOrg\\Requests\\Transport\\Curl::process_response:0001","input":{"headers":"HTTP/1.1 200 OK\r\n\r\n","response":"ignored","blocking":false},"expected":{"result":false}}
+]}

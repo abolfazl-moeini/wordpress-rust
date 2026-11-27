@@ -1,0 +1,11 @@
+{"reference_version":"7.1.4","function":"getid3_lib::IncludeDependency","reference":"wp-includes/ID3/getid3.lib.php::getid3_lib::IncludeDependency",
+"cases":[
+{"id":"golden:getid3_lib::IncludeDependency:0000","input":{"id3_lib":{"fn":"IncludeDependency","files":{"dep.php":"<?php return 1;"},"args":["<TMP>/dep.php","/a/b/caller.php",false]}},"expected":{"ok":{"result":{"ok":true},"extra":{"errors":[]}}}},
+{"id":"golden:getid3_lib::IncludeDependency:0001","input":{"id3_lib":{"fn":"IncludeDependency","files":[],"args":["<TMP>/nope.php","/a/b/caller.php",false]}},"expected":{"ok":{"result":{"ok":false},"extra":{"errors":[{"hex":"63616c6c65722e70687020646570656e6473206f6e203c544d503e2f6e6f70652e7068702c207768696368206973206d697373696e67"}]}}}},
+{"id":"golden:getid3_lib::IncludeDependency:0002","input":{"id3_lib":{"fn":"IncludeDependency","files":[],"args":["<TMP>/nope.php","/a/b/caller.php",true]}},"expected":{"ok":{"result":{"thrown":["Exception","caller.php depends on <TMP>/nope.php, which is missing"]},"extra":{"errors":[]}}}},
+{"id":"golden:getid3_lib::IncludeDependency:0003","input":{"id3_lib":{"fn":"IncludeDependency","files":{"dep.php":"<?php return 1;"},"args":["<TMP>/dep.php","/a/b/caller.php",false]}},"expected":{"ok":{"result":{"ok":true},"extra":{"errors":[]}}}},
+{"id":"golden:getid3_lib::IncludeDependency:0004","input":{"id3_lib":{"fn":"IncludeDependency","files":{"dep.php":"<?php return 1;"},"args":["<TMP>/dep.php","/a/b/caller.php",false]}},"expected":{"ok":{"result":{"ok":true},"extra":{"errors":[]}}}},
+{"id":"golden:getid3_lib::IncludeDependency:0005","input":{"id3_lib":{"fn":"IncludeDependency","files":{"dep.php":"<?php return 1;"},"args":["<TMP>/dep.php","/a/b/caller.php",false]}},"expected":{"ok":{"result":{"ok":true},"extra":{"errors":[]}}}},
+{"id":"golden:getid3_lib::IncludeDependency:0006","input":{"id3_lib":{"fn":"IncludeDependency","files":{"dep.php":"<?php return 1;"},"args":["<TMP>/dep.php","/a/b/caller.php",false]}},"expected":{"ok":{"result":{"ok":true},"extra":{"errors":[]}}}},
+{"id":"golden:getid3_lib::IncludeDependency:0007","input":{"id3_lib":{"fn":"IncludeDependency","files":{"dep.php":"<?php return 1;"},"args":["<TMP>/dep.php","/a/b/caller.php",false]}},"expected":{"ok":{"result":{"ok":true},"extra":{"errors":[]}}}}
+]}

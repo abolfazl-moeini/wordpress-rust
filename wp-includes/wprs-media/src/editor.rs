@@ -4,7 +4,30 @@
 //! generated files differ from Imagick's (SPEC §2.3).
 use crate::MediaError;
 use crate::filename::{extension, filename_stem};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+/// Allowed Imagick resize filters in `WP_Image_Editor_Imagick::thumbnail_image()`.
+pub const ALLOWED_IMAGICK_FILTERS: &[&str] = &[
+    "FILTER_POINT",
+    "FILTER_BOX",
+    "FILTER_TRIANGLE",
+    "FILTER_HERMITE",
+    "FILTER_HANNING",
+    "FILTER_HAMMING",
+    "FILTER_BLACKMAN",
+    "FILTER_GAUSSIAN",
+    "FILTER_QUADRATIC",
+    "FILTER_CUBIC",
+    "FILTER_CATROM",
+    "FILTER_MITCHELL",
+    "FILTER_LANCZOS",
+    "FILTER_BESSEL",
+    "FILTER_SINC",
+];
+
+/// Profiles preserved by `WP_Image_Editor_Imagick::strip_meta()`.
+pub const PROTECTED_IMAGE_PROFILES: &[&str] = &["icc", "icm", "iptc", "exif", "xmp"];
 
 /// Horizontal crop alignment in `image_resize_dimensions()`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -301,6 +324,12 @@ pub struct Editor {
     quality: Option<i64>,
     default_quality: i64,
     image: ::image::DynamicImage,
+    profiles: BTreeMap<String, Vec<u8>>,
+    resolution: Option<(u32, u32)>,
+    bit_depth: u32,
+    progressive: bool,
+    pdf_alpha_removed: bool,
+    imagick_options: BTreeMap<String, String>,
 }
 
 /// The metadata make_subsize returns ( file, width, height, mime-type,
@@ -381,7 +410,222 @@ impl Editor {
             quality: None,
             default_quality: 82,
             image,
+            profiles: BTreeMap::new(),
+            resolution: None,
+            bit_depth: 8,
+            progressive: false,
+            pdf_alpha_removed: false,
+            imagick_options: BTreeMap::new(),
         })
+    }
+
+    /// Create a blank PNG image buffer (helper for tests and fixtures).
+    pub fn create_blank_png(width: u32, height: u32, rgba: bool) -> Result<Vec<u8>, MediaError> {
+        let img = if rgba {
+            ::image::DynamicImage::new_rgba8(width, height)
+        } else {
+            ::image::DynamicImage::new_rgb8(width, height)
+        };
+        Self::encode_image(&img, "image/png", 82)
+    }
+
+    /// Create an editor handle for a file without decoding pixels (used for PDF
+    /// setup / load source tests matching `WP_Image_Editor_Imagick::__construct`).
+    pub fn for_path(file: &Path, mime: &'static str) -> Self {
+        Self {
+            file: file.to_path_buf(),
+            size: None,
+            mime,
+            output_mime_type: None,
+            default_mime_type: "image/jpeg",
+            quality: None,
+            default_quality: 82,
+            image: ::image::DynamicImage::new_rgb8(1, 1),
+            profiles: BTreeMap::new(),
+            resolution: None,
+            bit_depth: 8,
+            progressive: false,
+            pdf_alpha_removed: false,
+            imagick_options: BTreeMap::new(),
+        }
+    }
+
+    /// `WP_Image_Editor_Imagick::set_imagick_time_limit()` (deprecated 6.3.0).
+    ///
+    /// Returns `Some(0.8 * php_timeout)` when `php_timeout > 1 && php_timeout < imagick_timeout`,
+    /// otherwise `None`.
+    pub fn set_imagick_time_limit(php_timeout: i64, imagick_timeout: i64) -> Option<f64> {
+        if php_timeout > 1 && php_timeout < imagick_timeout {
+            Some(0.8_f64 * php_timeout as f64)
+        } else {
+            None
+        }
+    }
+
+    /// Resolve a filter name against `ALLOWED_IMAGICK_FILTERS`, falling back to
+    /// `"FILTER_TRIANGLE"`.
+    pub fn resolve_imagick_filter(filter_name: &str) -> &'static str {
+        ALLOWED_IMAGICK_FILTERS
+            .iter()
+            .copied()
+            .find(|&f| f == filter_name)
+            .unwrap_or("FILTER_TRIANGLE")
+    }
+
+    /// Attach a metadata profile (e.g. `icc`, `exif`, `comment`) to this editor.
+    pub fn set_profile(&mut self, name: impl Into<String>, data: Vec<u8>) {
+        self.profiles.insert(name.into(), data);
+    }
+
+    /// Current metadata profiles attached to this editor.
+    pub fn profiles(&self) -> &BTreeMap<String, Vec<u8>> {
+        &self.profiles
+    }
+
+    /// Current rendering resolution `(x_dpi, y_dpi)` set by `pdf_setup()`.
+    pub fn resolution(&self) -> Option<(u32, u32)> {
+        self.resolution
+    }
+
+    /// Current bit depth (default 8, updated by `thumbnail_image()`).
+    pub fn bit_depth(&self) -> u32 {
+        self.bit_depth
+    }
+
+    /// Whether progressive interlacing is currently enabled.
+    pub fn progressive(&self) -> bool {
+        self.progressive
+    }
+
+    /// Whether `remove_pdf_alpha_channel()` has been applied.
+    pub fn pdf_alpha_removed(&self) -> bool {
+        self.pdf_alpha_removed
+    }
+
+    /// Current Imagick options set during `thumbnail_image()` / `pdf_load_source()`.
+    pub fn imagick_options(&self) -> &BTreeMap<String, String> {
+        &self.imagick_options
+    }
+
+    /// `WP_Image_Editor_Imagick::strip_meta()`: removes all image profiles
+    /// except the protected profiles (`icc`, `icm`, `iptc`, `exif`, `xmp`).
+    pub fn strip_meta(&mut self) -> Result<bool, MediaError> {
+        self.profiles
+            .retain(|k, _| PROTECTED_IMAGE_PROFILES.contains(&k.as_str()));
+        Ok(true)
+    }
+
+    /// `WP_Image_Editor_Imagick::thumbnail_image( $dst_w, $dst_h, $filter_name, $strip_meta )`
+    /// with callbacks for the `image_strip_meta` and `image_max_bit_depth` filters.
+    #[allow(clippy::too_many_arguments)]
+    pub fn thumbnail_image_with_hooks<C, FStrip, FDepth>(
+        &mut self,
+        ctx: &mut C,
+        dst_w: i64,
+        dst_h: i64,
+        filter_name: Option<&str>,
+        strip_meta: bool,
+        mut filter_strip_meta: FStrip,
+        mut filter_max_bit_depth: FDepth,
+    ) -> Result<(), MediaError>
+    where
+        FStrip: FnMut(&mut C, bool) -> bool,
+        FDepth: FnMut(&mut C, u32, u32) -> u32,
+    {
+        if dst_w <= 0 || dst_h <= 0 {
+            return Err(MediaError::Io("image_resize_error".into()));
+        }
+        let resolved_filter =
+            Self::resolve_imagick_filter(filter_name.unwrap_or("FILTER_TRIANGLE"));
+        if filter_strip_meta(ctx, strip_meta) {
+            let _ = self.strip_meta();
+        }
+        let filter_type = match resolved_filter {
+            "FILTER_POINT" => ::image::imageops::FilterType::Nearest,
+            "FILTER_GAUSSIAN" => ::image::imageops::FilterType::Gaussian,
+            "FILTER_CATROM" | "FILTER_CUBIC" | "FILTER_MITCHELL" => {
+                ::image::imageops::FilterType::CatmullRom
+            }
+            "FILTER_LANCZOS" | "FILTER_SINC" => ::image::imageops::FilterType::Lanczos3,
+            _ => ::image::imageops::FilterType::Triangle,
+        };
+        self.image = self
+            .image
+            .resize_exact(dst_w as u32, dst_h as u32, filter_type);
+        if self.mime == "image/jpeg" {
+            self.imagick_options
+                .insert("jpeg:fancy-upsampling".into(), "off".into());
+        } else if self.mime == "image/png" {
+            self.imagick_options
+                .insert("png:compression-filter".into(), "5".into());
+            self.imagick_options
+                .insert("png:compression-level".into(), "9".into());
+            self.imagick_options
+                .insert("png:compression-strategy".into(), "1".into());
+            self.imagick_options
+                .insert("png:exclude-chunk".into(), "all".into());
+        }
+        let orig_depth = self.bit_depth;
+        let max_depth = filter_max_bit_depth(ctx, orig_depth, orig_depth);
+        if max_depth > 0 {
+            self.bit_depth = max_depth;
+        }
+        Ok(())
+    }
+
+    /// `WP_Image_Editor_Imagick::thumbnail_image( $dst_w, $dst_h, $filter_name, $strip_meta )`
+    /// without external hook callbacks.
+    pub fn thumbnail_image(
+        &mut self,
+        dst_w: i64,
+        dst_h: i64,
+        filter_name: Option<&str>,
+        strip_meta: bool,
+    ) -> Result<(), MediaError> {
+        self.thumbnail_image_with_hooks(
+            &mut (),
+            dst_w,
+            dst_h,
+            filter_name,
+            strip_meta,
+            |_, s| s,
+            |_, d, _| d,
+        )
+    }
+
+    /// `WP_Image_Editor_Imagick::pdf_setup()`: sets rendering DPI to 128x128
+    /// and returns `"{file}[0]"` to load only the first page.
+    pub fn pdf_setup(&mut self) -> Result<String, MediaError> {
+        self.resolution = Some((128, 128));
+        Ok(format!("{}[0]", self.file.display()))
+    }
+
+    /// `WP_Image_Editor_Imagick::pdf_load_source()`: calls `pdf_setup()`,
+    /// tries `pdf:use-cropbox` `"true"` then `"false"`, and decodes the source
+    /// or returns `invalid_image`.
+    pub fn pdf_load_source(&mut self) -> Result<bool, MediaError> {
+        let _filename = self.pdf_setup()?;
+        for use_cropbox in ["true", "false"] {
+            self.imagick_options
+                .insert("pdf:use-cropbox".into(), use_cropbox.to_string());
+            if let Ok(bytes) = std::fs::read(&self.file)
+                && let Ok(img) = ::image::load_from_memory(&bytes)
+            {
+                let size = Some((i64::from(img.width()), i64::from(img.height())));
+                self.image = img;
+                self.size = size;
+                return Ok(true);
+            }
+        }
+        Err(MediaError::Io("invalid_image".into()))
+    }
+
+    /// `WP_Image_Editor_Imagick::remove_pdf_alpha_channel()`: removes the alpha
+    /// channel from the loaded image to avoid black backgrounds.
+    pub fn remove_pdf_alpha_channel(&mut self) -> Result<(), MediaError> {
+        self.image = ::image::DynamicImage::ImageRgb8(self.image.to_rgb8());
+        self.pdf_alpha_removed = true;
+        Ok(())
     }
 
     pub fn width(&self) -> i64 {
@@ -711,14 +955,42 @@ impl Editor {
         destfilename: Option<&Path>,
         mime_type: Option<&str>,
     ) -> Result<Saved, MediaError> {
+        self.save_with_format_and_hooks(
+            &mut (),
+            destfilename,
+            mime_type,
+            |_, _, _| false,
+            |_, p| p.to_string(),
+        )
+    }
+
+    /// `WP_Image_Editor_Imagick::_save()` with callbacks for the
+    /// `image_save_progressive` and `image_make_intermediate_size` filters.
+    pub fn save_with_format_and_hooks<C, FProg, FInterm>(
+        &mut self,
+        ctx: &mut C,
+        destfilename: Option<&Path>,
+        mime_type: Option<&str>,
+        mut filter_progressive: FProg,
+        mut filter_intermediate: FInterm,
+    ) -> Result<Saved, MediaError>
+    where
+        FProg: FnMut(&mut C, bool, &'static str) -> bool,
+        FInterm: FnMut(&mut C, &str) -> String,
+    {
         let (out_filename, ext, out_mime) =
             self.get_output_format(destfilename.and_then(|p| p.to_str()), mime_type);
         let path = match out_filename {
             Some(f) => PathBuf::from(f),
             None => self.generate_filename_with_options(None, None, Some(&ext)),
         };
+        let orig_progressive = self.progressive;
+        self.progressive = filter_progressive(ctx, false, out_mime);
         let bytes = self.make_image(&path, &self.image, out_mime)?;
-        let file = path
+        self.progressive = orig_progressive;
+        let path_str = path.to_string_lossy().into_owned();
+        let filtered_path = filter_intermediate(ctx, &path_str);
+        let file = Path::new(&filtered_path)
             .file_name()
             .map(|n| n.to_string_lossy().into_owned().into_bytes())
             .unwrap_or_default();
@@ -907,6 +1179,12 @@ impl Editor {
             quality: self.quality,
             default_quality: self.default_quality,
             image,
+            profiles: self.profiles.clone(),
+            resolution: self.resolution,
+            bit_depth: self.bit_depth,
+            progressive: self.progressive,
+            pdf_alpha_removed: self.pdf_alpha_removed,
+            imagick_options: self.imagick_options.clone(),
         })
     }
 
@@ -999,6 +1277,12 @@ impl Editor {
             quality: self.quality,
             default_quality: self.default_quality,
             image: resized_img,
+            profiles: self.profiles.clone(),
+            resolution: self.resolution,
+            bit_depth: self.bit_depth,
+            progressive: self.progressive,
+            pdf_alpha_removed: self.pdf_alpha_removed,
+            imagick_options: self.imagick_options.clone(),
         };
         let (image, rotated) = match resized.exif_rotated(orientation) {
             Some(turned) => (turned.image, true),

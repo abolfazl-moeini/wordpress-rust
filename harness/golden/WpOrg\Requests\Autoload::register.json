@@ -1,0 +1,4 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Autoload.php::WpOrg\\Requests\\Autoload::register","function":"WpOrg\\Requests\\Autoload::register",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Autoload::register:0000","input":{"op":"register"},"expected":{"defined":true}}
+]}

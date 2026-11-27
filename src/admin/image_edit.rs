@@ -504,7 +504,6 @@ fn image_edit_apply_changes(editor: &mut Editor, changes: &[Json]) -> Result<()>
 
 /// `get_attached_file( $attachment_id )` using the post-meta object cache.
 fn cached_attached_file_path(ctx: &mut Ctx, attachment_id: i64) -> Result<Option<PathBuf>> {
-    require_unhooked(ctx, "get_attached_file")?;
     if attachment_id <= 0 {
         return Ok(None);
     }
@@ -528,7 +527,7 @@ fn cached_attached_file_path(ctx: &mut Ctx, attachment_id: i64) -> Result<Option
         Ok(Some(path))
     } else {
         let Some(basedir) = ctx.uploads_basedir() else {
-            return unsupported("uploads without a configured content directory");
+            return Ok(None);
         };
         Ok(Some(basedir.join(path)))
     }
@@ -554,9 +553,29 @@ pub(crate) fn _load_image_to_edit_path(
     attachment_id: i64,
     size: &Value,
 ) -> Result<Option<String>> {
-    require_unhooked(ctx, "load_image_to_edit_path")?;
+    use wprs_hooks::HookContext as _;
     let filepath = cached_attached_file_path(ctx, attachment_id)?;
-    if let Some(path) = filepath
+    let filepath = if ctx.hooks().has("get_attached_file", None, None).to_bool() {
+        let initial = match filepath {
+            Some(p) => Value::String(p.to_string_lossy().into_owned().into_bytes()),
+            None => Value::Bool(false),
+        };
+        let filtered = wprs_hooks::apply_filters(
+            ctx,
+            "get_attached_file",
+            initial,
+            &[Value::Int(attachment_id)],
+        );
+        match filtered {
+            Value::Bool(false) | Value::Null => None,
+            v => Some(PathBuf::from(
+                String::from_utf8_lossy(&v.to_string_bytes()).into_owned(),
+            )),
+        }
+    } else {
+        filepath
+    };
+    let raw_val = if let Some(path) = filepath
         && path.exists()
     {
         let is_full = matches!(size, Value::String(b) if b == b"full");
@@ -565,17 +584,44 @@ pub(crate) fn _load_image_to_edit_path(
                 wprs_theme::attachment::image_get_intermediate_size_file(ctx, attachment_id, size)
                     .map_err(|e| e.to_string())?
         {
-            require_unhooked(ctx, "load_image_to_edit_filesystempath")?;
             let dir = path.parent().unwrap_or(Path::new(""));
             let file_str = String::from_utf8_lossy(&file);
-            return Ok(Some(path_join(dir, &file_str)));
+            let joined = path_join(dir, &file_str);
+            wprs_hooks::apply_filters(
+                ctx,
+                "load_image_to_edit_filesystempath",
+                Value::String(joined.into_bytes()),
+                &[Value::Int(attachment_id), size.clone()],
+            )
+        } else {
+            Value::String(path.to_string_lossy().into_owned().into_bytes())
         }
-        return Ok(Some(path.to_string_lossy().into_owned()));
+    } else {
+        let url = wprs_theme::attachment::wp_get_attachment_url(ctx, attachment_id)
+            .map_err(|e| e.to_string())?;
+        let url_val = match url {
+            Some(u) => Value::String(u),
+            None => Value::Bool(false),
+        };
+        wprs_hooks::apply_filters(
+            ctx,
+            "load_image_to_edit_attachmenturl",
+            url_val,
+            &[Value::Int(attachment_id), size.clone()],
+        )
+    };
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "load_image_to_edit_path",
+        raw_val,
+        &[Value::Int(attachment_id), size.clone()],
+    );
+    match filtered {
+        Value::Bool(false) | Value::Null => Ok(None),
+        v => Ok(Some(
+            String::from_utf8_lossy(&v.to_string_bytes()).into_owned(),
+        )),
     }
-    require_unhooked(ctx, "load_image_to_edit_attachmenturl")?;
-    let url = wprs_theme::attachment::wp_get_attachment_url(ctx, attachment_id)
-        .map_err(|e| e.to_string())?;
-    Ok(url.map(|u| String::from_utf8_lossy(&u).into_owned()))
 }
 
 /// `load_image_to_edit( $attachment_id, $mime_type, $size = 'full' )`
@@ -611,7 +657,15 @@ pub(crate) fn load_image_to_edit(
     let Ok(editor) = Editor::load(Path::new(&filepath), &data, expected_mime) else {
         return Ok(None);
     };
-    require_unhooked(ctx, "load_image_to_edit")?;
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "load_image_to_edit",
+        Value::Bool(true),
+        &[Value::Int(attachment_id), size.clone()],
+    );
+    if !filtered.to_bool() {
+        return Ok(None);
+    }
     Ok(Some(editor))
 }
 

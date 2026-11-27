@@ -741,6 +741,131 @@ foreach ($input['calls'] as $call) {
                 if ($u) { reset_password($u, $a[1]); }
                 return true;
             })(),
+            'wp_insert_attachment' => wp_insert_attachment($a[0] ?? [], $a[1] ?? false, (int) ($a[2] ?? 0)),
+            'register_new_user' => (function () use ($a) {
+                $pointers = has_action('user_register', ['WP_Internal_Pointers', 'dismiss_pointers_for_new_users']);
+                if (false !== $pointers) { remove_action('user_register', ['WP_Internal_Pointers', 'dismiss_pointers_for_new_users'], $pointers); }
+                $skip_mail = static fn() => true;
+                add_filter('pre_wp_mail', $skip_mail, 99);
+                try { $r = register_new_user($a[0] ?? '', $a[1] ?? ''); } finally {
+                    remove_filter('pre_wp_mail', $skip_mail, 99);
+                    if (false !== $pointers) { add_action('user_register', ['WP_Internal_Pointers', 'dismiss_pointers_for_new_users'], $pointers); }
+                }
+                return is_wp_error($r) ? 'error:' . $r->get_error_code() : (int) $r;
+            })(),
+            'retrieve_password' => (function () use ($a) {
+                $skip_mail = static fn() => true;
+                add_filter('pre_wp_mail', $skip_mail, 99);
+                try { $r = retrieve_password($a[0] ?? ''); } finally { remove_filter('pre_wp_mail', $skip_mail, 99); }
+                return is_wp_error($r) ? 'error:' . $r->get_error_code() : $r;
+            })(),
+            'wp_signon' => (function () use ($a) {
+                $no_cookie = static fn() => false;
+                add_filter('send_auth_cookies', $no_cookie, 99);
+                try { $r = wp_signon($a[0] ?? [], $a[1] ?? ''); } finally { remove_filter('send_auth_cookies', $no_cookie, 99); }
+                return is_wp_error($r) ? 'error:' . $r->get_error_code() : (int) $r->ID;
+            })(),
+            'wp_user_request_new' => (function () use ($a) {
+                $p = get_post((int) ($a[0] ?? 0));
+                if (!$p) { return null; }
+                return get_object_vars(new WP_User_Request($p));
+            })(),
+            'session_tokens_op' => (function () use ($a) {
+                $op = $a[0] ?? '';
+                $uid = (int) ($a[1] ?? 0);
+                $mgr = new class($uid) extends WP_User_Meta_Session_Tokens {
+                    public function __construct($uid) { parent::__construct($uid); }
+                    public function p_get_sessions() { return $this->get_sessions(); }
+                    public function p_prepare_session($s) { return $this->prepare_session($s); }
+                    public function p_update_sessions($s) { $this->update_sessions($s); return true; }
+                    public function p_destroy_other($v) { $this->destroy_other_sessions($v); return true; }
+                    public function p_destroy_all() { $this->destroy_all_sessions(); return true; }
+                };
+                return match ($op) {
+                    'prepare_session' => $mgr->p_prepare_session($a[2] ?? null),
+                    'get_sessions' => $mgr->p_get_sessions(),
+                    'update_sessions' => $mgr->p_update_sessions($a[2] ?? []),
+                    'destroy_other_sessions' => $mgr->p_destroy_other((string) ($a[2] ?? '')),
+                    'destroy_all_sessions' => $mgr->p_destroy_all(),
+                    'drop_sessions' => (function () { WP_User_Meta_Session_Tokens::drop_sessions(); return true; })(),
+                    default => null,
+                };
+            })(),
+            'get_post_format_slugs' => get_post_format_slugs(),
+            'get_post_format_string' => get_post_format_string($a[0] ?? ''),
+            'has_post_format' => has_post_format($a[0] ?? [], (int) ($a[1] ?? 0)),
+            'set_post_format' => (function () use ($a) { set_post_format((int) ($a[0] ?? 0), (string) ($a[1] ?? '')); return true; })(),
+            'get_post_format_link' => get_post_format_link((string) ($a[0] ?? '')),
+            '_post_format_link' => _post_format_link((string) ($a[0] ?? ''), (object) ($a[1] ?? []), (string) ($a[2] ?? '')),
+            '_post_format_get_term' => (function () use ($a) {
+                $t = is_array($a[0] ?? null) ? (object) $a[0] : ($a[0] ?? null);
+                $r = _post_format_get_term($t);
+                return is_object($r) ? get_object_vars($r) : $r;
+            })(),
+            '_post_format_get_terms' => (function () use ($a) {
+                $terms = array_map(static fn($x) => is_array($x) ? (object) $x : $x, $a[0] ?? []);
+                $res = _post_format_get_terms($terms, $a[1] ?? [], $a[2] ?? []);
+                return array_map(static fn($x) => is_object($x) ? get_object_vars($x) : $x, $res);
+            })(),
+            '_post_format_wp_get_object_terms' => (function () use ($a) {
+                $terms = array_map(static fn($x) => is_array($x) ? (object) $x : $x, $a[0] ?? []);
+                $res = _post_format_wp_get_object_terms($terms);
+                return array_map(static fn($x) => is_object($x) ? get_object_vars($x) : $x, $res);
+            })(),
+            'wp_is_post_revision' => wp_is_post_revision((int) ($a[0] ?? 0)),
+            '_wp_get_post_revision_version' => _wp_get_post_revision_version($a[0] ?? null),
+            'wp_get_post_revisions_url' => wp_get_post_revisions_url((int) ($a[0] ?? 0)),
+            '_wp_copy_post_meta' => (function () use ($a) { _wp_copy_post_meta((int) $a[0], (int) $a[1], (string) $a[2]); return true; })(),
+            'wp_save_revisioned_meta_fields' => (function () use ($a) { wp_save_revisioned_meta_fields((int) $a[0], (int) $a[1]); return true; })(),
+            'wp_restore_post_revision_meta' => (function () use ($a) { wp_restore_post_revision_meta((int) $a[0], (int) $a[1]); return true; })(),
+            'wp_restore_post_revision' => wp_restore_post_revision((int) ($a[0] ?? 0), $a[1] ?? null),
+            'wp_check_revisioned_meta_fields_have_changed' => (function () use ($a) {
+                $rev = get_post((int) $a[1]);
+                $post = get_post((int) $a[2]);
+                return ($rev && $post) ? wp_check_revisioned_meta_fields_have_changed((bool) $a[0], $rev, $post) : (bool) $a[0];
+            })(),
+            '_wp_upgrade_revisions_of_post' => (function () use ($a) {
+                $post = get_post((int) $a[0]);
+                $revs = array_values(array_filter(array_map('get_post', $a[1] ?? [])));
+                return $post ? _wp_upgrade_revisions_of_post($post, $revs) : false;
+            })(),
+            '_wp_preview_post_thumbnail_filter' => (function () use ($a) {
+                $prev_post = $GLOBALS['post'] ?? null;
+                $prev_req = $_REQUEST;
+                $GLOBALS['post'] = ($a[3] ?? 0) ? get_post((int) $a[3]) : null;
+                if (($a[4] ?? null) !== null) { $_REQUEST['_thumbnail_id'] = $a[4]; } else { unset($_REQUEST['_thumbnail_id']); }
+                if (($a[5] ?? null) !== null) { $_REQUEST['preview_id'] = $a[5]; } else { unset($_REQUEST['preview_id']); }
+                try { return _wp_preview_post_thumbnail_filter($a[0] ?? null, (int) ($a[1] ?? 0), (string) ($a[2] ?? '')); }
+                finally { $GLOBALS['post'] = $prev_post; $_REQUEST = $prev_req; }
+            })(),
+            '_wp_preview_meta_filter' => (function () use ($a) {
+                $prev_post = $GLOBALS['post'] ?? null;
+                $GLOBALS['post'] = ($a[4] ?? 0) ? get_post((int) $a[4]) : null;
+                try { return _wp_preview_meta_filter($a[0] ?? null, (int) ($a[1] ?? 0), (string) ($a[2] ?? ''), (bool) ($a[3] ?? false)); }
+                finally { $GLOBALS['post'] = $prev_post; }
+            })(),
+            '_wp_preview_terms_filter' => (function () use ($a) {
+                $prev_post = $GLOBALS['post'] ?? null;
+                $prev_req = $_REQUEST;
+                $GLOBALS['post'] = ($a[3] ?? 0) ? get_post((int) $a[3]) : null;
+                if (($a[4] ?? null) !== null) { $_REQUEST['post_format'] = $a[4]; } else { unset($_REQUEST['post_format']); }
+                try {
+                    $res = _wp_preview_terms_filter($a[0] ?? [], (int) ($a[1] ?? 0), (string) ($a[2] ?? ''));
+                    if (is_array($res)) {
+                        return array_map(static fn($t) => $t instanceof WP_Term ? ['term_id' => (int) $t->term_id, 'slug' => $t->slug, 'taxonomy' => $t->taxonomy] : $t, $res);
+                    }
+                    return $res;
+                } finally { $GLOBALS['post'] = $prev_post; $_REQUEST = $prev_req; }
+            })(),
+            '_set_preview' => (function () use ($a) {
+                $p = get_post((int) ($a[0] ?? 0));
+                if (!$p) { return false; }
+                $r = _set_preview(clone $p);
+                remove_filter('get_the_terms', '_wp_preview_terms_filter', 10);
+                remove_filter('get_post_metadata', '_wp_preview_post_thumbnail_filter', 10);
+                remove_filter('get_post_metadata', '_wp_preview_meta_filter', 10);
+                return $r ? ['ID' => (int) $r->ID, 'post_title' => $r->post_title, 'post_content' => $r->post_content, 'post_excerpt' => $r->post_excerpt] : false;
+            })(),
             default => throw new RuntimeException('unknown call'),
         };
         $row['value'] = wprs_url_transport(wprs_plain($value));

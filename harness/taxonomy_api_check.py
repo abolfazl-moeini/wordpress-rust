@@ -1734,6 +1734,436 @@ def media_templates_calls():
     return calls
 
 
+def media_remaining_calls():
+    calls = []
+    # wp_enqueue_media: media_upload_tabs, media_view_settings, media_view_strings
+    calls.append({
+        'fn': 'wp_enqueue_media_views_check',
+        'args': [],
+        'record_hooks': ['media_upload_tabs'],
+        'filter_patch_array': {
+            'media_view_settings': {'wprs_test_setting': 'ok'},
+            'media_view_strings': {'wprs_test_string': 'ok'},
+        },
+    })
+    # media_upload_library_form + media_upload_mime_type_links
+    calls.append({'fn': 'media_upload_library_form', 'args': [0, 'image', 'library', '', '__wprs_no_match__'], 'record_hooks': ['media_upload_mime_type_links']})
+    calls.append({'fn': 'media_upload_library_form', 'args': [0, 'image', 'library', '', '__wprs_no_match__'], 'filters': {'media_upload_mime_type_links': ['<li><a href="?x=1">Custom</a>']}})
+    # media_upload_gallery + 9 wp_iframe hooks
+    calls.append({
+        'fn': 'media_upload_gallery',
+        'args': [0, 'image', 'gallery', ''],
+        'record_hooks': [
+            'admin_enqueue_scripts',
+            'admin_print_styles-media-upload-popup',
+            'admin_print_styles',
+            'admin_print_scripts-media-upload-popup',
+            'admin_print_scripts',
+            'admin_head-media-upload-popup',
+            'admin_head',
+            'admin_head_media_upload_gallery_form',
+            'admin_print_footer_scripts',
+        ],
+    })
+    # media_upload_library + dynamic admin_head_media_upload_library_form
+    calls.append({
+        'fn': 'media_upload_library',
+        'args': [0, 'image', 'library', '', '__wprs_no_match__'],
+        'record_hooks': ['admin_head_media_upload_library_form'],
+    })
+    # media_upload_form_handler: attachment_fields_to_save + media_send_to_editor
+    calls.append({
+        'fn': 'media_upload_form_handler',
+        'args': [{'attachments': {'2002': {'post_title': 'b'}}}],
+        'filter_patch_array': {'attachment_fields_to_save': {'errors': {'post_title': 'err'}}},
+    })
+    calls.append({
+        'fn': 'media_upload_form_handler',
+        'args': [{
+            'attachments': {'2003': {'post_title': 'Doc', 'url': 'http://example.test/doc.pdf'}},
+            'send': {'2003': 'Insert into Post'},
+        }],
+        'record_hooks': ['media_send_to_editor'],
+    })
+    # wp_media_upload_handler insertonly: image_send_to_editor_url + {$type}_send_to_editor_url
+    calls.append({
+        'fn': 'wp_media_upload_handler_insertonly',
+        'args': [{'media_type': 'image', 'src': 'example.test/a.png', 'alt': 'Alt Text', 'align': 'center'}],
+        'record_hooks': ['image_send_to_editor_url'],
+    })
+    calls.append({
+        'fn': 'wp_media_upload_handler_insertonly',
+        'args': [{'media_type': 'file', 'src': 'https://example.test/doc.pdf', 'title': 'Doc'}],
+        'record_hooks': ['file_send_to_editor_url'],
+    })
+    calls.append({
+        'fn': 'wp_media_upload_handler_insertonly',
+        'args': [{'media_type': 'audio', 'src': 'https://example.test/song.mp3', 'title': ''}],
+        'record_hooks': ['audio_send_to_editor_url'],
+    })
+    # wp_media_attach_action hook
+    calls.append({
+        'fn': 'wp_media_attach_action',
+        'args': [1001, 'attach', [2002]],
+        'record_hooks': ['wp_media_attach_action'],
+    })
+    # wp_read_video_metadata hook
+    calls.append({
+        'fn': 'wp_read_video_metadata',
+        'args': ['/nonexistent-wprs-video.mp4'],
+    })
+    calls.append({
+        'fn': 'wp_read_video_metadata',
+        'args': ['/etc/hosts'],
+        'filters': {'wp_read_video_metadata': {'custom': 'ok'}},
+    })
+    # wp_prepare_attachment_for_js + image_size_names_choose + wp_prepare_attachment_for_js hook
+    calls.append({
+        'fn': 'wp_prepare_attachment_for_js',
+        'args': [2001],
+        'filter_patch_array': {
+            'wp_prepare_attachment_for_js': {'customField': 'yes'},
+        },
+        'record_hooks': ['image_size_names_choose'],
+    })
+    # wp_edit_theme_plugin_file: https_local_ssl_verify hook
+    calls.append({
+        'fn': 'wp_edit_theme_plugin_file',
+        'args': [{'theme': 'twentytwentyfive', 'file': 'functions.php', 'newcontent': '', 'nonce': ''}, True],
+        'filters': {'https_local_ssl_verify': True},
+    })
+    calls.append({
+        'fn': 'wp_edit_theme_plugin_file',
+        'args': [{'theme': 'twentytwentyfive', 'file': 'functions.php', 'newcontent': '', 'nonce': ''}, True],
+    })
+    return calls
+
+
+def image_walker_split_calls(fixture):
+    def cat(term_id, name, parent, count, desc='', slug=None):
+        return {'__class': 'stdClass', 'term_id': term_id, 'name': name, 'slug': slug or name.lower().replace(' ', '-'), 'parent': parent,
+                'count': count, 'description': desc, 'term_taxonomy_id': term_id + 100, 'taxonomy': 'category', 'term_group': 0}
+    cats = [cat(10, 'News', 0, 2, 'Top news'), cat(11, 'World', 10, 1, 'World news')]
+    calls = []
+    # Walker_Category hooks: category_description, category_list_link_attributes, category_css_class, list_cats
+    calls.append({'fn': 'walk_category_tree', 'args': [cats, 0, {'style': 'list', 'use_desc_for_title': 1}], 'record_hooks': ['category_description', 'category_list_link_attributes', 'category_css_class', 'list_cats']})
+    calls.append({'fn': 'walk_category_tree', 'args': [cats, 0, {'style': 'list', 'use_desc_for_title': 1}], 'filters': {'category_description': 'DESC', 'category_css_class': ['custom-cls']}, 'filter_patch_array': {'category_list_link_attributes': {'data-x': '1'}}})
+    # Walker_CategoryDropdown hook: list_cats
+    calls.append({'fn': 'walk_category_dropdown_tree', 'args': [cats, 0, {'value_field': 'term_id', 'selected': 0, 'show_count': 0}], 'record_hooks': ['list_cats']})
+    calls.append({'fn': 'walk_category_dropdown_tree', 'args': [cats, 0, {'value_field': 'term_id', 'selected': 0, 'show_count': 0}], 'filters': {'list_cats': 'OPT'}})
+    # Walker_Category_Checklist hook: the_category
+    calls.append({'fn': 'walker_category_checklist_start_el', 'args': [cats[0], {'taxonomy': 'category', 'list_only': True}], 'record_hooks': ['the_category']})
+    calls.append({'fn': 'walker_category_checklist_start_el', 'args': [cats[0], {'taxonomy': 'category', 'list_only': True}], 'filters': {'the_category': 'CHECKED'}})
+    # wp-includes/taxonomy.php: _wp_batch_split_terms, _wp_check_split_terms_in_menus
+    calls.append({'fn': '_wp_batch_split_terms', 'args': []})
+    calls.append({'fn': '_wp_check_split_terms_in_menus', 'args': [30, 99, 130, 'category']})
+    # wp-admin/includes/image.php: _load_image_to_edit_path + load_image_to_edit hooks
+    calls.append({'fn': '_load_image_to_edit_path', 'args': [2001, 'full'], 'record_hooks': ['load_image_to_edit_attachmenturl', 'load_image_to_edit_path']})
+    calls.append({'fn': '_load_image_to_edit_path', 'args': [2001, 'full'], 'filters': {'load_image_to_edit_path': '/custom/img.jpg'}})
+    if fixture is not None:
+        png_path = str(fixture / 'img.png')
+        calls.append({'fn': '_load_image_to_edit_path', 'args': [2001, 'thumbnail'], 'filters': {'get_attached_file': png_path}, 'record_hooks': ['load_image_to_edit_filesystempath']})
+        calls.append({'fn': 'load_image_to_edit', 'args': [2002, 'image/png', 'full'], 'filters': {'load_image_to_edit_path': png_path}})
+        # wp_read_image_metadata + wp_read_image_metadata_types + wp_read_image_metadata
+        calls.append({'fn': 'wp_read_image_metadata', 'args': [png_path], 'record_hooks': ['wp_read_image_metadata_types', 'wp_read_image_metadata']})
+        calls.append({'fn': 'wp_read_image_metadata', 'args': [png_path], 'filters': {'wp_read_image_metadata': {'title': 'Custom'}}})
+        # wp_generate_attachment_metadata on image: big_image_size_threshold + intermediate_image_sizes_advanced
+        calls.append({'fn': 'wp_generate_attachment_metadata', 'args': [2002, png_path], 'record_hooks': ['big_image_size_threshold', 'intermediate_image_sizes_advanced', 'wp_generate_attachment_metadata']})
+    # wp_get_missing_image_subsizes + hook
+    calls.append({'fn': 'wp_get_missing_image_subsizes', 'args': [2001], 'record_hooks': ['wp_get_missing_image_subsizes']})
+    calls.append({'fn': 'wp_get_missing_image_subsizes', 'args': [2002], 'filters': {'wp_get_missing_image_subsizes': {'extra': {'width': 50, 'height': 50, 'crop': False}}}})
+    calls.append({'fn': 'wp_get_missing_image_subsizes', 'args': [2003]})
+    # wp_generate_attachment_metadata: PDF (fallback_intermediate_image_sizes + wp_generate_attachment_metadata)
+    calls.append({'fn': 'wp_generate_attachment_metadata', 'args': [2003, '/nonexistent-wprs.pdf'], 'record_hooks': ['fallback_intermediate_image_sizes', 'wp_generate_attachment_metadata']})
+    # wp-admin/includes/image-edit.php: _rotate_image_resource, _flip_image_resource, _crop_image_resource
+    for angle in (0, 90, 180, 270):
+        calls.append({'fn': '_rotate_image_resource', 'args': [angle]})
+    for h, v in ((False, False), (True, False), (False, True), (True, True)):
+        calls.append({'fn': '_flip_image_resource', 'args': [h, v]})
+    calls.append({'fn': '_crop_image_resource', 'args': [1, 0, 2, 2]})
+    calls.append({'fn': '_crop_image_resource', 'args': [0, 1, 3, 1]})
+    return calls
+
+
+def terms_list_table_calls():
+    cat10 = {'__class': 'WP_Term', 'term_id': 10, 'name': 'News', 'slug': 'news', 'term_group': 0,
+             'term_taxonomy_id': 110, 'taxonomy': 'category', 'description': 'Top news', 'parent': 0, 'count': 2}
+    cat15 = {'__class': 'WP_Term', 'term_id': 15, 'name': 'EmptyCat', 'slug': 'empty-cat', 'term_group': 0,
+             'term_taxonomy_id': 115, 'taxonomy': 'category', 'description': '', 'parent': 0, 'count': 0}
+    tag20 = {'__class': 'WP_Term', 'term_id': 20, 'name': 'Rust', 'slug': 'rust', 'term_group': 0,
+             'term_taxonomy_id': 120, 'taxonomy': 'post_tag', 'description': 'Rust lang', 'parent': 0, 'count': 2}
+    link40 = {'__class': 'WP_Term', 'term_id': 40, 'name': 'Blogroll', 'slug': 'blogroll', 'term_group': 0,
+              'term_taxonomy_id': 140, 'taxonomy': 'link_category', 'description': 'Blogroll links', 'parent': 0, 'count': 1}
+    calls = []
+    # inline_edit quick_edit_custom_box hook (before get_column_headers caches edit-category)
+    calls.append({
+        'fn': 'tlt_inline_edit_custom_box',
+        'args': ['category'],
+        'filter_patch_array': {'manage_edit-category_columns': {'custom': 'Custom'}},
+        'record_hooks': ['quick_edit_custom_box'],
+    })
+    # __construct
+    calls.append({'fn': 'tlt_construct', 'args': ['category', 'post']})
+    calls.append({'fn': 'tlt_construct', 'args': ['', '']})
+    # ajax_user_can
+    calls.append({'fn': 'tlt_ajax_user_can', 'args': ['category', True]})
+    calls.append({'fn': 'tlt_ajax_user_can', 'args': ['category', False]})
+    # prepare_items + hooks edit_categories_per_page, edit_tags_per_page, tagsperpage
+    calls.append({'fn': 'tlt_prepare_items', 'args': ['category', '', '', '', 1], 'record_hooks': ['edit_categories_per_page']})
+    calls.append({'fn': 'tlt_prepare_items', 'args': ['post_tag', '', 'name', 'ASC', 1], 'record_hooks': ['edit_tags_per_page', 'tagsperpage']})
+    calls.append({'fn': 'tlt_prepare_items', 'args': ['category', 'News', '', '', 1], 'filters': {'edit_categories_per_page': 5}})
+    # no_items
+    for tax in ('category', 'post_tag', 'link_category'):
+        calls.append({'fn': 'tlt_no_items', 'args': [tax]})
+    # get_bulk_actions
+    calls.append({'fn': 'tlt_get_bulk_actions', 'args': ['category', True]})
+    calls.append({'fn': 'tlt_get_bulk_actions', 'args': ['category', False]})
+    # current_action
+    calls.append({'fn': 'tlt_current_action', 'args': ['delete', '', True]})
+    calls.append({'fn': 'tlt_current_action', 'args': ['delete', '', False]})
+    calls.append({'fn': 'tlt_current_action', 'args': ['-1', 'edit', False]})
+    calls.append({'fn': 'tlt_current_action', 'args': ['', '', False]})
+    # get_columns + get_sortable_columns
+    for tax in ('category', 'post_tag', 'link_category'):
+        calls.append({'fn': 'tlt_get_columns', 'args': [tax]})
+    calls.append({'fn': 'tlt_get_sortable_columns', 'args': ['category', False]})
+    calls.append({'fn': 'tlt_get_sortable_columns', 'args': ['category', True]})
+    calls.append({'fn': 'tlt_get_sortable_columns', 'args': ['post_tag', False]})
+    # display_rows_or_placeholder (empty)
+    calls.append({'fn': 'tlt_display_rows_empty', 'args': ['post_tag']})
+    calls.append({'fn': 'tlt_display_rows_empty', 'args': ['link_category']})
+    # column_cb
+    calls.append({'fn': 'tlt_column_cb', 'args': ['category', cat10, True]})
+    calls.append({'fn': 'tlt_column_cb', 'args': ['category', cat10, False]})
+    # column_name + term_name, quick_edit_enabled_for_taxonomy, editable_slug
+    calls.append({'fn': 'tlt_column_name', 'args': ['category', 'post', cat10, 0, True, '/wp-admin/edit-tags.php'], 'record_hooks': ['term_name', 'quick_edit_enabled_for_taxonomy', 'editable_slug']})
+    calls.append({'fn': 'tlt_column_name', 'args': ['category', 'post', cat10, 2, False, ''], 'filters': {'quick_edit_enabled_for_taxonomy': False}})
+    # get_default_primary_column_name + get_primary_column_aria_label
+    calls.append({'fn': 'tlt_get_default_primary_column_name', 'args': []})
+    calls.append({'fn': 'tlt_get_primary_column_aria_label', 'args': ['category', cat10]})
+    # handle_row_actions + tag_row_actions + {$taxonomy}_row_actions
+    calls.append({'fn': 'tlt_handle_row_actions', 'args': ['category', 'post', cat10, 'slug', 'name', True, '']})
+    calls.append({'fn': 'tlt_handle_row_actions', 'args': ['category', 'post', cat10, 'name', 'name', True, '/wp-admin/edit-tags.php'], 'record_hooks': ['tag_row_actions', 'category_row_actions']})
+    calls.append({'fn': 'tlt_handle_row_actions', 'args': ['post_tag', 'post', tag20, 'name', 'name', False, ''], 'record_hooks': ['post_tag_row_actions']})
+    # column_description + column_slug + column_posts + column_links + column_default
+    calls.append({'fn': 'tlt_column_description', 'args': ['category', cat10]})
+    calls.append({'fn': 'tlt_column_description', 'args': ['category', cat15]})
+    calls.append({'fn': 'tlt_column_slug', 'args': ['category', cat10], 'record_hooks': ['editable_slug']})
+    calls.append({'fn': 'tlt_column_posts', 'args': ['category', 'post', cat10]})
+    calls.append({'fn': 'tlt_column_posts', 'args': ['post_tag', 'page', tag20]})
+    calls.append({'fn': 'tlt_column_posts', 'args': ['category', 'attachment', cat10]})
+    calls.append({'fn': 'tlt_column_links', 'args': ['link_category', link40]})
+    calls.append({'fn': 'tlt_column_links', 'args': ['link_category', cat15]})
+    calls.append({'fn': 'tlt_column_default', 'args': ['category', cat10, 'my_col'], 'record_hooks': ['manage_category_custom_column']})
+    calls.append({'fn': 'tlt_column_default', 'args': ['post_tag', tag20, 'my_col'], 'filters': {'manage_post_tag_custom_column': 'CUSTOM'}})
+    return calls
+
+
+def media_list_table_calls():
+    calls = []
+    # __construct
+    calls.append({'fn': 'mlt_construct', 'args': ['']})
+    calls.append({'fn': 'mlt_construct', 'args': ['detached']})
+    # ajax_user_can
+    calls.append({'fn': 'mlt_ajax_user_can', 'args': [True]})
+    calls.append({'fn': 'mlt_ajax_user_can', 'args': [False]})
+    # prepare_items
+    calls.append({'fn': 'mlt_prepare_items', 'args': ['', '']})
+    calls.append({'fn': 'mlt_prepare_items', 'args': ['grid', 'detached']})
+    calls.append({'fn': 'mlt_prepare_items', 'args': ['list', 'trash']})
+    # get_views
+    calls.append({'fn': 'mlt_get_views', 'args': ['', False, False]})
+    calls.append({'fn': 'mlt_get_views', 'args': ['detached', True, False]})
+    calls.append({'fn': 'mlt_get_views', 'args': ['trash', False, True]})
+    # get_bulk_actions
+    calls.append({'fn': 'mlt_get_bulk_actions', 'args': [False]})
+    calls.append({'fn': 'mlt_get_bulk_actions', 'args': [True]})
+    # extra_tablenav + restrict_manage_posts hook
+    calls.append({'fn': 'mlt_extra_tablenav', 'args': ['top', False]})
+    calls.append({'fn': 'mlt_extra_tablenav', 'args': ['bar', False], 'record_hooks': ['restrict_manage_posts']})
+    calls.append({'fn': 'mlt_extra_tablenav', 'args': ['bar', True]})
+    # current_action
+    calls.append({'fn': 'mlt_current_action', 'args': [True, False, True, False, '']})
+    calls.append({'fn': 'mlt_current_action', 'args': [False, True, True, False, '']})
+    calls.append({'fn': 'mlt_current_action', 'args': [False, False, False, True, '']})
+    calls.append({'fn': 'mlt_current_action', 'args': [False, False, False, False, 'delete']})
+    calls.append({'fn': 'mlt_current_action', 'args': [False, False, False, False, '']})
+    # has_items + no_items
+    calls.append({'fn': 'mlt_has_items', 'args': [True]})
+    calls.append({'fn': 'mlt_has_items', 'args': [False]})
+    calls.append({'fn': 'mlt_no_items', 'args': [False]})
+    calls.append({'fn': 'mlt_no_items', 'args': [True]})
+    # views + views_{$this->screen->id} hook
+    calls.append({'fn': 'mlt_views', 'args': ['upload'], 'record_hooks': ['views_upload']})
+    calls.append({'fn': 'mlt_views', 'args': ['upload'], 'filters': {'views_upload': {'custom': '<a href="#">Custom</a>'}}})
+    # get_columns + manage_taxonomies_for_attachment_columns + manage_media_columns
+    calls.append({'fn': 'mlt_get_columns', 'args': [False], 'record_hooks': ['manage_taxonomies_for_attachment_columns', 'manage_media_columns']})
+    calls.append({'fn': 'mlt_get_columns', 'args': [True], 'filters': {'manage_taxonomies_for_attachment_columns': ['category']}})
+    # get_sortable_columns
+    calls.append({'fn': 'mlt_get_sortable_columns', 'args': []})
+    # column_cb, column_title, column_author, column_desc, column_date (+ media_date_column_time), column_parent, column_comments, column_default (+ manage_media_custom_column)
+    calls.append({'fn': 'mlt_column_cb', 'args': [2001, True]})
+    calls.append({'fn': 'mlt_column_cb', 'args': [2001, False]})
+    calls.append({'fn': 'mlt_column_title', 'args': [2003, True, False]})
+    calls.append({'fn': 'mlt_column_title', 'args': [2003, False, True]})
+    calls.append({'fn': 'mlt_column_author', 'args': [2001]})
+    calls.append({'fn': 'mlt_column_desc', 'args': [2001]})
+    calls.append({'fn': 'mlt_column_date', 'args': [2001], 'filters': {'media_date_column_time': '2025/01/01-custom'}})
+    calls.append({'fn': 'mlt_column_date', 'args': [2001]})
+    calls.append({'fn': 'mlt_column_parent', 'args': [2001, True]})
+    calls.append({'fn': 'mlt_column_parent', 'args': [2002, True]})
+    calls.append({'fn': 'mlt_column_parent', 'args': [2002, False]})
+    calls.append({'fn': 'mlt_column_comments', 'args': [2001]})
+    calls.append({'fn': 'mlt_column_default', 'args': [2001, 'categories']})
+    calls.append({'fn': 'mlt_column_default', 'args': [2001, 'my_col'], 'record_hooks': ['manage_media_custom_column']})
+    # display_rows
+    calls.append({'fn': 'mlt_display_rows', 'args': [False]})
+    # get_default_primary_column_name + get_primary_column_aria_label
+    calls.append({'fn': 'mlt_get_default_primary_column_name', 'args': []})
+    calls.append({'fn': 'mlt_get_primary_column_aria_label', 'args': [2001]})
+    # _get_row_actions + media_row_actions + handle_row_actions
+    calls.append({'fn': 'mlt_get_row_actions', 'args': [2001, 'Att a', False, False, True], 'filters': {'media_row_actions': {'only': 'x'}}})
+    calls.append({'fn': 'mlt_get_row_actions', 'args': [2002, 'Att b', True, False, True]})
+    calls.append({'fn': 'mlt_handle_row_actions', 'args': [2001, 'author', 'title', False, False, True]})
+    calls.append({'fn': 'mlt_handle_row_actions', 'args': [2001, 'title', 'title', False, False, True]})
+    return calls
+
+
+def image_editor_widgets_calls(fixture):
+    calls = []
+    # wp-admin/includes/image-edit.php hooks (8)
+    calls.append({'fn': 'iew_thumbnails_separately', 'args': []})
+    calls.append({'fn': 'iew_thumbnails_separately', 'args': [], 'filters': {'image_edit_thumbnails_separately': True}})
+    if fixture is not None:
+        png_path = str(fixture / 'img.png')
+        jpg_out = str(fixture / 'out.jpg')
+        calls.append({'fn': 'iew_save_image_file_hooks', 'args': [True, png_path, 'image/png', 2002], 'filters': {'wp_save_image_editor_file': True}})
+        calls.append({'fn': 'iew_save_image_file_hooks', 'args': [False, jpg_out, 'image/jpeg', 2002], 'filters': {'wp_save_image_file': True}})
+        calls.append({'fn': 'iew_save_image_file_hooks', 'args': [False, jpg_out, 'image/jpeg', 2002], 'record_hooks': ['jpeg_quality']})
+        calls.append({'fn': 'iew_apply_changes_hooks', 'args': [True, []]})
+        calls.append({'fn': 'iew_apply_changes_hooks', 'args': [False, []]})
+        # wp-includes/class-wp-image-editor.php (4 hooks) + class-wp-image-editor-gd.php (2 hooks)
+        calls.append({'fn': 'iew_editor_set_quality', 'args': ['image/jpeg', 82, 3, 2], 'record_hooks': ['wp_editor_set_quality', 'jpeg_quality']})
+        calls.append({'fn': 'iew_editor_set_quality', 'args': ['image/jpeg', 82, 3, 2], 'filters': {'wp_editor_set_quality': 75}})
+        calls.append({'fn': 'iew_editor_default_mime_type', 'args': ['image/jpeg'], 'record_hooks': ['image_editor_default_mime_type']})
+        calls.append({'fn': 'iew_editor_default_mime_type', 'args': ['image/jpeg'], 'filters': {'image_editor_default_mime_type': 'image/png'}})
+        calls.append({'fn': 'iew_editor_maybe_exif_rotate', 'args': [png_path], 'record_hooks': ['wp_image_maybe_exif_rotate']})
+        calls.append({'fn': 'iew_gd_save_hooks', 'args': [png_path, 'image/png'], 'record_hooks': ['image_save_progressive', 'image_make_intermediate_size']})
+    # wp-admin/media-upload.php (4 hooks)
+    calls.append({'fn': 'iew_media_upload_dispatch', 'args': [None, None], 'filters': {'media_upload_default_type': 'custom'}, 'record_hooks': ['media_upload_default_type', 'media_upload_default_tab', 'media_upload_custom']})
+    calls.append({'fn': 'iew_media_upload_dispatch', 'args': ['image', 'library'], 'record_hooks': ['media_upload_library']})
+    # wp-includes/widgets/class-wp-widget-media.php (class + 8 methods + 3 hooks)
+    calls.append({'fn': 'wm_get_instance_schema', 'args': ['media_test'], 'filter_patch_array': {'widget_media_test_instance_schema': {'extra': {'type': 'string', 'default': ''}}}})
+    calls.append({'fn': 'wm_is_attachment_with_mime_type', 'args': [2001, 'image']})
+    calls.append({'fn': 'wm_is_attachment_with_mime_type', 'args': [2003, 'image']})
+    calls.append({'fn': 'wm_is_attachment_with_mime_type', 'args': [1001, 'image']})
+    calls.append({'fn': 'wm_is_attachment_with_mime_type', 'args': [0, 'image']})
+    calls.append({'fn': 'wm_has_content', 'args': [{'attachment_id': 2001, 'url': ''}]})
+    calls.append({'fn': 'wm_has_content', 'args': [{'attachment_id': 0, 'url': 'https://example.test/a.jpg'}]})
+    calls.append({'fn': 'wm_has_content', 'args': [{'attachment_id': 0, 'url': ''}]})
+    w_args = {'before_widget': '<section>', 'after_widget': '</section>', 'before_title': '<h2>', 'after_title': '</h2>'}
+    calls.append({'fn': 'wm_widget', 'args': ['media_test', w_args, {'attachment_id': 0, 'url': 'https://example.test/a.jpg', 'title': 'My Media'}], 'record_hooks': ['widget_title']})
+    calls.append({'fn': 'wm_widget', 'args': ['media_test', w_args, {'attachment_id': 0, 'url': 'https://example.test/a.jpg', 'title': 'T'}], 'filter_patch_array': {'widget_media_test_instance': {'url': 'https://example.test/b.jpg'}}})
+    calls.append({'fn': 'wm_widget', 'args': ['media_test', w_args, {'attachment_id': 0, 'url': '', 'title': 'Empty'}]})
+    calls.append({'fn': 'wm_display_media_state', 'args': [[], 2001, []]})
+    calls.append({'fn': 'wm_display_media_state', 'args': [[], 2001, [2001]]})
+    calls.append({'fn': 'wm_display_media_state', 'args': [['Logo'], 2001, [2001, 2001]]})
+    calls.append({'fn': 'wm_lifecycle', 'args': []})
+    return calls
+
+
+def media_widgets_sub_calls():
+    calls = []
+    # WP_Widget_Categories 4 hooks
+    calls.append({'fn': 'wc_hooks', 'args': [False, {'title': 'Topics'}], 'record_hooks': ['widget_title', 'navigation_widgets_format', 'widget_categories_args']})
+    calls.append({'fn': 'wc_hooks', 'args': [True, {'title': 'Pick'}], 'record_hooks': ['widget_categories_dropdown_args']})
+    # WP_Widget_Media_Audio / Video preview scripts + hooks
+    calls.append({'fn': 'wms_audio_preview_scripts', 'args': []})
+    calls.append({'fn': 'wms_audio_preview_scripts', 'args': [], 'filters': {'wp_audio_shortcode_library': 'custom'}})
+    calls.append({'fn': 'wms_video_preview_scripts', 'args': [], 'record_hooks': ['wp_video_shortcode_library']})
+    calls.append({'fn': 'wms_video_preview_scripts', 'args': [], 'filters': {'wp_video_shortcode_library': 'custom'}})
+    # enqueue_admin_scripts for all 4 subclasses (+ widget_media_gallery_instance_schema)
+    for kind in ('audio', 'gallery', 'image', 'video'):
+        c = {'fn': 'wms_enqueue_admin', 'args': [kind]}
+        if kind == 'gallery':
+            c['filter_patch_array'] = {'widget_media_gallery_instance_schema': {'x': {'type': 'string', 'default': ''}}}
+        calls.append(c)
+    # render_control_template_scripts for audio + video
+    calls.append({'fn': 'wms_templates', 'args': ['audio']})
+    calls.append({'fn': 'wms_templates', 'args': ['video']})
+    # render_media for audio, gallery, image, video
+    calls.append({'fn': 'wms_render', 'args': ['audio', {'url': ''}]})
+    calls.append({'fn': 'wms_render', 'args': ['audio', {'url': 'https://example.test/song.xyz'}]})
+    calls.append({'fn': 'wms_render', 'args': ['gallery', {'ids': [999999]}]})
+    calls.append({'fn': 'wms_render', 'args': ['image', {'url': 'https://example.test/pic.png', 'alt': 'Pic', 'width': 100, 'height': 50, 'link_type': 'custom', 'link_url': 'https://example.test', 'link_target_blank': True}]})
+    calls.append({'fn': 'wms_render', 'args': ['image', {'url': ''}]})
+    calls.append({'fn': 'wms_render', 'args': ['video', {'url': ''}]})
+    return calls
+
+
+def custom_image_header_calls(fixture):
+    calls = []
+    calls.append({'fn': 'cih_construct', 'args': ['my_hdr_cb', 'my_div_cb']})
+    calls.append({'fn': 'cih_step', 'args': [None, '']})
+    calls.append({'fn': 'cih_step', 'args': [0, '']})
+    calls.append({'fn': 'cih_step', 'args': [4, '']})
+    calls.append({'fn': 'cih_step', 'args': [2, 'bad-nonce']})
+    calls.append({'fn': 'cih_step', 'args': [3, 'bad-nonce']})
+    calls.append({'fn': 'cih_includes', 'args': [1, True]})
+    calls.append({'fn': 'cih_includes', 'args': [1, False]})
+    calls.append({'fn': 'cih_includes', 'args': [2, True]})
+    calls.append({'fn': 'cih_help', 'args': []})
+    calls.append({'fn': 'cih_init', 'args': [True]})
+    calls.append({'fn': 'cih_init', 'args': [False]})
+    calls.append({'fn': 'cih_take_action', 'args': []})
+    calls.append({'fn': 'cih_js', 'args': [1, True]})
+    calls.append({'fn': 'cih_js', 'args': [1, False]})
+    calls.append({'fn': 'cih_js', 'args': [2, True]})
+    sample_headers = {
+        'hdr1': {'url': 'http://example.com/h1.jpg', 'thumbnail_url': 'http://example.com/h1-thumb.jpg', 'alt_text': 'Header 1'},
+        'hdr2': {'url': 'http://example.com/h2.jpg', 'thumbnail_url': 'http://example.com/h2-thumb.jpg', 'alt_text': 'Header 2', 'attachment_id': 42},
+    }
+    calls.append({'fn': 'cih_show_header_selector', 'args': ['default', sample_headers, 'http://example.com/h1.jpg', False]})
+    calls.append({'fn': 'cih_step_1', 'args': [False], 'action_count': ['custom_header_options']})
+    calls.append({'fn': 'cih_finished', 'args': [], 'action_count': ['custom_header_options']})
+    calls.append({'fn': 'cih_step_2', 'args': [False, '', 0]})
+    calls.append({'fn': 'cih_step_2', 'args': [True, '/tmp/crop.jpg', 2001], 'filter_suffix': {'wp_create_file_in_uploads': '.rep'}})
+    calls.append({'fn': 'cih_step_3', 'args': [False, False, False, '', 0]})
+    calls.append({'fn': 'cih_step_3', 'args': [True, True, False, '', 0]})
+    calls.append({'fn': 'cih_step_3', 'args': [True, False, False, '/tmp/crop3.jpg', 2001], 'filter_suffix': {'wp_create_file_in_uploads': '.rep3'}})
+    calls.append({'fn': 'cih_admin_page', 'args': [False, 1]})
+    calls.append({'fn': 'cih_admin_page', 'args': [True, 1]})
+    calls.append({'fn': 'cih_admin_page', 'args': [True, 2]})
+    calls.append({'fn': 'cih_ajax_header_add', 'args': [False, 2001]})
+    calls.append({'fn': 'cih_ajax_header_add', 'args': [True, 0]})
+    calls.append({'fn': 'cih_ajax_header_add', 'args': [True, 2001]})
+    calls.append({'fn': 'cih_ajax_header_remove', 'args': [False, 2001]})
+    calls.append({'fn': 'cih_ajax_header_remove', 'args': [True, 2001]})
+    calls.append({'fn': 'cih_ajax_header_crop', 'args': [False, True]})
+    calls.append({'fn': 'cih_ajax_header_crop', 'args': [True, False]})
+    calls.append({'fn': 'cih_customize_set_last_used', 'args': [None]})
+    calls.append({'fn': 'cih_customize_set_last_used', 'args': [2001]})
+    calls.append({'fn': 'cih_attachment_fields_to_edit', 'args': [{'a': '1'}]})
+    calls.append({'fn': 'cih_filter_upload_tabs', 'args': [{'type': 'From Computer'}]})
+    calls.append({'fn': 'cih_get_default_header_images', 'args': []})
+    calls.append({'fn': 'cih_get_uploaded_header_images', 'args': []})
+    calls.append({'fn': 'cih_get_previous_crop', 'args': []})
+    calls.append({'fn': 'cih_header_mod_op', 'args': ['set', 'random-default-image']})
+    calls.append({'fn': 'cih_header_mod_op', 'args': ['remove', '']})
+    calls.append({'fn': 'cih_header_mod_op', 'args': ['reset', '']})
+    calls.append({'fn': 'cih_get_header_dimensions', 'args': [1000, 500, 800, 200, False, False, 0]})
+    calls.append({'fn': 'cih_get_header_dimensions', 'args': [1000, 500, 800, 200, True, True, 0]})
+    calls.append({'fn': 'cih_get_header_dimensions', 'args': [2000, 1000, 800, 200, True, True, 1600]})
+    calls.append({'fn': 'cih_get_header_dimensions', 'args': [1000, 500, 800, 200, False, True, 0]})
+    if fixture is not None:
+        png_path = str(fixture / 'img.png')
+        txt_path = str(fixture / 'hello.txt')
+        calls.append({'fn': 'cih_step_2_manage_upload', 'args': ['hello.txt', txt_path]})
+        calls.append({'fn': 'cih_create_attachment_object', 'args': [png_path, 2001]})
+        calls.append({'fn': 'cih_insert_attachment', 'args': [2001, png_path], 'filter_patch_array': {'wp_header_image_attachment_metadata': {'custom': 'ok'}}})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -2133,20 +2563,1066 @@ def make_file_fixture(local):
 
 
 def cases(native, root, local, binary, config, selected, fetch=None):
-    if selected is None or selected == 'taxonomy-api:file-helpers':
+    if selected is None or selected in ('taxonomy-api:file-helpers', 'taxonomy-api:image-walker-split', 'taxonomy-api:image-editor-widgets', 'taxonomy-api:custom-image-header', 'taxonomy-api:rest-attachments-controller'):
         fixture = make_file_fixture(local)
-        file_calls = file_helper_calls(fixture)
+        file_calls = file_helper_calls(fixture) if selected in (None, 'taxonomy-api:file-helpers') else []
     else:
         fixture, file_calls = None, []
     try:
-        return _cases(native, root, local, binary, config, selected, file_calls)
+        return _cases(native, root, local, binary, config, selected, file_calls, fixture)
     finally:
         if fixture is not None:
             import shutil
             shutil.rmtree(fixture, ignore_errors=True)
 
 
-def _cases(native, root, local, binary, config, selected, file_calls):
+def rest_taxonomies_terms_calls():
+    calls = []
+
+    def add(fn, args=(), **extra):
+        calls.append({'fn': fn, 'args': list(args), **extra})
+
+    # 1. WP_REST_Term_Meta_Fields
+    for tax in ('category', 'post_tag', 'nav_menu'):
+        add('rest_term_meta_fields', [tax])
+
+    # 2. WP_REST_Taxonomies_Controller
+    add('rest_tax_construct')
+    add('rest_tax_register_routes')
+    add('rest_tax_collection_params')
+    add('rest_tax_item_schema')
+    add('rest_tax_get_items_perm', [0, {'context': 'view'}])
+    add('rest_tax_get_items_perm', [0, {'context': 'edit'}])
+    add('rest_tax_get_items_perm', [1, {'context': 'edit'}])
+    add('rest_tax_get_items_perm', [1, {'context': 'edit', 'type': 'post'}])
+    add('rest_tax_get_items_perm', [1, {'context': 'edit', 'type': 'nonexistent'}])
+    add('rest_tax_get_items', [0, {'context': 'view'}, 'GET'])
+    add('rest_tax_get_items', [0, {'context': 'view', 'type': 'post'}, 'GET'])
+    add('rest_tax_get_items', [1, {'context': 'edit'}, 'GET'])
+    add('rest_tax_get_items', [0, {'context': 'view'}, 'HEAD'])
+    add('rest_tax_get_item_perm', [0, {'taxonomy': 'category', 'context': 'view'}])
+    add('rest_tax_get_item_perm', [0, {'taxonomy': 'link_category', 'context': 'view'}])
+    add('rest_tax_get_item_perm', [0, {'taxonomy': 'category', 'context': 'edit'}])
+    add('rest_tax_get_item_perm', [1, {'taxonomy': 'category', 'context': 'edit'}])
+    add('rest_tax_get_item_perm', [0, {'taxonomy': 'nonexistent', 'context': 'view'}])
+    add('rest_tax_get_item', [0, {'taxonomy': 'category', 'context': 'view'}, 'GET'])
+    add('rest_tax_get_item', [0, {'taxonomy': 'category', 'context': 'view'}, 'GET'], filters={'rest_prepare_taxonomy': {'__class': 'WP_Error', 'errors': {'filtered_tax': ['ok']}, 'error_data': []}})
+    add('rest_tax_get_item', [0, {'taxonomy': 'post_tag', 'context': 'embed'}, 'GET'])
+    add('rest_tax_get_item', [1, {'taxonomy': 'category', 'context': 'edit'}, 'GET'])
+    add('rest_tax_get_item', [0, {'taxonomy': 'nonexistent', 'context': 'view'}, 'GET'])
+    add('rest_tax_get_item', [0, {'taxonomy': 'category', 'context': 'view'}, 'HEAD'], filters={'rest_prepare_taxonomy': {'__class': 'WP_Error', 'errors': {'filtered_head': ['ok']}, 'error_data': []}})
+    add('rest_tax_prepare_links', ['category'])
+    add('rest_tax_prepare_links', ['post_tag'])
+
+    # 3. WP_REST_Terms_Controller
+    for tax in ('category', 'post_tag'):
+        add('rest_terms_construct', [tax])
+        add('rest_terms_register_routes', [tax])
+        add('rest_terms_item_schema', [tax])
+    for tax in ('category', 'post_tag', 'link_category', 'bogus'):
+        add('rest_terms_allowed', [tax])
+    add('rest_terms_collection_params', ['category'], filter_patch_array={'rest_category_collection_params': {'custom_param': {'type': 'string'}}})
+    add('rest_terms_collection_params', ['post_tag'], filter_patch_array={'rest_post_tag_collection_params': {'custom_tag_param': {'type': 'boolean'}}})
+    add('rest_terms_get_term', ['category', 10])
+    add('rest_terms_get_term', ['category', 20])
+    add('rest_terms_get_term', ['category', 0])
+    add('rest_terms_get_term', ['category', 99999])
+    add('rest_terms_get_item_perm', ['category', 0, {'id': 10, 'context': 'view'}])
+    add('rest_terms_get_item_perm', ['category', 0, {'id': 10, 'context': 'edit'}])
+    add('rest_terms_get_item_perm', ['category', 1, {'id': 10, 'context': 'edit'}])
+    add('rest_terms_get_item_perm', ['category', 0, {'id': 99999, 'context': 'view'}])
+    add('rest_terms_get_item', ['category', 0, {'id': 10, 'context': 'view'}, 'GET'], record_hooks=['rest_prepare_category'])
+    add('rest_terms_get_item', ['category', 0, {'id': 11, 'context': 'view'}, 'GET'])
+    add('rest_terms_get_item', ['category', 0, {'id': 10, 'context': 'embed'}, 'GET'])
+    add('rest_terms_get_item', ['category', 0, {'id': 10, 'context': 'view'}, 'HEAD'], record_hooks=['rest_prepare_category'])
+    add('rest_terms_get_items', ['category', 0, {'per_page': 5, 'page': 1}, 'GET'], record_hooks=['rest_category_query'])
+    add('rest_terms_get_items', ['category', 0, {'per_page': 5, 'page': 1}, 'HEAD'])
+    add('rest_terms_prepare_db', ['category', {'name': 'Prep', 'slug': 'prep', 'description': 'd', 'parent': 10}], record_hooks=['rest_pre_insert_category'])
+    add('rest_terms_create_perm', ['category', 0])
+    add('rest_terms_create_perm', ['category', 1])
+    add('rest_terms_create_perm', ['post_tag', 1])
+    add('rest_terms_create_perm', ['link_category', 1])
+    add('rest_terms_create', ['post_tag', 1, {'name': 'Bad Parent', 'parent': 10}])
+    add('rest_terms_create', ['category', 1, {'name': 'Missing Parent', 'parent': 99999}])
+    add('rest_terms_create', ['category', 1, {'name': 'News'}])
+    add('rest_terms_create', ['category', 1, {'name': 'REST Created Cat', 'description': 'via rest'}], snapshot=True, record_hooks=['rest_pre_insert_category', 'rest_insert_category', 'rest_after_insert_category'])
+    add('rest_terms_update_perm', ['category', 0, {'id': 10}])
+    add('rest_terms_update_perm', ['category', 1, {'id': 10}])
+    add('rest_terms_update_perm', ['category', 1, {'id': 99999}])
+    add('rest_terms_update', ['post_tag', 1, {'id': 20, 'parent': 10}])
+    add('rest_terms_update', ['category', 1, {'id': 10, 'parent': 99999}])
+    add('rest_terms_update', ['category', 1, {'id': 15, 'name': 'REST Updated Cat', 'description': 'updated'}], snapshot=True, record_hooks=['rest_pre_insert_category', 'rest_insert_category', 'rest_after_insert_category'])
+    add('rest_terms_delete_perm', ['category', 0, {'id': 15}])
+    add('rest_terms_delete_perm', ['category', 1, {'id': 15}])
+    add('rest_terms_delete_perm', ['category', 1, {'id': 99999}])
+    add('rest_terms_delete', ['category', 1, {'id': 15, 'force': False}])
+    add('rest_terms_delete', ['category', 1, {'id': 15, 'force': True}], snapshot=True, record_hooks=['rest_delete_category'])
+
+    # 4. WP_REST_Term_Search_Handler
+    add('rest_term_search_construct')
+    add('rest_term_search_items', [{'subtype': ['any'], 'search': 'News', 'page': 1, 'per_page': 10}], record_hooks=['rest_term_search_query'])
+    add('rest_term_search_items', [{'subtype': ['post_tag'], 'page': 1, 'per_page': 10}])
+    add('rest_term_search_prepare_item', [10, ['id', 'title', 'url', 'type']])
+    add('rest_term_search_prepare_item', [20, ['id', 'title']])
+    add('rest_term_search_prepare_links', [10])
+    add('rest_term_search_prepare_links', [20])
+
+    # 5. WP_Sitemaps_Taxonomies
+    add('sitemaps_tax_construct')
+    add('sitemaps_tax_subtypes', [])
+    add('sitemaps_tax_subtypes', [], filters={'wp_sitemaps_taxonomies': {'category': True}})
+    add('sitemaps_tax_query_args', ['category'], record_hooks=['wp_sitemaps_taxonomies_query_args'])
+    add('sitemaps_tax_url_list', [1, 'category'], record_hooks=['wp_sitemaps_taxonomies_pre_url_list', 'wp_sitemaps_taxonomies_entry', 'wp_sitemaps_taxonomies_query_args'])
+    add('sitemaps_tax_url_list', [1, 'link_category'])
+    add('sitemaps_tax_url_list', [1, 'category'], filters={'wp_sitemaps_taxonomies_pre_url_list': [{'loc': 'http://example.org/custom'}]})
+    add('sitemaps_tax_max_pages', [''])
+    add('sitemaps_tax_max_pages', ['category'], record_hooks=['wp_sitemaps_taxonomies_pre_max_num_pages', 'wp_sitemaps_taxonomies_query_args'])
+    add('sitemaps_tax_max_pages', ['category'], filters={'wp_sitemaps_taxonomies_pre_max_num_pages': 7})
+    return calls
+
+
+def rest_attachments_controller_calls(fixture):
+    calls = []
+    fdir = str(fixture) if fixture is not None else ''
+    img_png = f'{fdir}/img.png'
+    txt_file = f'{fdir}/hello.txt'
+    bad_png = f'{fdir}/text.png'
+
+    def add(fn, args=(), **extra):
+        calls.append({'fn': fn, 'args': list(args), **extra})
+
+    # 1. register_routes (client-side media processing off vs on)
+    add('rest_att_register_routes', [False])
+    add('rest_att_register_routes', [True])
+
+    # 2. get_endpoint_args_for_item_schema & url validate_callback
+    add('rest_att_endpoint_args', ['POST'])
+    add('rest_att_endpoint_args', ['PUT'])
+    add('rest_att_validate_url_arg', ['http://127.0.0.1/image.png'])
+    add('rest_att_validate_url_arg', ['ftp://example.com/image.png'])
+
+    # 3. get_media_types, get_collection_params, get_item_schema
+    add('rest_att_media_types')
+    add('rest_att_collection_params')
+    add('rest_att_item_schema')
+
+    # 4. get_filename_from_disposition
+    add('rest_att_filename_from_disp', [['attachment; filename="photo.png"']])
+    add('rest_att_filename_from_disp', [['attachment; filename=plain.jpg']])
+    add('rest_att_filename_from_disp', [['inline']])
+    add('rest_att_filename_from_disp', [['attachment; filename=""']])
+    add('rest_att_filename_from_disp', [['attachment; filename="first.png"', 'attachment; filename="second.jpg"']])
+
+    # 5. get_special_image_sizes & dimension_exceeds_max
+    add('rest_att_special_sizes')
+    add('rest_att_dim_exceeds', [150, 150, 1])
+    add('rest_att_dim_exceeds', [151, 150, 1])
+    add('rest_att_dim_exceeds', [152, 150, 1])
+    add('rest_att_dim_exceeds', [500, 0, 1])
+
+    # 6. validate_image_size_names
+    add('rest_att_validate_size_names', ['thumbnail', 'image_size'])
+    add('rest_att_validate_size_names', ['scaled', 'image_size'])
+    add('rest_att_validate_size_names', ['source_original', 'image_size'])
+    add('rest_att_validate_size_names', ['bogus_size', 'image_size'])
+    add('rest_att_validate_size_names', [['thumbnail', 'medium'], 'image_size'])
+    add('rest_att_validate_size_names', [['thumbnail', 'scaled'], 'image_size'])
+    add('rest_att_validate_size_names', [123, 'image_size'])
+
+    # 7. validate_image_dimensions
+    add('rest_att_validate_dims', [0, 100, 'thumbnail', 2001])
+    add('rest_att_validate_dims', [1000, 800, 'original', 2001])
+    add('rest_att_validate_dims', [800, 1000, 'original', 2001])
+    add('rest_att_validate_dims', [500, 500, 'original', 2001])
+    add('rest_att_validate_dims', [500, 500, 'scaled', 2001])
+    add('rest_att_validate_dims', [500, 500, 'full', 2001])
+    add('rest_att_validate_dims', [500, 500, 'animated_video_poster', 2001])
+    add('rest_att_validate_dims', [150, 150, 'thumbnail', 2001])
+    add('rest_att_validate_dims', [200, 150, 'thumbnail', 2001])
+    add('rest_att_validate_dims', [150, 200, 'thumbnail', 2001])
+    add('rest_att_validate_dims', [100, 100, 'no_such_size', 2001])
+
+    # 8. filter_wp_unique_filename
+    add('rest_att_filter_unique_fn', ['photo-150x150-1.jpg', fdir, 1, 'photo.jpg'])
+    add('rest_att_filter_unique_fn', ['photo-scaled-2.jpg', fdir, 2, 'photo.jpg'])
+    add('rest_att_filter_unique_fn', ['other-150x150-1.jpg', fdir, 1, 'photo.jpg'])
+    add('rest_att_filter_unique_fn', ['photo-150x150-1.jpg', fdir, '', 'photo.jpg'])
+    add('rest_att_filter_unique_fn', ['photo-150x150-1.jpg', fdir, 1, None])
+
+    # 9. get_attachment_upload_subdir
+    add('rest_att_upload_subdir', ['/var/www/uploads', '/var/www/uploads/2025/01/a.jpg'])
+    add('rest_att_upload_subdir', ['/var/www/uploads', '/var/www/uploads/a.jpg'])
+    add('rest_att_upload_subdir', ['/var/www/uploads', '/var/www/uploads-other/a.jpg'])
+    add('rest_att_upload_subdir', ['/var/www/uploads', '/var/www/uploads/2025/../secret/a.jpg'])
+    add('rest_att_upload_subdir', ['', '/var/www/uploads/a.jpg'])
+
+    # 10. get_sideloaded_file_names & validate_sub_size_provenance
+    add('rest_att_sideloaded_names', [2001, True])
+    add('rest_att_sideloaded_names', [2001, False])
+    add('rest_att_validate_provenance', [2001, [{'image_size': 'thumbnail', 'file': 'a-150x150.jpg'}]])
+    add('rest_att_validate_provenance', [2001, [{'image_size': 'thumbnail', 'file': 'evil.jpg'}]])
+
+    # 11. check_upload_size & remove_client_side_media_processing_filters
+    add('rest_att_check_upload_size', [{'tmp_name': img_png}])
+    add('rest_att_remove_csmp_filters')
+
+    # 12. create_item_permissions_check (incl. wp_prevent_unsupported_mime_type_uploads hook)
+    add('rest_att_create_perm', [0, {}, {}, False])
+    add('rest_att_create_perm', [1, {'id': 2001}, {}, False])
+    add('rest_att_create_perm', [1, {}, {}, False])
+    add('rest_att_create_perm', [1, {}, {'file': {'type': 'image/x-unsupported-test'}}, False])
+    add('rest_att_create_perm', [1, {}, {'file': {'type': 'image/x-unsupported-test'}}, False], filters={'wp_prevent_unsupported_mime_type_uploads': False})
+    add('rest_att_create_perm', [1, {'generate_sub_sizes': False}, {'file': {'type': 'image/x-unsupported-test'}}, True])
+    add('rest_att_create_perm', [1, {}, {'file': {'type': 'image/heic'}}, False])
+    add('rest_att_create_perm', [1, {}, {'file': {'type': 'image/svg+xml'}}, False])
+
+    # 13. sideload_item_permissions_check
+    add('rest_att_sideload_perm', [0, {'id': 2001}])
+    add('rest_att_sideload_perm', [1, {'id': 2001}])
+    add('rest_att_sideload_perm', [1, {'id': 99999}])
+
+    # 14. prepare_item_for_database
+    add('rest_att_prepare_db', [{'title': 'My Title', 'caption': 'Cap', 'description': 'Desc', 'post': 1001}])
+    add('rest_att_prepare_db', [{'caption': {'raw': 'Raw Cap'}, 'description': {'raw': 'Raw Desc'}}])
+
+    # 15. handle_featured_media
+    add('rest_att_handle_featured_media', [2002, 2001, False])
+    add('rest_att_handle_featured_media', [2002, 2001, True])
+    add('rest_att_handle_featured_media', [0, 2001, True])
+
+    # 16. upload_from_data & upload_from_file
+    add('rest_att_upload_from_data', ['', {}, fdir])
+    add('rest_att_upload_from_data', [img_png, {}, fdir])
+    add('rest_att_upload_from_data', [img_png, {'content_type': ['image/png']}, fdir])
+    add('rest_att_upload_from_data', [img_png, {'content_type': ['image/png'], 'content_disposition': ['inline']}, fdir])
+    add('rest_att_upload_from_data', [img_png, {'content_type': ['image/png'], 'content_disposition': ['attachment; filename="updata.png"'], 'content_md5': ['deadbeef']}, fdir])
+    add('rest_att_upload_from_data', [img_png, {'content_type': ['image/png'], 'content_disposition': ['attachment; filename="updata.png"']}, fdir])
+    add('rest_att_upload_from_file', ['', '', {}, fdir])
+    add('rest_att_upload_from_file', [img_png, 'upfile.png', {'content_md5': ['deadbeef']}, fdir])
+    add('rest_att_upload_from_file', [img_png, 'upfile.png', {}, fdir])
+
+    # 17. insert_attachment (fires rest_insert_attachment)
+    add('rest_att_insert_attachment', [{'title': 'Inserted Img', 'post': 1001}, img_png, {'content_type': 'image/png', 'content_disposition': 'attachment; filename="ins.png"'}, fdir])
+
+    # 18. create_item_from_url
+    add('rest_att_create_from_url', [0, 'http://example.com/a.png'])
+    add('rest_att_create_from_url', [1, 'http://example.com/'])
+    add('rest_att_create_from_url', [1, 'http://example.com/evil.php'])
+    add('rest_att_create_from_url', [1, 'http://example.com/a.png'], filters={'pre_http_request': {'__class': 'WP_Error', 'errors': {'http_blocked': ['blocked']}, 'error_data': []}})
+
+    # 19. create_item (fires rest_after_insert_attachment, wp_generate_attachment_metadata)
+    add('rest_att_create_item', [{'post': 2001}, img_png, {}, fdir])
+    add('rest_att_create_item', [{'title': 'Created Img', 'alt_text': 'Alt Text', 'generate_sub_sizes': False}, img_png, {'content_type': 'image/png', 'content_disposition': 'attachment; filename="created.png"'}, fdir])
+
+    # 20. update_item (fires rest_after_insert_attachment)
+    add('rest_att_update_item', [{'id': 2002, 'post': 2001}])
+    add('rest_att_update_item', [{'id': 2002, 'title': 'Updated B', 'caption': 'New Cap', 'description': 'New Desc', 'alt_text': 'New Alt', 'post': 1001}])
+
+    # 21. prepare_item_for_response hooks:
+    #     the_content, get_the_excerpt, the_excerpt, fallback_intermediate_image_sizes,
+    #     image_editor_output_format, image_save_progressive, rest_prepare_attachment
+    add('rest_att_prepare_response', [2001, {'context': 'edit'}], filters={'the_content': 'FILT_DESC', 'get_the_excerpt': 'FILT_CAP', 'the_excerpt': 'FILT_EXCERPT', 'image_editor_output_format': {'image/jpeg': 'image/webp'}, 'image_save_progressive': True})
+    add('rest_att_prepare_response', [2003, {'context': 'edit'}], filters={'the_content': 'PDF_DESC', 'the_excerpt': 'PDF_CAP', 'fallback_intermediate_image_sizes': ['thumbnail']})
+    add('rest_att_prepare_response', [2001, {'context': 'view'}, True], filters={'the_content': 'IMG_DESC', 'the_excerpt': 'IMG_CAP'})
+
+    # 22. wp_edited_image_metadata hook
+    add('rest_att_edited_meta_hook', [{'width': 100, 'height': 80}, 2002, 2001], filter_patch_array={'wp_edited_image_metadata': {'edited_by_hook': True}})
+
+    # 23. sideload_item (valid, non-image error, bad image error)
+    add('rest_att_sideload_item', [{'id': 99999, 'image_size': 'thumbnail'}, img_png, {}, fdir])
+    add('rest_att_sideload_item', [{'id': 2002, 'image_size': 'thumbnail'}, bad_png, {'content_type': 'image/png', 'content_disposition': 'attachment; filename="b-3x2.png"'}, fdir])
+    add('rest_att_sideload_item', [{'id': 2002, 'image_size': 'thumbnail'}, img_png, {'content_type': 'image/png', 'content_disposition': 'attachment; filename="b-3x2.png"'}, fdir])
+
+    # 24. finalize_item (invalid provenance, grouped special size error, valid finalize + wp_generate_attachment_metadata)
+    add('rest_att_finalize_item', [{'id': 2002, 'sub_sizes': [{'image_size': 'thumbnail', 'file': 'not-sideloaded.png'}]}])
+    add('rest_att_finalize_item', [{'id': 2002, 'sub_sizes': [{'image_size': ['thumbnail', 'scaled'], 'file': 'b-3x2.png'}]}])
+    add('rest_att_finalize_item', [{'id': 2002, 'sub_sizes': [{'image_size': 'thumbnail', 'file': 'b-3x2.png', 'width': 3, 'height': 2, 'mime_type': 'image/png', 'filesize': 70}]}], filter_patch_array={'wp_generate_attachment_metadata': {'finalized_hook': True}})
+
+    return calls
+
+
+def ability_categories_upgrader_calls(fixture):
+    calls = []
+    fdir = str(fixture) if fixture is not None else ''
+
+    def add(fn, args=(), **extra):
+        calls.append({'fn': fn, 'args': list(args), **extra})
+
+    # 1. WP_Ability_Category (__construct, prepare_properties, getters, __sleep, __wakeup)
+    add('ability_category_new', ['data-export', {'label': 'Data Export', 'description': 'Export data', 'meta': {'tier': 'core'}}])
+    add('ability_category_new', ['simple', {'label': 'Simple', 'description': 'Simple desc'}])
+    add('ability_category_new', ['extra-prop', {'label': 'Extra', 'description': 'Desc', 'bogus': 123}])
+    add('ability_category_new', ['', {'label': 'Empty', 'description': 'Desc'}])
+    add('ability_category_new', ['no-label', {'description': 'Desc'}])
+    add('ability_category_new', ['bad-label', {'label': 42, 'description': 'Desc'}])
+    add('ability_category_new', ['no-desc', {'label': 'Label'}])
+    add('ability_category_new', ['bad-meta', {'label': 'Label', 'description': 'Desc', 'meta': 'not-array'}])
+    add('ability_category_serialize')
+
+    # 2. WP_Ability_Categories_Registry (register, unregister, get_all_registered, is_registered, get_registered, __sleep, __wakeup, wp_register_ability_category_args)
+    add('ability_categories_registry_lifecycle')
+
+    # 3. WP_Ability_Categories_Registry::get_instance, wp_abilities_api_categories_init, wp_register_core_ability_categories, wp_*_ability_category*
+    add('ability_categories_api_functions')
+
+    # 4. WP_REST_Abilities_V1_Categories_Controller (register_routes, get_collection_params, get_item_schema, permissions, prepare_item_for_response, get_item, get_items)
+    add('rest_ability_cat_register_routes')
+    add('rest_ability_cat_collection_params')
+    add('rest_ability_cat_item_schema')
+    add('rest_ability_cat_permissions', [0])
+    add('rest_ability_cat_permissions', [1])
+    add('rest_ability_cat_prepare_item', ['site', {}])
+    add('rest_ability_cat_prepare_item', ['site', {'context': 'embed'}])
+    add('rest_ability_cat_prepare_item', ['user', {'context': 'edit', '_fields': 'slug,label'}])
+    add('rest_ability_cat_get_item', [{'slug': 'site'}])
+    add('rest_ability_cat_get_item', [{'slug': 'user', 'context': 'embed'}])
+    add('rest_ability_cat_get_item', [{'slug': 'nonexistent'}])
+    add('rest_ability_cat_get_items', ['GET', {}])
+    add('rest_ability_cat_get_items', ['GET', {'per_page': 1, 'page': 1}])
+    add('rest_ability_cat_get_items', ['GET', {'per_page': 1, 'page': 2}])
+    add('rest_ability_cat_get_items', ['HEAD', {'per_page': 1, 'page': 1}])
+
+    # 5. File_Upload_Upgrader (__construct, cleanup)
+    add('file_upload_upgrader', ['empty', fdir])
+    add('file_upload_upgrader', ['upload_error', fdir])
+    add('file_upload_upgrader', ['numeric_missing', fdir])
+    add('file_upload_upgrader', ['numeric_existing', fdir])
+    add('file_upload_upgrader', ['compat_file_cleanup', fdir])
+    add('file_upload_upgrader', ['compat_missing', fdir])
+
+    return calls
+
+
+def imagick_customize_image_calls(fixture=None):
+    calls = []
+
+    def add(fn, args, **kw):
+        c = {'fn': fn, 'args': args}
+        c.update(kw)
+        calls.append(c)
+
+    fdir = str(fixture) if fixture is not None else '/tmp/wprs-imagick-fixture'
+
+    # 1. WP_Image_Editor_Imagick remaining 10 symbols
+    add('imagick_extra', ['set_imagick_time_limit', fdir])
+    add('imagick_extra', ['thumbnail_and_strip_meta', fdir])
+    add('imagick_extra', ['save_hooks', fdir])
+    add('imagick_extra', ['pdf_setup_and_load', fdir])
+
+    # 2. WP_Customize_Image_Control (4 deprecated methods)
+    add('customize_image_control', [])
+
+    # 3. WP_Customize_Background_Image_Control + Setting (3 methods)
+    add('customize_bg_image', [])
+
+    # 4. WP_Customize_Header_Image_Control (6 methods)
+    add('customize_header_image_control', ['props_and_template'])
+    add('customize_header_image_control', ['prepare_and_enqueue'])
+    add('customize_header_image_control', ['render_content', {'width': 1000, 'height': 250}, True])
+    add('customize_header_image_control', ['render_content', {'width': 800, 'height': 0}, True])
+    add('customize_header_image_control', ['render_content', {'width': 0, 'height': 300}, False])
+    add('customize_header_image_control', ['render_content', {'video': True, 'width': 1000, 'height': 250}, True])
+
+    # 5. WP_Customize_Header_Image_Setting (3 methods: sanitize, sanitize_choice, update)
+    add('customize_header_image_setting', ['sanitize', 'remove-header'])
+    add('customize_header_image_setting', ['sanitize', '  <b>random-default-image</b>  '])
+    add('customize_header_image_setting', ['sanitize', 12345])
+    add('customize_header_image_setting', ['sanitize', {
+        'attachment_id': 0,
+        'url': 'https://example.com/header.jpg',
+        'thumbnail_url': 'https://example.com/header-thumb.jpg',
+        'timestamp': 1700000000,
+        'width': 1200,
+        'height': 300,
+        'alt_text': '  My <b>Header</b>  ',
+        'attachment_parent': 0,
+        'evil_extra_key': 'should-be-dropped',
+    }])
+    add('customize_header_image_setting', ['sanitize', {
+        'choice': {
+            'url': 'https://example.com/legacy.jpg',
+            'width': '800',
+            'height': '200',
+            'unknown': 'dropped',
+        }
+    }])
+    add('customize_header_image_setting', ['sanitize', {'url': 'javascript:alert(1)'}])
+    add('customize_header_image_setting', ['sanitize', {'thumbnail_url': ''}])
+    add('customize_header_image_setting', ['sanitize', {'attachment_id': ['not-scalar']}])
+    add('customize_header_image_setting', ['sanitize', {'attachment_id': 1}])
+    add('customize_header_image_setting', ['update', 'remove-header'])
+    add('customize_header_image_setting', ['update', 'random-default-image'])
+    add('customize_header_image_setting', ['update', {
+        'url': 'https://example.com/h.jpg',
+        'thumbnail_url': 'https://example.com/h-t.jpg',
+        'width': 1000,
+        'height': 250,
+    }])
+    add('customize_header_image_setting', ['update', {
+        'attachment_id': 99,
+        'url': 'https://example.com/h2.jpg',
+        'thumbnail_url': 'https://example.com/h2-t.jpg',
+        'width': 1000,
+        'height': 250,
+    }])
+
+    return calls
+
+
+def oembed_classes_calls():
+    calls = []
+
+    def add(fn, args):
+        calls.append({'fn': fn, 'args': args})
+
+    # WP_oEmbed: _add_provider_early, _remove_provider_early, sanitize_provider, oembed_providers
+    add('oembed_early_and_sanitize', [])
+    # WP_oEmbed: __call, _fetch_with_format, oembed_fetch_url, oembed_remote_get_args, oembed_linktypes, pre_oembed_result, oembed_result
+    add('oembed_call_and_fetch', [])
+    # WP_oEmbed_Controller: register_routes, oembed_default_width
+    add('oembed_controller', ['register_routes', None])
+    add('oembed_controller', ['register_routes', 720])
+    # WP_oEmbed_Controller: get_item, oembed_request_post_id
+    add('oembed_controller', ['get_item', 'https://unknown.example.com/nope', None])
+    add('oembed_controller', ['get_item', 'https://unknown.example.com/override', 1001])
+    # WP_oEmbed_Controller: get_proxy_item, oembed_result, rest_oembed_ttl
+    add('oembed_controller', ['get_proxy_item', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'])
+    # WP_Embed: __construct, maybe_run_ajax_cache, run_shortcode, shortcode, autoembed, autoembed_callback, cache_oembed, delete_oembed_caches, find_oembed_post_id + 4 hooks
+    add('wp_embed_class', ['construct'])
+    add('wp_embed_class', ['maybe_run_ajax_cache', None, False])
+    add('wp_embed_class', ['maybe_run_ajax_cache', 1001, False])
+    add('wp_embed_class', ['maybe_run_ajax_cache', 1001, True])
+    add('wp_embed_class', ['run_shortcode_and_autoembed'])
+    add('wp_embed_class', ['cache_and_delete', 1001])
+    add('wp_embed_class', ['find_oembed_post_id'])
+
+    return calls
+
+
+def embed_functions_calls():
+    calls = []
+
+    def add(fn, args):
+        calls.append({'fn': fn, 'args': args})
+
+    # _wp_oembed_get_object, wp_oembed_register_route
+    add('embed_object_and_route', [])
+    # wp_maybe_load_embeds, load_default_embeds, wp_audio_embed_handler, wp_video_embed_handler,
+    # wp_embed_handler_youtube + hook wp_embed_handler_youtube
+    add('embed_maybe_load_and_youtube', [])
+    # get_post_embed_url + post_embed_url, get_oembed_endpoint_url + oembed_endpoint_url,
+    # wp_oembed_add_discovery_links + oembed_discovery_links
+    add('embed_urls_and_discovery', [])
+    # get_post_embed_html + embed_html, get_oembed_response_data + oembed_min_max_width + oembed_response_data,
+    # get_oembed_response_data_rich, get_oembed_response_data_for_url + oembed_request_post_id,
+    # wp_filter_pre_oembed_result
+    add('embed_html_and_response_data', [])
+    # _oembed_create_xml, _oembed_rest_pre_serve_request
+    add('embed_xml_and_serve', [])
+    # wp_filter_oembed_iframe_title_attribute + oembed_iframe_title_attribute
+    add('embed_iframe_title_filter', [])
+    # wp_embed_excerpt_attachment, wp_enqueue_embed_styles, print_embed_scripts, print_embed_sharing_dialog
+    add('embed_template_remaining', [])
+
+    return calls
+
+
+class LocalFtpServer:
+    """Deterministic in-memory loopback FTP server for WP_Filesystem_{FTPext,ftpsockets} parity."""
+
+    def __init__(self):
+        import socket
+        import threading
+
+        self._lock = threading.Lock()
+        self._stop = False
+        self.reset()
+        self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._sock.bind(('127.0.0.1', 0))
+        self.port = self._sock.getsockname()[1]
+        self._sock.listen(16)
+        self._sock.settimeout(0.2)
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+        self._thread.start()
+
+    def reset(self):
+        with self._lock:
+            self.dirs = {'/': 0o755}
+            self.files = {}
+
+    def stop(self):
+        self._stop = True
+        try:
+            self._sock.close()
+        except OSError:
+            pass
+        self._thread.join(timeout=2.0)
+
+    def _serve(self):
+        import threading
+
+        while not self._stop:
+            try:
+                conn, _ = self._sock.accept()
+            except OSError:
+                continue
+            t = threading.Thread(target=self._handle_client, args=(conn,), daemon=True)
+            t.start()
+
+    @staticmethod
+    def _norm(cwd, arg):
+        import posixpath
+
+        if not arg:
+            return cwd
+        if arg.startswith('/'):
+            p = posixpath.normpath(arg)
+        else:
+            p = posixpath.normpath(posixpath.join(cwd, arg))
+        return p if p.startswith('/') else '/' + p
+
+    @staticmethod
+    def _mode_str(is_dir, mode):
+        lead = 'd' if is_dir else '-'
+        bits = ''
+        for shift in (6, 3, 0):
+            v = (mode >> shift) & 7
+            bits += ('r' if v & 4 else '-') + ('w' if v & 2 else '-') + ('x' if v & 1 else '-')
+        return lead + bits
+
+    def _handle_client(self, conn):
+        import posixpath
+        import socket
+
+        conn.settimeout(5.0)
+        cwd = '/'
+        user = ''
+        authed = False
+        rnfr = None
+        pasv_sock = None
+
+        def send(line):
+            conn.sendall((line + '\r\n').encode('utf-8'))
+
+        def close_pasv():
+            nonlocal pasv_sock
+            if pasv_sock is not None:
+                try:
+                    pasv_sock.close()
+                except OSError:
+                    pass
+                pasv_sock = None
+
+        try:
+            send('220 Local WPRS FTP Server')
+            buf = b''
+            while not self._stop:
+                while b'\n' not in buf:
+                    chunk = conn.recv(4096)
+                    if not chunk:
+                        return
+                    buf += chunk
+                raw_line, buf = buf.split(b'\n', 1)
+                line = raw_line.decode('utf-8', errors='replace').rstrip('\r')
+                if not line:
+                    continue
+                parts = line.split(' ', 1)
+                cmd = parts[0].upper()
+                arg = parts[1] if len(parts) > 1 else ''
+
+                if cmd == 'USER':
+                    user = arg.strip()
+                    send('331 Password required')
+                elif cmd == 'PASS':
+                    if user == 'wpuser' and arg == 'wppass':
+                        authed = True
+                        send('230 Logged in')
+                    else:
+                        authed = False
+                        send('530 Login incorrect')
+                elif cmd == 'QUIT':
+                    send('221 Goodbye')
+                    return
+                elif not authed:
+                    send('530 Not logged in')
+                elif cmd == 'SYST':
+                    send('215 UNIX Type: L8')
+                elif cmd == 'FEAT':
+                    send('211-Features:\r\n MDTM\r\n SIZE\r\n211 End')
+                elif cmd == 'TYPE':
+                    send('200 Type set')
+                elif cmd == 'PWD':
+                    send(f'257 "{cwd}" is current directory')
+                elif cmd == 'CWD':
+                    target = self._norm(cwd, arg.strip())
+                    with self._lock:
+                        ok = target in self.dirs
+                    if ok:
+                        cwd = target
+                        send('250 OK')
+                    else:
+                        send('550 No such directory')
+                elif cmd == 'CDUP':
+                    cwd = posixpath.dirname(cwd) or '/'
+                    send('250 OK')
+                elif cmd == 'PASV':
+                    close_pasv()
+                    pasv_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                    pasv_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    pasv_sock.bind(('127.0.0.1', 0))
+                    pasv_sock.listen(1)
+                    pasv_sock.settimeout(5.0)
+                    p = pasv_sock.getsockname()[1]
+                    send(f'227 Entering Passive Mode (127,0,0,1,{p >> 8},{p & 255}).')
+                elif cmd == 'MKD':
+                    target = self._norm(cwd, arg.strip())
+                    parent = posixpath.dirname(target)
+                    with self._lock:
+                        if parent in self.dirs and target not in self.dirs and target not in self.files:
+                            self.dirs[target] = 0o755
+                            ok = True
+                        else:
+                            ok = False
+                    if ok:
+                        send(f'257 "{target}" created')
+                    else:
+                        send('550 Cannot create directory')
+                elif cmd == 'RMD':
+                    target = self._norm(cwd, arg.strip())
+                    prefix = '/' if target == '/' else target + '/'
+                    with self._lock:
+                        has_child = any(k.startswith(prefix) and k != target for k in self.dirs) or any(
+                            k.startswith(prefix) for k in self.files
+                        )
+                        if target != '/' and target in self.dirs and not has_child:
+                            del self.dirs[target]
+                            ok = True
+                        else:
+                            ok = False
+                    send('250 Removed' if ok else '550 Cannot remove directory')
+                elif cmd == 'DELE':
+                    target = self._norm(cwd, arg.strip())
+                    with self._lock:
+                        ok = self.files.pop(target, None) is not None
+                    send('250 Deleted' if ok else '550 Not found')
+                elif cmd == 'RNFR':
+                    target = self._norm(cwd, arg.strip())
+                    with self._lock:
+                        exists = target in self.files or target in self.dirs
+                    if exists:
+                        rnfr = target
+                        send('350 Ready for RNTO')
+                    else:
+                        rnfr = None
+                        send('550 Not found')
+                elif cmd == 'RNTO':
+                    target = self._norm(cwd, arg.strip())
+                    parent = posixpath.dirname(target)
+                    with self._lock:
+                        ok = False
+                        if rnfr is not None and parent in self.dirs:
+                            if rnfr in self.files:
+                                self.files[target] = self.files.pop(rnfr)
+                                ok = True
+                            elif rnfr in self.dirs and rnfr != '/':
+                                old_pref = rnfr + '/'
+                                new_pref = target + '/'
+                                moved_dirs = {
+                                    (target if k == rnfr else new_pref + k[len(old_pref):]): v
+                                    for k, v in list(self.dirs.items())
+                                    if k == rnfr or k.startswith(old_pref)
+                                }
+                                for k in list(self.dirs.keys()):
+                                    if k == rnfr or k.startswith(old_pref):
+                                        del self.dirs[k]
+                                self.dirs.update(moved_dirs)
+                                moved_files = {
+                                    (new_pref + k[len(old_pref):]): v
+                                    for k, v in list(self.files.items())
+                                    if k.startswith(old_pref)
+                                }
+                                for k in list(self.files.keys()):
+                                    if k.startswith(old_pref):
+                                        del self.files[k]
+                                self.files.update(moved_files)
+                                ok = True
+                    rnfr = None
+                    send('250 Renamed' if ok else '550 Cannot rename')
+                elif cmd == 'SIZE':
+                    target = self._norm(cwd, arg.strip())
+                    with self._lock:
+                        entry = self.files.get(target)
+                    if entry is not None:
+                        send(f'213 {len(entry["data"])}')
+                    else:
+                        send('550 Not found')
+                elif cmd == 'MDTM':
+                    target = self._norm(cwd, arg.strip())
+                    with self._lock:
+                        entry = self.files.get(target)
+                    if entry is not None:
+                        send('213 20231114221320')
+                    else:
+                        send('550 Not found')
+                elif cmd == 'SITE':
+                    sp = arg.strip().split(' ', 2)
+                    if len(sp) == 3 and sp[0].upper() == 'CHMOD':
+                        try:
+                            mode = int(sp[1], 8)
+                        except ValueError:
+                            send('500 Invalid mode')
+                            continue
+                        target = self._norm(cwd, sp[2].strip())
+                        with self._lock:
+                            if target in self.files:
+                                self.files[target]['mode'] = mode
+                                ok = True
+                            elif target in self.dirs:
+                                self.dirs[target] = mode
+                                ok = True
+                            else:
+                                ok = False
+                        send('200 OK' if ok else '550 Not found')
+                    else:
+                        send('500 Unknown SITE')
+                elif cmd == 'RETR':
+                    target = self._norm(cwd, arg.strip())
+                    with self._lock:
+                        entry = self.files.get(target)
+                        data = entry['data'] if entry is not None else None
+                    if data is None or pasv_sock is None:
+                        close_pasv()
+                        send('550 Not found')
+                    else:
+                        send('150 Opening data connection')
+                        data_conn, _ = pasv_sock.accept()
+                        try:
+                            data_conn.sendall(data)
+                        finally:
+                            data_conn.close()
+                            close_pasv()
+                        send('226 Transfer complete')
+                elif cmd == 'STOR':
+                    target = self._norm(cwd, arg.strip())
+                    parent = posixpath.dirname(target)
+                    with self._lock:
+                        ok = parent in self.dirs
+                    if not ok or pasv_sock is None:
+                        close_pasv()
+                        send('550 Cannot store')
+                    else:
+                        send('150 Opening data connection')
+                        data_conn, _ = pasv_sock.accept()
+                        chunks = []
+                        try:
+                            while True:
+                                c = data_conn.recv(8192)
+                                if not c:
+                                    break
+                                chunks.append(c)
+                        finally:
+                            data_conn.close()
+                            close_pasv()
+                        with self._lock:
+                            self.files[target] = {'data': b''.join(chunks), 'mode': 0o644, 'mtime': 1700000000}
+                        send('226 Transfer complete')
+                elif cmd in ('NLST', 'LIST'):
+                    toks = [t for t in arg.strip().split(' ') if t]
+                    path_toks = [t for t in toks if not t.startswith('-')]
+                    raw_target = ' '.join(path_toks)
+                    target = self._norm(cwd, raw_target)
+                    with self._lock:
+                        in_files = target in self.files
+                        in_dirs = target in self.dirs
+                        lines = []
+                        if cmd == 'NLST':
+                            if in_files:
+                                lines = [raw_target or posixpath.basename(target)]
+                            elif in_dirs:
+                                prefix = '/' if target == '/' else target + '/'
+                                children = []
+                                for k in sorted(self.dirs.keys()):
+                                    if k != target and k.startswith(prefix):
+                                        rest = k[len(prefix):]
+                                        if '/' not in rest:
+                                            children.append(rest)
+                                for k in sorted(self.files.keys()):
+                                    if k.startswith(prefix):
+                                        rest = k[len(prefix):]
+                                        if '/' not in rest:
+                                            children.append(rest)
+                                lines = sorted(children)
+                        else:
+                            if in_files:
+                                ent = self.files[target]
+                                mstr = self._mode_str(False, ent['mode'])
+                                lines = [f'{mstr} 1 wpuser wpgroup {len(ent["data"])} Nov 14 2023 {posixpath.basename(target)}']
+                            elif in_dirs:
+                                dmode = self._mode_str(True, self.dirs[target])
+                                lines.append(f'{dmode} 1 wpuser wpgroup 0 Nov 14 2023 .')
+                                lines.append(f'{dmode} 1 wpuser wpgroup 0 Nov 14 2023 ..')
+                                prefix = '/' if target == '/' else target + '/'
+                                items = []
+                                for k, m in self.dirs.items():
+                                    if k != target and k.startswith(prefix):
+                                        rest = k[len(prefix):]
+                                        if '/' not in rest:
+                                            items.append((rest, True, m, 0))
+                                for k, ent in self.files.items():
+                                    if k.startswith(prefix):
+                                        rest = k[len(prefix):]
+                                        if '/' not in rest:
+                                            items.append((rest, False, ent['mode'], len(ent['data'])))
+                                for name, is_d, m, sz in sorted(items):
+                                    mstr = self._mode_str(is_d, m)
+                                    lines.append(f'{mstr} 1 wpuser wpgroup {sz} Nov 14 2023 {name}')
+                    if (not in_files and not in_dirs) or pasv_sock is None:
+                        close_pasv()
+                        send('550 Not found')
+                    else:
+                        send('150 Opening ASCII data connection')
+                        data_conn, _ = pasv_sock.accept()
+                        try:
+                            payload = ('\r\n'.join(lines) + ('\r\n' if lines else '')).encode('utf-8')
+                            if payload:
+                                data_conn.sendall(payload)
+                        finally:
+                            data_conn.close()
+                            close_pasv()
+                        send('226 Transfer complete')
+                else:
+                    send(f'502 Command {cmd} not implemented')
+        except OSError:
+            pass
+        finally:
+            close_pasv()
+            try:
+                conn.close()
+            except OSError:
+                pass
+
+
+def fs_remote_calls(port, closed_port):
+    calls = []
+    # 1. WP_Filesystem_FTPext: constructor validation, connect errors, retry, full CRUD & parselisting
+    calls.append({'fn': 'fs_ftpext', 'args': [None, [['state'], ['connect'], ['state']]]})
+    calls.append({'fn': 'fs_ftpext', 'args': [
+        {'hostname': '127.0.0.1', 'port': closed_port, 'username': 'wpuser', 'password': 'wppass', 'connection_type': 'ftps'},
+        [['state'], ['connect'], ['state']],
+    ]})
+    calls.append({'fn': 'fs_ftpext', 'args': [
+        {'hostname': '127.0.0.1', 'port': port, 'username': 'wpuser', 'password': 'wrong'},
+        [['connect'], ['state']],
+    ]})
+    calls.append({'fn': 'fs_ftpext', 'args': [
+        {'hostname': '127.0.0.1', 'port': port, 'username': 'wpuser', 'password': 'wppass'},
+        [
+            ['connect'], ['cwd'],
+            ['mkdir', '/a'], ['mkdir', '/a/sub'], ['mkdir', ''], ['mkdir', '/m', 0o700],
+            ['exists', '/a'], ['exists', '/a/sub'], ['exists', ''], ['exists', '/nope'],
+            ['is_dir', '/a'], ['is_dir', '/a/sub'], ['is_dir', '/nope'],
+            ['put_contents', '/a/hello.txt', "line1\nline2\nline3"],
+            ['put_contents', '/a/.hidden', 'secret', 0o600],
+            ['put_contents', '/a/sub/deep.txt', 'deep'],
+            ['get_contents', '/a/hello.txt'], ['get_contents', '/a/nope.txt'],
+            ['get_contents_array', '/a/hello.txt'], ['get_contents_array', '/a/nope.txt'],
+            ['exists', '/a/hello.txt'], ['is_file', '/a/hello.txt'], ['is_file', '/a'],
+            ['is_readable', '/a/hello.txt'], ['is_writable', '/a/hello.txt'],
+            ['atime', '/a/hello.txt'], ['mtime', '/a/hello.txt'], ['mtime', '/a/nope.txt'],
+            ['size', '/a/hello.txt'], ['size', '/a/nope.txt'], ['touch', '/a/hello.txt', 1700000000, 1700000000],
+            ['chmod', '/a/hello.txt', 0o640], ['chmod', '/a/sub', 0o750, True], ['chmod', '/nope'],
+            ['chdir', '/a'], ['cwd'],
+            ['owner', 'hello.txt'], ['group', 'hello.txt'], ['getchmod', 'hello.txt'],
+            ['owner', '/a/hello.txt'], ['getchmod', '/a/hello.txt'],
+            ['chdir', '/'], ['cwd'],
+            ['dirlist', '/a'], ['dirlist', '/a', False], ['dirlist', '/a', True, True],
+            ['dirlist', '/a/hello.txt'], ['dirlist', '/nope'],
+            ['copy', '/a/hello.txt', '/a/copy.txt'], ['copy', '/a/hello.txt', '/a/copy.txt'],
+            ['copy', '/a/hello.txt', '/a/copy.txt', True, 0o600], ['copy', '/a/nope', '/a/x'],
+            ['move', '/a/copy.txt', '/a/moved.txt'], ['exists', '/a/copy.txt'], ['get_contents', '/a/moved.txt'],
+            ['delete', ''], ['delete', '/a/moved.txt', False, 'f'], ['exists', '/a/moved.txt'],
+            ['delete', '/a'], ['rmdir', '/a', True], ['exists', '/a'],
+            ['parselisting', '-rw-r--r-- 1 alice staff 1234 Jan 15 2024 hello.txt'],
+            ['parselisting', 'drwxr-xr-x 2 bob dev 4096 2025-03-20 14:05 subdir'],
+            ['parselisting', 'lrwxrwxrwx 1 root wheel 11 Nov 14 2023 link -> target.txt'],
+            ['parselisting', 'total 4'],
+            ['destruct'],
+        ],
+    ]})
+
+    # 2. WP_Filesystem_ftpsockets: constructor validation, connect errors, full CRUD
+    calls.append({'fn': 'fs_ftpsockets', 'args': [None, [['state'], ['connect'], ['state']]]})
+    calls.append({'fn': 'fs_ftpsockets', 'args': [
+        {'hostname': '127.0.0.1', 'port': str(closed_port), 'username': 'wpuser', 'password': 'wppass'},
+        [['state'], ['connect'], ['state']],
+    ]})
+    calls.append({'fn': 'fs_ftpsockets', 'args': [
+        {'hostname': '127.0.0.1', 'port': port, 'username': 'wpuser', 'password': 'wrong'},
+        [['connect'], ['state']],
+    ]})
+    calls.append({'fn': 'fs_ftpsockets', 'args': [
+        {'hostname': '127.0.0.1', 'port': port, 'username': 'wpuser', 'password': 'wppass'},
+        [
+            ['connect'], ['cwd'],
+            ['mkdir', '/s'], ['mkdir', '/s/sub'], ['mkdir', ''], ['mkdir', '/sm', 0o700],
+            ['exists', '/s'], ['exists', '/s/sub'], ['exists', ''], ['exists', '/nope'],
+            ['is_dir', '/s'], ['is_dir', '/s/sub'], ['is_dir', '/nope'],
+            ['put_contents', '/s/hello.txt', "line1\nline2\nline3"],
+            ['put_contents', '/s/.hidden', 'secret', 0o600],
+            ['put_contents', '/s/sub/deep.txt', 'deep'],
+            ['get_contents', '/s/hello.txt'], ['get_contents', '/s/nope.txt'],
+            ['get_contents_array', '/s/hello.txt'], ['get_contents_array', '/s/nope.txt'],
+            ['exists', '/s/hello.txt'], ['is_file', '/s/hello.txt'], ['is_file', '/s'],
+            ['is_readable', '/s/hello.txt'], ['is_writable', '/s/hello.txt'],
+            ['atime', '/s/hello.txt'], ['mtime', '/s/hello.txt'], ['mtime', '/s/nope.txt'],
+            ['size', '/s/hello.txt'], ['size', '/s/nope.txt'], ['touch', '/s/hello.txt', 1700000000, 1700000000],
+            ['chmod', '/s/hello.txt', 0o640], ['chmod', '/s/sub', 0o750, True], ['chmod', '/nope'],
+            ['chdir', '/s'], ['cwd'],
+            ['owner', 'hello.txt'], ['group', 'hello.txt'], ['getchmod', 'hello.txt'],
+            ['owner', '/s/hello.txt'], ['getchmod', '/s/hello.txt'],
+            ['chdir', '/'], ['cwd'],
+            ['dirlist', '/s'], ['dirlist', '/s', False], ['dirlist', '/s', True, True],
+            ['dirlist', '/s/hello.txt'], ['dirlist', '/nope'],
+            ['copy', '/s/hello.txt', '/s/copy.txt'], ['copy', '/s/hello.txt', '/s/copy.txt'],
+            ['copy', '/s/hello.txt', '/s/copy.txt', True, 0o600], ['copy', '/s/nope', '/s/x'],
+            ['move', '/s/copy.txt', '/s/moved.txt'], ['exists', '/s/copy.txt'], ['get_contents', '/s/moved.txt'],
+            ['delete', ''], ['delete', '/s/moved.txt', False, 'f'], ['exists', '/s/moved.txt'],
+            ['delete', '/s'], ['rmdir', '/s', True], ['exists', '/s'],
+            ['destruct'],
+        ],
+    ]})
+
+    # 3. WP_Filesystem_SSH2: constructor (no_ssh2_ext) + all 30 methods
+    calls.append({'fn': 'fs_ssh2', 'args': [
+        {'hostname': '127.0.0.1', 'username': 'wp', 'password': 'secret'},
+        [
+            ['state'], ['connect'], ['state'],
+            ['sftp_path', '/'], ['sftp_path', '/var/www/html'], ['sftp_path', 'rel/file.txt'],
+            ['set_sftp_link', '99'], ['sftp_path', '/'], ['sftp_path', '/a/b'], ['set_sftp_link', None],
+            ['run_command', 'ls'], ['run_command', 'ls', True],
+            ['get_contents', '/x'], ['get_contents_array', '/x'], ['put_contents', '/x', 'hi'],
+            ['cwd'], ['chdir', '/tmp'], ['chgrp', '/x', 'staff'], ['chmod', '/x', 0o644], ['chown', '/x', 'wp'],
+            ['owner', '/x'], ['getchmod', '/x'], ['group', '/x'],
+            ['copy', '/x', '/y'], ['move', '/x', '/y'], ['delete', '/x'], ['rmdir', '/x'],
+            ['exists', '/x'], ['is_file', '/x'], ['is_dir', '/x'],
+            ['is_readable', '/x'], ['is_writable', '/x'],
+            ['atime', '/x'], ['mtime', '/x'], ['size', '/x'], ['touch', '/x'],
+            ['mkdir', '/x'], ['dirlist', '/x'],
+        ],
+    ]})
+    return calls
+
+
+def run_fs_remote_suite(native, root, local, binary, config, selected):
+    suite = 'taxonomy-api:fs-remote'
+    if selected is not None and selected != suite:
+        return []
+    import socket
+
+    # Reserve an unused port for refused-connection tests.
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.bind(('127.0.0.1', 0))
+    closed_port = s.getsockname()[1]
+    s.close()
+
+    server = LocalFtpServer()
+    calls = fs_remote_calls(server.port, closed_port)
+    payload = {'setup': dataset(), 'calls': calls}
+    inputs = local / f'taxonomy-api-fs-remote-{os.getpid()}.json'
+    inputs.write_text(json.dumps(payload))
+    try:
+        server.reset()
+        expected = json.loads(native.wp('eval-file', str(root / 'harness/php/taxonomy-api-check.php'), str(inputs)))
+        server.reset()
+        result = subprocess.run([str(binary), 'taxonomy-api-check', '--config', str(config), str(inputs)],
+                                text=True, capture_output=True, timeout=600)
+    finally:
+        server.stop()
+        inputs.unlink(missing_ok=True)
+    if result.returncode:
+        raise RuntimeError(f'taxonomy-api-check failed: {result.stderr}')
+    actual = json.loads(result.stdout)
+    differences = []
+    for call, want, got in zip(calls, expected, actual):
+        if want != got:
+            differences.append({'call': call, 'reference': want, 'wprs': got})
+    if len(expected) != len(actual):
+        differences.append({'count': [len(expected), len(actual)]})
+    return [{
+        'id': suite,
+        'kind': 'taxonomy-api',
+        'passed': not differences,
+        'programs': len(calls),
+        'differences': differences[:int(os.environ.get('WPRS_DIFF_LIMIT', 25))],
+    }]
+
+
+def misc_rewrite_calls():
+    return [
+        {'id': 'got-rewrite-filters', 'fn': 'misc_rewrite_ops', 'args': ['got_rewrite_filters']},
+        {'id': 'insert-with-markers-hook', 'fn': 'misc_rewrite_ops', 'args': ['insert_with_markers_hook']},
+        {'id': 'save-mod-rewrite-rules', 'fn': 'misc_rewrite_ops', 'args': ['save_mod_rewrite_rules']},
+        {'id': 'iis7-and-save-dom', 'fn': 'misc_rewrite_ops', 'args': ['iis7_and_save_dom']},
+    ]
+
+
+def edit_tags_hooks_calls():
+    msg_pairs = [
+        ['category', 0],
+        ['category', 1],
+        ['category', 3],
+        ['category', 6],
+        ['post_tag', 2],
+        ['post_tag', 5],
+        ['link_category', 1],
+        ['link_category', 4],
+        ['custom_tax', 1],
+    ]
+    return [
+        {'id': 'edit-tag-messages-default', 'fn': 'edit_tag_messages_test', 'args': [msg_pairs, False]},
+        {'id': 'edit-tag-messages-filtered', 'fn': 'edit_tag_messages_test', 'args': [msg_pairs, True]},
+        {'id': 'edit-tag-form-category', 'fn': 'edit_tag_form_hooks_test', 'args': ['category', 10]},
+        {'id': 'edit-tag-form-post-tag', 'fn': 'edit_tag_form_hooks_test', 'args': ['post_tag', 20]},
+        {'id': 'edit-tag-form-link-category', 'fn': 'edit_tag_form_hooks_test', 'args': ['link_category', 40]},
+        {'id': 'edit-tags-category', 'fn': 'edit_tags_hooks_test', 'args': ['category']},
+        {'id': 'edit-tags-post-tag', 'fn': 'edit_tags_hooks_test', 'args': ['post_tag']},
+        {'id': 'edit-tags-link-category', 'fn': 'edit_tags_hooks_test', 'args': ['link_category']},
+    ]
+
+
+def custom_background_calls():
+    return [
+        {'fn': 'custom_background_lifecycle'},
+        {'fn': 'custom_background_take_action'},
+        {'fn': 'custom_background_admin_page'},
+        {'fn': 'custom_background_upload_and_ajax'},
+    ]
+
+
+def term_data_embed_hooks_calls():
+    return [
+        {'fn': 'block_bindings_term_data'},
+        {'fn': 'embed_theme_compat_hooks'},
+        {'fn': 'media_upload_misc_hooks'},
+    ]
+
+
+def site_icon_tag_cloud_calls():
+    return [
+        {'fn': 'site_icon_ops'},
+        {'fn': 'widget_tag_cloud_ops'},
+    ]
+
+
+def template_post_media_calls():
+    return [
+        {'fn': 'template_media_checklist_ops'},
+        {'fn': 'post_taxonomy_media_ops'},
+    ]
+
+
+def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
         + run_suite('taxonomy-api:taxonomy-class', native, root, local, binary, config, selected, taxonomy_class_calls())
@@ -2168,11 +3644,31 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:adjacent-image', native, root, local, binary, config, selected, adjacent_image_calls())
         + run_suite('taxonomy-api:insert-url-form', native, root, local, binary, config, selected, insert_url_form_calls())
         + run_suite('taxonomy-api:fs-direct', native, root, local, binary, config, selected, fs_direct_calls())
+        + run_fs_remote_suite(native, root, local, binary, config, selected)
         + run_suite('taxonomy-api:file-media-ops', native, root, local, binary, config, selected, file_media_ops_calls())
         + run_suite('taxonomy-api:media-ops', native, root, local, binary, config, selected, media_ops_calls())
         + run_suite('taxonomy-api:media-upload-hooks', native, root, local, binary, config, selected, media_upload_hook_calls())
         + run_suite('taxonomy-api:media-more', native, root, local, binary, config, selected, media_more_calls())
         + run_suite('taxonomy-api:media-templates', native, root, local, binary, config, selected, media_templates_calls())
+        + run_suite('taxonomy-api:media-remaining', native, root, local, binary, config, selected, media_remaining_calls())
+        + run_suite('taxonomy-api:image-walker-split', native, root, local, binary, config, selected, image_walker_split_calls(fixture))
+        + run_suite('taxonomy-api:terms-list-table', native, root, local, binary, config, selected, terms_list_table_calls())
+        + run_suite('taxonomy-api:media-list-table', native, root, local, binary, config, selected, media_list_table_calls())
+        + run_suite('taxonomy-api:image-editor-widgets', native, root, local, binary, config, selected, image_editor_widgets_calls(fixture))
+        + run_suite('taxonomy-api:media-widgets-sub', native, root, local, binary, config, selected, media_widgets_sub_calls())
+        + run_suite('taxonomy-api:custom-image-header', native, root, local, binary, config, selected, custom_image_header_calls(fixture))
+        + run_suite('taxonomy-api:rest-taxonomies-terms', native, root, local, binary, config, selected, rest_taxonomies_terms_calls())
+        + run_suite('taxonomy-api:rest-attachments-controller', native, root, local, binary, config, selected, rest_attachments_controller_calls(fixture))
+        + run_suite('taxonomy-api:ability-categories-upgrader', native, root, local, binary, config, selected, ability_categories_upgrader_calls(fixture))
+        + run_suite('taxonomy-api:imagick-customize-image', native, root, local, binary, config, selected, imagick_customize_image_calls(fixture))
+        + run_suite('taxonomy-api:oembed-classes', native, root, local, binary, config, selected, oembed_classes_calls())
+        + run_suite('taxonomy-api:embed-functions', native, root, local, binary, config, selected, embed_functions_calls())
+        + run_suite('taxonomy-api:misc-rewrite', native, root, local, binary, config, selected, misc_rewrite_calls())
+        + run_suite('taxonomy-api:edit-tags-hooks', native, root, local, binary, config, selected, edit_tags_hooks_calls())
+        + run_suite('taxonomy-api:custom-background', native, root, local, binary, config, selected, custom_background_calls())
+        + run_suite('taxonomy-api:term-data-embed-hooks', native, root, local, binary, config, selected, term_data_embed_hooks_calls())
+        + run_suite('taxonomy-api:site-icon-tag-cloud', native, root, local, binary, config, selected, site_icon_tag_cloud_calls())
+        + run_suite('taxonomy-api:template-post-media', native, root, local, binary, config, selected, template_post_media_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

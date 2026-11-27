@@ -55,6 +55,98 @@ pub fn get_user_request<C: RestContext>(
     }))
 }
 
+/// `class-wp-user-request.php::WP_User_Request::__construct( $post )` as an
+/// associative array of all 11 public properties.
+pub fn wp_user_request_value<C: RestContext>(ctx: &mut C, id: i64) -> Result<Value, RestError> {
+    let Some(post) = posts::get_post(ctx, id)? else {
+        return Ok(Value::Null);
+    };
+    let created_raw = field(&post, "post_date_gmt");
+    let modified_raw = field(&post, "post_modified_gmt");
+    let created_ts = if created_raw.is_empty() || created_raw == b"0000-00-00 00:00:00" {
+        Value::Bool(false)
+    } else {
+        Value::Int(timestamp(&created_raw)?)
+    };
+    let modified_ts = if modified_raw.is_empty() || modified_raw == b"0000-00-00 00:00:00" {
+        Value::Bool(false)
+    } else {
+        Value::Int(timestamp(&modified_raw)?)
+    };
+    let confirmed_ts = meta_values(ctx, id, "_wp_user_request_confirmed_timestamp")?
+        .first()
+        .map(|v| Value::String(v.clone()).to_int())
+        .unwrap_or(0);
+    let completed_ts = meta_values(ctx, id, "_wp_user_request_completed_timestamp")?
+        .first()
+        .map(|v| Value::String(v.clone()).to_int())
+        .unwrap_or(0);
+    let content = field(&post, "post_content");
+    let request_data = serde_json::from_slice::<serde_json::Value>(&content)
+        .ok()
+        .map(json_to_php)
+        .unwrap_or(Value::Null);
+    let mut out = wprs_php::PhpArray::new();
+    let put = |m: &mut wprs_php::PhpArray, k: &str, v: Value| {
+        m.insert(wprs_php::Key::from_bytes(k.as_bytes().to_vec()), v);
+    };
+    put(&mut out, "ID", Value::Int(id));
+    put(
+        &mut out,
+        "user_id",
+        Value::String(field(&post, "post_author")),
+    );
+    put(&mut out, "email", Value::String(field(&post, "post_title")));
+    put(
+        &mut out,
+        "action_name",
+        Value::String(field(&post, "post_name")),
+    );
+    put(
+        &mut out,
+        "status",
+        Value::String(field(&post, "post_status")),
+    );
+    put(&mut out, "created_timestamp", created_ts);
+    put(&mut out, "modified_timestamp", modified_ts);
+    put(&mut out, "confirmed_timestamp", Value::Int(confirmed_ts));
+    put(&mut out, "completed_timestamp", Value::Int(completed_ts));
+    put(&mut out, "request_data", request_data);
+    put(
+        &mut out,
+        "confirm_key",
+        Value::String(field(&post, "post_password")),
+    );
+    Ok(Value::Array(out))
+}
+
+fn json_to_php(v: serde_json::Value) -> Value {
+    match v {
+        serde_json::Value::Null => Value::Null,
+        serde_json::Value::Bool(b) => Value::Bool(b),
+        serde_json::Value::Number(n) => n
+            .as_i64()
+            .map(Value::Int)
+            .or_else(|| n.as_f64().map(Value::Float))
+            .unwrap_or(Value::Null),
+        serde_json::Value::String(s) => Value::String(s.into_bytes()),
+        serde_json::Value::Array(items) => {
+            let mut a = wprs_php::PhpArray::new();
+            for (i, item) in items.into_iter().enumerate() {
+                a.insert(wprs_php::Key::Int(i as i64), json_to_php(item));
+            }
+            Value::Array(a)
+        }
+        serde_json::Value::Object(map) => {
+            let mut a = wprs_php::PhpArray::new();
+            for (k, val) in map {
+                a.insert(wprs_php::Key::from_bytes(k.into_bytes()), json_to_php(val));
+            }
+            Value::Array(a)
+        }
+    }
+}
+
 /// user.php::_wp_privacy_account_request_confirmed( $request_id ).
 pub fn wp_privacy_account_request_confirmed<
     C: RestContext + wprs_options::transients::TransientContext,

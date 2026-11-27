@@ -132,6 +132,21 @@ pub(crate) fn localize(admin: &mut Admin) -> Result<()> {
         .map_err(|e| e.to_string())
 }
 
+/// `wp-admin/includes/media.php::media_upload_form()` over-quota check:
+/// when `is_multisite && !is_upload_space_available`, fires `upload_ui_over_quota`
+/// and returns `true` so the caller bails out of rendering the upload form.
+pub(crate) fn check_upload_ui_over_quota(
+    ctx: &mut Ctx,
+    is_multisite: bool,
+    is_upload_space_available: bool,
+) -> bool {
+    if is_multisite && !is_upload_space_available {
+        wprs_hooks::do_action(ctx, "upload_ui_over_quota", &[]);
+        return true;
+    }
+    false
+}
+
 /// wp-admin/includes/media.php::media_upload_form() markup shared by
 /// media-new.php and media-upload.php.
 pub(crate) fn upload_form_html(
@@ -969,10 +984,8 @@ pub(crate) fn wp_read_video_metadata(
     if !file.exists() {
         return Ok(None);
     }
-    require_unhooked(ctx, "wp_read_video_metadata")?;
     let data = std::fs::read(file).map_err(|e| format!("wp_read_video_metadata: {e}"))?;
-    let pairs = wprs_media::id3::read_video_metadata(&data)
-        .map_err(|e| format!("wp_read_video_metadata: {e}"))?;
+    let pairs = wprs_media::id3::read_video_metadata(&data).unwrap_or_default();
     let mut meta = wprs_php::PhpArray::new();
     for (name, value) in pairs {
         meta.insert(
@@ -980,7 +993,25 @@ pub(crate) fn wp_read_video_metadata(
             audio_value_to_php(value),
         );
     }
-    Ok(Some(meta))
+    let file_format = meta
+        .get(&wprs_php::Key::from_bytes(b"fileformat".to_vec()))
+        .cloned()
+        .unwrap_or(wprs_php::Value::Null);
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_read_video_metadata",
+        wprs_php::Value::Array(meta),
+        &[
+            wprs_php::Value::String(file.to_string_lossy().as_bytes().to_vec()),
+            file_format,
+            wprs_php::Value::Array(wprs_php::PhpArray::new()),
+        ],
+    );
+    match filtered {
+        wprs_php::Value::Array(a) => Ok(Some(a)),
+        wprs_php::Value::Bool(false) => Ok(None),
+        _ => Ok(Some(wprs_php::PhpArray::new())),
+    }
 }
 
 /// `_cleanup_image_add_caption( $matches )` (`wp-admin/includes/media.php`).

@@ -665,6 +665,20 @@ def write_calls(rng, info):
         call('delete_post_meta', pm, 'f1', '', ids=[208], filters={'delete_post_metadata': value})
     call('update_post_meta', pm, 'f2', 'filtered', ids=[208], filters={'sanitize_post_meta_f2': 'sanitized'})
     call('add_post_meta', pm, 'f3', 'filtered', ids=[208], filters={'sanitize_post_meta_f3_for_post': 'specific'})
+    # Hook firings of wp_insert_post / wp_update_post, counted on both sides.
+    post_hooks = ['pre_post_insert', 'pre_post_update', 'save_post', 'save_post_post', 'wp_insert_post', 'post_updated', 'edit_post', 'edit_post_post',
+                  'transition_post_status', 'draft_to_publish', 'new_to_draft', 'publish_post', 'wp_after_insert_post', 'private_to_published']
+    post_hooks = [h + '@99' for h in post_hooks]
+    call('wp_insert_post', {'post_title': 'Counted draft', 'post_status': 'draft', 'post_content': 'x'}, dump_result=True, counts=post_hooks)
+    call('wp_insert_post', {'post_title': 'Counted publish', 'post_status': 'publish', 'post_content': 'x'}, dump_result=True, counts=post_hooks)
+    call('wp_update_post', {'ID': B + 208, 'post_status': 'private'}, dump_result=True, counts=post_hooks)
+    call('wp_update_post', {'ID': B + 208, 'post_status': 'publish'}, dump_result=True, counts=post_hooks)
+    call('wp_update_post', {'ID': B + 208, 'post_title': 'Counted rename'}, dump_result=True, counts=post_hooks)
+    call('wp_update_post', {'ID': B + 202, 'post_status': 'publish'}, dump_result=True, counts=post_hooks)
+    # Attachment insert/update hooks: wp_insert_attachment_data, add_attachment, edit_attachment, attachment_updated.
+    att_hooks = ['wp_insert_attachment_data@99', 'add_attachment@99', 'edit_attachment@99', 'attachment_updated@99']
+    call('wp_insert_attachment', {'post_title': 'New Att', 'post_mime_type': 'image/png', 'guid': 'http://site.test/new-att.png'}, '2026/11/new-att.png', 0, dump_result=True, counts=att_hooks)
+    call('wp_insert_attachment', {'ID': B + 214, 'post_title': 'Updated Att', 'post_mime_type': 'image/jpeg'}, False, 0, dump_result=True, counts=att_hooks)
     # Non-column entries: categories, tags, taxonomies, meta, import ID, GUID, trackbacks.
     for postarr in ({'post_title': 'Cat one', 'post_status': 'publish', 'post_category': [1], 'post_content': 'x'},
                     {'post_title': 'Cat none', 'post_status': 'publish', 'post_category': [0], 'post_content': 'x'},
@@ -729,6 +743,61 @@ def write_calls(rng, info):
     # Hook parity: post_updated, icon_dir/icon_dir_uri/icon_dirs, wp_get_original_image_path,
     # pre_delete_attachment and delete_attachment.
     call('wp_update_post', {'ID': B + 202, 'post_title': 'Post updated hook'}, dump_result=True, counts=['post_updated@15'])
+    # post-formats.php: slugs, strings, has_post_format, get_post_format_link, _post_format_link/get_term/get_terms/wp_get_object_terms
+    call('get_post_format_slugs')
+    for slug in ('', False, 'standard', 'aside', 'video', 'quote', 'unknown'):
+        call('get_post_format_string', slug)
+    call('has_post_format', [], B + 208)
+    call('has_post_format', 'aside', B + 208)
+    call('set_post_format', B + 208, 'aside', ids=[208])
+    for fmt in ([], 'aside', ['quote', 'aside'], 'video', 'standard'):
+        call('has_post_format', fmt, B + 208)
+    call('has_post_format', 'aside', 999999)
+    for fmt in ('aside', 'video', 'nope'):
+        call('get_post_format_link', fmt)
+    call('_post_format_link', 'http://site.test/?post_format=post-format-aside&foo=1', {'slug': 'post-format-aside'}, 'post_format')
+    call('_post_format_link', 'http://site.test/?cat=1', {'slug': 'post-format-aside'}, 'category')
+    call('_post_format_get_term', {'slug': 'post-format-aside', 'name': 'post-format-aside'})
+    call('_post_format_get_term', {'slug': 'post-format-unknown', 'name': 'x'})
+    call('_post_format_get_term', {'name': 'no-slug'})
+    call('_post_format_get_terms', ['post-format-aside', 'post-format-video'], ['post_format'], {'fields': 'names'})
+    call('_post_format_get_terms', [{'taxonomy': 'post_format', 'slug': 'post-format-quote', 'name': 'raw'}, {'taxonomy': 'category', 'slug': 'news', 'name': 'News'}], ['post_format', 'category'], {})
+    call('_post_format_get_terms', [{'taxonomy': 'post_format', 'slug': 'post-format-quote', 'name': 'raw'}], ['category'], {})
+    call('_post_format_wp_get_object_terms', [{'taxonomy': 'post_format', 'slug': 'post-format-audio', 'name': 'raw'}, {'taxonomy': 'category', 'slug': 'news', 'name': 'News'}])
+    # revision.php: wp_is_post_revision, _wp_get_post_revision_version, wp_get_post_revisions_url,
+    # _wp_copy_post_meta, wp_save_revisioned_meta_fields, wp_restore_post_revision_meta,
+    # wp_restore_post_revision + hook, wp_check_revisioned_meta_fields_have_changed,
+    # _wp_upgrade_revisions_of_post, _wp_preview_post_thumbnail_filter, _wp_preview_meta_filter,
+    # _wp_preview_terms_filter, _set_preview
+    for pid in (B + 80, B + 20, 999999, 0):
+        call('wp_is_post_revision', pid)
+    for rev in ({'post_name': '20-revision-v1'}, {'post_name': '20-autosave-v3'}, {'post_name': '20-revision-1'}, {'post_name': 'plain'}, 'not-array'):
+        call('_wp_get_post_revision_version', rev)
+    for pid in (B + 20, B + 80, B + 60, 999999):
+        call('wp_get_post_revisions_url', pid)
+    rev_meta_f = {'wp_post_revision_meta_keys': ['rev_note']}
+    call('add_post_meta', B + 208, 'rev_note', 'note1', False, ids=[208])
+    call('_wp_copy_post_meta', B + 208, B + 80, 'rev_note', ids=[80])
+    call('wp_check_revisioned_meta_fields_have_changed', False, B + 80, B + 208, filters=rev_meta_f)
+    call('update_post_meta', B + 208, 'rev_note', 'note2', '', ids=[208])
+    call('wp_check_revisioned_meta_fields_have_changed', False, B + 80, B + 208, filters=rev_meta_f)
+    call('wp_save_revisioned_meta_fields', B + 81, B + 208, ids=[81], filters=rev_meta_f)
+    call('wp_restore_post_revision_meta', B + 208, B + 80, ids=[208], filters=rev_meta_f)
+    call('wp_restore_post_revision', B + 80, None, ids=[20, 80], counts=['wp_restore_post_revision@99'])
+    call('wp_restore_post_revision', B + 80, ['nonexistent'], ids=[20])
+    call('wp_restore_post_revision', B + 20, None)
+    call('_wp_upgrade_revisions_of_post', B + 20, [B + 80, B + 81], ids=[20, 80, 81])
+    call('_wp_preview_post_thumbnail_filter', None, B + 208, '_thumbnail_id', B + 208, '42', str(B + 208))
+    call('_wp_preview_post_thumbnail_filter', None, B + 208, '_thumbnail_id', B + 208, '-1', str(B + 208))
+    call('_wp_preview_post_thumbnail_filter', 'orig', B + 208, 'other_key', B + 208, '42', str(B + 208))
+    call('_wp_preview_post_thumbnail_filter', 'orig', B + 208, '_thumbnail_id', B + 20, '42', str(B + 208))
+    call('_wp_preview_meta_filter', 'orig', B + 208, 'other_key', True, B + 208)
+    call('_wp_preview_meta_filter', 'orig', B + 208, 'rev_note', True, B + 208, filters=rev_meta_f)
+    call('_wp_preview_terms_filter', ['orig'], B + 208, 'post_format', B + 208, 'standard')
+    call('_wp_preview_terms_filter', ['orig'], B + 208, 'post_format', B + 208, 'aside')
+    call('_wp_preview_terms_filter', ['orig'], B + 208, 'category', B + 208, 'aside')
+    call('_set_preview', B + 208)
+    call('_set_preview', 999999)
     call('wp_mime_type_icon', 'image/png', '.svg', filters=dict(SITE, icon_dir_uri='http://cdn.test/icons'))
     call('wp_mime_type_icon', 'image/png', '.svg', filters=dict(SITE, icon_dir='/var/empty'))
     call('wp_mime_type_icon', 'image/png', '.svg', filters=dict(SITE, icon_dirs=[]))
@@ -1157,6 +1226,9 @@ def user_calls(rng):
         call('set_activation_key', uid, 'k1', 5, uids=[uid])
         call('reset_password', uid, 'new pass 1', uids=[uid])
         call('reset_password', uid, 'second', uids=[uid])
+    # WP_User_Request::__construct on untouched fixture user_request posts and missing ID
+    for rid in (1301, 1302, 1303, 999999):
+        call('wp_user_request_new', rid)
     for rid in (1301, 1302, 1303):
         for age, status in ((10, 'request-pending'), (90000, 'request-pending'), (10, 'request-failed'), (10, 'request-confirmed'), (10, 'request-completed')):
             call('set_request_key', rid, 'ReqKey1', age, status, ids=[rid])
@@ -1245,10 +1317,11 @@ def user_calls(rng):
             call('wp_insert_user', dict(extra, ID=target, user_login=extra.get('user_login', 'ignored')), uids=[target])
     call('wp_insert_user', {'ID': 999999, 'user_login': 'x'}, uids=[])
     # Hook firings: counted on both sides.
-    hooks = ['user_register', 'profile_update', 'make_ham_user', 'wp_set_password', 'wp_update_user']
+    hooks = ['user_register', 'profile_update', 'make_ham_user', 'make_spam_user', 'wp_set_password', 'wp_update_user']
     call('wp_insert_user', fresh(), uids=[], counts=hooks)
     call('wp_insert_user', dict(ID=U + 4, user_login='ignored', first_name='Counted'), uids=[U + 4], counts=hooks)
     call('wp_insert_user', dict(ID=U + 4, user_login='ignored', spam=0), uids=[U + 4], counts=hooks)
+    call('wp_insert_user', dict(ID=U + 4, user_login='ignored', spam='1'), uids=[U + 4], counts=hooks)
     call('wp_update_user', U + 5, {'first_name': 'Counted'}, uids=[U + 5], counts=hooks)
     call('wp_update_user', U + 5, {'user_url': 'http://counted.test'}, uids=[U + 5], counts=hooks)
     call('wp_insert_user', {'ID': U + 2, 'user_email': 'alice1@example.test', 'user_login': 'x'}, uids=[U + 2])
@@ -1327,6 +1400,34 @@ def user_calls(rng):
     call('wp_dropdown_users', {'include': [1, 2], 'orderby': 'ID', 'show_option_all': 'All', 'show_option_none': 'None'})
     call('wp_dropdown_users', {'include': [1, 2, 3], 'orderby': 'ID'}, filters={'wp_dropdown_users_args': {'include': [1], 'orderby': 'ID', 'fields': ['ID', 'user_login', 'display_name']}})
     call('wp_dropdown_users', {'include': [1], 'orderby': 'ID'}, filters={'wp_dropdown_users': '<select>custom</select>'})
+    # register_new_user hooks: register_post, registration_errors, register_new_user
+    reg_hooks = ['register_post@99', 'registration_errors@99', 'register_new_user@99']
+    call('register_new_user', 'reguser1', 'reguser1@example.test', counts=reg_hooks)
+    call('register_new_user', '', 'bad', counts=reg_hooks)
+    call('register_new_user', 'reguser2', 'reguser2@example.test', filters={'registration_errors': {'__wp_error': ['blocked', 'Blocked']}}, counts=reg_hooks)
+    # retrieve_password hooks: lostpassword_user_data, lostpassword_post, lostpassword_errors, retreive_password
+    lp_hooks = ['lostpassword_user_data@99', 'lostpassword_post@99', 'lostpassword_errors@99', 'retreive_password@99']
+    call('retrieve_password', 'alice1', counts=lp_hooks)
+    call('retrieve_password', 'nobody_at_all', counts=lp_hooks)
+    call('retrieve_password', 'alice1', filters={'lostpassword_user_data': False}, counts=lp_hooks)
+    call('retrieve_password', 'alice1', filters={'lostpassword_errors': {'__wp_error': ['lp_blocked', 'No reset']}}, counts=lp_hooks)
+    # wp_signon hooks: secure_signon_cookie, wp_authenticate, wp_login
+    signon_hooks = ['secure_signon_cookie@99', 'wp_authenticate@99', 'wp_login@99']
+    call('wp_signon', {'user_login': 'ins1', 'user_password': 'pw1', 'remember': False}, '', counts=signon_hooks)
+    call('wp_signon', {'user_login': 'ins1', 'user_password': 'wrong', 'remember': False}, '', counts=signon_hooks)
+    # WP_User_Meta_Session_Tokens: prepare_session, update_sessions, get_sessions, destroy_other_sessions, destroy_all_sessions, drop_sessions
+    far = 2000000000
+    call('session_tokens_op', 'prepare_session', U + 4, far)
+    call('session_tokens_op', 'prepare_session', U + 4, {'expiration': far, 'ip': '127.0.0.1'})
+    call('session_tokens_op', 'update_sessions', U + 4, {'v1': far, 'v2': {'expiration': far, 'ip': '10.0.0.1'}, 'expired': {'expiration': 1}}, uids=[U + 4])
+    call('session_tokens_op', 'get_sessions', U + 4)
+    call('session_tokens_op', 'destroy_other_sessions', U + 4, 'v2', uids=[U + 4])
+    call('session_tokens_op', 'get_sessions', U + 4)
+    call('session_tokens_op', 'destroy_all_sessions', U + 4, uids=[U + 4])
+    call('session_tokens_op', 'get_sessions', U + 4)
+    call('session_tokens_op', 'update_sessions', U + 5, {'va': {'expiration': far}}, uids=[U + 5])
+    call('session_tokens_op', 'drop_sessions', 0, uids=[U + 4, U + 5])
+    call('session_tokens_op', 'get_sessions', U + 5)
     return out
 
 

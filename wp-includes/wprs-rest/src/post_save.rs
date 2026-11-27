@@ -1733,20 +1733,9 @@ fn transition_post_status<C: RestContext>(
             return unsupported("transition callbacks before the core ones");
         }
     }
-    // _transition_post_status.
-    if old != b"publish" && new == b"publish" {
-        let post = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
-        if field(&post, "guid").is_empty() {
-            let guid = wprs_feeds::content::get_permalink(ctx, &post)?;
-            ctx.update_rows(
-                "posts",
-                &[("guid", Field::Text(guid))],
-                &[("ID", Field::Int(id))],
-            )
-            .map_err(model_error)?;
-        }
-    }
-    cron::clear_scheduled_hook(ctx, "publish_future_post", &[id])?;
+    // _transition_post_status: GUID reset, private_to_published, the
+    // lastpost* and post-count caches, and the future-post cron hook.
+    crate::post_api_writes::_transition_post_status(ctx, new, old, id)?;
     // _update_term_count_on_transition_post_status.
     if new != old && (new == b"publish") != (old == b"publish") {
         for (taxonomy, _) in ty.taxonomies {

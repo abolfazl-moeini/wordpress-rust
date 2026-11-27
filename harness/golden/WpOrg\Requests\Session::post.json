@@ -1,0 +1,4 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Session.php::WpOrg\\Requests\\Session::post","function":"WpOrg\\Requests\\Session::post",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Session::post:0000","input":{"base_url":"http://example.com/v1/","base_headers":[],"url":"users","headers":{"X-Id":"9"},"data":{"name":"ada"},"options":[],"responses":["HTTP/1.1 201 Created\r\nX-Created: 1\r\n\r\ncreated"]},"expected":{"response":{"body":"created","raw":"HTTP/1.1 201 Created\r\nX-Created: 1\r\n\r\ncreated","headers":{"x-created":["1"]},"status_code":201,"protocol_version":1.1,"success":true,"redirects":0,"url":"http://example.com/v1/users","history":[]},"recorded":[{"url":"http://example.com/v1/users","headers":{"X-Id":"9"},"data":{"name":"ada"},"method":"POST","data_format":"body"}]}}
+]}

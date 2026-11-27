@@ -1,7 +1,14 @@
 <?php
 require_once __DIR__ . '/golden-output.php';
 require_once ABSPATH . WPINC . '/sodium_compat/autoload.php';
+require_once ABSPATH . WPINC . '/PHPMailer/Exception.php';
+require_once ABSPATH . WPINC . '/PHPMailer/OAuthTokenProvider.php';
+require_once ABSPATH . WPINC . '/PHPMailer/OAuth.php';
+require_once ABSPATH . WPINC . '/PHPMailer/POP3.php';
 require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
+require_once ABSPATH . WPINC . '/PHPMailer/PHPMailer.php';
+require_once ABSPATH . WPINC . '/ID3/getid3.php';
+require_once ABSPATH . WPINC . '/ID3/getid3.lib.php';
 
 // Always test the pinned pure-PHP sodium_compat implementation, not ext-sodium.
 ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = true;
@@ -762,15 +769,497 @@ class Wprs_SMTP extends \PHPMailer\PHPMailer\SMTP {
     }
 }
 
+function wprs_mock_tcp_start(array $server_spec): array {
+    $py = <<<'PY'
+import json, socket, sys
+spec = json.loads(sys.stdin.read())
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(('127.0.0.1', 0))
+s.listen(1)
+s.settimeout(5.0)
+print(s.getsockname()[1], flush=True)
+received = bytearray()
+try:
+    conn, _ = s.accept()
+    conn.settimeout(2.0)
+    g = spec.get('greeting', '')
+    if g:
+        conn.sendall(g.encode('latin1'))
+    buf = bytearray()
+    def read_line():
+        while True:
+            idx = buf.find(b'\n')
+            if idx != -1:
+                line = bytes(buf[:idx+1])
+                del buf[:idx+1]
+                return line
+            chunk = conn.recv(4096)
+            if not chunk:
+                line = bytes(buf)
+                buf.clear()
+                return line
+            buf.extend(chunk)
+    for step in spec.get('replies', []):
+        mode, reply = step[0], step[1]
+        if mode == 'line':
+            line = read_line()
+            received.extend(line)
+        elif mode == 'dot':
+            while True:
+                line = read_line()
+                received.extend(line)
+                if not line or line == b'.\r\n' or line == b'.\n':
+                    break
+        elif mode == 'raw':
+            chunk = conn.recv(4096)
+            received.extend(chunk)
+        if reply:
+            conn.sendall(reply.encode('latin1'))
+        if mode == 'close':
+            break
+    conn.close()
+except Exception:
+    pass
+s.close()
+print(received.hex(), flush=True)
+PY;
+    $proc = proc_open(
+        ['python3', '-u', '-c', $py],
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes
+    );
+    fwrite($pipes[0], json_encode($server_spec));
+    fclose($pipes[0]);
+    $port = (int) trim(fgets($pipes[1]));
+    return ['proc' => $proc, 'stdout' => $pipes[1], 'stderr' => $pipes[2], 'port' => $port];
+}
+
+function wprs_mock_tcp_finish(array $srv): string {
+    $hex = trim((string) stream_get_contents($srv['stdout']));
+    fclose($srv['stdout']);
+    fclose($srv['stderr']);
+    proc_close($srv['proc']);
+    return $hex;
+}
+
+function wprs_ensure_oauth_stubs(): void {
+    if (!class_exists('League\\OAuth2\\Client\\Grant\\RefreshToken', false)) {
+        eval('namespace League\\OAuth2\\Client\\Grant; class RefreshToken { public function __toString() { return "refresh_token"; } }');
+    }
+    if (!class_exists('Wprs_Mock_AccessToken', false)) {
+        eval('
+            class Wprs_Mock_AccessToken {
+                public string $val;
+                public bool $expired;
+                public function __construct(string $val, bool $expired = false) { $this->val = $val; $this->expired = $expired; }
+                public function hasExpired(): bool { return $this->expired; }
+                public function __toString(): string { return $this->val; }
+            }
+            class Wprs_Mock_OAuthProvider {
+                public array $queue;
+                public array $calls = [];
+                public function __construct(array $queue) { $this->queue = $queue; }
+                public function getAccessToken($grant, array $opts = []) {
+                    $this->calls[] = [get_class($grant), $opts["refresh_token"] ?? ""];
+                    $item = array_shift($this->queue);
+                    if (isset($item["throw"])) { throw new \\RuntimeException($item["throw"]); }
+                    return new Wprs_Mock_AccessToken($item["token"], !empty($item["expired"]));
+                }
+            }
+            class Wprs_Static_OAuthTokenProvider implements \\PHPMailer\\PHPMailer\\OAuthTokenProvider {
+                public ?string $tok;
+                public ?string $err;
+                public function __construct(?string $tok, ?string $err = null) { $this->tok = $tok; $this->err = $err; }
+                public function getOauth64() {
+                    if ($this->err !== null) { throw new \\RuntimeException($this->err); }
+                    return $this->tok;
+                }
+            }
+            class Wprs_OAuth_Expose extends \\PHPMailer\\PHPMailer\\OAuth {
+                public function expose_getGrant() { return $this->getGrant(); }
+                public function expose_getToken() { return $this->getToken(); }
+                public function expose_expire(): void { if ($this->oauthToken !== null) { $this->oauthToken->expired = true; } }
+            }
+        ');
+    }
+}
+
+class Wprs_Test_ID3_Handler extends getid3_handler {
+    public function Analyze() {
+        $this->getid3->info['analyzed_end'] = $this->getid3->info['avdataend'];
+        return true;
+    }
+    public function expose_call(string $m, array $a) {
+        $r = new ReflectionMethod($this, $m);
+        $r->setAccessible(true);
+        return $r->invokeArgs($this, $a);
+    }
+}
+
+function wprs_id3_make_tmp(array $files): string {
+    $dir = sys_get_temp_dir() . '/wprs-id3-' . getmypid() . '-' . uniqid('', true);
+    mkdir($dir, 0777, true);
+    foreach ($files as $name => $content) {
+        $bytes = is_array($content) && isset($content['hex']) ? hex2bin($content['hex']) : (string) $content;
+        file_put_contents($dir . '/' . $name, $bytes);
+    }
+    return $dir;
+}
+
+function wprs_id3_rm_tmp(string $dir): void {
+    if (!is_dir($dir)) { return; }
+    foreach (scandir($dir) as $f) {
+        if ($f === '.' || $f === '..') { continue; }
+        $p = $dir . '/' . $f;
+        if (is_dir($p)) { wprs_id3_rm_tmp($p); } else { @unlink($p); }
+    }
+    @rmdir($dir);
+}
+
+function wprs_id3_sub_tmp($val, string $dir) {
+    if (is_string($val)) { return str_replace('<TMP>', $dir, $val); }
+    if (is_array($val)) {
+        if (isset($val['hex'])) { return hex2bin($val['hex']); }
+        if (isset($val['array'])) {
+            $out = [];
+            foreach ($val['array'] as $pair) {
+                $out[$pair[0]] = wprs_id3_sub_tmp($pair[1], $dir);
+            }
+            return $out;
+        }
+        return array_map(static fn($x) => wprs_id3_sub_tmp($x, $dir), $val);
+    }
+    return $val;
+}
+
+function wprs_id3_norm_tmp($val, string $dir, string $real) {
+    if (is_string($val)) {
+        $v = str_replace([$real, $dir], ['<TMP>', '<TMP>'], $val);
+        return $v;
+    }
+    if (is_array($val)) {
+        foreach ($val as $k => $v) {
+            $val[$k] = wprs_id3_norm_tmp($v, $dir, $real);
+        }
+    }
+    return $val;
+}
+
+function wprs_id3_lib_program(array $spec): array {
+    $dir = wprs_id3_make_tmp($spec['files'] ?? []);
+    $real = realpath($dir) ?: $dir;
+    $fn = $spec['fn'];
+    $args = array_map(static fn($x) => wprs_id3_sub_tmp($x, $dir), $spec['args'] ?? []);
+    $extra = [];
+    try {
+        if ($fn === 'CopyTagsToComments') {
+            $info = $args[0];
+            $opt = $args[1] ?? true;
+            $ret = wprs_sodium_run(static function () use (&$info, $opt) {
+                return getid3_lib::CopyTagsToComments($info, $opt);
+            });
+            $extra['info'] = wprs_curve_out($info);
+        } elseif ($fn === 'IncludeDependency') {
+            $GLOBALS['GETID3_ERRORARRAY'] = [];
+            $ret = wprs_sodium_run(static fn() => getid3_lib::IncludeDependency(...$args));
+            $extra['errors'] = wprs_curve_out(wprs_id3_norm_tmp($GLOBALS['GETID3_ERRORARRAY'], $dir, $real));
+        } elseif ($fn === 'SimpleXMLelement2array' && !empty($spec['from_xml'])) {
+            $xml = simplexml_load_string($args[0], 'SimpleXMLElement', LIBXML_NOENT | LIBXML_NOCDATA);
+            $ret = wprs_sodium_run(static fn() => getid3_lib::SimpleXMLelement2array($xml));
+        } else {
+            $ret = wprs_sodium_run(static fn() => getid3_lib::$fn(...$args));
+            if ($fn === 'CopyFileParts' && isset($ret['ok']) && $ret['ok'] === true && isset($args[1]) && is_file($args[1])) {
+                $extra['dest'] = bin2hex(file_get_contents($args[1]));
+            }
+        }
+    } finally {
+        wprs_id3_rm_tmp($dir);
+    }
+    if (isset($ret['ok'])) {
+        // Normalize <TMP> in hex-encoded string returns
+        if (is_array($ret['ok']) && isset($ret['ok']['hex'])) {
+            $raw = hex2bin($ret['ok']['hex']);
+            $ret['ok']['hex'] = bin2hex(str_replace([$real, $dir], ['<TMP>', '<TMP>'], $raw));
+        }
+    } elseif (isset($ret['thrown'])) {
+        $ret['thrown'][1] = str_replace([$real, $dir], ['<TMP>', '<TMP>'], $ret['thrown'][1]);
+    }
+    return ['result' => $ret, 'extra' => $extra];
+}
+
+function wprs_id3_handler_program(array $spec): array {
+    $dir = wprs_id3_make_tmp($spec['files'] ?? []);
+    $real = realpath($dir) ?: $dir;
+    $g = new getID3();
+    $g->info = ['avdataoffset' => 0, 'avdataend' => 0];
+    if (isset($spec['memory_limit'])) { $g->memory_limit = $spec['memory_limit']; }
+    if (array_key_exists('save_attachments', $spec)) {
+        $sa = $spec['save_attachments'];
+        $g->option_save_attachments = is_string($sa) ? str_replace('<TMP>', $dir, $sa) : $sa;
+    }
+    if (isset($spec['open_file'])) {
+        $p = str_replace('<TMP>', $dir, $spec['open_file']);
+        $g->fp = fopen($p, 'rb');
+        $sz = filesize($p);
+        $g->info['filesize'] = $sz;
+        $g->info['avdataoffset'] = 0;
+        $g->info['avdataend'] = $sz;
+    }
+    $h = new Wprs_Test_ID3_Handler($g, $spec['call_module'] ?? null);
+    $results = [];
+    try {
+        foreach ($spec['ops'] as $step) {
+            $m = $step[0];
+            $args = array_map(static fn($x) => wprs_id3_sub_tmp($x, $dir), array_slice($step, 1));
+            $res = wprs_sodium_run(static function () use ($h, $m, $args) {
+                return $h->expose_call($m, $args);
+            });
+            if (isset($res['ok']) && is_array($res['ok']) && isset($res['ok']['hex'])) {
+                $raw = hex2bin($res['ok']['hex']);
+                $res['ok']['hex'] = bin2hex(str_replace([$real, $dir], ['<TMP>', '<TMP>'], $raw));
+            } elseif (isset($res['thrown'])) {
+                $res['thrown'][1] = str_replace([$real, $dir], ['<TMP>', '<TMP>'], $res['thrown'][1]);
+            }
+            $results[] = $res;
+        }
+        $saved_files = [];
+        if (!empty($spec['check_file'])) {
+            $cp = str_replace('<TMP>', $dir, $spec['check_file']);
+            $saved_files[$spec['check_file']] = is_file($cp) ? bin2hex(file_get_contents($cp)) : null;
+        }
+    } finally {
+        if (is_resource($g->fp)) { fclose($g->fp); }
+        wprs_id3_rm_tmp($dir);
+    }
+    $info_norm = wprs_id3_norm_tmp($g->info, $dir, $real);
+    return ['results' => $results, 'info' => wprs_curve_out($info_norm), 'saved' => $saved_files];
+}
+
+function wprs_ensure_mailer_stubs(): void {
+    wprs_ensure_oauth_stubs();
+    if (!function_exists('PHPMailer\\PHPMailer\\mail')) {
+        eval('
+            namespace PHPMailer\\PHPMailer;
+            function mail($to, $subject, $body, $header = "", $params = "") {
+                if (array_key_exists("wprs_mail_stub", $GLOBALS) && $GLOBALS["wprs_mail_stub"] !== null) {
+                    $GLOBALS["wprs_mail_calls"][] = [$to, $subject, $body, $header, func_num_args() >= 5 ? $params : null];
+                    return (bool) $GLOBALS["wprs_mail_stub"];
+                }
+                return func_num_args() >= 5 ? \\mail($to, $subject, $body, $header, $params) : \\mail($to, $subject, $body, $header);
+            }
+            function time() {
+                if (isset($GLOBALS["wprs_fixed_time"])) {
+                    return (int) $GLOBALS["wprs_fixed_time"];
+                }
+                return \\time();
+            }
+        ');
+    }
+}
+
+function wprs_mailer_send_program(array $spec): array {
+    wprs_ensure_mailer_stubs();
+    $pm = \PHPMailer\PHPMailer\PHPMailer::class;
+    (static function () { self::$validator = 'php'; self::$language = []; self::$LE = "\r\n"; })->bindTo(null, $pm)();
+    $GLOBALS['wprs_fixed_time'] = (int) ($spec['now'] ?? 1700000000);
+    $GLOBALS['wprs_mail_stub'] = $spec['mail_result'] ?? true;
+    $GLOBALS['wprs_mail_calls'] = [];
+
+    $srv = isset($spec['server']) ? wprs_mock_tcp_start($spec['server']) : null;
+    $port = $srv ? $srv['port'] : 0;
+
+    $m = new \PHPMailer\PHPMailer\PHPMailer($spec['exceptions'] ?? false);
+    $results = [];
+    $all_out = '';
+    foreach ($spec['ops'] as $step) {
+        try {
+            $kind = $step[0];
+            if ($kind === 'set') {
+                $prop = $step[1];
+                $val = $step[2];
+                if (is_array($val) && isset($val['port'])) {
+                    $val = $port;
+                } elseif (is_string($val) && $port > 0) {
+                    $val = str_replace('<PORT>', (string) $port, $val);
+                } else {
+                    $val = wprs_sodium_in($val);
+                }
+                (function () use ($prop, $val) { $this->$prop = $val; })->call($m);
+                $results[] = ['ok' => null];
+                continue;
+            }
+            if ($kind === 'smtp_error') {
+                $s = $m->getSMTPInstance();
+                $r = new ReflectionMethod(\PHPMailer\PHPMailer\SMTP::class, 'setError');
+                $r->setAccessible(true);
+                $r->invokeArgs($s, array_slice($step, 1));
+                $results[] = ['ok' => null];
+                continue;
+            }
+            if ($kind === 'state') {
+                $keys = $step[1] ?? ['ErrorInfo', 'error_count', 'MIMEHeader', 'MIMEBody', 'mailHeader', 'UseSMTPUTF8'];
+                $st = [];
+                foreach ($keys as $k) {
+                    $v = (function () use ($k) { return $this->$k; })->call($m);
+                    if (is_object($v)) { $v = true; }
+                    $st[$k] = wprs_curve_out($v);
+                }
+                $results[] = ['ok' => $st];
+                continue;
+            }
+            $method = $step[1];
+            $args = array_map(static function ($x) use ($port) {
+                if (is_array($x) && isset($x['port'])) { return $port; }
+                if (is_array($x) && isset($x['oauth'])) {
+                    $o = $x['oauth'];
+                    return new Wprs_Static_OAuthTokenProvider($o['ok'] ?? null, $o['throw'] ?? null);
+                }
+                if (is_array($x) && isset($x['smtp_new'])) {
+                    return new \PHPMailer\PHPMailer\SMTP();
+                }
+                return wprs_sodium_in($x);
+            }, array_slice($step, 2));
+            ob_start();
+            try {
+                if ($method === '__destruct') {
+                    $m->__destruct();
+                    $val = null;
+                } else {
+                    $r = new ReflectionMethod(\PHPMailer\PHPMailer\PHPMailer::class, $method);
+                    $r->setAccessible(true);
+                    $val = $r->invokeArgs($m, $args);
+                }
+            } finally {
+                $o = ob_get_clean();
+                $all_out .= preg_replace('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/m', 'TS', $o);
+            }
+            if ($val instanceof \PHPMailer\PHPMailer\SMTP) {
+                $val = 'SMTP';
+            } elseif ($val instanceof \PHPMailer\PHPMailer\OAuthTokenProvider) {
+                $val = 'OAuthTokenProvider';
+            }
+            $results[] = ['ok' => wprs_curve_out($val)];
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        }
+    }
+    ob_start();
+    $m->smtpClose();
+    ob_end_clean();
+    $sent = $srv ? wprs_mock_tcp_finish($srv) : '';
+    if ($port > 0) {
+        $all_out = str_replace((string) $port, '<PORT>', $all_out);
+    }
+    $mail_calls = $GLOBALS['wprs_mail_calls'];
+    unset($GLOBALS['wprs_fixed_time'], $GLOBALS['wprs_mail_stub'], $GLOBALS['wprs_mail_calls']);
+    (static function () { self::$validator = 'php'; self::$language = []; self::$LE = "\r\n"; })->bindTo(null, $pm)();
+    return [
+        'results' => $results,
+        'output' => $all_out,
+        'sent' => $sent,
+        'mail_calls' => wprs_curve_out($mail_calls),
+    ];
+}
+
+function wprs_oauth_program(array $spec): array {
+    wprs_ensure_oauth_stubs();
+    if (array_key_exists('provider_token', $spec)) {
+        $p = new Wprs_Static_OAuthTokenProvider($spec['provider_token'], $spec['provider_err'] ?? null);
+        return ['results' => [wprs_sodium_run(static fn() => $p->getOauth64())]];
+    }
+    $prov = new Wprs_Mock_OAuthProvider($spec['tokens'] ?? []);
+    $opts = [
+        'provider' => $prov,
+        'userName' => $spec['userName'] ?? '',
+        'clientSecret' => $spec['clientSecret'] ?? '',
+        'clientId' => $spec['clientId'] ?? '',
+        'refreshToken' => $spec['refreshToken'] ?? '',
+    ];
+    $oauth = new Wprs_OAuth_Expose($opts);
+    $results = [];
+    foreach ($spec['ops'] as $op) {
+        $results[] = wprs_sodium_run(static function () use ($oauth, $op) {
+            return match ($op[0]) {
+                'getGrant' => get_class($oauth->expose_getGrant()),
+                'getToken' => (string) $oauth->expose_getToken(),
+                'getOauth64' => $oauth->getOauth64(),
+                'expire' => (static function () use ($oauth) { $oauth->expose_expire(); return null; })(),
+            };
+        });
+    }
+    return ['results' => $results, 'calls' => $prov->calls];
+}
+
+function wprs_pop3_net_program(array $spec): array {
+    $srv = isset($spec['server']) ? wprs_mock_tcp_start($spec['server']) : null;
+    $port = $srv ? $srv['port'] : 0;
+    $pop = new \PHPMailer\PHPMailer\POP3();
+    $results = [];
+    ob_start();
+    try {
+        foreach ($spec['ops'] as $step) {
+            try {
+                if ($step[0] === 'set') {
+                    $v = wprs_sodium_in($step[2]);
+                    (function () use ($step, $v) { $this->{$step[1]} = $v; })->call($pop);
+                    $results[] = ['ok' => null];
+                    continue;
+                }
+                $args = array_map(static function ($x) use ($port) {
+                    if (is_array($x) && isset($x['port'])) { return $port; }
+                    return wprs_sodium_in($x);
+                }, array_slice($step, 2));
+                if ($step[0] === 'static') {
+                    $m = $step[1];
+                    $val = \PHPMailer\PHPMailer\POP3::$m(...$args);
+                } else {
+                    $m = $step[1];
+                    $r = new ReflectionMethod(\PHPMailer\PHPMailer\POP3::class, $m);
+                    $r->setAccessible(true);
+                    $val = $r->invokeArgs($pop, $args);
+                }
+                $results[] = ['ok' => wprs_curve_out($val)];
+            } catch (Throwable $e) {
+                $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+            }
+        }
+    } finally {
+        $out = ob_get_clean();
+    }
+    $sent = $srv ? wprs_mock_tcp_finish($srv) : '';
+    $state = (function () {
+        $v = get_object_vars($this);
+        $v['pop_conn'] = is_resource($v['pop_conn']) ? true : $v['pop_conn'];
+        return $v;
+    })->call($pop);
+    if ($port > 0) {
+        $out = str_replace((string) $port, '<PORT>', $out);
+        if ($state['port'] === $port) { $state['port'] = '<PORT>'; }
+    }
+    return ['results' => $results, 'state' => wprs_curve_out($state), 'output' => $out, 'sent' => $sent];
+}
+
 function wprs_smtp_program(array $spec): array {
+    wprs_ensure_oauth_stubs();
+    $srv = isset($spec['server']) ? wprs_mock_tcp_start($spec['server']) : null;
+    $port = $srv ? $srv['port'] : 0;
     $smtp = new Wprs_SMTP();
     $results = [];
+    $all_out = '';
     foreach ($spec['ops'] as $step) {
         try {
             $val = match ($step[0]) {
                 'set' => (static function () use ($smtp, $step) { $smtp->wprs_set($step[1], wprs_sodium_in($step[2])); return null; })(),
-                'call' => (static function () use ($smtp, $step) {
-                    $args = array_map('wprs_sodium_in', array_slice($step, 2));
+                'call' => (static function () use ($smtp, $step, $port, &$all_out) {
+                    $args = array_map(static function ($x) use ($port) {
+                        if (is_array($x) && isset($x['port'])) { return $port; }
+                        if (is_array($x) && isset($x['oauth'])) {
+                            $o = $x['oauth'];
+                            return new Wprs_Static_OAuthTokenProvider($o['ok'] ?? null, $o['throw'] ?? null);
+                        }
+                        return wprs_sodium_in($x);
+                    }, array_slice($step, 2));
                     if ($step[1] === 'iterateLines') {
                         return iterator_to_array($smtp->wprs_call('iterateLines', $args), false);
                     }
@@ -784,7 +1273,21 @@ function wprs_smtp_program(array $spec): array {
                         try { $smtp->wprs_call('errorHandler', $args); } finally { $o = ob_get_clean(); }
                         return preg_replace('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/m', 'TS', $o);
                     }
-                    return $smtp->wprs_call($step[1], $args);
+                    ob_start();
+                    try {
+                        $res = $smtp->wprs_call($step[1], $args);
+                    } finally {
+                        $o = ob_get_clean();
+                        $all_out .= preg_replace('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/m', 'TS', $o);
+                    }
+                    if ($step[1] === 'getSMTPConnection') {
+                        if (is_resource($res)) {
+                            $smtp->wprs_set('smtp_conn', $res);
+                            return true;
+                        }
+                        return false;
+                    }
+                    return $res;
                 })(),
                 'state' => (static function () use ($smtp) {
                     $o = [];
@@ -798,6 +1301,16 @@ function wprs_smtp_program(array $spec): array {
         } catch (Throwable $e) {
             $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
         }
+    }
+    if ($srv) {
+        ob_start();
+        $smtp->close();
+        ob_end_clean();
+        $sent = wprs_mock_tcp_finish($srv);
+        if ($port > 0) {
+            $all_out = str_replace((string) $port, '<PORT>', $all_out);
+        }
+        return ['results' => $results, 'output' => $all_out, 'sent' => $sent];
     }
     return ['results' => $results];
 }
@@ -1401,6 +1914,16 @@ foreach ($inputs['cases'] as $case) {
             $file = ABSPATH . WPINC . '/sodium_compat/src/' . str_replace('_', '/', $rel) . '.php';
             $value = ['ok' => file_exists($file)];
         }
+    } elseif (isset($in['id3_lib'])) {
+        $value = ['ok' => wprs_id3_lib_program($in['id3_lib'])];
+    } elseif (isset($in['id3_handler'])) {
+        $value = ['ok' => wprs_id3_handler_program($in['id3_handler'])];
+    } elseif (isset($in['mailer_send'])) {
+        $value = ['ok' => wprs_mailer_send_program($in['mailer_send'])];
+    } elseif (isset($in['oauth'])) {
+        $value = ['ok' => wprs_oauth_program($in['oauth'])];
+    } elseif (isset($in['pop3_net'])) {
+        $value = ['ok' => wprs_pop3_net_program($in['pop3_net'])];
     } elseif (isset($in['smtp'])) {
         $value = ['ok' => wprs_smtp_program($in['smtp'])];
     } elseif (isset($in['spl'])) {
