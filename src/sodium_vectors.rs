@@ -2052,7 +2052,11 @@ fn replay_curve(spec: &Json) -> Result<Json, String> {
                     _ => {}
                 }
             }
-            if cls == "ParagonIE_Sodium_Core32_Ed25519" || cls == "ParagonIE_Sodium_Core32_X25519" {
+            if cls == "ParagonIE_Sodium_Core32_Ed25519"
+                || cls == "ParagonIE_Sodium_Core32_X25519"
+                || (cls == "Wprs_Crypto32_Expose"
+                    && matches!(name, "sign" | "sign_detached" | "sign_open"))
+            {
                 use wprs_auth::sodium::core32_curve as c32v;
                 let decoded: Vec<CurveArg> =
                     args.iter().map(curve_arg).collect::<Result<_, _>>()?;
@@ -2118,73 +2122,86 @@ fn replay_curve(spec: &Json) -> Result<Json, String> {
                 Some(h) => Some(hex_decode(h).map_err(SodiumError::runtime)?),
                 None => None,
             };
-            curve_fn(name, args, open_seed)
+            if cls == "Wprs_Crypto32_Expose" {
+                cr::with_core32(|| curve_fn(name, args, open_seed))
+            } else {
+                curve_fn(name, args, open_seed)
+            }
         }
         "stream_ops" => {
-            let key = curve_hex(&spec["key"])?;
-            let header = curve_hex(&spec["header"])?;
-            let mut push = cr::secretstream_xchacha20poly1305_init_pull(&key, &header)?;
-            let mut pull = push.clone();
-            let mut last: Vec<u8> = Vec::new();
-            let steps = spec["ops"]
-                .as_array()
-                .ok_or_else(|| SodiumError::runtime("ops"))?;
-            let mut results = Vec::with_capacity(steps.len());
-            for step in steps {
-                let a = step
+            let run_stream = || -> Result<Json, SodiumError> {
+                let key = curve_hex(&spec["key"])?;
+                let header = curve_hex(&spec["header"])?;
+                let mut push = cr::secretstream_xchacha20poly1305_init_pull(&key, &header)?;
+                let mut pull = push.clone();
+                let mut last: Vec<u8> = Vec::new();
+                let steps = spec["ops"]
                     .as_array()
-                    .ok_or_else(|| SodiumError::runtime("step"))?;
-                let r: Result<Json, SodiumError> = (|| match a[0].as_str().unwrap_or("") {
-                    "push" => {
-                        let tag = a[3].as_i64().unwrap_or(0);
-                        last = cr::secretstream_xchacha20poly1305_push(
-                            &mut push,
-                            &curve_hex(&a[1])?,
-                            &curve_hex(&a[2])?,
-                            tag,
-                        )?;
-                        Ok(json!({"ct": hex_encode(&last)}))
-                    }
-                    "pull" => {
-                        let mut ct = if a[1].as_str() == Some("last") {
-                            last.clone()
-                        } else {
-                            curve_hex(&a[1])?
-                        };
-                        if let Some(t) = a.get(3).and_then(Json::as_u64)
-                            && !ct.is_empty()
-                        {
-                            let i = t as usize % ct.len();
-                            ct[i] ^= 1;
-                        }
-                        Ok(
-                            match cr::secretstream_xchacha20poly1305_pull(
-                                &mut pull,
-                                &ct,
+                    .ok_or_else(|| SodiumError::runtime("ops"))?;
+                let mut results = Vec::with_capacity(steps.len());
+                for step in steps {
+                    let a = step
+                        .as_array()
+                        .ok_or_else(|| SodiumError::runtime("step"))?;
+                    let r: Result<Json, SodiumError> = (|| match a[0].as_str().unwrap_or("") {
+                        "push" => {
+                            let tag = a[3].as_i64().unwrap_or(0);
+                            last = cr::secretstream_xchacha20poly1305_push(
+                                &mut push,
+                                &curve_hex(&a[1])?,
                                 &curve_hex(&a[2])?,
-                            )? {
-                                None => json!({"failed": true}),
-                                Some((m, tag)) => json!({"msg": hex_encode(&m), "tag": tag}),
-                            },
-                        )
-                    }
-                    "rekey" => {
-                        let target = if a[1].as_str() == Some("push") {
-                            &mut push
-                        } else {
-                            &mut pull
-                        };
-                        cr::secretstream_xchacha20poly1305_rekey(target)?;
-                        Ok(json!({"hex": hex_encode(target)}))
-                    }
-                    other => Err(SodiumError::runtime(format!("unknown stream op: {other}"))),
-                })();
-                results.push(match r {
-                    Ok(v) => json!({"ok": v}),
-                    Err(e) => json!({"thrown": [e.class, e.message]}),
-                });
+                                tag,
+                            )?;
+                            Ok(json!({"ct": hex_encode(&last)}))
+                        }
+                        "pull" => {
+                            let mut ct = if a[1].as_str() == Some("last") {
+                                last.clone()
+                            } else {
+                                curve_hex(&a[1])?
+                            };
+                            if let Some(t) = a.get(3).and_then(Json::as_u64)
+                                && !ct.is_empty()
+                            {
+                                let i = t as usize % ct.len();
+                                ct[i] ^= 1;
+                            }
+                            Ok(
+                                match cr::secretstream_xchacha20poly1305_pull(
+                                    &mut pull,
+                                    &ct,
+                                    &curve_hex(&a[2])?,
+                                )? {
+                                    None => json!({"failed": true}),
+                                    Some((m, tag)) => json!({"msg": hex_encode(&m), "tag": tag}),
+                                },
+                            )
+                        }
+                        "rekey" => {
+                            let target = if a[1].as_str() == Some("push") {
+                                &mut push
+                            } else {
+                                &mut pull
+                            };
+                            cr::secretstream_xchacha20poly1305_rekey(target)?;
+                            Ok(json!({"hex": hex_encode(target)}))
+                        }
+                        other => Err(SodiumError::runtime(format!("unknown stream op: {other}"))),
+                    })();
+                    results.push(match r {
+                        Ok(v) => json!({"ok": v}),
+                        Err(e) => json!({"thrown": [e.class, e.message]}),
+                    });
+                }
+                Ok(
+                    json!({"results": results, "push": hex_encode(&push), "pull": hex_encode(&pull)}),
+                )
+            };
+            if spec.get("core32").and_then(Json::as_bool).unwrap_or(false) {
+                cr::with_core32(run_stream)
+            } else {
+                run_stream()
             }
-            Ok(json!({"results": results, "push": hex_encode(&push), "pull": hex_encode(&pull)}))
         }
         "c32_fe_ops" => {
             use wprs_auth::sodium::core32_curve::Core32Fe;
@@ -3124,6 +3141,12 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     }
     if let Some(spec) = input.get("blake2b") {
         return replay_blake2b(spec);
+    }
+    if let Some(cls) = input.get("autoload").and_then(Json::as_str) {
+        let src_dir = std::path::Path::new("reference/wordpress/wp-includes/sodium_compat/src");
+        return Ok(
+            json!({"ok": wprs_auth::sodium::core32_curve::sodium_compat_autoloader(cls, src_dir)}),
+        );
     }
     if let Some(spec) = input.get("secretstream") {
         return replay_secretstream(spec);

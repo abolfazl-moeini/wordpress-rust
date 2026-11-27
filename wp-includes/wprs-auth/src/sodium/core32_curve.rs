@@ -523,22 +523,24 @@ pub fn ed25519_verify_detached(sig: &[u8], message: &[u8], pk: &[u8]) -> R<bool>
         return Err(SodiumError::sodium("All zero public key"));
     }
     let _ = fe_frombytes_32(pk)?;
-    let a = super::curve25519_ge::ge_frombytes_negate_vartime(pk)?;
-    let mut h_in = Vec::with_capacity(64 + message.len());
-    h_in.extend_from_slice(&sig[..32]);
-    h_in.extend_from_slice(&pk32);
-    h_in.extend_from_slice(message);
-    let h_digest = {
-        use sha2::{Digest, Sha512};
-        let mut hasher = Sha512::new();
-        hasher.update(&h_in);
-        hasher.finalize()
-    };
-    let mut h = super::curve25519_ge::sc_reduce(&h_digest)?;
-    h.extend_from_slice(&h_digest[32..]);
-    let r = super::curve25519_ge::ge_double_scalarmult_vartime(&h, &a, &sig[32..])?;
-    let rcheck = super::curve25519_ge::ge_tobytes(&r);
-    Ok(util::hash_equals_bytes(&rcheck, &sig[..32]))
+    super::curve25519::with_core32_fast_mult(|| {
+        let a = super::curve25519_ge::ge_frombytes_negate_vartime(pk)?;
+        let mut h_in = Vec::with_capacity(64 + message.len());
+        h_in.extend_from_slice(&sig[..32]);
+        h_in.extend_from_slice(&pk32);
+        h_in.extend_from_slice(message);
+        let h_digest = {
+            use sha2::{Digest, Sha512};
+            let mut hasher = Sha512::new();
+            hasher.update(&h_in);
+            hasher.finalize()
+        };
+        let mut h = super::curve25519_ge::sc_reduce(&h_digest)?;
+        h.extend_from_slice(&h_digest[32..]);
+        let r = super::curve25519_ge::ge_double_scalarmult_vartime(&h, &a, &sig[32..])?;
+        let rcheck = super::curve25519_ge::ge_tobytes(&r);
+        Ok(util::hash_equals_bytes(&rcheck, &sig[..32]))
+    })
 }
 
 /// `ParagonIE_Sodium_Core32_Ed25519::sign_open( $message, $pk )`.
@@ -550,4 +552,14 @@ pub fn ed25519_sign_open(message: &[u8], pk: &[u8]) -> R<Vec<u8>> {
     } else {
         Err(SodiumError::sodium("Invalid signature"))
     }
+}
+
+/// `sodiumCompatAutoloader( $class )` from `wp-includes/sodium_compat/autoload.php`.
+pub fn sodium_compat_autoloader(class: &str, src_dir: &std::path::Path) -> bool {
+    const PREFIX: &str = "ParagonIE_Sodium_";
+    let Some(rel) = class.strip_prefix(PREFIX) else {
+        return false;
+    };
+    let file = src_dir.join(format!("{}.php", rel.replace('_', "/")));
+    file.exists()
 }
