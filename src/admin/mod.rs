@@ -16,6 +16,7 @@ pub(crate) mod cross_origin;
 pub(crate) mod customize;
 mod customize_ajax;
 mod dashboard;
+pub(crate) mod dashboard_screen_api;
 mod edit;
 mod edit_form_attachment;
 pub(crate) mod edit_form_blocks;

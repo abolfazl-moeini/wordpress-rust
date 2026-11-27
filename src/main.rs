@@ -45,6 +45,7 @@ mod ctx;
 mod custom_header;
 mod customize_manager_vectors;
 mod customize_widgets_vectors;
+mod dashboard_screen_vectors;
 mod deprecated_pure;
 mod deprecated_pure_vectors;
 mod deprecated_vectors;

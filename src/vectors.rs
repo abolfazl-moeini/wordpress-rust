@@ -5910,6 +5910,19 @@ const VECTORS: &[(&str, Replay)] = &[
         crate::screen_post_vectors::evaluate,
     ),
     ("_wp_admin_html_begin", crate::screen_post_vectors::evaluate),
+    (
+        "get_column_headers",
+        crate::dashboard_screen_vectors::evaluate,
+    ),
+    ("_get_list_table", crate::dashboard_screen_vectors::evaluate),
+    (
+        "wp_print_community_events_markup",
+        crate::dashboard_screen_vectors::evaluate,
+    ),
+    (
+        "wp_dashboard_browser_nag",
+        crate::dashboard_screen_vectors::evaluate,
+    ),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),
