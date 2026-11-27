@@ -58,6 +58,7 @@ mod revision;
 mod routes;
 pub(crate) mod screen;
 mod screen_ajax;
+pub(crate) mod screen_post_api;
 mod screens;
 mod settings;
 mod site_editor;

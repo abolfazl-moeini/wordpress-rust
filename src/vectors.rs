@@ -5901,6 +5901,15 @@ const VECTORS: &[(&str, Replay)] = &[
         "WP_List_Table::single_row_columns",
         crate::list_table_vectors::evaluate,
     ),
+    (
+        "WP_Screen::render_screen_options",
+        crate::screen_post_vectors::evaluate,
+    ),
+    (
+        "_wp_get_allowed_postdata",
+        crate::screen_post_vectors::evaluate,
+    ),
+    ("_wp_admin_html_begin", crate::screen_post_vectors::evaluate),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),
