@@ -35,6 +35,7 @@ mod media_ajax;
 mod media_enqueue;
 pub(crate) mod media_helpers;
 mod media_list;
+pub(crate) mod media_ops;
 mod media_upload;
 mod menu;
 mod misc;

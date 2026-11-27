@@ -1189,6 +1189,63 @@ fn dispatch(
                         &b(1),
                         Vec::new(),
                     ),
+                    "wp_read_audio_metadata" => {
+                        crate::admin::media_ops::wp_read_audio_metadata(ctx, &b(0))
+                    }
+                    "verify_file_signature" => {
+                        let sigs = step_args.get(1).cloned().unwrap_or(Value::Bool(false));
+                        let fname_err = step_args.get(2).and_then(|v| match v {
+                            Value::Bool(false) | Value::Null => None,
+                            other => Some(other.to_string_bytes()),
+                        });
+                        crate::admin::media_ops::verify_file_signature(
+                            ctx,
+                            &b(0),
+                            &sigs,
+                            fname_err.as_deref(),
+                        )
+                    }
+                    "download_url" => {
+                        let timeout = step_args.get(1).map_or(300, Value::to_int);
+                        let sig_ver = step_args.get(2).is_some_and(Value::to_bool);
+                        let tmp_dir = b(3);
+                        let mut r = crate::admin::media_ops::download_url(
+                            ctx,
+                            &b(0),
+                            timeout,
+                            sig_ver,
+                            &tmp_dir,
+                        );
+                        if let Value::String(ref path) = r {
+                            let s = String::from_utf8_lossy(path);
+                            let ok = std::path::Path::new(s.as_ref()).is_file();
+                            let _ = std::fs::remove_file(s.as_ref());
+                            Value::Bool(ok)
+                        } else {
+                            if let Value::Object {
+                                ref class,
+                                ref mut properties,
+                            } = r
+                                && class == "WP_Error"
+                                && let Some(Value::Array(ed)) =
+                                    properties.get_mut(&Key::from_bytes(b"error_data".to_vec()))
+                                && let Some(sf_val) =
+                                    ed.get(&Key::from_bytes(b"softfail-filename".to_vec()))
+                            {
+                                let sf =
+                                    String::from_utf8_lossy(&sf_val.to_string_bytes()).into_owned();
+                                let ok = std::path::Path::new(&sf).is_file();
+                                if ok {
+                                    let _ = std::fs::remove_file(&sf);
+                                }
+                                ed.insert(
+                                    Key::from_bytes(b"softfail-filename".to_vec()),
+                                    text(if ok { "<SOFTFAIL_FILE>" } else { "<MISSING>" }),
+                                );
+                            }
+                            r
+                        }
+                    }
                     "write_bytes" => {
                         // Hex-encoded raw bytes (e.g. minimal valid zip or corrupt zip).
                         let hex = String::from_utf8_lossy(&b(1)).into_owned();
@@ -1236,6 +1293,106 @@ fn dispatch(
         }
         "wp_underscore_video_template" => {
             Value::String(crate::admin::file_ops::wp_underscore_video_template(ctx))
+        }
+        "is_gd_image" => Value::Bool(crate::admin::media_ops::is_gd_image(&arg(0))),
+        "wp_imagecreatetruecolor" => {
+            let img =
+                crate::admin::media_ops::wp_imagecreatetruecolor(arg(0).to_int(), arg(1).to_int());
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "is_gd",
+                Value::Bool(crate::admin::media_ops::is_gd_image(&img)),
+            );
+            if let Value::Object { properties, .. } = &img {
+                put(
+                    &mut out,
+                    "width",
+                    properties
+                        .get(&Key::from_bytes(b"width".to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Int(0)),
+                );
+                put(
+                    &mut out,
+                    "height",
+                    properties
+                        .get(&Key::from_bytes(b"height".to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Int(0)),
+                );
+            }
+            Value::Array(out)
+        }
+        "wp_is_client_side_media_processing_enabled" => Value::Bool(
+            crate::admin::media_ops::wp_is_client_side_media_processing_enabled(
+                ctx,
+                args.first().and_then(Json::as_bool).unwrap_or(false),
+                args.get(1).and_then(Json::as_str).unwrap_or(""),
+            ),
+        ),
+        "_wp_image_editor_choose" => {
+            let a0 = if args.is_empty() {
+                Value::Array(PhpArray::new())
+            } else {
+                arg(0)
+            };
+            crate::admin::media_ops::wp_image_editor_choose(ctx, &a0)
+        }
+        "media_upload_tabs" => crate::admin::media_ops::media_upload_tabs(ctx),
+        "the_media_upload_tabs" => {
+            let redir = args.first().and_then(Json::as_str);
+            let get_tab = args.get(1).and_then(Json::as_str);
+            let req_uri = args
+                .get(2)
+                .and_then(Json::as_str)
+                .unwrap_or("/wp-admin/media-upload.php");
+            Value::String(crate::admin::media_ops::the_media_upload_tabs(
+                ctx, redir, get_tab, req_uri,
+            ))
+        }
+        "get_image_send_to_editor" => {
+            let rel = if args.len() > 5 {
+                arg(5)
+            } else {
+                Value::Bool(false)
+            };
+            let size = if args.len() > 6 {
+                arg(6)
+            } else {
+                text("medium")
+            };
+            crate::admin::media_ops::get_image_send_to_editor(
+                ctx,
+                arg(0).to_int(),
+                &bytes_arg(args, 1, ""),
+                &bytes_arg(args, 2, ""),
+                &bytes_arg(args, 3, ""),
+                &bytes_arg(args, 4, ""),
+                &rel,
+                &size,
+                &bytes_arg(args, 7, ""),
+            )
+        }
+        "media_sideload_image" => {
+            let desc = if args.len() > 2 { arg(2) } else { Value::Null };
+            let ret_type = bytes_arg(args, 3, "html");
+            crate::admin::media_ops::media_sideload_image(
+                ctx,
+                &bytes_arg(args, 0, ""),
+                arg(1).to_int(),
+                &desc,
+                &ret_type,
+            )
+        }
+        "multisite_over_quota_message" => {
+            Value::String(crate::admin::media_ops::multisite_over_quota_message(100))
+        }
+        "get_compat_media_markup" => {
+            let att_id = arg(0).to_int();
+            let post_obj = arg(1);
+            let a2 = if args.len() > 2 { arg(2) } else { Value::Null };
+            crate::admin::media_ops::get_compat_media_markup(ctx, att_id, &post_obj, &a2, false)
         }
         "the_tags" => {
             let pid = arg(0);

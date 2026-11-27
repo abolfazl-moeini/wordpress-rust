@@ -932,6 +932,21 @@ foreach ($input['calls'] as $case) {
                 }
                 elseif ('_unzip_file_ziparchive' === $op) { $r = _unzip_file_ziparchive($s[0], trailingslashit($s[1])); }
                 elseif ('_unzip_file_pclzip' === $op) { $r = _unzip_file_pclzip($s[0], trailingslashit($s[1])); }
+                elseif ('wp_read_audio_metadata' === $op) { $r = wp_read_audio_metadata($s[0]); }
+                elseif ('verify_file_signature' === $op) { $r = verify_file_signature($s[0], $s[1] ?? false, $s[2] ?? false); }
+                elseif ('download_url' === $op) {
+                    $r = download_url($s[0], $s[1] ?? 300, $s[2] ?? false);
+                    if (is_string($r)) {
+                        $ok = is_file($r);
+                        @unlink($r);
+                        $r = $ok;
+                    } elseif ($r instanceof WP_Error && isset($r->error_data['softfail-filename'])) {
+                        $sf = $r->error_data['softfail-filename'];
+                        $ok = is_string($sf) && is_file($sf);
+                        if ($ok) { @unlink($sf); }
+                        $r->error_data['softfail-filename'] = $ok ? '<SOFTFAIL_FILE>' : '<MISSING>';
+                    }
+                }
                 elseif ('write_bytes' === $op) { $r = (false !== file_put_contents($s[0], hex2bin($s[1]))); }
                 else { $r = $wp_filesystem->$op(...$s); }
                 $val[] = $norm($r);
@@ -974,6 +989,66 @@ foreach ($input['calls'] as $case) {
             ob_start();
             wp_underscore_video_template();
             $val = ob_get_clean();
+            break;
+        }
+        case 'is_gd_image':
+            $val = is_gd_image($cargs[0] ?? null);
+            break;
+        case 'wp_imagecreatetruecolor': {
+            $img = wp_imagecreatetruecolor((int) ($cargs[0] ?? 0), (int) ($cargs[1] ?? 0));
+            $val = ['is_gd' => is_gd_image($img)];
+            if (is_gd_image($img)) {
+                $val['width'] = imagesx($img);
+                $val['height'] = imagesy($img);
+            }
+            break;
+        }
+        case 'wp_is_client_side_media_processing_enabled': {
+            $old_https = $_SERVER['HTTPS'] ?? null;
+            $old_host = $_SERVER['HTTP_HOST'] ?? null;
+            if (!empty($cargs[0])) { $_SERVER['HTTPS'] = 'on'; } else { unset($_SERVER['HTTPS']); }
+            if (isset($cargs[1]) && $cargs[1] !== '') { $_SERVER['HTTP_HOST'] = $cargs[1]; } else { unset($_SERVER['HTTP_HOST']); }
+            $val = wp_is_client_side_media_processing_enabled();
+            if (null === $old_https) { unset($_SERVER['HTTPS']); } else { $_SERVER['HTTPS'] = $old_https; }
+            if (null === $old_host) { unset($_SERVER['HTTP_HOST']); } else { $_SERVER['HTTP_HOST'] = $old_host; }
+            break;
+        }
+        case '_wp_image_editor_choose':
+            $val = _wp_image_editor_choose($cargs[0] ?? []);
+            break;
+        case 'media_upload_tabs':
+            $val = media_upload_tabs();
+            break;
+        case 'the_media_upload_tabs': {
+            $old_redir = $GLOBALS['redir_tab'] ?? null;
+            $old_get = $_GET;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            if (isset($cargs[0])) { $GLOBALS['redir_tab'] = $cargs[0]; } else { unset($GLOBALS['redir_tab']); }
+            if (isset($cargs[1])) { $_GET['tab'] = $cargs[1]; } else { unset($_GET['tab']); }
+            $_SERVER['REQUEST_URI'] = $cargs[2] ?? '/wp-admin/media-upload.php';
+            ob_start();
+            the_media_upload_tabs();
+            $val = ob_get_clean();
+            if (null === $old_redir) { unset($GLOBALS['redir_tab']); } else { $GLOBALS['redir_tab'] = $old_redir; }
+            $_GET = $old_get;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            break;
+        }
+        case 'get_image_send_to_editor':
+            $val = get_image_send_to_editor($cargs[0], $cargs[1] ?? '', $cargs[2] ?? '', $cargs[3] ?? '', $cargs[4] ?? '', $cargs[5] ?? false, $cargs[6] ?? 'medium', $cargs[7] ?? '');
+            break;
+        case 'media_sideload_image':
+            $val = media_sideload_image($cargs[0] ?? '', $cargs[1] ?? 0, $cargs[2] ?? null, $cargs[3] ?? 'html');
+            break;
+        case 'multisite_over_quota_message': {
+            require_once ABSPATH . 'wp-includes/ms-functions.php';
+            ob_start();
+            multisite_over_quota_message();
+            $val = ob_get_clean();
+            break;
+        }
+        case 'get_compat_media_markup': {
+            $val = get_compat_media_markup($cargs[0], $cargs[2] ?? null);
             break;
         }
         case 'the_tags': {
