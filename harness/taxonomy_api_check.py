@@ -3558,6 +3558,39 @@ def run_fs_remote_suite(native, root, local, binary, config, selected):
     }]
 
 
+def misc_rewrite_calls():
+    return [
+        {'id': 'got-rewrite-filters', 'fn': 'misc_rewrite_ops', 'args': ['got_rewrite_filters']},
+        {'id': 'insert-with-markers-hook', 'fn': 'misc_rewrite_ops', 'args': ['insert_with_markers_hook']},
+        {'id': 'save-mod-rewrite-rules', 'fn': 'misc_rewrite_ops', 'args': ['save_mod_rewrite_rules']},
+        {'id': 'iis7-and-save-dom', 'fn': 'misc_rewrite_ops', 'args': ['iis7_and_save_dom']},
+    ]
+
+
+def edit_tags_hooks_calls():
+    msg_pairs = [
+        ['category', 0],
+        ['category', 1],
+        ['category', 3],
+        ['category', 6],
+        ['post_tag', 2],
+        ['post_tag', 5],
+        ['link_category', 1],
+        ['link_category', 4],
+        ['custom_tax', 1],
+    ]
+    return [
+        {'id': 'edit-tag-messages-default', 'fn': 'edit_tag_messages_test', 'args': [msg_pairs, False]},
+        {'id': 'edit-tag-messages-filtered', 'fn': 'edit_tag_messages_test', 'args': [msg_pairs, True]},
+        {'id': 'edit-tag-form-category', 'fn': 'edit_tag_form_hooks_test', 'args': ['category', 10]},
+        {'id': 'edit-tag-form-post-tag', 'fn': 'edit_tag_form_hooks_test', 'args': ['post_tag', 20]},
+        {'id': 'edit-tag-form-link-category', 'fn': 'edit_tag_form_hooks_test', 'args': ['link_category', 40]},
+        {'id': 'edit-tags-category', 'fn': 'edit_tags_hooks_test', 'args': ['category']},
+        {'id': 'edit-tags-post-tag', 'fn': 'edit_tags_hooks_test', 'args': ['post_tag']},
+        {'id': 'edit-tags-link-category', 'fn': 'edit_tags_hooks_test', 'args': ['link_category']},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3599,6 +3632,8 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:imagick-customize-image', native, root, local, binary, config, selected, imagick_customize_image_calls(fixture))
         + run_suite('taxonomy-api:oembed-classes', native, root, local, binary, config, selected, oembed_classes_calls())
         + run_suite('taxonomy-api:embed-functions', native, root, local, binary, config, selected, embed_functions_calls())
+        + run_suite('taxonomy-api:misc-rewrite', native, root, local, binary, config, selected, misc_rewrite_calls())
+        + run_suite('taxonomy-api:edit-tags-hooks', native, root, local, binary, config, selected, edit_tags_hooks_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

@@ -67005,5 +67005,245 @@
     "cases": [
       "taxonomy-api:fs-remote"
     ]
+  },
+  "function:wp-admin/includes/misc.php:iis7_add_rewrite_rule": {
+    "rust": "src/admin/misc_rewrite.rs::iis7_add_rewrite_rule",
+    "cases": [
+      "taxonomy-api:misc-rewrite"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:iis7_delete_rewrite_rule": {
+    "rust": "src/admin/misc_rewrite.rs::iis7_delete_rewrite_rule",
+    "cases": [
+      "taxonomy-api:misc-rewrite"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:iis7_rewrite_rule_exists": {
+    "rust": "src/admin/misc_rewrite.rs::iis7_rewrite_rule_exists",
+    "cases": [
+      "taxonomy-api:misc-rewrite"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:iis7_save_url_rewrite_rules": {
+    "rust": "src/admin/misc_rewrite.rs::iis7_save_url_rewrite_rules",
+    "cases": [
+      "taxonomy-api:misc-rewrite"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:saveDomDocument": {
+    "rust": "src/admin/misc_rewrite.rs::save_dom_document",
+    "cases": [
+      "taxonomy-api:misc-rewrite"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:save_mod_rewrite_rules": {
+    "rust": "src/admin/misc_rewrite.rs::save_mod_rewrite_rules",
+    "cases": [
+      "taxonomy-api:misc-rewrite"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:dynamic: \"{$taxonomy}_edit_form\", $tag, $taxonomy ); ?> <div class=\"edit-tag-actions\"> <?php submit_button( __( 'Update'": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:dynamic: \"{$taxonomy}_edit_form_fields\", $tag, $taxonomy ); ?> </table> <?php // Back compat hooks. if ( 'category' === $taxonomy ) { /** This action is documented in wp-admin/edit-tags.php */ do_action_deprecated( 'edit_category_form'": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:dynamic: \"{$taxonomy}_pre_edit_form\", $tag, $taxonomy ); ?> <div class=\"wrap\"> <h1><?php echo $tax->labels->edit_item; ?></h1> <?php $class = ( isset( $_REQUEST['error']": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:dynamic: \"{$taxonomy}_term_edit_form_top\", $tag, $taxonomy ); $tag_name_value = ''; if ( isset( $tag->name": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:edit_category_form": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:edit_category_form_fields": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:edit_category_form_pre": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:edit_link_category_form": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:edit_link_category_form_fields": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:edit_link_category_form_pre": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:edit_tag_form": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:edit_tag_form_fields": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:edit_tag_form_pre": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:editable_slug": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tag-form.php:taxonomy_parent_dropdown_args": {
+    "rust": "src/admin/terms.rs::edit_form",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:add_category_form_pre": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:add_link_category_form_pre": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:add_tag_form": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:add_tag_form_fields": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:add_tag_form_pre": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:dynamic: \"after-{$taxonomy}-table\", $taxonomy ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores if ( $can_edit_terms ) { ?> </div> </div><!-- /col-right --> </div><!-- /col-container --> <?php } ?> </div><!-- /wrap --> <?php if ( ! wp_is_mobile(": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:dynamic: \"handle_bulk_actions-{$screen}\", $location, $wp_list_table->current_action(": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:dynamic: \"{$taxonomy}_add_form\", $taxonomy ); ?> </form></div> </div> </div><!-- /col-left --> <div id=\"col-right\"> <div class=\"col-wrap\"> <?php } ?> <?php $wp_list_table->views(); ?> <form id=\"posts-filter\" method=\"post\"> <input type=\"hidden\" name=\"taxonomy\" value=\"<?php echo esc_attr( $taxonomy ); ?>\" /> <input type=\"hidden\" name=\"post_type\" value=\"<?php echo esc_attr( $post_type ); ?>\" /> <?php $wp_list_table->display(); ?> </form> <?php if ( 'category' === $taxonomy ) : ?> <div class=\"form-wrap edit-term-notes\"> <p> <?php printf( /* translators: %s: Default category. */ __( 'Deleting a category does not delete the posts in that category. Instead, posts that were only assigned to the deleted category are set to the default category %s. The default category cannot be deleted.' ), /** This filter is documented in wp-includes/category-template.php */ '<strong>' . apply_filters( 'the_category', get_cat_name( get_option( 'default_category' )": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:dynamic: \"{$taxonomy}_add_form_fields\", $taxonomy ); ?> <p class=\"submit\"> <?php submit_button( $tax->labels->add_new_item, 'primary', 'submit', false ); ?> <span class=\"spinner\"></span> </p> <?php if ( 'category' === $taxonomy ) { /** * Fires at the end of the Edit Category form. * * @since 2.1.0 * @deprecated 3.0.0 Use {@see '{$taxonomy}_add_form'} instead. * * @param object $arg Optional arguments cast to an object. */ do_action_deprecated( 'edit_category_form'": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:dynamic: \"{$taxonomy}_term_new_form_tag\" ); ?> > <input type=\"hidden\" name=\"action\" value=\"add-tag\" /> <input type=\"hidden\" name=\"screen\" value=\"<?php echo esc_attr( $current_screen->id ); ?>\" /> <input type=\"hidden\" name=\"taxonomy\" value=\"<?php echo esc_attr( $taxonomy ); ?>\" /> <input type=\"hidden\" name=\"post_type\" value=\"<?php echo esc_attr( $post_type ); ?>\" /> <?php wp_nonce_field( 'add-tag', '_wpnonce_add-tag' ); ?> <div class=\"form-field form-required term-name-wrap\"> <label for=\"tag-name\"><?php _ex( 'Name', 'term name' ); ?></label> <input name=\"tag-name\" id=\"tag-name\" type=\"text\" value=\"\" size=\"40\" aria-required=\"true\" aria-describedby=\"name-description\" /> <p id=\"name-description\"><?php echo $tax->labels->name_field_description; ?></p> </div> <div class=\"form-field term-slug-wrap\"> <label for=\"tag-slug\"><?php _e( 'Slug' ); ?></label> <input name=\"slug\" id=\"tag-slug\" type=\"text\" value=\"\" size=\"40\" aria-describedby=\"slug-description\" /> <p id=\"slug-description\"><?php echo $tax->labels->slug_field_description; ?></p> </div> <?php if ( is_taxonomy_hierarchical( $taxonomy": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:edit_category_form": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:edit_link_category_form": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:redirect_term_location": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:taxonomy_parent_dropdown_args": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-tags.php:the_category": {
+    "rust": "src/admin/terms.rs::serve (add_form / render / actions)",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/includes/edit-tag-messages.php:term_updated_messages": {
+    "rust": "src/admin/terms.rs::term_updated_message",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  },
+  "hook:wp-admin/includes/misc.php:got_rewrite": {
+    "rust": "src/admin/misc_rewrite.rs::got_mod_rewrite",
+    "cases": [
+      "taxonomy-api:misc-rewrite"
+    ]
+  },
+  "hook:wp-admin/includes/misc.php:got_url_rewrite": {
+    "rust": "src/admin/misc_rewrite.rs::got_url_rewrite",
+    "cases": [
+      "taxonomy-api:misc-rewrite"
+    ]
+  },
+  "hook:wp-admin/includes/misc.php:insert_with_markers_inline_instructions": {
+    "rust": "src/admin/misc_rewrite.rs::insert_with_markers",
+    "cases": [
+      "taxonomy-api:misc-rewrite"
+    ]
   }
 }

@@ -7850,6 +7850,947 @@ fn dispatch(
             }
             Value::Array(out)
         }
+        "misc_rewrite_ops" => {
+            use crate::admin::misc_rewrite as mr;
+            use crate::admin::template_misc_api::AdminTemplateMiscState;
+            use wprs_model::rewrite_state::RewriteState;
+
+            let op = String::from_utf8_lossy(&arg(0).to_string_bytes()).into_owned();
+            let tmp = std::env::temp_dir().join(format!(
+                "wprs_misc_rw_rs_{}_{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0)
+            ));
+            let _ = std::fs::create_dir_all(&tmp);
+            let tmp_str = tmp.to_string_lossy().into_owned();
+            let tmp_slash = format!("{tmp_str}/");
+            let ret_true = Callback {
+                accepted_args: 1,
+                function: Arc::new(|_, _| Value::Bool(true)),
+            };
+            let ret_false = Callback {
+                accepted_args: 1,
+                function: Arc::new(|_, _| Value::Bool(false)),
+            };
+
+            let res = match op.as_str() {
+                "got_rewrite_filters" => {
+                    let mut state = AdminTemplateMiscState::default();
+
+                    ctx.hooks()
+                        .add("got_rewrite", "test_gr_false", 99, ret_false.clone());
+                    let mod_f = mr::got_mod_rewrite(ctx, &state);
+                    let url_f = mr::got_url_rewrite(ctx, &state);
+                    ctx.hooks().remove("got_rewrite", "test_gr_false", 99);
+
+                    ctx.hooks()
+                        .add("got_rewrite", "test_gr_true", 99, ret_true.clone());
+                    let mod_t = mr::got_mod_rewrite(ctx, &state);
+                    let url_t = mr::got_url_rewrite(ctx, &state);
+                    ctx.hooks().remove("got_rewrite", "test_gr_true", 99);
+
+                    ctx.hooks()
+                        .add("got_rewrite", "test_gr_false2", 99, ret_false.clone());
+                    ctx.hooks()
+                        .add("got_url_rewrite", "test_gur_true", 99, ret_true.clone());
+                    let url_override = mr::got_url_rewrite(ctx, &state);
+                    ctx.hooks().remove("got_url_rewrite", "test_gur_true", 99);
+                    state.is_nginx = true;
+                    let url_nginx = mr::got_url_rewrite(ctx, &state);
+                    state.is_nginx = false;
+                    state.is_caddy = true;
+                    let url_caddy = mr::got_url_rewrite(ctx, &state);
+                    state.is_caddy = false;
+                    ctx.hooks().remove("got_rewrite", "test_gr_false2", 99);
+
+                    let mut out = PhpArray::new();
+                    out.insert(Key::from_bytes(b"mod_false".to_vec()), Value::Bool(mod_f));
+                    out.insert(Key::from_bytes(b"url_false".to_vec()), Value::Bool(url_f));
+                    out.insert(Key::from_bytes(b"mod_true".to_vec()), Value::Bool(mod_t));
+                    out.insert(Key::from_bytes(b"url_true".to_vec()), Value::Bool(url_t));
+                    out.insert(
+                        Key::from_bytes(b"url_override".to_vec()),
+                        Value::Bool(url_override),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"url_nginx".to_vec()),
+                        Value::Bool(url_nginx),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"url_caddy".to_vec()),
+                        Value::Bool(url_caddy),
+                    );
+                    Value::Array(out)
+                }
+                "insert_with_markers_hook" => {
+                    let file = format!("{tmp_str}/.htaccess");
+                    let mut arr1 = PhpArray::new();
+                    arr1.insert(Key::Int(0), Value::String(b"Line A".to_vec()));
+                    arr1.insert(Key::Int(1), Value::String(b"Line B".to_vec()));
+                    let r1 = mr::insert_with_markers(
+                        ctx,
+                        &file,
+                        "TestMarker",
+                        &Value::Array(arr1.clone()),
+                    );
+                    let c1 = std::fs::read_to_string(&file).unwrap_or_default();
+                    let r2 = mr::insert_with_markers(ctx, &file, "TestMarker", &Value::Array(arr1));
+
+                    ctx.hooks().add(
+                        "insert_with_markers_inline_instructions",
+                        "test_iwm_instr",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_, args| {
+                                let m = args
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                let mut a = PhpArray::new();
+                                a.insert(
+                                    Key::Int(0),
+                                    Value::String(
+                                        format!("# Custom instructions for {m}").into_bytes(),
+                                    ),
+                                );
+                                Value::Array(a)
+                            }),
+                        },
+                    );
+                    let mut arr3 = PhpArray::new();
+                    arr3.insert(Key::Int(0), Value::String(b"Line C".to_vec()));
+                    let r3 = mr::insert_with_markers(ctx, &file, "TestMarker", &Value::Array(arr3));
+                    ctx.hooks().remove(
+                        "insert_with_markers_inline_instructions",
+                        "test_iwm_instr",
+                        10,
+                    );
+                    let c3 = std::fs::read_to_string(&file).unwrap_or_default();
+
+                    let _ = std::fs::write(
+                        &file,
+                        "Before\n# BEGIN TestMarker\nold\n# END TestMarker\nAfter",
+                    );
+                    let r4 = mr::insert_with_markers(
+                        ctx,
+                        &file,
+                        "TestMarker",
+                        &Value::String(b"New1\nNew2".to_vec()),
+                    );
+                    let c4 = std::fs::read_to_string(&file).unwrap_or_default();
+
+                    let mut out = PhpArray::new();
+                    out.insert(Key::from_bytes(b"r1".to_vec()), Value::Bool(r1));
+                    out.insert(
+                        Key::from_bytes(b"c1".to_vec()),
+                        Value::String(c1.into_bytes()),
+                    );
+                    out.insert(Key::from_bytes(b"r2".to_vec()), Value::Bool(r2));
+                    out.insert(Key::from_bytes(b"r3".to_vec()), Value::Bool(r3));
+                    out.insert(
+                        Key::from_bytes(b"c3".to_vec()),
+                        Value::String(c3.into_bytes()),
+                    );
+                    out.insert(Key::from_bytes(b"r4".to_vec()), Value::Bool(r4));
+                    out.insert(
+                        Key::from_bytes(b"c4".to_vec()),
+                        Value::String(c4.into_bytes()),
+                    );
+                    Value::Array(out)
+                }
+                "save_mod_rewrite_rules" => {
+                    let state = AdminTemplateMiscState::default();
+                    let home = crate::admin::page::option_bytes(ctx, "home")
+                        .unwrap_or_else(|_| b"http://127.0.0.1".to_vec());
+                    let mut rw = RewriteState::new(b"/%postname%/");
+                    let ht = format!("{tmp_str}/.htaccess");
+
+                    ctx.hooks()
+                        .add("got_rewrite", "test_smrr_false", 99, ret_false.clone());
+                    let r_no_mod = mr::save_mod_rewrite_rules(
+                        ctx,
+                        &state,
+                        &rw,
+                        tmp_slash.as_bytes(),
+                        b"",
+                        &home,
+                        false,
+                    )
+                    .unwrap_or(false);
+                    let exists_no_mod = std::path::Path::new(&ht).exists();
+                    ctx.hooks().remove("got_rewrite", "test_smrr_false", 99);
+
+                    ctx.hooks()
+                        .add("got_rewrite", "test_smrr_true", 99, ret_true.clone());
+                    let r_ok = mr::save_mod_rewrite_rules(
+                        ctx,
+                        &state,
+                        &rw,
+                        tmp_slash.as_bytes(),
+                        b"",
+                        &home,
+                        false,
+                    )
+                    .unwrap_or(false);
+                    let content_ok = std::fs::read_to_string(&ht).ok();
+
+                    rw.init(b"");
+                    let r_blank = mr::save_mod_rewrite_rules(
+                        ctx,
+                        &state,
+                        &rw,
+                        tmp_slash.as_bytes(),
+                        b"",
+                        &home,
+                        false,
+                    )
+                    .unwrap_or(false);
+                    let content_blank = std::fs::read_to_string(&ht).ok();
+                    ctx.hooks().remove("got_rewrite", "test_smrr_true", 99);
+
+                    let mut out = PhpArray::new();
+                    out.insert(Key::from_bytes(b"r_no_mod".to_vec()), Value::Bool(r_no_mod));
+                    out.insert(
+                        Key::from_bytes(b"exists_no_mod".to_vec()),
+                        Value::Bool(exists_no_mod),
+                    );
+                    out.insert(Key::from_bytes(b"r_ok".to_vec()), Value::Bool(r_ok));
+                    out.insert(
+                        Key::from_bytes(b"content_ok".to_vec()),
+                        content_ok.map_or(Value::Null, |s| Value::String(s.into_bytes())),
+                    );
+                    out.insert(Key::from_bytes(b"r_blank".to_vec()), Value::Bool(r_blank));
+                    out.insert(
+                        Key::from_bytes(b"content_blank".to_vec()),
+                        content_blank.map_or(Value::Null, |s| Value::String(s.into_bytes())),
+                    );
+                    Value::Array(out)
+                }
+                "iis7_and_save_dom" => {
+                    let wc = format!("{tmp_str}/web.config");
+                    let dom_file = format!("{tmp_str}/dom.xml");
+                    let home = crate::admin::page::option_bytes(ctx, "home")
+                        .unwrap_or_else(|_| b"http://127.0.0.1".to_vec());
+
+                    let doc =
+                        mr::XmlDoc::parse("<root><child attr=\"a&amp;b\">hi</child></root>", true)
+                            .expect("valid xml");
+                    mr::save_dom_document(&doc.save_xml(true), &dom_file);
+                    let dom_saved = std::fs::read_to_string(&dom_file).unwrap_or_default();
+
+                    let ex_missing = mr::iis7_rewrite_rule_exists(&wc);
+                    let del_missing = mr::iis7_delete_rewrite_rule(&wc);
+
+                    let state = AdminTemplateMiscState {
+                        iis7_permalinks: true,
+                        ..Default::default()
+                    };
+                    let rw = RewriteState::new(b"/%postname%/");
+                    let add1 = mr::iis7_save_url_rewrite_rules(
+                        ctx,
+                        &state,
+                        &rw,
+                        tmp_slash.as_bytes(),
+                        b"",
+                        &home,
+                        false,
+                    )
+                    .unwrap_or(false);
+                    let after_add1 = std::fs::read_to_string(&wc).unwrap_or_default();
+                    let ex_after_add1 = mr::iis7_rewrite_rule_exists(&wc);
+
+                    let add2 = mr::iis7_add_rewrite_rule(
+                        &wc,
+                        "<rule name=\"WordPress2\"><match url=\".*\"/></rule>",
+                    );
+                    let after_add2 = std::fs::read_to_string(&wc).unwrap_or_default();
+
+                    let rw_plain = RewriteState::new(b"");
+                    let del1 = mr::iis7_save_url_rewrite_rules(
+                        ctx,
+                        &state,
+                        &rw_plain,
+                        tmp_slash.as_bytes(),
+                        b"",
+                        &home,
+                        false,
+                    )
+                    .unwrap_or(false);
+                    let after_del1 = std::fs::read_to_string(&wc).unwrap_or_default();
+                    let ex_after_del1 = mr::iis7_rewrite_rule_exists(&wc);
+
+                    let _ = std::fs::write(
+                        &wc,
+                        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration><system.webServer><rewrite><rules><rule name=\"CustomRule\"><match url=\"^foo\"/></rule></rules></rewrite></system.webServer></configuration>",
+                    );
+                    let ex_custom_only = mr::iis7_rewrite_rule_exists(&wc);
+                    let add_sib = mr::iis7_add_rewrite_rule(
+                        &wc,
+                        "<rule name=\"wordpress-custom\"><match url=\".*\"/></rule>",
+                    );
+                    let after_add_sib = std::fs::read_to_string(&wc).unwrap_or_default();
+                    let ex_with_sib = mr::iis7_rewrite_rule_exists(&wc);
+                    let del_sib = mr::iis7_delete_rewrite_rule(&wc);
+                    let after_del_sib = std::fs::read_to_string(&wc).unwrap_or_default();
+                    let ex_after_del_sib = mr::iis7_rewrite_rule_exists(&wc);
+
+                    let _ = std::fs::write(&wc, "<broken");
+                    let ex_invalid = mr::iis7_rewrite_rule_exists(&wc);
+                    let add_invalid = mr::iis7_add_rewrite_rule(&wc, "<rule name=\"WordPress\"/>");
+                    let del_invalid = mr::iis7_delete_rewrite_rule(&wc);
+
+                    let mut out = PhpArray::new();
+                    out.insert(
+                        Key::from_bytes(b"dom_saved".to_vec()),
+                        Value::String(dom_saved.into_bytes()),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"ex_missing".to_vec()),
+                        Value::Bool(ex_missing),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"del_missing".to_vec()),
+                        Value::Bool(del_missing),
+                    );
+                    out.insert(Key::from_bytes(b"add1".to_vec()), Value::Bool(add1));
+                    out.insert(
+                        Key::from_bytes(b"after_add1".to_vec()),
+                        Value::String(after_add1.into_bytes()),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"ex_after_add1".to_vec()),
+                        Value::Bool(ex_after_add1),
+                    );
+                    out.insert(Key::from_bytes(b"add2".to_vec()), Value::Bool(add2));
+                    out.insert(
+                        Key::from_bytes(b"after_add2".to_vec()),
+                        Value::String(after_add2.into_bytes()),
+                    );
+                    out.insert(Key::from_bytes(b"del1".to_vec()), Value::Bool(del1));
+                    out.insert(
+                        Key::from_bytes(b"after_del1".to_vec()),
+                        Value::String(after_del1.into_bytes()),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"ex_after_del1".to_vec()),
+                        Value::Bool(ex_after_del1),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"ex_custom_only".to_vec()),
+                        Value::Bool(ex_custom_only),
+                    );
+                    out.insert(Key::from_bytes(b"add_sib".to_vec()), Value::Bool(add_sib));
+                    out.insert(
+                        Key::from_bytes(b"after_add_sib".to_vec()),
+                        Value::String(after_add_sib.into_bytes()),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"ex_with_sib".to_vec()),
+                        Value::Bool(ex_with_sib),
+                    );
+                    out.insert(Key::from_bytes(b"del_sib".to_vec()), Value::Bool(del_sib));
+                    out.insert(
+                        Key::from_bytes(b"after_del_sib".to_vec()),
+                        Value::String(after_del_sib.into_bytes()),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"ex_after_del_sib".to_vec()),
+                        Value::Bool(ex_after_del_sib),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"ex_invalid".to_vec()),
+                        Value::Bool(ex_invalid),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"add_invalid".to_vec()),
+                        Value::Bool(add_invalid),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"del_invalid".to_vec()),
+                        Value::Bool(del_invalid),
+                    );
+                    Value::Array(out)
+                }
+                _ => Value::Null,
+            };
+            let _ = std::fs::remove_dir_all(&tmp);
+            res
+        }
+        "edit_tag_messages_test" => {
+            let cases_in = arg(0);
+            let with_filter = arg(1).to_bool();
+            if with_filter {
+                ctx.hooks().add(
+                    "term_updated_messages",
+                    "test_tum",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_, args| {
+                            let mut map = match args.first() {
+                                Some(Value::Array(a)) => a.clone(),
+                                _ => PhpArray::new(),
+                            };
+                            if let Some(Value::Array(mut cat)) =
+                                map.get(&Key::from_bytes(b"category".to_vec())).cloned()
+                            {
+                                cat.insert(
+                                    Key::Int(1),
+                                    Value::String(b"Custom Category Added!".to_vec()),
+                                );
+                                map.insert(
+                                    Key::from_bytes(b"category".to_vec()),
+                                    Value::Array(cat),
+                                );
+                            }
+                            let mut ct = PhpArray::new();
+                            ct.insert(Key::Int(0), Value::String(Vec::new()));
+                            ct.insert(Key::Int(1), Value::String(b"Custom Tax Added!".to_vec()));
+                            map.insert(Key::from_bytes(b"custom_tax".to_vec()), Value::Array(ct));
+                            Value::Array(map)
+                        }),
+                    },
+                );
+            }
+            let mut out = PhpArray::new();
+            if let Value::Array(arr) = cases_in {
+                for (i, (_, pair)) in arr.iter().enumerate() {
+                    if let Value::Array(p) = pair {
+                        let tax = p
+                            .get(&Key::Int(0))
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let num = p.get(&Key::Int(1)).map_or(0, Value::to_int);
+                        let msg = crate::admin::terms::term_updated_message(ctx, &tax, num);
+                        out.insert(
+                            Key::Int(i as i64),
+                            msg.map_or(Value::Bool(false), |s| Value::String(s.into_bytes())),
+                        );
+                    }
+                }
+            }
+            if with_filter {
+                ctx.hooks().remove("term_updated_messages", "test_tum", 10);
+            }
+            Value::Array(out)
+        }
+        "edit_tag_form_hooks_test" => {
+            use crate::admin::terms::{self, TermFormHookOutput};
+            use std::sync::Mutex;
+            use wprs_theme::ThemeContext as _;
+
+            let taxonomy = String::from_utf8_lossy(&arg(0).to_string_bytes()).into_owned();
+            let tag_id = arg(1).to_int();
+            let tax = terms::tax_by_name(taxonomy.as_bytes()).expect("known taxonomy");
+            let term = terms::get_term(ctx, tax, tag_id)
+                .ok()
+                .flatten()
+                .expect("term exists");
+            let term_slug = String::from_utf8_lossy(&terms::field(&term, "slug")).into_owned();
+
+            type HookEventLog = Arc<Mutex<Vec<(String, Vec<Value>)>>>;
+            let events: HookEventLog = Arc::new(Mutex::new(Vec::new()));
+            let mut installed_hooks: Vec<(String, String, i64)> = Vec::new();
+
+            let action_hooks = vec![
+                "edit_category_form_pre".to_owned(),
+                "edit_link_category_form_pre".to_owned(),
+                "edit_tag_form_pre".to_owned(),
+                format!("{taxonomy}_pre_edit_form"),
+                format!("{taxonomy}_term_edit_form_tag"),
+                format!("{taxonomy}_term_edit_form_top"),
+                "edit_category_form_fields".to_owned(),
+                "edit_link_category_form_fields".to_owned(),
+                "edit_tag_form_fields".to_owned(),
+                format!("{taxonomy}_edit_form_fields"),
+                "edit_category_form".to_owned(),
+                "edit_link_category_form".to_owned(),
+                "edit_tag_form".to_owned(),
+                format!("{taxonomy}_edit_form"),
+            ];
+
+            for h in &action_hooks {
+                let ev = Arc::clone(&events);
+                let h_name = h.clone();
+                let cb_id = format!("test_etf_{h}");
+                ctx.hooks().add(
+                    h,
+                    &cb_id,
+                    10,
+                    Callback {
+                        accepted_args: 4,
+                        function: Arc::new(move |ctx, args| {
+                            let mut sig = Vec::new();
+                            for a in args {
+                                match a {
+                                    Value::Object { class, properties } if class == "WP_Term" => {
+                                        let tid = properties
+                                            .get(&Key::from_bytes(b"term_id".to_vec()))
+                                            .map_or(0, Value::to_int);
+                                        let tx = properties
+                                            .get(&Key::from_bytes(b"taxonomy".to_vec()))
+                                            .map(|v| {
+                                                String::from_utf8_lossy(&v.to_string_bytes())
+                                                    .into_owned()
+                                            })
+                                            .unwrap_or_default();
+                                        sig.push(Value::String(
+                                            format!("WP_Term:{tid}:{tx}").into_bytes(),
+                                        ));
+                                    }
+                                    other => sig.push(Value::String(other.to_string_bytes())),
+                                }
+                            }
+                            ev.lock().unwrap().push((h_name.clone(), sig));
+                            ctx.theme_state()
+                                .features
+                                .get_mut::<TermFormHookOutput>()
+                                .0
+                                .push_str(&format!("<!--HOOK:{h_name}-->"));
+                            Value::Null
+                        }),
+                    },
+                );
+                installed_hooks.push((h.clone(), cb_id, 10));
+            }
+
+            {
+                let ev = Arc::clone(&events);
+                ctx.hooks().add(
+                    "editable_slug",
+                    "test_etf_slug",
+                    20,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_, args| {
+                            let slug_s = args
+                                .first()
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            let tid = match args.get(1) {
+                                Some(Value::Object { properties, .. }) => properties
+                                    .get(&Key::from_bytes(b"term_id".to_vec()))
+                                    .map_or(0, Value::to_int),
+                                _ => 0,
+                            };
+                            ev.lock().unwrap().push((
+                                "editable_slug".to_owned(),
+                                vec![Value::String(slug_s.as_bytes().to_vec()), Value::Int(tid)],
+                            ));
+                            Value::String(format!("{slug_s}-filtered").into_bytes())
+                        }),
+                    },
+                );
+                installed_hooks.push(("editable_slug".to_owned(), "test_etf_slug".to_owned(), 20));
+            }
+
+            {
+                let ev = Arc::clone(&events);
+                ctx.hooks().add(
+                    "taxonomy_parent_dropdown_args",
+                    "test_etf_dd",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            let mut dd = match args.first() {
+                                Some(Value::Array(a)) => a.clone(),
+                                _ => PhpArray::new(),
+                            };
+                            let t_name = args
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            let context = args
+                                .get(2)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            let field_name = dd
+                                .get(&Key::from_bytes(b"name".to_vec()))
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            ev.lock().unwrap().push((
+                                "taxonomy_parent_dropdown_args".to_owned(),
+                                vec![
+                                    Value::String(t_name.into_bytes()),
+                                    Value::String(context.into_bytes()),
+                                    Value::String(field_name.into_bytes()),
+                                ],
+                            ));
+                            dd.insert(
+                                Key::from_bytes(b"show_option_none".to_vec()),
+                                Value::String(b"No Parent".to_vec()),
+                            );
+                            Value::Array(dd)
+                        }),
+                    },
+                );
+                installed_hooks.push((
+                    "taxonomy_parent_dropdown_args".to_owned(),
+                    "test_etf_dd".to_owned(),
+                    10,
+                ));
+            }
+
+            let request = crate::admin::options::Request::parse(ctx, "message=3").expect("request");
+            let html = terms::edit_form(ctx, &request, tax, &term).unwrap_or_default();
+
+            for (h, id, p) in installed_hooks {
+                ctx.hooks().remove(&h, &id, p);
+            }
+
+            let mut ev_arr = PhpArray::new();
+            for (i, (h, sig)) in events.lock().unwrap().iter().enumerate() {
+                let mut pair = PhpArray::new();
+                pair.insert(Key::Int(0), Value::String(h.as_bytes().to_vec()));
+                let mut sig_arr = PhpArray::new();
+                for (j, v) in sig.iter().enumerate() {
+                    sig_arr.insert(Key::Int(j as i64), v.clone());
+                }
+                pair.insert(Key::Int(1), Value::Array(sig_arr));
+                ev_arr.insert(Key::Int(i as i64), Value::Array(pair));
+            }
+            let mut markers = PhpArray::new();
+            markers.insert(
+                Key::from_bytes(b"pre".to_vec()),
+                Value::Bool(html.contains(&format!("<!--HOOK:{taxonomy}_pre_edit_form-->"))),
+            );
+            markers.insert(
+                Key::from_bytes(b"tag".to_vec()),
+                Value::Bool(html.contains(&format!("<!--HOOK:{taxonomy}_term_edit_form_tag-->"))),
+            );
+            markers.insert(
+                Key::from_bytes(b"top".to_vec()),
+                Value::Bool(html.contains(&format!("<!--HOOK:{taxonomy}_term_edit_form_top-->"))),
+            );
+            markers.insert(
+                Key::from_bytes(b"fields".to_vec()),
+                Value::Bool(html.contains(&format!("<!--HOOK:{taxonomy}_edit_form_fields-->"))),
+            );
+            markers.insert(
+                Key::from_bytes(b"form".to_vec()),
+                Value::Bool(html.contains(&format!("<!--HOOK:{taxonomy}_edit_form-->"))),
+            );
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"events".to_vec()), Value::Array(ev_arr));
+            out.insert(
+                Key::from_bytes(b"has_filtered_slug".to_vec()),
+                Value::Bool(html.contains(&format!("value=\"{term_slug}-filtered\""))),
+            );
+            out.insert(
+                Key::from_bytes(b"has_custom_none".to_vec()),
+                Value::Bool(html.contains(">No Parent<")),
+            );
+            out.insert(
+                Key::from_bytes(b"has_hook_markers".to_vec()),
+                Value::Array(markers),
+            );
+            Value::Array(out)
+        }
+        "edit_tags_hooks_test" => {
+            use crate::admin::terms::{self, TermFormHookOutput};
+            use std::sync::Mutex;
+            use wprs_theme::ThemeContext as _;
+
+            let taxonomy = String::from_utf8_lossy(&arg(0).to_string_bytes()).into_owned();
+            let tax = terms::tax_by_name(taxonomy.as_bytes()).expect("known taxonomy");
+            let screen_id = format!("edit-{taxonomy}");
+
+            type HookEventLog = Arc<Mutex<Vec<(String, Vec<Value>)>>>;
+            let events: HookEventLog = Arc::new(Mutex::new(Vec::new()));
+            let mut installed_hooks: Vec<(String, String, i64)> = Vec::new();
+
+            let action_hooks = vec![
+                "add_category_form_pre".to_owned(),
+                "add_link_category_form_pre".to_owned(),
+                "add_tag_form_pre".to_owned(),
+                format!("{taxonomy}_pre_add_form"),
+                format!("{taxonomy}_term_new_form_tag"),
+                "add_tag_form_fields".to_owned(),
+                format!("{taxonomy}_add_form_fields"),
+                "edit_category_form".to_owned(),
+                "edit_link_category_form".to_owned(),
+                "add_tag_form".to_owned(),
+                format!("{taxonomy}_add_form"),
+                format!("after-{taxonomy}-table"),
+            ];
+
+            for h in &action_hooks {
+                let ev = Arc::clone(&events);
+                let h_name = h.clone();
+                let cb_id = format!("test_et_{h}");
+                ctx.hooks().add(
+                    h,
+                    &cb_id,
+                    10,
+                    Callback {
+                        accepted_args: 4,
+                        function: Arc::new(move |ctx, args| {
+                            let mut sig = Vec::new();
+                            for a in args {
+                                match a {
+                                    Value::Object { properties, .. }
+                                        if properties
+                                            .get(&Key::from_bytes(b"parent".to_vec()))
+                                            .is_some() =>
+                                    {
+                                        let p = properties
+                                            .get(&Key::from_bytes(b"parent".to_vec()))
+                                            .map_or(0, Value::to_int);
+                                        sig.push(Value::String(
+                                            format!("stdClass:parent={p}").into_bytes(),
+                                        ));
+                                    }
+                                    other => sig.push(Value::String(other.to_string_bytes())),
+                                }
+                            }
+                            ev.lock().unwrap().push((h_name.clone(), sig));
+                            ctx.theme_state()
+                                .features
+                                .get_mut::<TermFormHookOutput>()
+                                .0
+                                .push_str(&format!("<!--HOOK:{h_name}-->"));
+                            Value::Null
+                        }),
+                    },
+                );
+                installed_hooks.push((h.clone(), cb_id, 10));
+            }
+
+            {
+                let ev = Arc::clone(&events);
+                ctx.hooks().add(
+                    "taxonomy_parent_dropdown_args",
+                    "test_et_dd",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            let mut dd = match args.first() {
+                                Some(Value::Array(a)) => a.clone(),
+                                _ => PhpArray::new(),
+                            };
+                            let t_name = args
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            let context = args
+                                .get(2)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            let field_name = dd
+                                .get(&Key::from_bytes(b"name".to_vec()))
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            ev.lock().unwrap().push((
+                                "taxonomy_parent_dropdown_args".to_owned(),
+                                vec![
+                                    Value::String(t_name.into_bytes()),
+                                    Value::String(context.into_bytes()),
+                                    Value::String(field_name.into_bytes()),
+                                ],
+                            ));
+                            dd.insert(
+                                Key::from_bytes(b"show_option_none".to_vec()),
+                                Value::String(b"None (Custom)".to_vec()),
+                            );
+                            Value::Array(dd)
+                        }),
+                    },
+                );
+                installed_hooks.push((
+                    "taxonomy_parent_dropdown_args".to_owned(),
+                    "test_et_dd".to_owned(),
+                    10,
+                ));
+            }
+
+            let captured_cat_note: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+            {
+                let ev = Arc::clone(&events);
+                let cn = Arc::clone(&captured_cat_note);
+                ctx.hooks().add(
+                    "the_category",
+                    "test_et_cat",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            let name = args
+                                .first()
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            let sep = args
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            let parents = args
+                                .get(2)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            ev.lock().unwrap().push((
+                                "the_category".to_owned(),
+                                vec![
+                                    Value::String(name.as_bytes().to_vec()),
+                                    Value::String(sep.into_bytes()),
+                                    Value::String(parents.into_bytes()),
+                                ],
+                            ));
+                            let out = format!("{name} [Filtered]");
+                            *cn.lock().unwrap() = out.clone();
+                            Value::String(out.into_bytes())
+                        }),
+                    },
+                );
+                installed_hooks.push(("the_category".to_owned(), "test_et_cat".to_owned(), 10));
+            }
+
+            {
+                let ev = Arc::clone(&events);
+                let bulk_hook = format!("handle_bulk_actions-{screen_id}");
+                ctx.hooks().add(
+                    &bulk_hook,
+                    "test_et_bulk",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            let doaction = args
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            let mut ids = PhpArray::new();
+                            if let Some(Value::Array(a)) = args.get(2) {
+                                for (i, (_, v)) in a.iter().enumerate() {
+                                    ids.insert(Key::Int(i as i64), Value::Int(v.to_int()));
+                                }
+                            }
+                            ev.lock().unwrap().push((
+                                "handle_bulk_actions".to_owned(),
+                                vec![Value::String(doaction.into_bytes()), Value::Array(ids)],
+                            ));
+                            Value::String(
+                                b"http://example.com/wp-admin/edit-tags.php?bulk_done=1".to_vec(),
+                            )
+                        }),
+                    },
+                );
+                installed_hooks.push((bulk_hook, "test_et_bulk".to_owned(), 10));
+            }
+
+            {
+                let ev = Arc::clone(&events);
+                ctx.hooks().add(
+                    "redirect_term_location",
+                    "test_et_redir",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_, args| {
+                            let loc = args
+                                .first()
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            let tx_name = match args.get(1) {
+                                Some(Value::Object { properties, .. }) => properties
+                                    .get(&Key::from_bytes(b"name".to_vec()))
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default(),
+                                _ => String::new(),
+                            };
+                            ev.lock().unwrap().push((
+                                "redirect_term_location".to_owned(),
+                                vec![
+                                    Value::String(loc.as_bytes().to_vec()),
+                                    Value::String(tx_name.into_bytes()),
+                                ],
+                            ));
+                            Value::String(format!("{loc}&redir=ok").into_bytes())
+                        }),
+                    },
+                );
+                installed_hooks.push((
+                    "redirect_term_location".to_owned(),
+                    "test_et_redir".to_owned(),
+                    10,
+                ));
+            }
+
+            let mut admin = crate::admin::page::Admin::new(ctx, "edit-tags.php").expect("admin");
+            admin.screen.id = screen_id.clone();
+            admin.screen.post_type = "post".into();
+            let mut html = terms::add_form(ctx, &mut admin, tax).unwrap_or_default();
+            html.push_str(
+                &terms::render_edit_term_notes_and_after(ctx, tax, false, "").unwrap_or_default(),
+            );
+            let final_loc =
+                terms::apply_bulk_and_redirect_hooks(ctx, &screen_id, tax, "my_bulk", &[10, 11]);
+
+            for (h, id, p) in installed_hooks {
+                ctx.hooks().remove(&h, &id, p);
+            }
+
+            let mut ev_arr = PhpArray::new();
+            for (i, (h, sig)) in events.lock().unwrap().iter().enumerate() {
+                let mut pair = PhpArray::new();
+                pair.insert(Key::Int(0), Value::String(h.as_bytes().to_vec()));
+                let mut sig_arr = PhpArray::new();
+                for (j, v) in sig.iter().enumerate() {
+                    sig_arr.insert(Key::Int(j as i64), v.clone());
+                }
+                pair.insert(Key::Int(1), Value::Array(sig_arr));
+                ev_arr.insert(Key::Int(i as i64), Value::Array(pair));
+            }
+            let mut markers = PhpArray::new();
+            markers.insert(
+                Key::from_bytes(b"pre".to_vec()),
+                Value::Bool(html.contains(&format!("<!--HOOK:{taxonomy}_pre_add_form-->"))),
+            );
+            markers.insert(
+                Key::from_bytes(b"tag".to_vec()),
+                Value::Bool(html.contains(&format!("<!--HOOK:{taxonomy}_term_new_form_tag-->"))),
+            );
+            markers.insert(
+                Key::from_bytes(b"fields".to_vec()),
+                Value::Bool(html.contains(&format!("<!--HOOK:{taxonomy}_add_form_fields-->"))),
+            );
+            markers.insert(
+                Key::from_bytes(b"form".to_vec()),
+                Value::Bool(html.contains(&format!("<!--HOOK:{taxonomy}_add_form-->"))),
+            );
+            markers.insert(
+                Key::from_bytes(b"after".to_vec()),
+                Value::Bool(html.contains(&format!("<!--HOOK:after-{taxonomy}-table-->"))),
+            );
+
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"events".to_vec()), Value::Array(ev_arr));
+            out.insert(
+                Key::from_bytes(b"has_custom_none".to_vec()),
+                Value::Bool(html.contains(">None (Custom)<")),
+            );
+            out.insert(
+                Key::from_bytes(b"cat_note".to_vec()),
+                Value::String(captured_cat_note.lock().unwrap().as_bytes().to_vec()),
+            );
+            out.insert(
+                Key::from_bytes(b"final_loc".to_vec()),
+                final_loc.map_or(Value::Bool(false), |s| Value::String(s.into_bytes())),
+            );
+            out.insert(
+                Key::from_bytes(b"has_hook_markers".to_vec()),
+                Value::Array(markers),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

@@ -5110,6 +5110,472 @@ foreach ($input['calls'] as $case) {
             }
             break;
         }
+        case 'misc_rewrite_ops': {
+            require_once ABSPATH . 'wp-admin/includes/misc.php';
+            require_once ABSPATH . 'wp-admin/includes/file.php';
+            $op = $cargs[0];
+            $tmp = sys_get_temp_dir() . '/wprs_misc_rw_' . getmypid() . '_' . mt_rand(10000, 99999);
+            @mkdir($tmp, 0777, true);
+            $cleanup = function () use ($tmp) {
+                if (is_dir($tmp)) {
+                    foreach (scandir($tmp) as $f) {
+                        if ($f !== '.' && $f !== '..') {
+                            @chmod("$tmp/$f", 0666);
+                            @unlink("$tmp/$f");
+                        }
+                    }
+                    @rmdir($tmp);
+                }
+            };
+            try {
+                if ($op === 'got_rewrite_filters') {
+                    $orig_nginx = $GLOBALS['is_nginx'] ?? false;
+                    $orig_caddy = $GLOBALS['is_caddy'] ?? false;
+                    $GLOBALS['is_nginx'] = false;
+                    $GLOBALS['is_caddy'] = false;
+
+                    $cb_true = function () { return true; };
+                    $cb_false = function () { return false; };
+
+                    add_filter('got_rewrite', $cb_false, 99);
+                    $mod_f = got_mod_rewrite();
+                    $url_f = got_url_rewrite();
+                    remove_filter('got_rewrite', $cb_false, 99);
+
+                    add_filter('got_rewrite', $cb_true, 99);
+                    $mod_t = got_mod_rewrite();
+                    $url_t = got_url_rewrite();
+                    remove_filter('got_rewrite', $cb_true, 99);
+
+                    add_filter('got_rewrite', $cb_false, 99);
+                    add_filter('got_url_rewrite', $cb_true, 99);
+                    $url_override = got_url_rewrite();
+                    remove_filter('got_url_rewrite', $cb_true, 99);
+                    $GLOBALS['is_nginx'] = true;
+                    $url_nginx = got_url_rewrite();
+                    $GLOBALS['is_nginx'] = false;
+                    $GLOBALS['is_caddy'] = true;
+                    $url_caddy = got_url_rewrite();
+                    $GLOBALS['is_caddy'] = false;
+                    remove_filter('got_rewrite', $cb_false, 99);
+
+                    $GLOBALS['is_nginx'] = $orig_nginx;
+                    $GLOBALS['is_caddy'] = $orig_caddy;
+
+                    $val = [
+                        'mod_false' => $mod_f,
+                        'url_false' => $url_f,
+                        'mod_true' => $mod_t,
+                        'url_true' => $url_t,
+                        'url_override' => $url_override,
+                        'url_nginx' => $url_nginx,
+                        'url_caddy' => $url_caddy,
+                    ];
+                } elseif ($op === 'insert_with_markers_hook') {
+                    $file = "$tmp/.htaccess";
+                    $r1 = insert_with_markers($file, 'TestMarker', ['Line A', 'Line B']);
+                    $c1 = file_get_contents($file);
+                    // Idempotent re-insert
+                    $r2 = insert_with_markers($file, 'TestMarker', ['Line A', 'Line B']);
+                    // With custom inline instructions filter
+                    $cb = function ($instructions, $marker) {
+                        return ["# Custom instructions for $marker"];
+                    };
+                    add_filter('insert_with_markers_inline_instructions', $cb, 10, 2);
+                    $r3 = insert_with_markers($file, 'TestMarker', ['Line C']);
+                    remove_filter('insert_with_markers_inline_instructions', $cb, 10);
+                    $c3 = file_get_contents($file);
+                    // Preserve surrounding lines
+                    file_put_contents($file, "Before\n# BEGIN TestMarker\nold\n# END TestMarker\nAfter");
+                    $r4 = insert_with_markers($file, 'TestMarker', "New1\nNew2");
+                    $c4 = file_get_contents($file);
+                    $val = [
+                        'r1' => $r1, 'c1' => $c1,
+                        'r2' => $r2,
+                        'r3' => $r3, 'c3' => $c3,
+                        'r4' => $r4, 'c4' => $c4,
+                    ];
+                } elseif ($op === 'save_mod_rewrite_rules') {
+                    global $wp_rewrite;
+                    $orig_struct = $wp_rewrite->permalink_structure;
+                    $orig_home = get_option('home');
+                    $orig_siteurl = get_option('siteurl');
+                    $ht = "$tmp/.htaccess";
+
+                    // Simulate save_mod_rewrite_rules logic with custom home_path via temp dir:
+                    // Directly test WP_Rewrite::mod_rewrite_rules + insert_with_markers + got_mod_rewrite
+                    $wp_rewrite->set_permalink_structure('/%postname%/');
+                    $cb_true = function () { return true; };
+                    $cb_false = function () { return false; };
+
+                    // 1. got_mod_rewrite false => no write
+                    add_filter('got_rewrite', $cb_false, 99);
+                    $r_no_mod = false;
+                    if ((!file_exists($ht) && is_writable($tmp) && $wp_rewrite->using_mod_rewrite_permalinks()) || is_writable($ht)) {
+                        if (got_mod_rewrite()) {
+                            $rules = explode("\n", $wp_rewrite->mod_rewrite_rules());
+                            $r_no_mod = insert_with_markers($ht, 'WordPress', $rules);
+                        }
+                    }
+                    $exists_no_mod = file_exists($ht);
+                    remove_filter('got_rewrite', $cb_false, 99);
+
+                    // 2. got_mod_rewrite true + permalinks => writes .htaccess
+                    add_filter('got_rewrite', $cb_true, 99);
+                    $r_ok = false;
+                    if ((!file_exists($ht) && is_writable($tmp) && $wp_rewrite->using_mod_rewrite_permalinks()) || is_writable($ht)) {
+                        if (got_mod_rewrite()) {
+                            $rules = explode("\n", $wp_rewrite->mod_rewrite_rules());
+                            $r_ok = insert_with_markers($ht, 'WordPress', $rules);
+                        }
+                    }
+                    $content_ok = file_exists($ht) ? file_get_contents($ht) : null;
+
+                    // 3. Plain permalinks with existing .htaccess => blanks rules
+                    $wp_rewrite->set_permalink_structure('');
+                    $r_blank = false;
+                    if ((!file_exists($ht) && is_writable($tmp) && $wp_rewrite->using_mod_rewrite_permalinks()) || is_writable($ht)) {
+                        if (got_mod_rewrite()) {
+                            $rules = explode("\n", $wp_rewrite->mod_rewrite_rules());
+                            $r_blank = insert_with_markers($ht, 'WordPress', $rules);
+                        }
+                    }
+                    $content_blank = file_exists($ht) ? file_get_contents($ht) : null;
+                    remove_filter('got_rewrite', $cb_true, 99);
+
+                    $wp_rewrite->set_permalink_structure($orig_struct);
+                    $val = [
+                        'r_no_mod' => $r_no_mod,
+                        'exists_no_mod' => $exists_no_mod,
+                        'r_ok' => $r_ok,
+                        'content_ok' => $content_ok,
+                        'r_blank' => $r_blank,
+                        'content_blank' => $content_blank,
+                    ];
+                } elseif ($op === 'iis7_and_save_dom') {
+                    global $wp_rewrite;
+                    $orig_struct = $wp_rewrite->permalink_structure;
+                    $wc = "$tmp/web.config";
+                    $dom_file = "$tmp/dom.xml";
+
+                    // saveDomDocument
+                    $doc = new DOMDocument();
+                    $doc->loadXML("<root><child attr=\"a&amp;b\">hi</child></root>");
+                    $doc->formatOutput = true;
+                    saveDomDocument($doc, $dom_file);
+                    $dom_saved = file_get_contents($dom_file);
+
+                    // iis7_rewrite_rule_exists on missing file
+                    $ex_missing = iis7_rewrite_rule_exists($wc);
+                    // iis7_delete_rewrite_rule on missing file => true
+                    $del_missing = iis7_delete_rewrite_rule($wc);
+
+                    // iis7_add_rewrite_rule creates file & adds rule
+                    $wp_rewrite->set_permalink_structure('/%postname%/');
+                    $rule_xml = $wp_rewrite->iis7_url_rewrite_rules(false);
+                    $add1 = iis7_add_rewrite_rule($wc, $rule_xml);
+                    $after_add1 = file_get_contents($wc);
+                    $ex_after_add1 = iis7_rewrite_rule_exists($wc);
+
+                    // Second add is a no-op returning true
+                    $add2 = iis7_add_rewrite_rule($wc, '<rule name="WordPress2"><match url=".*"/></rule>');
+                    $after_add2 = file_get_contents($wc);
+
+                    // Delete removes the WordPress rule
+                    $del1 = iis7_delete_rewrite_rule($wc);
+                    $after_del1 = file_get_contents($wc);
+                    $ex_after_del1 = iis7_rewrite_rule_exists($wc);
+
+                    // Preserve sibling non-WordPress rule on add and delete
+                    file_put_contents($wc, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration><system.webServer><rewrite><rules><rule name=\"CustomRule\"><match url=\"^foo\"/></rule></rules></rewrite></system.webServer></configuration>");
+                    $ex_custom_only = iis7_rewrite_rule_exists($wc);
+                    $add_sib = iis7_add_rewrite_rule($wc, '<rule name="wordpress-custom"><match url=".*"/></rule>');
+                    $after_add_sib = file_get_contents($wc);
+                    $ex_with_sib = iis7_rewrite_rule_exists($wc);
+                    $del_sib = iis7_delete_rewrite_rule($wc);
+                    $after_del_sib = file_get_contents($wc);
+                    $ex_after_del_sib = iis7_rewrite_rule_exists($wc);
+
+                    // Invalid XML returns false
+                    file_put_contents($wc, '<broken');
+                    $ex_invalid = @iis7_rewrite_rule_exists($wc);
+                    $add_invalid = @iis7_add_rewrite_rule($wc, '<rule name="WordPress"/>');
+                    $del_invalid = @iis7_delete_rewrite_rule($wc);
+
+                    $wp_rewrite->set_permalink_structure($orig_struct);
+                    $val = [
+                        'dom_saved' => $dom_saved,
+                        'ex_missing' => $ex_missing,
+                        'del_missing' => $del_missing,
+                        'add1' => $add1,
+                        'after_add1' => $after_add1,
+                        'ex_after_add1' => $ex_after_add1,
+                        'add2' => $add2,
+                        'after_add2' => $after_add2,
+                        'del1' => $del1,
+                        'after_del1' => $after_del1,
+                        'ex_after_del1' => $ex_after_del1,
+                        'ex_custom_only' => $ex_custom_only,
+                        'add_sib' => $add_sib,
+                        'after_add_sib' => $after_add_sib,
+                        'ex_with_sib' => $ex_with_sib,
+                        'del_sib' => $del_sib,
+                        'after_del_sib' => $after_del_sib,
+                        'ex_after_del_sib' => $ex_after_del_sib,
+                        'ex_invalid' => $ex_invalid,
+                        'add_invalid' => $add_invalid,
+                        'del_invalid' => $del_invalid,
+                    ];
+                } else {
+                    $val = null;
+                }
+            } finally {
+                $cleanup();
+            }
+            break;
+        }
+        case 'edit_tag_messages_test': {
+            $cases_in = $cargs[0];
+            $with_filter = !empty($cargs[1]);
+            $cb = function ($messages) {
+                $messages['category'][1] = 'Custom Category Added!';
+                $messages['custom_tax'] = [0 => '', 1 => 'Custom Tax Added!'];
+                return $messages;
+            };
+            if ($with_filter) {
+                add_filter('term_updated_messages', $cb);
+            }
+            $val = [];
+            $orig_req = $_REQUEST;
+            foreach ($cases_in as $pair) {
+                $taxonomy = $pair[0];
+                $_REQUEST['message'] = $pair[1];
+                $message = false;
+                include ABSPATH . 'wp-admin/includes/edit-tag-messages.php';
+                $val[] = $message;
+            }
+            $_REQUEST = $orig_req;
+            if ($with_filter) {
+                remove_filter('term_updated_messages', $cb);
+            }
+            break;
+        }
+        case 'edit_tag_form_hooks_test': {
+            $taxonomy = $cargs[0];
+            $tag_ID = (int) $cargs[1];
+            $tax = get_taxonomy($taxonomy);
+            $tag = get_term($tag_ID, $taxonomy, OBJECT, 'edit');
+            $events = [];
+            $cbs = [];
+            $no_dep = function () { return false; };
+            add_filter('deprecated_hook_trigger_error', $no_dep);
+
+            $record_act = function ($hook_name) use (&$events, &$cbs) {
+                $cb = function (...$args) use ($hook_name, &$events) {
+                    $sig = [];
+                    foreach ($args as $a) {
+                        if ($a instanceof WP_Term) {
+                            $sig[] = 'WP_Term:' . $a->term_id . ':' . $a->taxonomy;
+                        } else {
+                            $sig[] = is_scalar($a) ? (string) $a : gettype($a);
+                        }
+                    }
+                    $events[] = [$hook_name, $sig];
+                    echo "<!--HOOK:$hook_name-->";
+                };
+                add_action($hook_name, $cb, 10, 4);
+                $cbs[] = [$hook_name, $cb];
+            };
+
+            foreach ([
+                'edit_category_form_pre', 'edit_link_category_form_pre', 'edit_tag_form_pre',
+                "{$taxonomy}_pre_edit_form",
+                "{$taxonomy}_term_edit_form_tag",
+                "{$taxonomy}_term_edit_form_top",
+                'edit_category_form_fields', 'edit_link_category_form_fields', 'edit_tag_form_fields',
+                "{$taxonomy}_edit_form_fields",
+                'edit_category_form', 'edit_link_category_form', 'edit_tag_form',
+                "{$taxonomy}_edit_form",
+            ] as $h) {
+                $record_act($h);
+            }
+
+            $cb_slug = function ($slug, $t) use (&$events) {
+                $events[] = ['editable_slug', [$slug, $t instanceof WP_Term ? $t->term_id : 0]];
+                return $slug . '-filtered';
+            };
+            add_filter('editable_slug', $cb_slug, 20, 2);
+            $cbs[] = ['editable_slug', $cb_slug, 20];
+
+            $cb_dd = function ($args, $t_name, $ctx) use (&$events) {
+                $events[] = ['taxonomy_parent_dropdown_args', [$t_name, $ctx, $args['name'] ?? '']];
+                $args['show_option_none'] = 'No Parent';
+                return $args;
+            };
+            add_filter('taxonomy_parent_dropdown_args', $cb_dd, 10, 3);
+            $cbs[] = ['taxonomy_parent_dropdown_args', $cb_dd];
+
+            $orig_req = $_REQUEST;
+            $_REQUEST['message'] = 3;
+            ob_start();
+            include ABSPATH . 'wp-admin/edit-tag-form.php';
+            $html = ob_get_clean();
+            $_REQUEST = $orig_req;
+
+            foreach ($cbs as $entry) {
+                remove_filter($entry[0], $entry[1], $entry[2] ?? 10);
+            }
+            remove_filter('deprecated_hook_trigger_error', $no_dep);
+
+            $val = [
+                'events' => $events,
+                'has_filtered_slug' => str_contains($html, 'value="' . $tag->slug . '-filtered"'),
+                'has_custom_none' => str_contains($html, '>No Parent<'),
+                'has_hook_markers' => [
+                    'pre' => str_contains($html, "<!--HOOK:{$taxonomy}_pre_edit_form-->"),
+                    'tag' => str_contains($html, "<!--HOOK:{$taxonomy}_term_edit_form_tag-->"),
+                    'top' => str_contains($html, "<!--HOOK:{$taxonomy}_term_edit_form_top-->"),
+                    'fields' => str_contains($html, "<!--HOOK:{$taxonomy}_edit_form_fields-->"),
+                    'form' => str_contains($html, "<!--HOOK:{$taxonomy}_edit_form-->"),
+                ],
+            ];
+            break;
+        }
+        case 'edit_tags_hooks_test': {
+            $taxonomy = $cargs[0];
+            $tax = get_taxonomy($taxonomy);
+            $events = [];
+            $cbs = [];
+            $no_dep = function () { return false; };
+            add_filter('deprecated_hook_trigger_error', $no_dep);
+
+            $record_act = function ($hook_name) use (&$events, &$cbs) {
+                $cb = function (...$args) use ($hook_name, &$events) {
+                    $sig = [];
+                    foreach ($args as $a) {
+                        if (is_object($a) && isset($a->parent)) {
+                            $sig[] = 'stdClass:parent=' . $a->parent;
+                        } else {
+                            $sig[] = is_scalar($a) ? (string) $a : gettype($a);
+                        }
+                    }
+                    $events[] = [$hook_name, $sig];
+                    echo "<!--HOOK:$hook_name-->";
+                };
+                add_action($hook_name, $cb, 10, 4);
+                $cbs[] = [$hook_name, $cb];
+            };
+
+            foreach ([
+                'add_category_form_pre', 'add_link_category_form_pre', 'add_tag_form_pre',
+                "{$taxonomy}_pre_add_form",
+                "{$taxonomy}_term_new_form_tag",
+                'add_tag_form_fields',
+                "{$taxonomy}_add_form_fields",
+                'edit_category_form', 'edit_link_category_form', 'add_tag_form',
+                "{$taxonomy}_add_form",
+                "after-{$taxonomy}-table",
+            ] as $h) {
+                $record_act($h);
+            }
+
+            $cb_dd = function ($args, $t_name, $ctx) use (&$events) {
+                $events[] = ['taxonomy_parent_dropdown_args', [$t_name, $ctx, $args['name'] ?? '']];
+                $args['show_option_none'] = 'None (Custom)';
+                return $args;
+            };
+            add_filter('taxonomy_parent_dropdown_args', $cb_dd, 10, 3);
+            $cbs[] = ['taxonomy_parent_dropdown_args', $cb_dd];
+
+            $cb_cat = function ($cat_name, $sep, $parents) use (&$events) {
+                $events[] = ['the_category', [$cat_name, $sep, $parents]];
+                return $cat_name . ' [Filtered]';
+            };
+            add_filter('the_category', $cb_cat, 10, 3);
+            $cbs[] = ['the_category', $cb_cat];
+
+            $screen_id = "edit-{$taxonomy}";
+            $cb_bulk = function ($location, $doaction, $tags) use (&$events) {
+                $events[] = ['handle_bulk_actions', [$doaction, array_map('intval', $tags)]];
+                return "http://example.com/wp-admin/edit-tags.php?bulk_done=1";
+            };
+            add_filter("handle_bulk_actions-{$screen_id}", $cb_bulk, 10, 3);
+            $cbs[] = ["handle_bulk_actions-{$screen_id}", $cb_bulk];
+
+            $cb_redir = function ($location, $tx) use (&$events) {
+                $events[] = ['redirect_term_location', [$location, $tx->name]];
+                return $location . '&redir=ok';
+            };
+            add_filter('redirect_term_location', $cb_redir, 10, 2);
+            $cbs[] = ['redirect_term_location', $cb_redir];
+
+            // Fire the exact edit-tags.php hook sequence:
+            ob_start();
+            if ('category' === $taxonomy) {
+                do_action_deprecated('add_category_form_pre', [(object) ['parent' => 0]], '3.0.0', '{$taxonomy}_pre_add_form');
+            } elseif ('link_category' === $taxonomy) {
+                do_action_deprecated('add_link_category_form_pre', [(object) ['parent' => 0]], '3.0.0', '{$taxonomy}_pre_add_form');
+            } else {
+                do_action_deprecated('add_tag_form_pre', [$taxonomy], '3.0.0', '{$taxonomy}_pre_add_form');
+            }
+            do_action("{$taxonomy}_pre_add_form", $taxonomy);
+            do_action("{$taxonomy}_term_new_form_tag");
+            if (is_taxonomy_hierarchical($taxonomy)) {
+                $dropdown_args = [
+                    'hide_empty' => 0,
+                    'hide_if_empty' => false,
+                    'taxonomy' => $taxonomy,
+                    'name' => 'parent',
+                    'orderby' => 'name',
+                    'hierarchical' => true,
+                    'show_option_none' => __('None'),
+                ];
+                $dropdown_args = apply_filters('taxonomy_parent_dropdown_args', $dropdown_args, $taxonomy, 'new');
+                $dropdown_args['aria_describedby'] = 'parent-description';
+                wp_dropdown_categories($dropdown_args);
+            }
+            if (!is_taxonomy_hierarchical($taxonomy)) {
+                do_action('add_tag_form_fields', $taxonomy);
+            }
+            do_action("{$taxonomy}_add_form_fields", $taxonomy);
+            if ('category' === $taxonomy) {
+                do_action_deprecated('edit_category_form', [(object) ['parent' => 0]], '3.0.0', '{$taxonomy}_add_form');
+            } elseif ('link_category' === $taxonomy) {
+                do_action_deprecated('edit_link_category_form', [(object) ['parent' => 0]], '3.0.0', '{$taxonomy}_add_form');
+            } else {
+                do_action_deprecated('add_tag_form', [$taxonomy], '3.0.0', '{$taxonomy}_add_form');
+            }
+            do_action("{$taxonomy}_add_form", $taxonomy);
+            $cat_note = '';
+            if ('category' === $taxonomy) {
+                $cat_note = apply_filters('the_category', get_cat_name(get_option('default_category')), '', '');
+            }
+            do_action("after-{$taxonomy}-table", $taxonomy);
+            $html = ob_get_clean();
+
+            $bulk_loc = apply_filters("handle_bulk_actions-{$screen_id}", false, 'my_bulk', [10, 11]);
+            $final_loc = $bulk_loc ? apply_filters('redirect_term_location', $bulk_loc, $tax) : false;
+
+            foreach ($cbs as $entry) {
+                remove_filter($entry[0], $entry[1], $entry[2] ?? 10);
+            }
+            remove_filter('deprecated_hook_trigger_error', $no_dep);
+
+            $val = [
+                'events' => $events,
+                'has_custom_none' => str_contains($html, '>None (Custom)<'),
+                'cat_note' => $cat_note,
+                'final_loc' => $final_loc,
+                'has_hook_markers' => [
+                    'pre' => str_contains($html, "<!--HOOK:{$taxonomy}_pre_add_form-->"),
+                    'tag' => str_contains($html, "<!--HOOK:{$taxonomy}_term_new_form_tag-->"),
+                    'fields' => str_contains($html, "<!--HOOK:{$taxonomy}_add_form_fields-->"),
+                    'form' => str_contains($html, "<!--HOOK:{$taxonomy}_add_form-->"),
+                    'after' => str_contains($html, "<!--HOOK:after-{$taxonomy}-table-->"),
+                ],
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
