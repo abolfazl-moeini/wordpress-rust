@@ -365,6 +365,31 @@ pub fn call(name: &str, args: &mut Vec<Value>) -> Result<Ret, SodiumError> {
             crypto_aead_aegis256_encrypt(&a[0], &a[1], &a[2], &a[3])
         }
         "crypto_aead_aegis256_keygen" => crypto_aead_aegis256_keygen(),
+        "crypto_aead_aes256gcm_is_available" => crypto_aead_aes256gcm_is_available(),
+        "crypto_aead_aes256gcm_decrypt" => {
+            let a = fill(
+                args,
+                &[
+                    Value::String(Vec::new()),
+                    Value::String(Vec::new()),
+                    Value::String(Vec::new()),
+                    Value::String(Vec::new()),
+                ],
+            );
+            crypto_aead_aes256gcm_decrypt(&a[0], &a[1], &a[2], &a[3])
+        }
+        "crypto_aead_aes256gcm_encrypt" => {
+            let a = fill(
+                args,
+                &[
+                    Value::String(Vec::new()),
+                    Value::String(Vec::new()),
+                    Value::String(Vec::new()),
+                    Value::String(Vec::new()),
+                ],
+            );
+            crypto_aead_aes256gcm_encrypt(&a[0], &a[1], &a[2], &a[3])
+        }
         "crypto_aead_aes256gcm_keygen" => crypto_aead_aes256gcm_keygen(),
         "crypto_aead_chacha20poly1305_decrypt" => {
             let a = fill(
@@ -1106,6 +1131,64 @@ pub fn crypto_aead_aegis256_encrypt(
 
 pub fn crypto_aead_aegis256_keygen() -> Result<Ret, SodiumError> {
     Ok(Ret::from(random_bytes(CRYPTO_AEAD_AEGIS256_KEYBYTES)?))
+}
+
+pub fn crypto_aead_aes256gcm_is_available() -> Result<Ret, SodiumError> {
+    Ok(Ret::Bool(true))
+}
+
+pub fn crypto_aead_aes256gcm_decrypt(
+    ciphertext: &Value,
+    assoc_data: &Value,
+    nonce: &Value,
+    key: &Value,
+) -> Result<Ret, SodiumError> {
+    let ciphertext = ds(ciphertext, 1)?;
+    let assoc_data = ds(assoc_data, 2)?;
+    let nonce = ds(nonce, 3)?;
+    let key = ds(key, 4)?;
+    if (nonce.len() as i64) != CRYPTO_AEAD_AES256GCM_NPUBBYTES {
+        return Err(SodiumError::sodium(
+            "Nonce must be CRYPTO_AEAD_AES256GCM_NPUBBYTES long",
+        ));
+    }
+    if (key.len() as i64) != CRYPTO_AEAD_AES256GCM_KEYBYTES {
+        return Err(SodiumError::sodium(
+            "Key must be CRYPTO_AEAD_AES256GCM_KEYBYTES long",
+        ));
+    }
+    if (ciphertext.len() as i64) < CRYPTO_AEAD_AES256GCM_ABYTES {
+        return Err(SodiumError::sodium(
+            "Message must be at least CRYPTO_AEAD_AES256GCM_ABYTES long",
+        ));
+    }
+    match super::aes::aes256_gcm_decrypt(&ciphertext, &assoc_data, &nonce, &key)? {
+        Some(pt) => Ok(Ret::Bytes(pt)),
+        None => Ok(Ret::Bool(false)),
+    }
+}
+
+pub fn crypto_aead_aes256gcm_encrypt(
+    plaintext: &Value,
+    assoc_data: &Value,
+    nonce: &Value,
+    key: &Value,
+) -> Result<Ret, SodiumError> {
+    let plaintext = ds(plaintext, 1)?;
+    let assoc_data = ds(assoc_data, 2)?;
+    let nonce = ds(nonce, 3)?;
+    let key = ds(key, 4)?;
+    if (nonce.len() as i64) != CRYPTO_AEAD_AES256GCM_NPUBBYTES {
+        return Err(SodiumError::sodium(
+            "Nonce must be CRYPTO_AEAD_AES256GCM_NPUBBYTES long",
+        ));
+    }
+    if (key.len() as i64) != CRYPTO_AEAD_AES256GCM_KEYBYTES {
+        return Err(SodiumError::sodium(
+            "Key must be CRYPTO_AEAD_AES256GCM_KEYBYTES long",
+        ));
+    }
+    super::aes::aes256_gcm_encrypt(&plaintext, &assoc_data, &nonce, &key).map(Ret::Bytes)
 }
 
 pub fn crypto_aead_aes256gcm_keygen() -> Result<Ret, SodiumError> {
