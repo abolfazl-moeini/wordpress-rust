@@ -219,6 +219,30 @@ const VECTORS: &[(&str, Replay)] = &[
         "WpOrg\\Requests\\Transport\\Fsockopen::request_multiple",
         requests_transport,
     ),
+    // wp-admin/includes/class-pclzip.php (core archive)
+    ("PclZipUtilCopyBlock", pclzip_core),
+    ("PclZipUtilRename", pclzip_core),
+    ("PclZip::privDisableMagicQuotes", pclzip_core),
+    ("PclZip::privSwapBackMagicQuotes", pclzip_core),
+    ("PclZip::privOpenFd", pclzip_core),
+    ("PclZip::privCloseFd", pclzip_core),
+    ("PclZip::privDirCheck", pclzip_core),
+    ("PclZip::privParseOptions", pclzip_core),
+    ("PclZip::privFileDescrParseAtt", pclzip_core),
+    ("PclZip::privFileDescrExpand", pclzip_core),
+    ("PclZip::privWriteFileHeader", pclzip_core),
+    ("PclZip::privWriteCentralFileHeader", pclzip_core),
+    ("PclZip::privWriteCentralHeader", pclzip_core),
+    ("PclZip::privReadFileHeader", pclzip_core),
+    ("PclZip::privReadCentralFileHeader", pclzip_core),
+    ("PclZip::privReadEndCentralDir", pclzip_core),
+    ("PclZip::privCheckFormat", pclzip_core),
+    ("PclZip::privCheckFileHeaders", pclzip_core),
+    ("PclZip::privList", pclzip_core),
+    ("PclZip::listContent", pclzip_core),
+    ("PclZip::properties", pclzip_core),
+    ("PclZip::privCreate", pclzip_core),
+    ("PclZip::create", pclzip_core),
     // wp-includes/sodium_compat
     ("ParagonIE_Sodium_Core_Util::abs", sodium),
     ("ParagonIE_Sodium_Core_Util::andStrings", sodium),
@@ -8023,6 +8047,10 @@ fn requests_ext(function: &str, input: Json) -> Result<Json> {
 
 fn requests_transport(function: &str, input: Json) -> Result<Json> {
     crate::requests_transport_vectors::replay(function, input)
+}
+
+fn pclzip_core(function: &str, input: Json) -> Result<Json> {
+    crate::pclzip_core_vectors::replay(function, input)
 }
 
 #[cfg(test)]

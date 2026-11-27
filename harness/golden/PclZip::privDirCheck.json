@@ -1,0 +1,6 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::privDirCheck","function":"PclZip::privDirCheck",
+"cases":[
+{"id":"golden:PclZip::privDirCheck:0000","input":{"rel":"sub/nested/dir","is_dir":false},"expected":{"ret":1,"exists":true}},
+{"id":"golden:PclZip::privDirCheck:0001","input":{"rel":"with_slash/","is_dir":true},"expected":{"ret":1,"exists":true}},
+{"id":"golden:PclZip::privDirCheck:0002","input":{"rel":"","is_dir":false},"expected":{"ret":1,"exists":true}}
+]}

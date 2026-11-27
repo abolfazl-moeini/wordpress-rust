@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::privReadFileHeader","function":"PclZip::privReadFileHeader",
+"cases":[
+{"id":"golden:PclZip::privReadFileHeader:0000","input":{"valid":true,"stored_filename":"hello.txt","content":"hello","mtime":1700000000},"expected":{"ret":1,"header":{"filename":"hello.txt","extra":"","version_extracted":10,"compression":0,"size":5,"compressed_size":5,"crc":907060870,"flag":0,"filename_len":9,"mdate":22382,"mtime":1700000000,"stored_filename":"hello.txt","status":"ok"},"code":1,"err":""}},
+{"id":"golden:PclZip::privReadFileHeader:0001","input":{"valid":false,"raw":"NOT_A_ZIP_HEADER"},"expected":{"ret":-10,"header":[],"code":-10,"err":"Invalid archive structure"}}
+]}
