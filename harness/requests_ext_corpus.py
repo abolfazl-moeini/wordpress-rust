@@ -11,9 +11,6 @@ REDIRECT_303 = 'HTTP/1.1 303 See Other\r\nLocation: http://example.com/after-pos
 BAD_RAW = 'NOT AN HTTP RESPONSE'
 
 PROGRAMS = {
-    'WpOrg\\Requests\\Capability': [
-        {'op': 'capability'},
-    ],
     'WpOrg\\Requests\\Auth::register': [
         {'args': ['alice', 'secret']},
         {'args': None},
@@ -216,7 +213,6 @@ PROGRAMS = {
 }
 
 SOURCES = {
-    'WpOrg\\Requests\\Capability': 'wp-includes/Requests/src/Capability.php',
     'WpOrg\\Requests\\Auth::register': 'wp-includes/Requests/src/Auth.php',
     'WpOrg\\Requests\\Proxy::register': 'wp-includes/Requests/src/Proxy.php',
     'WpOrg\\Requests\\HookManager::register': 'wp-includes/Requests/src/HookManager.php',
