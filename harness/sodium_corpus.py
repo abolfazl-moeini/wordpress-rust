@@ -235,6 +235,16 @@ for _m in POP3_NET_METHODS:
     COUNTS['PHPMailer\\PHPMailer\\POP3::' + _m] = 10
     SOURCES['PHPMailer\\PHPMailer\\POP3::' + _m] = 'wp-includes/PHPMailer/POP3.php'
 
+# Slice 37: PHPMailer remaining 16 methods + class = 17 symbols (100% of PHPMailer!)
+MAILER_SEND_METHODS = [
+    'DKIM_Add', 'DKIM_Sign', '__destruct', 'getSMTPInstance', 'getSmtpErrorMessage',
+    'mailPassthru', 'mailSend', 'postSend', 'preSend', 'send', 'sendmailSend',
+    'setOAuth', 'setSMTPInstance', 'smtpClose', 'smtpConnect', 'smtpSend',
+]
+for _m in MAILER_SEND_METHODS:
+    COUNTS['PHPMailer\\PHPMailer\\PHPMailer::' + _m] = 8
+    SOURCES['PHPMailer\\PHPMailer\\PHPMailer::' + _m] = 'wp-includes/PHPMailer/PHPMailer.php'
+
 
 # Slice 18: ParagonIE_Sodium_File (21 methods)
 register('ParagonIE_Sodium_File', 'src/File.php', [
@@ -3675,10 +3685,241 @@ def smtp_net_programs(rng, method, n):
     return out[:n]
 
 
+DKIM_TEST_KEY = (
+    "-----BEGIN PRIVATE KEY-----\n"
+    "MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAMkhb/7YnqQSi38f\n"
+    "MRfc+07D62GF1K5inF0XKWq6wUoYdNnELFUDpREWPW02p/tRT4DIelzbyjimQ+HK\n"
+    "RRafF68NLlGxZnLkzbi1eev0Gx0P7KH2P5IthUpODTo3tfrJLn6OBdc1WS/rsKlE\n"
+    "527vFV3SFG69G7Tl5CtvBI1EC0Y7AgMBAAECgYBFSbicUaGtIhpeS6+M6frFMqc2\n"
+    "7HTNMnltdFo3Q2jtDqnKj1M6YkwOK9wzcH3EDUnXMrk8nhb3FwgRk63jUiFE9x9W\n"
+    "DQmyDFdx25LxgoPdCkyARNo88K9n1MILWjej46miLH+/nn5HlNTlsqrRHInW8X1D\n"
+    "3yalyrmIEThABroByQJBAPF92Zqkz79AYNeSQaslMtN2ZVAJ3WI3WRqhbFjBEPv2\n"
+    "e2Q/BN+UmQk7FiHSOXL8CF6cnt+3biprZkRJ0TdrGc0CQQDVNtV+v74iDdtdW3Uz\n"
+    "utUnumOYORw6qRzu9TKAWCmAJFGDlQrM5XXRo13qtgJo9ZZ/vuoh6yduudXn81vN\n"
+    "67gnAkEAz/1BduSuHR2YivJn5ryiGujk91uXtejPsJUJWSPnuesfeUahruMwL3gZ\n"
+    "ZsXGPxd9KeehGjPFCXn42aXuMNnonQJAE8btUL96ZHBCm8tC+NRotzGr0U/i1XIg\n"
+    "U+38jDkhSFiWEw19Hfpezl5H9OCDIrc9CYZs8057ruKf+87wAg7OWwJAa8Ctzlou\n"
+    "gpiFZjF8zKMAKfpw1Lo4rVMdpylfV00S2UB9bAehRiP/T9jiJY8iZUhz91hlLG3Z\n"
+    "DRGuJ4x8PyJ8IA==\n"
+    "-----END PRIVATE KEY-----\n"
+)
+
+DKIM_TEST_KEY_ENC = (
+    "-----BEGIN ENCRYPTED PRIVATE KEY-----\n"
+    "MIIC5TBfBgkqhkiG9w0BBQ0wUjAxBgkqhkiG9w0BBQwwJAQQmekPQw57lK7jLaRp\n"
+    "jVppBQICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEMmfLsqaEsyIkmu0\n"
+    "pbj2MVcEggKArd5LOXU494MziHdoD39+IefAlyFZu6ie/YP/w5h0FDnNSPGJe1Wj\n"
+    "Gc1cTMGSVO2CD7eRwWhudI6/xFZZG7JHMnTMFXVdvAdsfD1XVWx2+TU02MxNa+XA\n"
+    "btAh3sohNz2cePnFYZ9CSzXTPKG7UJwtwvqlI/tmPRZyGUy2of9V6stovoEmiF9V\n"
+    "fW8ZVXYzJf70ZyNsG2DSt3eLm2IQEmiLHER8Rxi+KuCf/M5yGOhUkriHMO6T543D\n"
+    "cel79c2jDb5KZMActKWwlKW+DLjHOVeqKfEF/qOaxk496+VO/K6xAelcIZkBEIUO\n"
+    "4u+yK9D39s+jQEZLcFr/1zjrXk69w8c1qvX/20iJmjb48dyVjliBer/85rjET7Ot\n"
+    "dLPHVwNAxcyBrNGauJc1g4UyI3YSZyTJ6kiGUAmDQkRcpYztaTWUu2MWYKMCGtQt\n"
+    "jOaCkW2e7sZFaqKk/l9bP8gJzRdbLzmUg+/9TuSuTZVcLFDzVrX9gkIWGmTY/HPo\n"
+    "sR5k+wLXdEt0B/0raMqz3uKTd0Z2CsFjoa0tkk/P/sKAPHCNU4vV/7hfLEsp8q3W\n"
+    "Xz6yWP6NoPDRIsDYsXaOHqrfWY6IeGdS3/QgEBdCL40EjrMpU2izoY6+8wiqvT2Z\n"
+    "n5j24q9wUygFhlXIqzCXH+lGpTN6uAQBpwOg3ItEp6WeD1FvwWvRT4OCv5MRGlG5\n"
+    "YBobBRzaCgJmPv9cESYRI/4ki2RvxYgjlcV8Q1eAt6a/DJgC4Wk8A6QT8ctcVdPH\n"
+    "9gIMWfG8V9yE3t3XmUGgSsVR64PYZTAGZN+YdNvLEkeV8xFPyNJ5EbQiWbNLLhsS\n"
+    "jD+9Ay2UZvfgxe647i5VoyALZwEbLaomVQ==\n"
+    "-----END ENCRYPTED PRIVATE KEY-----\n"
+)
+
+
+def mailer_send_programs(rng, method, n):
+    P = {'port': True}
+    ehlo_plain = '250-smtp.example.com\r\n250-AUTH PLAIN LOGIN XOAUTH2\r\n250 SMTPUTF8\r\n'
+    base_prep = [
+        ['set', 'MessageDate', 'Tue, 14 Nov 2023 22:13:20 +0000'],
+        ['set', 'MessageID', '<fixed-id@example.com>'],
+        ['set', 'Hostname', 'example.com'],
+        ['set', 'From', 'from@example.com'],
+        ['set', 'FromName', 'Sender'],
+        ['call', 'addAddress', 'to@example.com', 'Recipient'],
+        ['set', 'Subject', 'Hello Subject'],
+        ['set', 'Body', 'Hello Body'],
+    ]
+
+    def wrap(ops, server=None, exceptions=False, mail_result=True, now=1700000000):
+        d = {'ops': ops + [['state']], 'exceptions': exceptions, 'mail_result': mail_result, 'now': now}
+        if server is not None:
+            d['server'] = server
+        return {'mailer_send': d}
+
+    out = []
+    if method == 'DKIM_Sign':
+        out = [
+            wrap([['set', 'DKIM_private_string', DKIM_TEST_KEY], ['call', 'DKIM_Sign', 'from:a@b.com\r\nsubject:Hi']]),
+            wrap([['set', 'DKIM_private_string', DKIM_TEST_KEY_ENC], ['set', 'DKIM_passphrase', 'secret'], ['call', 'DKIM_Sign', 'from:a@b.com\r\nsubject:Encrypted']]),
+            wrap([['set', 'DKIM_private_string', 'not-a-valid-key'], ['call', 'DKIM_Sign', 'data']]),
+            wrap([['set', 'DKIM_private_string', DKIM_TEST_KEY], ['call', 'DKIM_Sign', '']]),
+        ]
+    elif method == 'DKIM_Add':
+        hdrs = 'Date: Thu, 14 Nov 2023 22:13:20 +0000\r\nFrom: from@example.com\r\nTo: to@example.com\r\nMessage-ID: <1@example.com>\r\n'
+        out = [
+            wrap([['set', 'DKIM_domain', 'example.com'], ['set', 'DKIM_selector', 'sel1'], ['set', 'DKIM_private_string', DKIM_TEST_KEY],
+                  ['call', 'DKIM_Add', hdrs, 'Subj', 'Hello\r\n']]),
+            wrap([['set', 'DKIM_domain', 'example.com'], ['set', 'DKIM_selector', 'sel2'], ['set', 'DKIM_identity', 'id@example.com'],
+                  ['set', 'DKIM_copyHeaderFields', False], ['set', 'DKIM_private_string', DKIM_TEST_KEY],
+                  ['call', 'DKIM_Add', hdrs + 'Subject: HasSub\r\n', 'Ignored', 'Body']]),
+            wrap([['set', 'DKIM_domain', 'example.com'], ['set', 'DKIM_selector', 'sel3'], ['set', 'DKIM_private_string', DKIM_TEST_KEY],
+                  ['call', 'addCustomHeader', 'X-Custom', 'val|pipe'], ['set', 'DKIM_extraHeaders', {'array': [[0, 'X-Custom']]}],
+                  ['call', 'DKIM_Add', hdrs + 'X-Custom: val|pipe\r\n', 'Sub', '']]),
+        ]
+    elif method == '__destruct':
+        out = [
+            wrap([['call', '__destruct']]),
+            wrap([['set', 'Host', '127.0.0.1'], ['set', 'Port', P], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                  ['call', 'smtpConnect'], ['call', '__destruct']],
+                 server={'greeting': '220 hi\r\n', 'replies': [['line', ehlo_plain], ['line', '221 bye\r\n']]}),
+        ]
+    elif method == 'getSMTPInstance':
+        out = [
+            wrap([['call', 'getSMTPInstance'], ['call', 'getSMTPInstance']]),
+        ]
+    elif method == 'setSMTPInstance':
+        out = [
+            wrap([['call', 'setSMTPInstance', {'smtp_new': True}], ['call', 'getSMTPInstance']]),
+        ]
+    elif method == 'setOAuth':
+        out = [
+            wrap([['call', 'setOAuth', {'oauth': {'ok': 'dG9r'}}], ['call', 'getOAuth']]),
+        ]
+    elif method == 'getSmtpErrorMessage':
+        out = [
+            wrap([['call', 'getSMTPInstance'], ['call', 'getSmtpErrorMessage', 'connect_host']]),
+            wrap([['smtp_error', 'Auth failed', '535 bad creds', '535', '5.7.8'], ['call', 'getSmtpErrorMessage', 'authenticate']]),
+            wrap([['smtp_error', 'Only error', '', '', ''], ['call', 'getSmtpErrorMessage', 'connect_host']]),
+        ]
+    elif method == 'smtpClose':
+        out = [
+            wrap([['call', 'smtpClose']]),
+            wrap([['set', 'Host', '127.0.0.1'], ['set', 'Port', P], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                  ['call', 'smtpConnect'], ['call', 'smtpClose'], ['call', 'smtpClose']],
+                 server={'greeting': '220 hi\r\n', 'replies': [['line', ehlo_plain], ['line', '221 bye\r\n']]}),
+        ]
+    elif method == 'smtpConnect':
+        out = [
+            wrap([['set', 'Host', '127.0.0.1'], ['set', 'Port', P], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                  ['call', 'smtpConnect'], ['call', 'smtpConnect']],
+                 server={'greeting': '220 hi\r\n', 'replies': [['line', ehlo_plain], ['line', '221 bye\r\n']]}),
+            wrap([['set', 'Host', '127.0.0.1:<PORT>'], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                  ['set', 'SMTPAuth', True], ['set', 'AuthType', 'PLAIN'], ['set', 'Username', 'u'], ['set', 'Password', 'p'],
+                  ['call', 'smtpConnect']],
+                 server={'greeting': '220 hi\r\n', 'replies': [['line', ehlo_plain], ['line', '334 \r\n'], ['line', '235 ok\r\n'], ['line', '221 bye\r\n']]}),
+            wrap([['set', 'Host', '127.0.0.1'], ['set', 'Port', P], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                  ['set', 'SMTPAuth', True], ['set', 'AuthType', 'PLAIN'], ['set', 'Username', 'u'], ['set', 'Password', 'bad'],
+                  ['call', 'smtpConnect']],
+                 server={'greeting': '220 hi\r\n', 'replies': [['line', ehlo_plain], ['line', '334 \r\n'], ['line', '535 nope\r\n'], ['line', '221 bye\r\n']]},
+                 exceptions=True),
+            wrap([['set', 'Host', 'bad host!'], ['call', 'smtpConnect']], exceptions=False),
+            wrap([['set', 'Host', 'bad host!'], ['call', 'smtpConnect']], exceptions=True),
+        ]
+    elif method == 'smtpSend':
+        out = [
+            wrap(base_prep + [
+                ['set', 'Mailer', 'smtp'], ['set', 'Host', '127.0.0.1'], ['set', 'Port', P],
+                ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                ['call', 'smtpSend', 'From: from@example.com\r\nTo: to@example.com\r\n', 'Hello SMTP'],
+            ], server={'greeting': '220 hi\r\n', 'replies': [
+                ['line', ehlo_plain], ['line', '250 ok\r\n'], ['line', '250 ok\r\n'],
+                ['line', '354 go\r\n'], ['dot', '250 2.0.0 Ok: queued as ID1\r\n'], ['line', '221 bye\r\n'],
+            ]}),
+            wrap(base_prep + [
+                ['set', 'Mailer', 'smtp'], ['set', 'Host', '127.0.0.1'], ['set', 'Port', P],
+                ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'], ['set', 'SMTPKeepAlive', True],
+                ['call', 'smtpSend', 'From: from@example.com\r\n', 'KeepAlive'],
+            ], server={'greeting': '220 hi\r\n', 'replies': [
+                ['line', ehlo_plain], ['line', '250 ok\r\n'], ['line', '250 ok\r\n'],
+                ['line', '354 go\r\n'], ['dot', '250 OK\r\n'], ['line', '250 rset ok\r\n'], ['line', '221 bye\r\n'],
+            ]}),
+            wrap(base_prep + [
+                ['set', 'Mailer', 'smtp'], ['set', 'Host', '127.0.0.1'], ['set', 'Port', P],
+                ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                ['call', 'smtpSend', 'From: from@example.com\r\n', 'BadFrom'],
+            ], server={'greeting': '220 hi\r\n', 'replies': [
+                ['line', ehlo_plain], ['line', '550 5.1.7 Bad sender\r\n'], ['line', '221 bye\r\n'],
+            ]}, exceptions=True),
+            wrap(base_prep + [
+                ['set', 'Mailer', 'smtp'], ['set', 'Host', '127.0.0.1'], ['set', 'Port', P],
+                ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                ['call', 'smtpSend', 'From: from@example.com\r\n', 'BadRcpt'],
+            ], server={'greeting': '220 hi\r\n', 'replies': [
+                ['line', ehlo_plain], ['line', '250 ok\r\n'], ['line', '550 5.1.1 No user\r\n'], ['line', '221 bye\r\n'],
+            ]}, exceptions=True),
+        ]
+    elif method == 'sendmailSend':
+        out = [
+            wrap(base_prep + [['set', 'Mailer', 'sendmail'], ['set', 'Sendmail', '/usr/bin/true'],
+                              ['call', 'sendmailSend', 'From: a@b.com\n', 'body']]),
+            wrap(base_prep + [['set', 'Mailer', 'qmail'], ['set', 'Sendmail', '/usr/bin/true'], ['set', 'Sender', 'env@example.com'],
+                              ['call', 'sendmailSend', 'From: a@b.com\n', 'body']]),
+            wrap(base_prep + [['set', 'Mailer', 'sendmail'], ['set', 'Sendmail', '/usr/bin/false'],
+                              ['call', 'sendmailSend', 'From: a@b.com\n', 'body']], exceptions=True),
+        ]
+    elif method == 'mailPassthru':
+        out = [
+            wrap([['set', 'Sender', 's@example.com'], ['call', 'mailPassthru', 'to@example.com', 'Subj', 'Body', 'X-A: 1\r\n', '-fs@example.com']], mail_result=True),
+            wrap([['set', 'UseSendmailOptions', False], ['call', 'mailPassthru', 'to@example.com', 'Subj', 'Body', 'X-A: 1\r\n', '-fs@example.com']], mail_result=True),
+            wrap([['set', 'SMTPDebug', 2], ['call', 'mailPassthru', 'to@example.com', 'Subj', 'Body', 'X-A: 1\r\n', None]], mail_result=False),
+        ]
+    elif method == 'mailSend':
+        out = [
+            wrap(base_prep + [['call', 'mailSend', 'From: from@example.com\r\n', 'Hello']], mail_result=True),
+            wrap(base_prep + [['set', 'Sender', 'env@example.com'], ['call', 'mailSend', 'From: from@example.com\r\n', 'Hello']], mail_result=True),
+            wrap(base_prep + [['call', 'clearAddresses'], ['call', 'mailSend', 'From: from@example.com\r\n', 'Bcc only']], mail_result=True),
+            wrap(base_prep + [['call', 'addAddress', 'two@example.com'], ['set', 'SingleTo', True], ['call', 'mailSend', 'From: from@example.com\r\n', 'Multi']], mail_result=True),
+            wrap(base_prep + [['call', 'mailSend', 'From: from@example.com\r\n', 'Fail']], mail_result=False, exceptions=True),
+        ]
+    elif method == 'preSend':
+        out = [
+            wrap(base_prep + [['call', 'preSend']]),
+            wrap(base_prep + [['set', 'Mailer', 'smtp'], ['call', 'preSend']]),
+            wrap(base_prep + [['set', 'Mailer', 'sendmail'], ['call', 'preSend']]),
+            wrap(base_prep + [['call', 'clearAllRecipients'], ['call', 'preSend']], exceptions=False),
+            wrap(base_prep + [['call', 'clearAllRecipients'], ['call', 'preSend']], exceptions=True),
+            wrap(base_prep + [['set', 'Body', ''], ['call', 'preSend']], exceptions=False),
+            wrap(base_prep + [['set', 'From', 'not-an-email'], ['call', 'preSend']], exceptions=False),
+            wrap(base_prep + [['set', 'DKIM_domain', 'example.com'], ['set', 'DKIM_selector', 's1'], ['set', 'DKIM_private_string', DKIM_TEST_KEY], ['call', 'preSend']]),
+        ]
+    elif method == 'postSend':
+        out = [
+            wrap(base_prep + [['call', 'preSend'], ['call', 'postSend']], mail_result=True),
+            wrap(base_prep + [['call', 'preSend'], ['call', 'postSend']], mail_result=False, exceptions=False),
+            wrap(base_prep + [['set', 'Mailer', 'sendmail'], ['set', 'Sendmail', '/usr/bin/true'], ['call', 'preSend'], ['call', 'postSend']]),
+            wrap(base_prep + [['set', 'Mailer', 'smtp'], ['set', 'Host', '127.0.0.1'], ['set', 'Port', P], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                              ['call', 'preSend'], ['call', 'postSend']],
+                 server={'greeting': '220 hi\r\n', 'replies': [
+                     ['line', ehlo_plain], ['line', '250 ok\r\n'], ['line', '250 ok\r\n'],
+                     ['line', '354 go\r\n'], ['dot', '250 OK\r\n'], ['line', '221 bye\r\n'],
+                 ]}),
+        ]
+    else:  # send
+        out = [
+            wrap(base_prep + [['call', 'send']], mail_result=True),
+            wrap(base_prep + [['call', 'send']], mail_result=False, exceptions=False),
+            wrap(base_prep + [['call', 'send']], mail_result=False, exceptions=True),
+            wrap(base_prep + [['call', 'clearAllRecipients'], ['call', 'send']], exceptions=False),
+            wrap(base_prep + [['set', 'Mailer', 'sendmail'], ['set', 'Sendmail', '/usr/bin/true'], ['call', 'send']]),
+            wrap(base_prep + [['set', 'Mailer', 'smtp'], ['set', 'Host', '127.0.0.1'], ['set', 'Port', P], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                              ['call', 'send']],
+                 server={'greeting': '220 hi\r\n', 'replies': [
+                     ['line', ehlo_plain], ['line', '250 ok\r\n'], ['line', '250 ok\r\n'],
+                     ['line', '354 go\r\n'], ['dot', '250 OK\r\n'], ['line', '221 bye\r\n'],
+                 ]}),
+        ]
+
+    while len(out) < n:
+        out.append(wrap(base_prep + [['set', 'Subject', f'Sub {rng.randint(1,999)}'], ['call', 'preSend']]))
+    return out[:n]
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
     cls, method = function.split('::', 1) if '::' in function else ('', function)
+    if cls == 'PHPMailer\\PHPMailer\\PHPMailer':
+        return mailer_send_programs(rng, method, n)
     if cls in ('PHPMailer\\PHPMailer\\OAuth', 'PHPMailer\\PHPMailer\\OAuthTokenProvider'):
         return oauth_programs(rng, cls, method, n)
     if cls == 'PHPMailer\\PHPMailer\\POP3':

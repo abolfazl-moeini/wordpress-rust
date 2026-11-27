@@ -2672,6 +2672,221 @@ fn smtp_arg_in(v: &Json) -> Result<Value, String> {
     }
 }
 
+fn replay_mailer_send(spec: &Json) -> Result<Json, String> {
+    use wprs_mail::mailer_send::MailerSession;
+    use wprs_mail::oauth::StaticOAuthProvider;
+    use wprs_mail::phpmailer_lib::Thrown;
+    use wprs_mail::smtp_state::Smtp;
+
+    let now = spec.get("now").and_then(Json::as_i64).unwrap_or(1700000000);
+    let exc = spec
+        .get("exceptions")
+        .and_then(Json::as_bool)
+        .unwrap_or(false);
+    let srv = match spec.get("server") {
+        Some(s) => Some(MockTcpServer::start(s)?),
+        None => None,
+    };
+    let port = srv.as_ref().map_or(0, |s| s.port);
+
+    let mut sess = MailerSession::new(&Value::Bool(exc), now);
+    if let Some(mr) = spec.get("mail_result").and_then(Json::as_bool) {
+        sess.mail_result = mr;
+    }
+
+    let mut results = Vec::new();
+    for step in spec["ops"].as_array().ok_or("mailer_send ops")? {
+        let a = step.as_array().ok_or("mailer_send step")?;
+        let kind = a[0].as_str().unwrap_or("");
+        if kind == "set" {
+            let prop = a[1].as_str().unwrap_or("");
+            let val = if a[2].get("port").is_some() {
+                Value::Int(i64::from(port))
+            } else if let Some(st) = a[2].as_str() {
+                let replaced = if port > 0 {
+                    st.replace("<PORT>", &port.to_string())
+                } else {
+                    st.to_string()
+                };
+                Value::String(replaced.into_bytes())
+            } else {
+                smtp_arg_in(&a[2])?
+            };
+            sess.mailer.assign(prop, val);
+            results.push(json!({"ok": null}));
+            continue;
+        }
+        if kind == "smtp_error" {
+            let empty = Value::String(Vec::new());
+            let arg = |i: usize| -> Result<Value, String> {
+                match a.get(i) {
+                    Some(x) => smtp_arg_in(x),
+                    None => Ok(empty.clone()),
+                }
+            };
+            sess.get_smtp_instance()
+                .set_error(arg(1)?, arg(2)?, arg(3)?, arg(4)?);
+            results.push(json!({"ok": null}));
+            continue;
+        }
+        if kind == "state" {
+            let default_keys = [
+                "ErrorInfo",
+                "error_count",
+                "MIMEHeader",
+                "MIMEBody",
+                "mailHeader",
+                "UseSMTPUTF8",
+            ];
+            let keys: Vec<&str> = match a.get(1).and_then(Json::as_array) {
+                Some(arr) => arr.iter().filter_map(Json::as_str).collect(),
+                None => default_keys.to_vec(),
+            };
+            let mut map = serde_json::Map::new();
+            for k in keys {
+                let v = sess.mailer.get(k);
+                map.insert(k.to_string(), smtp_value_json(&v));
+            }
+            results.push(json!({"ok": Json::Object(map)}));
+            continue;
+        }
+        let method = a[1].as_str().unwrap_or("");
+        let mut args = Vec::new();
+        let mut oauth_arg: Option<StaticOAuthProvider> = None;
+        for x in a.iter().skip(2) {
+            if x.get("port").is_some() {
+                args.push(Value::Int(i64::from(port)));
+            } else if let Some(o) = x.get("oauth") {
+                oauth_arg = Some(StaticOAuthProvider {
+                    result: match o.get("throw").and_then(Json::as_str) {
+                        Some(msg) => Err(Thrown {
+                            class: "RuntimeException",
+                            message: msg.to_string(),
+                        }),
+                        None => Ok(o
+                            .get("ok")
+                            .and_then(Json::as_str)
+                            .unwrap_or("")
+                            .as_bytes()
+                            .to_vec()),
+                    },
+                });
+                args.push(Value::Null);
+            } else if x.get("smtp_new").is_some() {
+                args.push(Value::Null);
+            } else {
+                args.push(smtp_arg_in(x)?);
+            }
+        }
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        let res: Result<Value, Thrown> = match method {
+            "DKIM_Sign" => sess.dkim_sign(&arg(0).to_string_bytes()).map(Value::String),
+            "DKIM_Add" => sess
+                .dkim_add(
+                    &arg(0).to_string_bytes(),
+                    &arg(1).to_string_bytes(),
+                    &arg(2).to_string_bytes(),
+                )
+                .map(Value::String),
+            "__destruct" => {
+                sess.destruct();
+                Ok(Value::Null)
+            }
+            "getSMTPInstance" => {
+                let _ = sess.get_smtp_instance();
+                Ok(Value::String(b"SMTP".to_vec()))
+            }
+            "setSMTPInstance" => {
+                sess.set_smtp_instance(Smtp::new());
+                Ok(Value::String(b"SMTP".to_vec()))
+            }
+            "getSmtpErrorMessage" => Ok(Value::String(
+                sess.get_smtp_error_message(&arg(0).to_string_bytes()),
+            )),
+            "setOAuth" => {
+                if let Some(o) = oauth_arg.take() {
+                    sess.set_oauth(o);
+                }
+                Ok(Value::Null)
+            }
+            "getOAuth" => {
+                if sess.oauth.is_some() {
+                    Ok(Value::String(b"OAuthTokenProvider".to_vec()))
+                } else {
+                    Ok(Value::Null)
+                }
+            }
+            "smtpClose" => {
+                sess.smtp_close();
+                Ok(Value::Null)
+            }
+            "smtpConnect" => sess.smtp_connect(args.first()).map(Value::Bool),
+            "smtpSend" => sess
+                .smtp_send(&arg(0).to_string_bytes(), &arg(1).to_string_bytes())
+                .map(Value::Bool),
+            "sendmailSend" => sess
+                .sendmail_send(&arg(0).to_string_bytes(), &arg(1).to_string_bytes())
+                .map(Value::Bool),
+            "mailSend" => sess
+                .mail_send(&arg(0).to_string_bytes(), &arg(1).to_string_bytes())
+                .map(Value::Bool),
+            "mailPassthru" => {
+                let params = match args.get(4) {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(v.to_string_bytes()),
+                };
+                sess.mail_passthru(
+                    &arg(0).to_string_bytes(),
+                    &arg(1).to_string_bytes(),
+                    &arg(2).to_string_bytes(),
+                    &arg(3).to_string_bytes(),
+                    params.as_deref(),
+                )
+                .map(Value::Bool)
+            }
+            "preSend" => sess.pre_send().map(Value::Bool),
+            "postSend" => sess.post_send().map(Value::Bool),
+            "send" => sess.send().map(Value::Bool),
+            other => sess.mailer.call(other, &args),
+        };
+        match res {
+            Ok(v) => results.push(json!({"ok": smtp_value_json(&v)})),
+            Err(e) => results.push(json!({"thrown": [e.class, e.message]})),
+        }
+    }
+    sess.smtp_close();
+    let sent = srv.map(MockTcpServer::finish).unwrap_or_default();
+    let norm_out = smtp_normalize_output(&sess.output);
+    let mut out_str = String::from_utf8_lossy(&norm_out).into_owned();
+    if port > 0 {
+        out_str = out_str.replace(&port.to_string(), "<PORT>");
+    }
+    let mut mail_calls = PhpArray::new();
+    for (i, mc) in sess.mail_calls.iter().enumerate() {
+        let mut row = PhpArray::new();
+        row.insert(Key::Int(0), Value::String(mc.to.clone()));
+        row.insert(Key::Int(1), Value::String(mc.subject.clone()));
+        row.insert(Key::Int(2), Value::String(mc.body.clone()));
+        row.insert(Key::Int(3), Value::String(mc.header.clone()));
+        row.insert(
+            Key::Int(4),
+            match &mc.params {
+                Some(p) => Value::String(p.clone()),
+                None => Value::Null,
+            },
+        );
+        mail_calls.insert(Key::Int(i as i64), Value::Array(row));
+    }
+    Ok(json!({
+        "ok": {
+            "results": results,
+            "output": out_str,
+            "sent": sent,
+            "mail_calls": smtp_value_json(&Value::Array(mail_calls)),
+        }
+    }))
+}
+
 fn replay_oauth(spec: &Json) -> Result<Json, String> {
     use wprs_mail::oauth::{
         AccessToken, OAuth, OAuthProvider, OAuthTokenProvider, RefreshTokenGrant,
@@ -3544,6 +3759,9 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     };
     if let Some(spec) = input.get("file") {
         return replay_file(spec);
+    }
+    if let Some(spec) = input.get("mailer_send") {
+        return replay_mailer_send(spec);
     }
     if let Some(spec) = input.get("oauth") {
         return replay_oauth(spec);

@@ -6,6 +6,7 @@ require_once ABSPATH . WPINC . '/PHPMailer/OAuthTokenProvider.php';
 require_once ABSPATH . WPINC . '/PHPMailer/OAuth.php';
 require_once ABSPATH . WPINC . '/PHPMailer/POP3.php';
 require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
+require_once ABSPATH . WPINC . '/PHPMailer/PHPMailer.php';
 
 // Always test the pinned pure-PHP sodium_compat implementation, not ext-sodium.
 ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = true;
@@ -882,6 +883,132 @@ function wprs_ensure_oauth_stubs(): void {
     }
 }
 
+function wprs_ensure_mailer_stubs(): void {
+    wprs_ensure_oauth_stubs();
+    if (!function_exists('PHPMailer\\PHPMailer\\mail')) {
+        eval('
+            namespace PHPMailer\\PHPMailer;
+            function mail($to, $subject, $body, $header = "", $params = "") {
+                if (array_key_exists("wprs_mail_stub", $GLOBALS) && $GLOBALS["wprs_mail_stub"] !== null) {
+                    $GLOBALS["wprs_mail_calls"][] = [$to, $subject, $body, $header, func_num_args() >= 5 ? $params : null];
+                    return (bool) $GLOBALS["wprs_mail_stub"];
+                }
+                return func_num_args() >= 5 ? \\mail($to, $subject, $body, $header, $params) : \\mail($to, $subject, $body, $header);
+            }
+            function time() {
+                if (isset($GLOBALS["wprs_fixed_time"])) {
+                    return (int) $GLOBALS["wprs_fixed_time"];
+                }
+                return \\time();
+            }
+        ');
+    }
+}
+
+function wprs_mailer_send_program(array $spec): array {
+    wprs_ensure_mailer_stubs();
+    $pm = \PHPMailer\PHPMailer\PHPMailer::class;
+    (static function () { self::$validator = 'php'; self::$language = []; self::$LE = "\r\n"; })->bindTo(null, $pm)();
+    $GLOBALS['wprs_fixed_time'] = (int) ($spec['now'] ?? 1700000000);
+    $GLOBALS['wprs_mail_stub'] = $spec['mail_result'] ?? true;
+    $GLOBALS['wprs_mail_calls'] = [];
+
+    $srv = isset($spec['server']) ? wprs_mock_tcp_start($spec['server']) : null;
+    $port = $srv ? $srv['port'] : 0;
+
+    $m = new \PHPMailer\PHPMailer\PHPMailer($spec['exceptions'] ?? false);
+    $results = [];
+    $all_out = '';
+    foreach ($spec['ops'] as $step) {
+        try {
+            $kind = $step[0];
+            if ($kind === 'set') {
+                $prop = $step[1];
+                $val = $step[2];
+                if (is_array($val) && isset($val['port'])) {
+                    $val = $port;
+                } elseif (is_string($val) && $port > 0) {
+                    $val = str_replace('<PORT>', (string) $port, $val);
+                } else {
+                    $val = wprs_sodium_in($val);
+                }
+                (function () use ($prop, $val) { $this->$prop = $val; })->call($m);
+                $results[] = ['ok' => null];
+                continue;
+            }
+            if ($kind === 'smtp_error') {
+                $s = $m->getSMTPInstance();
+                $r = new ReflectionMethod(\PHPMailer\PHPMailer\SMTP::class, 'setError');
+                $r->setAccessible(true);
+                $r->invokeArgs($s, array_slice($step, 1));
+                $results[] = ['ok' => null];
+                continue;
+            }
+            if ($kind === 'state') {
+                $keys = $step[1] ?? ['ErrorInfo', 'error_count', 'MIMEHeader', 'MIMEBody', 'mailHeader', 'UseSMTPUTF8'];
+                $st = [];
+                foreach ($keys as $k) {
+                    $v = (function () use ($k) { return $this->$k; })->call($m);
+                    if (is_object($v)) { $v = true; }
+                    $st[$k] = wprs_curve_out($v);
+                }
+                $results[] = ['ok' => $st];
+                continue;
+            }
+            $method = $step[1];
+            $args = array_map(static function ($x) use ($port) {
+                if (is_array($x) && isset($x['port'])) { return $port; }
+                if (is_array($x) && isset($x['oauth'])) {
+                    $o = $x['oauth'];
+                    return new Wprs_Static_OAuthTokenProvider($o['ok'] ?? null, $o['throw'] ?? null);
+                }
+                if (is_array($x) && isset($x['smtp_new'])) {
+                    return new \PHPMailer\PHPMailer\SMTP();
+                }
+                return wprs_sodium_in($x);
+            }, array_slice($step, 2));
+            ob_start();
+            try {
+                if ($method === '__destruct') {
+                    $m->__destruct();
+                    $val = null;
+                } else {
+                    $r = new ReflectionMethod(\PHPMailer\PHPMailer\PHPMailer::class, $method);
+                    $r->setAccessible(true);
+                    $val = $r->invokeArgs($m, $args);
+                }
+            } finally {
+                $o = ob_get_clean();
+                $all_out .= preg_replace('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/m', 'TS', $o);
+            }
+            if ($val instanceof \PHPMailer\PHPMailer\SMTP) {
+                $val = 'SMTP';
+            } elseif ($val instanceof \PHPMailer\PHPMailer\OAuthTokenProvider) {
+                $val = 'OAuthTokenProvider';
+            }
+            $results[] = ['ok' => wprs_curve_out($val)];
+        } catch (Throwable $e) {
+            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+        }
+    }
+    ob_start();
+    $m->smtpClose();
+    ob_end_clean();
+    $sent = $srv ? wprs_mock_tcp_finish($srv) : '';
+    if ($port > 0) {
+        $all_out = str_replace((string) $port, '<PORT>', $all_out);
+    }
+    $mail_calls = $GLOBALS['wprs_mail_calls'];
+    unset($GLOBALS['wprs_fixed_time'], $GLOBALS['wprs_mail_stub'], $GLOBALS['wprs_mail_calls']);
+    (static function () { self::$validator = 'php'; self::$language = []; self::$LE = "\r\n"; })->bindTo(null, $pm)();
+    return [
+        'results' => $results,
+        'output' => $all_out,
+        'sent' => $sent,
+        'mail_calls' => wprs_curve_out($mail_calls),
+    ];
+}
+
 function wprs_oauth_program(array $spec): array {
     wprs_ensure_oauth_stubs();
     if (array_key_exists('provider_token', $spec)) {
@@ -1634,6 +1761,8 @@ foreach ($inputs['cases'] as $case) {
             $file = ABSPATH . WPINC . '/sodium_compat/src/' . str_replace('_', '/', $rel) . '.php';
             $value = ['ok' => file_exists($file)];
         }
+    } elseif (isset($in['mailer_send'])) {
+        $value = ['ok' => wprs_mailer_send_program($in['mailer_send'])];
     } elseif (isset($in['oauth'])) {
         $value = ['ok' => wprs_oauth_program($in['oauth'])];
     } elseif (isset($in['pop3_net'])) {
