@@ -1111,6 +1111,17 @@ pub(crate) fn wp_signon(
             .map(Value::to_int)
             .unwrap_or(0);
         if uid > 0 {
+            let ttl_default = if remember { 14 * 86_400 } else { 2 * 86_400 };
+            let ttl = wprs_hooks::apply_filters(
+                ctx,
+                "auth_cookie_expiration",
+                Value::Int(ttl_default),
+                &[Value::Int(uid), Value::Bool(remember)],
+            )
+            .to_int();
+            let expiration = wprs_auth::cookie::AuthContext::now(ctx) + ttl;
+            let _ = wprs_auth::sessions::create(ctx, uid as u64, expiration, None, None)
+                .map_err(|e| -> Box<dyn std::error::Error> { format!("{e:?}").into() })?;
             let p = wprs_query::QueryContext::table_prefix(ctx);
             let login_name = wprs_query::QueryContext::query_column(
                 ctx,

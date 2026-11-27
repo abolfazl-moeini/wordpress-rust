@@ -24,10 +24,12 @@ mod comment_note_meta;
 mod comment_writes;
 mod comments;
 pub mod cron;
+pub mod post_formats;
 pub mod post_meta;
 pub mod request;
 pub mod response;
 pub mod rest_misc;
+pub mod revisions_api;
 pub mod schema;
 pub mod server_registry;
 pub mod user_counts;
@@ -114,7 +116,7 @@ mod type_objects;
 pub use type_objects::{PostTypeObject, TaxonomyObject, post_type_object, taxonomy_object};
 pub mod url;
 mod url_details;
-mod user_requests;
+pub mod user_requests;
 pub use user_requests::{
     REQUEST_TYPES, UserRequest, get_user_request, mark_user_request_admin_notified,
     mark_user_request_user_notified, user_request_admin_notified, user_request_user_notified,

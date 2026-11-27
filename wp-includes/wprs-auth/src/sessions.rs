@@ -168,6 +168,38 @@ pub fn destroy_all<C: AuthContext + SessionWriter>(
     ctx.save_sessions(user_id, Value::Array(PhpArray::new()))
 }
 
+/// `WP_User_Meta_Session_Tokens::prepare_session( $session )`.
+pub fn prepare_session(session: Value) -> Value {
+    if let Value::Int(expiration) = session {
+        let mut fields = PhpArray::new();
+        fields.insert(key(b"expiration"), Value::Int(expiration));
+        return Value::Array(fields);
+    }
+    session
+}
+
+/// `WP_User_Meta_Session_Tokens::update_sessions( $sessions )`.
+pub fn update_sessions<C: AuthContext + SessionWriter>(
+    ctx: &mut C,
+    user_id: u64,
+    sessions: PhpArray,
+) -> Result<(), AuthError> {
+    ctx.save_sessions(user_id, Value::Array(sessions))
+}
+
+/// `WP_User_Meta_Session_Tokens::destroy_other_sessions( $verifier )`.
+pub fn destroy_other_sessions<C: AuthContext + SessionWriter>(
+    ctx: &mut C,
+    user_id: u64,
+    verifier: &[u8],
+) -> Result<(), AuthError> {
+    let sessions = get_sessions(ctx, user_id)?;
+    let kept = sessions.get(&key(verifier)).cloned().unwrap_or(Value::Null);
+    let mut next = PhpArray::new();
+    next.insert(key(verifier), kept);
+    update_sessions(ctx, user_id, next)
+}
+
 /// WP_Session_Tokens::destroy( $token ) via
 /// WP_User_Meta_Session_Tokens::update_session( $verifier, null ): the stored
 /// sessions are normalized (integer expirations become arrays), expired ones
