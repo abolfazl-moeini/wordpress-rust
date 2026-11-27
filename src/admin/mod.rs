@@ -27,6 +27,7 @@ pub(crate) mod file_helpers;
 pub(crate) mod file_ops;
 pub(crate) mod file_upload_upgrader;
 pub(crate) mod filesystem_direct;
+pub(crate) mod filesystem_remote;
 mod general;
 mod iframe_assets;
 pub(crate) mod image_edit;
