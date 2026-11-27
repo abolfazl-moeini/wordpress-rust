@@ -15,23 +15,23 @@ use wprs_php::{Key, PhpArray, Value};
 
 use crate::admin::plugin_api::php_push;
 
-fn php_string(v: &Value) -> String {
+pub(crate) fn php_string(v: &Value) -> String {
     String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
 }
 
-fn esc_attr_str<C: EscapeContext>(ctx: &mut C, s: &str) -> String {
+pub(crate) fn esc_attr_str<C: EscapeContext>(ctx: &mut C, s: &str) -> String {
     esc_attr(ctx, s.as_bytes())
         .map(|b| php_string(&b))
         .unwrap_or_else(|_| s.to_owned())
 }
 
-fn esc_html_str<C: EscapeContext>(ctx: &mut C, s: &str) -> String {
+pub(crate) fn esc_html_str<C: EscapeContext>(ctx: &mut C, s: &str) -> String {
     esc_html(ctx, s.as_bytes())
         .map(|b| php_string(&b))
         .unwrap_or_else(|_| s.to_owned())
 }
 
-fn esc_url_str<C: UrlContext + HookContext>(ctx: &mut C, s: &str) -> String {
+pub(crate) fn esc_url_str<C: UrlContext + HookContext>(ctx: &mut C, s: &str) -> String {
     esc_url(
         ctx,
         Value::String(s.as_bytes().to_vec()),
@@ -42,7 +42,7 @@ fn esc_url_str<C: UrlContext + HookContext>(ctx: &mut C, s: &str) -> String {
     .unwrap_or_else(|_| s.to_owned())
 }
 
-fn strip_tags(s: &str) -> String {
+pub(crate) fn strip_tags(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut in_tag = false;
     for ch in s.chars() {
@@ -56,7 +56,7 @@ fn strip_tags(s: &str) -> String {
     out
 }
 
-fn urlencode(s: &str) -> String {
+pub(crate) fn urlencode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for &b in s.as_bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.') {
@@ -70,8 +70,8 @@ fn urlencode(s: &str) -> String {
     out
 }
 
-/// Minimal `vsprintf` supporting `%s`, `%1$s`, `%2$s`, and `%%`.
-fn wp_vsprintf(fmt: &str, args: &[String]) -> String {
+/// Minimal `vsprintf` supporting `%s`, `%d`, `%N$s`, `%N$d`, and `%%`.
+pub(crate) fn wp_vsprintf(fmt: &str, args: &[String]) -> String {
     let bytes = fmt.as_bytes();
     let mut out = String::with_capacity(fmt.len() + 16);
     let mut i = 0;
@@ -83,25 +83,39 @@ fn wp_vsprintf(fmt: &str, args: &[String]) -> String {
                 i += 2;
                 continue;
             }
-            if bytes[i + 1] == b's' {
+            if matches!(bytes[i + 1], b's' | b'd') {
                 if let Some(a) = args.get(seq) {
-                    out.push_str(a);
+                    if bytes[i + 1] == b'd' {
+                        let n: i64 = a.trim().parse().unwrap_or(0);
+                        out.push_str(&n.to_string());
+                    } else {
+                        out.push_str(a);
+                    }
                 }
                 seq += 1;
                 i += 2;
                 continue;
             }
-            // Positional %N$s
+            // Positional %N$s or %N$d
             let mut j = i + 1;
             while j < bytes.len() && bytes[j].is_ascii_digit() {
                 j += 1;
             }
-            if j > i + 1 && j + 1 < bytes.len() && bytes[j] == b'$' && bytes[j + 1] == b's' {
+            if j > i + 1
+                && j + 1 < bytes.len()
+                && bytes[j] == b'$'
+                && matches!(bytes[j + 1], b's' | b'd')
+            {
                 if let Ok(pos) = fmt[i + 1..j].parse::<usize>()
                     && pos >= 1
                     && let Some(a) = args.get(pos - 1)
                 {
-                    out.push_str(a);
+                    if bytes[j + 1] == b'd' {
+                        let n: i64 = a.trim().parse().unwrap_or(0);
+                        out.push_str(&n.to_string());
+                    } else {
+                        out.push_str(a);
+                    }
                 }
                 i = j + 2;
                 continue;
@@ -191,6 +205,13 @@ impl SkinWpError {
             .and_then(|(_, _, d)| d.as_deref())
     }
 
+    pub(crate) fn first_error_code(&self) -> String {
+        self.errors
+            .first()
+            .map(|(c, _, _)| c.clone())
+            .unwrap_or_default()
+    }
+
     pub(crate) fn first_error_data(&self) -> Option<&str> {
         let first_code = self.errors.first().map(|(c, _, _)| c.as_str())?;
         self.get_error_data(first_code)
@@ -204,10 +225,16 @@ pub(crate) enum SkinResult {
     False,
     Bool(bool),
     String(String),
-    Error(#[allow(dead_code)] SkinWpError),
+    Error(SkinWpError),
 }
 
 impl SkinResult {
+    pub(crate) fn as_error(&self) -> Option<&SkinWpError> {
+        match self {
+            Self::Error(e) => Some(e),
+            _ => None,
+        }
+    }
     pub(crate) fn is_truthy(&self) -> bool {
         match self {
             Self::False => false,

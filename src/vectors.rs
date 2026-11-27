@@ -6040,6 +6040,22 @@ const VECTORS: &[(&str, Replay)] = &[
         "Language_Pack_Upgrader_Skin::__construct",
         crate::upgrader_skins_vectors::evaluate,
     ),
+    (
+        "Bulk_Upgrader_Skin::__construct",
+        crate::upgrader_skins_extra_vectors::evaluate,
+    ),
+    (
+        "File_Upload_Upgrader::__construct",
+        crate::upgrader_skins_extra_vectors::evaluate,
+    ),
+    (
+        "Plugin_Installer_Skin::__construct",
+        crate::upgrader_skins_extra_vectors::evaluate,
+    ),
+    (
+        "Theme_Installer_Skin::__construct",
+        crate::upgrader_skins_extra_vectors::evaluate,
+    ),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),

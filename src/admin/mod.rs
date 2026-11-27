@@ -73,6 +73,7 @@ mod theme_install;
 pub(crate) mod theme_switch;
 pub(crate) mod themes;
 pub(crate) mod upgrader_skins_api;
+pub(crate) mod upgrader_skins_extra_api;
 pub(crate) use themes::human_time_diff;
 mod update;
 mod update_core;
