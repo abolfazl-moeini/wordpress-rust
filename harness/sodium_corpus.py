@@ -253,6 +253,14 @@ for _cls, (_path, _methods) in C32_PASS.items():
 register('ParagonIE_Sodium_Core32_HChaCha20', 'src/Core32/HChaCha20.php', ['hChaCha20Bytes'], 96)
 register('ParagonIE_Sodium_Core32_ChaCha20', 'src/Core32/ChaCha20.php', ['quarterRound'], 96)
 
+# Slice 30: PHP52 SplFixedArray (19 methods)
+register('SplFixedArray', 'src/PHP52/SplFixedArray.php', [
+    '__construct', 'count', 'toArray', 'fromArray', 'getSize', 'setSize',
+    'offsetExists', 'offsetGet', 'offsetSet', 'offsetUnset',
+    'rewind', 'current', 'key', 'next', 'valid',
+    '__sleep', '__wakeup', '__serialize', '__unserialize',
+], 64)
+
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
 
@@ -3107,6 +3115,53 @@ def c32_chacha_programs(rng, cls, method, n):
     return out
 
 
+def spl_programs(rng, method, n):
+    def rval():
+        return rng.choice([0, 1, -5, 42, True, False, None, {'hex': b'abc'.hex()}, {'hex': b''.hex()}, {'hex': b'0'.hex()}])
+    def ridx():
+        return rng.choice([0, 1, 2, 3, -1, 10, {'hex': b'2'.hex()}, {'hex': b'0'.hex()}])
+    def rarr():
+        k = rng.choice([0, 1, 2, 3, 5])
+        pairs = []
+        for j in range(k):
+            key = rng.choice([j, rng.randint(0, 8), {'hex': str(rng.randint(0, 5)).encode().hex()}])
+            pairs.append([key, rval()])
+        return {'array': pairs}
+    out = []
+    for i in range(n):
+        ctor = [rng.choice([0, 1, 3, 5, 10])] if i % 4 != 0 else []
+        ops = []
+        for _ in range(rng.choice([0, 1, 2, 3, 4])):
+            st = rng.choice(['offsetSet', 'offsetSet', 'offsetUnset', 'next', 'rewind', 'setSize'])
+            if st == 'offsetSet':
+                ops.append(['offsetSet', ridx(), rval()])
+            elif st == 'offsetUnset':
+                ops.append(['offsetUnset', ridx()])
+            elif st == 'setSize':
+                ops.append(['setSize', rng.choice([0, 2, 7])])
+            else:
+                ops.append([st])
+        if method == '__construct':
+            ops.append(['__construct', rng.choice([0, 3, 8])] if i % 2 == 0 else ['__construct'])
+        elif method in ('count', 'toArray', 'getSize', 'rewind', 'current', 'key', 'next', 'valid', '__sleep', '__wakeup', '__serialize'):
+            ops.append([method])
+        elif method == 'fromArray':
+            args = [rarr()] if i % 3 == 0 else [rarr(), rng.choice([True, False])]
+            ops.append(['fromArray', *args])
+        elif method == 'setSize':
+            ops.append(['setSize', rng.choice([0, 1, 5, 12])])
+        elif method in ('offsetExists', 'offsetGet', 'offsetUnset'):
+            ops.append([method, ridx()])
+        elif method == 'offsetSet':
+            ops.append(['offsetSet', ridx(), rval()])
+        elif method == '__unserialize':
+            ops.append(['__unserialize', rarr()])
+        if i % 3 == 0:
+            ops.append([rng.choice(['count', 'current', 'key', 'valid', 'getSize'])])
+        out.append({'spl': {'ctor': ctor, 'ops': ops}})
+    return out
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
@@ -3160,6 +3215,8 @@ def programs_for(function):
         return curve_group_programs(rng, method, n)
     if cls.startswith('ParagonIE_Sodium_Core_Curve25519'):
         return curve_programs(rng, cls, method, n)
+    if cls == 'SplFixedArray':
+        return spl_programs(rng, method, n)
     if cls == 'ParagonIE_Sodium_File':
         return file_programs(rng, method, n)
     if cls.startswith('ParagonIE_Sodium_Core_AEGIS'):

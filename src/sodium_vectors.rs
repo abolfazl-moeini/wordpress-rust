@@ -17,7 +17,9 @@ use wprs_auth::sodium::{
     poly1305::{self, Poly1305State},
     polyfill, require_string, ristretto255 as ri, salsa20,
     secretstream::SecretStreamState,
-    siphash, util, x25519 as x,
+    siphash,
+    spl_fixed_array::SplFixedArray,
+    util, x25519 as x,
 };
 use wprs_php::{Key, PhpArray, Value};
 
@@ -2617,7 +2619,103 @@ fn replay_file(spec: &Json) -> Result<Json, String> {
     Ok(finish(result))
 }
 
+fn replay_spl(spec: &Json) -> Result<Json, String> {
+    let mut obj = if let Some(fa) = spec.get("from_array").and_then(Json::as_array) {
+        let a0 = fa.first().map(value_in).transpose()?.unwrap_or(Value::Null);
+        let a1 = fa
+            .get(1)
+            .map(value_in)
+            .transpose()?
+            .unwrap_or(Value::Bool(true));
+        SplFixedArray::from_array(&a0, &a1).map_err(|e| e.message)?
+    } else {
+        let ctor = spec
+            .get("ctor")
+            .and_then(Json::as_array)
+            .and_then(|a| a.first())
+            .map(value_in)
+            .transpose()?
+            .unwrap_or(Value::Int(0));
+        SplFixedArray::new(ctor)
+    };
+    let ops = spec
+        .get("ops")
+        .and_then(Json::as_array)
+        .ok_or("missing ops")?;
+    let mut results = Vec::with_capacity(ops.len());
+    for op in ops {
+        let arr = op.as_array().ok_or("op array")?;
+        let m = arr.first().and_then(Json::as_str).ok_or("op method")?;
+        let mut args = Vec::with_capacity(arr.len().saturating_sub(1));
+        for a in &arr[1..] {
+            args.push(value_in(a)?);
+        }
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        let res: Result<Value, SodiumError> = (|| match m {
+            "__construct" => {
+                obj = SplFixedArray::new(args.first().cloned().unwrap_or(Value::Int(0)));
+                Ok(Value::Null)
+            }
+            "count" => Ok(Value::Int(obj.count())),
+            "toArray" => Ok(Value::Array(obj.to_array())),
+            "fromArray" => {
+                let save = args.get(1).cloned().unwrap_or(Value::Bool(true));
+                let r = SplFixedArray::from_array(&arg(0), &save)?;
+                let mut out = PhpArray::new();
+                out.insert(Key::String(b"size".to_vec()), r.get_size());
+                out.insert(Key::String(b"arr".to_vec()), Value::Array(r.sleep()));
+                Ok(Value::Array(out))
+            }
+            "getSize" => Ok(obj.get_size()),
+            "setSize" => Ok(Value::Bool(obj.set_size(arg(0)))),
+            "offsetExists" => Ok(Value::Bool(obj.offset_exists(&arg(0)))),
+            "offsetGet" => Ok(obj.offset_get(&arg(0))),
+            "offsetSet" => {
+                obj.offset_set(&arg(0), arg(1));
+                Ok(Value::Null)
+            }
+            "offsetUnset" => {
+                obj.offset_unset(&arg(0));
+                Ok(Value::Null)
+            }
+            "rewind" => {
+                obj.rewind();
+                Ok(Value::Null)
+            }
+            "current" => Ok(obj.current()),
+            "key" => Ok(obj.key()),
+            "next" => {
+                obj.next_entry();
+                Ok(Value::Null)
+            }
+            "valid" => Ok(Value::Bool(obj.valid())),
+            "__sleep" => Ok(Value::Array(obj.sleep())),
+            "__wakeup" => {
+                obj.wakeup();
+                Ok(Value::Null)
+            }
+            "__serialize" => Ok(Value::Array(obj.serialize())),
+            "__unserialize" => {
+                obj.unserialize(&arg(0))?;
+                Ok(Value::Null)
+            }
+            other => Err(SodiumError::runtime(format!("unknown spl op {other}"))),
+        })();
+        results.push(finish(res));
+    }
+    Ok(json!({
+        "results": results,
+        "size": value_out(&obj.get_size()),
+        "arr": value_out(&Value::Array(obj.sleep())),
+        "key": value_out(&obj.key()),
+        "cur": value_out(&obj.current()),
+    }))
+}
+
 pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
+    if let Some(spec) = input.get("spl") {
+        return replay_spl(spec);
+    }
     if let Some(spec) = input.get("c32") {
         return replay_c32(spec);
     }

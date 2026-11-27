@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 115 |
-| class | 824 | 420 |
+| class | 824 | 421 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2784 |
 | hook | 3110 | 825 |
-| method | 7528 | 3904 |
+| method | 7528 | 3923 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -1259,7 +1259,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | ParagonIE_Sodium_Crypto | wp-includes/sodium_compat/src/Crypto.php | verified | wprs_auth::sodium::crypto; suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_decrypt, suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_encrypt, suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_decrypt, suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_encrypt, suite:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_decrypt, suite:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_encrypt, suite:ParagonIE_Sodium_Crypto::auth, suite:ParagonIE_Sodium_Crypto::auth_verify, suite:ParagonIE_Sodium_Crypto::box, suite:ParagonIE_Sodium_Crypto::box_seal, suite:ParagonIE_Sodium_Crypto::box_seal_open, suite:ParagonIE_Sodium_Crypto::box_beforenm, suite:ParagonIE_Sodium_Crypto::box_keypair, suite:ParagonIE_Sodium_Crypto::box_seed_keypair, suite:ParagonIE_Sodium_Crypto::box_keypair_from_secretkey_and_publickey, suite:ParagonIE_Sodium_Crypto::box_secretkey, suite:ParagonIE_Sodium_Crypto::box_publickey, suite:ParagonIE_Sodium_Crypto::box_publickey_from_secretkey, suite:ParagonIE_Sodium_Crypto::box_open, suite:ParagonIE_Sodium_Crypto::generichash, suite:ParagonIE_Sodium_Crypto::generichash_final, suite:ParagonIE_Sodium_Crypto::generichash_init, suite:ParagonIE_Sodium_Crypto::generichash_init_salt_personal, suite:ParagonIE_Sodium_Crypto::generichash_update, suite:ParagonIE_Sodium_Crypto::keyExchange, suite:ParagonIE_Sodium_Crypto::scalarmult, suite:ParagonIE_Sodium_Crypto::scalarmult_base, suite:ParagonIE_Sodium_Crypto::scalarmult_throw_if_zero, suite:ParagonIE_Sodium_Crypto::secretbox, suite:ParagonIE_Sodium_Crypto::secretbox_open, suite:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305, suite:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305_open, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_push, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_pull, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_push, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_pull, suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_rekey, suite:ParagonIE_Sodium_Crypto::sign_detached, suite:ParagonIE_Sodium_Crypto::sign, suite:ParagonIE_Sodium_Crypto::sign_open, suite:ParagonIE_Sodium_Crypto::sign_verify_detached |
 | class | ParagonIE_Sodium_Crypto32 | wp-includes/sodium_compat/src/Crypto32.php | not started |  |
 | class | ParagonIE_Sodium_File | wp-includes/sodium_compat/src/File.php | verified | wprs_auth::sodium::file; suite:ParagonIE_Sodium_File::box, suite:ParagonIE_Sodium_File::box_decrypt, suite:ParagonIE_Sodium_File::box_encrypt, suite:ParagonIE_Sodium_File::box_open, suite:ParagonIE_Sodium_File::box_seal, suite:ParagonIE_Sodium_File::box_seal_open, suite:ParagonIE_Sodium_File::ftell, suite:ParagonIE_Sodium_File::generichash, suite:ParagonIE_Sodium_File::onetimeauth_verify, suite:ParagonIE_Sodium_File::onetimeauth_verify_core32, suite:ParagonIE_Sodium_File::secretbox, suite:ParagonIE_Sodium_File::secretbox_decrypt, suite:ParagonIE_Sodium_File::secretbox_decrypt_core32, suite:ParagonIE_Sodium_File::secretbox_encrypt, suite:ParagonIE_Sodium_File::secretbox_encrypt_core32, suite:ParagonIE_Sodium_File::secretbox_open, suite:ParagonIE_Sodium_File::sign, suite:ParagonIE_Sodium_File::sign_core32, suite:ParagonIE_Sodium_File::updateHashWithFile, suite:ParagonIE_Sodium_File::verify, suite:ParagonIE_Sodium_File::verify_core32 |
-| class | SplFixedArray | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
+| class | SplFixedArray | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray; suite:SplFixedArray::__construct, suite:SplFixedArray::count, suite:SplFixedArray::toArray, suite:SplFixedArray::fromArray, suite:SplFixedArray::getSize, suite:SplFixedArray::setSize, suite:SplFixedArray::offsetExists, suite:SplFixedArray::offsetGet, suite:SplFixedArray::offsetSet, suite:SplFixedArray::offsetUnset, suite:SplFixedArray::rewind, suite:SplFixedArray::current, suite:SplFixedArray::key, suite:SplFixedArray::next, suite:SplFixedArray::valid, suite:SplFixedArray::__sleep, suite:SplFixedArray::__wakeup, suite:SplFixedArray::__serialize, suite:SplFixedArray::__unserialize |
 | class | SodiumException | wp-includes/sodium_compat/src/SodiumException.php | not started |  |
 | class | WP_Style_Engine_CSS_Declarations | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations; theme:style-engine |
 | class | WP_Style_Engine_CSS_Rule | wp-includes/style-engine/class-wp-style-engine-css-rule.php | verified | wprs-theme::style_engine::CssRule; theme:style-engine |
@@ -16543,25 +16543,25 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | ParagonIE_Sodium_File::updateHashWithFile | wp-includes/sodium_compat/src/File.php | verified | wprs_auth::sodium::file (ParagonIE_Sodium_File::updateHashWithFile); suite:ParagonIE_Sodium_File::updateHashWithFile |
 | method | ParagonIE_Sodium_File::verify | wp-includes/sodium_compat/src/File.php | verified | wprs_auth::sodium::file (ParagonIE_Sodium_File::verify); suite:ParagonIE_Sodium_File::verify |
 | method | ParagonIE_Sodium_File::verify_core32 | wp-includes/sodium_compat/src/File.php | verified | wprs_auth::sodium::file (ParagonIE_Sodium_File::verify_core32); suite:ParagonIE_Sodium_File::verify_core32 |
-| method | SplFixedArray::__construct | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::__serialize | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::__sleep | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::__unserialize | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::__wakeup | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::count | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::current | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::fromArray | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::getSize | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::key | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::next | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::offsetExists | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::offsetGet | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::offsetSet | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::offsetUnset | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::rewind | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::setSize | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::toArray | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
-| method | SplFixedArray::valid | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | not started |  |
+| method | SplFixedArray::__construct | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::new; suite:SplFixedArray::__construct |
+| method | SplFixedArray::__serialize | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::serialize; suite:SplFixedArray::__serialize |
+| method | SplFixedArray::__sleep | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::sleep; suite:SplFixedArray::__sleep |
+| method | SplFixedArray::__unserialize | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::unserialize; suite:SplFixedArray::__unserialize |
+| method | SplFixedArray::__wakeup | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::wakeup; suite:SplFixedArray::__wakeup |
+| method | SplFixedArray::count | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::count; suite:SplFixedArray::count |
+| method | SplFixedArray::current | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::current; suite:SplFixedArray::current |
+| method | SplFixedArray::fromArray | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::from_array; suite:SplFixedArray::fromArray |
+| method | SplFixedArray::getSize | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::get_size; suite:SplFixedArray::getSize |
+| method | SplFixedArray::key | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::key; suite:SplFixedArray::key |
+| method | SplFixedArray::next | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::next_entry; suite:SplFixedArray::next |
+| method | SplFixedArray::offsetExists | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::offset_exists; suite:SplFixedArray::offsetExists |
+| method | SplFixedArray::offsetGet | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::offset_get; suite:SplFixedArray::offsetGet |
+| method | SplFixedArray::offsetSet | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::offset_set; suite:SplFixedArray::offsetSet |
+| method | SplFixedArray::offsetUnset | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::offset_unset; suite:SplFixedArray::offsetUnset |
+| method | SplFixedArray::rewind | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::rewind; suite:SplFixedArray::rewind |
+| method | SplFixedArray::setSize | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::set_size; suite:SplFixedArray::setSize |
+| method | SplFixedArray::toArray | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::to_array; suite:SplFixedArray::toArray |
+| method | SplFixedArray::valid | wp-includes/sodium_compat/src/PHP52/SplFixedArray.php | verified | wprs_auth::sodium::spl_fixed_array::SplFixedArray::valid; suite:SplFixedArray::valid |
 | method | WP_Style_Engine_CSS_Declarations::__construct | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations::new; theme:style-engine |
 | method | WP_Style_Engine_CSS_Declarations::add_declaration | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations::add_declaration; theme:style-engine |
 | method | WP_Style_Engine_CSS_Declarations::add_declarations | wp-includes/style-engine/class-wp-style-engine-css-declarations.php | verified | wprs-theme::style_engine::CssDeclarations::add_declarations; theme:style-engine |

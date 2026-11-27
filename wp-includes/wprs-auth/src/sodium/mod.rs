@@ -23,6 +23,7 @@ pub mod ristretto255;
 pub mod salsa20;
 pub mod secretstream;
 pub mod siphash;
+pub mod spl_fixed_array;
 pub mod util;
 pub mod x25519;
 

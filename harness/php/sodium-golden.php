@@ -1122,6 +1122,48 @@ function wprs_sodium_file(array $spec): array {
     }
 }
 
+function wprs_spl_load(): void {
+    static $loaded = false;
+    if ($loaded) { return; }
+    $loaded = true;
+    $code = file_get_contents(ABSPATH . WPINC . '/sodium_compat/src/PHP52/SplFixedArray.php');
+    $code = preg_replace('/if \(class_exists\(\'SplFixedArray\'\)\) \{\s*return;\s*\}/s', '', $code);
+    $code = str_replace('class SplFixedArray', 'class Wprs_PHP52_SplFixedArray', $code);
+    $code = str_replace('new SplFixedArray(', 'new Wprs_PHP52_SplFixedArray(', $code);
+    eval('?>' . $code);
+}
+
+function wprs_sodium_spl(array $spec): array {
+    wprs_spl_load();
+    $cls = 'Wprs_PHP52_SplFixedArray';
+    if (!empty($spec['from_array'])) {
+        $fa = array_map('wprs_sodium_in', $spec['from_array']);
+        $obj = $cls::fromArray(...$fa);
+    } else {
+        $ctor = array_map('wprs_sodium_in', $spec['ctor'] ?? []);
+        $obj = new $cls(...$ctor);
+    }
+    $results = [];
+    foreach ($spec['ops'] as $op) {
+        $m = $op[0];
+        $args = array_map('wprs_sodium_in', array_slice($op, 1));
+        $results[] = wprs_sodium_run(static function () use ($obj, $cls, $m, $args) {
+            if ($m === 'fromArray') {
+                $r = $cls::fromArray(...$args);
+                return ['size' => $r->getSize(), 'arr' => $r->__sleep()];
+            }
+            return $obj->$m(...$args);
+        });
+    }
+    return [
+        'results' => $results,
+        'size' => wprs_sodium_out($obj->getSize()),
+        'arr' => wprs_sodium_out($obj->__sleep()),
+        'key' => wprs_sodium_out($obj->key()),
+        'cur' => wprs_sodium_out($obj->current()),
+    ];
+}
+
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
 $is_method = str_contains($function, '::');
@@ -1134,6 +1176,8 @@ foreach ($inputs['cases'] as $case) {
         $value = wprs_sodium_c32($in['c32']);
     } elseif (isset($in['smtp'])) {
         $value = ['ok' => wprs_smtp_program($in['smtp'])];
+    } elseif (isset($in['spl'])) {
+        $value = wprs_sodium_spl($in['spl']);
     } elseif (isset($in['file'])) {
         $value = wprs_sodium_file($in['file']);
     } elseif (isset($in['curve'])) {
@@ -1184,11 +1228,14 @@ foreach ($inputs['cases'] as $case) {
 }
 
 $libfile = $inputs['cases'][0]['input']['curve']['file'] ?? null;
-$source = $libfile !== null
-    ? ABSPATH . WPINC . '/sodium_compat/lib/' . $libfile
-    : ($is_method
-        ? (new ReflectionMethod($class, $method))->getFileName()
-        : (new ReflectionFunction($method))->getFileName());
+$is_spl = isset($inputs['cases'][0]['input']['spl']);
+$source = $is_spl
+    ? ABSPATH . WPINC . '/sodium_compat/src/PHP52/SplFixedArray.php'
+    : ($libfile !== null
+        ? ABSPATH . WPINC . '/sodium_compat/lib/' . $libfile
+        : ($is_method
+            ? (new ReflectionMethod($class, $method))->getFileName()
+            : (new ReflectionFunction($method))->getFileName()));
 wprs_write_golden($args[1], [
     'reference_version' => get_bloginfo('version'),
     'function' => $function,
