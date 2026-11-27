@@ -1801,3 +1801,53 @@ fn add_one(v: Value) -> Value {
         other => Value::Float(other.to_float() + 1.0),
     }
 }
+
+// ---- QuickTime (module.audio-video.quicktime.php) lookups ----
+
+/// `getid3_quicktime::QuicktimeLanguageLookup( $languageid )`.
+pub fn quicktime_language_lookup(id: &Value) -> R<Value> {
+    if compare_int(id, 138) == Ordering::Greater && compare_int(id, 32767) == Ordering::Less {
+        let n = id.to_int();
+        let iso: Vec<u8> = [(n & 0x7C00) >> 10, (n & 0x03E0) >> 5, n & 0x001F]
+            .iter()
+            .map(|v| ((v + 0x60) & 0xff) as u8)
+            .collect();
+        return id3v2_language_lookup(&Value::String(iso), &Value::Bool(false));
+    }
+    lookup(tables::QT_LANGUAGE, id, text("invalid"))
+}
+
+pub fn quicktime_video_codec_lookup(id: &Value) -> R<Value> {
+    lookup(tables::QT_VIDEO_CODEC, id, text(""))
+}
+pub fn quicktime_audio_codec_lookup(id: &Value) -> R<Value> {
+    lookup(tables::QT_AUDIO_CODEC, id, text(""))
+}
+pub fn quicktime_dcom_lookup(id: &Value) -> R<Value> {
+    lookup(tables::QT_DCOM, id, text(""))
+}
+pub fn quicktime_color_name_lookup(id: &Value) -> R<Value> {
+    lookup(tables::QT_COLOR_NAME, id, text("invalid"))
+}
+pub fn quicktime_stik_lookup(id: &Value) -> R<Value> {
+    lookup(tables::QT_STIK, id, text("invalid"))
+}
+pub fn quicktime_iods_audio_profile_name(id: &Value) -> R<Value> {
+    lookup(
+        tables::QT_IODS_AUDIO,
+        id,
+        text("ISO Reserved / User Private"),
+    )
+}
+pub fn quicktime_iods_video_profile_name(id: &Value) -> R<Value> {
+    lookup(tables::QT_IODS_VIDEO, id, text("ISO Reserved Profile"))
+}
+pub fn quicktime_content_rating_lookup(id: &Value) -> R<Value> {
+    lookup(tables::QT_CONTENT_RATING, id, text("invalid"))
+}
+pub fn quicktime_store_account_type_lookup(id: &Value) -> R<Value> {
+    lookup(tables::QT_STORE_ACCOUNT, id, text("invalid"))
+}
+pub fn quicktime_store_front_code_lookup(id: &Value) -> R<Value> {
+    lookup(tables::QT_STORE_FRONT, id, text("invalid"))
+}

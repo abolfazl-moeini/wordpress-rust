@@ -23,6 +23,8 @@ use wprs_http_client::simplepie::file::{CLASS as SP_FILE_CLASS, File as SpFile};
 use wprs_http_client::simplepie::http_response::{
     PSR7_CLASS, Psr7Response, RAW_CLASS, RawTextResponse,
 };
+use wprs_http_client::simplepie::registry::{CLASS as SP_REGISTRY_CLASS, Registry as SpRegistry};
+use wprs_http_client::simplepie::sanitize::{CLASS as SP_SANITIZE_CLASS, Sanitize as SpSanitize};
 use wprs_php::{PhpArray, Value};
 
 fn undefined(class: &str, method: &str) -> Thrown {
@@ -122,6 +124,8 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "DummyModel" => new_dummy_model(args),
         "FunctionDeclaration" => FunctionDeclaration::new(args, false).map(|o| o.to_value()),
         "WebSearch" => WebSearch::new(args).map(|o| o.to_value()),
+        "SpRegistry" => Ok(SpRegistry::default().to_value()),
+        "SpSanitize" => Ok(SpSanitize::new().to_value()),
         "SpFile" => SpFile::new(args).map(|o| o.to_value()),
         "RawTextResponse" => RawTextResponse::new(args).map(|o| o.to_value()),
         "Psr7Response" => Psr7Response::new(args).map(|o| o.to_value()),
@@ -309,6 +313,41 @@ pub fn call_object(
             if res.is_ok() {
                 *obj = o.to_value();
             }
+            res
+        }
+        SP_REGISTRY_CLASS => {
+            let mut o = SpRegistry::from_value(obj)?;
+            let res = match method {
+                "register" => o.register(args).map(Value::Bool),
+                "get_class" => o.get_class(args.first().unwrap_or(&Value::Null)),
+                "create" => o.create(args),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        SP_SANITIZE_CLASS => {
+            let mut o = SpSanitize::from_value(obj)?;
+            let res = match method {
+                "remove_div" => o.remove_div(args).map(|()| Value::Null),
+                "set_image_handler" => o.set_image_handler(args).map(|()| Value::Null),
+                "set_registry" => o.set_registry(args).map(|()| Value::Null),
+                "pass_cache_data" => o.pass_cache_data(args).map(|()| Value::Null),
+                "pass_file_data" => o.pass_file_data(args).map(|()| Value::Null),
+                "strip_htmltags" => o.strip_htmltags(args).map(|()| Value::Null),
+                "encode_instead_of_strip" => o.encode_instead_of_strip(args).map(|()| Value::Null),
+                "rename_attributes" => o.rename_attributes(args).map(|()| Value::Null),
+                "strip_attributes" => o.strip_attributes(args).map(|()| Value::Null),
+                "add_attributes" => o.add_attributes(args).map(|()| Value::Null),
+                "strip_comments" => o.strip_comments(args).map(|()| Value::Null),
+                "set_output_encoding" => o.set_output_encoding(args).map(|()| Value::Null),
+                "set_url_replacements" => o.set_url_replacements(args).map(|()| Value::Null),
+                "set_https_domains" => o.set_https_domains(args).map(|()| Value::Null),
+                "is_https_domain" => o.is_https_domain(args).map(Value::Bool),
+                "https_url" => o.https_url(args).map(Value::String),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
             res
         }
         SP_FILE_CLASS => {
