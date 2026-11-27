@@ -666,18 +666,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | SimplePie_XML_Declaration_Parser | wp-includes/SimplePie/library/SimplePie/XML/Declaration/Parser.php | not started |  |
 | class | SimplePie_gzdecode | wp-includes/SimplePie/library/SimplePie/gzdecode.php | not started |  |
 | class | SimplePie\Author | wp-includes/SimplePie/src/Author.php | verified | wprs_http_client::simplepie::value_classes::Object; suite:SimplePie\Author::__construct |
-| class | SimplePie\Cache | wp-includes/SimplePie/src/Cache.php | not started |  |
+| class | SimplePie\Cache | wp-includes/SimplePie/src/Cache.php | implemented | wprs_http_client::simplepie::cache::Cache; suite:SimplePie\Cache::__construct |
 | class | SimplePie\Cache\Base | wp-includes/SimplePie/src/Cache/Base.php | not started |  |
-| class | SimplePie\Cache\BaseDataCache | wp-includes/SimplePie/src/Cache/BaseDataCache.php | not started |  |
-| class | SimplePie\Cache\CallableNameFilter | wp-includes/SimplePie/src/Cache/CallableNameFilter.php | not started |  |
+| class | SimplePie\Cache\BaseDataCache | wp-includes/SimplePie/src/Cache/BaseDataCache.php | implemented | wprs_http_client::simplepie::cache::BaseDataCache; suite:SimplePie\Cache\BaseDataCache::__construct |
+| class | SimplePie\Cache\CallableNameFilter | wp-includes/SimplePie/src/Cache/CallableNameFilter.php | implemented | wprs_http_client::simplepie::cache::CallableNameFilter; suite:SimplePie\Cache\CallableNameFilter::__construct |
 | class | SimplePie\Cache\DB | wp-includes/SimplePie/src/Cache/DB.php | not started |  |
 | class | SimplePie\Cache\DataCache | wp-includes/SimplePie/src/Cache/DataCache.php | not started |  |
-| class | SimplePie\Cache\File | wp-includes/SimplePie/src/Cache/File.php | not started |  |
+| class | SimplePie\Cache\File | wp-includes/SimplePie/src/Cache/File.php | implemented | wprs_http_client::simplepie::cache::CacheFile; suite:SimplePie\Cache\File::__construct |
 | class | SimplePie\Cache\Memcache | wp-includes/SimplePie/src/Cache/Memcache.php | not started |  |
 | class | SimplePie\Cache\Memcached | wp-includes/SimplePie/src/Cache/Memcached.php | not started |  |
 | class | SimplePie\Cache\MySQL | wp-includes/SimplePie/src/Cache/MySQL.php | not started |  |
 | class | SimplePie\Cache\NameFilter | wp-includes/SimplePie/src/Cache/NameFilter.php | not started |  |
-| class | SimplePie\Cache\Psr16 | wp-includes/SimplePie/src/Cache/Psr16.php | not started |  |
+| class | SimplePie\Cache\Psr16 | wp-includes/SimplePie/src/Cache/Psr16.php | implemented | wprs_http_client::simplepie::cache::Psr16Cache; suite:SimplePie\Cache\Psr16::__construct |
 | class | SimplePie\Cache\Redis | wp-includes/SimplePie/src/Cache/Redis.php | not started |  |
 | class | SimplePie\Caption | wp-includes/SimplePie/src/Caption.php | verified | wprs_http_client::simplepie::value_classes::Object; suite:SimplePie\Caption::__construct |
 | class | SimplePie\Category | wp-includes/SimplePie/src/Category.php | verified | wprs_http_client::simplepie::value_classes::Object; suite:SimplePie\Category::__construct |
@@ -10982,33 +10982,33 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | SimplePie\Author::get_email | wp-includes/SimplePie/src/Author.php | verified | wprs_http_client::simplepie::value_classes::Object::get_email; suite:SimplePie\Author::get_email |
 | method | SimplePie\Author::get_link | wp-includes/SimplePie/src/Author.php | verified | wprs_http_client::simplepie::value_classes::Object::get_link; suite:SimplePie\Author::get_link |
 | method | SimplePie\Author::get_name | wp-includes/SimplePie/src/Author.php | verified | wprs_http_client::simplepie::value_classes::Object::get_name; suite:SimplePie\Author::get_name |
-| method | SimplePie\Cache::__construct | wp-includes/SimplePie/src/Cache.php | not started |  |
-| method | SimplePie\Cache::create | wp-includes/SimplePie/src/Cache.php | not started |  |
-| method | SimplePie\Cache::get_handler | wp-includes/SimplePie/src/Cache.php | not started |  |
-| method | SimplePie\Cache::parse_URL | wp-includes/SimplePie/src/Cache.php | not started |  |
-| method | SimplePie\Cache::register | wp-includes/SimplePie/src/Cache.php | not started |  |
+| method | SimplePie\Cache::__construct | wp-includes/SimplePie/src/Cache.php | implemented | wprs_http_client::simplepie::cache::Cache; suite:SimplePie\Cache::__construct |
+| method | SimplePie\Cache::create | wp-includes/SimplePie/src/Cache.php | implemented | wprs_http_client::simplepie::cache::Cache; suite:SimplePie\Cache::create |
+| method | SimplePie\Cache::get_handler | wp-includes/SimplePie/src/Cache.php | implemented | wprs_http_client::simplepie::cache::Cache; suite:SimplePie\Cache::get_handler |
+| method | SimplePie\Cache::parse_URL | wp-includes/SimplePie/src/Cache.php | implemented | wprs_http_client::simplepie::cache::Cache; suite:SimplePie\Cache::parse_URL |
+| method | SimplePie\Cache::register | wp-includes/SimplePie/src/Cache.php | implemented | wprs_http_client::simplepie::cache::Cache; suite:SimplePie\Cache::register |
 | method | SimplePie\Cache\Base::__construct | wp-includes/SimplePie/src/Cache/Base.php | not started |  |
 | method | SimplePie\Cache\Base::load | wp-includes/SimplePie/src/Cache/Base.php | not started |  |
 | method | SimplePie\Cache\Base::mtime | wp-includes/SimplePie/src/Cache/Base.php | not started |  |
 | method | SimplePie\Cache\Base::save | wp-includes/SimplePie/src/Cache/Base.php | not started |  |
 | method | SimplePie\Cache\Base::touch | wp-includes/SimplePie/src/Cache/Base.php | not started |  |
 | method | SimplePie\Cache\Base::unlink | wp-includes/SimplePie/src/Cache/Base.php | not started |  |
-| method | SimplePie\Cache\BaseDataCache::__construct | wp-includes/SimplePie/src/Cache/BaseDataCache.php | not started |  |
-| method | SimplePie\Cache\BaseDataCache::delete_data | wp-includes/SimplePie/src/Cache/BaseDataCache.php | not started |  |
-| method | SimplePie\Cache\BaseDataCache::get_data | wp-includes/SimplePie/src/Cache/BaseDataCache.php | not started |  |
-| method | SimplePie\Cache\BaseDataCache::set_data | wp-includes/SimplePie/src/Cache/BaseDataCache.php | not started |  |
-| method | SimplePie\Cache\CallableNameFilter::__construct | wp-includes/SimplePie/src/Cache/CallableNameFilter.php | not started |  |
-| method | SimplePie\Cache\CallableNameFilter::filter | wp-includes/SimplePie/src/Cache/CallableNameFilter.php | not started |  |
+| method | SimplePie\Cache\BaseDataCache::__construct | wp-includes/SimplePie/src/Cache/BaseDataCache.php | implemented | wprs_http_client::simplepie::cache::BaseDataCache; suite:SimplePie\Cache\BaseDataCache::__construct |
+| method | SimplePie\Cache\BaseDataCache::delete_data | wp-includes/SimplePie/src/Cache/BaseDataCache.php | implemented | wprs_http_client::simplepie::cache::BaseDataCache; suite:SimplePie\Cache\BaseDataCache::delete_data |
+| method | SimplePie\Cache\BaseDataCache::get_data | wp-includes/SimplePie/src/Cache/BaseDataCache.php | implemented | wprs_http_client::simplepie::cache::BaseDataCache; suite:SimplePie\Cache\BaseDataCache::get_data |
+| method | SimplePie\Cache\BaseDataCache::set_data | wp-includes/SimplePie/src/Cache/BaseDataCache.php | implemented | wprs_http_client::simplepie::cache::BaseDataCache; suite:SimplePie\Cache\BaseDataCache::set_data |
+| method | SimplePie\Cache\CallableNameFilter::__construct | wp-includes/SimplePie/src/Cache/CallableNameFilter.php | implemented | wprs_http_client::simplepie::cache::CallableNameFilter; suite:SimplePie\Cache\CallableNameFilter::__construct |
+| method | SimplePie\Cache\CallableNameFilter::filter | wp-includes/SimplePie/src/Cache/CallableNameFilter.php | implemented | wprs_http_client::simplepie::cache::CallableNameFilter; suite:SimplePie\Cache\CallableNameFilter::filter |
 | method | SimplePie\Cache\DB::prepare_simplepie_object_for_cache | wp-includes/SimplePie/src/Cache/DB.php | not started |  |
 | method | SimplePie\Cache\DataCache::delete_data | wp-includes/SimplePie/src/Cache/DataCache.php | not started |  |
 | method | SimplePie\Cache\DataCache::get_data | wp-includes/SimplePie/src/Cache/DataCache.php | not started |  |
 | method | SimplePie\Cache\DataCache::set_data | wp-includes/SimplePie/src/Cache/DataCache.php | not started |  |
-| method | SimplePie\Cache\File::__construct | wp-includes/SimplePie/src/Cache/File.php | not started |  |
-| method | SimplePie\Cache\File::load | wp-includes/SimplePie/src/Cache/File.php | not started |  |
-| method | SimplePie\Cache\File::mtime | wp-includes/SimplePie/src/Cache/File.php | not started |  |
-| method | SimplePie\Cache\File::save | wp-includes/SimplePie/src/Cache/File.php | not started |  |
-| method | SimplePie\Cache\File::touch | wp-includes/SimplePie/src/Cache/File.php | not started |  |
-| method | SimplePie\Cache\File::unlink | wp-includes/SimplePie/src/Cache/File.php | not started |  |
+| method | SimplePie\Cache\File::__construct | wp-includes/SimplePie/src/Cache/File.php | implemented | wprs_http_client::simplepie::cache::CacheFile; suite:SimplePie\Cache\File::__construct |
+| method | SimplePie\Cache\File::load | wp-includes/SimplePie/src/Cache/File.php | implemented | wprs_http_client::simplepie::cache::CacheFile; suite:SimplePie\Cache\File::load |
+| method | SimplePie\Cache\File::mtime | wp-includes/SimplePie/src/Cache/File.php | implemented | wprs_http_client::simplepie::cache::CacheFile; suite:SimplePie\Cache\File::mtime |
+| method | SimplePie\Cache\File::save | wp-includes/SimplePie/src/Cache/File.php | implemented | wprs_http_client::simplepie::cache::CacheFile; suite:SimplePie\Cache\File::save |
+| method | SimplePie\Cache\File::touch | wp-includes/SimplePie/src/Cache/File.php | implemented | wprs_http_client::simplepie::cache::CacheFile; suite:SimplePie\Cache\File::touch |
+| method | SimplePie\Cache\File::unlink | wp-includes/SimplePie/src/Cache/File.php | implemented | wprs_http_client::simplepie::cache::CacheFile; suite:SimplePie\Cache\File::unlink |
 | method | SimplePie\Cache\Memcache::__construct | wp-includes/SimplePie/src/Cache/Memcache.php | not started |  |
 | method | SimplePie\Cache\Memcache::load | wp-includes/SimplePie/src/Cache/Memcache.php | not started |  |
 | method | SimplePie\Cache\Memcache::mtime | wp-includes/SimplePie/src/Cache/Memcache.php | not started |  |
@@ -11029,10 +11029,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | SimplePie\Cache\MySQL::touch | wp-includes/SimplePie/src/Cache/MySQL.php | not started |  |
 | method | SimplePie\Cache\MySQL::unlink | wp-includes/SimplePie/src/Cache/MySQL.php | not started |  |
 | method | SimplePie\Cache\NameFilter::filter | wp-includes/SimplePie/src/Cache/NameFilter.php | not started |  |
-| method | SimplePie\Cache\Psr16::__construct | wp-includes/SimplePie/src/Cache/Psr16.php | not started |  |
-| method | SimplePie\Cache\Psr16::delete_data | wp-includes/SimplePie/src/Cache/Psr16.php | not started |  |
-| method | SimplePie\Cache\Psr16::get_data | wp-includes/SimplePie/src/Cache/Psr16.php | not started |  |
-| method | SimplePie\Cache\Psr16::set_data | wp-includes/SimplePie/src/Cache/Psr16.php | not started |  |
+| method | SimplePie\Cache\Psr16::__construct | wp-includes/SimplePie/src/Cache/Psr16.php | implemented | wprs_http_client::simplepie::cache::Psr16Cache; suite:SimplePie\Cache\Psr16::__construct |
+| method | SimplePie\Cache\Psr16::delete_data | wp-includes/SimplePie/src/Cache/Psr16.php | implemented | wprs_http_client::simplepie::cache::Psr16Cache; suite:SimplePie\Cache\Psr16::delete_data |
+| method | SimplePie\Cache\Psr16::get_data | wp-includes/SimplePie/src/Cache/Psr16.php | implemented | wprs_http_client::simplepie::cache::Psr16Cache; suite:SimplePie\Cache\Psr16::get_data |
+| method | SimplePie\Cache\Psr16::set_data | wp-includes/SimplePie/src/Cache/Psr16.php | implemented | wprs_http_client::simplepie::cache::Psr16Cache; suite:SimplePie\Cache\Psr16::set_data |
 | method | SimplePie\Cache\Redis::__construct | wp-includes/SimplePie/src/Cache/Redis.php | not started |  |
 | method | SimplePie\Cache\Redis::load | wp-includes/SimplePie/src/Cache/Redis.php | not started |  |
 | method | SimplePie\Cache\Redis::mtime | wp-includes/SimplePie/src/Cache/Redis.php | not started |  |

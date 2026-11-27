@@ -2498,7 +2498,12 @@ impl Psr7TmpDir {
         if let Some(map) = files {
             for (rel, content) in map {
                 let bytes = value_in(content)?.to_string_bytes();
-                std::fs::write(dir.join(rel), &bytes).map_err(|e| format!("write tmp: {e}"))?;
+                let dest = dir.join(rel);
+                if let Some(parent) = dest.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|e| format!("mkdir tmp parent: {e}"))?;
+                }
+                std::fs::write(&dest, &bytes).map_err(|e| format!("write tmp: {e}"))?;
             }
         }
         Ok(Self(dir))

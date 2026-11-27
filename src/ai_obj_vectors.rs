@@ -19,6 +19,12 @@ use wprs_http_client::ai_client::tools::{
     FunctionCall, FunctionDeclaration, FunctionResponse, WebSearch,
 };
 use wprs_http_client::requests::Thrown;
+use wprs_http_client::simplepie::cache::{
+    BASE_DATA_CACHE_CLASS, BaseDataCache, CACHE_CLASS, CACHE_FILE_CLASS,
+    CALLABLE_NAME_FILTER_CLASS, CacheFile, CallableNameFilter, DummyPsr16, PSR16_CLASS, Psr16Cache,
+    cache_get_handler, cache_parse_url, cache_register, make_cache_instance, prep_dir,
+    reset_cache_handlers, set_file_mtime,
+};
 use wprs_http_client::simplepie::file::{CLASS as SP_FILE_CLASS, File as SpFile};
 use wprs_http_client::simplepie::http_response::{
     PSR7_CLASS, Psr7Response, RAW_CLASS, RawTextResponse,
@@ -126,6 +132,15 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "WebSearch" => WebSearch::new(args).map(|o| o.to_value()),
         "SpRegistry" => Ok(SpRegistry::default().to_value()),
         "SpSanitize" => Ok(SpSanitize::new().to_value()),
+        "SpCache" => Err(Thrown {
+            class: "Error",
+            message: format!("Call to private {CACHE_CLASS}::__construct() from global scope"),
+        }),
+        "SpCacheFile" => CacheFile::new(args, false).map(|o| o.to_value()),
+        "SpCallableNameFilter" => CallableNameFilter::new(args).map(|o| o.to_value()),
+        "SpBaseDataCache" => BaseDataCache::new(args).map(|o| o.to_value()),
+        "SpPsr16" => Psr16Cache::new(args).map(|o| o.to_value()),
+        "DummyPsr16" => DummyPsr16::new(args).map(|o| o.to_value()),
         "SpFile" => SpFile::new(args).map(|o| o.to_value()),
         "RawTextResponse" => RawTextResponse::new(args).map(|o| o.to_value()),
         "Psr7Response" => Psr7Response::new(args).map(|o| o.to_value()),
@@ -391,6 +406,50 @@ pub fn call_object(
                 _ => Err(bad()),
             }
         }
+        CACHE_CLASS => match method {
+            "create" => cache_get_handler(args, &format!("{CACHE_CLASS}::create")),
+            _ => Err(bad()),
+        },
+        CACHE_FILE_CLASS => {
+            let o = CacheFile::from_value(obj)?;
+            match method {
+                "save" => Ok(Value::Bool(o.save(args.first().unwrap_or(&Value::Null)))),
+                "load" => Ok(o.load()),
+                "mtime" => Ok(o.mtime()),
+                "touch" => Ok(Value::Bool(o.touch())),
+                "unlink" => Ok(Value::Bool(o.unlink())),
+                _ => Err(bad()),
+            }
+        }
+        CALLABLE_NAME_FILTER_CLASS => {
+            let o = CallableNameFilter::from_value(obj)?;
+            match method {
+                "filter" => o.filter(args).map(Value::String),
+                _ => Err(bad()),
+            }
+        }
+        BASE_DATA_CACHE_CLASS => {
+            let o = BaseDataCache::from_value(obj)?;
+            match method {
+                "get_data" => o.get_data(args),
+                "set_data" => o.set_data(args).map(Value::Bool),
+                "delete_data" => o.delete_data(args).map(Value::Bool),
+                _ => Err(bad()),
+            }
+        }
+        PSR16_CLASS => {
+            let mut o = Psr16Cache::from_value(obj)?;
+            let res = match method {
+                "get_data" => o.get_data(args),
+                "set_data" => o.set_data(args).map(Value::Bool),
+                "delete_data" => o.delete_data(args).map(Value::Bool),
+                _ => Err(bad()),
+            };
+            if res.is_ok() {
+                *obj = o.to_value();
+            }
+            res
+        }
         PSR7_CLASS => {
             let o = Psr7Response::from_value(obj)?;
             match method {
@@ -612,6 +671,28 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
         ("ModelRequirements", "includeInRequiredOptions") => {
             ModelRequirements::include_in_required_options_method(args).map(arr)
         }
+        ("SpCache", "register") => cache_register(args).map(|()| Value::Null),
+        ("SpCache", "get_handler") => {
+            cache_get_handler(args, &format!("{CACHE_CLASS}::get_handler"))
+        }
+        ("SpCache", "parse_URL") => cache_parse_url(args).map(arr),
+        ("DummyPsr16", "prepDir") => {
+            let Value::String(p) = arg(0) else {
+                return Some(Ok(Value::Bool(false)));
+            };
+            Ok(Value::Bool(prep_dir(&p)))
+        }
+        ("DummyPsr16", "setMtime") => {
+            let Value::String(p) = arg(0) else {
+                return Some(Ok(Value::Bool(false)));
+            };
+            let Value::Int(t) = arg(1) else {
+                return Some(Ok(Value::Bool(false)));
+            };
+            Ok(Value::Bool(set_file_mtime(&p, t)))
+        }
+        ("DummyPsr16", "resetCacheHandlers") => Ok(Value::Bool(reset_cache_handlers())),
+        ("DummyPsr16", "makeCache") => Ok(make_cache_instance()),
         (
             "RequiredOption"
             | "SupportedOption"
@@ -633,7 +714,13 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
             | "AfterGenerateResultEvent"
             | "DummyModel"
             | "PromptBuilder"
-            | "SpFile",
+            | "SpFile"
+            | "SpCache"
+            | "SpCacheFile"
+            | "SpCallableNameFilter"
+            | "SpBaseDataCache"
+            | "SpPsr16"
+            | "DummyPsr16",
             _,
         ) => Err(bad()),
         _ => return None,

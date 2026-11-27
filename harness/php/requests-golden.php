@@ -636,7 +636,10 @@ function wprs_psr7_tmp_init(array $files): string {
     $dir = sys_get_temp_dir() . '/wprs_psr7_' . bin2hex(random_bytes(8));
     mkdir($dir, 0700, true);
     foreach ($files as $rel => $content) {
-        file_put_contents($dir . '/' . $rel, wprs_rq_in($content));
+        $path = $dir . '/' . $rel;
+        $parent = dirname($path);
+        if (!is_dir($parent)) { mkdir($parent, 0700, true); }
+        file_put_contents($path, wprs_rq_in($content));
     }
     return $dir;
 }
@@ -644,7 +647,8 @@ function wprs_psr7_tmp_cleanup(string $dir): void {
     if (!is_dir($dir)) { return; }
     foreach (scandir($dir) as $entry) {
         if ($entry === '.' || $entry === '..') { continue; }
-        @unlink($dir . '/' . $entry);
+        $p = $dir . '/' . $entry;
+        if (is_dir($p)) { wprs_psr7_tmp_cleanup($p); } else { @unlink($p); }
     }
     @rmdir($dir);
 }
@@ -1200,6 +1204,39 @@ function wprs_ai_http_summary($v) {
 }
 /** Programs over the php-ai-client Providers\Http classes: named objects, instance and static calls. */
 function wprs_rq_ai_http_program(array $in) {
+    if (!interface_exists('Psr\\SimpleCache\\CacheInterface', false)) {
+        eval('namespace Psr\\SimpleCache { interface CacheInterface {} }');
+    }
+    if (!class_exists('WprsDummyPsr16Cache', false)) {
+        eval('class WprsDummyPsr16Cache implements \\Psr\\SimpleCache\\CacheInterface {
+            public array $store;
+            public function __construct(array $store = []) { $this->store = $store; }
+            public function get(string $key, mixed $default = null): mixed { return array_key_exists($key, $this->store) ? $this->store[$key] : $default; }
+            public function set(string $key, mixed $value, null|int|\\DateInterval $ttl = null): bool { $this->store[$key] = $value; return true; }
+            public function delete(string $key): bool { unset($this->store[$key]); return true; }
+            public function clear(): bool { $this->store = []; return true; }
+            public function getMultiple(iterable $keys, mixed $default = null): iterable { return []; }
+            public function setMultiple(iterable $values, null|int|\\DateInterval $ttl = null): bool { return true; }
+            public function deleteMultiple(iterable $keys): bool { return true; }
+            public function has(string $key): bool { return array_key_exists($key, $this->store); }
+            public static function prepDir(string $dir): bool { return is_dir($dir) || @mkdir($dir, 0777, true); }
+            public static function setMtime(string $path, int $epoch): bool { return @touch($path, $epoch); }
+            public static function resetCacheHandlers(): bool {
+                $p = new \\ReflectionProperty(\\SimplePie\\Cache::class, "handlers");
+                $p->setAccessible(true);
+                $p->setValue(null, [
+                    "mysql" => \\SimplePie\\Cache\\MySQL::class,
+                    "memcache" => \\SimplePie\\Cache\\Memcache::class,
+                    "memcached" => \\SimplePie\\Cache\\Memcached::class,
+                    "redis" => \\SimplePie\\Cache\\Redis::class,
+                ]);
+                return true;
+            }
+            public static function makeCache(): \\SimplePie\\Cache {
+                return (new \\ReflectionClass(\\SimplePie\\Cache::class))->newInstanceWithoutConstructor();
+            }
+        }');
+    }
     if (!class_exists('WprsDummyAiModel', false)) {
         eval('class WprsDummyAiModel implements \\WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface {
             public string $id;
@@ -1280,6 +1317,12 @@ function wprs_rq_ai_http_program(array $in) {
         'FunctionDeclaration' => 'WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration',
         'WebSearch' => 'WordPress\\AiClient\\Tools\\DTO\\WebSearch',
         'PromptBuilder' => 'WordPress\\AiClient\\Builders\\PromptBuilder',
+        'SpCache' => 'SimplePie\\Cache',
+        'SpCacheFile' => 'SimplePie\\Cache\\File',
+        'SpCallableNameFilter' => 'SimplePie\\Cache\\CallableNameFilter',
+        'SpBaseDataCache' => 'SimplePie\\Cache\\BaseDataCache',
+        'SpPsr16' => 'SimplePie\\Cache\\Psr16',
+        'DummyPsr16' => 'WprsDummyPsr16Cache',
     ];
     $tmpDir = isset($in['files']) ? wprs_psr7_tmp_init($in['files']) : null;
     $objs = [];

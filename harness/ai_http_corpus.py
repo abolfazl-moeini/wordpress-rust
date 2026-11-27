@@ -117,6 +117,16 @@ EXTRA = {
         'strip_htmltags', 'encode_instead_of_strip', 'rename_attributes', 'strip_attributes', 'add_attributes',
         'strip_comments', 'set_output_encoding', 'set_url_replacements', 'set_https_domains', 'is_https_domain',
         'https_url']),
+    'SimplePie\\Cache': ('wp-includes/SimplePie/src/Cache.php', [
+        '__construct', 'get_handler', 'create', 'register', 'parse_URL']),
+    'SimplePie\\Cache\\File': ('wp-includes/SimplePie/src/Cache/File.php', [
+        '__construct', 'save', 'load', 'mtime', 'touch', 'unlink']),
+    'SimplePie\\Cache\\CallableNameFilter': ('wp-includes/SimplePie/src/Cache/CallableNameFilter.php', [
+        '__construct', 'filter']),
+    'SimplePie\\Cache\\BaseDataCache': ('wp-includes/SimplePie/src/Cache/BaseDataCache.php', [
+        '__construct', 'get_data', 'set_data', 'delete_data']),
+    'SimplePie\\Cache\\Psr16': ('wp-includes/SimplePie/src/Cache/Psr16.php', [
+        '__construct', 'get_data', 'set_data', 'delete_data']),
     AI_NS + 'Events\\BeforeGenerateResultEvent': ('Events/BeforeGenerateResultEvent.php', [
         '__construct', 'getMessages', 'getModel', 'getCapability', '__clone']),
     AI_NS + 'Events\\AfterGenerateResultEvent': ('Events/AfterGenerateResultEvent.php', [
@@ -127,6 +137,11 @@ SHORT = {full: full.rsplit('\\', 1)[1] for full in list(CLASSES) + list(EXTRA)}
 SHORT['SimplePie\\File'] = 'SpFile'
 SHORT['SimplePie\\Registry'] = 'SpRegistry'
 SHORT['SimplePie\\Sanitize'] = 'SpSanitize'
+SHORT['SimplePie\\Cache'] = 'SpCache'
+SHORT['SimplePie\\Cache\\File'] = 'SpCacheFile'
+SHORT['SimplePie\\Cache\\CallableNameFilter'] = 'SpCallableNameFilter'
+SHORT['SimplePie\\Cache\\BaseDataCache'] = 'SpBaseDataCache'
+SHORT['SimplePie\\Cache\\Psr16'] = 'SpPsr16'
 
 
 def program(rng, full_cls, method):
@@ -1769,6 +1784,134 @@ def sp_sanitize_program(rng, method):
     return {'ai_http': 1, 'ops': ops}
 
 
+def sp_cache_program(rng, method):
+    if method == '__construct':
+        return {'ai_http': 1, 'ops': [['new', 'c', 'SpCache']]}
+    if method == 'parse_URL':
+        urls = [
+            'mysql://user:pass@localhost:3306/db?prefix=wp_&a=1&b[0]=x',
+            'redis://127.0.0.1:6379?timeout=5',
+            'file:///tmp/cache',
+            '/var/tmp/simplepie',
+            'http:///bad',
+            'memcached://host?a=1&a=2',
+            '',
+            'scheme://host/path#frag',
+        ]
+        u = rng.choice([hx(x) for x in urls] + [123, None])
+        return {'ai_http': 1, 'ops': [['static', 'SpCache', 'parse_URL', u]]}
+    ops = [['static', 'DummyPsr16', 'resetCacheHandlers']]
+    if method == 'register':
+        scheme = rng.choice([hx('custom'), hx('custom2'), hx('mysql'), hx('')])
+        cls = rng.choice([hx('SimplePie\\Cache\\File'), hx('NoSuchCacheClass'), hx('')])
+        ops.append(['static', 'SpCache', 'register', scheme, cls])
+        ops.append(['static', 'SpCache', 'get_handler', rng.choice([hx('custom://loc'), hx('custom2:loc'), hx('/tmp')]), hx('fn'), hx('spc')])
+        ops.append(['static', 'DummyPsr16', 'resetCacheHandlers'])
+        return {'ai_http': 1, 'ops': ops}
+    if method == 'create':
+        ops.append(['staticto', 'c', 'DummyPsr16', 'makeCache'])
+        loc = rng.choice([hx('/tmp/sp'), hx('plain'), hx('unknown://x'), None])
+        ops.append(['call', 'c', 'create', loc, rng.choice([hx('feed1'), hx('')]), rng.choice([hx('spc'), hx('spi')])])
+        return {'ai_http': 1, 'ops': ops}
+    # get_handler
+    loc = rng.choice([hx('/tmp/sp'), hx('plain'), hx('unknown://x'), None])
+    ops.append(['static', 'SpCache', 'get_handler', loc, rng.choice([hx('feed1'), hx('')]), rng.choice([hx('spc'), hx('spi'), 1])])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def sp_cache_file_program(rng, method):
+    files = {'cache/.keep': hx('')}
+    loc = {'tmp_path': 'cache'} if rng.random() < .8 else {'tmp_path': 'missing_dir'}
+    fname = rng.choice(['item1', 'item2', 'feed_a'])
+    ext = rng.choice(['spc', 'spi'])
+    ops = [['new', 'f', 'SpCacheFile', loc, hx(fname), hx(ext)]]
+    if method == '__construct':
+        if rng.random() < .2:
+            ops = [['new', 'f', 'SpCacheFile', rng.choice([None, 123, hx('/a')]), rng.choice([hx('b'), None]), rng.choice([hx('spc'), 1, None])]]
+        return {'ai_http': 1, 'files': files, 'ops': ops}
+    if method == 'save':
+        val = rng.choice([arr([('a', 1), ('b', 'hi')]), arr([]), hx('plain'), 42, True])
+        ops.extend([['call', 'f', 'save', val], ['call', 'f', 'load'], ['call', 'f', 'unlink']])
+    elif method == 'load':
+        if rng.random() < .7:
+            ops.append(['call', 'f', 'save', rng.choice([arr([('k', 'v')]), hx('hello'), 99])])
+        ops.extend([['call', 'f', 'load'], ['call', 'f', 'unlink']])
+    elif method == 'mtime':
+        if rng.random() < .7:
+            ops.append(['call', 'f', 'save', arr([('x', 1)])])
+            ops.append(['static', 'DummyPsr16', 'setMtime', {'tmp_path': f'cache/{fname}.{ext}'}, 1700000000])
+        ops.extend([['call', 'f', 'mtime'], ['call', 'f', 'unlink']])
+    elif method == 'touch':
+        ops.extend([['call', 'f', 'touch'], ['call', 'f', 'unlink']])
+    elif method == 'unlink':
+        if rng.random() < .6:
+            ops.append(['call', 'f', 'save', arr([('x', 1)])])
+        ops.extend([['call', 'f', 'unlink'], ['call', 'f', 'unlink']])
+    return {'ai_http': 1, 'files': files, 'ops': ops}
+
+
+def sp_name_filter_program(rng, method):
+    cb = rng.choice([hx('strtolower'), hx('strtoupper'), hx('trim'), hx('strrev'), hx('base64_encode'),
+                     hx('strlen'), hx('not_a_real_fn_xyz'), 123, None])
+    ops = [['new', 'nf', 'SpCallableNameFilter', cb]]
+    if method == 'filter':
+        inp = rng.choice([hx('  Hello World!  '), hx('AbC123'), hx(''), 42, None])
+        ops.append(['call', 'nf', 'filter', inp])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def sp_base_data_cache_program(rng, method):
+    files = {'cache/.keep': hx('')}
+    loc = {'tmp_path': 'cache'} if rng.random() < .85 else {'tmp_path': 'no_such_dir'}
+    ops = [['new', 'f', 'SpCacheFile', loc, hx('bdc'), hx('spc')],
+           ['new', 'dc', 'SpBaseDataCache', {'ref': 'f'} if rng.random() < .9 else rng.choice([None, hx('bad')])]]
+    if method == 'set_data':
+        val = rng.choice([arr([('a', 1), ('b', 'x')]), arr([]), hx('bad'), None])
+        ttl = rng.choice([None, 3600, 0, -10, hx('bad')])
+        ops.extend([['call', 'dc', 'set_data', rng.choice([hx('k1'), None]), val, ttl],
+                    ['call', 'dc', 'get_data', hx('k1'), hx('def')],
+                    ['call', 'dc', 'delete_data', hx('k1')]])
+    elif method == 'get_data':
+        mode = rng.choice(['fresh', 'expired', 'no_exp', 'scalar', 'empty'])
+        if mode == 'fresh':
+            ops.append(['call', 'dc', 'set_data', hx('k1'), arr([('ok', True)]), 3600])
+        elif mode == 'expired':
+            ops.append(['call', 'dc', 'set_data', hx('k1'), arr([('old', 1)]), -60])
+        elif mode == 'no_exp':
+            ops.append(['call', 'f', 'save', arr([('raw', 1)])])
+        elif mode == 'scalar':
+            ops.append(['call', 'f', 'save', hx('not-an-array')])
+        ops.extend([['call', 'dc', 'get_data', rng.choice([hx('k1'), None]), rng.choice([None, hx('fallback'), arr([('d', 1)])])],
+                    ['call', 'dc', 'delete_data', hx('k1')]])
+    elif method == 'delete_data':
+        if rng.random() < .6:
+            ops.append(['call', 'dc', 'set_data', hx('k1'), arr([('a', 1)]), 3600])
+        ops.extend([['call', 'dc', 'delete_data', rng.choice([hx('k1'), None])],
+                    ['call', 'dc', 'delete_data', hx('k1')]])
+    return {'ai_http': 1, 'files': files, 'ops': ops}
+
+
+def sp_psr16_program(rng, method):
+    init = arr([('arr', arr([('x', 1)])), ('str', 'not-array'), ('num', 7), ('empty', arr([]))])
+    ops = [['new', 'd', 'DummyPsr16', init],
+           ['new', 'p', 'SpPsr16', {'ref': 'd'} if rng.random() < .9 else rng.choice([None, hx('bad')])]]
+    if method == 'get_data':
+        k = rng.choice([hx('arr'), hx('str'), hx('num'), hx('empty'), hx('missing'), None])
+        default = rng.choice([None, hx('def'), arr([('x', 1)]), arr([])])
+        ops.append(['call', 'p', 'get_data', k, default])
+    elif method == 'set_data':
+        k = rng.choice([hx('k1'), hx('arr'), None])
+        val = rng.choice([arr([('v', 2)]), arr([]), hx('bad'), None])
+        ttl = rng.choice([None, 60, 0, hx('bad')])
+        ops.extend([['call', 'p', 'set_data', k, val, ttl],
+                    ['call', 'p', 'get_data', hx('k1'), hx('def')]])
+    elif method == 'delete_data':
+        k = rng.choice([hx('arr'), hx('missing'), None])
+        ops.extend([['call', 'p', 'delete_data', k],
+                    ['call', 'p', 'get_data', hx('arr'), hx('gone')]])
+    return {'ai_http': 1, 'ops': ops}
+
+
 GENERATORS = {
     'HeadersCollection': hc_program,
     'RequestOptions': ro_program,
@@ -1803,6 +1946,11 @@ GENERATORS = {
     'SpSanitize': sp_sanitize_program,
     'SpFile': sp_file_program,
     'Psr7Response': psr7_response_program,
+    'SpCache': sp_cache_program,
+    'SpCacheFile': sp_cache_file_program,
+    'SpCallableNameFilter': sp_name_filter_program,
+    'SpBaseDataCache': sp_base_data_cache_program,
+    'SpPsr16': sp_psr16_program,
     'BeforeGenerateResultEvent': before_event_program,
     'AfterGenerateResultEvent': after_event_program,
 }
