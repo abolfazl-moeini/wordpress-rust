@@ -56,6 +56,24 @@ pub fn call(name: &str, args: &mut [Value]) -> Result<Ret, SodiumError> {
             let mut t = vec![a[0].clone(), a[1].clone()];
             compat::call("compare", &mut t)
         }
+        "sodium_crypto_aead_aes256gcm_is_available"
+        | "Sodium\\crypto_aead_aes256gcm_is_available" => {
+            let mut empty = Vec::new();
+            compat::call("crypto_aead_aes256gcm_is_available", &mut empty)
+        }
+        "sodium_crypto_aead_aes256gcm_encrypt" | "Sodium\\crypto_aead_aes256gcm_encrypt" => {
+            let a = fill(args, &[Value::Null, Value::Null, Value::Null, Value::Null]);
+            let mut t = vec![a[0].clone(), a[1].clone(), a[2].clone(), a[3].clone()];
+            compat::call("crypto_aead_aes256gcm_encrypt", &mut t)
+        }
+        "sodium_crypto_aead_aes256gcm_decrypt" | "Sodium\\crypto_aead_aes256gcm_decrypt" => {
+            let a = fill(args, &[Value::Null, Value::Null, Value::Null, Value::Null]);
+            let mut t = vec![a[0].clone(), a[1].clone(), a[2].clone(), a[3].clone()];
+            match compat::call("crypto_aead_aes256gcm_decrypt", &mut t) {
+                Err(_) => Ok(Ret::Bool(false)),
+                ok => ok,
+            }
+        }
         "sodium_crypto_aead_chacha20poly1305_decrypt" => {
             let a = fill(args, &[Value::Null, Value::Null, Value::Null, Value::Null]);
             let mut t = vec![a[0].clone(), a[1].clone(), a[2].clone(), a[3].clone()];
@@ -1399,5 +1417,29 @@ const TARGETS: &[(&str, &str)] = &[
     (
         "sodium_crypto_aead_aegis256_encrypt",
         "crypto_aead_aegis256_encrypt",
+    ),
+    (
+        "sodium_crypto_aead_aes256gcm_is_available",
+        "crypto_aead_aes256gcm_is_available",
+    ),
+    (
+        "sodium_crypto_aead_aes256gcm_encrypt",
+        "crypto_aead_aes256gcm_encrypt",
+    ),
+    (
+        "sodium_crypto_aead_aes256gcm_decrypt",
+        "crypto_aead_aes256gcm_decrypt",
+    ),
+    (
+        "Sodium\\crypto_aead_aes256gcm_is_available",
+        "crypto_aead_aes256gcm_is_available",
+    ),
+    (
+        "Sodium\\crypto_aead_aes256gcm_encrypt",
+        "crypto_aead_aes256gcm_encrypt",
+    ),
+    (
+        "Sodium\\crypto_aead_aes256gcm_decrypt",
+        "crypto_aead_aes256gcm_decrypt",
     ),
 ];
