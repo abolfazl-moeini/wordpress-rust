@@ -1,0 +1,7 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp.php::ftp_base::site","function":"ftp_base::site",
+"cases":[
+{"id":"golden:ftp_base::site:0000","input":{"calls":[["HELP"]],"replies":[[250,""]]},"expected":{"results":[true],"events":[["execute","SITE HELP","site"]],"output":"","code":250,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}},
+{"id":"golden:ftp_base::site:0001","input":{"calls":[["HELP"]],"replies":[[550,""]]},"expected":{"results":[false],"events":[["execute","SITE HELP","site"]],"output":"","code":550,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}},
+{"id":"golden:ftp_base::site:0002","input":{"calls":[["HELP"]],"replies":[null]},"expected":{"results":[false],"events":[["execute","SITE HELP","site"]],"output":"","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}},
+{"id":"golden:ftp_base::site:0003","input":{"calls":[["HELP","custom"]],"replies":[[200,""]]},"expected":{"results":[true],"events":[["execute","SITE HELP","custom"]],"output":"","code":200,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}}
+]}

@@ -1,0 +1,6 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp-sockets.php::ftp_sockets::_readmsg","function":"ftp_sockets::_readmsg",
+"cases":[
+{"id":"golden:ftp_sockets::_readmsg:0000","input":{"op":"_readmsg","connected":false,"action":"test"},"expected":{"result":false,"output":"test: Connect first\r\n","code":0,"message":"","connected":false,"errors":[{"time":true,"fctname":"test","msg":"Connect first","desc":false}],"peer_received":""}},
+{"id":"golden:ftp_sockets::_readmsg:0001","input":{"op":"_readmsg","connected":true,"wire":"220 Welcome\r\n","local_echo":true},"expected":{"result":true,"output":"GET < 220 Welcome\r\n","code":220,"message":"220 Welcome\r\n","connected":true,"errors":[],"peer_received":""}},
+{"id":"golden:ftp_sockets::_readmsg:0002","input":{"op":"_readmsg","connected":true,"wire":"211-First\r\n middle\r\n211 End\r\n"},"expected":{"result":true,"output":"","code":211,"message":"211-First\r\n middle\r\n211 End\r\n","connected":true,"errors":[],"peer_received":""}}
+]}

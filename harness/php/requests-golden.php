@@ -1227,6 +1227,13 @@ function wprs_rq_ai_http_program(array $in) {
             public function getBody() { return $this->inner->getBody(); }
         }');
     }
+    foreach (['Cache', 'Locator', 'Parser', 'File', 'Sanitize', 'Item', 'Author', 'Category', 'Enclosure', 'Caption', 'Copyright',
+              'Credit', 'Rating', 'Restriction', 'Source', 'Misc'] as $short) {
+        if (!class_exists("Wprs_Sp_Sub_$short", false)) { eval("class Wprs_Sp_Sub_$short extends \\SimplePie\\$short {}"); }
+    }
+    if (!class_exists('Wprs_Sp_Sub_Sniffer', false)) { eval('class Wprs_Sp_Sub_Sniffer extends \\SimplePie\\Content\\Type\\Sniffer {}'); }
+    if (!class_exists('Wprs_Sp_Sub_DeclarationParser', false)) { eval('class Wprs_Sp_Sub_DeclarationParser extends \\SimplePie\\XML\\Declaration\\Parser {}'); }
+    if (!class_exists('Wprs_Sp_Sub_Date', false)) { eval('class Wprs_Sp_Sub_Date extends \\SimplePie\\Parse\\Date {}'); }
     if (!class_exists('WprsDummyEventDispatcher', false)) {
         eval('class WprsDummyEventDispatcher implements \\WordPress\\AiClientDependencies\\Psr\\EventDispatcher\\EventDispatcherInterface {
             public function dispatch(object $event) { return $event; }
@@ -1266,6 +1273,8 @@ function wprs_rq_ai_http_program(array $in) {
         'ProviderRegistry' => 'WordPress\\AiClient\\Providers\\ProviderRegistry',
         'DummyDispatcher' => 'WprsDummyEventDispatcher',
         'SpFile' => 'SimplePie\\File',
+        'SpRegistry' => 'SimplePie\\Registry',
+        'SpSanitize' => 'SimplePie\\Sanitize',
         'RawTextResponse' => 'SimplePie\\HTTP\\RawTextResponse',
         'Psr7Response' => 'SimplePie\\HTTP\\Psr7Response',
         'FunctionDeclaration' => 'WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration',

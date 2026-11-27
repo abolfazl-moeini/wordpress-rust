@@ -1,0 +1,6 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp-pure.php::ftp_pure::_data_prepare","function":"ftp_pure::_data_prepare",
+"cases":[
+{"id":"golden:ftp_pure::_data_prepare:0000","input":{"op":"_data_prepare","ready":false,"mode":0},"expected":{"result":false,"output":"","code":0,"message":"","connected":false,"errors":[],"peer_received":""}},
+{"id":"golden:ftp_pure::_data_prepare:0001","input":{"op":"_data_prepare","ready":true,"passive":false,"current_type":0,"mode":0},"expected":{"result":false,"output":"Only passive connections available!\r\n","code":0,"message":"","connected":false,"errors":[],"peer_received":""}},
+{"id":"golden:ftp_pure::_data_prepare:0002","input":{"op":"_data_prepare","ready":true,"passive":true,"current_type":0,"mode":0,"pasv":"ok"},"expected":{"result":true,"output":"Connecting to 127.0.0.1:<PORT>\r\n","code":227,"message":"227 Entering Passive Mode (127,0,0,1,<HI>,<LO>).\r\n","connected":true,"errors":[],"peer_received":""}}
+]}
