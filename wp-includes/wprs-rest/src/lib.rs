@@ -109,6 +109,7 @@ pub use term_writes::{
     wp_delete_term, wp_insert_term, wp_insert_term_suspended, wp_update_nav_menu_name,
     wp_update_term,
 };
+pub mod ability_categories;
 pub mod attachments_controller;
 mod block_directory;
 pub mod taxonomy_controllers;

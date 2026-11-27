@@ -2841,6 +2841,58 @@ def rest_attachments_controller_calls(fixture):
     return calls
 
 
+def ability_categories_upgrader_calls(fixture):
+    calls = []
+    fdir = str(fixture) if fixture is not None else ''
+
+    def add(fn, args=(), **extra):
+        calls.append({'fn': fn, 'args': list(args), **extra})
+
+    # 1. WP_Ability_Category (__construct, prepare_properties, getters, __sleep, __wakeup)
+    add('ability_category_new', ['data-export', {'label': 'Data Export', 'description': 'Export data', 'meta': {'tier': 'core'}}])
+    add('ability_category_new', ['simple', {'label': 'Simple', 'description': 'Simple desc'}])
+    add('ability_category_new', ['extra-prop', {'label': 'Extra', 'description': 'Desc', 'bogus': 123}])
+    add('ability_category_new', ['', {'label': 'Empty', 'description': 'Desc'}])
+    add('ability_category_new', ['no-label', {'description': 'Desc'}])
+    add('ability_category_new', ['bad-label', {'label': 42, 'description': 'Desc'}])
+    add('ability_category_new', ['no-desc', {'label': 'Label'}])
+    add('ability_category_new', ['bad-meta', {'label': 'Label', 'description': 'Desc', 'meta': 'not-array'}])
+    add('ability_category_serialize')
+
+    # 2. WP_Ability_Categories_Registry (register, unregister, get_all_registered, is_registered, get_registered, __sleep, __wakeup, wp_register_ability_category_args)
+    add('ability_categories_registry_lifecycle')
+
+    # 3. WP_Ability_Categories_Registry::get_instance, wp_abilities_api_categories_init, wp_register_core_ability_categories, wp_*_ability_category*
+    add('ability_categories_api_functions')
+
+    # 4. WP_REST_Abilities_V1_Categories_Controller (register_routes, get_collection_params, get_item_schema, permissions, prepare_item_for_response, get_item, get_items)
+    add('rest_ability_cat_register_routes')
+    add('rest_ability_cat_collection_params')
+    add('rest_ability_cat_item_schema')
+    add('rest_ability_cat_permissions', [0])
+    add('rest_ability_cat_permissions', [1])
+    add('rest_ability_cat_prepare_item', ['site', {}])
+    add('rest_ability_cat_prepare_item', ['site', {'context': 'embed'}])
+    add('rest_ability_cat_prepare_item', ['user', {'context': 'edit', '_fields': 'slug,label'}])
+    add('rest_ability_cat_get_item', [{'slug': 'site'}])
+    add('rest_ability_cat_get_item', [{'slug': 'user', 'context': 'embed'}])
+    add('rest_ability_cat_get_item', [{'slug': 'nonexistent'}])
+    add('rest_ability_cat_get_items', ['GET', {}])
+    add('rest_ability_cat_get_items', ['GET', {'per_page': 1, 'page': 1}])
+    add('rest_ability_cat_get_items', ['GET', {'per_page': 1, 'page': 2}])
+    add('rest_ability_cat_get_items', ['HEAD', {'per_page': 1, 'page': 1}])
+
+    # 5. File_Upload_Upgrader (__construct, cleanup)
+    add('file_upload_upgrader', ['empty', fdir])
+    add('file_upload_upgrader', ['upload_error', fdir])
+    add('file_upload_upgrader', ['numeric_missing', fdir])
+    add('file_upload_upgrader', ['numeric_existing', fdir])
+    add('file_upload_upgrader', ['compat_file_cleanup', fdir])
+    add('file_upload_upgrader', ['compat_missing', fdir])
+
+    return calls
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -2877,6 +2929,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:custom-image-header', native, root, local, binary, config, selected, custom_image_header_calls(fixture))
         + run_suite('taxonomy-api:rest-taxonomies-terms', native, root, local, binary, config, selected, rest_taxonomies_terms_calls())
         + run_suite('taxonomy-api:rest-attachments-controller', native, root, local, binary, config, selected, rest_attachments_controller_calls(fixture))
+        + run_suite('taxonomy-api:ability-categories-upgrader', native, root, local, binary, config, selected, ability_categories_upgrader_calls(fixture))
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

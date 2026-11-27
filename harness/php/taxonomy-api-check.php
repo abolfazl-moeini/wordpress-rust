@@ -3394,6 +3394,401 @@ foreach ($input['calls'] as $case) {
             }
             break;
         }
+        case 'ability_category_new': {
+            $slug = (string) ($cargs[0] ?? '');
+            $args = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            $diw = [];
+            $diw_cb = static function ($func, $msg, $ver) use (&$diw) {
+                $diw[] = ['function' => $func, 'message' => $msg, 'version' => $ver];
+            };
+            add_action('doing_it_wrong_run', $diw_cb, 10, 3);
+            $silencer = static fn() => false;
+            add_filter('doing_it_wrong_trigger_error', $silencer);
+            try {
+                $cat = new WP_Ability_Category($slug, $args);
+                $val = [
+                    'ok' => true,
+                    'slug' => $cat->get_slug(),
+                    'label' => $cat->get_label(),
+                    'description' => $cat->get_description(),
+                    'meta' => $cat->get_meta(),
+                    'doing_it_wrong' => $diw,
+                ];
+            } catch (InvalidArgumentException $e) {
+                $val = [
+                    'ok' => false,
+                    'error' => $e->getMessage(),
+                    'doing_it_wrong' => $diw,
+                ];
+            } finally {
+                remove_action('doing_it_wrong_run', $diw_cb, 10);
+                remove_filter('doing_it_wrong_trigger_error', $silencer);
+            }
+            break;
+        }
+        case 'ability_category_serialize': {
+            $cat = new WP_Ability_Category('demo', ['label' => 'Demo', 'description' => 'Demo desc']);
+            $sleep_err = null;
+            try {
+                $cat->__sleep();
+            } catch (LogicException $e) {
+                $sleep_err = $e->getMessage();
+            }
+            $wakeup_err = null;
+            try {
+                $cat->__wakeup();
+            } catch (LogicException $e) {
+                $wakeup_err = $e->getMessage();
+            }
+            $val = ['sleep' => $sleep_err, 'wakeup' => $wakeup_err];
+            break;
+        }
+        case 'ability_categories_registry_lifecycle': {
+            $diw = [];
+            $diw_cb = static function ($func, $msg, $ver) use (&$diw) {
+                $diw[] = ['function' => $func, 'message' => $msg, 'version' => $ver];
+            };
+            add_action('doing_it_wrong_run', $diw_cb, 10, 3);
+            $silencer = static fn() => false;
+            add_filter('doing_it_wrong_trigger_error', $silencer);
+            $args_filter = static function ($args, $slug) {
+                if ($slug === 'filtered-cat') {
+                    $args['label'] = 'Filtered Label';
+                }
+                return $args;
+            };
+            add_filter('wp_register_ability_category_args', $args_filter, 10, 2);
+
+            $reg = new WP_Ability_Categories_Registry();
+            $r_valid = $reg->register('data-export', ['label' => 'Data Export', 'description' => 'Export data', 'meta' => ['v' => 1]]);
+            $r_dup = $reg->register('data-export', ['label' => 'Dup', 'description' => 'Dup']);
+            $r_bad_slug = $reg->register('Bad_Slug!', ['label' => 'Bad', 'description' => 'Bad']);
+            $r_bad_args = $reg->register('missing-desc', ['label' => 'Only Label']);
+            $r_filtered = $reg->register('filtered-cat', ['label' => 'Orig', 'description' => 'Filtered desc']);
+
+            $has_valid = $reg->is_registered('data-export');
+            $has_missing = $reg->is_registered('nope');
+            $got_valid = $reg->get_registered('data-export');
+            $got_missing = $reg->get_registered('nope');
+            $all_keys = array_keys($reg->get_all_registered());
+            $unreg_ok = $reg->unregister('data-export');
+            $unreg_missing = $reg->unregister('data-export');
+            $after_keys = array_keys($reg->get_all_registered());
+
+            $sleep_err = null;
+            try {
+                $reg->__sleep();
+            } catch (LogicException $e) {
+                $sleep_err = $e->getMessage();
+            }
+            $wakeup_err = null;
+            try {
+                $reg->__wakeup();
+            } catch (LogicException $e) {
+                $wakeup_err = $e->getMessage();
+            }
+
+            remove_filter('wp_register_ability_category_args', $args_filter, 10);
+            remove_action('doing_it_wrong_run', $diw_cb, 10);
+            remove_filter('doing_it_wrong_trigger_error', $silencer);
+
+            $fmt_cat = static fn($c) => $c ? [
+                'slug' => $c->get_slug(),
+                'label' => $c->get_label(),
+                'description' => $c->get_description(),
+                'meta' => $c->get_meta(),
+            ] : null;
+            $val = [
+                'valid' => $fmt_cat($r_valid),
+                'dup' => $fmt_cat($r_dup),
+                'bad_slug' => $fmt_cat($r_bad_slug),
+                'bad_args' => $fmt_cat($r_bad_args),
+                'filtered' => $fmt_cat($r_filtered),
+                'has_valid' => $has_valid,
+                'has_missing' => $has_missing,
+                'got_valid' => $fmt_cat($got_valid),
+                'got_missing' => $fmt_cat($got_missing),
+                'all_keys' => $all_keys,
+                'unreg_ok' => $fmt_cat($unreg_ok),
+                'unreg_missing' => $fmt_cat($unreg_missing),
+                'after_keys' => $after_keys,
+                'sleep' => $sleep_err,
+                'wakeup' => $wakeup_err,
+                'doing_it_wrong' => $diw,
+            ];
+            break;
+        }
+        case 'ability_categories_api_functions': {
+            $diw = [];
+            $diw_cb = static function ($func, $msg, $ver) use (&$diw) {
+                $diw[] = ['function' => $func, 'message' => $msg, 'version' => $ver];
+            };
+            add_action('doing_it_wrong_run', $diw_cb, 10, 3);
+            $silencer = static fn() => false;
+            add_filter('doing_it_wrong_trigger_error', $silencer);
+
+            $ref_prop = new ReflectionProperty(WP_Ability_Categories_Registry::class, 'instance');
+            $ref_prop->setAccessible(true);
+            $saved_inst = $ref_prop->getValue();
+
+            // Test get_instance before init.
+            $ref_prop->setValue(null, null);
+            $saved_init = $GLOBALS['wp_actions']['init'] ?? null;
+            unset($GLOBALS['wp_actions']['init']);
+            $before_init = WP_Ability_Categories_Registry::get_instance();
+            if ($saved_init !== null) {
+                $GLOBALS['wp_actions']['init'] = $saved_init;
+            }
+
+            // Test registering outside wp_abilities_api_categories_init.
+            $outside = wp_register_ability_category('custom-out', ['label' => 'Out', 'description' => 'Outside']);
+
+            // Hook custom category on wp_abilities_api_categories_init and initialize fresh instance.
+            $hook_fired = 0;
+            $init_cb = static function () use (&$hook_fired) {
+                $hook_fired++;
+                wp_register_ability_category('custom-in', ['label' => 'Custom In', 'description' => 'Inside hook']);
+            };
+            add_action('wp_abilities_api_categories_init', $init_cb, 20);
+            $ref_prop->setValue(null, null);
+
+            $all = wp_get_ability_categories();
+            $has_site = wp_has_ability_category('site');
+            $has_custom = wp_has_ability_category('custom-in');
+            $got_site = wp_get_ability_category('site');
+            $unreg_custom = wp_unregister_ability_category('custom-in');
+            $has_custom_after = wp_has_ability_category('custom-in');
+
+            remove_action('wp_abilities_api_categories_init', $init_cb, 20);
+            $ref_prop->setValue(null, $saved_inst);
+            remove_action('doing_it_wrong_run', $diw_cb, 10);
+            remove_filter('doing_it_wrong_trigger_error', $silencer);
+
+            $fmt_cat = static fn($c) => $c ? [
+                'slug' => $c->get_slug(),
+                'label' => $c->get_label(),
+                'description' => $c->get_description(),
+                'meta' => $c->get_meta(),
+            ] : null;
+            $val = [
+                'before_init_null' => $before_init === null,
+                'outside_null' => $outside === null,
+                'hook_fired' => $hook_fired,
+                'all_keys' => array_keys($all),
+                'has_site' => $has_site,
+                'has_custom' => $has_custom,
+                'got_site' => $fmt_cat($got_site),
+                'unreg_custom' => $fmt_cat($unreg_custom),
+                'has_custom_after' => $has_custom_after,
+                'doing_it_wrong' => $diw,
+            ];
+            break;
+        }
+        case 'rest_ability_cat_register_routes': {
+            $old_server = $GLOBALS['wp_rest_server'] ?? null;
+            $fresh = new WP_REST_Server();
+            $GLOBALS['wp_rest_server'] = $fresh;
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $c->register_routes();
+            $routes = $fresh->get_routes('wp-abilities/v1');
+            $GLOBALS['wp_rest_server'] = $old_server;
+            $out_r = [];
+            foreach (['/wp-abilities/v1/categories', '/wp-abilities/v1/categories/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)'] as $rk) {
+                $eps = $routes[$rk] ?? [];
+                $clean_eps = [];
+                foreach ($eps as $ep) {
+                    if (!is_array($ep)) {
+                        continue;
+                    }
+                    $methods = array_keys(array_filter($ep['methods'] ?? []));
+                    $clean_eps[] = [
+                        'methods' => implode(',', $methods),
+                        'args' => $ep['args'] ?? [],
+                    ];
+                }
+                $out_r[$rk] = $clean_eps;
+            }
+            $val = $out_r;
+            break;
+        }
+        case 'rest_ability_cat_collection_params': {
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $val = $c->get_collection_params();
+            break;
+        }
+        case 'rest_ability_cat_item_schema': {
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $val = $c->get_item_schema();
+            break;
+        }
+        case 'rest_ability_cat_permissions': {
+            $uid = (int) ($cargs[0] ?? 0);
+            $old_uid = get_current_user_id();
+            wp_set_current_user($uid);
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $req = new WP_REST_Request('GET');
+            $val = [
+                'items' => $c->get_items_permissions_check($req),
+                'item' => $c->get_item_permissions_check($req),
+            ];
+            wp_set_current_user($old_uid);
+            break;
+        }
+        case 'rest_ability_cat_prepare_item': {
+            $slug = (string) ($cargs[0] ?? 'site');
+            $params = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            $cat = wp_get_ability_category($slug);
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $req = new WP_REST_Request('GET');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $res = $c->prepare_item_for_response($cat, $req);
+            $val = [
+                'data' => $res->get_data(),
+                'links' => $res->get_links(),
+                'status' => $res->get_status(),
+            ];
+            break;
+        }
+        case 'rest_ability_cat_get_item': {
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $req = new WP_REST_Request('GET');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $res = $c->get_item($req);
+            if (is_wp_error($res)) {
+                $val = $res;
+            } else {
+                $val = [
+                    'data' => $res->get_data(),
+                    'links' => $res->get_links(),
+                    'status' => $res->get_status(),
+                ];
+            }
+            break;
+        }
+        case 'rest_ability_cat_get_items': {
+            $method = (string) ($cargs[0] ?? 'GET');
+            $params = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $req = new WP_REST_Request($method);
+            $qp = [];
+            foreach ($params as $pk => $pv) {
+                $qp[$pk] = $pv;
+            }
+            $req->set_query_params($qp);
+            $req->set_param('page', (int) ($params['page'] ?? 1));
+            $req->set_param('per_page', (int) ($params['per_page'] ?? 50));
+            if (isset($params['context'])) {
+                $req->set_param('context', $params['context']);
+            }
+            $res = $c->get_items($req);
+            $val = [
+                'data' => $res->get_data(),
+                'headers' => $res->get_headers(),
+                'status' => $res->get_status(),
+            ];
+            break;
+        }
+        case 'file_upload_upgrader': {
+            require_once ABSPATH . 'wp-admin/includes/class-file-upload-upgrader.php';
+            $mode = (string) ($cargs[0] ?? '');
+            $fdir = (string) ($cargs[1] ?? '');
+            $old_files = $_FILES;
+            $old_get = $_GET;
+            $_FILES = [];
+            $_GET = [];
+
+            $up_dir = $fdir !== '' ? ($fdir . '/fup_php') : '';
+            if ($up_dir !== '' && !is_dir($up_dir)) {
+                mkdir($up_dir, 0777, true);
+            }
+            $upload_dir_cb = null;
+            if ($up_dir !== '') {
+                $upload_dir_cb = static function ($d) use ($up_dir) {
+                    $d['path'] = $up_dir;
+                    $d['basedir'] = $up_dir;
+                    $d['subdir'] = '';
+                    $d['url'] = 'http://example.test/uploads';
+                    $d['baseurl'] = 'http://example.test/uploads';
+                    $d['error'] = false;
+                    return $d;
+                };
+                add_filter('upload_dir', $upload_dir_cb);
+            }
+            $die_cb = static function () {
+                return static function ($msg) {
+                    throw new RuntimeException((string) $msg);
+                };
+            };
+            add_filter('wp_die_handler', $die_cb);
+
+            try {
+                if ($mode === 'empty') {
+                    new File_Upload_Upgrader('pluginzip', 'package');
+                    $val = ['ok' => true];
+                } elseif ($mode === 'upload_error') {
+                    $_FILES['pluginzip'] = [
+                        'name' => 'bad.zip',
+                        'type' => 'application/zip',
+                        'tmp_name' => '',
+                        'error' => 1,
+                        'size' => 0,
+                    ];
+                    new File_Upload_Upgrader('pluginzip', 'package');
+                    $val = ['ok' => true];
+                } elseif ($mode === 'numeric_missing') {
+                    $_GET['package'] = '999999';
+                    new File_Upload_Upgrader('pluginzip', 'package');
+                    $val = ['ok' => true];
+                } elseif ($mode === 'numeric_existing') {
+                    $_GET['package'] = '2001';
+                    $u = new File_Upload_Upgrader('pluginzip', 'package');
+                    $val = [
+                        'ok' => true,
+                        'id' => $u->id,
+                        'filename' => $u->filename,
+                        'has_package' => !empty($u->package),
+                    ];
+                } elseif ($mode === 'compat_file_cleanup') {
+                    $target = $up_dir . '/legacy-pkg.zip';
+                    file_put_contents($target, 'dummy');
+                    $_GET['package'] = 'legacy-pkg.zip';
+                    $u = new File_Upload_Upgrader('pluginzip', 'package');
+                    $existed_before = file_exists($target);
+                    $cleaned = $u->cleanup();
+                    $existed_after = file_exists($target);
+                    $val = [
+                        'ok' => true,
+                        'id' => $u->id,
+                        'filename' => $u->filename,
+                        'package' => str_replace($up_dir, '<UPLOADS>', $u->package),
+                        'existed_before' => $existed_before,
+                        'cleaned' => $cleaned,
+                        'existed_after' => $existed_after,
+                    ];
+                } elseif ($mode === 'compat_missing') {
+                    $_GET['package'] = 'does-not-exist.zip';
+                    new File_Upload_Upgrader('pluginzip', 'package');
+                    $val = ['ok' => true];
+                } else {
+                    $val = ['ok' => false, 'error' => 'unknown mode'];
+                }
+            } catch (RuntimeException $e) {
+                $val = ['ok' => false, 'die' => $e->getMessage()];
+            } finally {
+                remove_filter('wp_die_handler', $die_cb);
+                if ($upload_dir_cb !== null) {
+                    remove_filter('upload_dir', $upload_dir_cb);
+                }
+                $_FILES = $old_files;
+                $_GET = $old_get;
+            }
+            break;
+        }
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();

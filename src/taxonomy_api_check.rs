@@ -4688,6 +4688,586 @@ fn dispatch(
                 res
             }
         }
+        "ability_category_new" => {
+            use wprs_rest::ability_categories::WpAbilityCategory;
+            let slug = args.first().and_then(Json::as_str).unwrap_or("");
+            let cat_args = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            let mut out = PhpArray::new();
+            match WpAbilityCategory::new(slug, &cat_args) {
+                Ok((cat, notices)) => {
+                    put(&mut out, "ok", Value::Bool(true));
+                    put(&mut out, "slug", text(cat.get_slug()));
+                    put(&mut out, "label", text(cat.get_label()));
+                    put(&mut out, "description", text(cat.get_description()));
+                    put(&mut out, "meta", cat.get_meta().clone());
+                    let mut diw = PhpArray::new();
+                    for (i, n) in notices.iter().enumerate() {
+                        let mut item = PhpArray::new();
+                        put(&mut item, "function", text(&n.function));
+                        put(&mut item, "message", text(&n.message));
+                        put(&mut item, "version", text(&n.version));
+                        diw.insert(Key::Int(i as i64), Value::Array(item));
+                    }
+                    put(&mut out, "doing_it_wrong", Value::Array(diw));
+                }
+                Err(msg) => {
+                    put(&mut out, "ok", Value::Bool(false));
+                    put(&mut out, "error", text(&msg));
+                    put(&mut out, "doing_it_wrong", Value::Array(PhpArray::new()));
+                }
+            }
+            Value::Array(out)
+        }
+        "ability_category_serialize" => {
+            use wprs_rest::ability_categories::WpAbilityCategory;
+            let mut a = PhpArray::new();
+            put(&mut a, "label", text("Demo"));
+            put(&mut a, "description", text("Demo desc"));
+            let (cat, _) = WpAbilityCategory::new("demo", &a).expect("valid demo category");
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "sleep",
+                cat.sleep().err().map_or(Value::Null, |e| text(&e)),
+            );
+            put(
+                &mut out,
+                "wakeup",
+                cat.wakeup().err().map_or(Value::Null, |e| text(&e)),
+            );
+            Value::Array(out)
+        }
+        "ability_categories_registry_lifecycle" => {
+            use std::sync::{Arc, Mutex};
+            use wprs_rest::ability_categories::{WpAbilityCategoriesRegistry, WpAbilityCategory};
+
+            let diw: Arc<Mutex<Vec<(String, String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+            let diw_cl = diw.clone();
+            ctx.hooks.add(
+                "doing_it_wrong_run",
+                "ab_cat_reg_diw",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(move |_, a| {
+                        let f = a
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let m = a
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let v = a
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        diw_cl.lock().unwrap().push((f, m, v));
+                        a.first().cloned().unwrap_or(Value::Null)
+                    }),
+                },
+            );
+            ctx.hooks.add(
+                "wp_register_ability_category_args",
+                "ab_cat_reg_args_filter",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(move |_, a| {
+                        let mut val = a.first().cloned().unwrap_or(Value::Array(PhpArray::new()));
+                        let slug = a
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if slug == "filtered-cat"
+                            && let Value::Array(ref mut arr) = val
+                        {
+                            put(arr, "label", text("Filtered Label"));
+                        }
+                        val
+                    }),
+                },
+            );
+
+            let mut reg = WpAbilityCategoriesRegistry::new();
+            let mk = |l: &str, d: &str, m: Option<PhpArray>| {
+                let mut a = PhpArray::new();
+                put(&mut a, "label", text(l));
+                if !d.is_empty() {
+                    put(&mut a, "description", text(d));
+                }
+                if let Some(meta) = m {
+                    put(&mut a, "meta", Value::Array(meta));
+                }
+                a
+            };
+            let mut meta1 = PhpArray::new();
+            put(&mut meta1, "v", Value::Int(1));
+            let r_valid = reg.register(
+                ctx,
+                "data-export",
+                mk("Data Export", "Export data", Some(meta1)),
+            );
+            let r_dup = reg.register(ctx, "data-export", mk("Dup", "Dup", None));
+            let r_bad_slug = reg.register(ctx, "Bad_Slug!", mk("Bad", "Bad", None));
+            let r_bad_args = reg.register(ctx, "missing-desc", mk("Only Label", "", None));
+            let r_filtered = reg.register(ctx, "filtered-cat", mk("Orig", "Filtered desc", None));
+
+            let has_valid = reg.is_registered("data-export");
+            let has_missing = reg.is_registered("nope");
+            let got_valid = reg.get_registered(ctx, "data-export").cloned();
+            let got_missing = reg.get_registered(ctx, "nope").cloned();
+            let all_keys: Vec<String> = reg
+                .get_all_registered()
+                .iter()
+                .map(|(k, _)| k.clone())
+                .collect();
+            let unreg_ok = reg.unregister(ctx, "data-export");
+            let unreg_missing = reg.unregister(ctx, "data-export");
+            let after_keys: Vec<String> = reg
+                .get_all_registered()
+                .iter()
+                .map(|(k, _)| k.clone())
+                .collect();
+            let sleep_err = reg.sleep().err();
+            let wakeup_err = reg.wakeup().err();
+
+            ctx.hooks.remove(
+                "wp_register_ability_category_args",
+                "ab_cat_reg_args_filter",
+                10,
+            );
+            ctx.hooks.remove("doing_it_wrong_run", "ab_cat_reg_diw", 10);
+
+            let fmt_cat = |c: Option<WpAbilityCategory>| -> Value {
+                c.map_or(Value::Null, |cat| Value::Array(cat.to_php_array()))
+            };
+            let fmt_keys = |ks: Vec<String>| -> Value {
+                let mut arr = PhpArray::new();
+                for (i, k) in ks.into_iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), text(&k));
+                }
+                Value::Array(arr)
+            };
+            let mut diw_arr = PhpArray::new();
+            for (i, (f, m, v)) in diw.lock().unwrap().iter().enumerate() {
+                let mut item = PhpArray::new();
+                put(&mut item, "function", text(f));
+                put(&mut item, "message", text(m));
+                put(&mut item, "version", text(v));
+                diw_arr.insert(Key::Int(i as i64), Value::Array(item));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "valid", fmt_cat(r_valid));
+            put(&mut out, "dup", fmt_cat(r_dup));
+            put(&mut out, "bad_slug", fmt_cat(r_bad_slug));
+            put(&mut out, "bad_args", fmt_cat(r_bad_args));
+            put(&mut out, "filtered", fmt_cat(r_filtered));
+            put(&mut out, "has_valid", Value::Bool(has_valid));
+            put(&mut out, "has_missing", Value::Bool(has_missing));
+            put(&mut out, "got_valid", fmt_cat(got_valid));
+            put(&mut out, "got_missing", fmt_cat(got_missing));
+            put(&mut out, "all_keys", fmt_keys(all_keys));
+            put(&mut out, "unreg_ok", fmt_cat(unreg_ok));
+            put(&mut out, "unreg_missing", fmt_cat(unreg_missing));
+            put(&mut out, "after_keys", fmt_keys(after_keys));
+            put(
+                &mut out,
+                "sleep",
+                sleep_err.map_or(Value::Null, |e| text(&e)),
+            );
+            put(
+                &mut out,
+                "wakeup",
+                wakeup_err.map_or(Value::Null, |e| text(&e)),
+            );
+            put(&mut out, "doing_it_wrong", Value::Array(diw_arr));
+            Value::Array(out)
+        }
+        "ability_categories_api_functions" => {
+            use std::sync::{Arc, Mutex};
+            use wprs_rest::ability_categories::{
+                WpAbilityCategoriesRegistry, WpAbilityCategory, wp_get_ability_categories,
+                wp_get_ability_category, wp_has_ability_category, wp_register_ability_category,
+                wp_register_core_ability_categories, wp_unregister_ability_category,
+            };
+
+            let diw: Arc<Mutex<Vec<(String, String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+            let diw_cl = diw.clone();
+            ctx.hooks.add(
+                "doing_it_wrong_run",
+                "ab_cat_api_diw",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(move |_, a| {
+                        let f = a
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let m = a
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let v = a
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        diw_cl.lock().unwrap().push((f, m, v));
+                        a.first().cloned().unwrap_or(Value::Null)
+                    }),
+                },
+            );
+
+            // 1. Before init: create a fresh temporary HookContext with did_action("init") == 0.
+            struct TempHooks(wprs_hooks::Hooks<TempHooks>);
+            impl wprs_hooks::HookContext for TempHooks {
+                fn hooks(&mut self) -> &mut wprs_hooks::Hooks<Self> {
+                    &mut self.0
+                }
+            }
+            let mut pre_init = TempHooks(wprs_hooks::Hooks::default());
+            let diw_pre = diw.clone();
+            pre_init.0.add(
+                "doing_it_wrong_run",
+                "ab_cat_pre_diw",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(move |_, a| {
+                        let f = a
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let m = a
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let v = a
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        diw_pre.lock().unwrap().push((f, m, v));
+                        a.first().cloned().unwrap_or(Value::Null)
+                    }),
+                },
+            );
+            let mut pre_slot: Option<WpAbilityCategoriesRegistry> = None;
+            let before_init_ok =
+                WpAbilityCategoriesRegistry::ensure_instance(&mut pre_init, &mut pre_slot, true);
+
+            // Ensure `init` has fired in ctx.
+            if ctx.hooks().did_action("init") == 0 {
+                wprs_hooks::do_action(ctx, "init", &[]);
+            }
+
+            // 2. Register outside wp_abilities_api_categories_init -> doing_it_wrong + None.
+            let mut slot: Option<WpAbilityCategoriesRegistry> = None;
+            let mut out_args = PhpArray::new();
+            put(&mut out_args, "label", text("Out"));
+            put(&mut out_args, "description", text("Outside"));
+            let outside = wp_register_ability_category(ctx, &mut slot, "custom-out", out_args);
+
+            // 3. Fire wp_abilities_api_categories_init with core + custom-in callbacks!
+            let hook_fired: Arc<Mutex<i64>> = Arc::new(Mutex::new(0));
+            let hf_cl = hook_fired.clone();
+            let reg_cell: Arc<Mutex<Option<WpAbilityCategoriesRegistry>>> =
+                Arc::new(Mutex::new(Some(WpAbilityCategoriesRegistry::new())));
+            let reg_core = reg_cell.clone();
+            let reg_custom = reg_cell.clone();
+
+            ctx.hooks.add(
+                "wp_abilities_api_categories_init",
+                "ab_cat_core_init",
+                10,
+                Callback {
+                    accepted_args: 0,
+                    function: Arc::new(move |c, _| {
+                        let mut guard = reg_core.lock().unwrap();
+                        wp_register_core_ability_categories(c, &mut guard);
+                        Value::Null
+                    }),
+                },
+            );
+            ctx.hooks.add(
+                "wp_abilities_api_categories_init",
+                "ab_cat_custom_init",
+                20,
+                Callback {
+                    accepted_args: 0,
+                    function: Arc::new(move |c, _| {
+                        *hf_cl.lock().unwrap() += 1;
+                        let mut guard = reg_custom.lock().unwrap();
+                        let mut a = PhpArray::new();
+                        put(&mut a, "label", text("Custom In"));
+                        put(&mut a, "description", text("Inside hook"));
+                        let _ = wp_register_ability_category(c, &mut guard, "custom-in", a);
+                        Value::Null
+                    }),
+                },
+            );
+
+            wprs_hooks::do_action(ctx, "wp_abilities_api_categories_init", &[]);
+            ctx.hooks
+                .remove("wp_abilities_api_categories_init", "ab_cat_core_init", 10);
+            ctx.hooks
+                .remove("wp_abilities_api_categories_init", "ab_cat_custom_init", 20);
+
+            let mut final_slot = reg_cell.lock().unwrap().take();
+            let all = wp_get_ability_categories(ctx, &mut final_slot);
+            let has_site = wp_has_ability_category(ctx, &mut final_slot, "site");
+            let has_custom = wp_has_ability_category(ctx, &mut final_slot, "custom-in");
+            let got_site = wp_get_ability_category(ctx, &mut final_slot, "site");
+            let unreg_custom = wp_unregister_ability_category(ctx, &mut final_slot, "custom-in");
+            let has_custom_after = wp_has_ability_category(ctx, &mut final_slot, "custom-in");
+
+            ctx.hooks.remove("doing_it_wrong_run", "ab_cat_api_diw", 10);
+
+            let fmt_cat = |c: Option<WpAbilityCategory>| -> Value {
+                c.map_or(Value::Null, |cat| Value::Array(cat.to_php_array()))
+            };
+            let mut all_keys = PhpArray::new();
+            for (i, (k, _)) in all.into_iter().enumerate() {
+                all_keys.insert(Key::Int(i as i64), text(&k));
+            }
+            let mut diw_arr = PhpArray::new();
+            for (i, (f, m, v)) in diw.lock().unwrap().iter().enumerate() {
+                let mut item = PhpArray::new();
+                put(&mut item, "function", text(f));
+                put(&mut item, "message", text(m));
+                put(&mut item, "version", text(v));
+                diw_arr.insert(Key::Int(i as i64), Value::Array(item));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "before_init_null", Value::Bool(!before_init_ok));
+            put(&mut out, "outside_null", Value::Bool(outside.is_none()));
+            put(
+                &mut out,
+                "hook_fired",
+                Value::Int(*hook_fired.lock().unwrap()),
+            );
+            put(&mut out, "all_keys", Value::Array(all_keys));
+            put(&mut out, "has_site", Value::Bool(has_site));
+            put(&mut out, "has_custom", Value::Bool(has_custom));
+            put(&mut out, "got_site", fmt_cat(got_site));
+            put(&mut out, "unreg_custom", fmt_cat(unreg_custom));
+            put(&mut out, "has_custom_after", Value::Bool(has_custom_after));
+            put(&mut out, "doing_it_wrong", Value::Array(diw_arr));
+            Value::Array(out)
+        }
+        "rest_ability_cat_register_routes" => {
+            let c = wprs_rest::ability_categories::WpRestAbilitiesV1CategoriesController::new();
+            c.register_routes()
+        }
+        "rest_ability_cat_collection_params" => {
+            let c = wprs_rest::ability_categories::WpRestAbilitiesV1CategoriesController::new();
+            c.get_collection_params()
+        }
+        "rest_ability_cat_item_schema" => {
+            let c = wprs_rest::ability_categories::WpRestAbilitiesV1CategoriesController::new();
+            c.get_item_schema()
+        }
+        "rest_ability_cat_permissions" => {
+            use wprs_rest::RestContext;
+            let uid = args.first().and_then(Json::as_u64).unwrap_or(0);
+            ctx.set_current_user(uid);
+            let c = wprs_rest::ability_categories::WpRestAbilitiesV1CategoriesController::new();
+            let items = c.get_items_permissions_check(ctx).unwrap_or(false);
+            let item = c.get_item_permissions_check(ctx).unwrap_or(false);
+            ctx.set_current_user(0);
+            let mut out = PhpArray::new();
+            put(&mut out, "items", Value::Bool(items));
+            put(&mut out, "item", Value::Bool(item));
+            Value::Array(out)
+        }
+        "rest_ability_cat_prepare_item" => {
+            use wprs_rest::ability_categories::{
+                WpAbilityCategoriesRegistry, WpRestAbilitiesV1CategoriesController,
+            };
+            if ctx.hooks().did_action("init") == 0 {
+                wprs_hooks::do_action(ctx, "init", &[]);
+            }
+            let mut slot: Option<WpAbilityCategoriesRegistry> = None;
+            WpAbilityCategoriesRegistry::ensure_instance(ctx, &mut slot, true);
+            let slug = args.first().and_then(Json::as_str).unwrap_or("");
+            let params = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            let reg = slot.unwrap();
+            let cat = reg
+                .get_registered(ctx, slug)
+                .expect("registered category")
+                .clone();
+            let c = WpRestAbilitiesV1CategoriesController::new();
+            c.prepare_item_for_response(ctx, &cat, &params)
+                .map_err(|_| QueryError::Unsupported("rest_ability_cat_prepare_item"))?
+        }
+        "rest_ability_cat_get_item" => {
+            use wprs_rest::ability_categories::{
+                WpAbilityCategoriesRegistry, WpRestAbilitiesV1CategoriesController,
+            };
+            if ctx.hooks().did_action("init") == 0 {
+                wprs_hooks::do_action(ctx, "init", &[]);
+            }
+            let mut slot: Option<WpAbilityCategoriesRegistry> = None;
+            WpAbilityCategoriesRegistry::ensure_instance(ctx, &mut slot, true);
+            let params = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let reg = slot.unwrap();
+            let c = WpRestAbilitiesV1CategoriesController::new();
+            c.get_item(ctx, &reg, &params)
+                .map_err(|_| QueryError::Unsupported("rest_ability_cat_get_item"))?
+        }
+        "rest_ability_cat_get_items" => {
+            use wprs_rest::ability_categories::{
+                WpAbilityCategoriesRegistry, WpRestAbilitiesV1CategoriesController,
+            };
+            if ctx.hooks().did_action("init") == 0 {
+                wprs_hooks::do_action(ctx, "init", &[]);
+            }
+            let mut slot: Option<WpAbilityCategoriesRegistry> = None;
+            WpAbilityCategoriesRegistry::ensure_instance(ctx, &mut slot, true);
+            let method = args.first().and_then(Json::as_str).unwrap_or("GET");
+            let params = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            let reg = slot.unwrap();
+            let c = WpRestAbilitiesV1CategoriesController::new();
+            c.get_items(ctx, reg.get_all_registered(), &params, method, &params)
+                .map_err(|_| QueryError::Unsupported("rest_ability_cat_get_items"))?
+        }
+        "file_upload_upgrader" => {
+            use crate::admin::file_upload_upgrader::FileUploadUpgrader;
+            let mode = args.first().and_then(Json::as_str).unwrap_or("");
+            let fdir = args.get(1).and_then(Json::as_str).unwrap_or("");
+            let up_dir = if !fdir.is_empty() {
+                let p = format!("{fdir}/fup_rs");
+                let _ = std::fs::create_dir_all(&p);
+                p
+            } else {
+                String::new()
+            };
+            let mut files = PhpArray::new();
+            let mut get = PhpArray::new();
+            let mut out = PhpArray::new();
+            let admin_base = "http://example.test/wp-admin/";
+            let abspath = up_dir.as_bytes();
+            let res = match mode {
+                "empty" => FileUploadUpgrader::new(
+                    ctx,
+                    "pluginzip",
+                    "package",
+                    &files,
+                    &get,
+                    up_dir.as_bytes(),
+                    b"http://example.test/uploads",
+                    abspath,
+                    admin_base,
+                ),
+                "upload_error" => {
+                    let mut f = PhpArray::new();
+                    put(&mut f, "name", text("bad.zip"));
+                    put(&mut f, "type", text("application/zip"));
+                    put(&mut f, "tmp_name", text(""));
+                    put(&mut f, "error", Value::Int(1));
+                    put(&mut f, "size", Value::Int(0));
+                    put(&mut files, "pluginzip", Value::Array(f));
+                    FileUploadUpgrader::new(
+                        ctx,
+                        "pluginzip",
+                        "package",
+                        &files,
+                        &get,
+                        up_dir.as_bytes(),
+                        b"http://example.test/uploads",
+                        abspath,
+                        admin_base,
+                    )
+                }
+                "numeric_missing" => {
+                    put(&mut get, "package", text("999999"));
+                    FileUploadUpgrader::new(
+                        ctx,
+                        "pluginzip",
+                        "package",
+                        &files,
+                        &get,
+                        up_dir.as_bytes(),
+                        b"http://example.test/uploads",
+                        abspath,
+                        admin_base,
+                    )
+                }
+                "numeric_existing" => {
+                    put(&mut get, "package", text("2001"));
+                    FileUploadUpgrader::new(
+                        ctx,
+                        "pluginzip",
+                        "package",
+                        &files,
+                        &get,
+                        up_dir.as_bytes(),
+                        b"http://example.test/uploads",
+                        abspath,
+                        admin_base,
+                    )
+                }
+                "compat_file_cleanup" => {
+                    let target = format!("{up_dir}/legacy-pkg.zip");
+                    let _ = std::fs::write(&target, b"dummy");
+                    put(&mut get, "package", text("legacy-pkg.zip"));
+                    FileUploadUpgrader::new(
+                        ctx,
+                        "pluginzip",
+                        "package",
+                        &files,
+                        &get,
+                        up_dir.as_bytes(),
+                        b"http://example.test/uploads",
+                        abspath,
+                        admin_base,
+                    )
+                }
+                "compat_missing" => {
+                    put(&mut get, "package", text("does-not-exist.zip"));
+                    FileUploadUpgrader::new(
+                        ctx,
+                        "pluginzip",
+                        "package",
+                        &files,
+                        &get,
+                        up_dir.as_bytes(),
+                        b"http://example.test/uploads",
+                        abspath,
+                        admin_base,
+                    )
+                }
+                _ => Err("unknown mode".to_owned()),
+            };
+            match res {
+                Ok(u) => {
+                    put(&mut out, "ok", Value::Bool(true));
+                    if mode == "numeric_existing" {
+                        put(&mut out, "id", Value::Int(u.id));
+                        put(&mut out, "filename", Value::String(u.filename.clone()));
+                        put(&mut out, "has_package", Value::Bool(!u.package.is_empty()));
+                    } else if mode == "compat_file_cleanup" {
+                        let target = format!("{up_dir}/legacy-pkg.zip");
+                        let existed_before = std::path::Path::new(&target).exists();
+                        let cleaned = u.cleanup(ctx);
+                        let existed_after = std::path::Path::new(&target).exists();
+                        let pkg_str =
+                            String::from_utf8_lossy(&u.package).replace(&up_dir, "<UPLOADS>");
+                        put(&mut out, "id", Value::Int(u.id));
+                        put(&mut out, "filename", Value::String(u.filename.clone()));
+                        put(&mut out, "package", text(&pkg_str));
+                        put(&mut out, "existed_before", Value::Bool(existed_before));
+                        put(&mut out, "cleaned", Value::Bool(cleaned));
+                        put(&mut out, "existed_after", Value::Bool(existed_after));
+                    }
+                }
+                Err(msg) => {
+                    put(&mut out, "ok", Value::Bool(false));
+                    put(&mut out, "die", text(&msg));
+                }
+            }
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
