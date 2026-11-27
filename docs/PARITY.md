@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 115 |
-| class | 824 | 490 |
+| class | 824 | 493 |
 | cli-command | 415 | 221 |
-| function | 4383 | 3023 |
-| hook | 3110 | 1043 |
-| method | 7528 | 4632 |
+| function | 4383 | 3032 |
+| hook | 3110 | 1055 |
+| method | 7528 | 4717 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -494,9 +494,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Debug_Data | wp-admin/includes/class-wp-debug-data.php | verified | src/admin/site_health.rs::info_tab; admin:core, admin:core-writes |
 | class | WP_Filesystem_Base | wp-admin/includes/class-wp-filesystem-base.php | verified | src/admin/filesystem_direct.rs::FsBase; taxonomy-api:fs-direct |
 | class | WP_Filesystem_Direct | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect; taxonomy-api:fs-direct |
-| class | WP_Filesystem_FTPext | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| class | WP_Filesystem_ftpsockets | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| class | WP_Filesystem_SSH2 | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
+| class | WP_Filesystem_FTPext | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext; taxonomy-api:fs-remote |
+| class | WP_Filesystem_ftpsockets | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets; taxonomy-api:fs-remote |
+| class | WP_Filesystem_SSH2 | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2; taxonomy-api:fs-remote |
 | class | WP_Importer | wp-admin/includes/class-wp-importer.php | not started |  |
 | class | WP_Internal_Pointers | wp-admin/includes/class-wp-internal-pointers.php | verified | wprs-admin::upgrade (1 ported method(s)); installer:fresh-site |
 | class | WP_Links_List_Table | wp-admin/includes/class-wp-links-list-table.php | verified | admin::links::manager (core Links screen table and row actions); admin:core-writes |
@@ -3737,43 +3737,43 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_typography_get_css_variable_inline_style | wp-includes/deprecated.php | not started |  |
 | function | wp_unregister_GLOBALS | wp-includes/deprecated.php | verified | src/deprecated_pure.rs; suite:_search_terms_tidy |
 | function | wp_update_https_detection_errors | wp-includes/deprecated.php | not started |  |
-| function | _oembed_create_xml | wp-includes/embed.php | implemented | wprs-rest::oembed::format_xml; http:rest-oembed-embed-local-post, http:rest-oembed-proxy-post, editor:anonymous:oembed-embed-xml, http:rest-oembed-proxy-page-xml-format, media:upload:rest-oembed-embed-xml |
+| function | _oembed_create_xml | wp-includes/embed.php | implemented | wprs-rest::oembed::format_xml; http:rest-oembed-embed-local-post, http:rest-oembed-proxy-post, editor:anonymous:oembed-embed-xml, http:rest-oembed-proxy-page-xml-format, media:upload:rest-oembed-embed-xml, taxonomy-api:embed-functions |
 | function | _oembed_filter_feed_content | wp-includes/embed.php | verified | wprs-feeds::content; http:feed |
-| function | _oembed_rest_pre_serve_request | wp-includes/embed.php | implemented | wprs-rest::oembed::serve_xml; media:upload:rest-oembed-embed-xml |
-| function | _wp_oembed_get_object | wp-includes/embed.php | not started |  |
+| function | _oembed_rest_pre_serve_request | wp-includes/embed.php | implemented | wprs-rest::oembed::serve_xml; media:upload:rest-oembed-embed-xml, taxonomy-api:embed-functions |
+| function | _wp_oembed_get_object | wp-includes/embed.php | verified | src/embed_helpers.rs::with_oembed_object; taxonomy-api:embed-functions |
 | function | enqueue_embed_scripts | wp-includes/embed.php | verified | src/embed_template.rs::enqueue_embed_scripts; suite:print_embed_sharing_button |
-| function | get_oembed_endpoint_url | wp-includes/embed.php | implemented | wprs-theme::page::oembed_discovery_links; http:post-1, http:page-2 |
-| function | get_oembed_response_data | wp-includes/embed.php | implemented | wprs-rest::oembed::local_oembed_data; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml |
-| function | get_oembed_response_data_for_url | wp-includes/embed.php | implemented | wprs-rest::oembed::local_oembed_data; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml |
-| function | get_oembed_response_data_rich | wp-includes/embed.php | implemented | wprs-rest::oembed::local_oembed_data; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml |
+| function | get_oembed_endpoint_url | wp-includes/embed.php | implemented | wprs-theme::page::oembed_discovery_links; http:post-1, http:page-2, taxonomy-api:embed-functions |
+| function | get_oembed_response_data | wp-includes/embed.php | implemented | wprs-rest::oembed::local_oembed_data; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml, taxonomy-api:embed-functions |
+| function | get_oembed_response_data_for_url | wp-includes/embed.php | implemented | wprs-rest::oembed::local_oembed_data; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml, taxonomy-api:embed-functions |
+| function | get_oembed_response_data_rich | wp-includes/embed.php | implemented | wprs-rest::oembed::local_oembed_data; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml, taxonomy-api:embed-functions |
 | function | get_post_embed_html | wp-includes/embed.php | verified | wp-includes/wprs-theme/src/page.rs::post_embed_html_for; http:home |
-| function | get_post_embed_url | wp-includes/embed.php | not started |  |
+| function | get_post_embed_url | wp-includes/embed.php | verified | wprs-theme::page::get_post_embed_url; taxonomy-api:embed-functions |
 | function | print_embed_comments_button | wp-includes/embed.php | verified | src/embed_template.rs::print_embed_comments_button; suite:print_embed_sharing_button |
-| function | print_embed_scripts | wp-includes/embed.php | not started |  |
+| function | print_embed_scripts | wp-includes/embed.php | verified | wprs-theme::page::print_embed_scripts; taxonomy-api:embed-functions |
 | function | print_embed_sharing_button | wp-includes/embed.php | verified | src/embed_template.rs::print_embed_sharing_button; suite:print_embed_sharing_button |
-| function | print_embed_sharing_dialog | wp-includes/embed.php | not started |  |
+| function | print_embed_sharing_dialog | wp-includes/embed.php | verified | src/embed_template.rs::print_embed_sharing_dialog; taxonomy-api:embed-functions |
 | function | the_embed_site_title | wp-includes/embed.php | verified | src/embed_template.rs::the_embed_site_title; suite:print_embed_sharing_button |
 | function | the_excerpt_embed | wp-includes/embed.php | verified | src/embed_template.rs::the_excerpt_embed; suite:print_embed_sharing_button |
 | function | wp_embed_defaults | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_defaults; suite:wp_embed_defaults |
-| function | wp_embed_excerpt_attachment | wp-includes/embed.php | not started |  |
+| function | wp_embed_excerpt_attachment | wp-includes/embed.php | verified | src/embed_template.rs::wp_embed_excerpt_attachment; taxonomy-api:embed-functions |
 | function | wp_embed_excerpt_more | wp-includes/embed.php | verified | src/embed_template.rs::wp_embed_excerpt_more; suite:print_embed_sharing_button |
 | function | wp_embed_handler_audio | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_handler_audio; suite:WP_Embed::get_embed_handler_html |
 | function | wp_embed_handler_video | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_handler_video; suite:WP_Embed::get_embed_handler_html |
-| function | wp_embed_handler_youtube | wp-includes/embed.php | not started |  |
+| function | wp_embed_handler_youtube | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_handler_youtube; taxonomy-api:embed-functions |
 | function | wp_embed_register_handler | wp-includes/embed.php | verified | src/embed_helpers.rs::WpEmbed::register_handler; suite:WP_Embed::get_embed_handler_html |
 | function | wp_embed_unregister_handler | wp-includes/embed.php | verified | src/embed_helpers.rs::WpEmbed::unregister_handler; suite:WP_Embed::get_embed_handler_html |
-| function | wp_enqueue_embed_styles | wp-includes/embed.php | not started |  |
+| function | wp_enqueue_embed_styles | wp-includes/embed.php | verified | src/embed_template.rs::wp_enqueue_embed_styles; taxonomy-api:embed-functions |
 | function | wp_filter_oembed_iframe_title_attribute | wp-includes/embed.php | verified | wprs-http-client::oembed::wp_filter_oembed_iframe_title_attribute; http_client:oembed-get-html-rich-iframe |
 | function | wp_filter_oembed_result | wp-includes/embed.php | verified | wprs-http-client::oembed::wp_filter_oembed_result; http_client:oembed-get-html-rich, http_client:oembed-get-html-rich-iframe |
-| function | wp_filter_pre_oembed_result | wp-includes/embed.php | implemented | wprs-feeds::content::filter_pre_oembed_result; media:upload:front-media-oembed-local |
+| function | wp_filter_pre_oembed_result | wp-includes/embed.php | implemented | wprs-feeds::content::filter_pre_oembed_result; media:upload:front-media-oembed-local, taxonomy-api:embed-functions |
 | function | wp_maybe_enqueue_oembed_host_js | wp-includes/embed.php | verified | wprs-feeds::content::maybe_enqueue_oembed_host_js (block themes; classic late enqueue unsupported); synced_blocks_check:embed |
-| function | wp_maybe_load_embeds | wp-includes/embed.php | not started |  |
-| function | wp_oembed_add_discovery_links | wp-includes/embed.php | implemented | wprs-theme::page::oembed_discovery_links; http:home, http:post-1, http:page-2 |
+| function | wp_maybe_load_embeds | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_maybe_load_embeds; taxonomy-api:embed-functions |
+| function | wp_oembed_add_discovery_links | wp-includes/embed.php | implemented | wprs-theme::page::oembed_discovery_links; http:home, http:post-1, http:page-2, taxonomy-api:embed-functions |
 | function | wp_oembed_add_host_js | wp-includes/embed.php | verified | src/embed_template.rs::wp_oembed_add_host_js; suite:print_embed_sharing_button |
 | function | wp_oembed_add_provider | wp-includes/embed.php | verified | wprs-http-client::oembed::WpOEmbed::add_provider; http_client:oembed-add-provider-wildcard, http_client:oembed-add-provider-regex |
 | function | wp_oembed_ensure_format | wp-includes/embed.php | verified | wprs-http-client::oembed::wp_oembed_ensure_format; http_client:oembed-ensure-format-json, http_client:oembed-ensure-format-xml, http_client:oembed-ensure-format-invalid |
 | function | wp_oembed_get | wp-includes/embed.php | verified | wprs-http-client::oembed::wp_oembed_get; http_client:oembed-get-json, http_client:oembed-get-xml, http_client:oembed-get-unknown |
-| function | wp_oembed_register_route | wp-includes/embed.php | not started |  |
+| function | wp_oembed_register_route | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_oembed_register_route; taxonomy-api:embed-functions |
 | function | wp_oembed_remove_provider | wp-includes/embed.php | verified | wprs-http-client::oembed::WpOEmbed::remove_provider; http_client:oembed-remove-provider |
 | function | wp_get_extension_error_description | wp-includes/error-protection.php | not started |  |
 | function | wp_is_fatal_error_handler_enabled | wp-includes/error-protection.php | not started |  |
@@ -7653,23 +7653,23 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_img_tag_add_decoding_attr | wp-includes/deprecated.php | not started |  |
 | hook | wp_img_tag_add_loading_attr | wp-includes/deprecated.php | not started |  |
 | hook | embed_defaults | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_defaults; suite:wp_embed_defaults |
-| hook | embed_html | wp-includes/embed.php | not started |  |
+| hook | embed_html | wp-includes/embed.php | verified | wprs-theme::page::post_embed_html_with_url; taxonomy-api:embed-functions |
 | hook | embed_site_title_html | wp-includes/embed.php | verified | src/embed_template.rs::the_embed_site_title; suite:print_embed_sharing_button |
 | hook | enqueue_embed_scripts | wp-includes/embed.php | verified | src/embed_template.rs::enqueue_embed_scripts; suite:print_embed_sharing_button |
-| hook | load_default_embeds | wp-includes/embed.php | not started |  |
-| hook | oembed_discovery_links | wp-includes/embed.php | not started |  |
-| hook | oembed_endpoint_url | wp-includes/embed.php | not started |  |
-| hook | oembed_iframe_title_attribute | wp-includes/embed.php | not started |  |
-| hook | oembed_min_max_width | wp-includes/embed.php | not started |  |
-| hook | oembed_request_post_id | wp-includes/embed.php | not started |  |
-| hook | oembed_response_data | wp-includes/embed.php | not started |  |
-| hook | post_embed_url | wp-includes/embed.php | not started |  |
+| hook | load_default_embeds | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_maybe_load_embeds; taxonomy-api:embed-functions |
+| hook | oembed_discovery_links | wp-includes/embed.php | verified | wprs-theme::page::wp_oembed_add_discovery_links; taxonomy-api:embed-functions |
+| hook | oembed_endpoint_url | wp-includes/embed.php | verified | wprs-theme::page::get_oembed_endpoint_url; taxonomy-api:embed-functions |
+| hook | oembed_iframe_title_attribute | wp-includes/embed.php | verified | wprs-http-client::oembed::wp_filter_oembed_iframe_title_attribute; taxonomy-api:embed-functions |
+| hook | oembed_min_max_width | wp-includes/embed.php | verified | wprs-rest::oembed::get_oembed_response_data; taxonomy-api:embed-functions |
+| hook | oembed_request_post_id | wp-includes/embed.php | verified | wprs-rest::oembed::get_oembed_response_data_for_url; taxonomy-api:embed-functions |
+| hook | oembed_response_data | wp-includes/embed.php | verified | wprs-rest::oembed::get_oembed_response_data; taxonomy-api:embed-functions |
+| hook | post_embed_url | wp-includes/embed.php | verified | wprs-theme::page::get_post_embed_url; taxonomy-api:embed-functions |
 | hook | the_excerpt_embed | wp-includes/embed.php | verified | src/embed_template.rs::the_excerpt_embed; suite:print_embed_sharing_button |
-| hook | wp_audio_embed_handler | wp-includes/embed.php | not started |  |
+| hook | wp_audio_embed_handler | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_maybe_load_embeds; taxonomy-api:embed-functions |
 | hook | wp_embed_handler_audio | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_handler_audio; suite:WP_Embed::get_embed_handler_html |
 | hook | wp_embed_handler_video | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_handler_video; suite:WP_Embed::get_embed_handler_html |
-| hook | wp_embed_handler_youtube | wp-includes/embed.php | not started |  |
-| hook | wp_video_embed_handler | wp-includes/embed.php | not started |  |
+| hook | wp_embed_handler_youtube | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_embed_handler_youtube; taxonomy-api:embed-functions |
+| hook | wp_video_embed_handler | wp-includes/embed.php | verified | src/embed_helpers.rs::wp_maybe_load_embeds; taxonomy-api:embed-functions |
 | hook | wp_fatal_error_handler_enabled | wp-includes/error-protection.php | not started |  |
 | hook | atom_comments_ns | wp-includes/feed-atom-comments.php | not started |  |
 | hook | atom_ns | wp-includes/feed-atom-comments.php | not started |  |
@@ -9600,91 +9600,91 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Filesystem_Direct::rmdir | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::rmdir; taxonomy-api:fs-direct |
 | method | WP_Filesystem_Direct::size | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::size; taxonomy-api:fs-direct |
 | method | WP_Filesystem_Direct::touch | wp-admin/includes/class-wp-filesystem-direct.php | verified | src/admin/filesystem_direct.rs::FsDirect::touch; taxonomy-api:fs-direct |
-| method | WP_Filesystem_FTPext::__construct | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::__destruct | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::atime | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::chdir | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::chmod | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::connect | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::copy | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::cwd | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::delete | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::dirlist | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::exists | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::get_contents | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::get_contents_array | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::getchmod | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::group | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::is_dir | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::is_file | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::is_readable | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::is_writable | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::mkdir | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::move | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::mtime | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::owner | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::parselisting | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::put_contents | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::rmdir | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::size | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_FTPext::touch | wp-admin/includes/class-wp-filesystem-ftpext.php | not started |  |
-| method | WP_Filesystem_ftpsockets::__construct | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::__destruct | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::atime | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::chdir | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::chmod | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::connect | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::copy | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::cwd | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::delete | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::dirlist | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::exists | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::get_contents | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::get_contents_array | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::getchmod | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::group | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::is_dir | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::is_file | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::is_readable | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::is_writable | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::mkdir | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::move | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::mtime | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::owner | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::put_contents | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::rmdir | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::size | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_ftpsockets::touch | wp-admin/includes/class-wp-filesystem-ftpsockets.php | not started |  |
-| method | WP_Filesystem_SSH2::__construct | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::atime | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::chdir | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::chgrp | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::chmod | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::chown | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::connect | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::copy | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::cwd | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::delete | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::dirlist | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::exists | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::get_contents | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::get_contents_array | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::getchmod | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::group | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::is_dir | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::is_file | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::is_readable | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::is_writable | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::mkdir | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::move | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::mtime | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::owner | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::put_contents | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::rmdir | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::run_command | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::sftp_path | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::size | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
-| method | WP_Filesystem_SSH2::touch | wp-admin/includes/class-wp-filesystem-ssh2.php | not started |  |
+| method | WP_Filesystem_FTPext::__construct | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::new; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::__destruct | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::destruct; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::atime | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::atime; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::chdir | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::chdir; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::chmod | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::chmod; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::connect | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::connect; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::copy | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::copy; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::cwd | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::cwd; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::delete | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::delete; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::dirlist | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::dirlist; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::exists | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::exists; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::get_contents | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::get_contents; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::get_contents_array | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::get_contents_array; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::getchmod | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::getchmod; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::group | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::group; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::is_dir | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::is_dir; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::is_file | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::is_file; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::is_readable | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::is_readable; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::is_writable | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::is_writable; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::mkdir | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::mkdir; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::move | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::move_path; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::mtime | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::mtime; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::owner | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::owner; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::parselisting | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::parselisting; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::put_contents | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::put_contents; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::rmdir | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::rmdir; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::size | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::size; taxonomy-api:fs-remote |
+| method | WP_Filesystem_FTPext::touch | wp-admin/includes/class-wp-filesystem-ftpext.php | verified | src/admin/filesystem_remote.rs::FsFtpext::touch; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::__construct | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::new; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::__destruct | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::destruct; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::atime | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::atime; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::chdir | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::chdir; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::chmod | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::chmod; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::connect | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::connect; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::copy | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::copy; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::cwd | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::cwd; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::delete | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::delete; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::dirlist | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::dirlist; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::exists | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::exists; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::get_contents | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::get_contents; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::get_contents_array | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::get_contents_array; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::getchmod | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::getchmod; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::group | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::group; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::is_dir | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::is_dir; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::is_file | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::is_file; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::is_readable | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::is_readable; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::is_writable | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::is_writable; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::mkdir | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::mkdir; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::move | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::move_path; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::mtime | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::mtime; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::owner | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::owner; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::put_contents | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::put_contents; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::rmdir | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::rmdir; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::size | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::size; taxonomy-api:fs-remote |
+| method | WP_Filesystem_ftpsockets::touch | wp-admin/includes/class-wp-filesystem-ftpsockets.php | verified | src/admin/filesystem_remote.rs::FsFtpsockets::touch; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::__construct | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::new; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::atime | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::atime; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::chdir | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::chdir; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::chgrp | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::chgrp; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::chmod | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::chmod; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::chown | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::chown; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::connect | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::connect; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::copy | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::copy; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::cwd | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::cwd; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::delete | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::delete; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::dirlist | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::dirlist; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::exists | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::exists; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::get_contents | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::get_contents; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::get_contents_array | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::get_contents_array; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::getchmod | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::getchmod; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::group | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::group; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::is_dir | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::is_dir; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::is_file | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::is_file; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::is_readable | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::is_readable; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::is_writable | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::is_writable; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::mkdir | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::mkdir; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::move | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::move_path; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::mtime | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::mtime; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::owner | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::owner; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::put_contents | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::put_contents; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::rmdir | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::rmdir; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::run_command | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::run_command; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::sftp_path | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::sftp_path; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::size | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::size; taxonomy-api:fs-remote |
+| method | WP_Filesystem_SSH2::touch | wp-admin/includes/class-wp-filesystem-ssh2.php | verified | src/admin/filesystem_remote.rs::FsSsh2::touch; taxonomy-api:fs-remote |
 | method | WP_Importer::bump_request_timeout | wp-admin/includes/class-wp-importer.php | not started |  |
 | method | WP_Importer::cmpr_strlen | wp-admin/includes/class-wp-importer.php | not started |  |
 | method | WP_Importer::count_imported_posts | wp-admin/includes/class-wp-importer.php | not started |  |
