@@ -3520,6 +3520,369 @@ fn dispatch(
             put(&mut res, "search", Value::Array(searches));
             Value::Array(res)
         }
+        "rest_term_meta_fields" => {
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let m = wprs_rest::taxonomy_controllers::WpRestTermMetaFields::new(tax);
+            let mut out = PhpArray::new();
+            put(&mut out, "meta_type", text(m.get_meta_type()));
+            put(&mut out, "meta_subtype", text(m.get_meta_subtype()));
+            put(&mut out, "rest_field_type", text(m.get_rest_field_type()));
+            put(&mut out, "schema", Value::Array(m.get_field_schema()));
+            Value::Array(out)
+        }
+        "rest_tax_construct" => {
+            let c = wprs_rest::taxonomy_controllers::WpRestTaxonomiesController::new();
+            let mut out = PhpArray::new();
+            put(&mut out, "namespace", text(&c.namespace));
+            put(&mut out, "rest_base", text(&c.rest_base));
+            Value::Array(out)
+        }
+        "rest_tax_register_routes" => {
+            let c = wprs_rest::taxonomy_controllers::WpRestTaxonomiesController::new();
+            let routes = c.register_routes();
+            let mut keys = PhpArray::new();
+            for (i, (k, _)) in routes.iter().enumerate() {
+                if let Key::String(s) = k {
+                    keys.insert(Key::Int(i as i64), Value::String(s.clone()));
+                }
+            }
+            Value::Array(keys)
+        }
+        "rest_tax_collection_params" => {
+            let c = wprs_rest::taxonomy_controllers::WpRestTaxonomiesController::new();
+            Value::Array(c.get_collection_params())
+        }
+        "rest_tax_item_schema" => {
+            let c = wprs_rest::taxonomy_controllers::WpRestTaxonomiesController::new();
+            Value::Array(c.get_item_schema())
+        }
+        "rest_tax_get_items_perm" => {
+            use wprs_rest::RestContext;
+            let uid = args.first().and_then(Json::as_u64).unwrap_or(0);
+            let req = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            ctx.set_current_user(uid);
+            let c = wprs_rest::taxonomy_controllers::WpRestTaxonomiesController::new();
+            let res = c
+                .get_items_permissions_check(ctx, reg, &req)
+                .map_err(|_| QueryError::Unsupported("rest_tax_get_items_perm"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_tax_get_items" => {
+            use wprs_rest::RestContext;
+            let uid = args.first().and_then(Json::as_u64).unwrap_or(0);
+            let req = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            let method = args.get(2).and_then(Json::as_str).unwrap_or("GET");
+            ctx.set_current_user(uid);
+            let c = wprs_rest::taxonomy_controllers::WpRestTaxonomiesController::new();
+            let res = c
+                .get_items(ctx, reg, &req, method)
+                .map_err(|_| QueryError::Unsupported("rest_tax_get_items"))?;
+            ctx.set_current_user(0);
+            // Return sorted taxonomy keys + status for stable comparison against WP.
+            let mut out = PhpArray::new();
+            if let Value::Array(r) = &res {
+                put(
+                    &mut out,
+                    "status",
+                    r.get_bytes(b"status").cloned().unwrap_or(Value::Int(200)),
+                );
+                let mut keys = Vec::new();
+                if let Some(Value::Array(data)) = r.get_bytes(b"data") {
+                    for (k, _) in data.iter() {
+                        if let Key::String(s) = k {
+                            keys.push(String::from_utf8_lossy(s).into_owned());
+                        }
+                    }
+                }
+                let mut ka = PhpArray::new();
+                for (i, k) in keys.into_iter().enumerate() {
+                    ka.insert(Key::Int(i as i64), text(&k));
+                }
+                put(&mut out, "keys", Value::Array(ka));
+            }
+            Value::Array(out)
+        }
+        "rest_tax_get_item_perm" => {
+            use wprs_rest::RestContext;
+            let uid = args.first().and_then(Json::as_u64).unwrap_or(0);
+            let req = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            ctx.set_current_user(uid);
+            let c = wprs_rest::taxonomy_controllers::WpRestTaxonomiesController::new();
+            let res = c
+                .get_item_permissions_check(ctx, reg, &req)
+                .map_err(|_| QueryError::Unsupported("rest_tax_get_item_perm"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_tax_get_item" => {
+            use wprs_rest::RestContext;
+            let uid = args.first().and_then(Json::as_u64).unwrap_or(0);
+            let req = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            let method = args.get(2).and_then(Json::as_str).unwrap_or("GET");
+            ctx.set_current_user(uid);
+            let c = wprs_rest::taxonomy_controllers::WpRestTaxonomiesController::new();
+            let res = c
+                .get_item(ctx, reg, &req, method)
+                .map_err(|_| QueryError::Unsupported("rest_tax_get_item"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_tax_prepare_links" => {
+            let tax_name = args.first().and_then(Json::as_str).unwrap_or("category");
+            let c = wprs_rest::taxonomy_controllers::WpRestTaxonomiesController::new();
+            let Some(tax) = reg.get(tax_name.as_bytes()).cloned() else {
+                return Ok(Value::Null);
+            };
+            Value::Array(
+                c.prepare_links(ctx, &tax)
+                    .map_err(|_| QueryError::Unsupported("rest_tax_prepare_links"))?,
+            )
+        }
+        "rest_terms_construct" => {
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            let mut out = PhpArray::new();
+            put(&mut out, "taxonomy", text(&c.taxonomy));
+            put(&mut out, "rest_base", text(&c.rest_base));
+            put(&mut out, "namespace", text(&c.namespace));
+            Value::Array(out)
+        }
+        "rest_terms_allowed" => {
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new("category", reg);
+            Value::Bool(c.check_is_taxonomy_allowed(tax, reg))
+        }
+        "rest_terms_register_routes" => {
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            let routes = c.register_routes(reg);
+            let mut keys = PhpArray::new();
+            for (i, (k, _)) in routes.iter().enumerate() {
+                if let Key::String(s) = k {
+                    keys.insert(Key::Int(i as i64), Value::String(s.clone()));
+                }
+            }
+            Value::Array(keys)
+        }
+        "rest_terms_collection_params" => {
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            Value::Array(c.get_collection_params(ctx, reg))
+        }
+        "rest_terms_item_schema" => {
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            Value::Array(c.get_item_schema(reg))
+        }
+        "rest_terms_get_term" => {
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let id = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            c.get_term(ctx, reg, id)
+                .map_err(|_| QueryError::Unsupported("rest_terms_get_term"))?
+        }
+        "rest_terms_get_item_perm" => {
+            use wprs_rest::RestContext;
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let uid = args.get(1).and_then(Json::as_u64).unwrap_or(0);
+            let req = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            ctx.set_current_user(uid);
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            let res = c
+                .get_item_permissions_check(ctx, reg, &req)
+                .map_err(|_| QueryError::Unsupported("rest_terms_get_item_perm"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_terms_get_item" => {
+            use wprs_rest::RestContext;
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let uid = args.get(1).and_then(Json::as_u64).unwrap_or(0);
+            let req = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            let method = args.get(3).and_then(Json::as_str).unwrap_or("GET");
+            ctx.set_current_user(uid);
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            let res = c
+                .get_item(ctx, reg, &req, method)
+                .map_err(|_| QueryError::Unsupported("rest_terms_get_item"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_terms_get_items" => {
+            use wprs_rest::RestContext;
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let uid = args.get(1).and_then(Json::as_u64).unwrap_or(0);
+            let req = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            let method = args.get(3).and_then(Json::as_str).unwrap_or("GET");
+            ctx.set_current_user(uid);
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            let res = c
+                .get_items(ctx, reg, &req, method)
+                .map_err(|_| QueryError::Unsupported("rest_terms_get_items"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_terms_prepare_db" => {
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let req = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            c.prepare_item_for_database(ctx, reg, &req)
+                .map_err(|_| QueryError::Unsupported("rest_terms_prepare_db"))?
+        }
+        "rest_terms_create_perm" => {
+            use wprs_rest::RestContext;
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let uid = args.get(1).and_then(Json::as_u64).unwrap_or(0);
+            ctx.set_current_user(uid);
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            let res = c
+                .create_item_permissions_check(ctx, reg)
+                .map_err(|_| QueryError::Unsupported("rest_terms_create_perm"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_terms_create" => {
+            use wprs_rest::RestContext;
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let uid = args.get(1).and_then(Json::as_u64).unwrap_or(1);
+            let req = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            ctx.set_current_user(uid);
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            let res = c
+                .create_item(ctx, reg, &req)
+                .map_err(|_| QueryError::Unsupported("rest_terms_create"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_terms_update_perm" => {
+            use wprs_rest::RestContext;
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let uid = args.get(1).and_then(Json::as_u64).unwrap_or(0);
+            let req = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            ctx.set_current_user(uid);
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            let res = c
+                .update_item_permissions_check(ctx, reg, &req)
+                .map_err(|_| QueryError::Unsupported("rest_terms_update_perm"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_terms_update" => {
+            use wprs_rest::RestContext;
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let uid = args.get(1).and_then(Json::as_u64).unwrap_or(1);
+            let req = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            ctx.set_current_user(uid);
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            let res = c
+                .update_item(ctx, reg, &req)
+                .map_err(|_| QueryError::Unsupported("rest_terms_update"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_terms_delete_perm" => {
+            use wprs_rest::RestContext;
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let uid = args.get(1).and_then(Json::as_u64).unwrap_or(0);
+            let req = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            ctx.set_current_user(uid);
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            let res = c
+                .delete_item_permissions_check(ctx, reg, &req)
+                .map_err(|_| QueryError::Unsupported("rest_terms_delete_perm"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_terms_delete" => {
+            use wprs_rest::RestContext;
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let uid = args.get(1).and_then(Json::as_u64).unwrap_or(1);
+            let req = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            ctx.set_current_user(uid);
+            let c = wprs_rest::taxonomy_controllers::WpRestTermsController::new(tax, reg);
+            let res = c
+                .delete_item(ctx, reg, &req)
+                .map_err(|_| QueryError::Unsupported("rest_terms_delete"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_term_search_construct" => {
+            let h = wprs_rest::taxonomy_controllers::WpRestTermSearchHandler::new(reg);
+            let mut out = PhpArray::new();
+            put(&mut out, "type", text(&h.type_name));
+            let mut subs = PhpArray::new();
+            for (i, s) in h.subtypes.iter().enumerate() {
+                subs.insert(Key::Int(i as i64), text(s));
+            }
+            put(&mut out, "subtypes", Value::Array(subs));
+            Value::Array(out)
+        }
+        "rest_term_search_items" => {
+            let req = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let h = wprs_rest::taxonomy_controllers::WpRestTermSearchHandler::new(reg);
+            Value::Array(
+                h.search_items(ctx, reg, &req)
+                    .map_err(|_| QueryError::Unsupported("rest_term_search_items"))?,
+            )
+        }
+        "rest_term_search_prepare_item" => {
+            let id = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let fields: Vec<&str> = args
+                .get(1)
+                .and_then(Json::as_array)
+                .map(|a| a.iter().filter_map(Json::as_str).collect())
+                .unwrap_or_default();
+            let h = wprs_rest::taxonomy_controllers::WpRestTermSearchHandler::new(reg);
+            Value::Array(
+                h.prepare_item(ctx, reg, id, &fields)
+                    .map_err(|_| QueryError::Unsupported("rest_term_search_prepare_item"))?,
+            )
+        }
+        "rest_term_search_prepare_links" => {
+            let id = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let h = wprs_rest::taxonomy_controllers::WpRestTermSearchHandler::new(reg);
+            Value::Array(
+                h.prepare_item_links(ctx, reg, id)
+                    .map_err(|_| QueryError::Unsupported("rest_term_search_prepare_links"))?,
+            )
+        }
+        "sitemaps_tax_construct" => {
+            let s = wprs_rest::taxonomy_controllers::WpSitemapsTaxonomies::new();
+            let mut out = PhpArray::new();
+            put(&mut out, "name", text(&s.name));
+            put(&mut out, "object_type", text(&s.object_type));
+            Value::Array(out)
+        }
+        "sitemaps_tax_subtypes" => {
+            let s = wprs_rest::taxonomy_controllers::WpSitemapsTaxonomies::new();
+            let subs = s.get_object_subtypes(ctx, reg);
+            let mut keys = PhpArray::new();
+            for (i, (k, _)) in subs.iter().enumerate() {
+                if let Key::String(b) = k {
+                    keys.insert(Key::Int(i as i64), Value::String(b.clone()));
+                }
+            }
+            Value::Array(keys)
+        }
+        "sitemaps_tax_query_args" => {
+            let tax = args.first().and_then(Json::as_str).unwrap_or("category");
+            let s = wprs_rest::taxonomy_controllers::WpSitemapsTaxonomies::new();
+            Value::Array(s.get_taxonomies_query_args(ctx, tax))
+        }
+        "sitemaps_tax_url_list" => {
+            let page = args.first().and_then(Json::as_i64).unwrap_or(1);
+            let tax = args.get(1).and_then(Json::as_str).unwrap_or("");
+            let s = wprs_rest::taxonomy_controllers::WpSitemapsTaxonomies::new();
+            s.get_url_list(ctx, reg, page, tax)
+                .map_err(|_| QueryError::Unsupported("sitemaps_tax_url_list"))?
+        }
+        "sitemaps_tax_max_pages" => {
+            let tax = args.first().and_then(Json::as_str).unwrap_or("");
+            let s = wprs_rest::taxonomy_controllers::WpSitemapsTaxonomies::new();
+            s.get_max_num_pages(ctx, reg, tax)
+                .map_err(|_| QueryError::Unsupported("sitemaps_tax_max_pages"))?
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

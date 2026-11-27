@@ -2496,6 +2496,309 @@ foreach ($input['calls'] as $case) {
             $_FILES = $old_files;
             break;
         }
+        case 'rest_term_meta_fields': {
+            $tax = (string) ($cargs[0] ?? 'category');
+            $m = new WP_REST_Term_Meta_Fields($tax);
+            $rm = new ReflectionMethod($m, 'get_meta_type');
+            $rm->setAccessible(true);
+            $rs = new ReflectionMethod($m, 'get_meta_subtype');
+            $rs->setAccessible(true);
+            $schema = $m->get_field_schema();
+            unset($schema['arg_options']);
+            $val = [
+                'meta_type' => $rm->invoke($m),
+                'meta_subtype' => $rs->invoke($m),
+                'rest_field_type' => $m->get_rest_field_type(),
+                'schema' => $schema,
+            ];
+            break;
+        }
+        case 'rest_tax_construct': {
+            $c = new WP_REST_Taxonomies_Controller();
+            $rn = new ReflectionProperty($c, 'namespace');
+            $rn->setAccessible(true);
+            $rb = new ReflectionProperty($c, 'rest_base');
+            $rb->setAccessible(true);
+            $val = ['namespace' => $rn->getValue($c), 'rest_base' => $rb->getValue($c)];
+            break;
+        }
+        case 'rest_tax_register_routes': {
+            global $wp_rest_server;
+            $old_srv = $wp_rest_server ?? null;
+            $wp_rest_server = new WP_REST_Server();
+            $c = new WP_REST_Taxonomies_Controller();
+            $c->register_routes();
+            $routes = array_values(array_filter(array_keys($wp_rest_server->get_routes()), static function ($r) {
+                return str_starts_with($r, '/wp/v2/taxonomies');
+            }));
+            $wp_rest_server = $old_srv;
+            $val = $routes;
+            break;
+        }
+        case 'rest_tax_collection_params': {
+            $c = new WP_REST_Taxonomies_Controller();
+            $val = $c->get_collection_params();
+            break;
+        }
+        case 'rest_tax_item_schema': {
+            $c = new WP_REST_Taxonomies_Controller();
+            $val = $c->get_item_schema();
+            break;
+        }
+        case 'rest_tax_get_items_perm':
+        case 'rest_tax_get_items':
+        case 'rest_tax_get_item_perm':
+        case 'rest_tax_get_item':
+        case 'rest_tax_prepare_links': {
+            $old_uid = get_current_user_id();
+            $c = new WP_REST_Taxonomies_Controller();
+            if ($fn === 'rest_tax_prepare_links') {
+                $tax = get_taxonomy((string) ($cargs[0] ?? 'category'));
+                $rl = new ReflectionMethod($c, 'prepare_links');
+                $rl->setAccessible(true);
+                $val = $tax ? $rl->invoke($c, $tax) : null;
+            } else {
+                $uid = (int) ($cargs[0] ?? 0);
+                $params = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+                $method = (string) ($cargs[2] ?? 'GET');
+                wp_set_current_user($uid);
+                $req = new WP_REST_Request($method);
+                foreach ($params as $pk => $pv) {
+                    $req->set_param($pk, $pv);
+                }
+                if ($fn === 'rest_tax_get_items_perm') {
+                    $val = $c->get_items_permissions_check($req);
+                } elseif ($fn === 'rest_tax_get_item_perm') {
+                    $val = $c->get_item_permissions_check($req);
+                } elseif ($fn === 'rest_tax_get_items') {
+                    $resp = $c->get_items($req);
+                    $data = $resp->get_data();
+                    $keys = is_array($data) ? array_keys($data) : (is_object($data) ? array_keys((array) $data) : []);
+                    $val = ['status' => $resp->get_status(), 'keys' => $keys];
+                } else {
+                    $resp = $c->get_item($req);
+                    if (is_wp_error($resp)) {
+                        $val = $resp;
+                    } else {
+                        $data = $resp->get_data();
+                        if (isset($data['capabilities']) && is_object($data['capabilities'])) {
+                            $data['capabilities'] = (array) $data['capabilities'];
+                        }
+                        if (isset($data['labels']) && is_object($data['labels'])) {
+                            $data['labels'] = (array) $data['labels'];
+                        }
+                        $raw_links = $resp->get_links();
+                        $norm_links = [];
+                        foreach ($raw_links as $rel => $entries) {
+                            $norm_links[$rel] = $entries[0] ?? [];
+                        }
+                        $val = [
+                            'data' => $data,
+                            'status' => $resp->get_status(),
+                            'links' => $norm_links,
+                            'headers' => $resp->get_headers(),
+                        ];
+                    }
+                }
+            }
+            wp_set_current_user($old_uid);
+            break;
+        }
+        case 'rest_terms_construct':
+        case 'rest_terms_allowed':
+        case 'rest_terms_register_routes':
+        case 'rest_terms_collection_params':
+        case 'rest_terms_item_schema':
+        case 'rest_terms_get_term':
+        case 'rest_terms_get_item_perm':
+        case 'rest_terms_get_item':
+        case 'rest_terms_get_items':
+        case 'rest_terms_prepare_db':
+        case 'rest_terms_create_perm':
+        case 'rest_terms_create':
+        case 'rest_terms_update_perm':
+        case 'rest_terms_update':
+        case 'rest_terms_delete_perm':
+        case 'rest_terms_delete': {
+            $old_uid = get_current_user_id();
+            $tax = (string) ($cargs[0] ?? 'category');
+            $c = new WP_REST_Terms_Controller($fn === 'rest_terms_allowed' ? 'category' : $tax);
+            $norm_term_resp = static function ($resp) {
+                if (is_wp_error($resp)) {
+                    return $resp;
+                }
+                $raw_links = $resp->get_links();
+                $norm_links = [];
+                foreach ($raw_links as $rel => $entries) {
+                    if ($rel === 'https://api.w.org/post_type') {
+                        $norm_links[$rel] = $entries;
+                    } else {
+                        $norm_links[$rel] = $entries[0] ?? [];
+                    }
+                }
+                return [
+                    'data' => $resp->get_data(),
+                    'status' => $resp->get_status(),
+                    'links' => $norm_links,
+                    'headers' => $resp->get_headers(),
+                ];
+            };
+            if ($fn === 'rest_terms_construct') {
+                $rt = new ReflectionProperty($c, 'taxonomy');
+                $rt->setAccessible(true);
+                $rb = new ReflectionProperty($c, 'rest_base');
+                $rb->setAccessible(true);
+                $rn = new ReflectionProperty($c, 'namespace');
+                $rn->setAccessible(true);
+                $val = ['taxonomy' => $rt->getValue($c), 'rest_base' => $rb->getValue($c), 'namespace' => $rn->getValue($c)];
+            } elseif ($fn === 'rest_terms_allowed') {
+                $rm = new ReflectionMethod($c, 'check_is_taxonomy_allowed');
+                $rm->setAccessible(true);
+                $val = $rm->invoke($c, $tax);
+            } elseif ($fn === 'rest_terms_register_routes') {
+                global $wp_rest_server;
+                $old_srv = $wp_rest_server ?? null;
+                $wp_rest_server = new WP_REST_Server();
+                $c->register_routes();
+                $rb = new ReflectionProperty($c, 'rest_base');
+                $rb->setAccessible(true);
+                $prefix = '/wp/v2/' . $rb->getValue($c);
+                $routes = array_values(array_filter(array_keys($wp_rest_server->get_routes()), static function ($r) use ($prefix) {
+                    return str_starts_with($r, $prefix);
+                }));
+                $wp_rest_server = $old_srv;
+                $val = $routes;
+            } elseif ($fn === 'rest_terms_collection_params') {
+                $val = $c->get_collection_params();
+            } elseif ($fn === 'rest_terms_item_schema') {
+                $val = $c->get_public_item_schema();
+            } elseif ($fn === 'rest_terms_get_term') {
+                $rm = new ReflectionMethod($c, 'get_term');
+                $rm->setAccessible(true);
+                $val = $rm->invoke($c, (int) ($cargs[1] ?? 0));
+            } elseif ($fn === 'rest_terms_prepare_db') {
+                $req = new WP_REST_Request('POST');
+                foreach ((is_array($cargs[1] ?? null) ? $cargs[1] : []) as $pk => $pv) {
+                    $req->set_param($pk, $pv);
+                }
+                $val = $c->prepare_item_for_database($req);
+            } elseif ($fn === 'rest_terms_create_perm') {
+                wp_set_current_user((int) ($cargs[1] ?? 0));
+                $val = $c->create_item_permissions_check(new WP_REST_Request('POST'));
+            } else {
+                $uid = (int) ($cargs[1] ?? 0);
+                $params = is_array($cargs[2] ?? null) ? $cargs[2] : [];
+                $method = (string) ($cargs[3] ?? 'GET');
+                wp_set_current_user($uid);
+                $req = new WP_REST_Request($method);
+                foreach ($params as $pk => $pv) {
+                    $req->set_param($pk, $pv);
+                }
+                if ($fn === 'rest_terms_get_item_perm') {
+                    $val = $c->get_item_permissions_check($req);
+                } elseif ($fn === 'rest_terms_get_item') {
+                    $val = $norm_term_resp($c->get_item($req));
+                } elseif ($fn === 'rest_terms_get_items') {
+                    $req->set_param('page', $req->get_param('page') ?? 1);
+                    $req->set_param('per_page', $req->get_param('per_page') ?? 10);
+                    $resp = $c->get_items($req);
+                    if (is_wp_error($resp)) {
+                        $val = $resp;
+                    } else {
+                        $data = $resp->get_data();
+                        if (is_array($data)) {
+                            foreach ($data as &$it) {
+                                if (is_array($it)) {
+                                    unset($it['_links']);
+                                }
+                            }
+                            unset($it);
+                        }
+                        $hdrs = $resp->get_headers();
+                        unset($hdrs['Link']);
+                        $val = [
+                            'data' => $data,
+                            'status' => $resp->get_status(),
+                            'links' => [],
+                            'headers' => $hdrs,
+                        ];
+                    }
+                } elseif ($fn === 'rest_terms_create') {
+                    $val = $norm_term_resp($c->create_item($req));
+                } elseif ($fn === 'rest_terms_update_perm') {
+                    $val = $c->update_item_permissions_check($req);
+                } elseif ($fn === 'rest_terms_update') {
+                    $val = $norm_term_resp($c->update_item($req));
+                } elseif ($fn === 'rest_terms_delete_perm') {
+                    $val = $c->delete_item_permissions_check($req);
+                } elseif ($fn === 'rest_terms_delete') {
+                    $val = $norm_term_resp($c->delete_item($req));
+                }
+            }
+            wp_set_current_user($old_uid);
+            break;
+        }
+        case 'rest_term_search_construct': {
+            $h = new WP_REST_Term_Search_Handler();
+            $val = ['type' => $h->get_type(), 'subtypes' => $h->get_subtypes()];
+            break;
+        }
+        case 'rest_term_search_items': {
+            $h = new WP_REST_Term_Search_Handler();
+            $req = new WP_REST_Request('GET');
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $req->set_param('subtype', $params['subtype'] ?? ['any']);
+            $req->set_param('page', $params['page'] ?? 1);
+            $req->set_param('per_page', $params['per_page'] ?? 10);
+            foreach (['search', 'exclude', 'include'] as $k) {
+                if (isset($params[$k])) {
+                    $req->set_param($k, $params[$k]);
+                }
+            }
+            $val = $h->search_items($req);
+            break;
+        }
+        case 'rest_term_search_prepare_item': {
+            $h = new WP_REST_Term_Search_Handler();
+            $val = $h->prepare_item((int) ($cargs[0] ?? 0), is_array($cargs[1] ?? null) ? $cargs[1] : []);
+            break;
+        }
+        case 'rest_term_search_prepare_links': {
+            $h = new WP_REST_Term_Search_Handler();
+            $val = $h->prepare_item_links((int) ($cargs[0] ?? 0));
+            break;
+        }
+        case 'sitemaps_tax_construct': {
+            $s = new WP_Sitemaps_Taxonomies();
+            $rn = new ReflectionProperty($s, 'name');
+            $rn->setAccessible(true);
+            $ro = new ReflectionProperty($s, 'object_type');
+            $ro->setAccessible(true);
+            $val = ['name' => $rn->getValue($s), 'object_type' => $ro->getValue($s)];
+            break;
+        }
+        case 'sitemaps_tax_subtypes': {
+            $s = new WP_Sitemaps_Taxonomies();
+            $val = array_keys($s->get_object_subtypes());
+            break;
+        }
+        case 'sitemaps_tax_query_args': {
+            $s = new WP_Sitemaps_Taxonomies();
+            $rm = new ReflectionMethod($s, 'get_taxonomies_query_args');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($s, (string) ($cargs[0] ?? 'category'));
+            break;
+        }
+        case 'sitemaps_tax_url_list': {
+            $s = new WP_Sitemaps_Taxonomies();
+            $val = $s->get_url_list((int) ($cargs[0] ?? 1), (string) ($cargs[1] ?? ''));
+            break;
+        }
+        case 'sitemaps_tax_max_pages': {
+            $s = new WP_Sitemaps_Taxonomies();
+            $val = $s->get_max_num_pages((string) ($cargs[0] ?? ''));
+            break;
+        }
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();
