@@ -2682,8 +2682,16 @@ pub fn update_attachment_post_with<C: RestContext>(
         )
         .map_err(model_error)?;
     }
-    // attachment_updated: wp_check_for_changed_slugs (dates are unchanged).
+    wprs_hooks::do_action(ctx, "edit_attachment", &[Value::Int(id)]);
     let after = posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+    let before_val = wprs_query::post_functions::wp_post_value(before);
+    let after_val = wprs_query::post_functions::wp_post_value(&after);
+    wprs_hooks::do_action(
+        ctx,
+        "attachment_updated",
+        &[Value::Int(id), after_val, before_val],
+    );
+    // attachment_updated: wp_check_for_changed_slugs (dates are unchanged).
     let (new, old) = (field(&after, "post_name"), field(before, "post_name"));
     if new != old {
         meta_hooks(ctx, "_wp_old_slug")?;
@@ -3137,6 +3145,294 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
             crate::posts::write_permission(ctx, &crate::posts::ATTACHMENT, c.matched, true)
         }),
     ]
+}
+
+/// `wp-includes/post.php::wp_insert_attachment( $args, $file, $parent )` for
+/// insert and ID-update paths, firing `wp_insert_attachment_data`,
+/// `add_attachment`, `edit_attachment`, and `attachment_updated`.
+pub fn wp_insert_attachment_array<C: RestContext>(
+    ctx: &mut C,
+    postarr: &PhpArray,
+    file: &[u8],
+    parent_id: i64,
+) -> Result<i64, RestError> {
+    let get = |name: &str| {
+        postarr
+            .get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .map(Value::to_string_bytes)
+    };
+    let id = postarr
+        .get(&Key::from_bytes(b"ID".to_vec()))
+        .map(Value::to_int)
+        .unwrap_or(0);
+    let update = id > 0;
+    let now = wprs_auth::cookie::AuthContext::now(ctx);
+    let local = site_time(ctx, now)?;
+    let gmt = wprs_php::date::gmdate_mysql(now).into_bytes();
+    if update {
+        let Some(before) = crate::posts::get_post(ctx, id)? else {
+            return Ok(0);
+        };
+        let title = get("post_title").unwrap_or_else(|| field(&before, "post_title"));
+        let content = get("post_content").unwrap_or_else(|| field(&before, "post_content"));
+        let excerpt = get("post_excerpt").unwrap_or_else(|| field(&before, "post_excerpt"));
+        let mime = get("post_mime_type").unwrap_or_else(|| field(&before, "post_mime_type"));
+        let status = get("post_status").unwrap_or_else(|| field(&before, "post_status"));
+        let guid = get("guid").unwrap_or_else(|| field(&before, "guid"));
+        let mut slug = get("post_name").unwrap_or_else(|| field(&before, "post_name"));
+        if slug.is_empty() {
+            slug = title_slug(ctx, &title, id.to_string().as_bytes())?;
+        }
+        slug = unique_attachment_slug(ctx, slug, id)?;
+        let parent = if parent_id > 0 {
+            parent_id
+        } else {
+            postarr
+                .get(&Key::from_bytes(b"post_parent".to_vec()))
+                .map(Value::to_int)
+                .unwrap_or_else(|| Value::String(field(&before, "post_parent")).to_int())
+        };
+        let author = postarr
+            .get(&Key::from_bytes(b"post_author".to_vec()))
+            .map(Value::to_int)
+            .unwrap_or(wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64);
+        let post_date = get("post_date")
+            .filter(|s| !s.is_empty() && s != b"0000-00-00 00:00:00")
+            .unwrap_or_else(|| local.clone());
+        let post_date_gmt = get("post_date_gmt")
+            .filter(|s| !s.is_empty() && s != b"0000-00-00 00:00:00")
+            .unwrap_or_else(|| gmt.clone());
+        let comment_status = get("comment_status")
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| b"closed".to_vec());
+        let ping_status = get("ping_status")
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| b"closed".to_vec());
+        let row: Vec<(&str, Field)> = vec![
+            ("post_author", Field::Int(author)),
+            ("post_date", Field::Text(post_date)),
+            ("post_date_gmt", Field::Text(post_date_gmt)),
+            ("post_content", Field::Text(content)),
+            ("post_title", Field::Text(title)),
+            ("post_excerpt", Field::Text(excerpt)),
+            ("post_status", Field::Text(status)),
+            ("comment_status", Field::Text(comment_status)),
+            ("ping_status", Field::Text(ping_status)),
+            (
+                "post_password",
+                Field::Text(field(&before, "post_password")),
+            ),
+            ("post_name", Field::Text(slug)),
+            ("to_ping", Field::Text(field(&before, "to_ping"))),
+            ("pinged", Field::Text(field(&before, "pinged"))),
+            ("post_modified", Field::Text(local)),
+            ("post_modified_gmt", Field::Text(gmt)),
+            ("post_parent", Field::Int(parent)),
+            (
+                "menu_order",
+                Field::Int(Value::String(field(&before, "menu_order")).to_int()),
+            ),
+            ("post_mime_type", Field::Text(mime)),
+            ("guid", Field::Text(guid)),
+        ];
+        let mut data = PhpArray::new();
+        for (name, value) in &row {
+            data.insert(
+                Key::from_bytes(name.as_bytes().to_vec()),
+                match value {
+                    Field::Int(n) => Value::Int(*n),
+                    Field::Text(t) => Value::String(t.clone()),
+                },
+            );
+        }
+        let filtered = wprs_hooks::apply_filters(
+            ctx,
+            "wp_insert_attachment_data",
+            Value::Array(data),
+            &[
+                Value::Array(postarr.clone()),
+                Value::Array(postarr.clone()),
+                Value::Bool(true),
+            ],
+        );
+        let mut row = row;
+        if let Value::Array(filtered) = filtered {
+            for (name, value) in row.iter_mut() {
+                if let Some(new) = filtered.get(&Key::from_bytes(name.as_bytes().to_vec())) {
+                    *value = match value {
+                        Field::Int(_) => Field::Int(new.to_int()),
+                        _ => Field::Text(new.to_string_bytes()),
+                    };
+                }
+            }
+            wprs_hooks::do_action(
+                ctx,
+                "pre_post_update",
+                &[Value::Int(id), Value::Array(filtered)],
+            );
+        }
+        ctx.update_rows("posts", &row, &[("ID", Field::Int(id))])
+            .map_err(model_error)?;
+        wprs_query::cache::clean_post_cache(ctx, &[id]);
+        if !file.is_empty() {
+            update_meta(ctx, id, "_wp_attached_file", &Value::String(file.to_vec()))?;
+        }
+        wprs_hooks::do_action(ctx, "edit_attachment", &[Value::Int(id)]);
+        let after = crate::posts::get_post(ctx, id)?.ok_or(RestError::Database)?;
+        let before_val = wprs_query::post_functions::wp_post_value(&before);
+        let after_val = wprs_query::post_functions::wp_post_value(&after);
+        wprs_hooks::do_action(
+            ctx,
+            "attachment_updated",
+            &[Value::Int(id), after_val.clone(), before_val.clone()],
+        );
+        crate::post_api_writes::wp_check_for_changed_slugs(ctx, id, &after_val, &before_val)?;
+        crate::post_api_writes::wp_check_for_changed_dates(ctx, id, &after_val, &before_val)?;
+        let three = [Value::Int(id), after_val.clone(), Value::Bool(true)];
+        wprs_hooks::do_action(ctx, "save_post_attachment", &three);
+        wprs_hooks::do_action(ctx, "save_post", &three);
+        wprs_hooks::do_action(ctx, "wp_insert_post", &three);
+        wprs_hooks::do_action(
+            ctx,
+            "wp_after_insert_post",
+            &[Value::Int(id), after_val, Value::Bool(true), before_val],
+        );
+        return Ok(id);
+    }
+    let title = get("post_title").unwrap_or_default();
+    let content = get("post_content").unwrap_or_default();
+    let excerpt = get("post_excerpt").unwrap_or_default();
+    let mime = get("post_mime_type").unwrap_or_default();
+    let status = get("post_status")
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| b"inherit".to_vec());
+    let guid = get("guid").unwrap_or_default();
+    let slug_raw = get("post_name").unwrap_or_default();
+    let slug = if slug_raw.is_empty() {
+        title_slug(ctx, &title, b"")?
+    } else {
+        title_slug(ctx, &slug_raw, b"")?
+    };
+    let slug = if slug.is_empty() {
+        Vec::new()
+    } else {
+        unique_attachment_slug(ctx, slug, 0)?
+    };
+    let parent = if parent_id > 0 {
+        parent_id
+    } else {
+        postarr
+            .get(&Key::from_bytes(b"post_parent".to_vec()))
+            .map(Value::to_int)
+            .unwrap_or(0)
+    };
+    let author = postarr
+        .get(&Key::from_bytes(b"post_author".to_vec()))
+        .map(Value::to_int)
+        .unwrap_or(wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) as i64);
+    let row: Vec<(&str, Field)> = vec![
+        ("post_author", Field::Int(author)),
+        ("post_date", Field::Text(local.clone())),
+        ("post_date_gmt", Field::Text(gmt.clone())),
+        ("post_content", Field::Text(content)),
+        ("post_title", Field::Text(title.clone())),
+        ("post_excerpt", Field::Text(excerpt)),
+        ("post_status", Field::Text(status)),
+        ("comment_status", Field::text("open")),
+        ("ping_status", Field::text("closed")),
+        ("post_password", Field::text("")),
+        ("post_name", Field::Text(slug.clone())),
+        ("to_ping", Field::text("")),
+        ("pinged", Field::text("")),
+        ("post_modified", Field::Text(local)),
+        ("post_modified_gmt", Field::Text(gmt)),
+        ("post_content_filtered", Field::text("")),
+        ("post_parent", Field::Int(parent)),
+        ("menu_order", Field::Int(0)),
+        ("post_type", Field::text("attachment")),
+        ("post_mime_type", Field::Text(mime)),
+        ("guid", Field::Text(guid.clone())),
+    ];
+    let mut data = PhpArray::new();
+    for (name, value) in &row {
+        data.insert(
+            Key::from_bytes(name.as_bytes().to_vec()),
+            match value {
+                Field::Int(n) => Value::Int(*n),
+                Field::Text(t) => Value::String(t.clone()),
+            },
+        );
+    }
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_insert_attachment_data",
+        Value::Array(data),
+        &[
+            Value::Array(postarr.clone()),
+            Value::Array(postarr.clone()),
+            Value::Bool(false),
+        ],
+    );
+    let mut row = row;
+    if let Value::Array(filtered) = filtered {
+        for (name, value) in row.iter_mut() {
+            if let Some(new) = filtered.get(&Key::from_bytes(name.as_bytes().to_vec())) {
+                *value = match value {
+                    Field::Int(_) => Field::Int(new.to_int()),
+                    _ => Field::Text(new.to_string_bytes()),
+                };
+            }
+        }
+        wprs_hooks::do_action(ctx, "pre_post_insert", &[Value::Array(filtered)]);
+    }
+    let new_id = ctx.insert_row("posts", &row).map_err(model_error)? as i64;
+    if guid.is_empty() {
+        let post = crate::posts::get_post(ctx, new_id)?.ok_or(RestError::Database)?;
+        let link = wprs_feeds::content::get_permalink(ctx, &post)?;
+        ctx.update_rows(
+            "posts",
+            &[("guid", Field::Text(link))],
+            &[("ID", Field::Int(new_id))],
+        )
+        .map_err(model_error)?;
+    }
+    if slug.is_empty() {
+        let fallback = title_slug(ctx, &title, new_id.to_string().as_bytes())?;
+        let uniq = unique_attachment_slug(ctx, fallback, new_id)?;
+        ctx.update_rows(
+            "posts",
+            &[("post_name", Field::Text(uniq))],
+            &[("ID", Field::Int(new_id))],
+        )
+        .map_err(model_error)?;
+    }
+    if !file.is_empty() {
+        update_meta(
+            ctx,
+            new_id,
+            "_wp_attached_file",
+            &Value::String(file.to_vec()),
+        )?;
+    }
+    wprs_query::cache::clean_post_cache(ctx, &[new_id]);
+    let post = crate::posts::get_post(ctx, new_id)?.ok_or(RestError::Database)?;
+    let post_value = wprs_query::post_functions::wp_post_value(&post);
+    wprs_hooks::do_action(ctx, "add_attachment", &[Value::Int(new_id)]);
+    let three = [Value::Int(new_id), post_value.clone(), Value::Bool(false)];
+    wprs_hooks::do_action(ctx, "save_post_attachment", &three);
+    wprs_hooks::do_action(ctx, "save_post", &three);
+    wprs_hooks::do_action(ctx, "wp_insert_post", &three);
+    wprs_hooks::do_action(
+        ctx,
+        "wp_after_insert_post",
+        &[
+            Value::Int(new_id),
+            post_value,
+            Value::Bool(false),
+            Value::Null,
+        ],
+    );
+    Ok(new_id)
 }
 
 #[cfg(test)]

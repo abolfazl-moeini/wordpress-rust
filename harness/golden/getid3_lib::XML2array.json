@@ -1,0 +1,11 @@
+{"reference_version":"7.1.4","function":"getid3_lib::XML2array","reference":"wp-includes/ID3/getid3.lib.php::getid3_lib::XML2array",
+"cases":[
+{"id":"golden:getid3_lib::XML2array:0000","input":{"id3_lib":{"fn":"XML2array","args":["<root><a>1</a><b>two</b></root>"]}},"expected":{"ok":{"result":{"ok":{"array":[[{"hex":"61"},{"hex":"31"}],[{"hex":"62"},{"hex":"74776f"}]]}},"extra":[]}}},
+{"id":"golden:getid3_lib::XML2array:0001","input":{"id3_lib":{"fn":"XML2array","args":["<root><item>x</item><item>y</item></root>"]}},"expected":{"ok":{"result":{"ok":{"array":[[{"hex":"6974656d"},{"array":[[0,{"hex":"78"}],[1,{"hex":"79"}]]}]]}},"extra":[]}}},
+{"id":"golden:getid3_lib::XML2array:0002","input":{"id3_lib":{"fn":"XML2array","args":["<root id=\"7\"><child k=\"v\">hi</child></root>"]}},"expected":{"ok":{"result":{"ok":{"array":[[{"hex":"4061747472696275746573"},{"array":[[{"hex":"6964"},{"hex":"37"}]]}],[{"hex":"6368696c64"},{"hex":"6869"}]]}},"extra":[]}}},
+{"id":"golden:getid3_lib::XML2array:0003","input":{"id3_lib":{"fn":"XML2array","args":["<?xml version=\"1.0\"?><doc><empty/></doc>"]}},"expected":{"ok":{"result":{"ok":{"array":[[{"hex":"656d707479"},{"array":[]}]]}},"extra":[]}}},
+{"id":"golden:getid3_lib::XML2array:0004","input":{"id3_lib":{"fn":"XML2array","args":["<doc><c><![CDATA[a & b < c]]></c></doc>"]}},"expected":{"ok":{"result":{"ok":{"array":[[{"hex":"63"},{"array":[]}]]}},"extra":[]}}},
+{"id":"golden:getid3_lib::XML2array:0005","input":{"id3_lib":{"fn":"XML2array","args":["<root>plain</root>"]}},"expected":{"ok":{"result":{"ok":{"array":[[0,{"hex":"706c61696e"}]]}},"extra":[]}}},
+{"id":"golden:getid3_lib::XML2array:0006","input":{"id3_lib":{"fn":"XML2array","args":["not xml at all"]}},"expected":{"ok":{"result":{"ok":false},"extra":[]}}},
+{"id":"golden:getid3_lib::XML2array:0007","input":{"id3_lib":{"fn":"XML2array","args":["<unclosed><a>1</b>"]}},"expected":{"ok":{"result":{"ok":false},"extra":[]}}}
+]}

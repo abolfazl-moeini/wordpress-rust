@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::privWriteCentralHeader","function":"PclZip::privWriteCentralHeader",
+"cases":[
+{"id":"golden:PclZip::privWriteCentralHeader:0000","input":{"nb":2,"size":100,"offset":50,"comment":"zip comment"},"expected":{"ret":1,"hex":"504b0506000000000200020064000000320000000b007a697020636f6d6d656e74"}},
+{"id":"golden:PclZip::privWriteCentralHeader:0001","input":{"nb":0,"size":0,"offset":0,"comment":""},"expected":{"ret":1,"hex":"504b0506000000000000000000000000000000000000"}}
+]}

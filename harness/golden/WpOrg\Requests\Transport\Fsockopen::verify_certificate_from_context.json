@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Fsockopen.php::WpOrg\\Requests\\Transport\\Fsockopen::verify_certificate_from_context","function":"WpOrg\\Requests\\Transport\\Fsockopen::verify_certificate_from_context",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Transport\\Fsockopen::verify_certificate_from_context:0000","input":{"errors":[[2,"SSL handshake failed"]],"host":"example.com"},"expected":{"exception":"WpOrg\\Requests\\Exception","message":"SSL handshake failed"}},
+{"id":"golden:WpOrg\\Requests\\Transport\\Fsockopen::verify_certificate_from_context:0001","input":{"errors":[],"host":"example.com"},"expected":{"exception":"WpOrg\\Requests\\Exception","message":""}}
+]}

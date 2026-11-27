@@ -1,0 +1,11 @@
+{"reference_version":"7.1.4","function":"getid3_lib::CopyFileParts","reference":"wp-includes/ID3/getid3.lib.php::getid3_lib::CopyFileParts",
+"cases":[
+{"id":"golden:getid3_lib::CopyFileParts:0000","input":{"id3_lib":{"fn":"CopyFileParts","files":{"src.bin":"0123456789abcdef"},"args":["<TMP>/src.bin","<TMP>/dst.bin",4,6]}},"expected":{"ok":{"result":{"ok":true},"extra":{"dest":"343536373839"}}}},
+{"id":"golden:getid3_lib::CopyFileParts:0001","input":{"id3_lib":{"fn":"CopyFileParts","files":{"src.bin":"hello"},"args":["<TMP>/src.bin","<TMP>/dst.bin",0,5]}},"expected":{"ok":{"result":{"ok":true},"extra":{"dest":"68656c6c6f"}}}},
+{"id":"golden:getid3_lib::CopyFileParts:0002","input":{"id3_lib":{"fn":"CopyFileParts","files":{"src.bin":"hello"},"args":["<TMP>/src.bin","<TMP>/dst.bin",2,0]}},"expected":{"ok":{"result":{"ok":true},"extra":{"dest":""}}}},
+{"id":"golden:getid3_lib::CopyFileParts:0003","input":{"id3_lib":{"fn":"CopyFileParts","files":[],"args":["<TMP>/missing.bin","<TMP>/dst.bin",0,5]}},"expected":{"ok":{"result":{"thrown":["Exception","failed to open file for reading <TMP>/missing.bin"]},"extra":[]}}},
+{"id":"golden:getid3_lib::CopyFileParts:0004","input":{"id3_lib":{"fn":"CopyFileParts","files":{"src.bin":"0123456789abcdef"},"args":["<TMP>/src.bin","<TMP>/dst.bin",4,6]}},"expected":{"ok":{"result":{"ok":true},"extra":{"dest":"343536373839"}}}},
+{"id":"golden:getid3_lib::CopyFileParts:0005","input":{"id3_lib":{"fn":"CopyFileParts","files":{"src.bin":"0123456789abcdef"},"args":["<TMP>/src.bin","<TMP>/dst.bin",4,6]}},"expected":{"ok":{"result":{"ok":true},"extra":{"dest":"343536373839"}}}},
+{"id":"golden:getid3_lib::CopyFileParts:0006","input":{"id3_lib":{"fn":"CopyFileParts","files":{"src.bin":"0123456789abcdef"},"args":["<TMP>/src.bin","<TMP>/dst.bin",4,6]}},"expected":{"ok":{"result":{"ok":true},"extra":{"dest":"343536373839"}}}},
+{"id":"golden:getid3_lib::CopyFileParts:0007","input":{"id3_lib":{"fn":"CopyFileParts","files":{"src.bin":"0123456789abcdef"},"args":["<TMP>/src.bin","<TMP>/dst.bin",4,6]}},"expected":{"ok":{"result":{"ok":true},"extra":{"dest":"343536373839"}}}}
+]}

@@ -1,0 +1,4 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Fsockopen.php::WpOrg\\Requests\\Transport\\Fsockopen::accept_encoding","function":"WpOrg\\Requests\\Transport\\Fsockopen::accept_encoding",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Transport\\Fsockopen::accept_encoding:0000","input":{"op":"accept_encoding"},"expected":{"encoding":"deflate;q=1.0, compress;q=0.5, gzip;q=0.5"}}
+]}

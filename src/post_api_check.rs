@@ -550,6 +550,320 @@ fn write_call(
                 .map_err(|_| wprs_query::QueryError::Database)?;
             Value::Bool(true)
         }
+        "wp_insert_attachment" => {
+            let Value::Array(postarr) = arg(0) else {
+                return Err(wprs_query::QueryError::Unsupported("non-array attachment"));
+            };
+            let file = match args.get(1) {
+                Some(Json::String(s)) => s.as_bytes().to_vec(),
+                _ => Vec::new(),
+            };
+            let parent = args.get(2).and_then(Json::as_i64).unwrap_or(0);
+            let new_id =
+                wprs_rest::media_writes::wp_insert_attachment_array(ctx, &postarr, &file, parent)
+                    .map_err(rest)?;
+            Value::Int(new_id)
+        }
+        "register_new_user" => {
+            let login = bytes_arg(args, 0, "");
+            let email = bytes_arg(args, 1, "");
+            match crate::login::register::register_new_user(ctx, &login, &email)
+                .map_err(|_| wprs_query::QueryError::Database)?
+            {
+                crate::login::register::Registered::User(uid) => Value::Int(uid as i64),
+                crate::login::register::Registered::Errors(err) => {
+                    let code = err
+                        .errors
+                        .first()
+                        .map(|(c, _, _)| c.as_ref())
+                        .unwrap_or("error");
+                    Value::String(format!("error:{code}").into_bytes())
+                }
+            }
+        }
+        "retrieve_password" => {
+            let login = bytes_arg(args, 0, "");
+            match crate::login::Login::retrieve_password_for(ctx, &login)
+                .map_err(|_| wprs_query::QueryError::Database)?
+            {
+                None => Value::Bool(true),
+                Some(err) => {
+                    let code = err
+                        .errors
+                        .first()
+                        .map(|(c, _, _)| c.as_ref())
+                        .unwrap_or("error");
+                    Value::String(format!("error:{code}").into_bytes())
+                }
+            }
+        }
+        "wp_signon" => {
+            let Value::Array(creds) = arg(0) else {
+                return Err(wprs_query::QueryError::Unsupported("non-array credentials"));
+            };
+            let secure = arg(1);
+            let res = crate::user_auth::wp_signon(ctx, &creds, secure)
+                .map_err(|_| wprs_query::QueryError::Database)?;
+            match res {
+                Value::Array(ref props)
+                    if props
+                        .get(&Key::from_bytes(b"class".to_vec()))
+                        .is_some_and(|c| c.to_string_bytes() == b"WP_User") =>
+                {
+                    props
+                        .get(&Key::from_bytes(b"id".to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Int(0))
+                }
+                Value::Array(ref props)
+                    if props
+                        .get(&Key::from_bytes(b"class".to_vec()))
+                        .is_some_and(|c| c.to_string_bytes() == b"WP_Error") =>
+                {
+                    let code = props
+                        .get(&Key::from_bytes(b"errors".to_vec()))
+                        .and_then(|v| match v {
+                            Value::Array(errs) => errs.iter().next().map(|(k, _)| match k {
+                                Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                Key::Int(i) => i.to_string(),
+                            }),
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| "error".into());
+                    Value::String(format!("error:{code}").into_bytes())
+                }
+                other => other,
+            }
+        }
+        "wp_user_request_new" => {
+            let id = args.first().and_then(Json::as_i64).unwrap_or(0);
+            wprs_rest::user_requests::wp_user_request_value(ctx, id).map_err(rest)?
+        }
+        "session_tokens_op" => {
+            let op = args.first().and_then(Json::as_str).unwrap_or("");
+            let uid = args.get(1).and_then(Json::as_i64).unwrap_or(0).max(0) as u64;
+            match op {
+                "prepare_session" => wprs_auth::sessions::prepare_session(arg(2)),
+                "get_sessions" => {
+                    let s = wprs_auth::sessions::get_sessions(ctx, uid)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::Array(s)
+                }
+                "update_sessions" => {
+                    let arr = match arg(2) {
+                        Value::Array(a) => a,
+                        _ => PhpArray::new(),
+                    };
+                    wprs_auth::sessions::update_sessions(ctx, uid, arr)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::Bool(true)
+                }
+                "destroy_other_sessions" => {
+                    let v = bytes_arg(args, 2, "");
+                    wprs_auth::sessions::destroy_other_sessions(ctx, uid, &v)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::Bool(true)
+                }
+                "destroy_all_sessions" => {
+                    wprs_auth::sessions::destroy_all(ctx, uid)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::Bool(true)
+                }
+                "drop_sessions" => {
+                    wprs_model::RowContext::delete_rows(
+                        ctx,
+                        "usermeta",
+                        &[("meta_key", wprs_db::Field::text("session_tokens"))],
+                    )
+                    .map_err(|_| wprs_query::QueryError::Database)?;
+                    ctx.cache = Default::default();
+                    Value::Bool(true)
+                }
+                _ => Value::Null,
+            }
+        }
+        "get_post_format_slugs" => Value::Array(wprs_rest::post_formats::get_post_format_slugs()),
+        "get_post_format_string" => {
+            Value::String(wprs_rest::post_formats::get_post_format_string(&arg(0)))
+        }
+        "has_post_format" => {
+            let pid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            Value::Bool(wprs_rest::post_formats::has_post_format(ctx, &arg(0), pid).map_err(rest)?)
+        }
+        "set_post_format" => {
+            let pid = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let fmt = bytes_arg(args, 1, "");
+            wprs_rest::post_formats::set_post_format(ctx, pid, &fmt).map_err(rest)?;
+            Value::Bool(true)
+        }
+        "get_post_format_link" => {
+            let fmt = bytes_arg(args, 0, "");
+            wprs_rest::post_formats::get_post_format_link(ctx, &fmt).map_err(rest)?
+        }
+        "_post_format_link" => {
+            let link = bytes_arg(args, 0, "");
+            let slug = args
+                .get(1)
+                .and_then(|v| v.get("slug"))
+                .and_then(Json::as_str)
+                .unwrap_or("")
+                .as_bytes()
+                .to_vec();
+            let tax = bytes_arg(args, 2, "");
+            Value::String(
+                wprs_rest::post_formats::_post_format_link(ctx, &link, &slug, &tax)
+                    .map_err(rest)?,
+            )
+        }
+        "_post_format_get_term" => wprs_rest::post_formats::_post_format_get_term(&arg(0)),
+        "_post_format_get_terms" => {
+            wprs_rest::post_formats::_post_format_get_terms(&arg(0), &arg(1), &arg(2))
+        }
+        "_post_format_wp_get_object_terms" => {
+            wprs_rest::post_formats::_post_format_wp_get_object_terms(&arg(0))
+        }
+        "wp_is_post_revision" => {
+            let id = args.first().and_then(Json::as_i64).unwrap_or(0);
+            wprs_rest::revisions_api::wp_is_post_revision(ctx, id).map_err(rest)?
+        }
+        "_wp_get_post_revision_version" => {
+            wprs_rest::revisions_api::_wp_get_post_revision_version(&arg(0))
+        }
+        "wp_get_post_revisions_url" => {
+            let id = args.first().and_then(Json::as_i64).unwrap_or(0);
+            wprs_rest::revisions_api::wp_get_post_revisions_url(ctx, id).map_err(rest)?
+        }
+        "_wp_copy_post_meta" => {
+            let src = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let dst = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let k = bytes_arg(args, 2, "");
+            wprs_rest::revisions_api::_wp_copy_post_meta(ctx, src, dst, &k).map_err(rest)?;
+            Value::Bool(true)
+        }
+        "wp_save_revisioned_meta_fields" => {
+            let rid = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let pid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            wprs_rest::revisions_api::wp_save_revisioned_meta_fields(ctx, rid, pid)
+                .map_err(rest)?;
+            Value::Bool(true)
+        }
+        "wp_restore_post_revision_meta" => {
+            let pid = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let rid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            wprs_rest::revisions_api::wp_restore_post_revision_meta(ctx, pid, rid).map_err(rest)?;
+            Value::Bool(true)
+        }
+        "wp_restore_post_revision" => {
+            let rid = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let fields: Option<Vec<Vec<u8>>> = args.get(1).and_then(|v| v.as_array()).map(|a| {
+                a.iter()
+                    .filter_map(Json::as_str)
+                    .map(|s| s.as_bytes().to_vec())
+                    .collect()
+            });
+            wprs_rest::revisions_api::wp_restore_post_revision(ctx, rid, fields.as_deref())
+                .map_err(rest)?
+        }
+        "wp_check_revisioned_meta_fields_have_changed" => {
+            let changed = args.first().and_then(Json::as_bool).unwrap_or(false);
+            let rid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let pid = args.get(2).and_then(Json::as_i64).unwrap_or(0);
+            Value::Bool(
+                wprs_rest::revisions_api::wp_check_revisioned_meta_fields_have_changed(
+                    ctx, changed, rid, pid,
+                )
+                .map_err(rest)?,
+            )
+        }
+        "_wp_upgrade_revisions_of_post" => {
+            let pid = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let rids: Vec<i64> = args
+                .get(1)
+                .and_then(Json::as_array)
+                .map(|a| a.iter().filter_map(Json::as_i64).collect())
+                .unwrap_or_default();
+            Value::Bool(
+                wprs_rest::revisions_api::_wp_upgrade_revisions_of_post(ctx, pid, &rids)
+                    .map_err(rest)?,
+            )
+        }
+        "_wp_preview_post_thumbnail_filter" => {
+            let val = arg(0);
+            let pid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let mk = bytes_arg(args, 2, "");
+            let cur = args.get(3).and_then(Json::as_i64).unwrap_or(0);
+            let thumb = args.get(4).filter(|v| !v.is_null()).map(|v| match v {
+                Json::String(s) => s.as_bytes().to_vec(),
+                Json::Number(n) => n.to_string().into_bytes(),
+                _ => Vec::new(),
+            });
+            let prev = args.get(5).filter(|v| !v.is_null()).map(|v| match v {
+                Json::String(s) => s.as_bytes().to_vec(),
+                Json::Number(n) => n.to_string().into_bytes(),
+                _ => Vec::new(),
+            });
+            wprs_rest::revisions_api::_wp_preview_post_thumbnail_filter(
+                ctx,
+                val,
+                pid,
+                &mk,
+                cur,
+                thumb.as_deref(),
+                prev.as_deref(),
+            )
+            .map_err(rest)?
+        }
+        "_wp_preview_meta_filter" => {
+            let val = arg(0);
+            let oid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let mk = bytes_arg(args, 2, "");
+            let single = args.get(3).and_then(Json::as_bool).unwrap_or(false);
+            let cur = args.get(4).and_then(Json::as_i64).unwrap_or(0);
+            wprs_rest::revisions_api::_wp_preview_meta_filter(ctx, val, oid, &mk, single, cur)
+                .map_err(rest)?
+        }
+        "_wp_preview_terms_filter" => {
+            let terms = arg(0);
+            let pid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let tax = bytes_arg(args, 2, "");
+            let cur = args.get(3).and_then(Json::as_i64).unwrap_or(0);
+            let pf = args
+                .get(4)
+                .and_then(Json::as_str)
+                .map(|s| s.as_bytes().to_vec());
+            wprs_rest::revisions_api::_wp_preview_terms_filter(
+                ctx,
+                terms,
+                pid,
+                &tax,
+                cur,
+                pf.as_deref(),
+            )
+            .map_err(rest)?
+        }
+        "_set_preview" => {
+            let pid = args.first().and_then(Json::as_i64).unwrap_or(0);
+            match wprs_rest::revisions_api::_set_preview(ctx, pid).map_err(rest)? {
+                Value::Object { properties, .. } => {
+                    let mut out = PhpArray::new();
+                    for k in ["ID", "post_title", "post_content", "post_excerpt"] {
+                        let key = Key::from_bytes(k.as_bytes().to_vec());
+                        if let Some(v) = properties.get(&key) {
+                            out.insert(
+                                key,
+                                if k == "ID" {
+                                    Value::Int(v.to_int())
+                                } else {
+                                    v.clone()
+                                },
+                            );
+                        }
+                    }
+                    Value::Array(out)
+                }
+                other => other,
+            }
+        }
         "_wp_get_current_user" => {
             let state = match args.first().and_then(|v| v["kind"].as_str()) {
                 Some("user") => {
@@ -1571,8 +1885,20 @@ fn run(
                 | "_wp_privacy_send_request_confirmation_notification"
                 | "_wp_privacy_send_erasure_fulfillment_notification"
         );
+        let skip_mail = matches!(name, "register_new_user" | "retrieve_password");
         let captured_mail: Arc<std::sync::Mutex<Option<Value>>> =
             Arc::new(std::sync::Mutex::new(None));
+        if skip_mail {
+            registry.add(
+                "pre_wp_mail",
+                "skip",
+                99,
+                wprs_hooks::Callback {
+                    function: Arc::new(|_, _: &[Value]| Value::Bool(true)),
+                    accepted_args: 2,
+                },
+            );
+        }
         if capture_mail {
             let slot = Arc::clone(&captured_mail);
             registry.add(

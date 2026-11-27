@@ -1,0 +1,6 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Curl.php::WpOrg\\Requests\\Transport\\Curl::request_multiple","function":"WpOrg\\Requests\\Transport\\Curl::request_multiple",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Transport\\Curl::request_multiple:0000","input":{"requests":[],"options":[]},"expected":{"result":[]}},
+{"id":"golden:WpOrg\\Requests\\Transport\\Curl::request_multiple:0001","input":{"requests":"not-iterable","options":[]},"expected":{"exception":"WpOrg\\Requests\\Exception\\InvalidArgument","message":"WpOrg\\Requests\\Transport\\Curl::request_multiple(): Argument #1 ($requests) must be of type array|ArrayAccess&Traversable, string given"}},
+{"id":"golden:WpOrg\\Requests\\Transport\\Curl::request_multiple:0002","input":{"requests":[{"url":"http://example.com/"}],"options":"not-array"},"expected":{"exception":"WpOrg\\Requests\\Exception\\InvalidArgument","message":"WpOrg\\Requests\\Transport\\Curl::request_multiple(): Argument #2 ($options) must be of type array, string given"}}
+]}

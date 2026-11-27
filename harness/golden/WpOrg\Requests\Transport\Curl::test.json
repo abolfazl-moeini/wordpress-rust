@@ -1,0 +1,6 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Curl.php::WpOrg\\Requests\\Transport\\Curl::test","function":"WpOrg\\Requests\\Transport\\Curl::test",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Transport\\Curl::test:0000","input":{"capabilities":[]},"expected":{"ok":true}},
+{"id":"golden:WpOrg\\Requests\\Transport\\Curl::test:0001","input":{"capabilities":{"ssl":true}},"expected":{"ok":true}},
+{"id":"golden:WpOrg\\Requests\\Transport\\Curl::test:0002","input":{"capabilities":{"ssl":false}},"expected":{"ok":true}}
+]}

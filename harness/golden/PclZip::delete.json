@@ -1,0 +1,178 @@
+{
+    "reference_version": "7.1.4",
+    "function": "PclZip::delete",
+    "reference": "wp-admin/includes/class-pclzip.php::PclZip::delete",
+    "cases": [
+        {
+            "id": "golden:PclZip::delete:0000",
+            "input": {
+                "files": [
+                    {
+                        "name": "a.txt",
+                        "content": "hello world",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/b.txt",
+                        "content": "second file content",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/c.log",
+                        "content": "third log entry",
+                        "mtime": 1700000000
+                    }
+                ],
+                "mode": "by_name",
+                "names": [
+                    "a.txt"
+                ]
+            },
+            "expected": {
+                "ret": [
+                    {
+                        "filename": "sub/b.txt",
+                        "stored_filename": "sub/b.txt",
+                        "size": 19,
+                        "compressed_size": 19,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 1,
+                        "status": "ok",
+                        "crc": 3073473504
+                    },
+                    {
+                        "filename": "sub/c.log",
+                        "stored_filename": "sub/c.log",
+                        "size": 15,
+                        "compressed_size": 15,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 2,
+                        "status": "ok",
+                        "crc": 487774487
+                    }
+                ],
+                "after": [
+                    {
+                        "filename": "sub/b.txt",
+                        "stored_filename": "sub/b.txt",
+                        "size": 19,
+                        "compressed_size": 19,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 0,
+                        "status": "ok",
+                        "crc": 3073473504
+                    },
+                    {
+                        "filename": "sub/c.log",
+                        "stored_filename": "sub/c.log",
+                        "size": 15,
+                        "compressed_size": 15,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 1,
+                        "status": "ok",
+                        "crc": 487774487
+                    }
+                ]
+            }
+        },
+        {
+            "id": "golden:PclZip::delete:0001",
+            "input": {
+                "files": [
+                    {
+                        "name": "a.txt",
+                        "content": "hello world",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/b.txt",
+                        "content": "second file content",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/c.log",
+                        "content": "third log entry",
+                        "mtime": 1700000000
+                    }
+                ],
+                "mode": "by_index",
+                "index": "1-2"
+            },
+            "expected": {
+                "ret": [
+                    {
+                        "filename": "a.txt",
+                        "stored_filename": "a.txt",
+                        "size": 11,
+                        "compressed_size": 11,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 0,
+                        "status": "ok",
+                        "crc": 222957957
+                    }
+                ],
+                "after": [
+                    {
+                        "filename": "a.txt",
+                        "stored_filename": "a.txt",
+                        "size": 11,
+                        "compressed_size": 11,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 0,
+                        "status": "ok",
+                        "crc": 222957957
+                    }
+                ]
+            }
+        },
+        {
+            "id": "golden:PclZip::delete:0002",
+            "input": {
+                "files": [
+                    {
+                        "name": "a.txt",
+                        "content": "hello world",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/b.txt",
+                        "content": "second file content",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/c.log",
+                        "content": "third log entry",
+                        "mtime": 1700000000
+                    }
+                ],
+                "mode": "all"
+            },
+            "expected": {
+                "ret": [],
+                "after": []
+            }
+        },
+        {
+            "id": "golden:PclZip::delete:0003",
+            "input": {
+                "missing": true
+            },
+            "expected": {
+                "ret": 0,
+                "code": -4
+            }
+        }
+    ]
+}

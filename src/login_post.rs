@@ -79,11 +79,9 @@ pub fn authenticate(
     request: &PhpArray,
 ) -> Result<Outcome> {
     for name in [
-        "wp_authenticate",
         "authenticate",
         "wp_authenticate_user",
         "wp_login_failed",
-        "wp_login",
         "login_redirect",
         "wp_password_needs_rehash",
         "wp_hash_password_algorithm",
@@ -111,6 +109,7 @@ pub fn authenticate(
         return Err("HTTPS sign-on cookies".into());
     }
     let mut failures = Vec::new();
+    wprs_hooks::do_action(ctx, "wp_authenticate", &[s(&username), s(password)]);
     if username.is_empty() || username == b"0" {
         failures.push(Failure {
             code: "empty_username",
@@ -277,6 +276,19 @@ pub fn authenticate(
         location = safe_redirect(ctx, &location, &admin)?;
     }
     login::sanitized_redirect(&location)?;
+    let mut user_props = PhpArray::new();
+    user_props.insert(k("ID"), Value::Int(user.id as i64));
+    wprs_hooks::do_action(
+        ctx,
+        "wp_login",
+        &[
+            s(&user.login),
+            Value::Object {
+                class: "WP_User".into(),
+                properties: user_props,
+            },
+        ],
+    );
     Ok(Outcome::Success {
         user,
         location,

@@ -1035,6 +1035,15 @@ impl MailerObject {
         Ok(mime)
     }
 
+    fn addr_append_le(&self, kind: &[u8], addr: &Value, props: &lib::HeaderProps) -> R<Vec<u8>> {
+        let mut out = lib::addr_append(&s(kind), addr, props)?;
+        if out.ends_with(b"\r\n") {
+            out.truncate(out.len() - 2);
+            out.extend_from_slice(&self.le);
+        }
+        Ok(out)
+    }
+
     /// `PHPMailer::createHeader()`.
     pub fn create_header(&mut self) -> R<Vec<u8>> {
         let mut result = Vec::new();
@@ -1064,7 +1073,7 @@ impl MailerObject {
                 }
                 self.put("SingleToArray", Value::Array(single));
             } else if to.iter().next().is_some() {
-                result.extend_from_slice(&lib::addr_append(&s(b"To"), &Value::Array(to), &props)?);
+                result.extend_from_slice(&self.addr_append_le(b"To", &Value::Array(to), &props)?);
             } else if cc.iter().next().is_none() {
                 result.extend_from_slice(&self.header_line_le(b"To", b"undisclosed-recipients:;"));
             }
@@ -1076,14 +1085,14 @@ impl MailerObject {
             Key::Int(0),
             pair(Value::String(from_trimmed), self.get("FromName")),
         );
-        result.extend_from_slice(&lib::addr_append(
-            &s(b"From"),
+        result.extend_from_slice(&self.addr_append_le(
+            b"From",
             &Value::Array(from_list),
             &props,
         )?);
 
         if cc.iter().next().is_some() {
-            result.extend_from_slice(&lib::addr_append(&s(b"Cc"), &Value::Array(cc), &props)?);
+            result.extend_from_slice(&self.addr_append_le(b"Cc", &Value::Array(cc), &props)?);
         }
 
         if (identical(&s(b"sendmail"), &mailer)
@@ -1091,12 +1100,12 @@ impl MailerObject {
             || identical(&s(b"mail"), &mailer))
             && bcc.iter().next().is_some()
         {
-            result.extend_from_slice(&lib::addr_append(&s(b"Bcc"), &Value::Array(bcc), &props)?);
+            result.extend_from_slice(&self.addr_append_le(b"Bcc", &Value::Array(bcc), &props)?);
         }
 
         if reply_to.iter().next().is_some() {
-            result.extend_from_slice(&lib::addr_append(
-                &s(b"Reply-To"),
+            result.extend_from_slice(&self.addr_append_le(
+                b"Reply-To",
                 &Value::Array(reply_to),
                 &props,
             )?);
