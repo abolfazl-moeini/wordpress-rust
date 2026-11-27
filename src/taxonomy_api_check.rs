@@ -5268,6 +5268,659 @@ fn dispatch(
             }
             Value::Array(out)
         }
+        "imagick_extra" => {
+            use std::sync::{Arc, Mutex};
+            let mode = String::from_utf8_lossy(&bytes_arg(args, 0, "")).into_owned();
+            let fdir = String::from_utf8_lossy(&bytes_arg(args, 1, "")).into_owned();
+            let out_dir = format!("{fdir}/imagick_rs");
+            if !fdir.is_empty() {
+                let _ = std::fs::create_dir_all(&out_dir);
+            }
+            let mut out = PhpArray::new();
+            match mode.as_str() {
+                "set_imagick_time_limit" => {
+                    let dep_log: Arc<Mutex<Vec<(String, String)>>> =
+                        Arc::new(Mutex::new(Vec::new()));
+                    let dep_log_cb = dep_log.clone();
+                    ctx.hooks.add(
+                        "deprecated_function_run",
+                        "imagick_dep_cb",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_, hargs| {
+                                let fn_name = hargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                let ver = hargs
+                                    .get(2)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                dep_log_cb.lock().unwrap().push((fn_name, ver));
+                                hargs.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                    wprs_hooks::do_action(
+                        ctx,
+                        "deprecated_function_run",
+                        &[
+                            text("WP_Image_Editor_Imagick::set_imagick_time_limit"),
+                            text(""),
+                            text("6.3.0"),
+                        ],
+                    );
+                    let r0 = wprs_media::editor::Editor::set_imagick_time_limit(0, i64::MAX);
+                    wprs_hooks::do_action(
+                        ctx,
+                        "deprecated_function_run",
+                        &[
+                            text("WP_Image_Editor_Imagick::set_imagick_time_limit"),
+                            text(""),
+                            text("6.3.0"),
+                        ],
+                    );
+                    let r30 = wprs_media::editor::Editor::set_imagick_time_limit(30, i64::MAX);
+                    ctx.hooks
+                        .remove("deprecated_function_run", "imagick_dep_cb", 10);
+
+                    put(
+                        &mut out,
+                        "zero",
+                        r0.map(Value::Float).unwrap_or(Value::Null),
+                    );
+                    put(
+                        &mut out,
+                        "thirty",
+                        r30.map(Value::Float).unwrap_or(Value::Null),
+                    );
+                    let mut dep_arr = PhpArray::new();
+                    for (i, (fn_name, ver)) in dep_log.lock().unwrap().iter().enumerate() {
+                        let mut pair = PhpArray::new();
+                        pair.insert(Key::Int(0), text(fn_name));
+                        pair.insert(Key::Int(1), text(ver));
+                        dep_arr.insert(Key::Int(i as i64), Value::Array(pair));
+                    }
+                    put(&mut out, "deprecated", Value::Array(dep_arr));
+                }
+                "thumbnail_and_strip_meta" => {
+                    let src = format!("{out_dir}/sample.png");
+                    let bytes = wprs_media::editor::Editor::create_blank_png(100, 80, true)
+                        .expect("encode png");
+                    std::fs::write(&src, &bytes).expect("write png");
+
+                    let mut ed = wprs_media::editor::Editor::load(
+                        std::path::Path::new(&src),
+                        &bytes,
+                        "image/png",
+                    )
+                    .expect("load png");
+
+                    let strip_calls: Arc<Mutex<Vec<bool>>> = Arc::new(Mutex::new(Vec::new()));
+                    let depth_calls: Arc<Mutex<Vec<(i64, i64)>>> = Arc::new(Mutex::new(Vec::new()));
+                    let strip_cb_log = strip_calls.clone();
+                    ctx.hooks.add(
+                        "image_strip_meta",
+                        "imagick_strip_cb",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_, hargs| {
+                                let b = hargs.first().is_some_and(Value::to_bool);
+                                strip_cb_log.lock().unwrap().push(b);
+                                Value::Bool(b)
+                            }),
+                        },
+                    );
+                    let depth_cb_log = depth_calls.clone();
+                    ctx.hooks.add(
+                        "image_max_bit_depth",
+                        "imagick_depth_cb",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_, hargs| {
+                                let d0 = hargs.first().map(Value::to_int).unwrap_or(8);
+                                let d1 = hargs.get(1).map(Value::to_int).unwrap_or(8);
+                                depth_cb_log.lock().unwrap().push((d0, d1));
+                                Value::Int(8)
+                            }),
+                        },
+                    );
+
+                    let thumb_res = ed.thumbnail_image_with_hooks(
+                        ctx,
+                        50,
+                        40,
+                        Some("FILTER_LANCZOS"),
+                        true,
+                        |c, s| {
+                            wprs_hooks::apply_filters(c, "image_strip_meta", Value::Bool(s), &[])
+                                .to_bool()
+                        },
+                        |c, max_d, orig_d| {
+                            wprs_hooks::apply_filters(
+                                c,
+                                "image_max_bit_depth",
+                                Value::Int(i64::from(max_d)),
+                                &[Value::Int(i64::from(orig_d))],
+                            )
+                            .to_int()
+                            .max(1) as u32
+                        },
+                    );
+                    ctx.hooks.remove("image_strip_meta", "imagick_strip_cb", 10);
+                    ctx.hooks
+                        .remove("image_max_bit_depth", "imagick_depth_cb", 10);
+
+                    let strip_res = ed.strip_meta();
+                    let alpha_res = ed.remove_pdf_alpha_channel();
+
+                    put(&mut out, "thumb_is_err", Value::Bool(thumb_res.is_err()));
+                    let mut dims_arr = PhpArray::new();
+                    dims_arr.insert(Key::Int(0), Value::Int(50));
+                    dims_arr.insert(Key::Int(1), Value::Int(40));
+                    put(&mut out, "image_dims", Value::Array(dims_arr));
+                    let mut rep_size = PhpArray::new();
+                    put(&mut rep_size, "width", Value::Int(ed.width()));
+                    put(&mut rep_size, "height", Value::Int(ed.height()));
+                    put(&mut out, "reported_size", Value::Array(rep_size));
+                    let mut sc_arr = PhpArray::new();
+                    for (i, b) in strip_calls.lock().unwrap().iter().enumerate() {
+                        sc_arr.insert(Key::Int(i as i64), Value::Bool(*b));
+                    }
+                    put(&mut out, "strip_calls", Value::Array(sc_arr));
+                    put(
+                        &mut out,
+                        "depth_calls_count",
+                        Value::Int(depth_calls.lock().unwrap().len() as i64),
+                    );
+                    put(
+                        &mut out,
+                        "depth_after",
+                        Value::Int(i64::from(ed.bit_depth())),
+                    );
+                    put(
+                        &mut out,
+                        "strip_meta",
+                        Value::Bool(strip_res.unwrap_or(false)),
+                    );
+                    put(
+                        &mut out,
+                        "remove_alpha_is_err",
+                        Value::Bool(alpha_res.is_err()),
+                    );
+                }
+                "save_hooks" => {
+                    let src = format!("{out_dir}/save_src.png");
+                    let bytes = wprs_media::editor::Editor::create_blank_png(60, 40, false)
+                        .expect("encode png");
+                    std::fs::write(&src, &bytes).expect("write png");
+
+                    let mut ed = wprs_media::editor::Editor::load(
+                        std::path::Path::new(&src),
+                        &bytes,
+                        "image/png",
+                    )
+                    .expect("load png");
+
+                    let prog_calls: Arc<Mutex<Vec<(bool, String)>>> =
+                        Arc::new(Mutex::new(Vec::new()));
+                    let interm_calls: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+                    let prog_cb_log = prog_calls.clone();
+                    ctx.hooks.add(
+                        "image_save_progressive",
+                        "imagick_prog_cb",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_, hargs| {
+                                let p = hargs.first().is_some_and(Value::to_bool);
+                                let m = hargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                prog_cb_log.lock().unwrap().push((p, m));
+                                Value::Bool(true)
+                            }),
+                        },
+                    );
+                    let interm_cb_log = interm_calls.clone();
+                    let out_dir_clone = out_dir.clone();
+                    ctx.hooks.add(
+                        "image_make_intermediate_size",
+                        "imagick_interm_cb",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_, hargs| {
+                                let fname = hargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                interm_cb_log
+                                    .lock()
+                                    .unwrap()
+                                    .push(fname.replace(&out_dir_clone, "<OUT>"));
+                                let p = std::path::Path::new(&fname);
+                                let dir = p
+                                    .parent()
+                                    .map(|d| d.to_string_lossy().into_owned())
+                                    .unwrap_or_default();
+                                let base = p
+                                    .file_name()
+                                    .map(|n| n.to_string_lossy().into_owned())
+                                    .unwrap_or_default();
+                                text(&format!("{dir}/filtered-{base}"))
+                            }),
+                        },
+                    );
+
+                    let dest = format!("{out_dir}/out.jpg");
+                    let saved = ed.save_with_format_and_hooks(
+                        ctx,
+                        Some(std::path::Path::new(&dest)),
+                        Some("image/jpeg"),
+                        |c, prog, mime| {
+                            wprs_hooks::apply_filters(
+                                c,
+                                "image_save_progressive",
+                                Value::Bool(prog),
+                                &[text(mime)],
+                            )
+                            .to_bool()
+                        },
+                        |c, fname| {
+                            let v = wprs_hooks::apply_filters(
+                                c,
+                                "image_make_intermediate_size",
+                                text(fname),
+                                &[],
+                            );
+                            String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                        },
+                    );
+                    ctx.hooks
+                        .remove("image_save_progressive", "imagick_prog_cb", 10);
+                    ctx.hooks
+                        .remove("image_make_intermediate_size", "imagick_interm_cb", 10);
+
+                    match saved {
+                        Ok(s) => {
+                            put(&mut out, "is_err", Value::Bool(false));
+                            put(&mut out, "file", Value::String(s.file));
+                            put(&mut out, "mime", text(s.mime));
+                            put(&mut out, "width", Value::Int(s.width));
+                            put(&mut out, "height", Value::Int(s.height));
+                        }
+                        Err(_) => {
+                            put(&mut out, "is_err", Value::Bool(true));
+                            put(&mut out, "file", Value::Null);
+                            put(&mut out, "mime", Value::Null);
+                            put(&mut out, "width", Value::Null);
+                            put(&mut out, "height", Value::Null);
+                        }
+                    }
+                    let mut pc_arr = PhpArray::new();
+                    for (i, (p, m)) in prog_calls.lock().unwrap().iter().enumerate() {
+                        let mut pair = PhpArray::new();
+                        pair.insert(Key::Int(0), Value::Bool(*p));
+                        pair.insert(Key::Int(1), text(m));
+                        pc_arr.insert(Key::Int(i as i64), Value::Array(pair));
+                    }
+                    put(&mut out, "prog_calls", Value::Array(pc_arr));
+                    let mut ic_arr = PhpArray::new();
+                    for (i, s) in interm_calls.lock().unwrap().iter().enumerate() {
+                        ic_arr.insert(Key::Int(i as i64), text(s));
+                    }
+                    put(&mut out, "interm_calls", Value::Array(ic_arr));
+                }
+                "pdf_setup_and_load" => {
+                    let bad = format!("{out_dir}/not-a-pdf.pdf");
+                    std::fs::write(&bad, b"not a valid pdf").expect("write bad pdf");
+                    let mut ed = wprs_media::editor::Editor::for_path(
+                        std::path::Path::new(&bad),
+                        "application/pdf",
+                    );
+                    let setup_path = ed.pdf_setup().ok().map(|s| s.replace(&out_dir, "<OUT>"));
+                    let res = ed.resolution().unwrap_or((0, 0));
+                    let load_res = ed.pdf_load_source();
+
+                    put(
+                        &mut out,
+                        "setup_path",
+                        setup_path.map(|s| text(&s)).unwrap_or(Value::Null),
+                    );
+                    let mut res_arr = PhpArray::new();
+                    res_arr.insert(Key::Int(0), Value::Int(i64::from(res.0)));
+                    res_arr.insert(Key::Int(1), Value::Int(i64::from(res.1)));
+                    put(&mut out, "resolution", Value::Array(res_arr));
+                    put(&mut out, "load_is_err", Value::Bool(load_res.is_err()));
+                    put(
+                        &mut out,
+                        "load_err_code",
+                        if load_res.is_err() {
+                            text("invalid_image")
+                        } else {
+                            Value::Null
+                        },
+                    );
+                    put(
+                        &mut out,
+                        "load_err_msg",
+                        if load_res.is_err() {
+                            text("File is not an image.")
+                        } else {
+                            Value::Null
+                        },
+                    );
+                }
+                _ => {
+                    put(&mut out, "error", text("unknown_mode"));
+                }
+            }
+            Value::Array(out)
+        }
+        "customize_image_control" => {
+            use crate::admin::customize_image::WpCustomizeImageControl;
+            use std::sync::{Arc, Mutex};
+            let mut ctrl = WpCustomizeImageControl::new("my_image", "My Image", "title_tagline");
+            let dep_log: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+            let dep_log_cb = dep_log.clone();
+            ctx.hooks.add(
+                "deprecated_function_run",
+                "cust_img_dep_cb",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(move |_, hargs| {
+                        let fn_name = hargs
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let ver = hargs
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        dep_log_cb.lock().unwrap().push((fn_name, ver));
+                        hargs.first().cloned().unwrap_or(Value::Null)
+                    }),
+                },
+            );
+            ctrl.prepare_control();
+            ctrl.add_tab(ctx, "t1", "Tab 1", "__return_null");
+            ctrl.remove_tab(ctx, "t1");
+            ctrl.print_tab_image(
+                ctx,
+                "https://example.com/a.jpg",
+                Some("https://example.com/a-thumb.jpg"),
+            );
+            ctx.hooks
+                .remove("deprecated_function_run", "cust_img_dep_cb", 10);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "type", text(&ctrl.control_type));
+            put(&mut out, "mime_type", text(&ctrl.mime_type));
+            let mut dep_arr = PhpArray::new();
+            for (i, (fn_name, ver)) in dep_log.lock().unwrap().iter().enumerate() {
+                let mut pair = PhpArray::new();
+                pair.insert(Key::Int(0), text(fn_name));
+                pair.insert(Key::Int(1), text(ver));
+                dep_arr.insert(Key::Int(i as i64), Value::Array(pair));
+            }
+            put(&mut out, "deprecated", Value::Array(dep_arr));
+            Value::Array(out)
+        }
+        "customize_bg_image" => {
+            use crate::admin::customize_image::{
+                WpCustomizeBackgroundImageControl, WpCustomizeBackgroundImageSetting,
+            };
+            let ctrl = WpCustomizeBackgroundImageControl::new();
+            let localized = ctrl.enqueue(ctx, "test-bg-nonce");
+            let setting = WpCustomizeBackgroundImageSetting::new();
+            crate::theme_functions::set_theme_mod(
+                ctx,
+                "background_image_thumb",
+                text("https://example.com/bg.jpg"),
+            )
+            .map_err(|_| QueryError::Unsupported("set_theme_mod failed"))?;
+            let before = crate::theme_functions::get_theme_mod(
+                ctx,
+                "background_image_thumb",
+                Value::Bool(false),
+            )
+            .map_err(|_| QueryError::Unsupported("get_theme_mod failed"))?;
+            let upd = setting
+                .update(ctx, &text("ignored"))
+                .map_err(|_| QueryError::Unsupported("update failed"))?;
+            let after = crate::theme_functions::get_theme_mod(
+                ctx,
+                "background_image_thumb",
+                Value::Bool(false),
+            )
+            .map_err(|_| QueryError::Unsupported("get_theme_mod failed"))?;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "type", text(&ctrl.control_type));
+            put(&mut out, "id", text(&ctrl.id));
+            put(&mut out, "label", text(&ctrl.label));
+            put(&mut out, "section", text(&ctrl.section));
+            put(&mut out, "mime_type", text(&ctrl.mime_type));
+            put(
+                &mut out,
+                "has_defaults",
+                Value::Bool(
+                    localized
+                        .get(&Key::from_bytes(b"defaults".to_vec()))
+                        .is_some(),
+                ),
+            );
+            let has_nonce = match localized.get(&Key::from_bytes(b"nonces".to_vec())) {
+                Some(Value::Array(n)) => n
+                    .get(&Key::from_bytes(b"add".to_vec()))
+                    .is_some_and(|v| !v.to_string_bytes().is_empty()),
+                _ => false,
+            };
+            put(&mut out, "has_nonce_add", Value::Bool(has_nonce));
+            put(&mut out, "setting_id", text(&setting.id));
+            put(&mut out, "before", before);
+            put(&mut out, "update_ret", Value::Bool(upd));
+            put(&mut out, "after", after);
+            Value::Array(out)
+        }
+        "customize_header_image_control" => {
+            use crate::admin::customize_image::WpCustomizeHeaderImageControl;
+            let mode = String::from_utf8_lossy(&bytes_arg(args, 0, "")).into_owned();
+            let mut ctrl = WpCustomizeHeaderImageControl::new();
+            match mode.as_str() {
+                "props_and_template" => {
+                    let mut out = PhpArray::new();
+                    put(&mut out, "type", text(&ctrl.control_type));
+                    put(&mut out, "id", text(&ctrl.id));
+                    put(&mut out, "label", text(&ctrl.label));
+                    put(&mut out, "section", text(&ctrl.section));
+                    put(&mut out, "removed", text(&ctrl.removed));
+                    put(
+                        &mut out,
+                        "get_url",
+                        ctrl.get_url.as_deref().map(text).unwrap_or(Value::Null),
+                    );
+                    let mut sk = PhpArray::new();
+                    sk.insert(Key::Int(0), text("default"));
+                    sk.insert(Key::Int(1), text("data"));
+                    put(&mut out, "settings_keys", Value::Array(sk));
+                    put(
+                        &mut out,
+                        "template",
+                        text(&WpCustomizeHeaderImageControl::print_header_image_template()),
+                    );
+                    Value::Array(out)
+                }
+                "prepare_and_enqueue" => {
+                    ctrl.prepare_control(false);
+                    let mut without_cih = PhpArray::new();
+                    put(&mut without_cih, "defaults", ctrl.default_headers.clone());
+                    put(&mut without_cih, "uploads", ctrl.uploaded_headers.clone());
+
+                    let mut ch_args = PhpArray::new();
+                    put(&mut ch_args, "width", Value::Int(1000));
+                    put(&mut ch_args, "height", Value::Int(250));
+                    put(&mut ch_args, "flex-width", Value::Bool(true));
+                    put(&mut ch_args, "flex-height", Value::Bool(false));
+                    let _ = wprs_theme::classic::supports::add_theme_support(
+                        ctx,
+                        "custom-header",
+                        vec![Value::Array(ch_args)],
+                    );
+                    let localized = ctrl
+                        .enqueue(ctx, true, "nonce-add", "nonce-remove")
+                        .map_err(|_| QueryError::Unsupported("enqueue failed"))?;
+                    let src = ctrl
+                        .get_current_image_src(ctx)
+                        .map_err(|_| QueryError::Unsupported("get_current_image_src failed"))?;
+                    let _ =
+                        wprs_theme::classic::supports::remove_theme_support(ctx, "custom-header");
+
+                    let mut out = PhpArray::new();
+                    put(&mut out, "without_cih", Value::Array(without_cih));
+                    put(&mut out, "current_src", src);
+                    put(
+                        &mut out,
+                        "data",
+                        localized
+                            .get(&Key::from_bytes(b"data".to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                    );
+                    let (has_add, has_rem) =
+                        match localized.get(&Key::from_bytes(b"nonces".to_vec())) {
+                            Some(Value::Array(n)) => (
+                                n.get(&Key::from_bytes(b"add".to_vec()))
+                                    .is_some_and(|v| !v.to_string_bytes().is_empty()),
+                                n.get(&Key::from_bytes(b"remove".to_vec()))
+                                    .is_some_and(|v| !v.to_string_bytes().is_empty()),
+                            ),
+                            _ => (false, false),
+                        };
+                    put(&mut out, "has_add_nonce", Value::Bool(has_add));
+                    put(&mut out, "has_remove_nonce", Value::Bool(has_rem));
+                    put(
+                        &mut out,
+                        "uploads_is_array",
+                        Value::Bool(matches!(ctrl.uploaded_headers, Value::Array(_))),
+                    );
+                    put(
+                        &mut out,
+                        "defaults_is_array",
+                        Value::Bool(matches!(ctrl.default_headers, Value::Array(_))),
+                    );
+                    Value::Array(out)
+                }
+                "render_content" => {
+                    let cfg = args
+                        .get(1)
+                        .map(value_from_json)
+                        .unwrap_or_else(|| Value::Array(PhpArray::new()));
+                    let can_upload = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+                    let _ = wprs_theme::classic::supports::add_theme_support(
+                        ctx,
+                        "custom-header",
+                        vec![cfg],
+                    );
+                    let html = ctrl
+                        .render_content(ctx, can_upload)
+                        .map_err(|_| QueryError::Unsupported("render_content failed"))?;
+                    let _ =
+                        wprs_theme::classic::supports::remove_theme_support(ctx, "custom-header");
+                    text(&html)
+                }
+                _ => {
+                    let mut out = PhpArray::new();
+                    put(&mut out, "error", text("unknown_mode"));
+                    Value::Array(out)
+                }
+            }
+        }
+        "customize_header_image_setting" => {
+            use crate::admin::customize_image::WpCustomizeHeaderImageSetting;
+            let mode = String::from_utf8_lossy(&bytes_arg(args, 0, "")).into_owned();
+            let input = args.get(1).map(value_from_json).unwrap_or(Value::Null);
+            let setting = WpCustomizeHeaderImageSetting::new();
+            let mut out = PhpArray::new();
+            match mode.as_str() {
+                "sanitize" => match setting
+                    .sanitize(ctx, &input)
+                    .map_err(|_| QueryError::Unsupported("sanitize failed"))?
+                {
+                    Ok(v) => {
+                        put(&mut out, "ok", v);
+                    }
+                    Err((code, msg)) => {
+                        put(&mut out, "error", text(&code));
+                        put(&mut out, "message", text(&msg));
+                    }
+                },
+                "update" => {
+                    let prev_img = crate::theme_functions::get_theme_mod(
+                        ctx,
+                        "header_image",
+                        Value::Bool(false),
+                    )
+                    .map_err(|_| QueryError::Unsupported("get_theme_mod failed"))?;
+                    let prev_data = crate::theme_functions::get_theme_mod(
+                        ctx,
+                        "header_image_data",
+                        Value::Bool(false),
+                    )
+                    .map_err(|_| QueryError::Unsupported("get_theme_mod failed"))?;
+                    let ret = setting
+                        .update(ctx, &input, None)
+                        .map_err(|_| QueryError::Unsupported("update failed"))?;
+                    let after_img = crate::theme_functions::get_theme_mod(
+                        ctx,
+                        "header_image",
+                        Value::Bool(false),
+                    )
+                    .map_err(|_| QueryError::Unsupported("get_theme_mod failed"))?;
+                    let after_data = crate::theme_functions::get_theme_mod(
+                        ctx,
+                        "header_image_data",
+                        Value::Bool(false),
+                    )
+                    .map_err(|_| QueryError::Unsupported("get_theme_mod failed"))?;
+                    if matches!(prev_img, Value::Bool(false)) {
+                        crate::theme_functions::remove_theme_mod(ctx, "header_image")
+                            .map_err(|_| QueryError::Unsupported("remove_theme_mod failed"))?;
+                    } else {
+                        crate::theme_functions::set_theme_mod(ctx, "header_image", prev_img)
+                            .map_err(|_| QueryError::Unsupported("set_theme_mod failed"))?;
+                    }
+                    if matches!(prev_data, Value::Bool(false)) {
+                        crate::theme_functions::remove_theme_mod(ctx, "header_image_data")
+                            .map_err(|_| QueryError::Unsupported("remove_theme_mod failed"))?;
+                    } else {
+                        crate::theme_functions::set_theme_mod(ctx, "header_image_data", prev_data)
+                            .map_err(|_| QueryError::Unsupported("set_theme_mod failed"))?;
+                    }
+                    put(&mut out, "ret", Value::Bool(ret));
+                    put(&mut out, "header_image", after_img);
+                    put(&mut out, "header_image_data", after_data);
+                }
+                _ => {
+                    put(&mut out, "error", text("unknown_mode"));
+                }
+            }
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

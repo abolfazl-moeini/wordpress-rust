@@ -2893,6 +2893,82 @@ def ability_categories_upgrader_calls(fixture):
     return calls
 
 
+def imagick_customize_image_calls(fixture=None):
+    calls = []
+
+    def add(fn, args, **kw):
+        c = {'fn': fn, 'args': args}
+        c.update(kw)
+        calls.append(c)
+
+    fdir = str(fixture) if fixture is not None else '/tmp/wprs-imagick-fixture'
+
+    # 1. WP_Image_Editor_Imagick remaining 10 symbols
+    add('imagick_extra', ['set_imagick_time_limit', fdir])
+    add('imagick_extra', ['thumbnail_and_strip_meta', fdir])
+    add('imagick_extra', ['save_hooks', fdir])
+    add('imagick_extra', ['pdf_setup_and_load', fdir])
+
+    # 2. WP_Customize_Image_Control (4 deprecated methods)
+    add('customize_image_control', [])
+
+    # 3. WP_Customize_Background_Image_Control + Setting (3 methods)
+    add('customize_bg_image', [])
+
+    # 4. WP_Customize_Header_Image_Control (6 methods)
+    add('customize_header_image_control', ['props_and_template'])
+    add('customize_header_image_control', ['prepare_and_enqueue'])
+    add('customize_header_image_control', ['render_content', {'width': 1000, 'height': 250}, True])
+    add('customize_header_image_control', ['render_content', {'width': 800, 'height': 0}, True])
+    add('customize_header_image_control', ['render_content', {'width': 0, 'height': 300}, False])
+    add('customize_header_image_control', ['render_content', {'video': True, 'width': 1000, 'height': 250}, True])
+
+    # 5. WP_Customize_Header_Image_Setting (3 methods: sanitize, sanitize_choice, update)
+    add('customize_header_image_setting', ['sanitize', 'remove-header'])
+    add('customize_header_image_setting', ['sanitize', '  <b>random-default-image</b>  '])
+    add('customize_header_image_setting', ['sanitize', 12345])
+    add('customize_header_image_setting', ['sanitize', {
+        'attachment_id': 0,
+        'url': 'https://example.com/header.jpg',
+        'thumbnail_url': 'https://example.com/header-thumb.jpg',
+        'timestamp': 1700000000,
+        'width': 1200,
+        'height': 300,
+        'alt_text': '  My <b>Header</b>  ',
+        'attachment_parent': 0,
+        'evil_extra_key': 'should-be-dropped',
+    }])
+    add('customize_header_image_setting', ['sanitize', {
+        'choice': {
+            'url': 'https://example.com/legacy.jpg',
+            'width': '800',
+            'height': '200',
+            'unknown': 'dropped',
+        }
+    }])
+    add('customize_header_image_setting', ['sanitize', {'url': 'javascript:alert(1)'}])
+    add('customize_header_image_setting', ['sanitize', {'thumbnail_url': ''}])
+    add('customize_header_image_setting', ['sanitize', {'attachment_id': ['not-scalar']}])
+    add('customize_header_image_setting', ['sanitize', {'attachment_id': 1}])
+    add('customize_header_image_setting', ['update', 'remove-header'])
+    add('customize_header_image_setting', ['update', 'random-default-image'])
+    add('customize_header_image_setting', ['update', {
+        'url': 'https://example.com/h.jpg',
+        'thumbnail_url': 'https://example.com/h-t.jpg',
+        'width': 1000,
+        'height': 250,
+    }])
+    add('customize_header_image_setting', ['update', {
+        'attachment_id': 99,
+        'url': 'https://example.com/h2.jpg',
+        'thumbnail_url': 'https://example.com/h2-t.jpg',
+        'width': 1000,
+        'height': 250,
+    }])
+
+    return calls
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -2930,6 +3006,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:rest-taxonomies-terms', native, root, local, binary, config, selected, rest_taxonomies_terms_calls())
         + run_suite('taxonomy-api:rest-attachments-controller', native, root, local, binary, config, selected, rest_attachments_controller_calls(fixture))
         + run_suite('taxonomy-api:ability-categories-upgrader', native, root, local, binary, config, selected, ability_categories_upgrader_calls(fixture))
+        + run_suite('taxonomy-api:imagick-customize-image', native, root, local, binary, config, selected, imagick_customize_image_calls(fixture))
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

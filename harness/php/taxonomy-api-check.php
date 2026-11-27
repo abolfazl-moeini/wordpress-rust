@@ -3912,6 +3912,353 @@ foreach ($input['calls'] as $case) {
         case 'image_resize_dimensions':
             $val = image_resize_dimensions($cargs[0], $cargs[1], $cargs[2], $cargs[3], $cargs[4] ?? false);
             break;
+        case 'imagick_extra': {
+            require_once ABSPATH . WPINC . '/class-wp-image-editor.php';
+            require_once ABSPATH . WPINC . '/class-wp-image-editor-imagick.php';
+            if (!class_exists('Wprs_Test_Imagick_Editor')) {
+                class Wprs_Test_Imagick_Editor extends WP_Image_Editor_Imagick {
+                    public function pub_thumbnail_image($dst_w, $dst_h, $filter_name = 'FILTER_TRIANGLE', $strip_meta = true) {
+                        return $this->thumbnail_image($dst_w, $dst_h, $filter_name, $strip_meta);
+                    }
+                    public function pub_strip_meta() {
+                        return $this->strip_meta();
+                    }
+                    public function pub_pdf_setup() {
+                        return $this->pdf_setup();
+                    }
+                    public function pub_pdf_load_source() {
+                        return $this->pdf_load_source();
+                    }
+                    public function pub_remove_pdf_alpha_channel() {
+                        return $this->remove_pdf_alpha_channel();
+                    }
+                    public function pub_get_resolution() {
+                        return $this->image->getResolution();
+                    }
+                    public function pub_get_image_dims() {
+                        return [$this->image->getImageWidth(), $this->image->getImageHeight()];
+                    }
+                    public function pub_get_image_depth() {
+                        return $this->image->getImageDepth();
+                    }
+                }
+            }
+            $mode = $cargs[0];
+            $fdir = $cargs[1] ?? '';
+            $out_dir = $fdir . '/imagick_php';
+            if ($fdir !== '' && !is_dir($out_dir)) {
+                mkdir($out_dir, 0777, true);
+            }
+            if ($mode === 'set_imagick_time_limit') {
+                $dep_log = [];
+                $dep_cb = static function ($fn_name, $replacement, $version) use (&$dep_log) {
+                    $dep_log[] = [$fn_name, $version];
+                };
+                add_action('deprecated_function_run', $dep_cb, 10, 3);
+                $prev_max = ini_get('max_execution_time');
+                if (defined('Imagick::RESOURCETYPE_TIME')) {
+                    Imagick::setResourceLimit(Imagick::RESOURCETYPE_TIME, 120);
+                }
+                ini_set('max_execution_time', '0');
+                $r0 = @WP_Image_Editor_Imagick::set_imagick_time_limit();
+                ini_set('max_execution_time', '30');
+                $r30 = @WP_Image_Editor_Imagick::set_imagick_time_limit();
+                if (defined('Imagick::RESOURCETYPE_TIME')) {
+                    Imagick::setResourceLimit(Imagick::RESOURCETYPE_TIME, 3600);
+                }
+                ini_set('max_execution_time', (string) $prev_max);
+                remove_action('deprecated_function_run', $dep_cb, 10);
+                $val = [
+                    'zero' => $r0,
+                    'thirty' => $r30,
+                    'deprecated' => $dep_log,
+                ];
+            } elseif ($mode === 'thumbnail_and_strip_meta') {
+                $src = $out_dir . '/sample.png';
+                $im = new Imagick();
+                $im->newImage(100, 80, new ImagickPixel('rgba(10,20,30,0.5)'));
+                $im->setImageFormat('png');
+                $im->writeImage($src);
+                $im->destroy();
+
+                $ed = new Wprs_Test_Imagick_Editor($src);
+                $ed->load();
+
+                $strip_calls = [];
+                $depth_calls = [];
+                $strip_cb = static function ($strip) use (&$strip_calls) {
+                    $strip_calls[] = (bool) $strip;
+                    return $strip;
+                };
+                $depth_cb = static function ($max_d, $orig_d) use (&$depth_calls) {
+                    $depth_calls[] = [(int) $max_d, (int) $orig_d];
+                    return 8;
+                };
+                add_filter('image_strip_meta', $strip_cb, 10, 1);
+                add_filter('image_max_bit_depth', $depth_cb, 10, 2);
+                $thumb_res = $ed->pub_thumbnail_image(50, 40, 'FILTER_LANCZOS', true);
+                remove_filter('image_strip_meta', $strip_cb, 10);
+                remove_filter('image_max_bit_depth', $depth_cb, 10);
+
+                $strip_res = $ed->pub_strip_meta();
+                $alpha_res = $ed->pub_remove_pdf_alpha_channel();
+
+                $val = [
+                    'thumb_is_err' => is_wp_error($thumb_res),
+                    'image_dims' => $ed->pub_get_image_dims(),
+                    'reported_size' => $ed->get_size(),
+                    'strip_calls' => $strip_calls,
+                    'depth_calls_count' => count($depth_calls),
+                    'depth_after' => (int) $ed->pub_get_image_depth(),
+                    'strip_meta' => $strip_res,
+                    'remove_alpha_is_err' => is_wp_error($alpha_res),
+                ];
+            } elseif ($mode === 'save_hooks') {
+                $src = $out_dir . '/save_src.png';
+                $im = new Imagick();
+                $im->newImage(60, 40, new ImagickPixel('rgb(100,150,200)'));
+                $im->setImageFormat('png');
+                $im->writeImage($src);
+                $im->destroy();
+
+                $ed = new Wprs_Test_Imagick_Editor($src);
+                $ed->load();
+
+                $prog_calls = [];
+                $interm_calls = [];
+                $prog_cb = static function ($prog, $mime) use (&$prog_calls) {
+                    $prog_calls[] = [(bool) $prog, $mime];
+                    return true;
+                };
+                $interm_cb = static function ($fname) use (&$interm_calls, $out_dir) {
+                    $interm_calls[] = str_replace($out_dir, '<OUT>', $fname);
+                    return dirname($fname) . '/filtered-' . basename($fname);
+                };
+                add_filter('image_save_progressive', $prog_cb, 10, 2);
+                add_filter('image_make_intermediate_size', $interm_cb, 10, 1);
+                $saved = $ed->save($out_dir . '/out.jpg', 'image/jpeg');
+                remove_filter('image_save_progressive', $prog_cb, 10);
+                remove_filter('image_make_intermediate_size', $interm_cb, 10);
+
+                $val = [
+                    'is_err' => is_wp_error($saved),
+                    'file' => is_array($saved) ? $saved['file'] : null,
+                    'mime' => is_array($saved) ? $saved['mime-type'] : null,
+                    'width' => is_array($saved) ? $saved['width'] : null,
+                    'height' => is_array($saved) ? $saved['height'] : null,
+                    'prog_calls' => $prog_calls,
+                    'interm_calls' => $interm_calls,
+                ];
+            } elseif ($mode === 'pdf_setup_and_load') {
+                $bad = $out_dir . '/not-a-pdf.pdf';
+                file_put_contents($bad, 'not a valid pdf');
+                $ed = new Wprs_Test_Imagick_Editor($bad);
+                // Initialize internal Imagick instance via reflection so pdf_setup can set resolution.
+                $ref = new ReflectionProperty(WP_Image_Editor_Imagick::class, 'image');
+                $ref->setAccessible(true);
+                $ref->setValue($ed, new Imagick());
+                $setup_path = $ed->pub_pdf_setup();
+                $res = $ed->pub_get_resolution();
+                $load_res = $ed->pub_pdf_load_source();
+                $val = [
+                    'setup_path' => is_string($setup_path) ? str_replace($out_dir, '<OUT>', $setup_path) : null,
+                    'resolution' => [(int) round($res['x']), (int) round($res['y'])],
+                    'load_is_err' => is_wp_error($load_res),
+                    'load_err_code' => is_wp_error($load_res) ? $load_res->get_error_code() : null,
+                    'load_err_msg' => is_wp_error($load_res) ? $load_res->get_error_message() : null,
+                ];
+            } else {
+                $val = ['error' => 'unknown_mode'];
+            }
+            break;
+        }
+        case 'customize_image_control': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-media-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-upload-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-image-control.php';
+            $mgr = new WP_Customize_Manager();
+            $ctrl = new WP_Customize_Image_Control($mgr, 'my_image', ['label' => 'My Image', 'section' => 'title_tagline']);
+            $dep_log = [];
+            $dep_cb = static function ($fn_name, $replacement, $version) use (&$dep_log) {
+                $dep_log[] = [$fn_name, $version];
+            };
+            add_action('deprecated_function_run', $dep_cb, 10, 3);
+            $ctrl->prepare_control();
+            @$ctrl->add_tab('t1', 'Tab 1', '__return_null');
+            @$ctrl->remove_tab('t1');
+            @$ctrl->print_tab_image('https://example.com/a.jpg', 'https://example.com/a-thumb.jpg');
+            remove_action('deprecated_function_run', $dep_cb, 10);
+            $val = [
+                'type' => $ctrl->type,
+                'mime_type' => $ctrl->mime_type,
+                'deprecated' => $dep_log,
+            ];
+            break;
+        }
+        case 'customize_bg_image': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-control.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-setting.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-media-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-upload-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-image-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-background-image-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-background-image-setting.php';
+            $mgr = new WP_Customize_Manager();
+            $ctrl = new WP_Customize_Background_Image_Control($mgr);
+            wp_register_script('customize-controls', '');
+            $ctrl->enqueue();
+            $raw_data = wp_scripts()->get_data('customize-controls', 'data');
+            $decoded = null;
+            if (is_string($raw_data) && preg_match('/var _wpCustomizeBackground = (\{.*?\});/s', $raw_data, $m)) {
+                $decoded = json_decode($m[1], true);
+            }
+            $setting = new WP_Customize_Background_Image_Setting($mgr, 'background_image_thumb');
+            set_theme_mod('background_image_thumb', 'https://example.com/bg.jpg');
+            $before = get_theme_mod('background_image_thumb');
+            $upd = $setting->update('ignored');
+            $after = get_theme_mod('background_image_thumb');
+            $val = [
+                'type' => $ctrl->type,
+                'id' => $ctrl->id,
+                'label' => $ctrl->label,
+                'section' => $ctrl->section,
+                'mime_type' => $ctrl->mime_type,
+                'has_defaults' => is_array($decoded) && array_key_exists('defaults', $decoded),
+                'has_nonce_add' => is_array($decoded) && !empty($decoded['nonces']['add']),
+                'setting_id' => $setting->id,
+                'before' => $before,
+                'update_ret' => $upd,
+                'after' => $after,
+            ];
+            break;
+        }
+        case 'customize_header_image_control': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-media-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-upload-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-image-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-header-image-control.php';
+            require_once ABSPATH . 'wp-admin/includes/class-custom-image-header.php';
+            $mode = $cargs[0];
+            $mgr = new WP_Customize_Manager();
+            $ctrl = new WP_Customize_Header_Image_Control($mgr);
+            if ($mode === 'props_and_template') {
+                ob_start();
+                $ctrl->print_header_image_template();
+                $tmpl = ob_get_clean();
+                $val = [
+                    'type' => $ctrl->type,
+                    'id' => $ctrl->id,
+                    'label' => $ctrl->label,
+                    'section' => $ctrl->section,
+                    'removed' => $ctrl->removed,
+                    'get_url' => $ctrl->get_url,
+                    'settings_keys' => array_keys($ctrl->settings),
+                    'template' => $tmpl,
+                ];
+            } elseif ($mode === 'prepare_and_enqueue') {
+                $prev_cih = $GLOBALS['custom_image_header'] ?? null;
+                $GLOBALS['custom_image_header'] = null;
+                $ctrl->prepare_control();
+                $without_cih = [
+                    'defaults' => $ctrl->default_headers,
+                    'uploads' => $ctrl->uploaded_headers,
+                ];
+                $GLOBALS['custom_image_header'] = new Custom_Image_Header('__return_null');
+                $prev_support = $GLOBALS['_wp_theme_features']['custom-header'] ?? null;
+                add_theme_support('custom-header', ['width' => 1000, 'height' => 250, 'flex-width' => true, 'flex-height' => false]);
+                wp_register_script('customize-views', '');
+                $ctrl->enqueue();
+                $raw_data = wp_scripts()->get_data('customize-views', 'data');
+                $decoded = null;
+                if (is_string($raw_data) && preg_match('/var _wpCustomizeHeader = (\{.*?\});/s', $raw_data, $m)) {
+                    $decoded = json_decode($m[1], true);
+                }
+                $src = $ctrl->get_current_image_src();
+                if ($prev_support === null) {
+                    remove_theme_support('custom-header');
+                } else {
+                    $GLOBALS['_wp_theme_features']['custom-header'] = $prev_support;
+                }
+                $GLOBALS['custom_image_header'] = $prev_cih;
+                $val = [
+                    'without_cih' => $without_cih,
+                    'current_src' => $src,
+                    'data' => is_array($decoded) ? $decoded['data'] : null,
+                    'has_add_nonce' => is_array($decoded) && !empty($decoded['nonces']['add']),
+                    'has_remove_nonce' => is_array($decoded) && !empty($decoded['nonces']['remove']),
+                    'uploads_is_array' => is_array($ctrl->uploaded_headers),
+                    'defaults_is_array' => is_array($ctrl->default_headers),
+                ];
+            } elseif ($mode === 'render_content') {
+                $cfg = $cargs[1];
+                $can_upload = (bool) $cargs[2];
+                $prev_user = get_current_user_id();
+                wp_set_current_user($can_upload ? 1 : 0);
+                $prev_support = $GLOBALS['_wp_theme_features']['custom-header'] ?? null;
+                add_theme_support('custom-header', $cfg);
+                ob_start();
+                $ctrl->render_content();
+                $html = ob_get_clean();
+                if ($prev_support === null) {
+                    remove_theme_support('custom-header');
+                } else {
+                    $GLOBALS['_wp_theme_features']['custom-header'] = $prev_support;
+                }
+                wp_set_current_user($prev_user);
+                $val = $html;
+            } else {
+                $val = ['error' => 'unknown_mode'];
+            }
+            break;
+        }
+        case 'customize_header_image_setting': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-setting.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-header-image-setting.php';
+            require_once ABSPATH . 'wp-admin/includes/class-custom-image-header.php';
+            $mode = $cargs[0];
+            $mgr = new WP_Customize_Manager();
+            $setting = new WP_Customize_Header_Image_Setting($mgr, 'header_image_data');
+            if ($mode === 'sanitize') {
+                $input = $cargs[1];
+                $res = $setting->sanitize($input);
+                if (is_wp_error($res)) {
+                    $val = ['error' => $res->get_error_code(), 'message' => $res->get_error_message()];
+                } else {
+                    $val = ['ok' => $res];
+                }
+            } elseif ($mode === 'update') {
+                $input = $cargs[1];
+                $prev_img = get_theme_mod('header_image');
+                $prev_data = get_theme_mod('header_image_data');
+                $ret = $setting->update($input);
+                $after_img = get_theme_mod('header_image');
+                $after_data = get_theme_mod('header_image_data');
+                if ($prev_img === false) {
+                    remove_theme_mod('header_image');
+                } else {
+                    set_theme_mod('header_image', $prev_img);
+                }
+                if ($prev_data === false) {
+                    remove_theme_mod('header_image_data');
+                } else {
+                    set_theme_mod('header_image_data', $prev_data);
+                }
+                $val = [
+                    'ret' => $ret,
+                    'header_image' => $after_img,
+                    'header_image_data' => is_object($after_data) ? (array) $after_data : $after_data,
+                ];
+            } else {
+                $val = ['error' => 'unknown_mode'];
+            }
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
