@@ -1,0 +1,4 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Requests.php::WpOrg\\Requests\\Requests::__construct","function":"WpOrg\\Requests\\Requests::__construct",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Requests::__construct:0000","input":{"op":"construct_check"},"expected":{"private":true}}
+]}

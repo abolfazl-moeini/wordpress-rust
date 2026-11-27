@@ -1,0 +1,6 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/HookManager.php::WpOrg\\Requests\\HookManager::dispatch","function":"WpOrg\\Requests\\HookManager::dispatch",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\HookManager::dispatch:0000","input":{"register":[["ev",5],["ev",1]],"dispatch":"ev","params":["a",2]},"expected":{"implements":true,"result":true,"calls":[["cb1",["a",2]],["cb0",["a",2]]]}},
+{"id":"golden:WpOrg\\Requests\\HookManager::dispatch:0001","input":{"register":[],"dispatch":"missing","params":[]},"expected":{"implements":true,"result":false,"calls":[]}},
+{"id":"golden:WpOrg\\Requests\\HookManager::dispatch:0002","input":{"register":[],"dispatch":42,"params":[]},"expected":{"exception":"WpOrg\\Requests\\Exception\\InvalidArgument","message":"WpOrg\\Requests\\Hooks::dispatch(): Argument #1 ($hook) must be of type string, integer given"}}
+]}

@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Requests.php::WpOrg\\Requests\\Requests::add_transport","function":"WpOrg\\Requests\\Requests::add_transport",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Requests::add_transport:0000","input":{"transport":"WpOrg\\Requests\\Transport\\Curl"},"expected":{"transports":["WpOrg\\Requests\\Transport\\Curl","WpOrg\\Requests\\Transport\\Fsockopen"]}},
+{"id":"golden:WpOrg\\Requests\\Requests::add_transport:0001","input":{"transport":"Wprs_Mock_Transport"},"expected":{"transports":["WpOrg\\Requests\\Transport\\Curl","WpOrg\\Requests\\Transport\\Fsockopen","Wprs_Mock_Transport"]}}
+]}

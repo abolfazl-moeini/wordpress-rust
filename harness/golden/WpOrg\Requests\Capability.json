@@ -1,0 +1,4 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Capability.php::WpOrg\\Requests\\Capability","function":"WpOrg\\Requests\\Capability",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Capability:0000","input":{"op":"capability"},"expected":{"ssl":"ssl","all":["ssl"]}}
+]}

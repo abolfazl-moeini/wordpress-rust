@@ -1,0 +1,7 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Requests.php::WpOrg\\Requests\\Requests::has_capabilities","function":"WpOrg\\Requests\\Requests::has_capabilities",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Requests::has_capabilities:0000","input":{"capabilities":[]},"expected":{"has":true}},
+{"id":"golden:WpOrg\\Requests\\Requests::has_capabilities:0001","input":{"capabilities":{"ssl":true}},"expected":{"has":true}},
+{"id":"golden:WpOrg\\Requests\\Requests::has_capabilities:0002","input":{"capabilities":{"ssl":false}},"expected":{"has":true}},
+{"id":"golden:WpOrg\\Requests\\Requests::has_capabilities:0003","input":{"capabilities":{"unknown_cap":true}},"expected":{"has":true}}
+]}

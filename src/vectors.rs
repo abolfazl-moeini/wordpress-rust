@@ -83,6 +83,62 @@ const VECTORS: &[(&str, Replay)] = &[
     ("ftp_sockets::_data_write_block", ftp_ext),
     ("ftp_sockets::_data_close", ftp_ext),
     ("ftp_sockets::_quit", ftp_ext),
+    // wp-includes/Requests (core, interfaces, Session)
+    ("WpOrg\\Requests\\Capability", requests_ext),
+    ("WpOrg\\Requests\\Auth::register", requests_ext),
+    ("WpOrg\\Requests\\Proxy::register", requests_ext),
+    ("WpOrg\\Requests\\HookManager::register", requests_ext),
+    ("WpOrg\\Requests\\HookManager::dispatch", requests_ext),
+    (
+        "WpOrg\\Requests\\Auth\\Basic::curl_before_send",
+        requests_ext,
+    ),
+    (
+        "WpOrg\\Requests\\Proxy\\Http::curl_before_send",
+        requests_ext,
+    ),
+    ("WpOrg\\Requests\\Autoload::register", requests_ext),
+    ("WpOrg\\Requests\\Autoload::load", requests_ext),
+    ("WpOrg\\Requests\\Requests::__construct", requests_ext),
+    ("WpOrg\\Requests\\Requests::add_transport", requests_ext),
+    (
+        "WpOrg\\Requests\\Requests::get_transport_class",
+        requests_ext,
+    ),
+    ("WpOrg\\Requests\\Requests::get_transport", requests_ext),
+    ("WpOrg\\Requests\\Requests::has_capabilities", requests_ext),
+    (
+        "WpOrg\\Requests\\Requests::get_certificate_path",
+        requests_ext,
+    ),
+    (
+        "WpOrg\\Requests\\Requests::set_certificate_path",
+        requests_ext,
+    ),
+    (
+        "WpOrg\\Requests\\Requests::get_default_options",
+        requests_ext,
+    ),
+    ("WpOrg\\Requests\\Requests::set_defaults", requests_ext),
+    ("WpOrg\\Requests\\Requests::request", requests_ext),
+    ("WpOrg\\Requests\\Requests::get", requests_ext),
+    ("WpOrg\\Requests\\Requests::head", requests_ext),
+    ("WpOrg\\Requests\\Requests::delete", requests_ext),
+    ("WpOrg\\Requests\\Requests::trace", requests_ext),
+    ("WpOrg\\Requests\\Requests::post", requests_ext),
+    ("WpOrg\\Requests\\Requests::put", requests_ext),
+    ("WpOrg\\Requests\\Requests::options", requests_ext),
+    ("WpOrg\\Requests\\Requests::patch", requests_ext),
+    ("WpOrg\\Requests\\Requests::parse_multiple", requests_ext),
+    ("WpOrg\\Requests\\Requests::request_multiple", requests_ext),
+    ("WpOrg\\Requests\\Session::request", requests_ext),
+    ("WpOrg\\Requests\\Session::get", requests_ext),
+    ("WpOrg\\Requests\\Session::head", requests_ext),
+    ("WpOrg\\Requests\\Session::delete", requests_ext),
+    ("WpOrg\\Requests\\Session::post", requests_ext),
+    ("WpOrg\\Requests\\Session::put", requests_ext),
+    ("WpOrg\\Requests\\Session::patch", requests_ext),
+    ("WpOrg\\Requests\\Session::request_multiple", requests_ext),
     // wp-includes/sodium_compat
     ("ParagonIE_Sodium_Core_Util::abs", sodium),
     ("ParagonIE_Sodium_Core_Util::andStrings", sodium),
@@ -7879,6 +7935,10 @@ fn ftp(function: &str, input: Json) -> Result<Json> {
 
 fn ftp_ext(function: &str, input: Json) -> Result<Json> {
     Ok(crate::ftp_ext_vectors::replay(function, input))
+}
+
+fn requests_ext(function: &str, input: Json) -> Result<Json> {
+    crate::requests_ext_vectors::replay(function, input)
 }
 
 #[cfg(test)]
