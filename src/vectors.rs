@@ -1171,13 +1171,73 @@ const VECTORS: &[(&str, Replay)] = &[
     ("ParagonIE_Sodium_Core32_HChaCha20::hChaCha20", sodium),
     ("ParagonIE_Sodium_Core32_HChaCha20::hChaCha20Bytes", sodium),
     ("ParagonIE_Sodium_Core32_ChaCha20::quarterRound", sodium),
+    ("ParagonIE_Sodium_Core32_ChaCha20::encryptBytes", sodium),
+    ("ParagonIE_Sodium_Core32_ChaCha20_Ctx::__construct", sodium),
+    ("ParagonIE_Sodium_Core32_ChaCha20_Ctx::offsetExists", sodium),
+    ("ParagonIE_Sodium_Core32_ChaCha20_Ctx::offsetGet", sodium),
+    ("ParagonIE_Sodium_Core32_ChaCha20_Ctx::offsetSet", sodium),
+    ("ParagonIE_Sodium_Core32_ChaCha20_Ctx::offsetUnset", sodium),
+    (
+        "ParagonIE_Sodium_Core32_ChaCha20_IetfCtx::__construct",
+        sodium,
+    ),
     ("ParagonIE_Sodium_Core32_XChaCha20::stream", sodium),
     ("ParagonIE_Sodium_Core32_XChaCha20::streamXorIc", sodium),
     ("ParagonIE_Sodium_Core32_XChaCha20::ietfStreamXorIc", sodium),
     ("ParagonIE_Sodium_Core32_SipHash::sipHash24", sodium),
+    ("ParagonIE_Sodium_Core32_SipHash::sipRound", sodium),
     ("ParagonIE_Sodium_Core32_Poly1305::onetimeauth", sodium),
     (
         "ParagonIE_Sodium_Core32_Poly1305::onetimeauth_verify",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core32_Poly1305_State::__construct",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core32_Poly1305_State::update", sodium),
+    ("ParagonIE_Sodium_Core32_Poly1305_State::blocks", sodium),
+    ("ParagonIE_Sodium_Core32_Poly1305_State::finish", sodium),
+    (
+        "ParagonIE_Sodium_Core32_SecretStream_State::__construct",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core32_SecretStream_State::counterReset",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core32_SecretStream_State::fromString",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core32_SecretStream_State::getCombinedNonce",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core32_SecretStream_State::getCounter",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core32_SecretStream_State::getKey", sodium),
+    (
+        "ParagonIE_Sodium_Core32_SecretStream_State::getNonce",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core32_SecretStream_State::incrementCounter",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core32_SecretStream_State::needsRekey",
+        sodium,
+    ),
+    ("ParagonIE_Sodium_Core32_SecretStream_State::rekey", sodium),
+    (
+        "ParagonIE_Sodium_Core32_SecretStream_State::toString",
+        sodium,
+    ),
+    (
+        "ParagonIE_Sodium_Core32_SecretStream_State::xorNonce",
         sodium,
     ),
     ("PHPMailer\\PHPMailer\\SMTP::getDebugLevel", sodium),

@@ -252,6 +252,19 @@ for _cls, (_path, _methods) in C32_PASS.items():
         register('ParagonIE_Sodium_Core32_' + _cls, _path, [_m], COUNTS['ParagonIE_Sodium_Core_%s::%s' % (_cls, _m)])
 register('ParagonIE_Sodium_Core32_HChaCha20', 'src/Core32/HChaCha20.php', ['hChaCha20Bytes'], 96)
 register('ParagonIE_Sodium_Core32_ChaCha20', 'src/Core32/ChaCha20.php', ['quarterRound'], 96)
+register('ParagonIE_Sodium_Core32_ChaCha20', 'src/Core32/ChaCha20.php', ['encryptBytes'], 64)
+register('ParagonIE_Sodium_Core32_ChaCha20_Ctx', 'src/Core32/ChaCha20/Ctx.php', [
+    '__construct', 'offsetExists', 'offsetGet', 'offsetSet', 'offsetUnset',
+], 64)
+register('ParagonIE_Sodium_Core32_ChaCha20_IetfCtx', 'src/Core32/ChaCha20/IetfCtx.php', ['__construct'], 64)
+register('ParagonIE_Sodium_Core32_Poly1305_State', 'src/Core32/Poly1305/State.php', [
+    '__construct', 'update', 'blocks', 'finish',
+], 64)
+register('ParagonIE_Sodium_Core32_SecretStream_State', 'src/Core32/SecretStream/State.php', [
+    '__construct', 'counterReset', 'fromString', 'getCombinedNonce', 'getCounter',
+    'getKey', 'getNonce', 'incrementCounter', 'needsRekey', 'rekey', 'toString', 'xorNonce',
+], 64)
+register('ParagonIE_Sodium_Core32_SipHash', 'src/Core32/SipHash.php', ['sipRound'], 96)
 
 # Slice 30: PHP52 SplFixedArray (19 methods)
 register('SplFixedArray', 'src/PHP52/SplFixedArray.php', [
@@ -3106,13 +3119,39 @@ def c32_programs(rng, cls, method, n):
 def c32_chacha_programs(rng, cls, method, n):
     def word():
         return {'i32': [[c32_limb(rng) if rng.random() < .3 else rng.getrandbits(16), c32_limb(rng) if rng.random() < .3 else rng.getrandbits(16)], False, 0]}
+    def word64():
+        return {'i64': [[c32_limb(rng) if rng.random() < .3 else rng.getrandbits(16) for _ in range(4)], False, 0]}
     out = []
     for _ in range(n):
         if method == 'quarterRound':
             out.append({'c32': {'cls': 'ChaCha20', 'm': 'quarterRound', 'a': [word() for _ in range(4)]}})
+        elif method == 'sipRound':
+            out.append({'c32': {'cls': 'SipHash', 'm': 'sipRound', 'a': [{'list': [word64() for _ in range(4)]}]}})
         else:
             out.append({'c32': {'cls': 'HChaCha20', 'm': 'hChaCha20Bytes', 'a': [{'list': [word() for _ in range(16)]}]}})
     return out
+
+
+def c32_chacha_ctx_programs(rng, ietf, method, n):
+    def word():
+        return {'i32': [[rng.getrandbits(16), rng.getrandbits(16)], False, 0]}
+    if method == 'encryptBytes':
+        base = chacha20_programs(rng, 'ParagonIE_Sodium_Core_ChaCha20', 'encryptBytes', n)
+        for item in base:
+            item['chacha_ctx']['core32'] = True
+        return base
+    base = chacha_ctx_programs(rng, ietf, method, n)
+    for item in base:
+        spec = item['chacha_ctx']
+        spec['core32'] = True
+        new_ops = []
+        for op in spec['ops']:
+            if op[0] == 'set' and isinstance(op[2], int):
+                new_ops.append(['set', op[1], word() if rng.random() < 0.8 else op[2]])
+            else:
+                new_ops.append(op)
+        spec['ops'] = new_ops
+    return base
 
 
 def spl_programs(rng, method, n):
@@ -3172,8 +3211,28 @@ def programs_for(function):
         return lib_programs(rng, function, n)
     if cls in ('ParagonIE_Sodium_Core32_Int32', 'ParagonIE_Sodium_Core32_Int64'):
         return c32_programs(rng, cls, method, n)
-    if function in ('ParagonIE_Sodium_Core32_HChaCha20::hChaCha20Bytes', 'ParagonIE_Sodium_Core32_ChaCha20::quarterRound'):
+    if function in (
+        'ParagonIE_Sodium_Core32_HChaCha20::hChaCha20Bytes',
+        'ParagonIE_Sodium_Core32_ChaCha20::quarterRound',
+        'ParagonIE_Sodium_Core32_SipHash::sipRound',
+    ):
         return c32_chacha_programs(rng, cls, method, n)
+    if cls == 'ParagonIE_Sodium_Core32_ChaCha20_Ctx':
+        return c32_chacha_ctx_programs(rng, False, method, n)
+    if cls == 'ParagonIE_Sodium_Core32_ChaCha20_IetfCtx':
+        return c32_chacha_ctx_programs(rng, True, method, n)
+    if function == 'ParagonIE_Sodium_Core32_ChaCha20::encryptBytes':
+        return c32_chacha_ctx_programs(rng, False, 'encryptBytes', n)
+    if cls == 'ParagonIE_Sodium_Core32_Poly1305_State':
+        out = poly1305_programs(rng, 'ParagonIE_Sodium_Core_Poly1305_State', method, n)
+        for item in out:
+            item['poly_state']['core32'] = True
+        return out
+    if cls == 'ParagonIE_Sodium_Core32_SecretStream_State':
+        out = secretstream_programs(rng, method, n)
+        for item in out:
+            item['secretstream']['core32'] = True
+        return out
     if cls.startswith('ParagonIE_Sodium_Core32_') and cls.split('_')[-1] in C32_PASS:
         return programs_for(function.replace('_Core32_', '_Core_'))[:n]
     if cls == 'ParagonIE_Sodium_Core_Util':

@@ -136,9 +136,14 @@ function wprs_sodium_c32(array $spec): array {
 }
 
 function wprs_sodium_chacha_ctx(array $spec): array {
-    $cls = !empty($spec['ietf'])
-        ? ParagonIE_Sodium_Core_ChaCha20_IetfCtx::class
-        : ParagonIE_Sodium_Core_ChaCha20_Ctx::class;
+    $core32 = !empty($spec['core32']);
+    $cls = $core32
+        ? (!empty($spec['ietf'])
+            ? ParagonIE_Sodium_Core32_ChaCha20_IetfCtx::class
+            : ParagonIE_Sodium_Core32_ChaCha20_Ctx::class)
+        : (!empty($spec['ietf'])
+            ? ParagonIE_Sodium_Core_ChaCha20_IetfCtx::class
+            : ParagonIE_Sodium_Core_ChaCha20_Ctx::class);
     $ctor = array_map('wprs_sodium_in', $spec['ctor']);
     set_error_handler(static fn() => true);
     try {
@@ -151,10 +156,13 @@ function wprs_sodium_chacha_ctx(array $spec): array {
     $results = [];
     foreach ($spec['ops'] as $op) {
         $name = $op[0];
-        $results[] = wprs_sodium_run(static function () use ($ctx, $name, $op) {
+        $fn = static function () use ($ctx, $name, $op, $core32) {
             return match ($name) {
-                'set' => (static function () use ($ctx, $op) {
-                    $ctx->offsetSet(wprs_sodium_in($op[1]), wprs_sodium_in($op[2]));
+                'set' => (static function () use ($ctx, $op, $core32) {
+                    $val = ($core32 && is_array($op[2]) && isset($op[2]['i32']))
+                        ? wprs_c32_in($op[2])
+                        : wprs_sodium_in($op[2]);
+                    $ctx->offsetSet(wprs_sodium_in($op[1]), $val);
                     return null;
                 })(),
                 'get' => $ctx->offsetGet(wprs_sodium_in($op[1])),
@@ -164,22 +172,39 @@ function wprs_sodium_chacha_ctx(array $spec): array {
                     return null;
                 })(),
                 'initCounter' => $ctx->initCounter(wprs_sodium_in($op[1])),
-                'encrypt' => ParagonIE_Sodium_Core_ChaCha20::encryptBytes($ctx, wprs_sodium_in($op[1])),
+                'encrypt' => $core32
+                    ? ParagonIE_Sodium_Core32_ChaCha20::encryptBytes($ctx, wprs_sodium_in($op[1]))
+                    : ParagonIE_Sodium_Core_ChaCha20::encryptBytes($ctx, wprs_sodium_in($op[1])),
             };
-        });
+        };
+        if ($core32) {
+            set_error_handler(static fn() => true);
+            try {
+                $results[] = ['ok' => wprs_c32_out($fn())];
+            } catch (Throwable $e) {
+                $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+            } finally {
+                restore_error_handler();
+            }
+        } else {
+            $results[] = wprs_sodium_run($fn);
+        }
     }
     $state = [];
     for ($i = 0; $i < 16; ++$i) {
-        $state[] = $ctx->offsetGet($i);
+        $v = $ctx->offsetGet($i);
+        $state[] = ($core32 && $v instanceof ParagonIE_Sodium_Core32_Int32) ? wprs_c32_out($v) : $v;
     }
     return ['results' => $results, 'state' => $state];
 }
 
 function wprs_sodium_poly_state(array $spec): array {
+    $core32 = !empty($spec['core32']);
+    $cls = $core32 ? ParagonIE_Sodium_Core32_Poly1305_State::class : ParagonIE_Sodium_Core_Poly1305_State::class;
     $ctor = array_map('wprs_sodium_in', $spec['ctor']);
     set_error_handler(static fn() => true);
     try {
-        $st = new ParagonIE_Sodium_Core_Poly1305_State(...$ctor);
+        $st = new $cls(...$ctor);
     } catch (Throwable $e) {
         return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
     } finally {
@@ -208,9 +233,9 @@ function wprs_sodium_poly_state(array $spec): array {
     }
     return [
         'results' => $results,
-        'r' => array_values($st->r),
-        'h' => array_values($st->h),
-        'pad' => array_values($st->pad),
+        'r' => $core32 ? array_map('wprs_c32_out', array_values($st->r)) : array_values($st->r),
+        'h' => $core32 ? array_map('wprs_c32_out', array_values($st->h)) : array_values($st->h),
+        'pad' => $core32 ? array_map('wprs_c32_out', array_values($st->pad)) : array_values($st->pad),
     ];
 }
 
@@ -309,14 +334,17 @@ function wprs_sodium_blake2b(array $spec): array {
 }
 
 function wprs_sodium_secretstream(array $spec): array {
+    $cls = !empty($spec['core32'])
+        ? ParagonIE_Sodium_Core32_SecretStream_State::class
+        : ParagonIE_Sodium_Core_SecretStream_State::class;
     set_error_handler(static fn() => true);
     try {
         if (isset($spec['fromString'])) {
-            $st = ParagonIE_Sodium_Core_SecretStream_State::fromString(hex2bin($spec['fromString']));
+            $st = $cls::fromString(hex2bin($spec['fromString']));
         } else {
             $key = hex2bin($spec['key']);
             $nonce = isset($spec['nonce']) ? hex2bin($spec['nonce']) : null;
-            $st = new ParagonIE_Sodium_Core_SecretStream_State($key, $nonce);
+            $st = new $cls($key, $nonce);
         }
     } catch (Throwable $e) {
         return ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];

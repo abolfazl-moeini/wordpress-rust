@@ -157,12 +157,95 @@ fn args_from(input: &Json) -> Result<Vec<Value>, String> {
 }
 
 fn replay_chacha_ctx(spec: &Json) -> Result<Json, String> {
+    let core32 = spec.get("core32").and_then(Json::as_bool).unwrap_or(false);
     let ietf = spec.get("ietf").and_then(Json::as_bool).unwrap_or(false);
     let ctor_json = spec
         .get("ctor")
         .and_then(Json::as_array)
         .ok_or("missing ctor")?;
     let ctor: Vec<Value> = ctor_json.iter().map(value_in).collect::<Result<_, _>>()?;
+    let ops = spec
+        .get("ops")
+        .and_then(Json::as_array)
+        .ok_or("missing ops")?;
+    if core32 {
+        let make = || -> Result<c32c::Core32ChaCha20Ctx, SodiumError> {
+            let key = match ctor.first() {
+                None => &[][..],
+                Some(v) => require_string(v, "String expected")?,
+            };
+            let iv = match ctor.get(1) {
+                None => &[][..],
+                Some(v) => require_string(v, "String expected")?,
+            };
+            let ctr = match ctor.get(2) {
+                None => &[][..],
+                Some(v) => require_string(v, "String expected")?,
+            };
+            if ietf {
+                c32c::Core32ChaCha20Ctx::new_ietf(key, iv, ctr)
+            } else {
+                c32c::Core32ChaCha20Ctx::new(key, iv, ctr)
+            }
+        };
+        let mut ctx = match make() {
+            Ok(c) => c,
+            Err(e) => return Ok(json!({"thrown": [e.class, e.message]})),
+        };
+        let mut results = Vec::with_capacity(ops.len());
+        for op in ops {
+            let arr = op.as_array().ok_or("op array")?;
+            let name = arr[0].as_str().ok_or("op name")?;
+            let res: Json = match name {
+                "set" => {
+                    let off = value_in(&arr[1])?;
+                    let val = if arr[2].get("i32").is_some() {
+                        match c32_in(&arr[2])? {
+                            C32::I32(w) => Some(w),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    finish(ctx.offset_set(&off, val).map(|()| Value::Null))
+                }
+                "get" => {
+                    let off = value_in(&arr[1])?;
+                    match ctx.offset_get(&off) {
+                        Some(w) => json!({"ok": c32_out(&C32::I32(w))}),
+                        None => json!({"ok": null}),
+                    }
+                }
+                "exists" => {
+                    let off = value_in(&arr[1])?;
+                    finish(Ok(Value::Bool(ctx.offset_exists(&off))))
+                }
+                "unset" => {
+                    let off = value_in(&arr[1])?;
+                    finish(ctx.offset_unset(&off).map(|()| Value::Null))
+                }
+                "encrypt" => {
+                    let v = value_in(&arr[1])?;
+                    finish(
+                        require_string(&v, "String expected")
+                            .and_then(|m| c32c::encrypt_bytes(&mut ctx, m))
+                            .map(Value::String),
+                    )
+                }
+                other => return Err(format!("unknown chacha_ctx op: {other}")),
+            };
+            results.push(res);
+        }
+        let state: Vec<Json> = ctx
+            .container
+            .iter()
+            .map(|slot| {
+                slot.as_ref()
+                    .map_or(Json::Null, |w| c32_out(&C32::I32(w.clone())))
+            })
+            .collect();
+        return Ok(json!({"results": results, "state": state}));
+    }
     let make = || -> Result<ChaCha20Ctx, SodiumError> {
         let key = match ctor.first() {
             None => &[][..],
@@ -186,10 +269,6 @@ fn replay_chacha_ctx(spec: &Json) -> Result<Json, String> {
         Ok(c) => c,
         Err(e) => return Ok(json!({"thrown": [e.class, e.message]})),
     };
-    let ops = spec
-        .get("ops")
-        .and_then(Json::as_array)
-        .ok_or("missing ops")?;
     let mut results = Vec::with_capacity(ops.len());
     for op in ops {
         let arr = op.as_array().ok_or("op array")?;
@@ -237,11 +316,56 @@ fn replay_chacha_ctx(spec: &Json) -> Result<Json, String> {
 }
 
 fn replay_poly_state(spec: &Json) -> Result<Json, String> {
+    let core32 = spec.get("core32").and_then(Json::as_bool).unwrap_or(false);
     let ctor_json = spec
         .get("ctor")
         .and_then(Json::as_array)
         .ok_or("missing ctor")?;
     let ctor: Vec<Value> = ctor_json.iter().map(value_in).collect::<Result<_, _>>()?;
+    let ops = spec
+        .get("ops")
+        .and_then(Json::as_array)
+        .ok_or("missing ops")?;
+    if core32 {
+        let make = || -> Result<c32c::Core32Poly1305State, SodiumError> {
+            let key = match ctor.first() {
+                None => &[][..],
+                Some(v) => require_string(v, "String expected")?,
+            };
+            c32c::Core32Poly1305State::new(key)
+        };
+        let mut state = match make() {
+            Ok(s) => s,
+            Err(e) => return Ok(json!({"thrown": [e.class, e.message]})),
+        };
+        let mut results = Vec::with_capacity(ops.len());
+        for op in ops {
+            let arr = op.as_array().ok_or("op array")?;
+            let name = arr[0].as_str().ok_or("op name")?;
+            let step: Result<Value, SodiumError> = match name {
+                "update" => {
+                    let v = value_in(&arr[1])?;
+                    require_string(&v, "String expected")
+                        .and_then(|m| state.update(m).map(|()| Value::Null))
+                }
+                "blocks" => {
+                    let v = value_in(&arr[1])?;
+                    let bytes = value_in(&arr[2])?.to_int().max(0) as usize;
+                    require_string(&v, "String expected")
+                        .and_then(|m| state.blocks(m, bytes).map(|()| Value::Null))
+                }
+                "finish" => state.finish().map(Value::String),
+                other => return Err(format!("unknown poly_state op: {other}")),
+            };
+            results.push(finish(step));
+        }
+        return Ok(json!({
+            "results": results,
+            "r": state.r.iter().map(|w| c32_out(&C32::I32(w.clone()))).collect::<Vec<_>>(),
+            "h": state.h.iter().map(|w| c32_out(&C32::I32(w.clone()))).collect::<Vec<_>>(),
+            "pad": state.pad.iter().map(|w| c32_out(&C32::I64(w.clone()))).collect::<Vec<_>>(),
+        }));
+    }
     let make = || -> Result<Poly1305State, SodiumError> {
         let key = match ctor.first() {
             None => &[][..],
@@ -253,10 +377,6 @@ fn replay_poly_state(spec: &Json) -> Result<Json, String> {
         Ok(s) => s,
         Err(e) => return Ok(json!({"thrown": [e.class, e.message]})),
     };
-    let ops = spec
-        .get("ops")
-        .and_then(Json::as_array)
-        .ok_or("missing ops")?;
     let mut results = Vec::with_capacity(ops.len());
     for op in ops {
         let arr = op.as_array().ok_or("op array")?;
@@ -3160,6 +3280,21 @@ fn c32_call(
     }
     if class == "HChaCha20" && method == "hChaCha20Bytes" {
         return c32c::hchacha20_bytes(&words(0)?).map(text);
+    }
+    if class == "SipHash" && method == "sipRound" {
+        let v64: Vec<Int64> = match args.first() {
+            Some(C32::List(items)) => items
+                .iter()
+                .map(|x| match x {
+                    C32::I64(w) => Ok(w.clone()),
+                    _ => Err(bad("expected Int64")),
+                })
+                .collect::<Result<_, _>>()?,
+            _ => return Err(bad("expected a list")),
+        };
+        let arr: [Int64; 4] = v64.try_into().map_err(|_| bad("expected 4 Int64s"))?;
+        let r = c32c::sip_round(arr)?;
+        return Ok(C32::List(r.into_iter().map(C32::I64).collect()));
     }
     if class == "Int32" {
         match (this.as_mut(), method) {
