@@ -603,4 +603,4 @@ foreach ( $spec['cases'] as $c ) {
         'expected' => pz_ops_run( $function, $c['input'] ),
     );
 }
-file_put_contents( $output_path, json_encode( array( 'function' => $function, 'cases' => $out_cases ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) . "\n" );
+file_put_contents( $output_path, json_encode( array( 'reference_version' => get_bloginfo( 'version' ), 'function' => $function, 'reference' => 'wp-admin/includes/class-pclzip.php::' . $function, 'cases' => $out_cases ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) . "\n" );

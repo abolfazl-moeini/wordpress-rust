@@ -1,5 +1,7 @@
 {
+    "reference_version": "7.1.4",
     "function": "PclZip::privAddFile",
+    "reference": "wp-admin/includes/class-pclzip.php::PclZip::privAddFile",
     "cases": [
         {
             "id": "golden:PclZip::privAddFile:0000",

@@ -1,5 +1,7 @@
 {
+    "reference_version": "7.1.4",
     "function": "PclZip::privExtractByRule",
+    "reference": "wp-admin/includes/class-pclzip.php::PclZip::privExtractByRule",
     "cases": [
         {
             "id": "golden:PclZip::privExtractByRule:0000",

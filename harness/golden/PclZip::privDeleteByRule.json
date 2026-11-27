@@ -1,5 +1,7 @@
 {
+    "reference_version": "7.1.4",
     "function": "PclZip::privDeleteByRule",
+    "reference": "wp-admin/includes/class-pclzip.php::PclZip::privDeleteByRule",
     "cases": [
         {
             "id": "golden:PclZip::privDeleteByRule:0000",

@@ -1,5 +1,7 @@
 {
+    "reference_version": "7.1.4",
     "function": "PclZip::privExtractFileUsingTempFile",
+    "reference": "wp-admin/includes/class-pclzip.php::PclZip::privExtractFileUsingTempFile",
     "cases": [
         {
             "id": "golden:PclZip::privExtractFileUsingTempFile:0000",

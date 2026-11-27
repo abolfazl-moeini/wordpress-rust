@@ -1,5 +1,7 @@
 {
+    "reference_version": "7.1.4",
     "function": "PclZip::merge",
+    "reference": "wp-admin/includes/class-pclzip.php::PclZip::merge",
     "cases": [
         {
             "id": "golden:PclZip::merge:0000",

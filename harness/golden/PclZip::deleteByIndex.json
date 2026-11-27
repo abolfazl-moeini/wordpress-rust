@@ -1,5 +1,7 @@
 {
+    "reference_version": "7.1.4",
     "function": "PclZip::deleteByIndex",
+    "reference": "wp-admin/includes/class-pclzip.php::PclZip::deleteByIndex",
     "cases": [
         {
             "id": "golden:PclZip::deleteByIndex:0000",

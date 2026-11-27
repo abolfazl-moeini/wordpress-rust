@@ -1,5 +1,7 @@
 {
+    "reference_version": "7.1.4",
     "function": "PclZip::privExtractFileAsString",
+    "reference": "wp-admin/includes/class-pclzip.php::PclZip::privExtractFileAsString",
     "cases": [
         {
             "id": "golden:PclZip::privExtractFileAsString:0000",

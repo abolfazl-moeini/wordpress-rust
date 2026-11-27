@@ -1,5 +1,7 @@
 {
+    "reference_version": "7.1.4",
     "function": "PclZip::privAddFileUsingTempFile",
+    "reference": "wp-admin/includes/class-pclzip.php::PclZip::privAddFileUsingTempFile",
     "cases": [
         {
             "id": "golden:PclZip::privAddFileUsingTempFile:0000",
