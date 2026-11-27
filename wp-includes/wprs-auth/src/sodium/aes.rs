@@ -658,6 +658,100 @@ pub fn encrypt_block_ecb(message: &[u8], key: &[u8]) -> Result<[u8; 16], SodiumE
     Ok(out)
 }
 
+fn gf_mul_128(x: u128, y: u128) -> u128 {
+    let mut z = 0u128;
+    let mut v = y;
+    for i in 0..128 {
+        if (x >> (127 - i)) & 1 != 0 {
+            z ^= v;
+        }
+        let lsb = v & 1;
+        v >>= 1;
+        if lsb != 0 {
+            v ^= 0xe100_0000_0000_0000_0000_0000_0000_0000u128;
+        }
+    }
+    z
+}
+
+fn ghash(h: u128, aad: &[u8], ct: &[u8]) -> [u8; 16] {
+    let mut y = 0u128;
+    for chunk in aad.chunks(16) {
+        let mut blk = [0u8; 16];
+        blk[..chunk.len()].copy_from_slice(chunk);
+        y = gf_mul_128(y ^ u128::from_be_bytes(blk), h);
+    }
+    for chunk in ct.chunks(16) {
+        let mut blk = [0u8; 16];
+        blk[..chunk.len()].copy_from_slice(chunk);
+        y = gf_mul_128(y ^ u128::from_be_bytes(blk), h);
+    }
+    let len_blk = (((aad.len() as u128) * 8) << 64) | ((ct.len() as u128) * 8);
+    y = gf_mul_128(y ^ len_blk, h);
+    y.to_be_bytes()
+}
+
+fn gctr(key: &[u8], nonce: &[u8], data: &[u8]) -> Result<Vec<u8>, SodiumError> {
+    let mut out = Vec::with_capacity(data.len());
+    let mut counter: u32 = 2;
+    let mut cb = [0u8; 16];
+    cb[..12].copy_from_slice(nonce);
+    for chunk in data.chunks(16) {
+        cb[12..16].copy_from_slice(&counter.to_be_bytes());
+        let ks = encrypt_block_ecb(&cb, key)?;
+        for (b, k) in chunk.iter().zip(ks.iter()) {
+            out.push(b ^ k);
+        }
+        counter = counter.wrapping_add(1);
+    }
+    Ok(out)
+}
+
+/// NIST SP 800-38D AES-256-GCM encryption returning `ciphertext || tag`.
+pub fn aes256_gcm_encrypt(
+    plaintext: &[u8],
+    aad: &[u8],
+    nonce: &[u8],
+    key: &[u8],
+) -> Result<Vec<u8>, SodiumError> {
+    let h = u128::from_be_bytes(encrypt_block_ecb(&[0u8; 16], key)?);
+    let mut j0 = [0u8; 16];
+    j0[..12].copy_from_slice(nonce);
+    j0[15] = 1;
+    let mut out = gctr(key, nonce, plaintext)?;
+    let s = ghash(h, aad, &out);
+    let e_j0 = encrypt_block_ecb(&j0, key)?;
+    for i in 0..16 {
+        out.push(s[i] ^ e_j0[i]);
+    }
+    Ok(out)
+}
+
+/// NIST SP 800-38D AES-256-GCM decryption returning `Ok(None)` on authentication failure.
+pub fn aes256_gcm_decrypt(
+    ciphertext: &[u8],
+    aad: &[u8],
+    nonce: &[u8],
+    key: &[u8],
+) -> Result<Option<Vec<u8>>, SodiumError> {
+    let ct_len = ciphertext.len() - 16;
+    let (ct, tag) = ciphertext.split_at(ct_len);
+    let h = u128::from_be_bytes(encrypt_block_ecb(&[0u8; 16], key)?);
+    let mut j0 = [0u8; 16];
+    j0[..12].copy_from_slice(nonce);
+    j0[15] = 1;
+    let s = ghash(h, aad, ct);
+    let e_j0 = encrypt_block_ecb(&j0, key)?;
+    let mut expected_tag = [0u8; 16];
+    for i in 0..16 {
+        expected_tag[i] = s[i] ^ e_j0[i];
+    }
+    if !util::hash_equals_bytes(&expected_tag, tag) {
+        return Ok(None);
+    }
+    gctr(key, nonce, ct).map(Some)
+}
+
 /// `ParagonIE_Sodium_Core_AES::decryptBlockECB($message, $key)`
 pub fn decrypt_block_ecb(message: &[u8], key: &[u8]) -> Result<[u8; 16], SodiumError> {
     if message.len() != 16 {

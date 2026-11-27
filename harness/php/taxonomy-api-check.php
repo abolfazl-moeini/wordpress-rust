@@ -786,6 +786,7 @@ foreach ($input['calls'] as $case) {
             };
             $fs = new WP_Filesystem_Direct(null);
             $val = [];
+            remove_all_filters('filesystem_method', 99);
             foreach ($cargs[0] as $step) {
                 $method = array_shift($step);
                 $val[] = $norm($fs->$method(...$sub($step)));
@@ -835,8 +836,389 @@ foreach ($input['calls'] as $case) {
                 else { $r = $fs->$m(...$step); }
                 $val[] = $norm($r);
             }
+            $trace = $norm($trace);
             chdir($old_cwd);
             exec('rm -rf ' . escapeshellarg($tmp));
+            break;
+        }
+        case 'file_ops': {
+            require_once ABSPATH . 'wp-admin/includes/file.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+            if (!defined('FS_CHMOD_FILE')) { define('FS_CHMOD_FILE', 0644); }
+            if (!defined('FS_CHMOD_DIR')) { define('FS_CHMOD_DIR', 0755); }
+            global $wp_filesystem;
+            $wp_filesystem = new WP_Filesystem_Direct(null);
+            $tmp = sys_get_temp_dir() . '/wprs-fsd-php-' . getmypid();
+            exec('rm -rf ' . escapeshellarg($tmp));
+            mkdir($tmp, 0777, true);
+            $canonical = realpath($tmp);
+            $old_cwd = getcwd();
+            $sub = static function ($v) use (&$sub, $tmp) {
+                if (is_string($v)) { return str_replace(['<T>', '<ABSPATH>/'], [$tmp, ABSPATH], $v); }
+                if (is_array($v)) { $o = []; foreach ($v as $k => $x) { $o[is_string($k) ? $sub($k) : $k] = $sub($x); } return $o; }
+                return $v;
+            };
+            $norm = static function ($v) use (&$norm, $tmp, $canonical) {
+                if ($v instanceof WP_Error) {
+                    return [
+                        '__class' => 'WP_Error',
+                        'errors' => $norm($v->errors),
+                        'error_data' => $norm($v->error_data),
+                    ];
+                }
+                if (is_string($v)) {
+                    $v = str_replace([$canonical, $tmp, ABSPATH], ['<T>', '<T>', '<ABSPATH>/'], $v);
+                    return $v;
+                }
+                if (is_array($v)) { $o = []; foreach ($v as $k => $x) { $o[is_string($k) ? $norm($k) : $k] = $norm($x); } return $o; }
+                return $v;
+            };
+            $val = [];
+            remove_all_filters('filesystem_method', 99);
+            foreach ($cargs[0] as $step) {
+                $op = array_shift($step);
+                $s = $sub($step);
+                if ('copy_dir' === $op) { $r = copy_dir($s[0], $s[1], $s[2] ?? []); }
+                elseif ('move_dir' === $op) { $r = move_dir($s[0], $s[1], $s[2] ?? false); }
+                elseif ('wp_opcache_invalidate' === $op) { $r = wp_opcache_invalidate($s[0], $s[1] ?? false); }
+                elseif ('wp_opcache_invalidate_directory' === $op) { wp_opcache_invalidate_directory($s[0]); $r = null; }
+                elseif ('get_filesystem_method' === $op) { $r = get_filesystem_method($s[0] ?? [], $s[1] ?? $tmp, $s[2] ?? false); }
+                elseif ('WP_Filesystem' === $op) { $r = WP_Filesystem($s[0] ?? false, $s[1] ?? $tmp, $s[2] ?? false); $wp_filesystem = new WP_Filesystem_Direct(null); }
+                elseif ('wp_zip_file_is_valid' === $op) { $r = wp_zip_file_is_valid($s[0]); }
+                elseif ('wp_tempnam' === $op) {
+                    $p = wp_tempnam($s[0] ?? '', $s[1] ?? ($s[2] ?? ($tmp . '/')));
+                    $base = basename($p);
+                    $prefix = preg_replace('/-[A-Za-z0-9]{6}\.tmp$/', '', $base);
+                    $r = [
+                        'exists' => is_file($p),
+                        'size' => is_file($p) ? filesize($p) : -1,
+                        'len_ok' => strlen($base) <= 252,
+                        'ends_tmp' => str_ends_with($base, '.tmp'),
+                        'prefix_len' => strlen($prefix),
+                    ];
+                    if (($s[0] ?? '') !== '' && !in_array($s[0], ['.', '/', '\\'], true)) {
+                        $r['prefix'] = $prefix;
+                    }
+                }
+                elseif ('wp_handle_upload_error' === $op) {
+                    if (!function_exists('wp_handle_upload_error')) {
+                        $dummy = ['name' => 'x', 'error' => 1];
+                        _wp_handle_upload($dummy, ['test_form' => false], null, 'wp_handle_upload');
+                    }
+                    $f = $s[0];
+                    $r = wp_handle_upload_error($f, $s[1]);
+                }
+                elseif ('wp_handle_upload' === $op || 'wp_handle_sideload' === $op) {
+                    $f = $s[0];
+                    $ov = $s[1] ?? false;
+                    $old_post = $_POST;
+                    if (isset($s[2]) && null !== $s[2]) { $_POST['action'] = $s[2]; } else { unset($_POST['action']); }
+                    $up_dir = $s[3] ?? ($tmp . '/uploads');
+                    $up_cb = static function () use ($up_dir) {
+                        return ['path' => $up_dir, 'url' => 'http://example.com/uploads', 'subdir' => '', 'basedir' => $up_dir, 'baseurl' => 'http://example.com/uploads', 'error' => false];
+                    };
+                    add_filter('upload_dir', $up_cb, 999);
+                    $r = ('wp_handle_upload' === $op) ? wp_handle_upload($f, $ov) : wp_handle_sideload($f, $ov);
+                    remove_filter('upload_dir', $up_cb, 999);
+                    $_POST = $old_post;
+                }
+                elseif ('unzip_file' === $op) { $r = unzip_file($s[0], $s[1]); }
+                elseif ('unzip_no_fs' === $op) {
+                    $saved_fs = $wp_filesystem;
+                    $wp_filesystem = null;
+                    $r = unzip_file($s[0], $s[1]);
+                    $wp_filesystem = $saved_fs;
+                }
+                elseif ('_unzip_file_ziparchive' === $op) { $r = _unzip_file_ziparchive($s[0], trailingslashit($s[1])); }
+                elseif ('_unzip_file_pclzip' === $op) { $r = _unzip_file_pclzip($s[0], trailingslashit($s[1])); }
+                elseif ('wp_read_audio_metadata' === $op) { $r = wp_read_audio_metadata($s[0]); }
+                elseif ('verify_file_signature' === $op) { $r = verify_file_signature($s[0], $s[1] ?? false, $s[2] ?? false); }
+                elseif ('download_url' === $op) {
+                    $r = download_url($s[0], $s[1] ?? 300, $s[2] ?? false);
+                    if (is_string($r)) {
+                        $ok = is_file($r);
+                        @unlink($r);
+                        $r = $ok;
+                    } elseif ($r instanceof WP_Error && isset($r->error_data['softfail-filename'])) {
+                        $sf = $r->error_data['softfail-filename'];
+                        $ok = is_string($sf) && is_file($sf);
+                        if ($ok) { @unlink($sf); }
+                        $r->error_data['softfail-filename'] = $ok ? '<SOFTFAIL_FILE>' : '<MISSING>';
+                    }
+                }
+                elseif ('write_bytes' === $op) { $r = (false !== file_put_contents($s[0], hex2bin($s[1]))); }
+                else { $r = $wp_filesystem->$op(...$s); }
+                $val[] = $norm($r);
+            }
+            $trace = $norm($trace);
+            chdir($old_cwd);
+            exec('rm -rf ' . escapeshellarg($tmp));
+            break;
+        }
+        case 'request_filesystem_credentials': {
+            remove_all_filters('filesystem_method', 99);
+            $old_pagenow = $GLOBALS['pagenow'] ?? null;
+            if (isset($cargs[6])) { $GLOBALS['pagenow'] = $cargs[6]; }
+            ob_start();
+            $ret = request_filesystem_credentials($cargs[0] ?? '', $cargs[1] ?? '', $cargs[2] ?? false, $cargs[3] ?? '', $cargs[4] ?? null, $cargs[5] ?? false);
+            $echoed = ob_get_clean();
+            if (null === $old_pagenow) { unset($GLOBALS['pagenow']); } else { $GLOBALS['pagenow'] = $old_pagenow; }
+            $val = ['return' => $ret, 'echo' => $echoed];
+            break;
+        }
+        case 'wp_print_request_filesystem_credentials_modal': {
+            remove_all_filters('filesystem_method', 99);
+            $old_pagenow = $GLOBALS['pagenow'] ?? null;
+            if (isset($cargs[0])) { $GLOBALS['pagenow'] = $cargs[0]; }
+            ob_start();
+            wp_print_request_filesystem_credentials_modal();
+            $val = ob_get_clean();
+            if (null === $old_pagenow) { unset($GLOBALS['pagenow']); } else { $GLOBALS['pagenow'] = $old_pagenow; }
+            break;
+        }
+        case 'wp_underscore_audio_template': {
+            require_once ABSPATH . 'wp-includes/media-template.php';
+            ob_start();
+            wp_underscore_audio_template();
+            $val = ob_get_clean();
+            break;
+        }
+        case 'wp_underscore_video_template': {
+            require_once ABSPATH . 'wp-includes/media-template.php';
+            ob_start();
+            wp_underscore_video_template();
+            $val = ob_get_clean();
+            break;
+        }
+        case 'is_gd_image':
+            $val = is_gd_image($cargs[0] ?? null);
+            break;
+        case 'wp_imagecreatetruecolor': {
+            $img = wp_imagecreatetruecolor((int) ($cargs[0] ?? 0), (int) ($cargs[1] ?? 0));
+            $val = ['is_gd' => is_gd_image($img)];
+            if (is_gd_image($img)) {
+                $val['width'] = imagesx($img);
+                $val['height'] = imagesy($img);
+            }
+            break;
+        }
+        case 'wp_is_client_side_media_processing_enabled': {
+            $old_https = $_SERVER['HTTPS'] ?? null;
+            $old_host = $_SERVER['HTTP_HOST'] ?? null;
+            if (!empty($cargs[0])) { $_SERVER['HTTPS'] = 'on'; } else { unset($_SERVER['HTTPS']); }
+            if (isset($cargs[1]) && $cargs[1] !== '') { $_SERVER['HTTP_HOST'] = $cargs[1]; } else { unset($_SERVER['HTTP_HOST']); }
+            $val = wp_is_client_side_media_processing_enabled();
+            if (null === $old_https) { unset($_SERVER['HTTPS']); } else { $_SERVER['HTTPS'] = $old_https; }
+            if (null === $old_host) { unset($_SERVER['HTTP_HOST']); } else { $_SERVER['HTTP_HOST'] = $old_host; }
+            break;
+        }
+        case '_wp_image_editor_choose':
+            $val = _wp_image_editor_choose($cargs[0] ?? []);
+            break;
+        case 'media_upload_tabs':
+            $val = media_upload_tabs();
+            break;
+        case 'the_media_upload_tabs': {
+            $old_redir = $GLOBALS['redir_tab'] ?? null;
+            $old_get = $_GET;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            if (isset($cargs[0])) { $GLOBALS['redir_tab'] = $cargs[0]; } else { unset($GLOBALS['redir_tab']); }
+            if (isset($cargs[1])) { $_GET['tab'] = $cargs[1]; } else { unset($_GET['tab']); }
+            $_SERVER['REQUEST_URI'] = $cargs[2] ?? '/wp-admin/media-upload.php';
+            ob_start();
+            the_media_upload_tabs();
+            $val = ob_get_clean();
+            if (null === $old_redir) { unset($GLOBALS['redir_tab']); } else { $GLOBALS['redir_tab'] = $old_redir; }
+            $_GET = $old_get;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            break;
+        }
+        case 'get_image_send_to_editor':
+            $val = get_image_send_to_editor($cargs[0], $cargs[1] ?? '', $cargs[2] ?? '', $cargs[3] ?? '', $cargs[4] ?? '', $cargs[5] ?? false, $cargs[6] ?? 'medium', $cargs[7] ?? '');
+            break;
+        case 'media_sideload_image':
+            $val = media_sideload_image($cargs[0] ?? '', $cargs[1] ?? 0, $cargs[2] ?? null, $cargs[3] ?? 'html');
+            break;
+        case 'multisite_over_quota_message': {
+            require_once ABSPATH . 'wp-includes/ms-functions.php';
+            ob_start();
+            multisite_over_quota_message();
+            $val = ob_get_clean();
+            break;
+        }
+        case 'get_compat_media_markup': {
+            $val = get_compat_media_markup($cargs[0], $cargs[2] ?? null);
+            break;
+        }
+        case 'media_upload_form': {
+            $old_req = $_REQUEST;
+            $old_type = $GLOBALS['type'] ?? null;
+            $old_tab = $GLOBALS['tab'] ?? null;
+            if (isset($cargs[1])) { $_REQUEST['post_id'] = $cargs[1]; } else { unset($_REQUEST['post_id']); }
+            if (isset($cargs[2])) { $GLOBALS['type'] = $cargs[2]; } else { unset($GLOBALS['type']); }
+            if (isset($cargs[3])) { $GLOBALS['tab'] = $cargs[3]; } else { unset($GLOBALS['tab']); }
+            ob_start();
+            media_upload_form($cargs[0] ?? null);
+            $val = ob_get_clean();
+            $_REQUEST = $old_req;
+            if (null === $old_type) { unset($GLOBALS['type']); } else { $GLOBALS['type'] = $old_type; }
+            if (null === $old_tab) { unset($GLOBALS['tab']); } else { $GLOBALS['tab'] = $old_tab; }
+            break;
+        }
+        case 'media_upload_type_url_form': {
+            $old_req = $_REQUEST;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            if (isset($cargs[1])) { $_REQUEST['post_id'] = $cargs[1]; } else { unset($_REQUEST['post_id']); }
+            $_SERVER['REQUEST_URI'] = $cargs[2] ?? '/wp-admin/media-upload.php';
+            ob_start();
+            media_upload_type_url_form($cargs[0] ?? null);
+            $val = ob_get_clean();
+            $_REQUEST = $old_req;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            break;
+        }
+        case 'wp_plupload_default_settings': {
+            $wp_scripts = wp_scripts();
+            $wp_scripts->add_data('wp-plupload', 'data', '');
+            wp_plupload_default_settings();
+            $val = (string) $wp_scripts->get_data('wp-plupload', 'data');
+            break;
+        }
+        case 'get_media_items':
+            $val = get_media_items($cargs[0] ?? 0, $cargs[1] ?? []);
+            break;
+        case 'get_attachment_fields_to_edit':
+            $val = get_attachment_fields_to_edit($cargs[0], $cargs[1] ?? null);
+            break;
+        case 'wp_edit_theme_plugin_file':
+            $val = wp_edit_theme_plugin_file($cargs[0] ?? []);
+            break;
+        case 'wp_media_attach_action':
+            $val = wp_media_attach_action($cargs[0] ?? 0, $cargs[1] ?? 'attach');
+            break;
+        case 'media_buttons': {
+            ob_start();
+            media_buttons($cargs[0] ?? 'content');
+            $val = ob_get_clean();
+            break;
+        }
+        case 'attachment_submitbox_metadata': {
+            $old_post = $GLOBALS['post'] ?? null;
+            $GLOBALS['post'] = $cargs[0];
+            ob_start();
+            attachment_submitbox_metadata();
+            $val = ob_get_clean();
+            if (null === $old_post) { unset($GLOBALS['post']); } else { $GLOBALS['post'] = $old_post; }
+            break;
+        }
+        case 'media_handle_sideload':
+            $val = media_handle_sideload($cargs[0] ?? [], $cargs[1] ?? 0);
+            break;
+        case 'media_upload_form_handler': {
+            $old_req = $_REQUEST;
+            $old_post = $_POST;
+            $_REQUEST['_wpnonce'] = wp_create_nonce('media-form');
+            $_POST = [];
+            $val = media_upload_form_handler();
+            $_REQUEST = $old_req;
+            $_POST = $old_post;
+            break;
+        }
+        case '_wp_check_for_scheduled_split_terms':
+            $val = _wp_check_for_scheduled_split_terms();
+            break;
+        case '_wp_check_split_nav_menu_terms':
+            $val = _wp_check_split_nav_menu_terms($cargs[0] ?? 0, $cargs[1] ?? 0, $cargs[2] ?? 0, $cargs[3] ?? 'category');
+            break;
+        case 'post_format_rewrite_slug': {
+            $old_struct = $wp_rewrite->permalink_structure;
+            $wp_rewrite->set_permalink_structure('/%postname%/');
+            create_initial_taxonomies();
+            $tax = get_taxonomy('post_format');
+            $val = is_array($tax->rewrite) ? $tax->rewrite['slug'] : false;
+            $wp_rewrite->set_permalink_structure($old_struct);
+            break;
+        }
+        case 'permastruct_rewrite_rules_hook': {
+            $old_struct = $wp_rewrite->permalink_structure;
+            $wp_rewrite->set_permalink_structure('/%postname%/');
+            $rules = $wp_rewrite->rewrite_rules();
+            $val = isset($rules['custom-cat/?$']);
+            $wp_rewrite->set_permalink_structure($old_struct);
+            break;
+        }
+        case 'wp_print_media_templates': {
+            require_once ABSPATH . 'wp-includes/media-template.php';
+            ob_start();
+            wp_print_media_templates();
+            $val = ob_get_clean();
+            break;
+        }
+        case 'wp_get_image_encode_quality':
+            $val = wp_get_image_encode_quality($cargs[0] ?? 'image/jpeg', $cargs[1] ?? [], $cargs[2] ?? null);
+            break;
+        case 'wp_get_image_editor_output_format':
+            $val = wp_get_image_editor_output_format($cargs[0] ?? '', $cargs[1] ?? '');
+            break;
+        case 'edit_form_image_editor': {
+            $p = new WP_Post($cargs[0]);
+            ob_start();
+            edit_form_image_editor($p);
+            $val = ob_get_clean();
+            break;
+        }
+        case 'get_media_item':
+            $val = get_media_item($cargs[0] ?? 0);
+            break;
+        case 'wp_get_attachment_image_src_icon':
+            $val = wp_get_attachment_image_src(0, 'thumbnail', true);
+            break;
+        case 'media_upload_gallery_form': {
+            $old_req = $_REQUEST;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            $old_type = $GLOBALS['type'] ?? null;
+            $old_tab = $GLOBALS['tab'] ?? null;
+            if (isset($cargs[0])) { $_REQUEST['post_id'] = $cargs[0]; } else { unset($_REQUEST['post_id']); }
+            if (isset($cargs[1])) { $GLOBALS['type'] = $cargs[1]; } else { unset($GLOBALS['type']); }
+            if (isset($cargs[2])) { $GLOBALS['tab'] = $cargs[2]; } else { unset($GLOBALS['tab']); }
+            $_SERVER['REQUEST_URI'] = $cargs[3] ?? '';
+            ob_start();
+            media_upload_gallery_form([]);
+            $val = ob_get_clean();
+            $_REQUEST = $old_req;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            if (null === $old_type) { unset($GLOBALS['type']); } else { $GLOBALS['type'] = $old_type; }
+            if (null === $old_tab) { unset($GLOBALS['tab']); } else { $GLOBALS['tab'] = $old_tab; }
+            break;
+        }
+        case 'the_tags': {
+            $GLOBALS['post'] = get_post($cargs[0]);
+            ob_start();
+            the_tags($cargs[1] ?? null, $cargs[2] ?? ', ', $cargs[3] ?? '');
+            $val = ob_get_clean();
+            unset($GLOBALS['post']);
+            break;
+        }
+        case 'wp_tag_cloud': {
+            ob_start();
+            $ret = wp_tag_cloud($cargs[0] ?? '');
+            $echoed = ob_get_clean();
+            $val = ['return' => $ret, 'echo' => $echoed];
+            break;
+        }
+        case 'wp_list_categories': {
+            ob_start();
+            $ret = wp_list_categories($cargs[0] ?? '');
+            $echoed = ob_get_clean();
+            $val = ['return' => $ret, 'echo' => $echoed];
+            break;
+        }
+        case 'wp_dropdown_categories': {
+            ob_start();
+            $ret = wp_dropdown_categories($cargs[0] ?? '');
+            $echoed = ob_get_clean();
+            $val = ['return' => $ret, 'echo' => $echoed];
             break;
         }
         case 'get_upload_iframe_src':
