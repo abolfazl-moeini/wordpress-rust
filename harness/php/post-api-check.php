@@ -741,6 +741,30 @@ foreach ($input['calls'] as $call) {
                 if ($u) { reset_password($u, $a[1]); }
                 return true;
             })(),
+            'wp_insert_attachment' => wp_insert_attachment($a[0] ?? [], $a[1] ?? false, (int) ($a[2] ?? 0)),
+            'register_new_user' => (function () use ($a) {
+                $pointers = has_action('user_register', ['WP_Internal_Pointers', 'dismiss_pointers_for_new_users']);
+                if (false !== $pointers) { remove_action('user_register', ['WP_Internal_Pointers', 'dismiss_pointers_for_new_users'], $pointers); }
+                $skip_mail = static fn() => true;
+                add_filter('pre_wp_mail', $skip_mail, 99);
+                try { $r = register_new_user($a[0] ?? '', $a[1] ?? ''); } finally {
+                    remove_filter('pre_wp_mail', $skip_mail, 99);
+                    if (false !== $pointers) { add_action('user_register', ['WP_Internal_Pointers', 'dismiss_pointers_for_new_users'], $pointers); }
+                }
+                return is_wp_error($r) ? 'error:' . $r->get_error_code() : (int) $r;
+            })(),
+            'retrieve_password' => (function () use ($a) {
+                $skip_mail = static fn() => true;
+                add_filter('pre_wp_mail', $skip_mail, 99);
+                try { $r = retrieve_password($a[0] ?? ''); } finally { remove_filter('pre_wp_mail', $skip_mail, 99); }
+                return is_wp_error($r) ? 'error:' . $r->get_error_code() : $r;
+            })(),
+            'wp_signon' => (function () use ($a) {
+                $no_cookie = static fn() => false;
+                add_filter('send_auth_cookies', $no_cookie, 99);
+                try { $r = wp_signon($a[0] ?? [], $a[1] ?? ''); } finally { remove_filter('send_auth_cookies', $no_cookie, 99); }
+                return is_wp_error($r) ? 'error:' . $r->get_error_code() : (int) $r->ID;
+            })(),
             default => throw new RuntimeException('unknown call'),
         };
         $row['value'] = wprs_url_transport(wprs_plain($value));

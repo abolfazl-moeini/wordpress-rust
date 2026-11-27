@@ -1045,3 +1045,82 @@ pub(crate) fn wp_generate_user_request_key(ctx: &mut Ctx, request_id: i64) -> Re
     wprs_query::cache::clean_post_cache(ctx, &[request_id]);
     Ok(Value::String(key.into_bytes()))
 }
+
+/// `wp-includes/user.php::wp_signon( $credentials, $secure_cookie )` (with
+/// `send_auth_cookies` false so CLI tests skip HTTP cookie headers).
+pub(crate) fn wp_signon(
+    ctx: &mut Ctx,
+    credentials: &PhpArray,
+    secure_cookie: Value,
+) -> Result<Value> {
+    let get = |name: &str| {
+        credentials
+            .get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .cloned()
+    };
+    let user_login = get("user_login")
+        .map(|v| v.to_string_bytes())
+        .unwrap_or_default();
+    let user_password = get("user_password")
+        .map(|v| v.to_string_bytes())
+        .unwrap_or_default();
+    let remember = get("remember").is_some_and(|v| v.to_bool());
+    let mut creds = PhpArray::new();
+    creds.insert(Key::from_bytes(b"user_login".to_vec()), text(&user_login));
+    creds.insert(
+        Key::from_bytes(b"user_password".to_vec()),
+        text(&user_password),
+    );
+    creds.insert(Key::from_bytes(b"remember".to_vec()), Value::Bool(remember));
+    let secure_default = match secure_cookie {
+        Value::String(ref s) if s.is_empty() => false,
+        Value::Null => false,
+        other => other.to_bool(),
+    };
+    let _secure = wprs_hooks::apply_filters(
+        ctx,
+        "secure_signon_cookie",
+        Value::Bool(secure_default),
+        &[Value::Array(creds)],
+    )
+    .to_bool();
+    wprs_hooks::do_action(
+        ctx,
+        "wp_authenticate",
+        &[text(&user_login), text(&user_password)],
+    );
+    let mut result =
+        wp_authenticate_username_password(ctx, &UserArg::None, &user_login, &user_password)?;
+    let is_class = |v: &Value, expected: &[u8]| matches!(v, Value::Array(a) if a.get(&Key::from_bytes(b"class".to_vec())).is_some_and(|c| c.to_string_bytes() == expected));
+    if is_class(&result, b"WP_Error") {
+        let email_try = wp_authenticate_email_password(
+            ctx,
+            &UserArg::Error(Vec::new()),
+            &user_login,
+            &user_password,
+        )?;
+        if is_class(&email_try, b"WP_User") {
+            result = email_try;
+        }
+    }
+    if let Value::Array(ref props) = result
+        && is_class(&result, b"WP_User")
+    {
+        let uid = props
+            .get(&Key::from_bytes(b"id".to_vec()))
+            .map(Value::to_int)
+            .unwrap_or(0);
+        if uid > 0 {
+            let p = wprs_query::QueryContext::table_prefix(ctx);
+            let login_name = wprs_query::QueryContext::query_column(
+                ctx,
+                &format!("SELECT user_login FROM {p}users WHERE ID = {uid} LIMIT 1"),
+            )?
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| user_login.clone());
+            wprs_hooks::do_action(ctx, "wp_login", &[text(&login_name), result.clone()]);
+        }
+    }
+    Ok(result)
+}

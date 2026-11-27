@@ -16,9 +16,6 @@ fn k(name: &str) -> Key {
 /// Callbacks on these would change what is written or mailed; they are
 /// refused before the first write.
 const HOOKS: &[&str] = &[
-    "register_post",
-    "registration_errors",
-    "register_new_user",
     "random_password",
     "validate_username",
     "add_user_metadata",
@@ -27,9 +24,9 @@ const HOOKS: &[&str] = &[
 ];
 
 /// The outcome of a registration POST.
-pub(super) enum Registered {
+pub(crate) enum Registered {
     /// A user was created: wp-login.php redirects.
-    User,
+    User(u64),
     /// The errors to show on the form.
     Errors(WpError),
 }
@@ -41,7 +38,7 @@ fn sanitize_user(ctx: &mut Ctx, username: &[u8], strict: bool) -> Result<Vec<u8>
 }
 
 /// user.php::register_new_user( $user_login, $user_email ).
-pub(super) fn register_new_user(
+pub(crate) fn register_new_user(
     ctx: &mut Ctx,
     user_login: &[u8],
     user_email: &[u8],
@@ -130,6 +127,26 @@ pub(super) fn register_new_user(
             false,
         );
     }
+    let err_val = errors.to_value();
+    do_action(
+        ctx,
+        "register_post",
+        &[
+            Value::String(sanitized.clone()),
+            Value::String(user_email.clone()),
+            err_val.clone(),
+        ],
+    );
+    let filtered_err = apply_filters(
+        ctx,
+        "registration_errors",
+        err_val,
+        &[
+            Value::String(sanitized.clone()),
+            Value::String(user_email.clone()),
+        ],
+    );
+    let mut errors = WpError::from_value(filtered_err, errors);
     if errors.has_errors() {
         return Ok(Registered::Errors(errors));
     }
@@ -182,9 +199,11 @@ pub(super) fn register_new_user(
     )
     .map_err(|e| e.to_string())?;
     // do_action( 'register_new_user', $user_id ):
-    // wp_send_new_user_notifications( $user_id, 'both' ).
+    // wp_send_new_user_notifications( $user_id, 'both' ) at priority 10, then
+    // any user callbacks.
     wp_new_user_notification(ctx, user_id, true)?;
-    Ok(Registered::User)
+    do_action(ctx, "register_new_user", &[Value::Int(user_id as i64)]);
+    Ok(Registered::User(user_id))
 }
 
 /// The locale meta of the user with this email (switch_to_user_locale), or

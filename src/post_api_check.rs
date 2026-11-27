@@ -550,6 +550,91 @@ fn write_call(
                 .map_err(|_| wprs_query::QueryError::Database)?;
             Value::Bool(true)
         }
+        "wp_insert_attachment" => {
+            let Value::Array(postarr) = arg(0) else {
+                return Err(wprs_query::QueryError::Unsupported("non-array attachment"));
+            };
+            let file = match args.get(1) {
+                Some(Json::String(s)) => s.as_bytes().to_vec(),
+                _ => Vec::new(),
+            };
+            let parent = args.get(2).and_then(Json::as_i64).unwrap_or(0);
+            let new_id =
+                wprs_rest::media_writes::wp_insert_attachment_array(ctx, &postarr, &file, parent)
+                    .map_err(rest)?;
+            Value::Int(new_id)
+        }
+        "register_new_user" => {
+            let login = bytes_arg(args, 0, "");
+            let email = bytes_arg(args, 1, "");
+            match crate::login::register::register_new_user(ctx, &login, &email)
+                .map_err(|_| wprs_query::QueryError::Database)?
+            {
+                crate::login::register::Registered::User(uid) => Value::Int(uid as i64),
+                crate::login::register::Registered::Errors(err) => {
+                    let code = err
+                        .errors
+                        .first()
+                        .map(|(c, _, _)| c.as_ref())
+                        .unwrap_or("error");
+                    Value::String(format!("error:{code}").into_bytes())
+                }
+            }
+        }
+        "retrieve_password" => {
+            let login = bytes_arg(args, 0, "");
+            match crate::login::Login::retrieve_password_for(ctx, &login)
+                .map_err(|_| wprs_query::QueryError::Database)?
+            {
+                None => Value::Bool(true),
+                Some(err) => {
+                    let code = err
+                        .errors
+                        .first()
+                        .map(|(c, _, _)| c.as_ref())
+                        .unwrap_or("error");
+                    Value::String(format!("error:{code}").into_bytes())
+                }
+            }
+        }
+        "wp_signon" => {
+            let Value::Array(creds) = arg(0) else {
+                return Err(wprs_query::QueryError::Unsupported("non-array credentials"));
+            };
+            let secure = arg(1);
+            let res = crate::user_auth::wp_signon(ctx, &creds, secure)
+                .map_err(|_| wprs_query::QueryError::Database)?;
+            match res {
+                Value::Array(ref props)
+                    if props
+                        .get(&Key::from_bytes(b"class".to_vec()))
+                        .is_some_and(|c| c.to_string_bytes() == b"WP_User") =>
+                {
+                    props
+                        .get(&Key::from_bytes(b"id".to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Int(0))
+                }
+                Value::Array(ref props)
+                    if props
+                        .get(&Key::from_bytes(b"class".to_vec()))
+                        .is_some_and(|c| c.to_string_bytes() == b"WP_Error") =>
+                {
+                    let code = props
+                        .get(&Key::from_bytes(b"errors".to_vec()))
+                        .and_then(|v| match v {
+                            Value::Array(errs) => errs.iter().next().map(|(k, _)| match k {
+                                Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                Key::Int(i) => i.to_string(),
+                            }),
+                            _ => None,
+                        })
+                        .unwrap_or_else(|| "error".into());
+                    Value::String(format!("error:{code}").into_bytes())
+                }
+                other => other,
+            }
+        }
         "_wp_get_current_user" => {
             let state = match args.first().and_then(|v| v["kind"].as_str()) {
                 Some("user") => {
@@ -1571,8 +1656,20 @@ fn run(
                 | "_wp_privacy_send_request_confirmation_notification"
                 | "_wp_privacy_send_erasure_fulfillment_notification"
         );
+        let skip_mail = matches!(name, "register_new_user" | "retrieve_password");
         let captured_mail: Arc<std::sync::Mutex<Option<Value>>> =
             Arc::new(std::sync::Mutex::new(None));
+        if skip_mail {
+            registry.add(
+                "pre_wp_mail",
+                "skip",
+                99,
+                wprs_hooks::Callback {
+                    function: Arc::new(|_, _: &[Value]| Value::Bool(true)),
+                    accepted_args: 2,
+                },
+            );
+        }
         if capture_mail {
             let slot = Arc::clone(&captured_mail);
             registry.add(

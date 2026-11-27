@@ -570,8 +570,12 @@ pub fn wp_insert_user<C: UserContext>(ctx: &mut C, userdata: &PhpArray) -> Resul
         );
         // `$userdata['spam'] !== $old_user_data->spam` is true for any set
         // value on a single site (the property does not exist).
-        if entry(userdata, "spam").is_some() {
-            do_action(ctx, "make_ham_user", &[Value::Int(user_id as i64)]);
+        if let Some(spam) = entry(userdata, "spam") {
+            if matches!(spam, Value::String(s) if s == b"1") {
+                do_action(ctx, "make_spam_user", &[Value::Int(user_id as i64)]);
+            } else {
+                do_action(ctx, "make_ham_user", &[Value::Int(user_id as i64)]);
+            }
         }
     } else {
         do_action(

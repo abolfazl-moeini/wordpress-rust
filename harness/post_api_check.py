@@ -665,6 +665,20 @@ def write_calls(rng, info):
         call('delete_post_meta', pm, 'f1', '', ids=[208], filters={'delete_post_metadata': value})
     call('update_post_meta', pm, 'f2', 'filtered', ids=[208], filters={'sanitize_post_meta_f2': 'sanitized'})
     call('add_post_meta', pm, 'f3', 'filtered', ids=[208], filters={'sanitize_post_meta_f3_for_post': 'specific'})
+    # Hook firings of wp_insert_post / wp_update_post, counted on both sides.
+    post_hooks = ['pre_post_insert', 'pre_post_update', 'save_post', 'save_post_post', 'wp_insert_post', 'post_updated', 'edit_post', 'edit_post_post',
+                  'transition_post_status', 'draft_to_publish', 'new_to_draft', 'publish_post', 'wp_after_insert_post', 'private_to_published']
+    post_hooks = [h + '@99' for h in post_hooks]
+    call('wp_insert_post', {'post_title': 'Counted draft', 'post_status': 'draft', 'post_content': 'x'}, dump_result=True, counts=post_hooks)
+    call('wp_insert_post', {'post_title': 'Counted publish', 'post_status': 'publish', 'post_content': 'x'}, dump_result=True, counts=post_hooks)
+    call('wp_update_post', {'ID': B + 208, 'post_status': 'private'}, dump_result=True, counts=post_hooks)
+    call('wp_update_post', {'ID': B + 208, 'post_status': 'publish'}, dump_result=True, counts=post_hooks)
+    call('wp_update_post', {'ID': B + 208, 'post_title': 'Counted rename'}, dump_result=True, counts=post_hooks)
+    call('wp_update_post', {'ID': B + 202, 'post_status': 'publish'}, dump_result=True, counts=post_hooks)
+    # Attachment insert/update hooks: wp_insert_attachment_data, add_attachment, edit_attachment, attachment_updated.
+    att_hooks = ['wp_insert_attachment_data@99', 'add_attachment@99', 'edit_attachment@99', 'attachment_updated@99']
+    call('wp_insert_attachment', {'post_title': 'New Att', 'post_mime_type': 'image/png', 'guid': 'http://site.test/new-att.png'}, '2026/11/new-att.png', 0, dump_result=True, counts=att_hooks)
+    call('wp_insert_attachment', {'ID': B + 214, 'post_title': 'Updated Att', 'post_mime_type': 'image/jpeg'}, False, 0, dump_result=True, counts=att_hooks)
     # Non-column entries: categories, tags, taxonomies, meta, import ID, GUID, trackbacks.
     for postarr in ({'post_title': 'Cat one', 'post_status': 'publish', 'post_category': [1], 'post_content': 'x'},
                     {'post_title': 'Cat none', 'post_status': 'publish', 'post_category': [0], 'post_content': 'x'},
@@ -1245,10 +1259,11 @@ def user_calls(rng):
             call('wp_insert_user', dict(extra, ID=target, user_login=extra.get('user_login', 'ignored')), uids=[target])
     call('wp_insert_user', {'ID': 999999, 'user_login': 'x'}, uids=[])
     # Hook firings: counted on both sides.
-    hooks = ['user_register', 'profile_update', 'make_ham_user', 'wp_set_password', 'wp_update_user']
+    hooks = ['user_register', 'profile_update', 'make_ham_user', 'make_spam_user', 'wp_set_password', 'wp_update_user']
     call('wp_insert_user', fresh(), uids=[], counts=hooks)
     call('wp_insert_user', dict(ID=U + 4, user_login='ignored', first_name='Counted'), uids=[U + 4], counts=hooks)
     call('wp_insert_user', dict(ID=U + 4, user_login='ignored', spam=0), uids=[U + 4], counts=hooks)
+    call('wp_insert_user', dict(ID=U + 4, user_login='ignored', spam='1'), uids=[U + 4], counts=hooks)
     call('wp_update_user', U + 5, {'first_name': 'Counted'}, uids=[U + 5], counts=hooks)
     call('wp_update_user', U + 5, {'user_url': 'http://counted.test'}, uids=[U + 5], counts=hooks)
     call('wp_insert_user', {'ID': U + 2, 'user_email': 'alice1@example.test', 'user_login': 'x'}, uids=[U + 2])
@@ -1327,6 +1342,21 @@ def user_calls(rng):
     call('wp_dropdown_users', {'include': [1, 2], 'orderby': 'ID', 'show_option_all': 'All', 'show_option_none': 'None'})
     call('wp_dropdown_users', {'include': [1, 2, 3], 'orderby': 'ID'}, filters={'wp_dropdown_users_args': {'include': [1], 'orderby': 'ID', 'fields': ['ID', 'user_login', 'display_name']}})
     call('wp_dropdown_users', {'include': [1], 'orderby': 'ID'}, filters={'wp_dropdown_users': '<select>custom</select>'})
+    # register_new_user hooks: register_post, registration_errors, register_new_user
+    reg_hooks = ['register_post@99', 'registration_errors@99', 'register_new_user@99']
+    call('register_new_user', 'reguser1', 'reguser1@example.test', counts=reg_hooks)
+    call('register_new_user', '', 'bad', counts=reg_hooks)
+    call('register_new_user', 'reguser2', 'reguser2@example.test', filters={'registration_errors': {'__wp_error': ['blocked', 'Blocked']}}, counts=reg_hooks)
+    # retrieve_password hooks: lostpassword_user_data, lostpassword_post, lostpassword_errors, retreive_password
+    lp_hooks = ['lostpassword_user_data@99', 'lostpassword_post@99', 'lostpassword_errors@99', 'retreive_password@99']
+    call('retrieve_password', 'alice1', counts=lp_hooks)
+    call('retrieve_password', 'nobody_at_all', counts=lp_hooks)
+    call('retrieve_password', 'alice1', filters={'lostpassword_user_data': False}, counts=lp_hooks)
+    call('retrieve_password', 'alice1', filters={'lostpassword_errors': {'__wp_error': ['lp_blocked', 'No reset']}}, counts=lp_hooks)
+    # wp_signon hooks: secure_signon_cookie, wp_authenticate, wp_login
+    signon_hooks = ['secure_signon_cookie@99', 'wp_authenticate@99', 'wp_login@99']
+    call('wp_signon', {'user_login': 'ins1', 'user_password': 'pw1', 'remember': False}, '', counts=signon_hooks)
+    call('wp_signon', {'user_login': 'ins1', 'user_password': 'wrong', 'remember': False}, '', counts=signon_hooks)
     return out
 
 
