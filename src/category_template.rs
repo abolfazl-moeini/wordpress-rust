@@ -1384,9 +1384,36 @@ impl Walker for WalkerCategory {
                 Value::String(wprs_php::tags::strip_tags(&described.to_string_bytes())),
             ));
         }
-        refuse_hooked(ctx, &["category_list_link_attributes"])?;
+        let mut atts_arr = PhpArray::new();
+        for (name, value) in atts {
+            atts_arr.insert(Key::from_bytes(name), value);
+        }
+        let filtered_atts = filter(
+            ctx,
+            "category_list_link_attributes",
+            Value::Array(atts_arr),
+            &[
+                category.clone(),
+                Value::Int(depth),
+                Value::Array(options.clone()),
+                Value::Int(0),
+            ],
+        );
+        let atts_iter: Vec<(Vec<u8>, Value)> = match filtered_atts {
+            Value::Array(a) => a
+                .iter()
+                .map(|(k, v)| {
+                    let name = match k {
+                        Key::String(b) => b.clone(),
+                        Key::Int(n) => n.to_string().into_bytes(),
+                    };
+                    (name, v.clone())
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
         let mut attributes = Vec::new();
-        for (name, value) in &atts {
+        for (name, value) in &atts_iter {
             let scalar = matches!(
                 value,
                 Value::String(_) | Value::Int(_) | Value::Float(_) | Value::Bool(_)
@@ -1451,8 +1478,24 @@ impl Walker for WalkerCategory {
                     }
                 }
             }
-            refuse_hooked(ctx, &["category_css_class"])?;
-            let joined: Vec<Vec<u8>> = classes.iter().map(Value::to_string_bytes).collect();
+            let mut cls_arr = PhpArray::new();
+            for (i, c) in classes.into_iter().enumerate() {
+                cls_arr.insert(Key::Int(i as i64), c);
+            }
+            let filtered_cls = filter(
+                ctx,
+                "category_css_class",
+                Value::Array(cls_arr),
+                &[
+                    category.clone(),
+                    Value::Int(depth),
+                    Value::Array(options.clone()),
+                ],
+            );
+            let joined: Vec<Vec<u8>> = match filtered_cls {
+                Value::Array(a) => a.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+                _ => Vec::new(),
+            };
             let joined = joined.join(&b' ');
             if !joined.is_empty() && joined != b"0" {
                 output.extend_from_slice(b" class=\"");
