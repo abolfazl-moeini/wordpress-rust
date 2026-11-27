@@ -3650,6 +3650,18 @@ def icons_and_pattern_cats_calls(fixture=None):
     ]
 
 
+def canonical_api_calls():
+    return [
+        {'fn': 'canonical_api_ops'},
+    ]
+
+
+def link_template_rewrite_hooks_calls():
+    return [
+        {'fn': 'link_template_rewrite_hooks_ops'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3701,6 +3713,8 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:ajax-tax-media-hooks', native, root, local, binary, config, selected, ajax_tax_media_hooks_calls())
         + run_suite('taxonomy-api:link-post-template-hooks', native, root, local, binary, config, selected, link_post_template_hooks_calls())
         + run_suite('taxonomy-api:icons-and-pattern-cats', native, root, local, binary, config, selected, icons_and_pattern_cats_calls(fixture))
+        + run_suite('taxonomy-api:canonical-api', native, root, local, binary, config, selected, canonical_api_calls())
+        + run_suite('taxonomy-api:link-template-rewrite-hooks', native, root, local, binary, config, selected, link_template_rewrite_hooks_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

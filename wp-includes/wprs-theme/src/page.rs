@@ -1803,7 +1803,6 @@ pub(crate) fn canonical_and_shortlink<C: ThemeContext>(
     if main.flags.is_singular
         && let Some(QueriedObject::Post(post)) = queried
     {
-        require_unhooked(ctx, "get_canonical_url")?;
         require_unhooked(ctx, "pre_get_shortlink")?;
         require_unhooked(ctx, "get_shortlink")?;
         // rel_canonical: wp_get_canonical_url( get_queried_object_id() ).
@@ -1839,15 +1838,26 @@ pub(crate) fn canonical_and_shortlink<C: ThemeContext>(
                 canonical =
                     crate::comments::comments_pagenum_link_for(ctx, post, cpage.to_int(), 0)?;
             }
-            let canonical = esc_url(ctx, &canonical)?;
-            head.extend(
-                [
-                    b"<link rel=\"canonical\" href=\"".as_slice(),
-                    &canonical,
-                    b"\" />\n",
-                ]
-                .concat(),
+            let filtered = apply_filters(
+                ctx,
+                "get_canonical_url",
+                Value::String(canonical),
+                &[content::post_value(post)],
             );
+            if !matches!(filtered, Value::Bool(false) | Value::Null) {
+                let canonical = filtered.to_string_bytes();
+                if !canonical.is_empty() && canonical != b"0" {
+                    let canonical = esc_url(ctx, &canonical)?;
+                    head.extend(
+                        [
+                            b"<link rel=\"canonical\" href=\"".as_slice(),
+                            &canonical,
+                            b"\" />\n",
+                        ]
+                        .concat(),
+                    );
+                }
+            }
         }
         let shortlink = shortlink(ctx, post)?;
         let shortlink = esc_url(ctx, &shortlink)?;

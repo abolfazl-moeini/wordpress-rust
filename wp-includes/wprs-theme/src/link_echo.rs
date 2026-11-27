@@ -104,15 +104,14 @@ pub fn post_comments_feed_link<C: ThemeContext>(
     post_id_arg: i64,
     feed: &str,
 ) -> Result<(), ThemeError> {
-    crate::comments::require_unhooked(ctx, &["post_comments_feed_link_html"])?;
     let post = if post_id_arg.abs() == 0 {
         ctx.feed_state().post.clone()
     } else {
         permalinks::post_row(ctx, post_id_arg.abs())?
     };
-    let feed = if empty(feed.as_bytes()) { "rss2" } else { feed };
+    let effective_feed = if empty(feed.as_bytes()) { "rss2" } else { feed };
     let url = match post {
-        Some(post) => permalinks::get_post_comments_feed_link_for(ctx, &post, feed)?,
+        Some(post) => permalinks::get_post_comments_feed_link_for(ctx, &post, effective_feed)?,
         None => Vec::new(),
     };
     let link_text = if empty(link_text.as_bytes()) {
@@ -121,17 +120,25 @@ pub fn post_comments_feed_link<C: ThemeContext>(
         link_text
     };
     let href = content::esc_url(ctx, &url)?;
-    echo(
+    let link = [
+        b"<a href=\"".as_slice(),
+        &href,
+        b"\">",
+        link_text.as_bytes(),
+        b"</a>",
+    ]
+    .concat();
+    let filtered = wprs_hooks::apply_filters(
         ctx,
-        [
-            b"<a href=\"".as_slice(),
-            &href,
-            b"\">",
-            link_text.as_bytes(),
-            b"</a>",
-        ]
-        .concat(),
-    );
+        "post_comments_feed_link_html",
+        Value::String(link),
+        &[
+            Value::Int(post_id_arg),
+            Value::String(feed.as_bytes().to_vec()),
+        ],
+    )
+    .to_string_bytes();
+    echo(ctx, filtered);
     Ok(())
 }
 
@@ -141,20 +148,24 @@ pub fn the_feed_link<C: ThemeContext>(
     anchor: &str,
     feed: &str,
 ) -> Result<(), ThemeError> {
-    crate::comments::require_unhooked(ctx, &["the_feed_link"])?;
     let url = permalinks::get_feed_link(ctx, feed)?;
     let href = content::esc_url(ctx, &url)?;
-    echo(
+    let link = [
+        b"<a href=\"".as_slice(),
+        &href,
+        b"\">",
+        anchor.as_bytes(),
+        b"</a>",
+    ]
+    .concat();
+    let filtered = wprs_hooks::apply_filters(
         ctx,
-        [
-            b"<a href=\"".as_slice(),
-            &href,
-            b"\">",
-            anchor.as_bytes(),
-            b"</a>",
-        ]
-        .concat(),
-    );
+        "the_feed_link",
+        Value::String(link),
+        &[Value::String(feed.as_bytes().to_vec())],
+    )
+    .to_string_bytes();
+    echo(ctx, filtered);
     Ok(())
 }
 
@@ -238,7 +249,6 @@ pub fn wp_get_canonical_url<C: ThemeContext>(
     ctx: &mut C,
     post: &Row,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    crate::comments::require_unhooked(ctx, &["get_canonical_url"])?;
     if permalinks::get_post_status(ctx, post)? != b"publish" {
         return Ok(None);
     }
@@ -277,5 +287,14 @@ pub fn wp_get_canonical_url<C: ThemeContext>(
             canonical = crate::comments::comments_pagenum_link_for(ctx, post, cpage.to_int(), 0)?;
         }
     }
-    Ok(Some(canonical))
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "get_canonical_url",
+        Value::String(canonical),
+        &[content::post_value(post)],
+    );
+    match filtered {
+        Value::Bool(false) | Value::Null => Ok(None),
+        other => Ok(Some(other.to_string_bytes())),
+    }
 }

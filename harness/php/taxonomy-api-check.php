@@ -6956,6 +6956,410 @@ foreach ($input['calls'] as $case) {
             ];
             break;
         }
+        case 'canonical_api_ops': {
+            global $wpdb, $wp_query, $wp_rewrite;
+            $orig_struct = get_option('permalink_structure');
+            $orig_query = $wp_query;
+            $orig_uri = $_SERVER['REQUEST_URI'] ?? '';
+
+            $post_id = (int) $wpdb->get_var("SELECT ID FROM {$wpdb->posts} WHERE post_type = 'post' AND post_status = 'publish' ORDER BY ID ASC LIMIT 1");
+            $post_obj = $post_id ? get_post($post_id) : null;
+            $slug = $post_obj ? $post_obj->post_name : 'hello-world';
+            $prefix = substr($slug, 0, min(5, strlen($slug)));
+
+            // 1. _remove_qs_args_if_not_in_url
+            $remove_qs_present = _remove_qs_args_if_not_in_url('a=1&b=2&c=3', ['a', 'b'], 'http://example.com/?a=9');
+            $remove_qs_none = _remove_qs_args_if_not_in_url('a=1&b=2&c=3', ['a', 'b'], 'http://example.com/path/');
+
+            // 2. strip_fragment_from_url
+            $strip_frag_full = strip_fragment_from_url('http://example.com:8080/foo/bar?x=1#sec');
+            $strip_frag_no_q = strip_fragment_from_url('https://example.com/foo#top');
+            $strip_frag_rel = strip_fragment_from_url('/relative/path#frag');
+
+            // 3. redirect_canonical filter + lowercase_octets (ensure lowercase_octets is defined via redirect_canonical)
+            update_option('permalink_structure', '/%postname%/');
+            $wp_rewrite->set_permalink_structure('/%postname%/');
+
+            $req_base = rtrim(home_url(), '/');
+            $wp_query = new WP_Query();
+            $wp_query->is_single = true;
+            $wp_query->is_singular = true;
+            $wp_query->queried_object = $post_obj;
+            $wp_query->queried_object_id = $post_id;
+            $wp_query->set('p', $post_id);
+            $req_url = $req_base . '/?p=' . $post_id;
+
+            $cb_rc_rw = static function ($redirect_url, $requested_url) {
+                return $redirect_url ? $redirect_url . '#rc-filtered' : $redirect_url;
+            };
+            add_filter('redirect_canonical', $cb_rc_rw, 10, 2);
+            $rc_rewrite = redirect_canonical($req_url, false);
+            remove_filter('redirect_canonical', $cb_rc_rw, 10);
+
+            $cb_rc_cancel = static function () {
+                return false;
+            };
+            add_filter('redirect_canonical', $cb_rc_cancel, 10, 2);
+            $rc_cancel = redirect_canonical($req_url, false);
+            remove_filter('redirect_canonical', $cb_rc_cancel, 10);
+
+            // Trigger lowercase_octets definition if not yet defined
+            if (!function_exists('lowercase_octets')) {
+                redirect_canonical($req_base . '/%C3%A9/?p=' . $post_id, false);
+            }
+            $lower_octets = preg_replace_callback('|%[a-fA-F0-9][a-fA-F0-9]|', 'lowercase_octets', 'http://example.com/%C3%A9/%2Ftest%AB');
+
+            // 4. redirect_guess_404_permalink + its 3 hooks
+            $make_q = static function (array $vars) {
+                $q = new WP_Query();
+                $q->is_404 = true;
+                foreach ($vars as $k => $v) {
+                    $q->set($k, $v);
+                }
+                return $q;
+            };
+
+            $wp_query = $make_q(['name' => $prefix]);
+            $guess_loose = redirect_guess_404_permalink();
+
+            $cb_strict = static function () { return true; };
+            add_filter('strict_redirect_guess_404_permalink', $cb_strict);
+            $wp_query = $make_q(['name' => $prefix]);
+            $guess_strict_prefix = redirect_guess_404_permalink();
+            $wp_query = $make_q(['name' => $slug]);
+            $guess_strict_exact = redirect_guess_404_permalink();
+            remove_filter('strict_redirect_guess_404_permalink', $cb_strict);
+
+            $cb_disable = static function () { return false; };
+            add_filter('do_redirect_guess_404_permalink', $cb_disable);
+            $wp_query = $make_q(['name' => $slug]);
+            $guess_disabled = redirect_guess_404_permalink();
+            remove_filter('do_redirect_guess_404_permalink', $cb_disable);
+
+            $cb_pre_url = static function () { return 'http://example.com/custom-404/'; };
+            add_filter('pre_redirect_guess_404_permalink', $cb_pre_url);
+            $wp_query = $make_q(['name' => $slug]);
+            $guess_pre_url = redirect_guess_404_permalink();
+            remove_filter('pre_redirect_guess_404_permalink', $cb_pre_url);
+
+            $cb_pre_false = static function () { return false; };
+            add_filter('pre_redirect_guess_404_permalink', $cb_pre_false);
+            $wp_query = $make_q(['name' => $slug]);
+            $guess_pre_false = redirect_guess_404_permalink();
+            remove_filter('pre_redirect_guess_404_permalink', $cb_pre_false);
+
+            $wp_query = $make_q(['name' => $slug, 'post_type' => ['post', 'page']]);
+            $guess_pt_arr_hit = redirect_guess_404_permalink();
+
+            $wp_query = $make_q(['name' => $slug, 'post_type' => ['page']]);
+            $guess_pt_arr_miss = redirect_guess_404_permalink();
+
+            $wp_query = $make_q(['name' => $slug, 'page' => 2]);
+            $guess_paged = redirect_guess_404_permalink();
+
+            $wp_query = $make_q(['name' => $slug, 'feed' => 'rss2']);
+            $guess_feed = redirect_guess_404_permalink();
+
+            // 5. wp_redirect_admin_locations
+            $run_admin_loc = static function ($is_404, $uri) {
+                global $wp_query, $wp_filter;
+                $saved_home = $wp_filter['home_url'] ?? null;
+                $saved_site = $wp_filter['site_url'] ?? null;
+                unset($wp_filter['home_url'], $wp_filter['site_url']);
+                $wp_query = new WP_Query();
+                $wp_query->is_404 = $is_404;
+                $_SERVER['REQUEST_URI'] = $uri;
+                $cb = static function ($location) {
+                    throw new RuntimeException('WPRS_REDIR:' . $location);
+                };
+                add_filter('wp_redirect', $cb, 10, 1);
+                $out = null;
+                try {
+                    wp_redirect_admin_locations();
+                } catch (RuntimeException $e) {
+                    if (str_starts_with($e->getMessage(), 'WPRS_REDIR:')) {
+                        $out = substr($e->getMessage(), 11);
+                    } else {
+                        remove_filter('wp_redirect', $cb, 10);
+                        if ($saved_home !== null) {
+                            $wp_filter['home_url'] = $saved_home;
+                        }
+                        if ($saved_site !== null) {
+                            $wp_filter['site_url'] = $saved_site;
+                        }
+                        throw $e;
+                    }
+                }
+                remove_filter('wp_redirect', $cb, 10);
+                if ($saved_home !== null) {
+                    $wp_filter['home_url'] = $saved_home;
+                }
+                if ($saved_site !== null) {
+                    $wp_filter['site_url'] = $saved_site;
+                }
+                return $out;
+            };
+
+            $admin_loc_not_404 = $run_admin_loc(false, '/admin');
+            $admin_loc_admin = $run_admin_loc(true, '/admin');
+            $admin_loc_dashboard = $run_admin_loc(true, '/dashboard/');
+            $admin_loc_wp_admin = $run_admin_loc(true, '/wp-admin');
+            $admin_loc_login = $run_admin_loc(true, '/login');
+            $admin_loc_login_php = $run_admin_loc(true, '/login.php/');
+            $admin_loc_wp_login = $run_admin_loc(true, '/wp-login.php');
+            $admin_loc_other = $run_admin_loc(true, '/other-404');
+
+            update_option('permalink_structure', '');
+            $wp_rewrite->set_permalink_structure('');
+            $admin_loc_plain = $run_admin_loc(true, '/admin');
+
+            update_option('permalink_structure', $orig_struct);
+            $wp_rewrite->set_permalink_structure($orig_struct);
+            $wp_query = $orig_query;
+            $_SERVER['REQUEST_URI'] = $orig_uri;
+
+            $val = [
+                'remove_qs_present' => $remove_qs_present,
+                'remove_qs_none' => $remove_qs_none,
+                'strip_frag_full' => $strip_frag_full,
+                'strip_frag_no_q' => $strip_frag_no_q,
+                'strip_frag_rel' => $strip_frag_rel,
+                'lower_octets' => $lower_octets,
+                'rc_rewrite' => $rc_rewrite,
+                'rc_cancel' => $rc_cancel,
+                'guess_loose' => $guess_loose,
+                'guess_strict_prefix' => $guess_strict_prefix,
+                'guess_strict_exact' => $guess_strict_exact,
+                'guess_disabled' => $guess_disabled,
+                'guess_pre_url' => $guess_pre_url,
+                'guess_pre_false' => $guess_pre_false,
+                'guess_pt_arr_hit' => $guess_pt_arr_hit,
+                'guess_pt_arr_miss' => $guess_pt_arr_miss,
+                'guess_paged' => $guess_paged,
+                'guess_feed' => $guess_feed,
+                'admin_loc_plain' => $admin_loc_plain,
+                'admin_loc_not_404' => $admin_loc_not_404,
+                'admin_loc_admin' => $admin_loc_admin,
+                'admin_loc_dashboard' => $admin_loc_dashboard,
+                'admin_loc_wp_admin' => $admin_loc_wp_admin,
+                'admin_loc_login' => $admin_loc_login,
+                'admin_loc_login_php' => $admin_loc_login_php,
+                'admin_loc_wp_login' => $admin_loc_wp_login,
+                'admin_loc_other' => $admin_loc_other,
+            ];
+            break;
+        }
+        case 'link_template_rewrite_hooks_ops': {
+            global $wpdb, $post, $wp_rewrite;
+            $orig_user = get_current_user_id();
+            $orig_post = $post;
+            $orig_struct = get_option('permalink_structure');
+            $orig_uri = $_SERVER['REQUEST_URI'] ?? '';
+
+            wp_set_current_user(1);
+            update_option('permalink_structure', '/%postname%/');
+            $wp_rewrite->set_permalink_structure('/%postname%/');
+            $_SERVER['REQUEST_URI'] = '/';
+
+            $post_id = (int) $wpdb->get_var("SELECT ID FROM {$wpdb->posts} WHERE post_type = 'post' AND post_status = 'publish' ORDER BY ID ASC LIMIT 1");
+            $page_id = (int) $wpdb->get_var("SELECT ID FROM {$wpdb->posts} WHERE post_type = 'page' AND post_status = 'publish' ORDER BY ID ASC LIMIT 1");
+            $comment_id = (int) $wpdb->get_var("SELECT comment_ID FROM {$wpdb->comments} ORDER BY comment_ID ASC LIMIT 1");
+            $post = $post_id ? get_post($post_id) : null;
+
+            // 1. user_trailingslashit
+            $cb = static function ($s, $t) { return $s . '#uts-' . $t; };
+            add_filter('user_trailingslashit', $cb, 10, 2);
+            $user_ts = user_trailingslashit('http://example.com/foo', 'single');
+            remove_filter('user_trailingslashit', $cb, 10);
+
+            // 2. pre_post_link
+            $cb = static function ($p) { return '/custom' . $p; };
+            add_filter('pre_post_link', $cb, 10, 3);
+            $pre_post = get_permalink($post_id);
+            remove_filter('pre_post_link', $cb, 10);
+
+            // 3. post_link
+            $cb = static function ($l, $p) { return $l . '#pl-' . $p->ID; };
+            add_filter('post_link', $cb, 10, 3);
+            $post_lnk = get_permalink($post_id);
+            remove_filter('post_link', $cb, 10);
+
+            // 4. post_type_link
+            $cb = static function ($l, $p) { return $l . '#ptl-' . $p->ID; };
+            add_filter('post_type_link', $cb, 10, 4);
+            $post_type_lnk = get_post_permalink($post_id);
+            remove_filter('post_type_link', $cb, 10);
+
+            // 5. page_link
+            $cb = static function ($l, $id) { return $l . '#pgl-' . $id; };
+            add_filter('page_link', $cb, 10, 3);
+            $page_lnk = $page_id ? get_page_link($page_id) : '';
+            remove_filter('page_link', $cb, 10);
+
+            // 6. _get_page_link
+            $cb = static function ($l, $id) { return $l . '#gpgl-' . $id; };
+            add_filter('_get_page_link', $cb, 10, 2);
+            $get_page_lnk = $page_id ? _get_page_link($page_id) : '';
+            remove_filter('_get_page_link', $cb, 10);
+
+            // 7. the_permalink
+            $cb = static function ($l) { return $l . '#tp'; };
+            add_filter('the_permalink', $cb, 10, 2);
+            ob_start();
+            the_permalink();
+            $the_perm = ob_get_clean();
+            remove_filter('the_permalink', $cb, 10);
+
+            // 8-10. year_link, month_link, day_link
+            $cb = static function ($l, $y) { return $l . '#y-' . $y; };
+            add_filter('year_link', $cb, 10, 2);
+            $year_lnk = get_year_link(2026);
+            remove_filter('year_link', $cb, 10);
+
+            $cb = static function ($l, $y, $m) { return $l . "#m-$y-$m"; };
+            add_filter('month_link', $cb, 10, 3);
+            $month_lnk = get_month_link(2026, 11);
+            remove_filter('month_link', $cb, 10);
+
+            $cb = static function ($l, $y, $m, $d) { return $l . "#d-$y-$m-$d"; };
+            add_filter('day_link', $cb, 10, 4);
+            $day_lnk = get_day_link(2026, 11, 28);
+            remove_filter('day_link', $cb, 10);
+
+            // 11-12. feed_link, the_feed_link
+            $cb = static function ($l, $f) { return $l . '#fl-' . $f; };
+            add_filter('feed_link', $cb, 10, 2);
+            $feed_lnk = get_feed_link('rss2');
+            remove_filter('feed_link', $cb, 10);
+
+            $cb = static function ($l, $f) { return "TFL($f):$l"; };
+            add_filter('the_feed_link', $cb, 10, 2);
+            ob_start();
+            the_feed_link('RSS', 'rss2');
+            $the_feed_lnk = ob_get_clean();
+            remove_filter('the_feed_link', $cb, 10);
+
+            // 13-15. search_link, search_feed_link, author_feed_link
+            $cb = static function ($l, $s) { return $l . '#sl-' . $s; };
+            add_filter('search_link', $cb, 10, 2);
+            $search_lnk = get_search_link('hello');
+            remove_filter('search_link', $cb, 10);
+
+            $cb = static function ($l, $f) { return $l . '#sfl-' . $f; };
+            add_filter('search_feed_link', $cb, 10, 2);
+            $search_feed_lnk = get_search_feed_link('hello', 'rss2');
+            remove_filter('search_feed_link', $cb, 10);
+
+            $cb = static function ($l, $f) { return $l . '#afl-' . $f; };
+            add_filter('author_feed_link', $cb, 10, 2);
+            $author_feed_lnk = get_author_feed_link(1, 'rss2');
+            remove_filter('author_feed_link', $cb, 10);
+
+            // 16-17. post_comments_feed_link, post_comments_feed_link_html
+            $cb = static function ($l) { return $l . '#pcfl'; };
+            add_filter('post_comments_feed_link', $cb, 10, 1);
+            $pcfl = get_post_comments_feed_link($post_id, 'rss2');
+            remove_filter('post_comments_feed_link', $cb, 10);
+
+            $cb = static function ($l, $pid, $f) { return "PCFL($pid,$f):$l"; };
+            add_filter('post_comments_feed_link_html', $cb, 10, 3);
+            ob_start();
+            post_comments_feed_link('Comments', $post_id, 'rss2');
+            $pcfl_html = ob_get_clean();
+            remove_filter('post_comments_feed_link_html', $cb, 10);
+
+            // 18-19. post_type_archive_link, post_type_archive_feed_link
+            $cb = static function ($l, $pt) { return $l . '#ptal-' . $pt; };
+            add_filter('post_type_archive_link', $cb, 10, 2);
+            $ptal = get_post_type_archive_link('post');
+            remove_filter('post_type_archive_link', $cb, 10);
+
+            $cb = static function ($l, $f) { return $l . '#ptafl-' . $f; };
+            add_filter('post_type_archive_feed_link', $cb, 10, 2);
+            $ptafl = get_post_type_archive_feed_link('post', 'rss2');
+            remove_filter('post_type_archive_feed_link', $cb, 10);
+
+            // 20. preview_post_link
+            $cb = static function ($l, $p) { return $l . '#prev-' . $p->ID; };
+            add_filter('preview_post_link', $cb, 10, 2);
+            $prev_lnk = get_preview_post_link($post_id);
+            remove_filter('preview_post_link', $cb, 10);
+
+            // 21. get_canonical_url
+            $cb = static function ($l, $p) { return $l . '#canon-' . $p->ID; };
+            add_filter('get_canonical_url', $cb, 10, 2);
+            $canon_url = wp_get_canonical_url($post_id);
+            remove_filter('get_canonical_url', $cb, 10);
+
+            // 22-23. get_pagenum_link, get_comments_pagenum_link
+            $cb = static function ($l, $n) { return $l . '#pg-' . $n; };
+            add_filter('get_pagenum_link', $cb, 10, 2);
+            $pagenum_lnk = get_pagenum_link(2);
+            remove_filter('get_pagenum_link', $cb, 10);
+
+            $cb = static function ($l) { return $l . '#cpg'; };
+            add_filter('get_comments_pagenum_link', $cb, 10, 1);
+            $cpagenum_lnk = get_comments_pagenum_link(2, 5);
+            remove_filter('get_comments_pagenum_link', $cb, 10);
+
+            // 24-27. user_dashboard_url, edit_profile_url, get_edit_user_link, get_edit_comment_link
+            $cb = static function ($l, $uid) { return $l . '#dash-' . $uid; };
+            add_filter('user_dashboard_url', $cb, 10, 4);
+            $dash_url = get_dashboard_url(1, 'index.php');
+            remove_filter('user_dashboard_url', $cb, 10);
+
+            $cb = static function ($l, $uid) { return $l . '#prof-' . $uid; };
+            add_filter('edit_profile_url', $cb, 10, 3);
+            $prof_url = get_edit_profile_url(1);
+            remove_filter('edit_profile_url', $cb, 10);
+
+            $cb = static function ($l, $uid) { return $l . '#eusr-' . $uid; };
+            add_filter('get_edit_user_link', $cb, 10, 2);
+            $edit_usr = get_edit_user_link(1);
+            remove_filter('get_edit_user_link', $cb, 10);
+
+            $cb = static function ($l, $cid) { return $l . '#ecmt-' . $cid; };
+            add_filter('get_edit_comment_link', $cb, 10, 3);
+            $edit_cmt = $comment_id ? get_edit_comment_link($comment_id) : '';
+            remove_filter('get_edit_comment_link', $cb, 10);
+
+            update_option('permalink_structure', $orig_struct);
+            $wp_rewrite->set_permalink_structure($orig_struct);
+            $_SERVER['REQUEST_URI'] = $orig_uri;
+            $post = $orig_post;
+            wp_set_current_user($orig_user);
+
+            $val = [
+                'user_ts' => $user_ts,
+                'pre_post' => $pre_post,
+                'post_lnk' => $post_lnk,
+                'post_type_lnk' => $post_type_lnk,
+                'page_lnk' => $page_lnk,
+                'get_page_lnk' => $get_page_lnk,
+                'the_perm' => $the_perm,
+                'year_lnk' => $year_lnk,
+                'month_lnk' => $month_lnk,
+                'day_lnk' => $day_lnk,
+                'feed_lnk' => $feed_lnk,
+                'the_feed_lnk' => $the_feed_lnk,
+                'search_lnk' => $search_lnk,
+                'search_feed_lnk' => $search_feed_lnk,
+                'author_feed_lnk' => $author_feed_lnk,
+                'pcfl' => $pcfl,
+                'pcfl_html' => $pcfl_html,
+                'ptal' => $ptal,
+                'ptafl' => $ptafl,
+                'prev_lnk' => $prev_lnk,
+                'canon_url' => $canon_url,
+                'pagenum_lnk' => $pagenum_lnk,
+                'cpagenum_lnk' => $cpagenum_lnk,
+                'dash_url' => $dash_url,
+                'prof_url' => $prof_url,
+                'edit_usr' => $edit_usr,
+                'edit_cmt' => $edit_cmt,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
