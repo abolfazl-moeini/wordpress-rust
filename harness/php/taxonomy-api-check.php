@@ -786,6 +786,7 @@ foreach ($input['calls'] as $case) {
             };
             $fs = new WP_Filesystem_Direct(null);
             $val = [];
+            remove_all_filters('filesystem_method', 99);
             foreach ($cargs[0] as $step) {
                 $method = array_shift($step);
                 $val[] = $norm($fs->$method(...$sub($step)));
@@ -835,8 +836,92 @@ foreach ($input['calls'] as $case) {
                 else { $r = $fs->$m(...$step); }
                 $val[] = $norm($r);
             }
+            $trace = $norm($trace);
             chdir($old_cwd);
             exec('rm -rf ' . escapeshellarg($tmp));
+            break;
+        }
+        case 'file_ops': {
+            require_once ABSPATH . 'wp-admin/includes/file.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+            if (!defined('FS_CHMOD_FILE')) { define('FS_CHMOD_FILE', 0644); }
+            if (!defined('FS_CHMOD_DIR')) { define('FS_CHMOD_DIR', 0755); }
+            global $wp_filesystem;
+            $wp_filesystem = new WP_Filesystem_Direct(null);
+            $tmp = sys_get_temp_dir() . '/wprs-fsd-php-' . getmypid();
+            exec('rm -rf ' . escapeshellarg($tmp));
+            mkdir($tmp, 0777, true);
+            $canonical = realpath($tmp);
+            $old_cwd = getcwd();
+            $sub = static function ($v) use (&$sub, $tmp) {
+                if (is_string($v)) { return str_replace(['<T>', '<ABSPATH>/'], [$tmp, ABSPATH], $v); }
+                if (is_array($v)) { $o = []; foreach ($v as $k => $x) { $o[is_string($k) ? $sub($k) : $k] = $sub($x); } return $o; }
+                return $v;
+            };
+            $norm = static function ($v) use (&$norm, $tmp, $canonical) {
+                if ($v instanceof WP_Error) {
+                    return [
+                        '__class' => 'WP_Error',
+                        'errors' => $norm($v->errors),
+                        'error_data' => $norm($v->error_data),
+                    ];
+                }
+                if (is_string($v)) {
+                    $v = str_replace([$canonical, $tmp, ABSPATH], ['<T>', '<T>', '<ABSPATH>/'], $v);
+                    return $v;
+                }
+                if (is_array($v)) { $o = []; foreach ($v as $k => $x) { $o[is_string($k) ? $norm($k) : $k] = $norm($x); } return $o; }
+                return $v;
+            };
+            $val = [];
+            remove_all_filters('filesystem_method', 99);
+            foreach ($cargs[0] as $step) {
+                $op = array_shift($step);
+                $s = $sub($step);
+                if ('copy_dir' === $op) { $r = copy_dir($s[0], $s[1], $s[2] ?? []); }
+                elseif ('move_dir' === $op) { $r = move_dir($s[0], $s[1], $s[2] ?? false); }
+                elseif ('wp_opcache_invalidate' === $op) { $r = wp_opcache_invalidate($s[0], $s[1] ?? false); }
+                elseif ('wp_opcache_invalidate_directory' === $op) { wp_opcache_invalidate_directory($s[0]); $r = null; }
+                elseif ('get_filesystem_method' === $op) { $r = get_filesystem_method($s[0] ?? [], $s[1] ?? $tmp, $s[2] ?? false); }
+                elseif ('WP_Filesystem' === $op) { $r = WP_Filesystem($s[0] ?? false, $s[1] ?? $tmp, $s[2] ?? false); $wp_filesystem = new WP_Filesystem_Direct(null); }
+                elseif ('wp_zip_file_is_valid' === $op) { $r = wp_zip_file_is_valid($s[0]); }
+                elseif ('write_bytes' === $op) { $r = (false !== file_put_contents($s[0], hex2bin($s[1]))); }
+                else { $r = $wp_filesystem->$op(...$s); }
+                $val[] = $norm($r);
+            }
+            $trace = $norm($trace);
+            chdir($old_cwd);
+            exec('rm -rf ' . escapeshellarg($tmp));
+            break;
+        }
+        case 'the_tags': {
+            $GLOBALS['post'] = get_post($cargs[0]);
+            ob_start();
+            the_tags($cargs[1] ?? null, $cargs[2] ?? ', ', $cargs[3] ?? '');
+            $val = ob_get_clean();
+            unset($GLOBALS['post']);
+            break;
+        }
+        case 'wp_tag_cloud': {
+            ob_start();
+            $ret = wp_tag_cloud($cargs[0] ?? '');
+            $echoed = ob_get_clean();
+            $val = ['return' => $ret, 'echo' => $echoed];
+            break;
+        }
+        case 'wp_list_categories': {
+            ob_start();
+            $ret = wp_list_categories($cargs[0] ?? '');
+            $echoed = ob_get_clean();
+            $val = ['return' => $ret, 'echo' => $echoed];
+            break;
+        }
+        case 'wp_dropdown_categories': {
+            ob_start();
+            $ret = wp_dropdown_categories($cargs[0] ?? '');
+            $echoed = ob_get_clean();
+            $val = ['return' => $ret, 'echo' => $echoed];
             break;
         }
         case 'get_upload_iframe_src':

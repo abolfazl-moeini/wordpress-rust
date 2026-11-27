@@ -1362,7 +1362,8 @@ def fs_direct_calls():
     calls.append({'fn': 'fs_base', 'args': ['direct', [['stub', m] for m in stubs]]})
     calls.append({'fn': 'fs_base', 'args': ['direct', [['is_binary', t] for t in ('plain', '', 'tab\there', 'new\nline', '\x7f', 'caf\u00e9', '~ok ~')]]})
     calls.append({'fn': 'fs_base', 'args': ['direct', [['find_folder', '/a/b'], ['find_folder', 'C:\\win\\dir'], ['find_folder', ''], ['find_folder', '<T>/x/'],
-                                                       ['abspath'], ['wp_content_dir'], ['wp_plugins_dir'], ['wp_lang_dir']]]})
+                                                       ['abspath'], ['wp_content_dir'], ['wp_plugins_dir'], ['wp_lang_dir'],
+                                                       ['wp_themes_dir'], ['find_base_dir'], ['get_base_dir']]]})
     probe = [['mkdir', '<T>/a'], ['mkdir', '<T>/a/b'], ['mkdir', '<T>/a/b/c'], ['put_contents', '<T>/a/file', 'x'],
              ['find_folder', '<T>/a/b'], ['find_folder', '<T>/a/b/'], ['find_folder', '<T>/a/none'], ['find_folder', '<T>/a/file'],
              ['find_folder', 'a/b/c'], ['find_folder', 'b'], ['find_folder', 'nope/deeper'], ['find_folder', 'C:<T>/a'],
@@ -1371,7 +1372,62 @@ def fs_direct_calls():
              ['search_for_folder', 'x/y/z', '/'], ['find_folder', 'b']]
     for method in ('test', 'ssh2'):
         calls.append({'fn': 'fs_base', 'args': [method, probe]})
-    calls.append({'fn': 'fs_base', 'args': ['direct', probe + [['abspath'], ['wp_content_dir'], ['wp_plugins_dir'], ['wp_lang_dir']]]})
+    calls.append({'fn': 'fs_base', 'args': ['direct', probe + [['abspath'], ['wp_content_dir'], ['wp_plugins_dir'], ['wp_lang_dir'], ['wp_themes_dir'], ['find_base_dir'], ['get_base_dir']]]})
+    # file.php: copy_dir, move_dir, wp_opcache_invalidate/_directory, get_filesystem_method, WP_Filesystem, wp_zip_file_is_valid
+    # Minimal valid ZIP containing 1 file 'a.txt' with 'hi' (stored, uncompressed)
+    valid_zip_hex = (
+        '504b030414000000000000002100d8932806020000000200000005000000612e7478746869'
+        '504b0102140014000000000000002100d89328060200000002000000050000000000000000000000000000000000612e747874'
+        '504b0506000000000100010033000000250000000000'
+    )
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['mkdir', '<T>/src'], ['mkdir', '<T>/src/sub'], ['put_contents', '<T>/src/a.txt', 'hello'],
+        ['put_contents', '<T>/src/skip.txt', 'no'], ['put_contents', '<T>/src/sub/b.php', '<?php'],
+        ['copy_dir', '<T>/src', '<T>/dst', ['skip.txt']],
+        ['get_contents', '<T>/dst/a.txt'], ['exists', '<T>/dst/skip.txt'], ['get_contents', '<T>/dst/sub/b.php'],
+        ['copy_dir', '<T>/missing', '<T>/dst2'],
+        ['move_dir', '<T>/dst', '<T>/dst'],
+        ['mkdir', '<T>/existing'],
+        ['move_dir', '<T>/dst', '<T>/existing', False],
+        ['move_dir', '<T>/dst', '<T>/existing', True],
+        ['exists', '<T>/dst'], ['get_contents', '<T>/existing/a.txt'],
+        ['wp_opcache_invalidate', '<T>/existing/a.txt'],
+        ['wp_opcache_invalidate', '<T>/existing/sub/b.php'],
+        ['wp_opcache_invalidate_directory', '<T>/existing'],
+        ['wp_opcache_invalidate_directory', ''],
+        ['get_filesystem_method', [], '<T>', False],
+        ['WP_Filesystem', False, '<T>', False],
+        ['write_bytes', '<T>/good.zip', valid_zip_hex],
+        ['write_bytes', '<T>/bad.zip', '6e6f742061207a6970'],
+        ['wp_zip_file_is_valid', '<T>/good.zip'],
+        ['wp_zip_file_is_valid', '<T>/bad.zip'],
+        ['wp_zip_file_is_valid', '<T>/missing.zip'],
+    ]]})
+    calls.append({'fn': 'file_ops', 'args': [[['wp_opcache_invalidate', '/tmp/wprs-opcache-test.php']]], 'record_hooks': ['wp_opcache_invalidate_file']})
+    calls.append({'fn': 'file_ops', 'args': [[['wp_opcache_invalidate', '/tmp/wprs-opcache-test.php']]], 'filters': {'wp_opcache_invalidate_file': False}})
+    calls.append({'fn': 'file_ops', 'args': [[['get_filesystem_method', [], '/tmp', False]]], 'record_hooks': ['filesystem_method']})
+    calls.append({'fn': 'file_ops', 'args': [[['get_filesystem_method', [], '/tmp', False]]], 'filters': {'filesystem_method': 'custom'}})
+    calls.append({'fn': 'file_ops', 'args': [[['WP_Filesystem', False, '<T>', False]]], 'filters': {'filesystem_method': 'nonexistent_xyz'}})
+    calls.append({'fn': 'file_ops', 'args': [[['WP_Filesystem', False, '<T>', False]]], 'record_hooks': ['filesystem_method_file'], 'filters': {'filesystem_method': 'nonexistent_xyz'}})
+    calls.append({'fn': 'file_ops', 'args': [[['write_bytes', '<T>/good.zip', valid_zip_hex], ['wp_zip_file_is_valid', '<T>/good.zip']]], 'record_hooks': ['unzip_file_use_ziparchive']})
+    calls.append({'fn': 'file_ops', 'args': [[['write_bytes', '<T>/good.zip', valid_zip_hex], ['wp_zip_file_is_valid', '<T>/good.zip']]], 'filters': {'unzip_file_use_ziparchive': False}})
+    # category-template.php: the_tags, wp_tag_cloud, wp_list_categories, wp_dropdown_categories + hooks
+    calls.append({'fn': 'the_tags', 'args': [1002]})
+    calls.append({'fn': 'the_tags', 'args': [1002, 'Before: ', ' | ', ' :After']})
+    calls.append({'fn': 'the_tags', 'args': [99999]})
+    calls.append({'fn': 'wp_tag_cloud', 'args': [{'echo': False, 'taxonomy': 'category'}]})
+    calls.append({'fn': 'wp_tag_cloud', 'args': [{'echo': True, 'taxonomy': 'category'}]})
+    calls.append({'fn': 'wp_tag_cloud', 'args': [{'echo': False, 'taxonomy': 'category'}], 'record_hooks': ['wp_tag_cloud']})
+    calls.append({'fn': 'wp_tag_cloud', 'args': [{'echo': False, 'taxonomy': 'category'}], 'filters': {'wp_tag_cloud': '<cloud/>'}})
+    calls.append({'fn': 'wp_list_categories', 'args': [{'echo': False}]})
+    calls.append({'fn': 'wp_list_categories', 'args': [{'echo': True, 'title_li': ''}]})
+    calls.append({'fn': 'wp_list_categories', 'args': [{'echo': False, 'taxonomy': 'bogus_tax'}]})
+    calls.append({'fn': 'wp_list_categories', 'args': [{'echo': False}], 'record_hooks': ['wp_list_categories']})
+    calls.append({'fn': 'wp_list_categories', 'args': [{'echo': False}], 'filters': {'wp_list_categories': '<cats/>'}})
+    calls.append({'fn': 'wp_dropdown_categories', 'args': [{'echo': False}]})
+    calls.append({'fn': 'wp_dropdown_categories', 'args': [{'echo': True, 'show_option_all': 'All', 'show_option_none': 'None'}]})
+    calls.append({'fn': 'wp_dropdown_categories', 'args': [{'echo': False}], 'record_hooks': ['wp_dropdown_cats']})
+    calls.append({'fn': 'wp_dropdown_categories', 'args': [{'echo': False}], 'filters': {'wp_dropdown_cats': '<sel/>'}})
     return calls
 
 

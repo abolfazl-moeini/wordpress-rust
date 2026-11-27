@@ -1659,3 +1659,448 @@ pub(crate) fn walk_category_dropdown_tree(ctx: &mut Ctx, args: &[Value]) -> Resu
         args.get(2..).unwrap_or(&[]),
     )
 }
+
+/// `the_tags( $before = null, $sep = ', ', $after = '' )` (returns echoed output).
+pub(crate) fn the_tags(
+    ctx: &mut Ctx,
+    post_id: &Value,
+    before: &Value,
+    sep: &Value,
+    after: &Value,
+) -> Result<Vec<u8>> {
+    let before = if matches!(before, Value::Null) {
+        text(b"Tags: ")
+    } else {
+        before.clone()
+    };
+    let list = get_the_tag_list(ctx, &before, sep, after, post_id)?;
+    if is_error(&list) {
+        return Ok(Vec::new());
+    }
+    Ok(list.to_string_bytes())
+}
+
+/// `wp_tag_cloud( $args = '' )` -> `(return_value, echoed_output)`.
+pub(crate) fn wp_tag_cloud(
+    ctx: &mut Ctx,
+    reg: &wprs_model::taxonomy_api::TaxonomyRegistry,
+    args: &Value,
+) -> Result<(Value, Vec<u8>)> {
+    let parsed = parse_args(
+        args,
+        &[
+            ("smallest", Value::Int(8)),
+            ("largest", Value::Int(22)),
+            ("unit", text(b"pt")),
+            ("number", Value::Int(45)),
+            ("format", text(b"flat")),
+            ("separator", text(b"\n")),
+            ("orderby", text(b"name")),
+            ("order", text(b"ASC")),
+            ("exclude", text(b"")),
+            ("include", text(b"")),
+            ("link", text(b"view")),
+            ("taxonomy", text(b"post_tag")),
+            ("post_type", text(b"")),
+            ("echo", Value::Bool(true)),
+            ("show_count", Value::Int(0)),
+        ],
+    )?;
+
+    let mut qargs = parsed.clone();
+    qargs.insert(key("orderby"), text(b"count"));
+    qargs.insert(key("order"), text(b"DESC"));
+    let tags =
+        wprs_query::taxonomy_functions::get_terms(ctx, reg, &Value::Array(qargs), &Value::Null)
+            .map_err(err)?;
+    if is_error(&tags) {
+        return Ok((Value::Null, Vec::new()));
+    }
+    let Value::Array(tag_arr) = tags else {
+        return Ok((Value::Null, Vec::new()));
+    };
+    if tag_arr.is_empty() {
+        return Ok((Value::Null, Vec::new()));
+    }
+    let mut enriched = PhpArray::new();
+    for (k, tag) in tag_arr.iter() {
+        let mut obj = tag.clone();
+        if let Value::Object { properties, .. } = &mut obj {
+            let tid = properties.get(&key("term_id")).map_or(0, Value::to_int);
+            let tax = properties
+                .get(&key("taxonomy"))
+                .map(Value::to_string_bytes)
+                .unwrap_or_default();
+            let link = get_term_link(ctx, &Value::Int(tid), &tax)?;
+            if is_error(&link) {
+                return Ok((Value::Null, Vec::new()));
+            }
+            properties.insert(key("link"), link);
+            properties.insert(key("id"), Value::Int(tid));
+        }
+        enriched.insert(k.clone(), obj);
+    }
+    let parsed_val = Value::Array(parsed.clone());
+    let cloud = wp_generate_tag_cloud(ctx, &Value::Array(enriched), &parsed_val)?;
+    let ret = filter(ctx, "wp_tag_cloud", cloud, &[parsed_val]);
+    let format = parsed
+        .get(&key("format"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let echo = parsed.get(&key("echo")).is_some_and(Value::to_bool);
+    if format == b"array" || !echo {
+        Ok((ret, Vec::new()))
+    } else {
+        Ok((Value::Null, ret.to_string_bytes()))
+    }
+}
+
+/// `wp_list_categories( $args = '' )` -> `(return_value, echoed_output)`.
+pub(crate) fn wp_list_categories(
+    ctx: &mut Ctx,
+    reg: &wprs_model::taxonomy_api::TaxonomyRegistry,
+    args: &Value,
+) -> Result<(Value, Vec<u8>)> {
+    let mut parsed = parse_args(
+        args,
+        &[
+            ("child_of", Value::Int(0)),
+            ("current_category", Value::Int(0)),
+            ("depth", Value::Int(0)),
+            ("echo", Value::Int(1)),
+            ("exclude", text(b"")),
+            ("exclude_tree", text(b"")),
+            ("feed", text(b"")),
+            ("feed_image", text(b"")),
+            ("feed_type", text(b"")),
+            ("hide_empty", Value::Int(1)),
+            ("hide_title_if_empty", Value::Bool(false)),
+            ("hierarchical", Value::Bool(true)),
+            ("order", text(b"ASC")),
+            ("orderby", text(b"name")),
+            ("separator", text(b"<br />")),
+            ("show_count", Value::Int(0)),
+            ("show_option_all", text(b"")),
+            ("show_option_none", text(b"No categories")),
+            ("style", text(b"list")),
+            ("taxonomy", text(b"category")),
+            ("title_li", text(b"Categories")),
+            ("use_desc_for_title", Value::Int(0)),
+        ],
+    )?;
+
+    let show_count = parsed.get(&key("show_count")).is_some_and(Value::to_bool);
+    let hierarchical = parsed.get(&key("hierarchical")).is_some_and(Value::to_bool);
+    if parsed.get(&key("pad_counts")).is_none() && show_count && hierarchical {
+        parsed.insert(key("pad_counts"), Value::Bool(true));
+    }
+    if hierarchical {
+        let mut excl = PhpArray::new();
+        let mut idx = 0i64;
+        for fld in ["exclude_tree", "exclude"] {
+            if let Some(v) = parsed.get(&key(fld))
+                && v.to_bool()
+            {
+                for part in v
+                    .to_string_bytes()
+                    .split(|b| matches!(b, b',' | b' ' | b'\t' | b'\n' | b'\r'))
+                {
+                    if !part.is_empty() {
+                        let id = Value::String(part.to_vec()).to_int().abs();
+                        excl.insert(Key::Int(idx), Value::Int(id));
+                        idx += 1;
+                    }
+                }
+            }
+        }
+        parsed.insert(key("exclude_tree"), Value::Array(excl));
+        parsed.insert(key("exclude"), text(b""));
+    }
+    let taxonomy = parsed
+        .get(&key("taxonomy"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| b"category".to_vec());
+    if parsed.get(&key("class")).is_none() {
+        let cls = if taxonomy == b"category" {
+            b"categories".to_vec()
+        } else {
+            taxonomy.clone()
+        };
+        parsed.insert(key("class"), Value::String(cls));
+    }
+    if reg.get(&taxonomy).is_none() {
+        return Ok((Value::Bool(false), Vec::new()));
+    }
+    let categories = wprs_query::taxonomy_functions::get_terms(
+        ctx,
+        reg,
+        &Value::Array(parsed.clone()),
+        &Value::Null,
+    )
+    .map_err(err)?;
+    let cat_empty = match &categories {
+        Value::Array(a) => a.is_empty(),
+        _ => true,
+    };
+    let style = parsed
+        .get(&key("style"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let title_li = parsed
+        .get(&key("title_li"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let hide_title = parsed
+        .get(&key("hide_title_if_empty"))
+        .is_some_and(Value::to_bool);
+    let show_none = parsed
+        .get(&key("show_option_none"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let mut output = Vec::new();
+    let wrap_title =
+        !empty(&Value::String(title_li.clone())) && style == b"list" && (!cat_empty || !hide_title);
+    if wrap_title {
+        let cls = parsed
+            .get(&key("class"))
+            .map(Value::to_string_bytes)
+            .unwrap_or_default();
+        let esc_cls = esc_attr(ctx, &cls)?;
+        output.extend_from_slice(b"<li class=\"");
+        output.extend_from_slice(&esc_cls);
+        output.extend_from_slice(b"\">");
+        output.extend_from_slice(&title_li);
+        output.extend_from_slice(b"<ul>");
+    }
+    if cat_empty {
+        if !empty(&Value::String(show_none.clone())) {
+            if style == b"list" {
+                output.extend_from_slice(b"<li class=\"cat-item-none\">");
+                output.extend_from_slice(&show_none);
+                output.extend_from_slice(b"</li>");
+            } else {
+                output.extend_from_slice(&show_none);
+            }
+        }
+    } else {
+        let depth = if hierarchical {
+            parsed.get(&key("depth")).map_or(0, Value::to_int)
+        } else {
+            -1
+        };
+        let walked = walk_category_tree(
+            ctx,
+            &[categories, Value::Int(depth), Value::Array(parsed.clone())],
+        )?;
+        output.extend_from_slice(&walked);
+    }
+    if wrap_title {
+        output.extend_from_slice(b"</ul></li>");
+    }
+    let html = filter(
+        ctx,
+        "wp_list_categories",
+        Value::String(output),
+        &[args.clone()],
+    );
+    if parsed.get(&key("echo")).is_some_and(Value::to_bool) {
+        Ok((Value::Null, html.to_string_bytes()))
+    } else {
+        Ok((html, Vec::new()))
+    }
+}
+
+/// `wp_dropdown_categories( $args = '' )` -> `(return_value, echoed_output)`.
+pub(crate) fn wp_dropdown_categories(
+    ctx: &mut Ctx,
+    reg: &wprs_model::taxonomy_api::TaxonomyRegistry,
+    args: &Value,
+) -> Result<(Value, Vec<u8>)> {
+    let mut parsed = parse_args(
+        args,
+        &[
+            ("show_option_all", text(b"")),
+            ("show_option_none", text(b"")),
+            ("orderby", text(b"id")),
+            ("order", text(b"ASC")),
+            ("show_count", Value::Int(0)),
+            ("hide_empty", Value::Int(1)),
+            ("child_of", Value::Int(0)),
+            ("exclude", text(b"")),
+            ("echo", Value::Int(1)),
+            ("selected", Value::Int(0)),
+            ("hierarchical", Value::Int(0)),
+            ("name", text(b"cat")),
+            ("id", text(b"")),
+            ("class", text(b"postform")),
+            ("depth", Value::Int(0)),
+            ("tab_index", Value::Int(0)),
+            ("taxonomy", text(b"category")),
+            ("hide_if_empty", Value::Bool(false)),
+            ("option_none_value", Value::Int(-1)),
+            ("value_field", text(b"term_id")),
+            ("required", Value::Bool(false)),
+            ("aria_describedby", text(b"")),
+        ],
+    )?;
+
+    let show_count = parsed.get(&key("show_count")).is_some_and(Value::to_bool);
+    let hierarchical = parsed.get(&key("hierarchical")).is_some_and(Value::to_bool);
+    if parsed.get(&key("pad_counts")).is_none() && show_count && hierarchical {
+        parsed.insert(key("pad_counts"), Value::Bool(true));
+    }
+    let mut qargs = parsed.clone();
+    qargs.remove(&key("name"));
+    let categories =
+        wprs_query::taxonomy_functions::get_terms(ctx, reg, &Value::Array(qargs), &Value::Null)
+            .map_err(err)?;
+    let cat_empty = match &categories {
+        Value::Array(a) => a.is_empty(),
+        _ => true,
+    };
+    let name = esc_attr(
+        ctx,
+        &parsed
+            .get(&key("name"))
+            .map(Value::to_string_bytes)
+            .unwrap_or_default(),
+    )?;
+    let class = esc_attr(
+        ctx,
+        &parsed
+            .get(&key("class"))
+            .map(Value::to_string_bytes)
+            .unwrap_or_default(),
+    )?;
+    let raw_id = parsed
+        .get(&key("id"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let id = if !empty(&Value::String(raw_id.clone())) {
+        esc_attr(ctx, &raw_id)?
+    } else {
+        name.clone()
+    };
+    let required = if parsed.get(&key("required")).is_some_and(Value::to_bool) {
+        b"required".as_slice()
+    } else {
+        b""
+    };
+    let tab_index = parsed.get(&key("tab_index")).map_or(0, Value::to_int);
+    let tab_attr = if tab_index > 0 {
+        format!(" tabindex=\"{tab_index}\"").into_bytes()
+    } else {
+        Vec::new()
+    };
+    let aria_raw = parsed
+        .get(&key("aria_describedby"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let aria_attr = if !empty(&Value::String(aria_raw.clone())) {
+        let mut a = b" aria-describedby=\"".to_vec();
+        a.extend_from_slice(&esc_attr(ctx, &aria_raw)?);
+        a.push(b'"');
+        a
+    } else {
+        Vec::new()
+    };
+    let hide_if_empty = parsed
+        .get(&key("hide_if_empty"))
+        .is_some_and(Value::to_bool);
+    let opt_none_val = parsed
+        .get(&key("option_none_value"))
+        .cloned()
+        .unwrap_or(Value::Int(-1));
+    let mut output = Vec::new();
+    if !hide_if_empty || !cat_empty {
+        output.extend_from_slice(b"<select ");
+        output.extend_from_slice(required);
+        output.extend_from_slice(b" name='");
+        output.extend_from_slice(&name);
+        output.extend_from_slice(b"' id='");
+        output.extend_from_slice(&id);
+        output.extend_from_slice(b"' class='");
+        output.extend_from_slice(&class);
+        output.push(b'\'');
+        output.extend_from_slice(&tab_attr);
+        output.extend_from_slice(&aria_attr);
+        output.extend_from_slice(b">\n");
+    }
+    let show_none = parsed
+        .get(&key("show_option_none"))
+        .cloned()
+        .unwrap_or(text(b""));
+    let show_all = parsed
+        .get(&key("show_option_all"))
+        .cloned()
+        .unwrap_or(text(b""));
+    let selected_val = parsed
+        .get(&key("selected"))
+        .cloned()
+        .unwrap_or(Value::Int(0));
+    if cat_empty && !hide_if_empty && !empty(&show_none) {
+        let label = filter(ctx, "list_cats", show_none.clone(), &[Value::Null]).to_string_bytes();
+        let esc_v = esc_attr(ctx, &opt_none_val.to_string_bytes())?;
+        output.extend_from_slice(b"\t<option value='");
+        output.extend_from_slice(&esc_v);
+        output.extend_from_slice(b"' selected='selected'>");
+        output.extend_from_slice(&label);
+        output.extend_from_slice(b"</option>\n");
+    }
+    if !cat_empty {
+        if !empty(&show_all) {
+            let label = filter(ctx, "list_cats", show_all, &[Value::Null]).to_string_bytes();
+            let sel = if selected_val.to_string_bytes() == b"0" {
+                b" selected='selected'".as_slice()
+            } else {
+                b""
+            };
+            output.extend_from_slice(b"\t<option value='0'");
+            output.extend_from_slice(sel);
+            output.push(b'>');
+            output.extend_from_slice(&label);
+            output.extend_from_slice(b"</option>\n");
+        }
+        if !empty(&show_none) {
+            let label = filter(ctx, "list_cats", show_none, &[Value::Null]).to_string_bytes();
+            let esc_v = esc_attr(ctx, &opt_none_val.to_string_bytes())?;
+            let sel = if opt_none_val.to_string_bytes() == selected_val.to_string_bytes() {
+                b" selected='selected'".as_slice()
+            } else {
+                b""
+            };
+            output.extend_from_slice(b"\t<option value='");
+            output.extend_from_slice(&esc_v);
+            output.push(b'\'');
+            output.extend_from_slice(sel);
+            output.push(b'>');
+            output.extend_from_slice(&label);
+            output.extend_from_slice(b"</option>\n");
+        }
+        let depth = if hierarchical {
+            parsed.get(&key("depth")).map_or(0, Value::to_int)
+        } else {
+            -1
+        };
+        let walked = walk_category_dropdown_tree(
+            ctx,
+            &[categories, Value::Int(depth), Value::Array(parsed.clone())],
+        )?;
+        output.extend_from_slice(&walked);
+    }
+    if !hide_if_empty || !cat_empty {
+        output.extend_from_slice(b"</select>\n");
+    }
+    let out = filter(
+        ctx,
+        "wp_dropdown_cats",
+        Value::String(output),
+        &[Value::Array(parsed.clone())],
+    );
+    let echoed = if parsed.get(&key("echo")).is_some_and(Value::to_bool) {
+        out.to_string_bytes()
+    } else {
+        Vec::new()
+    };
+    Ok((out, echoed))
+}

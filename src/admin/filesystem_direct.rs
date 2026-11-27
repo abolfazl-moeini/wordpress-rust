@@ -726,6 +726,34 @@ impl FsBase {
         self.find_folder(&dir)
     }
 
+    pub(crate) fn wp_themes_dir(&mut self, theme_root: Option<&[u8]>) -> Value {
+        let root = match theme_root {
+            Some(r) if !r.is_empty() && r != b"/themes" && self.fs.is_dir(r) => r.to_vec(),
+            Some(r) if !r.is_empty() => {
+                let mut combined = self.content_dir.clone();
+                if !r.starts_with(b"/") {
+                    combined.push(b'/');
+                }
+                combined.extend_from_slice(r);
+                combined
+            }
+            _ => {
+                let mut combined = self.content_dir.clone();
+                combined.extend_from_slice(b"/themes");
+                combined
+            }
+        };
+        self.find_folder(&root)
+    }
+
+    pub(crate) fn find_base_dir(&mut self, _base: &[u8], _verbose: bool) -> Value {
+        self.abspath()
+    }
+
+    pub(crate) fn get_base_dir(&mut self, _base: &[u8], _verbose: bool) -> Value {
+        self.abspath()
+    }
+
     pub(crate) fn find_folder(&mut self, folder: &[u8]) -> Value {
         if let Some(hit) = self.cache.get(folder) {
             return Value::String(hit.clone());
@@ -842,6 +870,20 @@ pub(crate) fn run_script(
                 }
                 Value::Array(out)
             }
+            Value::Object { class, properties } => {
+                let mut out = PhpArray::new();
+                for (k, item) in properties.iter() {
+                    let key = match k {
+                        Key::String(s) => Key::from_bytes(f(s)),
+                        other => other.clone(),
+                    };
+                    out.insert(key, walk(item, f));
+                }
+                Value::Object {
+                    class: class.clone(),
+                    properties: out,
+                }
+            }
             other => other.clone(),
         }
     }
@@ -945,6 +987,395 @@ pub(crate) fn call(fs_direct: &FsDirect, method: &str, args: &[Value], now: i64)
         "dirlist" => fs_direct.dirlist(&bytes(0), default(1, Value::Bool(true)).to_bool(), flag(2)),
         _ => Value::String(format!("unknown method {method}").into_bytes()),
     }
+}
+
+fn key(s: &str) -> Key {
+    Key::from_bytes(s.as_bytes().to_vec())
+}
+
+fn wp_error(code: &str, message: &str, data: Option<Value>) -> Value {
+    let mut errors = PhpArray::new();
+    let mut msgs = PhpArray::new();
+    msgs.insert(Key::Int(0), text(message));
+    errors.insert(key(code), Value::Array(msgs));
+    let mut error_data = PhpArray::new();
+    if let Some(d) = data {
+        error_data.insert(key(code), d);
+    }
+    let mut props = PhpArray::new();
+    props.insert(key("errors"), Value::Array(errors));
+    props.insert(key("error_data"), Value::Array(error_data));
+    Value::Object {
+        class: "WP_Error".into(),
+        properties: props,
+    }
+}
+
+/// `wp_opcache_invalidate( $filepath, $force = false )` (`wp-admin/includes/file.php`).
+pub(crate) fn wp_opcache_invalidate<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    filepath: &[u8],
+    _force: bool,
+) -> bool {
+    if filepath.len() < 4 || !filepath[filepath.len() - 4..].eq_ignore_ascii_case(b".php") {
+        return false;
+    }
+    let _will = wprs_hooks::apply_filters(
+        ctx,
+        "wp_opcache_invalidate_file",
+        Value::Bool(true),
+        &[Value::String(filepath.to_vec())],
+    )
+    .to_bool();
+    // PHP CLI has opcache.enable_cli=0, so opcache_invalidate() returns false.
+    false
+}
+
+/// `wp_opcache_invalidate_directory( $dir )` (`wp-admin/includes/file.php`).
+pub(crate) fn wp_opcache_invalidate_directory<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    fs: &FsDirect,
+    dir: &[u8],
+) {
+    if String::from_utf8_lossy(dir).trim().is_empty() {
+        return;
+    }
+    let dirlist = fs.dirlist(dir, false, true);
+    let Value::Array(entries) = dirlist else {
+        return;
+    };
+    if entries.is_empty() {
+        return;
+    }
+    fn walk_invalidate<C: wprs_hooks::HookContext>(ctx: &mut C, entries: &PhpArray, path: &[u8]) {
+        let base = wprs_formatting::strings::trailingslashit(path);
+        for (name_key, details) in entries.iter() {
+            let name = match name_key {
+                Key::String(s) => s.clone(),
+                Key::Int(n) => n.to_string().into_bytes(),
+            };
+            let Value::Array(info) = details else {
+                continue;
+            };
+            let kind = info
+                .get(&key("type"))
+                .map(Value::to_string_bytes)
+                .unwrap_or_default();
+            let mut full = base.clone();
+            full.extend_from_slice(&name);
+            if kind == b"f" {
+                wp_opcache_invalidate(ctx, &full, true);
+            } else if let Some(Value::Array(sub)) = info.get(&key("files"))
+                && !sub.is_empty()
+            {
+                walk_invalidate(ctx, sub, &full);
+            }
+        }
+    }
+    walk_invalidate(ctx, &entries, dir);
+}
+
+/// `copy_dir( $from, $to, $skip_list = array() )` (`wp-admin/includes/file.php`).
+pub(crate) fn copy_dir<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    fs: &FsDirect,
+    from: &[u8],
+    to: &[u8],
+    skip_list: &[Vec<u8>],
+) -> Value {
+    let dirlist = fs.dirlist(from, true, false);
+    let Value::Array(entries) = dirlist else {
+        return wp_error(
+            "dirlist_failed_copy_dir",
+            "Directory listing failed.",
+            Some(Value::String(basename(from).to_vec())),
+        );
+    };
+    let from_slash = wprs_formatting::strings::trailingslashit(from);
+    let to_slash = wprs_formatting::strings::trailingslashit(to);
+    if !fs.exists(&to_slash)
+        && !fs
+            .mkdir(
+                &to_slash,
+                &Value::Bool(false),
+                &Value::Bool(false),
+                &Value::Bool(false),
+            )
+            .to_bool()
+    {
+        return wp_error(
+            "mkdir_destination_failed_copy_dir",
+            "Could not create the destination directory.",
+            Some(Value::String(basename(&to_slash).to_vec())),
+        );
+    }
+    for (name_key, fileinfo) in entries.iter() {
+        let filename = match name_key {
+            Key::String(s) => s.clone(),
+            Key::Int(n) => n.to_string().into_bytes(),
+        };
+        if skip_list.iter().any(|s| s == &filename) {
+            continue;
+        }
+        let Value::Array(info) = fileinfo else {
+            continue;
+        };
+        let kind = info
+            .get(&key("type"))
+            .map(Value::to_string_bytes)
+            .unwrap_or_default();
+        let mut src = from_slash.clone();
+        src.extend_from_slice(&filename);
+        let mut dst = to_slash.clone();
+        dst.extend_from_slice(&filename);
+        if kind == b"f" {
+            let mode = Value::Int(i64::from(fs.chmod_file));
+            if !fs.copy(&src, &dst, true, &mode).to_bool() {
+                fs.chmod(&dst, &mode, false);
+                if !fs.copy(&src, &dst, true, &mode).to_bool() {
+                    return wp_error(
+                        "copy_failed_copy_dir",
+                        "Could not copy file.",
+                        Some(Value::String(dst)),
+                    );
+                }
+            }
+            wp_opcache_invalidate(ctx, &dst, false);
+        } else if kind == b"d" {
+            let dir_mode = Value::Int(i64::from(fs.chmod_dir));
+            if !fs.is_dir(&dst)
+                && !fs
+                    .mkdir(&dst, &dir_mode, &Value::Bool(false), &Value::Bool(false))
+                    .to_bool()
+            {
+                return wp_error(
+                    "mkdir_failed_copy_dir",
+                    "Could not create directory.",
+                    Some(Value::String(dst)),
+                );
+            }
+            let mut prefix = filename.clone();
+            prefix.push(b'/');
+            let mut sub_skip = Vec::new();
+            for item in skip_list {
+                if item.starts_with(&prefix) {
+                    sub_skip.push(item[prefix.len()..].to_vec());
+                }
+            }
+            let res = copy_dir(ctx, fs, &src, &dst, &sub_skip);
+            if matches!(res, Value::Object { ref class, .. } if class == "WP_Error") {
+                return res;
+            }
+        }
+    }
+    Value::Bool(true)
+}
+
+/// `move_dir( $from, $to, $overwrite = false )` (`wp-admin/includes/file.php`).
+pub(crate) fn move_dir<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    fs: &FsDirect,
+    from: &[u8],
+    to: &[u8],
+    overwrite: bool,
+) -> Value {
+    let from_low = wprs_formatting::strings::trailingslashit(&from.to_ascii_lowercase());
+    let to_low = wprs_formatting::strings::trailingslashit(&to.to_ascii_lowercase());
+    if from_low == to_low {
+        return wp_error(
+            "source_destination_same_move_dir",
+            "The source and destination are the same.",
+            None,
+        );
+    }
+    if fs.exists(to) {
+        if !overwrite {
+            return wp_error(
+                "destination_already_exists_move_dir",
+                "The destination folder already exists.",
+                Some(Value::String(to.to_vec())),
+            );
+        } else if !fs.delete(to, true, &Value::Bool(false)).to_bool() {
+            return wp_error(
+                "destination_not_deleted_move_dir",
+                "The destination directory already exists and could not be removed.",
+                None,
+            );
+        }
+    }
+    if fs.move_path(from, to, false).to_bool() {
+        wp_opcache_invalidate_directory(ctx, fs, to);
+        return Value::Bool(true);
+    }
+    let dir_mode = Value::Int(i64::from(fs.chmod_dir));
+    if !fs.is_dir(to)
+        && !fs
+            .mkdir(to, &dir_mode, &Value::Bool(false), &Value::Bool(false))
+            .to_bool()
+    {
+        return wp_error(
+            "mkdir_failed_move_dir",
+            "Could not create directory.",
+            Some(Value::String(to.to_vec())),
+        );
+    }
+    let res = copy_dir(ctx, fs, from, to, &[basename(to).to_vec()]);
+    if matches!(res, Value::Bool(true)) {
+        fs.delete(from, true, &Value::Bool(false));
+    }
+    res
+}
+
+/// `get_filesystem_method( $args = array(), $context = '', $allow_relaxed = false )`
+/// (`wp-admin/includes/file.php`).
+pub(crate) fn get_filesystem_method<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    args: &Value,
+    context: &[u8],
+    allow_relaxed: bool,
+    default_context: &[u8],
+) -> Value {
+    let ctx_dir = if context.is_empty() {
+        default_context
+    } else {
+        context
+    };
+    let ctx_slash = wprs_formatting::strings::trailingslashit(ctx_dir);
+    let mut method: Value = Value::Bool(false);
+    // Test writability by creating a temp file in context.
+    let probe_path = format!(
+        "{}temp-write-test-wprs-{}",
+        String::from_utf8_lossy(&ctx_slash),
+        std::process::id()
+    );
+    if fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(&probe_path)
+        .is_ok()
+    {
+        let _ = fs::remove_file(&probe_path);
+        method = text("direct");
+    }
+    if !method.to_bool() {
+        method = text("ftpsockets");
+    }
+    wprs_hooks::apply_filters(
+        ctx,
+        "filesystem_method",
+        method,
+        &[
+            args.clone(),
+            Value::String(ctx_slash),
+            Value::Bool(allow_relaxed),
+        ],
+    )
+}
+
+/// `WP_Filesystem( $args = false, $context = false, $allow_relaxed = false )`
+/// (`wp-admin/includes/file.php`).
+pub(crate) fn wp_filesystem<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    args: &Value,
+    context: &[u8],
+    allow_relaxed: bool,
+    abspath: &[u8],
+    default_context: &[u8],
+) -> Value {
+    let method = get_filesystem_method(ctx, args, context, allow_relaxed, default_context);
+    if !method.to_bool() {
+        return Value::Bool(false);
+    }
+    let method_bytes = method.to_string_bytes();
+    let mut default_file = wprs_formatting::strings::trailingslashit(abspath);
+    default_file.extend_from_slice(b"wp-admin/includes/class-wp-filesystem-");
+    default_file.extend_from_slice(&method_bytes);
+    default_file.extend_from_slice(b".php");
+    let abstraction_file = wprs_hooks::apply_filters(
+        ctx,
+        "filesystem_method_file",
+        Value::String(default_file),
+        &[Value::String(method_bytes.clone())],
+    );
+    let file_path = String::from_utf8_lossy(&abstraction_file.to_string_bytes()).into_owned();
+    if method_bytes != b"direct" && !std::path::Path::new(&file_path).exists() {
+        return Value::Null;
+    }
+    if method_bytes == b"direct" {
+        return Value::Bool(true);
+    }
+    Value::Bool(false)
+}
+
+/// `wp_zip_file_is_valid( $file )` (`wp-admin/includes/file.php`).
+pub(crate) fn wp_zip_file_is_valid<C: wprs_hooks::HookContext>(ctx: &mut C, file: &[u8]) -> Value {
+    let _use_ziparchive =
+        wprs_hooks::apply_filters(ctx, "unzip_file_use_ziparchive", Value::Bool(true), &[])
+            .to_bool();
+    let path = String::from_utf8_lossy(file);
+    let Ok(data) = fs::read(path.as_ref()) else {
+        return Value::Bool(false);
+    };
+    Value::Bool(is_valid_zip_bytes(&data))
+}
+
+fn is_valid_zip_bytes(data: &[u8]) -> bool {
+    // Minimum End of Central Directory (EOCD) record is 22 bytes.
+    if data.len() < 22 {
+        return false;
+    }
+    // Search backwards for EOCD signature PK\x05\x06 (within last 65557 bytes).
+    let min_start = data.len().saturating_sub(22 + 65535);
+    let mut eocd_pos = None;
+    for i in (min_start..=data.len() - 22).rev() {
+        if &data[i..i + 4] == b"PK\x05\x06" {
+            let comment_len = u16::from_le_bytes([data[i + 20], data[i + 21]]) as usize;
+            if i + 22 + comment_len == data.len() {
+                eocd_pos = Some(i);
+                break;
+            }
+        }
+    }
+    let Some(eocd) = eocd_pos else {
+        return false;
+    };
+    let entries = u16::from_le_bytes([data[eocd + 10], data[eocd + 11]]) as usize;
+    let cd_size = u32::from_le_bytes([
+        data[eocd + 12],
+        data[eocd + 13],
+        data[eocd + 14],
+        data[eocd + 15],
+    ]) as usize;
+    let cd_offset = u32::from_le_bytes([
+        data[eocd + 16],
+        data[eocd + 17],
+        data[eocd + 18],
+        data[eocd + 19],
+    ]) as usize;
+    if cd_offset.checked_add(cd_size).is_none_or(|end| end > eocd) {
+        return false;
+    }
+    let mut pos = cd_offset;
+    for _ in 0..entries {
+        if pos + 46 > cd_offset + cd_size || &data[pos..pos + 4] != b"PK\x01\x02" {
+            return false;
+        }
+        let name_len = u16::from_le_bytes([data[pos + 28], data[pos + 29]]) as usize;
+        let extra_len = u16::from_le_bytes([data[pos + 30], data[pos + 31]]) as usize;
+        let comment_len = u16::from_le_bytes([data[pos + 32], data[pos + 33]]) as usize;
+        let local_off = u32::from_le_bytes([
+            data[pos + 42],
+            data[pos + 43],
+            data[pos + 44],
+            data[pos + 45],
+        ]) as usize;
+        if local_off + 30 > cd_offset || &data[local_off..local_off + 4] != b"PK\x03\x04" {
+            return false;
+        }
+        pos += 46 + name_len + extra_len + comment_len;
+    }
+    pos == cd_offset + cd_size
 }
 
 #[cfg(test)]

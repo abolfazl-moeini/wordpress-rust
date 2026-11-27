@@ -1039,6 +1039,139 @@ fn dispatch(
             })
             .map_err(|_| QueryError::Unsupported("fs_direct temp dir"))?
         }
+        "file_ops" => {
+            use crate::admin::filesystem_direct as fsd;
+            let fs_direct = fsd::FsDirect {
+                chmod_file: 0o644,
+                chmod_dir: 0o755,
+            };
+            fsd::run_script(&arg(0), &mut |op, step_args| {
+                let b = |i: usize| {
+                    step_args
+                        .get(i)
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default()
+                };
+                match op {
+                    "copy_dir" => {
+                        let skip: Vec<Vec<u8>> = match step_args.get(2) {
+                            Some(Value::Array(a)) => {
+                                a.iter().map(|(_, v)| v.to_string_bytes()).collect()
+                            }
+                            _ => Vec::new(),
+                        };
+                        fsd::copy_dir(ctx, &fs_direct, &b(0), &b(1), &skip)
+                    }
+                    "move_dir" => fsd::move_dir(
+                        ctx,
+                        &fs_direct,
+                        &b(0),
+                        &b(1),
+                        step_args.get(2).is_some_and(Value::to_bool),
+                    ),
+                    "wp_opcache_invalidate" => Value::Bool(fsd::wp_opcache_invalidate(
+                        ctx,
+                        &b(0),
+                        step_args.get(1).is_some_and(Value::to_bool),
+                    )),
+                    "wp_opcache_invalidate_directory" => {
+                        fsd::wp_opcache_invalidate_directory(ctx, &fs_direct, &b(0));
+                        Value::Null
+                    }
+                    "get_filesystem_method" => {
+                        let a0 = step_args
+                            .first()
+                            .cloned()
+                            .unwrap_or_else(|| Value::Array(PhpArray::new()));
+                        let cdir = b(1);
+                        let allow = step_args.get(2).is_some_and(Value::to_bool);
+                        fsd::get_filesystem_method(ctx, &a0, &cdir, allow, b"<T>")
+                    }
+                    "WP_Filesystem" => {
+                        let a0 = step_args.first().cloned().unwrap_or(Value::Bool(false));
+                        let cdir = b(1);
+                        let allow = step_args.get(2).is_some_and(Value::to_bool);
+                        fsd::wp_filesystem(ctx, &a0, &cdir, allow, b"<ABSPATH>/", b"<T>")
+                    }
+                    "wp_zip_file_is_valid" => fsd::wp_zip_file_is_valid(ctx, &b(0)),
+                    "write_bytes" => {
+                        // Hex-encoded raw bytes (e.g. minimal valid zip or corrupt zip).
+                        let hex = String::from_utf8_lossy(&b(1)).into_owned();
+                        let raw: Vec<u8> = (0..hex.len())
+                            .step_by(2)
+                            .filter_map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
+                            .collect();
+                        Value::Bool(
+                            std::fs::write(String::from_utf8_lossy(&b(0)).as_ref(), raw).is_ok(),
+                        )
+                    }
+                    other => fsd::call(&fs_direct, other, step_args, 0),
+                }
+            })
+            .map_err(|_| QueryError::Unsupported("file_ops temp dir"))?
+        }
+        "the_tags" => {
+            let pid = arg(0);
+            let before = if args.len() > 1 { arg(1) } else { Value::Null };
+            let sep = if args.len() > 2 { arg(2) } else { text(", ") };
+            let after = if args.len() > 3 { arg(3) } else { text("") };
+            match crate::category_template::the_tags(ctx, &pid, &before, &sep, &after) {
+                Ok(out) => Value::String(out),
+                Err(e) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_error", text(&e));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_tag_cloud" => {
+            let a0 = if args.is_empty() { text("") } else { arg(0) };
+            match crate::category_template::wp_tag_cloud(ctx, reg, &a0) {
+                Ok((ret, echoed)) => {
+                    let mut out = PhpArray::new();
+                    put(&mut out, "return", ret);
+                    put(&mut out, "echo", Value::String(echoed));
+                    Value::Array(out)
+                }
+                Err(e) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_error", text(&e));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_list_categories" => {
+            let a0 = if args.is_empty() { text("") } else { arg(0) };
+            match crate::category_template::wp_list_categories(ctx, reg, &a0) {
+                Ok((ret, echoed)) => {
+                    let mut out = PhpArray::new();
+                    put(&mut out, "return", ret);
+                    put(&mut out, "echo", Value::String(echoed));
+                    Value::Array(out)
+                }
+                Err(e) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_error", text(&e));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_dropdown_categories" => {
+            let a0 = if args.is_empty() { text("") } else { arg(0) };
+            match crate::category_template::wp_dropdown_categories(ctx, reg, &a0) {
+                Ok((ret, echoed)) => {
+                    let mut out = PhpArray::new();
+                    put(&mut out, "return", ret);
+                    put(&mut out, "echo", Value::String(echoed));
+                    Value::Array(out)
+                }
+                Err(e) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_error", text(&e));
+                    Value::Array(entry)
+                }
+            }
+        }
         "fs_base" => {
             use crate::admin::filesystem_direct as fsd;
             let fs_direct = fsd::FsDirect {
@@ -1068,6 +1201,13 @@ fn dispatch(
                     "wp_content_dir" => base.wp_content_dir(),
                     "wp_plugins_dir" => base.wp_plugins_dir(),
                     "wp_lang_dir" => base.wp_lang_dir(),
+                    "wp_themes_dir" => base.wp_themes_dir(None),
+                    "find_base_dir" => {
+                        base.find_base_dir(&bytes(0), step_args.get(1).is_some_and(Value::to_bool))
+                    }
+                    "get_base_dir" => {
+                        base.get_base_dir(&bytes(0), step_args.get(1).is_some_and(Value::to_bool))
+                    }
                     "find_folder" => base.find_folder(&bytes(0)),
                     "search_for_folder" => base.search_for_folder(
                         &bytes(0),
