@@ -132,6 +132,21 @@ pub(crate) fn localize(admin: &mut Admin) -> Result<()> {
         .map_err(|e| e.to_string())
 }
 
+/// `wp-admin/includes/media.php::media_upload_form()` over-quota check:
+/// when `is_multisite && !is_upload_space_available`, fires `upload_ui_over_quota`
+/// and returns `true` so the caller bails out of rendering the upload form.
+pub(crate) fn check_upload_ui_over_quota(
+    ctx: &mut Ctx,
+    is_multisite: bool,
+    is_upload_space_available: bool,
+) -> bool {
+    if is_multisite && !is_upload_space_available {
+        wprs_hooks::do_action(ctx, "upload_ui_over_quota", &[]);
+        return true;
+    }
+    false
+}
+
 /// wp-admin/includes/media.php::media_upload_form() markup shared by
 /// media-new.php and media-upload.php.
 pub(crate) fn upload_form_html(
