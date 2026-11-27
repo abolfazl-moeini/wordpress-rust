@@ -167,7 +167,6 @@ pub fn edit_term_link<C: ThemeContext>(
     after: &str,
     term_id: i64,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    crate::comments::require_unhooked(ctx, &["edit_term_link"])?;
     let Some(term) = permalinks::term_row(ctx, term_id, "")? else {
         return Ok(None);
     };
@@ -182,17 +181,23 @@ pub fn edit_term_link<C: ThemeContext>(
     };
     let taxonomy = String::from_utf8_lossy(&content::field(&term, "taxonomy")).into_owned();
     let href = permalinks::get_edit_term_link(ctx, id, &taxonomy)?.unwrap_or_default();
+    let anchor = [
+        b"<a href=\"",
+        href.as_slice(),
+        b"\">",
+        link.as_bytes(),
+        b"</a>",
+    ]
+    .concat();
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "edit_term_link",
+        Value::String(anchor),
+        &[Value::Int(id)],
+    )
+    .to_string_bytes();
     Ok(Some(
-        [
-            before.as_bytes(),
-            b"<a href=\"",
-            &href,
-            b"\">",
-            link.as_bytes(),
-            b"</a>",
-            after.as_bytes(),
-        ]
-        .concat(),
+        [before.as_bytes(), filtered.as_slice(), after.as_bytes()].concat(),
     ))
 }
 
@@ -218,9 +223,13 @@ pub fn edit_tag_link<C: ThemeContext>(
     after: &str,
     term_id: i64,
 ) -> Result<(), ThemeError> {
-    crate::comments::require_unhooked(ctx, &["edit_tag_link"])?;
     let inner = edit_term_link(ctx, link, "", "", term_id)?.unwrap_or_default();
-    echo(ctx, [before.as_bytes(), &inner, after.as_bytes()].concat());
+    let filtered = wprs_hooks::apply_filters(ctx, "edit_tag_link", Value::String(inner), &[])
+        .to_string_bytes();
+    echo(
+        ctx,
+        [before.as_bytes(), filtered.as_slice(), after.as_bytes()].concat(),
+    );
     Ok(())
 }
 

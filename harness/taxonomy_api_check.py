@@ -3622,6 +3622,24 @@ def template_post_media_calls():
     ]
 
 
+def meta_boxes_tax_media_calls():
+    return [
+        {'fn': 'meta_boxes_tax_media_ops'},
+    ]
+
+
+def ajax_tax_media_hooks_calls():
+    return [
+        {'fn': 'ajax_tax_media_hooks_ops'},
+    ]
+
+
+def link_post_template_hooks_calls():
+    return [
+        {'fn': 'link_post_template_hooks_ops'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3669,6 +3687,9 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:term-data-embed-hooks', native, root, local, binary, config, selected, term_data_embed_hooks_calls())
         + run_suite('taxonomy-api:site-icon-tag-cloud', native, root, local, binary, config, selected, site_icon_tag_cloud_calls())
         + run_suite('taxonomy-api:template-post-media', native, root, local, binary, config, selected, template_post_media_calls())
+        + run_suite('taxonomy-api:meta-boxes-tax-media', native, root, local, binary, config, selected, meta_boxes_tax_media_calls())
+        + run_suite('taxonomy-api:ajax-tax-media-hooks', native, root, local, binary, config, selected, ajax_tax_media_hooks_calls())
+        + run_suite('taxonomy-api:link-post-template-hooks', native, root, local, binary, config, selected, link_post_template_hooks_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

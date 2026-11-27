@@ -1308,7 +1308,7 @@ fn now_mysql_pair(ctx: &mut Ctx) -> Result<(Vec<u8>, Vec<u8>)> {
 }
 
 /// `_wp_post_thumbnail_html( $thumbnail_id, $post_id )`.
-fn wp_post_thumbnail_html(
+pub(crate) fn wp_post_thumbnail_html(
     ctx: &mut Ctx,
     thumbnail_id: Option<i64>,
     post_id: i64,

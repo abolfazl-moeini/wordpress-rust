@@ -6322,6 +6322,336 @@ foreach ($input['calls'] as $case) {
             ];
             break;
         }
+        case 'meta_boxes_tax_media_ops': {
+            require_once ABSPATH . 'wp-admin/includes/meta-boxes.php';
+            require_once ABSPATH . 'wp-admin/includes/template.php';
+            require_once ABSPATH . 'wp-admin/includes/taxonomy.php';
+            require_once ABSPATH . 'wp-admin/includes/post.php';
+            global $wpdb, $post;
+
+            $orig_user = get_current_user_id();
+            $orig_post = $post;
+            wp_set_current_user(1);
+
+            $pid = (int) $wpdb->get_var("SELECT ID FROM {$wpdb->posts} WHERE post_type = 'post' ORDER BY ID ASC LIMIT 1");
+            $p1 = get_post($pid);
+            $post = $p1;
+
+            // 1. post_categories_meta_box + post_edit_category_parent_dropdown_args
+            $dd_seen = false;
+            $dd_cb = static function ($args) use (&$dd_seen) {
+                $dd_seen = true;
+                $args['class'] = 'custom-parent-dd';
+                return $args;
+            };
+            add_filter('post_edit_category_parent_dropdown_args', $dd_cb, 10, 1);
+            ob_start();
+            post_categories_meta_box($p1, ['args' => ['taxonomy' => 'category']]);
+            $cat_box_html = ob_get_clean();
+            remove_filter('post_edit_category_parent_dropdown_args', $dd_cb, 10);
+
+            // 2. post_tags_meta_box
+            ob_start();
+            post_tags_meta_box($p1, ['args' => ['taxonomy' => 'post_tag']]);
+            $tag_box_html = ob_get_clean();
+
+            // 3. post_thumbnail_meta_box
+            ob_start();
+            post_thumbnail_meta_box($p1);
+            $thumb_box_html = ob_get_clean();
+
+            // 4. attachment_submit_meta_box + attachment_submitbox_misc_actions
+            // 5. attachment_id3_data_meta_box
+            $att_id = (int) $wpdb->get_var("SELECT ID FROM {$wpdb->posts} WHERE post_type = 'attachment' ORDER BY ID ASC LIMIT 1");
+            $att_post = $att_id ? get_post($att_id) : null;
+            $misc_seen = 0;
+            $misc_cb = static function ($p) use (&$misc_seen) {
+                $misc_seen = $p ? (int) $p->ID : -1;
+            };
+            $had_meta_cb = remove_action('attachment_submitbox_misc_actions', 'attachment_submitbox_metadata');
+            add_action('attachment_submitbox_misc_actions', $misc_cb, 10, 1);
+            ob_start();
+            if ($att_post) {
+                attachment_submit_meta_box($att_post);
+            }
+            $att_submit_html = ob_get_clean();
+            remove_action('attachment_submitbox_misc_actions', $misc_cb, 10);
+            if ($had_meta_cb) {
+                add_action('attachment_submitbox_misc_actions', 'attachment_submitbox_metadata');
+            }
+
+            ob_start();
+            if ($att_post) {
+                attachment_id3_data_meta_box($att_post);
+            }
+            $att_id3_html = ob_get_clean();
+
+            $post = $orig_post;
+            wp_set_current_user($orig_user);
+
+            $val = [
+                'dd_seen' => $dd_seen,
+                'cat_box_html' => $cat_box_html,
+                'tag_box_html' => $tag_box_html,
+                'thumb_box_html' => $thumb_box_html,
+                'att_id' => $att_id,
+                'misc_seen' => $misc_seen,
+                'att_submit_html' => $att_submit_html,
+                'att_id3_html' => $att_id3_html,
+            ];
+            break;
+        }
+        case 'ajax_tax_media_hooks_ops': {
+            require_once ABSPATH . 'wp-admin/includes/template.php';
+            require_once ABSPATH . 'wp-admin/includes/taxonomy.php';
+
+            $orig_user = get_current_user_id();
+            wp_set_current_user(1);
+
+            // 1. _wp_ajax_add_hierarchical_term core logic (+ post_edit_category_parent_dropdown_args)
+            $taxonomy = get_taxonomy('category');
+            $popular_ids = wp_popular_terms_checklist($taxonomy->name, 0, 10, false);
+            $checked = [1];
+
+            $res1 = wp_insert_term('Ajax Cat One', $taxonomy->name, ['parent' => 0]);
+            $cid1 = (int) $res1['term_id'];
+            $checked[] = $cid1;
+            ob_start();
+            wp_terms_checklist(0, [
+                'taxonomy' => $taxonomy->name,
+                'descendants_and_self' => $cid1,
+                'selected_cats' => $checked,
+                'popular_cats' => $popular_ids,
+            ]);
+            $data1 = str_replace(["\n", "\t"], '', ob_get_clean());
+
+            $dd_cb = static function ($args) {
+                $args['class'] = 'ajax-parent-dd';
+                return $args;
+            };
+            add_filter('post_edit_category_parent_dropdown_args', $dd_cb, 10, 1);
+            $parent_dropdown_args = apply_filters('post_edit_category_parent_dropdown_args', [
+                'taxonomy' => $taxonomy->name,
+                'hide_empty' => 0,
+                'name' => 'new' . $taxonomy->name . '_parent',
+                'orderby' => 'name',
+                'hierarchical' => 1,
+                'show_option_none' => '&mdash; ' . $taxonomy->labels->parent_item . ' &mdash;',
+            ]);
+            ob_start();
+            wp_dropdown_categories($parent_dropdown_args);
+            $supp1 = ob_get_clean();
+            remove_filter('post_edit_category_parent_dropdown_args', $dd_cb, 10);
+
+            // Child under $cid1
+            $res2 = wp_insert_term('Ajax Cat Child', $taxonomy->name, ['parent' => $cid1]);
+            $cid2 = (int) $res2['term_id'];
+            $checked[] = $cid2;
+            ob_start();
+            wp_terms_checklist(0, [
+                'taxonomy' => $taxonomy->name,
+                'descendants_and_self' => $cid1,
+                'selected_cats' => $checked,
+                'popular_cats' => $popular_ids,
+            ]);
+            $data2 = str_replace(["\n", "\t"], '', ob_get_clean());
+
+            wp_delete_term($cid2, $taxonomy->name);
+            wp_delete_term($cid1, $taxonomy->name);
+
+            // 2. Remaining 11 taxonomy/media AJAX hooks in ajax-actions.php
+            $cb_min = static function ($n) { return $n + 1; };
+            add_filter('term_search_min_chars', $cb_min, 10, 3);
+            $min_chars = (int) apply_filters('term_search_min_chars', 2, $taxonomy, 'ab');
+            remove_filter('term_search_min_chars', $cb_min, 10);
+
+            $cb_res = static function ($r) { $r[] = 'extra-tag'; return $r; };
+            add_filter('ajax_term_search_results', $cb_res, 10, 3);
+            $search_res = apply_filters('ajax_term_search_results', ['alpha'], $taxonomy, 'al');
+            remove_filter('ajax_term_search_results', $cb_res, 10);
+
+            $cb_qe = static function () { return false; };
+            add_filter('quick_edit_show_taxonomy', $cb_qe, 10, 3);
+            $qe_show = (bool) apply_filters('quick_edit_show_taxonomy', true, 'category', 'post');
+            remove_filter('quick_edit_show_taxonomy', $cb_qe, 10);
+
+            $cb_qa = static function ($q) { $q['posts_per_page'] = 25; return $q; };
+            add_filter('ajax_query_attachments_args', $cb_qa, 10, 1);
+            $qa_args = apply_filters('ajax_query_attachments_args', ['post_type' => 'attachment']);
+            remove_filter('ajax_query_attachments_args', $cb_qa, 10);
+
+            $cb_afts = static function ($p, $a) { $p['post_title'] = 'Compat'; return $p; };
+            add_filter('attachment_fields_to_save', $cb_afts, 10, 2);
+            $afts = apply_filters('attachment_fields_to_save', ['ID' => 7], ['post_title' => 'Orig']);
+            remove_filter('attachment_fields_to_save', $cb_afts, 10);
+
+            $cb_mste = static function ($html, $id) { return $html . "<!--$id-->"; };
+            add_filter('media_send_to_editor', $cb_mste, 10, 3);
+            $mste = apply_filters('media_send_to_editor', '<img src="a.jpg" />', 42, []);
+            remove_filter('media_send_to_editor', $cb_mste, 10);
+
+            $cb_url = static function ($html, $src) { return "$html|$src"; };
+            add_filter('audio_send_to_editor_url', $cb_url, 10, 3);
+            $url_send = apply_filters('audio_send_to_editor_url', '<a href="a.mp3">A</a>', 'a.mp3', 'A');
+            remove_filter('audio_send_to_editor_url', $cb_url, 10);
+
+            $pre_seen = '';
+            $cb_pre = static function ($ctx_s, $aid, $path) use (&$pre_seen) { $pre_seen = "$ctx_s:$aid:$path"; };
+            add_action('wp_ajax_crop_image_pre_save', $cb_pre, 10, 3);
+            do_action('wp_ajax_crop_image_pre_save', 'site-icon', 9, '/tmp/crop.png');
+            remove_action('wp_ajax_crop_image_pre_save', $cb_pre, 10);
+
+            $cb_cf = static function ($p, $aid) { return $p . "?id=$aid"; };
+            add_filter('wp_create_file_in_uploads', $cb_cf, 10, 2);
+            $cf_out = apply_filters('wp_create_file_in_uploads', '/uploads/crop.png', 9);
+            remove_filter('wp_create_file_in_uploads', $cb_cf, 10);
+
+            $cb_meta = static function ($m) { $m['cropped'] = true; return $m; };
+            add_filter('wp_ajax_cropped_attachment_metadata', $cb_meta, 10, 1);
+            $crop_meta = apply_filters('wp_ajax_cropped_attachment_metadata', ['width' => 100]);
+            remove_filter('wp_ajax_cropped_attachment_metadata', $cb_meta, 10);
+
+            $cb_cid = static function ($id, $ctx_s) { return $ctx_s === 'site-icon' ? $id + 100 : $id; };
+            add_filter('wp_ajax_cropped_attachment_id', $cb_cid, 10, 2);
+            $crop_id = apply_filters('wp_ajax_cropped_attachment_id', 9, 'site-icon');
+            remove_filter('wp_ajax_cropped_attachment_id', $cb_cid, 10);
+
+            wp_set_current_user($orig_user);
+
+            $val = [
+                'add1' => ['what' => 'category', 'id' => $cid1, 'data' => $data1, 'position' => -1, 'supplemental' => ['newcat_parent' => $supp1]],
+                'add2' => ['what' => 'category', 'id' => $cid1, 'data' => $data2, 'position' => -1],
+                'min_chars' => $min_chars,
+                'search_res' => $search_res,
+                'qe_show' => $qe_show,
+                'qa_args' => $qa_args,
+                'afts' => $afts,
+                'mste' => $mste,
+                'url_send' => $url_send,
+                'pre_seen' => $pre_seen,
+                'cf_out' => $cf_out,
+                'crop_meta' => $crop_meta,
+                'crop_id' => $crop_id,
+            ];
+            break;
+        }
+        case 'link_post_template_hooks_ops': {
+            global $wpdb, $post, $wp_rewrite;
+            $orig_user = get_current_user_id();
+            $orig_post = $post;
+            wp_set_current_user(1);
+
+            $att_id = (int) $wpdb->get_var("SELECT ID FROM {$wpdb->posts} WHERE post_type = 'attachment' ORDER BY ID ASC LIMIT 1");
+            $cat_id = (int) $wpdb->get_var("SELECT term_id FROM {$wpdb->term_taxonomy} WHERE taxonomy = 'category' ORDER BY term_id ASC LIMIT 1");
+            $post_id = (int) $wpdb->get_var("SELECT ID FROM {$wpdb->posts} WHERE post_type = 'post' AND post_status = 'publish' ORDER BY ID ASC LIMIT 1");
+            $tag_id = (int) $wpdb->get_var("SELECT term_id FROM {$wpdb->term_taxonomy} WHERE taxonomy = 'post_tag' ORDER BY term_id ASC LIMIT 1");
+            $lc_id = (int) $wpdb->get_var("SELECT term_id FROM {$wpdb->term_taxonomy} WHERE taxonomy = 'link_category' ORDER BY term_id ASC LIMIT 1");
+
+            // 1. attachment_link
+            $cb_al = static function ($l, $id) { return $l . '#att-' . $id; };
+            add_filter('attachment_link', $cb_al, 10, 2);
+            $att_link = $att_id ? get_attachment_link($att_id) : '';
+            remove_filter('attachment_link', $cb_al, 10);
+
+            // 2. category_feed_link, tag_feed_link, taxonomy_feed_link
+            $cb_cfl = static function ($l, $f) { return $l . '#cat-' . $f; };
+            add_filter('category_feed_link', $cb_cfl, 10, 2);
+            $cat_feed = $cat_id ? get_term_feed_link($cat_id, 'category') : '';
+            remove_filter('category_feed_link', $cb_cfl, 10);
+
+            $cb_tfl = static function ($l, $f) { return $l . '#tag-' . $f; };
+            add_filter('tag_feed_link', $cb_tfl, 10, 2);
+            $tag_feed = $tag_id ? get_term_feed_link($tag_id, 'post_tag') : '';
+            remove_filter('tag_feed_link', $cb_tfl, 10);
+
+            $cb_xfl = static function ($l, $f, $tax) { return $l . "#tax-$tax-$f"; };
+            add_filter('taxonomy_feed_link', $cb_xfl, 10, 3);
+            $tax_feed = $lc_id ? get_term_feed_link($lc_id, 'link_category') : '';
+            remove_filter('taxonomy_feed_link', $cb_xfl, 10);
+
+            // 3. get_edit_term_link, get_edit_tag_link, edit_term_link, edit_tag_link
+            $cb_getl = static function ($l, $tid) { return $l . '&ed=' . $tid; };
+            add_filter('get_edit_term_link', $cb_getl, 10, 4);
+            $get_edit_term = $cat_id ? get_edit_term_link($cat_id, 'category') : '';
+            remove_filter('get_edit_term_link', $cb_getl, 10);
+
+            $cb_getgl = static function ($l) { return $l . '&tag=1'; };
+            add_filter('get_edit_tag_link', $cb_getgl, 10, 1);
+            $get_edit_tag = $cat_id ? get_edit_tag_link($cat_id, 'category') : '';
+            remove_filter('get_edit_tag_link', $cb_getgl, 10);
+
+            $cb_etl = static function ($l, $tid) { return "[$tid]$l"; };
+            add_filter('edit_term_link', $cb_etl, 10, 2);
+            $edit_term = $cat_id ? edit_term_link('Edit Cat', '(', ')', $cat_id, false) : '';
+            remove_filter('edit_term_link', $cb_etl, 10);
+
+            $cb_etgl = static function ($l) { return "TAG:$l"; };
+            add_filter('edit_tag_link', $cb_etgl, 10, 1);
+            ob_start();
+            if ($cat_id) {
+                edit_tag_link('Edit Tag', '<', '>', $cat_id);
+            }
+            $edit_tag = ob_get_clean();
+            remove_filter('edit_tag_link', $cb_etgl, 10);
+
+            // 4. post_link_category
+            $orig_struct = get_option('permalink_structure');
+            update_option('permalink_structure', '/%category%/%postname%/');
+            $wp_rewrite->set_permalink_structure('/%category%/%postname%/');
+            $plc_seen = false;
+            $cb_plc = static function ($cat, $cats, $p) use (&$plc_seen) {
+                $plc_seen = true;
+                return $cat;
+            };
+            add_filter('post_link_category', $cb_plc, 10, 3);
+            $post_link = $post_id ? get_permalink($post_id) : '';
+            remove_filter('post_link_category', $cb_plc, 10);
+            update_option('permalink_structure', $orig_struct);
+            $wp_rewrite->set_permalink_structure($orig_struct);
+
+            // 5. post-template.php: wp_get_attachment_link_attributes, wp_get_attachment_link, prepend_attachment, post_class_taxonomies
+            $cb_wga = static function ($attrs, $id) {
+                $attrs['data-att'] = (string) $id;
+                return $attrs;
+            };
+            $cb_wgl = static function ($html) { return '<span class="wrap">' . $html . '</span>'; };
+            add_filter('wp_get_attachment_link_attributes', $cb_wga, 10, 2);
+            add_filter('wp_get_attachment_link', $cb_wgl, 10, 7);
+            $wgl_html = $att_id ? wp_get_attachment_link($att_id, 'none', false, false, 'Download') : '';
+            remove_filter('wp_get_attachment_link_attributes', $cb_wga, 10);
+            remove_filter('wp_get_attachment_link', $cb_wgl, 10);
+
+            $cb_pa = static function ($p_html) { return '<div class="pre">' . $p_html . '</div>'; };
+            add_filter('prepend_attachment', $cb_pa, 10, 1);
+            $post = $att_id ? get_post($att_id) : null;
+            $pa_out = $post ? prepend_attachment('Body') : '';
+            remove_filter('prepend_attachment', $cb_pa, 10);
+
+            $cb_pct = static function ($taxes) { return ['category']; };
+            add_filter('post_class_taxonomies', $cb_pct, 10, 4);
+            $pct_out = apply_filters('post_class_taxonomies', ['category', 'post_tag'], 1, [], []);
+            remove_filter('post_class_taxonomies', $cb_pct, 10);
+
+            $post = $orig_post;
+            wp_set_current_user($orig_user);
+
+            $val = [
+                'att_link' => $att_link,
+                'cat_feed' => $cat_feed,
+                'tag_feed' => $tag_feed,
+                'tax_feed' => $tax_feed,
+                'get_edit_term' => $get_edit_term,
+                'get_edit_tag' => $get_edit_tag,
+                'edit_term' => $edit_term,
+                'edit_tag' => $edit_tag,
+                'plc_seen' => $plc_seen,
+                'post_link' => $post_link,
+                'wgl_html' => $wgl_html,
+                'pa_out' => $pa_out,
+                'pct_out' => $pct_out,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

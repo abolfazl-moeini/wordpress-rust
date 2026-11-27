@@ -268,7 +268,7 @@ fn get_post_link_leavename<C: FeedContext>(
         let tpl = String::from_utf8_lossy(&structure).into_owned();
         let mut category = Vec::new();
         if tpl.contains("%category%") {
-            category = post_category_slug(ctx, id)?;
+            category = post_category_slug(ctx, id, post)?;
         }
         let mut author = Vec::new();
         if tpl.contains("%author%") {
@@ -326,17 +326,91 @@ fn get_post_link_leavename<C: FeedContext>(
 }
 
 /// The `%category%` replacement: lowest-ID category (with ancestors), else the default.
-fn post_category_slug<C: FeedContext>(ctx: &mut C, id: i64) -> Result<Vec<u8>, FeedError> {
+fn post_category_slug<C: FeedContext>(
+    ctx: &mut C,
+    id: i64,
+    post: &Row,
+) -> Result<Vec<u8>, FeedError> {
     let p = prefix(ctx);
     let rows = q(
         ctx,
         &format!(
-            "SELECT t.term_id, t.slug, tt.parent FROM {p}terms t INNER JOIN {p}term_taxonomy tt ON t.term_id = tt.term_id INNER JOIN {p}term_relationships tr ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = {id} AND tt.taxonomy = 'category' ORDER BY t.term_id ASC"
+            "SELECT t.term_id, t.name, t.slug, tt.parent, tt.taxonomy FROM {p}terms t INNER JOIN {p}term_taxonomy tt ON t.term_id = tt.term_id INNER JOIN {p}term_relationships tr ON tt.term_taxonomy_id = tr.term_taxonomy_id WHERE tr.object_id = {id} AND tt.taxonomy = 'category' ORDER BY t.term_id ASC"
         ),
     )?;
     if let Some(first) = rows.first() {
-        let mut slug = s(first, "slug");
-        let parent = int_of(&s(first, "parent"));
+        let (mut slug, parent) = if ctx.hooks().has("post_link_category", None, None).to_bool() {
+            let row_to_val = |r: &Row| {
+                let mut a = wprs_php::PhpArray::new();
+                a.insert(
+                    wprs_php::Key::from_bytes(b"term_id".to_vec()),
+                    Value::Int(int_of(&s(r, "term_id"))),
+                );
+                a.insert(
+                    wprs_php::Key::from_bytes(b"name".to_vec()),
+                    Value::String(s(r, "name")),
+                );
+                a.insert(
+                    wprs_php::Key::from_bytes(b"slug".to_vec()),
+                    Value::String(s(r, "slug")),
+                );
+                a.insert(
+                    wprs_php::Key::from_bytes(b"parent".to_vec()),
+                    Value::Int(int_of(&s(r, "parent"))),
+                );
+                a.insert(
+                    wprs_php::Key::from_bytes(b"taxonomy".to_vec()),
+                    Value::String(s(r, "taxonomy")),
+                );
+                Value::Array(a)
+            };
+            let mut cats = wprs_php::PhpArray::new();
+            for (i, r) in rows.iter().enumerate() {
+                cats.insert(wprs_php::Key::Int(i as i64), row_to_val(r));
+            }
+            let first_val = row_to_val(first);
+            let post_val = crate::content::post_value(post);
+            let chosen = wprs_hooks::apply_filters(
+                ctx,
+                "post_link_category",
+                first_val,
+                &[Value::Array(cats), post_val],
+            );
+            if let Value::Array(arr) = chosen {
+                let chosen_id = arr
+                    .get(&wprs_php::Key::from_bytes(b"term_id".to_vec()))
+                    .map(Value::to_int)
+                    .unwrap_or(0);
+                if let Some(row) = rows.iter().find(|r| int_of(&s(r, "term_id")) == chosen_id) {
+                    (s(row, "slug"), int_of(&s(row, "parent")))
+                } else if chosen_id > 0
+                    && let Some(row) = term_row(ctx, chosen_id, "category")?
+                {
+                    (s(&row, "slug"), int_of(&s(&row, "parent")))
+                } else {
+                    let sl = arr
+                        .get(&wprs_php::Key::from_bytes(b"slug".to_vec()))
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default();
+                    let pr = arr
+                        .get(&wprs_php::Key::from_bytes(b"parent".to_vec()))
+                        .map(Value::to_int)
+                        .unwrap_or(0);
+                    (sl, pr)
+                }
+            } else {
+                let chosen_id = chosen.to_int();
+                if chosen_id > 0
+                    && let Some(row) = term_row(ctx, chosen_id, "category")?
+                {
+                    (s(&row, "slug"), int_of(&s(&row, "parent")))
+                } else {
+                    (Vec::new(), 0)
+                }
+            }
+        } else {
+            (s(first, "slug"), int_of(&s(first, "parent")))
+        };
         if parent != 0 {
             slug = [category_parents(ctx, parent)?.as_slice(), &slug].concat();
         }
