@@ -2008,6 +2008,50 @@ fn replay_curve(spec: &Json) -> Result<Json, String> {
             let args = spec["args"]
                 .as_array()
                 .ok_or_else(|| SodiumError::runtime("args"))?;
+            if cls == "ParagonIE_Sodium_Core32_Curve25519" {
+                use wprs_auth::sodium::core32_curve as c32v;
+                match name {
+                    "fe_frombytes" => {
+                        let b = match curve_arg(&args[0])? {
+                            CurveArg::Bytes(b) => b,
+                            _ => return Err(SodiumError::runtime("expected bytes")),
+                        };
+                        return Ok(curve_out(CurveArg::Fe(c32v::fe_frombytes_32(&b)?)));
+                    }
+                    "equal" => {
+                        let b = args.first().and_then(Json::as_i64).unwrap_or(0);
+                        let c = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+                        return Ok(json!(i64::from((b as u32) == (c as u32))));
+                    }
+                    "fe_cmov" => {
+                        let f = match curve_arg(&args[0])? {
+                            CurveArg::Fe(v) => v,
+                            _ => return Err(SodiumError::runtime("expected fe")),
+                        };
+                        let g = match curve_arg(&args[1])? {
+                            CurveArg::Fe(v) => v,
+                            _ => return Err(SodiumError::runtime("expected fe")),
+                        };
+                        let b = args.get(2).and_then(Json::as_i64).unwrap_or(0);
+                        return Ok(curve_out(CurveArg::Fe(c32v::fe_cmov_32(&f, &g, b))));
+                    }
+                    "cmov" => {
+                        let t = match curve_arg(&args[0])? {
+                            CurveArg::Precomp(v) => v,
+                            _ => return Err(SodiumError::runtime("expected precomp")),
+                        };
+                        let u = match curve_arg(&args[1])? {
+                            CurveArg::Precomp(v) => v,
+                            _ => return Err(SodiumError::runtime("expected precomp")),
+                        };
+                        let Some(b) = args.get(2).and_then(Json::as_i64) else {
+                            return Err(SodiumError::invalid_argument("Expected an integer."));
+                        };
+                        return Ok(curve_out(CurveArg::Precomp(c32v::cmov_32(&t, &u, b))));
+                    }
+                    _ => {}
+                }
+            }
             if cls == "ParagonIE_Sodium_Core32_Ed25519" || cls == "ParagonIE_Sodium_Core32_X25519" {
                 use wprs_auth::sodium::core32_curve as c32v;
                 let decoded: Vec<CurveArg> =

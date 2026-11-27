@@ -898,10 +898,10 @@ function wprs_curve_arg($v, bool $core32 = false) {
         $seed = hex2bin($seed);
         return $tamper($E::sign_detached(hex2bin($msg), $seed . $E::publickey_from_secretkey($seed)), $t);
     }
-    if (isset($v['p3bytes_of'])) { return $C::ge_p3_tobytes(wprs_curve_arg($v['p3bytes_of'])); }
-    if (isset($v['cached_of'])) { return $C::ge_p3_to_cached(wprs_curve_arg($v['cached_of'])); }
-    if (isset($v['p2_of'])) { return $C::ge_p3_to_p2(wprs_curve_arg($v['p2_of'])); }
-    if (isset($v['p1p1_dbl_of'])) { return $C::ge_p3_dbl(wprs_curve_arg($v['p1p1_dbl_of'])); }
+    if (isset($v['p3bytes_of'])) { return $C::ge_p3_tobytes(wprs_curve_arg($v['p3bytes_of'], $core32)); }
+    if (isset($v['cached_of'])) { return $C::ge_p3_to_cached(wprs_curve_arg($v['cached_of'], $core32)); }
+    if (isset($v['p2_of'])) { return $C::ge_p3_to_p2(wprs_curve_arg($v['p2_of'], $core32)); }
+    if (isset($v['p1p1_dbl_of'])) { return $C::ge_p3_dbl(wprs_curve_arg($v['p1p1_dbl_of'], $core32)); }
     if (isset($v['cachedlist'])) {
         return array_map(static fn($k) => $C::ge_p3_to_cached($C::ge_scalarmult_base(hex2bin($k))), $v['cachedlist']);
     }

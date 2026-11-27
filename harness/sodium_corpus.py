@@ -288,6 +288,15 @@ register('ParagonIE_Sodium_Core32_X25519', 'src/Core32/X25519.php', [
     'crypto_scalarmult_curve25519_ref10', 'crypto_scalarmult_curve25519_ref10_base',
     'edwards_to_montgomery', 'fe_cswap', 'fe_mul121666',
 ], 32)
+register('ParagonIE_Sodium_Core32_Curve25519', 'src/Core32/Curve25519.php', [
+    'cmov', 'equal', 'fe_0', 'fe_1', 'fe_add', 'fe_cmov', 'fe_copy', 'fe_frombytes',
+    'fe_invert', 'fe_isnegative', 'fe_isnonzero', 'fe_mul', 'fe_neg', 'fe_pow22523',
+    'fe_sq', 'fe_sq2', 'fe_sub', 'fe_tobytes', 'ge_add', 'ge_double_scalarmult_vartime',
+    'ge_frombytes_negate_vartime', 'ge_madd', 'ge_msub', 'ge_mul_l', 'ge_p1p1_to_p2',
+    'ge_p1p1_to_p3', 'ge_p2_0', 'ge_p2_dbl', 'ge_p3_0', 'ge_p3_dbl', 'ge_p3_to_cached',
+    'ge_p3_to_p2', 'ge_p3_tobytes', 'ge_precomp_0', 'ge_scalarmult_base', 'ge_select',
+    'ge_sub', 'ge_tobytes', 'negative', 'sc_muladd', 'sc_reduce', 'slide',
+], 16)
 register('ParagonIE_Sodium_Compat', 'src/Compat.php', [
     'crypto_aead_aes256gcm_is_available', 'crypto_aead_aes256gcm_encrypt', 'crypto_aead_aes256gcm_decrypt',
 ], 64)
@@ -3323,6 +3332,32 @@ def programs_for(function):
         out = curve_programs(rng, cls.replace('_Core32_', '_Core_'), method, n)
         for item in out:
             item['curve']['op'] = 'c32_ge_ctor'
+        return out
+    if cls == 'ParagonIE_Sodium_Core32_Curve25519':
+        def clamp_fe(arr):
+            return [max(-(1 << 23), min(1 << 23, int(x))) for x in arr]
+        def clamp_limbs(obj):
+            if isinstance(obj, dict):
+                if 'fe' in obj:
+                    return {'fe': clamp_fe(obj['fe'])}
+                for k in ('p3', 'p2', 'p1p1', 'cached', 'precomp'):
+                    if k in obj:
+                        return {k: [clamp_fe(fe) for fe in obj[k]]}
+                return {k: clamp_limbs(v) for k, v in obj.items()}
+            if isinstance(obj, list):
+                return [clamp_limbs(x) for x in obj]
+            return obj
+        if method not in (
+            'fe_0', 'fe_1', 'fe_add', 'fe_cmov', 'fe_copy', 'fe_frombytes', 'fe_tobytes',
+            'fe_isnegative', 'fe_isnonzero', 'fe_mul', 'fe_neg', 'fe_sq', 'fe_sq2',
+            'fe_invert', 'fe_pow22523', 'fe_sub',
+        ):
+            out = curve_group_programs(rng, method, n)
+        else:
+            out = curve_programs(rng, 'ParagonIE_Sodium_Core_Curve25519', method, n)
+        out = [clamp_limbs(item) for item in out]
+        for item in out:
+            item['curve']['cls'] = cls
         return out
     if cls in ('ParagonIE_Sodium_Core32_X25519', 'ParagonIE_Sodium_Core32_Ed25519'):
         if cls == 'ParagonIE_Sodium_Core32_X25519' and method == 'edwards_to_montgomery':

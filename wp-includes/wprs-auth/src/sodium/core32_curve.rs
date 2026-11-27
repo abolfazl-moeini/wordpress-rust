@@ -326,6 +326,35 @@ pub fn fe_frombytes_32(s: &[u8]) -> R<super::curve25519::Fe> {
     })
 }
 
+/// `ParagonIE_Sodium_Core32_Curve25519::fe_cmov( $f, $g, $b )`: masks directly by `$b` (not `-$b`).
+pub fn fe_cmov_32(
+    f: &super::curve25519::Fe,
+    g: &super::curve25519::Fe,
+    b: i64,
+) -> super::curve25519::Fe {
+    let mut out = [0i64; 10];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let fi = Int32::from_int(f.e[i]);
+        let gi = Int32::from_int(g.e[i]);
+        let hi = fi.xor_int32(&fi.xor_int32(&gi).mask(b));
+        *slot = to_signed32(&hi);
+    }
+    super::curve25519::Fe { e: out }
+}
+
+/// `ParagonIE_Sodium_Core32_Curve25519::cmov( $t, $u, $b )`.
+pub fn cmov_32(
+    t: &super::curve25519::GePrecomp,
+    u: &super::curve25519::GePrecomp,
+    b: i64,
+) -> super::curve25519::GePrecomp {
+    super::curve25519::GePrecomp {
+        yplusx: fe_cmov_32(&t.yplusx, &u.yplusx, b),
+        yminusx: fe_cmov_32(&t.yminusx, &u.yminusx, b),
+        xy2d: fe_cmov_32(&t.xy2d, &u.xy2d, b),
+    }
+}
+
 /// `ParagonIE_Sodium_Core32_X25519::crypto_scalarmult_curve25519_ref10( $n, $p )`.
 pub fn x25519_ref10(n: &[u8], p: &[u8]) -> R<[u8; 32]> {
     use super::curve25519::{

@@ -1,0 +1,19 @@
+{"reference_version":"7.1.4","function":"ParagonIE_Sodium_Core32_Curve25519::negative","reference":"wp-includes/sodium_compat/src/Core32/Curve25519.php::ParagonIE_Sodium_Core32_Curve25519::negative",
+"cases":[
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0000","input":{"curve":{"op":"fe_fn","fn":"negative","args":[0],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"ok":0}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0001","input":{"curve":{"op":"fe_fn","fn":"negative","args":[1],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"ok":0}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0002","input":{"curve":{"op":"fe_fn","fn":"negative","args":[-1],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"ok":1}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0003","input":{"curve":{"op":"fe_fn","fn":"negative","args":[255],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"ok":0}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0004","input":{"curve":{"op":"fe_fn","fn":"negative","args":[-128],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"ok":1}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0005","input":{"curve":{"op":"fe_fn","fn":"negative","args":[4611686018427387904],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"ok":0}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0006","input":{"curve":{"op":"fe_fn","fn":"negative","args":[-4611686018427387904],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"ok":1}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0007","input":{"curve":{"op":"fe_fn","fn":"negative","args":[{"hex":""}],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"thrown":["SodiumException","chrToInt() expects a string that is exactly 1 character long"]}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0008","input":{"curve":{"op":"fe_fn","fn":"negative","args":[{"hex":"61"}],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"ok":0}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0009","input":{"curve":{"op":"fe_fn","fn":"negative","args":[{"hex":"c3bf"}],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"ok":0}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0010","input":{"curve":{"op":"fe_fn","fn":"negative","args":[{"hex":"616263"}],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"ok":0}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0011","input":{"curve":{"op":"fe_fn","fn":"negative","args":[null],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"thrown":["TypeError","String expected"]}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0012","input":{"curve":{"op":"fe_fn","fn":"negative","args":[1.5],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"thrown":["TypeError","String expected"]}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0013","input":{"curve":{"op":"fe_fn","fn":"negative","args":[true],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"thrown":["TypeError","String expected"]}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0014","input":{"curve":{"op":"fe_fn","fn":"negative","args":[{"hex":"238b"}],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"ok":0}},
+{"id":"golden:ParagonIE_Sodium_Core32_Curve25519::negative:0015","input":{"curve":{"op":"fe_fn","fn":"negative","args":[160],"cls":"ParagonIE_Sodium_Core32_Curve25519"}},"expected":{"ok":0}}
+]}
