@@ -5923,6 +5923,18 @@ const VECTORS: &[(&str, Replay)] = &[
         "wp_dashboard_browser_nag",
         crate::dashboard_screen_vectors::evaluate,
     ),
+    (
+        "WP_Application_Passwords_List_Table::get_columns",
+        crate::list_table_subclasses_vectors::evaluate,
+    ),
+    (
+        "WP_Themes_List_Table::__construct",
+        crate::list_table_subclasses_vectors::evaluate,
+    ),
+    (
+        "WP_Post_Comments_List_Table::get_column_info",
+        crate::list_table_subclasses_vectors::evaluate,
+    ),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),

@@ -32,6 +32,7 @@ mod importers;
 mod links;
 mod list_table;
 pub(crate) mod list_table_api;
+pub(crate) mod list_table_subclasses_api;
 pub(crate) mod media;
 mod media_ajax;
 mod media_enqueue;

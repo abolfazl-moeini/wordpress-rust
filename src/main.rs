@@ -77,6 +77,7 @@ mod interactivity_directives_vectors;
 mod interactivity_router_assets;
 mod link_template;
 mod link_template_check;
+mod list_table_subclasses_vectors;
 mod list_table_vectors;
 mod load_env_vectors;
 mod login;
