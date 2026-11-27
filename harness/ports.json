@@ -59467,5 +59467,270 @@
     "cases": [
       "suite:ParagonIE_Sodium_Core32_SipHash::sipRound"
     ]
+  },
+  "class:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b": {
+    "rust": "wprs_auth::sodium::blake2b",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::new64",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::to64",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::add64",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::add364",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::xor64",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::rotr64",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::load64",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::store64",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::pseudoConstructor",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::context",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::compress",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::G",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::increment_counter",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::update",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::finish",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::init",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::stringToSplFixedArray",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::SplFixedArrayToString",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::contextToString",
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::stringToContext"
+    ]
+  },
+  "class:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe": {
+    "rust": "wprs_auth::sodium::core32_curve::Core32Fe",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::fromArray",
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::fromIntArray",
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetSet",
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetExists",
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetUnset",
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetGet",
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::__debugInfo"
+    ]
+  },
+  "class:wp-includes/sodium_compat/src/Core32/Curve25519/Ge/Cached.php:ParagonIE_Sodium_Core32_Curve25519_Ge_Cached": {
+    "rust": "wprs_auth::sodium::core32_curve::ge_ctor",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Ge_Cached::__construct"
+    ]
+  },
+  "class:wp-includes/sodium_compat/src/Core32/Curve25519/Ge/P1p1.php:ParagonIE_Sodium_Core32_Curve25519_Ge_P1p1": {
+    "rust": "wprs_auth::sodium::core32_curve::ge_ctor",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Ge_P1p1::__construct"
+    ]
+  },
+  "class:wp-includes/sodium_compat/src/Core32/Curve25519/Ge/P2.php:ParagonIE_Sodium_Core32_Curve25519_Ge_P2": {
+    "rust": "wprs_auth::sodium::core32_curve::ge_ctor",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Ge_P2::__construct"
+    ]
+  },
+  "class:wp-includes/sodium_compat/src/Core32/Curve25519/Ge/P3.php:ParagonIE_Sodium_Core32_Curve25519_Ge_P3": {
+    "rust": "wprs_auth::sodium::core32_curve::ge_ctor",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Ge_P3::__construct"
+    ]
+  },
+  "class:wp-includes/sodium_compat/src/Core32/Curve25519/Ge/Precomp.php:ParagonIE_Sodium_Core32_Curve25519_Ge_Precomp": {
+    "rust": "wprs_auth::sodium::core32_curve::ge_ctor",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Ge_Precomp::__construct"
+    ]
+  },
+  "class:wp-includes/sodium_compat/src/Core32/Curve25519/H.php:ParagonIE_Sodium_Core32_Curve25519_H": {
+    "rust": "wprs_auth::sodium::curve25519_h",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::fromArray"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::new64": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::new64)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::new64"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::to64": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::to64)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::to64"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::add64": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::add64)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::add64"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::add364": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::add364)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::add364"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::xor64": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::xor64)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::xor64"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::rotr64": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::rotr64)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::rotr64"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::load64": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::load64)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::load64"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::store64": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::store64)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::store64"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::pseudoConstructor": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::pseudoConstructor)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::pseudoConstructor"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::context": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::context)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::context"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::compress": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::compress)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::compress"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::G": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::G)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::G"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::increment_counter": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::increment_counter)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::increment_counter"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::update": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::update)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::update"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::finish": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::finish)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::finish"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::init": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::init)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::init"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::stringToSplFixedArray": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::stringToSplFixedArray)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::stringToSplFixedArray"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::SplFixedArrayToString": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::SplFixedArrayToString)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::SplFixedArrayToString"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::contextToString": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::contextToString)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::contextToString"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/BLAKE2b.php:ParagonIE_Sodium_Core32_BLAKE2b::stringToContext": {
+    "rust": "wprs_auth::sodium::blake2b (ParagonIE_Sodium_Core32_BLAKE2b::stringToContext)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_BLAKE2b::stringToContext"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::fromArray": {
+    "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::fromArray)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::fromArray"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::fromIntArray": {
+    "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::fromIntArray)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::fromIntArray"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetSet": {
+    "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::offsetSet)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetSet"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetExists": {
+    "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::offsetExists)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetExists"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetUnset": {
+    "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::offsetUnset)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetUnset"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetGet": {
+    "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::offsetGet)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetGet"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::__debugInfo": {
+    "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::__debugInfo)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::__debugInfo"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Curve25519/Ge/Cached.php:ParagonIE_Sodium_Core32_Curve25519_Ge_Cached::__construct": {
+    "rust": "wprs_auth::sodium::core32_curve::ge_ctor (ParagonIE_Sodium_Core32_Curve25519_Ge_Cached::__construct)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Ge_Cached::__construct"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Curve25519/Ge/P1p1.php:ParagonIE_Sodium_Core32_Curve25519_Ge_P1p1::__construct": {
+    "rust": "wprs_auth::sodium::core32_curve::ge_ctor (ParagonIE_Sodium_Core32_Curve25519_Ge_P1p1::__construct)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Ge_P1p1::__construct"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Curve25519/Ge/P2.php:ParagonIE_Sodium_Core32_Curve25519_Ge_P2::__construct": {
+    "rust": "wprs_auth::sodium::core32_curve::ge_ctor (ParagonIE_Sodium_Core32_Curve25519_Ge_P2::__construct)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Ge_P2::__construct"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Curve25519/Ge/P3.php:ParagonIE_Sodium_Core32_Curve25519_Ge_P3::__construct": {
+    "rust": "wprs_auth::sodium::core32_curve::ge_ctor (ParagonIE_Sodium_Core32_Curve25519_Ge_P3::__construct)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Ge_P3::__construct"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Curve25519/Ge/Precomp.php:ParagonIE_Sodium_Core32_Curve25519_Ge_Precomp::__construct": {
+    "rust": "wprs_auth::sodium::core32_curve::ge_ctor (ParagonIE_Sodium_Core32_Curve25519_Ge_Precomp::__construct)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Curve25519_Ge_Precomp::__construct"
+    ]
   }
 }

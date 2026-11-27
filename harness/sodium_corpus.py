@@ -265,6 +265,20 @@ register('ParagonIE_Sodium_Core32_SecretStream_State', 'src/Core32/SecretStream/
     'getKey', 'getNonce', 'incrementCounter', 'needsRekey', 'rekey', 'toString', 'xorNonce',
 ], 64)
 register('ParagonIE_Sodium_Core32_SipHash', 'src/Core32/SipHash.php', ['sipRound'], 96)
+register('ParagonIE_Sodium_Core32_BLAKE2b', 'src/Core32/BLAKE2b.php', [
+    'new64', 'to64', 'add64', 'add364', 'xor64', 'rotr64',
+    'load64', 'store64', 'pseudoConstructor', 'context', 'compress', 'G',
+    'increment_counter', 'update', 'finish', 'init',
+    'stringToSplFixedArray', 'SplFixedArrayToString', 'contextToString', 'stringToContext',
+], 64)
+register('ParagonIE_Sodium_Core32_Curve25519_Fe', 'src/Core32/Curve25519/Fe.php', [
+    'fromArray', 'fromIntArray', 'offsetSet', 'offsetExists', 'offsetUnset', 'offsetGet', '__debugInfo',
+], 64)
+register('ParagonIE_Sodium_Core32_Curve25519_Ge_Cached', 'src/Core32/Curve25519/Ge/Cached.php', ['__construct'], 64)
+register('ParagonIE_Sodium_Core32_Curve25519_Ge_P1p1', 'src/Core32/Curve25519/Ge/P1p1.php', ['__construct'], 64)
+register('ParagonIE_Sodium_Core32_Curve25519_Ge_P2', 'src/Core32/Curve25519/Ge/P2.php', ['__construct'], 64)
+register('ParagonIE_Sodium_Core32_Curve25519_Ge_P3', 'src/Core32/Curve25519/Ge/P3.php', ['__construct'], 64)
+register('ParagonIE_Sodium_Core32_Curve25519_Ge_Precomp', 'src/Core32/Curve25519/Ge/Precomp.php', ['__construct'], 64)
 
 # Slice 30: PHP52 SplFixedArray (19 methods)
 register('SplFixedArray', 'src/PHP52/SplFixedArray.php', [
@@ -3154,6 +3168,42 @@ def c32_chacha_ctx_programs(rng, ietf, method, n):
     return base
 
 
+def c32_fe_programs(rng, method, n):
+    def i32():
+        return {'i32': [[rng.getrandbits(16), rng.getrandbits(16)], False, rng.choice([0, 1, -1])]}
+    def limb():
+        return rng.randint(-(1 << 26), 1 << 26)
+    offsets = [0, 1, 2, 5, 9, -1, 10, None, True, False, hx('3'), hx('03'), hx('x'), 2.0, arr([])]
+    out = []
+    for i in range(n):
+        if method == 'fromArray':
+            save = bool(i % 2)
+            k = rng.choice([0, 1, 5, 10])
+            pairs = [[rng.choice([j, j + 1]), i32() if rng.random() < 0.85 else rng.choice([5, None])] for j in range(k)]
+            out.append({'curve': {'op': 'c32_fe_ops', 'init': {'fromArray': pairs, 'save': save}, 'ops': [['debugInfo'], ['get', rng.randint(0, 9)]]}})
+        elif method == 'fromIntArray':
+            save = bool(i % 2)
+            k = rng.choice([0, 1, 5, 10])
+            pairs = [[rng.choice([j, j + 1]), limb()] for j in range(k)]
+            out.append({'curve': {'op': 'c32_fe_ops', 'init': {'fromIntArray': pairs, 'save': save}, 'ops': [['debugInfo'], ['get', rng.randint(0, 9)]]}})
+        else:
+            init = {'fromIntArray': [[j, limb()] for j in range(10)], 'save': False} if i % 5 != 0 else {}
+            off = rng.choice(offsets)
+            if method == 'offsetSet':
+                val = i32() if rng.random() < 0.75 else rng.choice([5, None, hx('1')])
+                ops = [['set', off, val], ['debugInfo']]
+            elif method == 'offsetExists':
+                ops = [['exists', off], ['exists', rng.randint(-1, 10)]]
+            elif method == 'offsetUnset':
+                ops = [['unset', off], ['debugInfo']]
+            elif method == 'offsetGet':
+                ops = [['get', off], ['get', rng.randint(0, 9)]]
+            else:
+                ops = [['debugInfo']]
+            out.append({'curve': {'op': 'c32_fe_ops', 'init': init, 'ops': ops}})
+    return out
+
+
 def spl_programs(rng, method, n):
     def rval():
         return rng.choice([0, 1, -5, 42, True, False, None, {'hex': b'abc'.hex()}, {'hex': b''.hex()}, {'hex': b'0'.hex()}])
@@ -3232,6 +3282,18 @@ def programs_for(function):
         out = secretstream_programs(rng, method, n)
         for item in out:
             item['secretstream']['core32'] = True
+        return out
+    if cls == 'ParagonIE_Sodium_Core32_BLAKE2b':
+        out = blake2b_programs(rng, method, n)
+        for item in out:
+            item['blake2b']['core32'] = True
+        return out
+    if cls == 'ParagonIE_Sodium_Core32_Curve25519_Fe':
+        return c32_fe_programs(rng, method, n)
+    if cls.startswith('ParagonIE_Sodium_Core32_Curve25519_Ge_'):
+        out = curve_programs(rng, cls.replace('_Core32_', '_Core_'), method, n)
+        for item in out:
+            item['curve']['op'] = 'c32_ge_ctor'
         return out
     if cls.startswith('ParagonIE_Sodium_Core32_') and cls.split('_')[-1] in C32_PASS:
         return programs_for(function.replace('_Core32_', '_Core_'))[:n]

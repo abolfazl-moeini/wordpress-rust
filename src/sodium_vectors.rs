@@ -426,6 +426,7 @@ fn word64_to_json(w: Word64) -> Json {
 }
 
 fn replay_blake2b(spec: &Json) -> Result<Json, String> {
+    let core32 = spec.get("core32").and_then(Json::as_bool).unwrap_or(false);
     let op = spec.get("op").and_then(Json::as_str).ok_or("blake2b op")?;
     let res: Result<Json, SodiumError> = (|| match op {
         "new64" => {
@@ -453,6 +454,11 @@ fn replay_blake2b(spec: &Json) -> Result<Json, String> {
             Ok(word64_to_json(blake2b::add364(x, y, z)))
         }
         "xor64" => {
+            if core32 {
+                let x = word64_from_json(&spec["x"]).map_err(SodiumError::runtime)?;
+                let y = word64_from_json(&spec["y"]).map_err(SodiumError::runtime)?;
+                return Ok(word64_to_json(blake2b::xor64(x, y)));
+            }
             let check = |key: &str, name: &str| -> Result<Word64, SodiumError> {
                 let arr = spec[key]
                     .as_array()
@@ -474,6 +480,12 @@ fn replay_blake2b(spec: &Json) -> Result<Json, String> {
         "rotr64" => {
             let x = word64_from_json(&spec["x"]).map_err(SodiumError::runtime)?;
             let c = value_in(&spec["c"]).map_err(SodiumError::runtime)?.to_int();
+            if core32 {
+                let i64v = Int64::from_ints(i64::from(x[1]), i64::from(x[0])).rotate_right(c)?;
+                let hi = (i64v.limbs[0] << 16) | i64v.limbs[1];
+                let lo = (i64v.limbs[2] << 16) | i64v.limbs[3];
+                return Ok(json!([hi, lo]));
+            }
             Ok(word64_to_json(blake2b::rotr64(x, c)))
         }
         "flatten64" => {
@@ -595,6 +607,16 @@ fn replay_blake2b(spec: &Json) -> Result<Json, String> {
                 } else {
                     ctx.to_bytes()
                 };
+                if core32 {
+                    for off in [0usize, 8, 16, 24, 32, 40, 48, 56, 72, 64, 88, 80] {
+                        let piece = if off >= raw.len() {
+                            &[][..]
+                        } else {
+                            &raw[off..(off + 8).min(raw.len())]
+                        };
+                        Int64::from_reverse_string(piece)?;
+                    }
+                }
                 let mut restored = Blake2bContext::from_bytes(&raw)?;
                 if let Some(tail) = spec.get("tail").and_then(Json::as_str) {
                     let b = hex_decode(tail).map_err(SodiumError::runtime)?;
@@ -2056,6 +2078,124 @@ fn replay_curve(spec: &Json) -> Result<Json, String> {
                 });
             }
             Ok(json!({"results": results, "push": hex_encode(&push), "pull": hex_encode(&pull)}))
+        }
+        "c32_fe_ops" => {
+            use wprs_auth::sodium::core32_curve::Core32Fe;
+            let init = &spec["init"];
+            let mut fe = if let Some(arr) = init.get("fromIntArray").and_then(Json::as_array) {
+                let save = init.get("save").and_then(Json::as_bool).unwrap_or(false);
+                let mut items: Vec<(Value, i64)> = Vec::with_capacity(arr.len());
+                for pair in arr {
+                    let p = pair
+                        .as_array()
+                        .ok_or_else(|| SodiumError::runtime("pair"))?;
+                    let k = value_in(&p[0]).map_err(SodiumError::runtime)?;
+                    let v = value_in(&p[1]).map_err(SodiumError::runtime)?.to_int();
+                    if let Some(slot) = items.iter_mut().find(|(ek, _)| *ek == k) {
+                        slot.1 = v;
+                    } else {
+                        items.push((k, v));
+                    }
+                }
+                Core32Fe::from_int_array(&items, save)?
+            } else if let Some(arr) = init.get("fromArray").and_then(Json::as_array) {
+                let save = init.get("save").and_then(Json::as_bool).unwrap_or(false);
+                let mut items: Vec<(Value, Result<Int32, Value>)> = Vec::with_capacity(arr.len());
+                for pair in arr {
+                    let p = pair
+                        .as_array()
+                        .ok_or_else(|| SodiumError::runtime("pair"))?;
+                    let k = value_in(&p[0]).map_err(SodiumError::runtime)?;
+                    let v = if p[1].get("i32").is_some() {
+                        match c32_in(&p[1]).map_err(SodiumError::runtime)? {
+                            C32::I32(w) => Ok(w),
+                            _ => Err(Value::Null),
+                        }
+                    } else {
+                        Err(value_in(&p[1]).map_err(SodiumError::runtime)?)
+                    };
+                    if let Some(slot) = items.iter_mut().find(|(ek, _)| *ek == k) {
+                        slot.1 = v;
+                    } else {
+                        items.push((k, v));
+                    }
+                }
+                Core32Fe::from_array(&items, save)?
+            } else {
+                Core32Fe::new()
+            };
+            let steps = spec["ops"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("ops"))?;
+            let mut results = Vec::with_capacity(steps.len());
+            for step in steps {
+                let a = step
+                    .as_array()
+                    .ok_or_else(|| SodiumError::runtime("step"))?;
+                let name = a[0].as_str().unwrap_or("");
+                let offset = a
+                    .get(1)
+                    .map(value_in)
+                    .transpose()
+                    .map_err(SodiumError::runtime)?;
+                let r: Result<Json, SodiumError> = match name {
+                    "set" => {
+                        let val = if a[2].get("i32").is_some() {
+                            match c32_in(&a[2]).map_err(SodiumError::runtime)? {
+                                C32::I32(w) => Some(w),
+                                _ => None,
+                            }
+                        } else {
+                            None
+                        };
+                        fe.offset_set(&offset.unwrap_or(Value::Null), val)
+                            .map(|()| Json::Null)
+                    }
+                    "get" => fe
+                        .offset_get(&offset.unwrap_or(Value::Null))
+                        .map(|opt| opt.map_or(Json::Null, |w| c32_out(&C32::I32(w)))),
+                    "exists" => fe
+                        .offset_exists(&offset.unwrap_or(Value::Null))
+                        .map(|b| json!(b)),
+                    "unset" => fe
+                        .offset_unset(&offset.unwrap_or(Value::Null))
+                        .map(|()| Json::Null),
+                    "debugInfo" => fe.debug_info().map(|v| json!(v)),
+                    other => Err(SodiumError::runtime(format!("unknown c32 fe op: {other}"))),
+                };
+                results.push(match r {
+                    Ok(v) => json!({"ok": v}),
+                    Err(e) => json!({"thrown": [e.class, e.message]}),
+                });
+            }
+            Ok(json!({"results": results, "state": fe.to_limbs()}))
+        }
+        "c32_ge_ctor" => {
+            use wprs_auth::sodium::core32_curve::{Core32Fe, Core32GeArg, ge_ctor};
+            let args = spec["args"]
+                .as_array()
+                .ok_or_else(|| SodiumError::runtime("args"))?;
+            let mut a = Vec::with_capacity(args.len());
+            for item in args {
+                if item.is_null() {
+                    a.push(Core32GeArg::Null);
+                } else if let Some(s) = item.as_str() {
+                    a.push(Core32GeArg::Other(Value::String(s.as_bytes().to_vec())));
+                } else if let Some(limbs) = item.get("fe").and_then(Json::as_array) {
+                    let pairs: Vec<(Value, i64)> = limbs
+                        .iter()
+                        .enumerate()
+                        .map(|(i, v)| (Value::Int(i as i64), v.as_i64().unwrap_or(0)))
+                        .collect();
+                    a.push(Core32GeArg::Fe(Core32Fe::from_int_array(&pairs, false)?));
+                } else {
+                    a.push(Core32GeArg::Other(
+                        value_in(item).map_err(SodiumError::runtime)?,
+                    ));
+                }
+            }
+            let fields = ge_ctor(spec["class"].as_str().unwrap_or(""), &a)?;
+            Ok(json!({"fields": fields}))
         }
         "ge_ctor" => {
             let args = spec["args"]
