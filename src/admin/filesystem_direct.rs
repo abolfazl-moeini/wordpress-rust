@@ -1129,7 +1129,7 @@ pub(crate) fn copy_dir<C: wprs_hooks::HookContext>(
         let mut dst = to_slash.clone();
         dst.extend_from_slice(&filename);
         if kind == b"f" {
-            let mode = Value::Int(i64::from(fs.chmod_file));
+            let mode = Value::Int(fs.chmod_file);
             if !fs.copy(&src, &dst, true, &mode).to_bool() {
                 fs.chmod(&dst, &mode, false);
                 if !fs.copy(&src, &dst, true, &mode).to_bool() {
@@ -1142,7 +1142,7 @@ pub(crate) fn copy_dir<C: wprs_hooks::HookContext>(
             }
             wp_opcache_invalidate(ctx, &dst, false);
         } else if kind == b"d" {
-            let dir_mode = Value::Int(i64::from(fs.chmod_dir));
+            let dir_mode = Value::Int(fs.chmod_dir);
             if !fs.is_dir(&dst)
                 && !fs
                     .mkdir(&dst, &dir_mode, &Value::Bool(false), &Value::Bool(false))
@@ -1207,7 +1207,7 @@ pub(crate) fn move_dir<C: wprs_hooks::HookContext>(
         wp_opcache_invalidate_directory(ctx, fs, to);
         return Value::Bool(true);
     }
-    let dir_mode = Value::Int(i64::from(fs.chmod_dir));
+    let dir_mode = Value::Int(fs.chmod_dir);
     if !fs.is_dir(to)
         && !fs
             .mkdir(to, &dir_mode, &Value::Bool(false), &Value::Bool(false))

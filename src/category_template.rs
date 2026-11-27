@@ -1901,7 +1901,7 @@ pub(crate) fn wp_list_categories(
         ctx,
         "wp_list_categories",
         Value::String(output),
-        &[args.clone()],
+        std::slice::from_ref(args),
     );
     if parsed.get(&key("echo")).is_some_and(Value::to_bool) {
         Ok((Value::Null, html.to_string_bytes()))
