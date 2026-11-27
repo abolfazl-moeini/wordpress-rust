@@ -4259,6 +4259,388 @@ foreach ($input['calls'] as $case) {
             }
             break;
         }
+        case 'oembed_early_and_sanitize': {
+            require_once ABSPATH . WPINC . '/class-wp-oembed.php';
+            WP_oEmbed::_add_provider_early('#https?://early\.example\.com/.*#i', 'https://early.example.com/oembed', true);
+            WP_oEmbed::_remove_provider_early('#https?://youtu\.be/.*#i');
+            $prov_cb = static function ($providers) {
+                $providers['http://wild.example.com/*'] = ['https://wild.example.com/oembed'];
+                $providers[''] = ['https://bad-empty-key.example.com/oembed', false];
+                $providers['http://bad-ep.example.com/*'] = ['', false];
+                $providers['http://bad-not-arr.example.com/*'] = 'not-an-array';
+                return $providers;
+            };
+            $diw_cb = static function () { return false; };
+            add_filter('oembed_providers', $prov_cb, 10, 1);
+            add_filter('doing_it_wrong_trigger_error', $diw_cb, 10, 0);
+            $oembed = new WP_oEmbed();
+            remove_filter('oembed_providers', $prov_cb, 10);
+            remove_filter('doing_it_wrong_trigger_error', $diw_cb, 10);
+            $val = [
+                'early' => $oembed->get_provider('https://early.example.com/v/1', ['discover' => false]),
+                'removed' => $oembed->get_provider('https://youtu.be/abc', ['discover' => false]),
+                'wild_https' => $oembed->get_provider('https://wild.example.com/item/42', ['discover' => false]),
+                'bad_ep' => $oembed->get_provider('http://bad-ep.example.com/x', ['discover' => false]),
+                'bad_arr' => $oembed->get_provider('http://bad-not-arr.example.com/x', ['discover' => false]),
+            ];
+            break;
+        }
+        case 'oembed_call_and_fetch': {
+            require_once ABSPATH . WPINC . '/class-wp-oembed.php';
+            $oembed = new WP_oEmbed();
+            $parsed_json = $oembed->_parse_json('{"type":"link","title":"Hi"}');
+            $parsed_xml = $oembed->_parse_xml('<oembed><type>link</type><title>XML Hi</title></oembed>');
+            $parsed_xml_body = $oembed->_parse_xml_body('<oembed><type>link</type><title>Body Hi</title></oembed>');
+            $unknown_call = $oembed->nonexistent_compat_method('x');
+
+            $seen_args_urls = [];
+            $args_cb = static function ($args, $url) use (&$seen_args_urls) {
+                $seen_args_urls[] = $url;
+                $args['timeout'] = 9;
+                return $args;
+            };
+            $fetch_url_cb = static function ($provider, $url, $args) {
+                return add_query_arg('extra', '1', $provider);
+            };
+            $lt_cb = static function ($types) {
+                $types['application/x-custom+oembed'] = 'json';
+                return $types;
+            };
+            $http_cb = static function ($pre, $parsed_args, $url) {
+                if (str_contains($url, 'oembed.example.com/ep1')) {
+                    return [
+                        'headers' => [],
+                        'body' => '{"type":"link","title":"EP1"}',
+                        'response' => ['code' => 200, 'message' => 'OK'],
+                        'cookies' => [],
+                        'filename' => null,
+                    ];
+                }
+                if (str_contains($url, 'oembed.example.com/ep2')) {
+                    if (str_contains($url, 'format=json')) {
+                        return [
+                            'headers' => [],
+                            'body' => '',
+                            'response' => ['code' => 501, 'message' => 'Not Implemented'],
+                            'cookies' => [],
+                            'filename' => null,
+                        ];
+                    }
+                    return [
+                        'headers' => [],
+                        'body' => '<oembed><type>link</type><title>EP2 XML</title></oembed>',
+                        'response' => ['code' => 200, 'message' => 'OK'],
+                        'cookies' => [],
+                        'filename' => null,
+                    ];
+                }
+                if (str_contains($url, 'page.example.com/doc')) {
+                    return [
+                        'headers' => [],
+                        'body' => '<html><head><link rel="alternate" type="application/x-custom+oembed" href="https://oembed.example.com/discovered" /></head><body></body></html>',
+                        'response' => ['code' => 200, 'message' => 'OK'],
+                        'cookies' => [],
+                        'filename' => null,
+                    ];
+                }
+                return false;
+            };
+
+            add_filter('pre_http_request', $http_cb, 10, 3);
+            add_filter('oembed_remote_get_args', $args_cb, 10, 2);
+            add_filter('oembed_fetch_url', $fetch_url_cb, 10, 3);
+            add_filter('oembed_linktypes', $lt_cb, 10, 1);
+
+            $fwf_ok = $oembed->_fetch_with_format('https://oembed.example.com/ep1?url=u', 'json');
+            $fwf_501 = $oembed->_fetch_with_format('https://oembed.example.com/ep2?url=u', 'json');
+            $fetched_xml = $oembed->fetch('https://oembed.example.com/ep2', 'https://example.com/item', ['width' => 400, 'height' => 300]);
+            $discovered = $oembed->discover('https://page.example.com/doc');
+
+            $pre_cb = static function ($result, $url, $args) {
+                return '<div class="pre">' . $url . '</div>';
+            };
+            add_filter('pre_oembed_result', $pre_cb, 10, 3);
+            $html_pre = $oembed->get_html('https://example.com/any');
+            remove_filter('pre_oembed_result', $pre_cb, 10);
+
+            $oembed->providers['#https?://ep1\.example\.com/.*#i'] = ['https://oembed.example.com/ep1', true];
+            $res_cb = static function ($html, $url, $args) {
+                return '<wrap>' . $html . '</wrap>';
+            };
+            add_filter('oembed_result', $res_cb, 10, 3);
+            $html_res = $oembed->get_html('https://ep1.example.com/p/1', ['discover' => false]);
+            remove_filter('oembed_result', $res_cb, 10);
+
+            remove_filter('oembed_linktypes', $lt_cb, 10);
+            remove_filter('oembed_fetch_url', $fetch_url_cb, 10);
+            remove_filter('oembed_remote_get_args', $args_cb, 10);
+            remove_filter('pre_http_request', $http_cb, 10);
+
+            $val = [
+                'parse_json' => is_object($parsed_json) ? (array) $parsed_json : $parsed_json,
+                'parse_xml' => is_object($parsed_xml) ? (array) $parsed_xml : $parsed_xml,
+                'parse_xml_body' => is_object($parsed_xml_body) ? (array) $parsed_xml_body : $parsed_xml_body,
+                'unknown_call' => $unknown_call,
+                'fwf_ok' => is_object($fwf_ok) ? (array) $fwf_ok : $fwf_ok,
+                'fwf_501_code' => is_wp_error($fwf_501) ? $fwf_501->get_error_code() : null,
+                'fetched_xml' => is_object($fetched_xml) ? (array) $fetched_xml : $fetched_xml,
+                'discovered' => $discovered,
+                'html_pre' => $html_pre,
+                'html_res' => $html_res,
+                'seen_extra' => count(array_filter($seen_args_urls, static function ($u) { return str_contains($u, 'extra=1'); })) > 0,
+            ];
+            break;
+        }
+        case 'oembed_controller': {
+            require_once ABSPATH . WPINC . '/class-wp-oembed-controller.php';
+            $mode = $cargs[0];
+            $ctrl = new WP_oEmbed_Controller();
+            if ($mode === 'register_routes') {
+                $width_override = $cargs[1] ?? null;
+                $w_cb = null;
+                if ($width_override !== null) {
+                    $w_cb = static function () use ($width_override) { return (int) $width_override; };
+                    add_filter('oembed_default_width', $w_cb, 10, 1);
+                }
+                global $wp_rest_server;
+                $prev_server = $wp_rest_server;
+                $wp_rest_server = new WP_REST_Server();
+                $ctrl->register_routes();
+                if ($w_cb !== null) {
+                    remove_filter('oembed_default_width', $w_cb, 10);
+                }
+                $routes = $wp_rest_server->get_routes('oembed/1.0');
+                $wp_rest_server = $prev_server;
+                $embed_r = $routes['/oembed/1.0/embed'][0] ?? [];
+                $proxy_r = $routes['/oembed/1.0/proxy'][0] ?? [];
+                $val = [
+                    'embed_maxwidth' => $embed_r['args']['maxwidth']['default'] ?? null,
+                    'proxy_maxwidth' => $proxy_r['args']['maxwidth']['default'] ?? null,
+                    'proxy_discover' => $proxy_r['args']['discover']['default'] ?? null,
+                    'proxy_format_enum' => $proxy_r['args']['format']['enum'] ?? null,
+                ];
+            } elseif ($mode === 'get_item') {
+                $url = (string) $cargs[1];
+                $pid_override = $cargs[2] ?? null;
+                $pid_cb = null;
+                if ($pid_override !== null) {
+                    $pid_cb = static function () use ($pid_override) { return (int) $pid_override; };
+                    add_filter('oembed_request_post_id', $pid_cb, 10, 2);
+                }
+                $req = new WP_REST_Request('GET', '/oembed/1.0/embed');
+                $req->set_param('url', $url);
+                $req->set_param('maxwidth', 500);
+                $res = $ctrl->get_item($req);
+                if ($pid_cb !== null) {
+                    remove_filter('oembed_request_post_id', $pid_cb, 10);
+                }
+                if (is_wp_error($res)) {
+                    $val = ['error' => $res->get_error_code(), 'status' => $res->get_error_data()['status'] ?? null];
+                } else {
+                    $val = [
+                        'type' => $res['type'] ?? null,
+                        'title' => $res['title'] ?? null,
+                        'width' => $res['width'] ?? null,
+                    ];
+                }
+            } elseif ($mode === 'get_proxy_item') {
+                $url = (string) $cargs[1];
+                $http_cb = static function ($pre, $parsed_args, $req_url) {
+                    return [
+                        'headers' => [],
+                        'body' => '{"type":"link","title":"Proxied Video","provider_name":"YouTube"}',
+                        'response' => ['code' => 200, 'message' => 'OK'],
+                        'cookies' => [],
+                        'filename' => null,
+                    ];
+                };
+                $ttl_seen = null;
+                $ttl_cb = static function ($ttl, $u, $a) use (&$ttl_seen) {
+                    $ttl_seen = (int) $ttl;
+                    return 3600;
+                };
+                $res_cb = static function ($html, $u, $a) {
+                    return '<proxied>' . $html . '</proxied>';
+                };
+                add_filter('pre_http_request', $http_cb, 10, 3);
+                add_filter('rest_oembed_ttl', $ttl_cb, 10, 3);
+                add_filter('oembed_result', $res_cb, 10, 3);
+                $req = new WP_REST_Request('GET', '/oembed/1.0/proxy');
+                $req->set_param('url', $url);
+                $req->set_param('format', 'json');
+                $req->set_param('maxwidth', 600);
+                $req->set_param('discover', false);
+                $cache_args = $req->get_params();
+                $cache_key = 'oembed_' . md5(serialize($cache_args));
+                delete_transient($cache_key);
+                $res = $ctrl->get_proxy_item($req);
+                $cached_after = get_transient($cache_key);
+                delete_transient($cache_key);
+                remove_filter('oembed_result', $res_cb, 10);
+                remove_filter('rest_oembed_ttl', $ttl_cb, 10);
+                remove_filter('pre_http_request', $http_cb, 10);
+                $val = [
+                    'title' => is_object($res) ? ($res->title ?? null) : null,
+                    'html' => is_object($res) ? ($res->html ?? null) : null,
+                    'ttl_seen' => $ttl_seen,
+                    'was_cached' => !empty($cached_after),
+                ];
+            } else {
+                $val = ['error' => 'unknown_mode'];
+            }
+            break;
+        }
+        case 'wp_embed_class': {
+            require_once ABSPATH . WPINC . '/class-wp-embed.php';
+            $mode = $cargs[0];
+            if ($mode === 'construct') {
+                $e = new WP_Embed();
+                $val = [
+                    'the_content_run' => has_filter('the_content', [$e, 'run_shortcode']),
+                    'the_content_auto' => has_filter('the_content', [$e, 'autoembed']),
+                    'widget_text_run' => has_filter('widget_text_content', [$e, 'run_shortcode']),
+                    'widget_block_auto' => has_filter('widget_block_content', [$e, 'autoembed']),
+                    'edit_form_advanced' => has_action('edit_form_advanced', [$e, 'maybe_run_ajax_cache']),
+                    'edit_page_form' => has_action('edit_page_form', [$e, 'maybe_run_ajax_cache']),
+                ];
+                foreach (['the_content', 'widget_text_content', 'widget_block_content'] as $t) {
+                    remove_filter($t, [$e, 'run_shortcode'], 8);
+                    remove_filter($t, [$e, 'autoembed'], 8);
+                }
+                remove_action('edit_form_advanced', [$e, 'maybe_run_ajax_cache']);
+                remove_action('edit_page_form', [$e, 'maybe_run_ajax_cache']);
+            } elseif ($mode === 'maybe_run_ajax_cache') {
+                $pid = $cargs[1] ?? null;
+                $has_msg = !empty($cargs[2]);
+                $old_post = $GLOBALS['post'] ?? null;
+                $old_get = $_GET;
+                $GLOBALS['post'] = $pid !== null ? get_post((int) $pid) : null;
+                if ($has_msg) {
+                    $_GET['message'] = '1';
+                } else {
+                    unset($_GET['message']);
+                }
+                $e = new WP_Embed();
+                foreach (['the_content', 'widget_text_content', 'widget_block_content'] as $t) {
+                    remove_filter($t, [$e, 'run_shortcode'], 8);
+                    remove_filter($t, [$e, 'autoembed'], 8);
+                }
+                remove_action('edit_form_advanced', [$e, 'maybe_run_ajax_cache']);
+                remove_action('edit_page_form', [$e, 'maybe_run_ajax_cache']);
+                global $wp_filter;
+                $saved_site_url = $wp_filter['site_url'] ?? null;
+                unset($wp_filter['site_url']);
+                ob_start();
+                $e->maybe_run_ajax_cache();
+                $val = ob_get_clean();
+                if ($saved_site_url !== null) {
+                    $wp_filter['site_url'] = $saved_site_url;
+                }
+                $GLOBALS['post'] = $old_post;
+                $_GET = $old_get;
+            } elseif ($mode === 'run_shortcode_and_autoembed') {
+                $e = new WP_Embed();
+                foreach (['the_content', 'widget_text_content', 'widget_block_content'] as $t) {
+                    remove_filter($t, [$e, 'run_shortcode'], 8);
+                    remove_filter($t, [$e, 'autoembed'], 8);
+                }
+                remove_action('edit_form_advanced', [$e, 'maybe_run_ajax_cache']);
+                remove_action('edit_page_form', [$e, 'maybe_run_ajax_cache']);
+                $e->post_ID = 1001;
+                $e->usecache = false;
+                $ttl_fired = false;
+                $disc_fired = false;
+                $ttl_cb = static function ($ttl) use (&$ttl_fired) { $ttl_fired = true; return 3600; };
+                $disc_cb = static function () use (&$disc_fired) { $disc_fired = true; return false; };
+                $pre_cb = static function ($res, $url) {
+                    if ($url === 'https://mock.example.com/v1') {
+                        return '<iframe src="https://mock.example.com/embed/v1"></iframe>';
+                    }
+                    return $res;
+                };
+                $html_cb = static function ($html, $url) {
+                    return '<div class="emb">' . $html . '</div>';
+                };
+                add_filter('oembed_ttl', $ttl_cb, 10, 1);
+                add_filter('embed_oembed_discover', $disc_cb, 10, 1);
+                add_filter('pre_oembed_result', $pre_cb, 10, 2);
+                add_filter('embed_oembed_html', $html_cb, 10, 2);
+                $sc_res = $e->run_shortcode('Before [embed]https://mock.example.com/v1[/embed] After');
+                $ae_line = $e->autoembed("Line1\nhttps://mock.example.com/v1\nLine2");
+                $ae_p = $e->autoembed('<p>https://mock.example.com/v1</p>');
+                $ae_cb = $e->autoembed_callback(['', '<p>', 'https://mock.example.com/v1', '</p>']);
+                remove_filter('embed_oembed_html', $html_cb, 10);
+                remove_filter('pre_oembed_result', $pre_cb, 10);
+                remove_filter('embed_oembed_discover', $disc_cb, 10);
+                remove_filter('oembed_ttl', $ttl_cb, 10);
+                $e->delete_oembed_caches(1001);
+                $val = [
+                    'run_shortcode' => $sc_res,
+                    'autoembed_line' => $ae_line,
+                    'autoembed_p' => $ae_p,
+                    'autoembed_cb' => $ae_cb,
+                    'ttl_fired' => $ttl_fired,
+                    'disc_fired' => $disc_fired,
+                ];
+            } elseif ($mode === 'cache_and_delete') {
+                $pid = (int) $cargs[1];
+                $e = new WP_Embed();
+                foreach (['the_content', 'widget_text_content', 'widget_block_content'] as $t) {
+                    remove_filter($t, [$e, 'run_shortcode'], 8);
+                    remove_filter($t, [$e, 'autoembed'], 8);
+                }
+                remove_action('edit_form_advanced', [$e, 'maybe_run_ajax_cache']);
+                remove_action('edit_page_form', [$e, 'maybe_run_ajax_cache']);
+                $e->delete_oembed_caches($pid);
+                $types_seen = false;
+                $types_cb = static function ($types) use (&$types_seen) {
+                    $types_seen = true;
+                    return ['page'];
+                };
+                add_filter('embed_cache_oembed_types', $types_cb, 10, 1);
+                $e->cache_oembed($pid);
+                remove_filter('embed_cache_oembed_types', $types_cb, 10);
+                // Now seed a meta key and verify delete_oembed_caches removes only _oembed_* keys
+                update_post_meta($pid, '_oembed_testkey', '<div>cached</div>');
+                update_post_meta($pid, '_oembed_time_testkey', '12345');
+                $before = (string) get_post_meta($pid, '_oembed_testkey', true);
+                $e->delete_oembed_caches($pid);
+                $after = (string) get_post_meta($pid, '_oembed_testkey', true);
+                $val = [
+                    'types_filter_seen' => $types_seen,
+                    'before' => $before,
+                    'after' => $after,
+                ];
+            } elseif ($mode === 'find_oembed_post_id') {
+                $e = new WP_Embed();
+                foreach (['the_content', 'widget_text_content', 'widget_block_content'] as $t) {
+                    remove_filter($t, [$e, 'run_shortcode'], 8);
+                    remove_filter($t, [$e, 'autoembed'], 8);
+                }
+                remove_action('edit_form_advanced', [$e, 'maybe_run_ajax_cache']);
+                remove_action('edit_page_form', [$e, 'maybe_run_ajax_cache']);
+                $k = md5('oembed-cache-find-test-key');
+                $missing = $e->find_oembed_post_id('nonexistent-oembed-key-xyz');
+                $inserted = wp_insert_post([
+                    'post_type' => 'oembed_cache',
+                    'post_status' => 'publish',
+                    'post_name' => $k,
+                    'post_content' => '<div>cached</div>',
+                ]);
+                $found1 = $e->find_oembed_post_id($k);
+                $found2 = $e->find_oembed_post_id($k);
+                wp_delete_post($inserted, true);
+                wp_cache_delete($k, 'oembed_cache_post');
+                $val = [
+                    'missing' => $missing,
+                    'found_matches_1' => $found1 === $inserted,
+                    'found_matches_2' => $found2 === $inserted,
+                ];
+            } else {
+                $val = ['error' => 'unknown_mode'];
+            }
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

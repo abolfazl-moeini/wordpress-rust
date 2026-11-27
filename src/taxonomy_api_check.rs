@@ -5921,6 +5921,854 @@ fn dispatch(
             }
             Value::Array(out)
         }
+        "oembed_early_and_sanitize" => {
+            use wprs_http_client::oembed::WpOEmbed;
+            WpOEmbed::add_provider_early(
+                r"#https?://early\.example\.com/.*#i",
+                "https://early.example.com/oembed",
+                true,
+            );
+            WpOEmbed::remove_provider_early(r"#https?://youtu\.be/.*#i");
+            ctx.hooks().add(
+                "oembed_providers",
+                "wprs_oembed_san",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_, args| {
+                        let mut map = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let mut wild = PhpArray::new();
+                        wild.insert(Key::Int(0), text("https://wild.example.com/oembed"));
+                        map.insert(
+                            Key::from_bytes(b"http://wild.example.com/*".to_vec()),
+                            Value::Array(wild),
+                        );
+                        let mut bad_empty_key = PhpArray::new();
+                        bad_empty_key.insert(
+                            Key::Int(0),
+                            text("https://bad-empty-key.example.com/oembed"),
+                        );
+                        bad_empty_key.insert(Key::Int(1), Value::Bool(false));
+                        map.insert(Key::from_bytes(Vec::new()), Value::Array(bad_empty_key));
+                        let mut bad_ep = PhpArray::new();
+                        bad_ep.insert(Key::Int(0), text(""));
+                        bad_ep.insert(Key::Int(1), Value::Bool(false));
+                        map.insert(
+                            Key::from_bytes(b"http://bad-ep.example.com/*".to_vec()),
+                            Value::Array(bad_ep),
+                        );
+                        map.insert(
+                            Key::from_bytes(b"http://bad-not-arr.example.com/*".to_vec()),
+                            text("not-an-array"),
+                        );
+                        Value::Array(map)
+                    }),
+                },
+            );
+            let oembed = WpOEmbed::new(ctx);
+            ctx.hooks()
+                .remove("oembed_providers", "wprs_oembed_san", 10);
+            let opt_val = |o: Option<String>| match o {
+                Some(s) => text(&s),
+                None => Value::Bool(false),
+            };
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "early",
+                opt_val(oembed.get_provider(ctx, "https://early.example.com/v/1", false)),
+            );
+            put(
+                &mut out,
+                "removed",
+                opt_val(oembed.get_provider(ctx, "https://youtu.be/abc", false)),
+            );
+            put(
+                &mut out,
+                "wild_https",
+                opt_val(oembed.get_provider(ctx, "https://wild.example.com/item/42", false)),
+            );
+            put(
+                &mut out,
+                "bad_ep",
+                opt_val(oembed.get_provider(ctx, "http://bad-ep.example.com/x", false)),
+            );
+            put(
+                &mut out,
+                "bad_arr",
+                opt_val(oembed.get_provider(ctx, "http://bad-not-arr.example.com/x", false)),
+            );
+            Value::Array(out)
+        }
+        "oembed_call_and_fetch" => {
+            use wprs_http_client::oembed::{OEmbedArgs, WpOEmbed, oembed_data_to_php};
+            let mut oembed = WpOEmbed::new(ctx);
+            let parsed_json = oembed.call_compat(
+                ctx,
+                "_parse_json",
+                &[text(r#"{"type":"link","title":"Hi"}"#)],
+            );
+            let parsed_xml = oembed.call_compat(
+                ctx,
+                "_parse_xml",
+                &[text(
+                    "<oembed><type>link</type><title>XML Hi</title></oembed>",
+                )],
+            );
+            let parsed_xml_body = oembed.call_compat(
+                ctx,
+                "_parse_xml_body",
+                &[text(
+                    "<oembed><type>link</type><title>Body Hi</title></oembed>",
+                )],
+            );
+            let unknown_call = oembed.call_compat(ctx, "nonexistent_compat_method", &[text("x")]);
+
+            let seen_extra = Arc::new(Mutex::new(false));
+            let seen_extra_c = Arc::clone(&seen_extra);
+            ctx.hooks().add(
+                "oembed_remote_get_args",
+                "wprs_oembed_args",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(move |_, args| {
+                        if let Some(u) = args.get(1) {
+                            let ub = u.to_string_bytes();
+                            let us = String::from_utf8_lossy(&ub);
+                            if us.contains("extra=1") {
+                                *seen_extra_c.lock().unwrap() = true;
+                            }
+                        }
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(Key::from_bytes(b"timeout".to_vec()), Value::Int(9));
+                        Value::Array(a)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "oembed_fetch_url",
+                "wprs_oembed_furl",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_, args| {
+                        let p = args
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let sep = if p.contains('?') { "&" } else { "?" };
+                        text(&format!("{p}{sep}extra=1"))
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "oembed_linktypes",
+                "wprs_oembed_lt",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(
+                            Key::from_bytes(b"application/x-custom+oembed".to_vec()),
+                            text("json"),
+                        );
+                        Value::Array(a)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "pre_http_request",
+                "wprs_oembed_http",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_, args| {
+                        let url = args
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let make_resp = |code: i64, msg: &str, body: &str| {
+                            let mut resp = PhpArray::new();
+                            resp.insert(Key::from_bytes(b"code".to_vec()), Value::Int(code));
+                            resp.insert(Key::from_bytes(b"message".to_vec()), text(msg));
+                            let mut r = PhpArray::new();
+                            r.insert(
+                                Key::from_bytes(b"headers".to_vec()),
+                                Value::Array(PhpArray::new()),
+                            );
+                            r.insert(Key::from_bytes(b"body".to_vec()), text(body));
+                            r.insert(Key::from_bytes(b"response".to_vec()), Value::Array(resp));
+                            Value::Array(r)
+                        };
+                        if url.contains("oembed.example.com/ep1") {
+                            return make_resp(200, "OK", r#"{"type":"link","title":"EP1"}"#);
+                        }
+                        if url.contains("oembed.example.com/ep2") {
+                            if url.contains("format=json") {
+                                return make_resp(501, "Not Implemented", "");
+                            }
+                            return make_resp(
+                                200,
+                                "OK",
+                                "<oembed><type>link</type><title>EP2 XML</title></oembed>",
+                            );
+                        }
+                        if url.contains("page.example.com/doc") {
+                            return make_resp(
+                                200,
+                                "OK",
+                                r#"<html><head><link rel="alternate" type="application/x-custom+oembed" href="https://oembed.example.com/discovered" /></head><body></body></html>"#,
+                            );
+                        }
+                        Value::Bool(false)
+                    }),
+                },
+            );
+
+            let fwf_ok = oembed.call_compat(
+                ctx,
+                "_fetch_with_format",
+                &[text("https://oembed.example.com/ep1?url=u"), text("json")],
+            );
+            let fwf_501 = oembed.call_compat(
+                ctx,
+                "_fetch_with_format",
+                &[text("https://oembed.example.com/ep2?url=u"), text("json")],
+            );
+            let fwf_501_code = match fwf_501 {
+                Value::Object { class, properties } if class == "WP_Error" => {
+                    if let Some(Value::Array(errs)) =
+                        properties.get(&Key::from_bytes(b"errors".to_vec()))
+                        && let Some((Key::String(k), _)) = errs.iter().next()
+                    {
+                        Value::String(k.clone())
+                    } else {
+                        Value::Null
+                    }
+                }
+                _ => Value::Null,
+            };
+            let fetched_xml = oembed
+                .fetch(
+                    ctx,
+                    "https://oembed.example.com/ep2",
+                    "https://example.com/item",
+                    &OEmbedArgs {
+                        width: Some(400),
+                        height: Some(300),
+                        discover: true,
+                    },
+                )
+                .map(|d| oembed_data_to_php(&d))
+                .unwrap_or(Value::Bool(false));
+            let discovered = match oembed.discover(ctx, "https://page.example.com/doc") {
+                Some(s) => text(&s),
+                None => Value::Bool(false),
+            };
+
+            ctx.hooks().add(
+                "pre_oembed_result",
+                "wprs_oembed_pre",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_, args| {
+                        let u = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        text(&format!("<div class=\"pre\">{u}</div>"))
+                    }),
+                },
+            );
+            let html_pre = oembed
+                .get_html(ctx, "https://example.com/any", &OEmbedArgs::default())
+                .map(|s| text(&s))
+                .unwrap_or(Value::Bool(false));
+            ctx.hooks()
+                .remove("pre_oembed_result", "wprs_oembed_pre", 10);
+
+            oembed.add_provider(
+                r"#https?://ep1\.example\.com/.*#i",
+                "https://oembed.example.com/ep1",
+                true,
+            );
+            ctx.hooks().add(
+                "oembed_result",
+                "wprs_oembed_res",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_, args| {
+                        let h = args
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        text(&format!("<wrap>{h}</wrap>"))
+                    }),
+                },
+            );
+            let html_res = oembed
+                .get_html(
+                    ctx,
+                    "https://ep1.example.com/p/1",
+                    &OEmbedArgs {
+                        discover: false,
+                        ..Default::default()
+                    },
+                )
+                .map(|s| text(&s))
+                .unwrap_or(Value::Bool(false));
+            ctx.hooks().remove("oembed_result", "wprs_oembed_res", 10);
+            ctx.hooks().remove("oembed_linktypes", "wprs_oembed_lt", 10);
+            ctx.hooks()
+                .remove("oembed_fetch_url", "wprs_oembed_furl", 10);
+            ctx.hooks()
+                .remove("oembed_remote_get_args", "wprs_oembed_args", 10);
+            ctx.hooks()
+                .remove("pre_http_request", "wprs_oembed_http", 10);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "parse_json", parsed_json);
+            put(&mut out, "parse_xml", parsed_xml);
+            put(&mut out, "parse_xml_body", parsed_xml_body);
+            put(&mut out, "unknown_call", unknown_call);
+            put(&mut out, "fwf_ok", fwf_ok);
+            put(&mut out, "fwf_501_code", fwf_501_code);
+            put(&mut out, "fetched_xml", fetched_xml);
+            put(&mut out, "discovered", discovered);
+            put(&mut out, "html_pre", html_pre);
+            put(&mut out, "html_res", html_res);
+            put(
+                &mut out,
+                "seen_extra",
+                Value::Bool(*seen_extra.lock().unwrap()),
+            );
+            Value::Array(out)
+        }
+        "oembed_controller" => {
+            use wprs_rest::oembed::WpOEmbedController;
+            let mode = args.first().and_then(Json::as_str).unwrap_or("");
+            let ctrl = WpOEmbedController::new();
+            let mut out = PhpArray::new();
+            match mode {
+                "register_routes" => {
+                    let w_ov = args.get(1).and_then(Json::as_i64);
+                    if let Some(w) = w_ov {
+                        ctx.hooks().add(
+                            "oembed_default_width",
+                            "wprs_oembed_dw",
+                            10,
+                            Callback {
+                                accepted_args: 1,
+                                function: Arc::new(move |_, _| Value::Int(w)),
+                            },
+                        );
+                    }
+                    let routes = ctrl.register_routes(ctx);
+                    if w_ov.is_some() {
+                        ctx.hooks()
+                            .remove("oembed_default_width", "wprs_oembed_dw", 10);
+                    }
+                    let embed_mw = routes
+                        .get_bytes(b"/oembed/1.0/embed")
+                        .and_then(|v| match v {
+                            Value::Array(a) => a.get_bytes(b"args"),
+                            _ => None,
+                        })
+                        .and_then(|v| match v {
+                            Value::Array(a) => a.get_bytes(b"maxwidth"),
+                            _ => None,
+                        })
+                        .and_then(|v| match v {
+                            Value::Array(a) => a.get_bytes(b"default").cloned(),
+                            _ => None,
+                        })
+                        .unwrap_or(Value::Null);
+                    let proxy_args = routes
+                        .get_bytes(b"/oembed/1.0/proxy")
+                        .and_then(|v| match v {
+                            Value::Array(a) => a.get_bytes(b"args"),
+                            _ => None,
+                        })
+                        .and_then(|v| match v {
+                            Value::Array(a) => Some(a),
+                            _ => None,
+                        });
+                    let proxy_mw = proxy_args
+                        .and_then(|a| a.get_bytes(b"maxwidth"))
+                        .and_then(|v| match v {
+                            Value::Array(a) => a.get_bytes(b"default").cloned(),
+                            _ => None,
+                        })
+                        .unwrap_or(Value::Null);
+                    let proxy_disc = proxy_args
+                        .and_then(|a| a.get_bytes(b"discover"))
+                        .and_then(|v| match v {
+                            Value::Array(a) => a.get_bytes(b"default").cloned(),
+                            _ => None,
+                        })
+                        .unwrap_or(Value::Null);
+                    let proxy_enum = proxy_args
+                        .and_then(|a| a.get_bytes(b"format"))
+                        .and_then(|v| match v {
+                            Value::Array(a) => a.get_bytes(b"enum").cloned(),
+                            _ => None,
+                        })
+                        .unwrap_or(Value::Null);
+                    put(&mut out, "embed_maxwidth", embed_mw);
+                    put(&mut out, "proxy_maxwidth", proxy_mw);
+                    put(&mut out, "proxy_discover", proxy_disc);
+                    put(&mut out, "proxy_format_enum", proxy_enum);
+                }
+                "get_item" => {
+                    let url = args.get(1).and_then(Json::as_str).unwrap_or("");
+                    let pid_ov = args.get(2).and_then(Json::as_i64);
+                    if let Some(pid) = pid_ov {
+                        ctx.hooks().add(
+                            "oembed_request_post_id",
+                            "wprs_oembed_pid",
+                            10,
+                            Callback {
+                                accepted_args: 2,
+                                function: Arc::new(move |_, _| Value::Int(pid)),
+                            },
+                        );
+                    }
+                    let mut req = PhpArray::new();
+                    put(&mut req, "url", text(url));
+                    put(&mut req, "maxwidth", Value::Int(500));
+                    let res = ctrl
+                        .get_item(ctx, &req)
+                        .map_err(|_| QueryError::Unsupported("oembed_controller get_item"))?;
+                    if pid_ov.is_some() {
+                        ctx.hooks()
+                            .remove("oembed_request_post_id", "wprs_oembed_pid", 10);
+                    }
+                    match res {
+                        Err((code, status)) => {
+                            put(&mut out, "error", text(code));
+                            put(&mut out, "status", Value::Int(i64::from(status)));
+                        }
+                        Ok(data) => {
+                            if let Value::Array(d) = data {
+                                put(
+                                    &mut out,
+                                    "type",
+                                    d.get_bytes(b"type").cloned().unwrap_or(Value::Null),
+                                );
+                                put(
+                                    &mut out,
+                                    "title",
+                                    d.get_bytes(b"title").cloned().unwrap_or(Value::Null),
+                                );
+                                put(
+                                    &mut out,
+                                    "width",
+                                    d.get_bytes(b"width").cloned().unwrap_or(Value::Null),
+                                );
+                            }
+                        }
+                    }
+                }
+                "get_proxy_item" => {
+                    let url = args.get(1).and_then(Json::as_str).unwrap_or("");
+                    ctx.hooks().add(
+                        "pre_http_request",
+                        "wprs_proxy_http",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(|_, _| {
+                                let mut resp = PhpArray::new();
+                                resp.insert(Key::from_bytes(b"code".to_vec()), Value::Int(200));
+                                resp.insert(Key::from_bytes(b"message".to_vec()), text("OK"));
+                                let mut r = PhpArray::new();
+                                r.insert(
+                                    Key::from_bytes(b"headers".to_vec()),
+                                    Value::Array(PhpArray::new()),
+                                );
+                                r.insert(
+                                    Key::from_bytes(b"body".to_vec()),
+                                    text(r#"{"type":"link","title":"Proxied Video","provider_name":"YouTube"}"#),
+                                );
+                                r.insert(Key::from_bytes(b"response".to_vec()), Value::Array(resp));
+                                Value::Array(r)
+                            }),
+                        },
+                    );
+                    let ttl_seen = Arc::new(Mutex::new(None::<i64>));
+                    let ttl_seen_c = Arc::clone(&ttl_seen);
+                    ctx.hooks().add(
+                        "rest_oembed_ttl",
+                        "wprs_proxy_ttl",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_, args| {
+                                *ttl_seen_c.lock().unwrap() = args.first().map(Value::to_int);
+                                Value::Int(3600)
+                            }),
+                        },
+                    );
+                    ctx.hooks().add(
+                        "oembed_result",
+                        "wprs_proxy_res",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(|_, args| {
+                                let h = args
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                text(&format!("<proxied>{h}</proxied>"))
+                            }),
+                        },
+                    );
+                    let mut req = PhpArray::new();
+                    put(&mut req, "url", text(url));
+                    put(&mut req, "format", text("json"));
+                    put(&mut req, "maxwidth", Value::Int(600));
+                    put(&mut req, "discover", Value::Bool(false));
+                    let serialized =
+                        wprs_php::php_serialize(&Value::Array(req.clone())).unwrap_or_default();
+                    let cache_key = format!("oembed_{}", wprs_php::functions::md5_hex(&serialized));
+                    let _ = wprs_options::transients::delete(ctx, &cache_key);
+                    let res = ctrl
+                        .get_proxy_item(ctx, &req)
+                        .map_err(|_| QueryError::Unsupported("oembed_controller get_proxy_item"))?;
+                    let cached_after = wprs_options::transients::get(ctx, &cache_key)
+                        .map(|v| v.to_bool())
+                        .unwrap_or(false);
+                    let _ = wprs_options::transients::delete(ctx, &cache_key);
+                    ctx.hooks().remove("oembed_result", "wprs_proxy_res", 10);
+                    ctx.hooks().remove("rest_oembed_ttl", "wprs_proxy_ttl", 10);
+                    ctx.hooks()
+                        .remove("pre_http_request", "wprs_proxy_http", 10);
+                    if let Ok(Value::Array(d)) = res {
+                        put(
+                            &mut out,
+                            "title",
+                            d.get_bytes(b"title").cloned().unwrap_or(Value::Null),
+                        );
+                        put(
+                            &mut out,
+                            "html",
+                            d.get_bytes(b"html").cloned().unwrap_or(Value::Null),
+                        );
+                    } else {
+                        put(&mut out, "title", Value::Null);
+                        put(&mut out, "html", Value::Null);
+                    }
+                    put(
+                        &mut out,
+                        "ttl_seen",
+                        ttl_seen.lock().unwrap().map_or(Value::Null, Value::Int),
+                    );
+                    put(&mut out, "was_cached", Value::Bool(cached_after));
+                }
+                _ => {
+                    put(&mut out, "error", text("unknown_mode"));
+                }
+            }
+            Value::Array(out)
+        }
+        "wp_embed_class" => {
+            use crate::embed_helpers::WpEmbed;
+            let mode = args.first().and_then(Json::as_str).unwrap_or("");
+            match mode {
+                "construct" => {
+                    let mut e = WpEmbed::new();
+                    e.construct(ctx);
+                    let mut out = PhpArray::new();
+                    let hf = |ctx: &mut crate::Ctx, hook: &str, cb: &str| {
+                        ctx.hooks().has(hook, Some(cb), None)
+                    };
+                    put(
+                        &mut out,
+                        "the_content_run",
+                        hf(ctx, "the_content", "wp_embed::run_shortcode"),
+                    );
+                    put(
+                        &mut out,
+                        "the_content_auto",
+                        hf(ctx, "the_content", "wp_embed::autoembed"),
+                    );
+                    put(
+                        &mut out,
+                        "widget_text_run",
+                        hf(ctx, "widget_text_content", "wp_embed::run_shortcode"),
+                    );
+                    put(
+                        &mut out,
+                        "widget_block_auto",
+                        hf(ctx, "widget_block_content", "wp_embed::autoembed"),
+                    );
+                    put(
+                        &mut out,
+                        "edit_form_advanced",
+                        hf(ctx, "edit_form_advanced", "wp_embed::maybe_run_ajax_cache"),
+                    );
+                    put(
+                        &mut out,
+                        "edit_page_form",
+                        hf(ctx, "edit_page_form", "wp_embed::maybe_run_ajax_cache"),
+                    );
+                    for tag in ["the_content", "widget_text_content", "widget_block_content"] {
+                        ctx.hooks().remove(tag, "wp_embed::run_shortcode", 8);
+                        ctx.hooks().remove(tag, "wp_embed::autoembed", 8);
+                    }
+                    for tag in ["edit_form_advanced", "edit_page_form"] {
+                        ctx.hooks()
+                            .remove(tag, "wp_embed::maybe_run_ajax_cache", 10);
+                    }
+                    Value::Array(out)
+                }
+                "maybe_run_ajax_cache" => {
+                    let pid = args.get(1).and_then(Json::as_i64);
+                    let has_msg = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+                    let e = WpEmbed::new();
+                    text(&e.maybe_run_ajax_cache(ctx, pid, has_msg))
+                }
+                "run_shortcode_and_autoembed" => {
+                    let mut e = WpEmbed::new();
+                    e.post_id = Some(1001);
+                    e.usecache = false;
+                    let ttl_fired = Arc::new(Mutex::new(false));
+                    let ttl_fired_c = Arc::clone(&ttl_fired);
+                    let disc_fired = Arc::new(Mutex::new(false));
+                    let disc_fired_c = Arc::clone(&disc_fired);
+                    ctx.hooks().add(
+                        "oembed_ttl",
+                        "wprs_emb_ttl",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_, _| {
+                                *ttl_fired_c.lock().unwrap() = true;
+                                Value::Int(3600)
+                            }),
+                        },
+                    );
+                    ctx.hooks().add(
+                        "embed_oembed_discover",
+                        "wprs_emb_disc",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_, _| {
+                                *disc_fired_c.lock().unwrap() = true;
+                                Value::Bool(false)
+                            }),
+                        },
+                    );
+                    ctx.hooks().add(
+                        "pre_oembed_result",
+                        "wprs_emb_pre",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_, args| {
+                                let u = args
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                if u == "https://mock.example.com/v1" {
+                                    return text(
+                                        r#"<iframe src="https://mock.example.com/embed/v1"></iframe>"#,
+                                    );
+                                }
+                                args.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                    ctx.hooks().add(
+                        "embed_oembed_html",
+                        "wprs_emb_html",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_, args| {
+                                let h = args
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                text(&format!("<div class=\"emb\">{h}</div>"))
+                            }),
+                        },
+                    );
+                    let sc_res = e.run_shortcode(
+                        ctx,
+                        "Before [embed]https://mock.example.com/v1[/embed] After",
+                        &Value::Null,
+                    );
+                    let ae_line = e.autoembed(
+                        ctx,
+                        "Line1\nhttps://mock.example.com/v1\nLine2",
+                        &Value::Null,
+                    );
+                    let ae_p = e.autoembed(ctx, "<p>https://mock.example.com/v1</p>", &Value::Null);
+                    let ae_cb = e.autoembed_callback(
+                        ctx,
+                        "<p>",
+                        "https://mock.example.com/v1",
+                        "</p>",
+                        &Value::Null,
+                    );
+                    ctx.hooks().remove("embed_oembed_html", "wprs_emb_html", 10);
+                    ctx.hooks().remove("pre_oembed_result", "wprs_emb_pre", 10);
+                    ctx.hooks()
+                        .remove("embed_oembed_discover", "wprs_emb_disc", 10);
+                    ctx.hooks().remove("oembed_ttl", "wprs_emb_ttl", 10);
+                    e.delete_oembed_caches(ctx, 1001);
+                    let mut out = PhpArray::new();
+                    put(&mut out, "run_shortcode", text(&sc_res));
+                    put(&mut out, "autoembed_line", text(&ae_line));
+                    put(&mut out, "autoembed_p", text(&ae_p));
+                    put(&mut out, "autoembed_cb", text(&ae_cb));
+                    put(
+                        &mut out,
+                        "ttl_fired",
+                        Value::Bool(*ttl_fired.lock().unwrap()),
+                    );
+                    put(
+                        &mut out,
+                        "disc_fired",
+                        Value::Bool(*disc_fired.lock().unwrap()),
+                    );
+                    Value::Array(out)
+                }
+                "cache_and_delete" => {
+                    let pid = args.get(1).and_then(Json::as_i64).unwrap_or(1001);
+                    let mut e = WpEmbed::new();
+                    e.delete_oembed_caches(ctx, pid);
+                    let types_seen = Arc::new(Mutex::new(false));
+                    let types_seen_c = Arc::clone(&types_seen);
+                    ctx.hooks().add(
+                        "embed_cache_oembed_types",
+                        "wprs_emb_types",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_, _| {
+                                *types_seen_c.lock().unwrap() = true;
+                                let mut a = PhpArray::new();
+                                a.insert(Key::Int(0), text("page"));
+                                Value::Array(a)
+                            }),
+                        },
+                    );
+                    let _ = e.cache_oembed(ctx, pid, &Value::Null);
+                    ctx.hooks()
+                        .remove("embed_cache_oembed_types", "wprs_emb_types", 10);
+                    let prefix = ctx.database.prefix().to_string();
+                    let _ = ctx.database.execute(
+                        &mut ctx.connection,
+                        &format!(
+                            "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES ({pid}, '_oembed_testkey', '<div>cached</div>'), ({pid}, '_oembed_time_testkey', '12345')"
+                        ),
+                    );
+                    let _ = ctx.cache.delete(&Value::Int(pid), b"post_meta");
+                    let before = wprs_query::cache::get_meta_single(
+                        ctx,
+                        wprs_query::cache::MetaGroup::Post,
+                        pid,
+                        b"_oembed_testkey",
+                    )
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default();
+                    e.delete_oembed_caches(ctx, pid);
+                    let after = wprs_query::cache::get_meta_single(
+                        ctx,
+                        wprs_query::cache::MetaGroup::Post,
+                        pid,
+                        b"_oembed_testkey",
+                    )
+                    .ok()
+                    .flatten()
+                    .unwrap_or_default();
+                    let mut out = PhpArray::new();
+                    put(
+                        &mut out,
+                        "types_filter_seen",
+                        Value::Bool(*types_seen.lock().unwrap()),
+                    );
+                    put(&mut out, "before", Value::String(before));
+                    put(&mut out, "after", Value::String(after));
+                    Value::Array(out)
+                }
+                "find_oembed_post_id" => {
+                    let e = WpEmbed::new();
+                    let k = wprs_php::functions::md5_hex(b"oembed-cache-find-test-key");
+                    let missing = e.find_oembed_post_id(ctx, "nonexistent-oembed-key-xyz");
+                    let prefix = ctx.database.prefix().to_string();
+                    let esc_k =
+                        String::from_utf8_lossy(&wprs_db::esc_sql(k.as_bytes())).into_owned();
+                    let _ = ctx.database.execute(
+                        &mut ctx.connection,
+                        &format!(
+                            "INSERT INTO {prefix}posts (post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (0, NOW(), UTC_TIMESTAMP(), '<div>cached</div>', '', '', 'publish', 'closed', 'closed', '', '{esc_k}', '', '', NOW(), UTC_TIMESTAMP(), '', 0, '', 0, 'oembed_cache', '', 0)"
+                        ),
+                    );
+                    let inserted = ctx
+                        .database
+                        .query_rows(
+                            &mut ctx.connection,
+                            &format!(
+                                "SELECT ID FROM {prefix}posts WHERE post_type = 'oembed_cache' AND post_name = '{esc_k}' ORDER BY ID DESC LIMIT 1"
+                            ),
+                        )
+                        .ok()
+                        .and_then(|rows| {
+                            rows.first()
+                                .and_then(|r| r.iter().find(|(c, _)| c == "ID"))
+                                .and_then(|(_, v)| v.as_deref())
+                                .map(|b| Value::String(b.to_vec()).to_int())
+                        })
+                        .unwrap_or(0);
+                    let found1 = e.find_oembed_post_id(ctx, &k);
+                    let found2 = e.find_oembed_post_id(ctx, &k);
+                    let _ = ctx.database.execute(
+                        &mut ctx.connection,
+                        &format!("DELETE FROM {prefix}posts WHERE ID = {inserted}"),
+                    );
+                    let _ = ctx.cache.delete(&text(&k), b"oembed_cache_post");
+                    let mut out = PhpArray::new();
+                    put(&mut out, "missing", missing.map_or(Value::Null, Value::Int));
+                    put(
+                        &mut out,
+                        "found_matches_1",
+                        Value::Bool(found1 == Some(inserted)),
+                    );
+                    put(
+                        &mut out,
+                        "found_matches_2",
+                        Value::Bool(found2 == Some(inserted)),
+                    );
+                    Value::Array(out)
+                }
+                _ => text("unknown_mode"),
+            }
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

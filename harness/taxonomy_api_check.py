@@ -2969,6 +2969,36 @@ def imagick_customize_image_calls(fixture=None):
     return calls
 
 
+def oembed_classes_calls():
+    calls = []
+
+    def add(fn, args):
+        calls.append({'fn': fn, 'args': args})
+
+    # WP_oEmbed: _add_provider_early, _remove_provider_early, sanitize_provider, oembed_providers
+    add('oembed_early_and_sanitize', [])
+    # WP_oEmbed: __call, _fetch_with_format, oembed_fetch_url, oembed_remote_get_args, oembed_linktypes, pre_oembed_result, oembed_result
+    add('oembed_call_and_fetch', [])
+    # WP_oEmbed_Controller: register_routes, oembed_default_width
+    add('oembed_controller', ['register_routes', None])
+    add('oembed_controller', ['register_routes', 720])
+    # WP_oEmbed_Controller: get_item, oembed_request_post_id
+    add('oembed_controller', ['get_item', 'https://unknown.example.com/nope', None])
+    add('oembed_controller', ['get_item', 'https://unknown.example.com/override', 1001])
+    # WP_oEmbed_Controller: get_proxy_item, oembed_result, rest_oembed_ttl
+    add('oembed_controller', ['get_proxy_item', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'])
+    # WP_Embed: __construct, maybe_run_ajax_cache, run_shortcode, shortcode, autoembed, autoembed_callback, cache_oembed, delete_oembed_caches, find_oembed_post_id + 4 hooks
+    add('wp_embed_class', ['construct'])
+    add('wp_embed_class', ['maybe_run_ajax_cache', None, False])
+    add('wp_embed_class', ['maybe_run_ajax_cache', 1001, False])
+    add('wp_embed_class', ['maybe_run_ajax_cache', 1001, True])
+    add('wp_embed_class', ['run_shortcode_and_autoembed'])
+    add('wp_embed_class', ['cache_and_delete', 1001])
+    add('wp_embed_class', ['find_oembed_post_id'])
+
+    return calls
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3007,6 +3037,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:rest-attachments-controller', native, root, local, binary, config, selected, rest_attachments_controller_calls(fixture))
         + run_suite('taxonomy-api:ability-categories-upgrader', native, root, local, binary, config, selected, ability_categories_upgrader_calls(fixture))
         + run_suite('taxonomy-api:imagick-customize-image', native, root, local, binary, config, selected, imagick_customize_image_calls(fixture))
+        + run_suite('taxonomy-api:oembed-classes', native, root, local, binary, config, selected, oembed_classes_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

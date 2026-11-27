@@ -333,11 +333,112 @@ pub fn wp_remote_request<C: HttpContext>(
     execute_request(ctx, url, &mut resolved)
 }
 
+fn pre_http_response_from_value(pre: Value) -> Result<HttpResponse, HttpError> {
+    match pre {
+        Value::Object { class, properties } if class == "WP_Error" => {
+            let mut code = "http_request_failed".to_string();
+            let mut message = String::new();
+            if let Some(Value::Array(errors)) =
+                properties.get(&wprs_php::Key::from_bytes(b"errors".to_vec()))
+                && let Some((k, v)) = errors.iter().next()
+            {
+                if let wprs_php::Key::String(kb) = k {
+                    code = String::from_utf8_lossy(kb).into_owned();
+                }
+                if let Value::Array(msgs) = v
+                    && let Some((_, first_msg)) = msgs.iter().next()
+                {
+                    message = String::from_utf8_lossy(&first_msg.to_string_bytes()).into_owned();
+                }
+            }
+            Err(HttpError::new(code, message))
+        }
+        Value::Array(arr) => {
+            let body = arr
+                .get(&wprs_php::Key::from_bytes(b"body".to_vec()))
+                .map(Value::to_string_bytes)
+                .unwrap_or_default();
+            let mut code = 200_u16;
+            let mut message = String::new();
+            if let Some(Value::Array(resp)) =
+                arr.get(&wprs_php::Key::from_bytes(b"response".to_vec()))
+            {
+                if let Some(c) = resp.get(&wprs_php::Key::from_bytes(b"code".to_vec())) {
+                    code = c.to_int().clamp(0, u16::MAX as i64) as u16;
+                }
+                if let Some(m) = resp.get(&wprs_php::Key::from_bytes(b"message".to_vec())) {
+                    message = String::from_utf8_lossy(&m.to_string_bytes()).into_owned();
+                }
+            }
+            let mut headers = CaseInsensitiveHeaders::default();
+            if let Some(Value::Array(hdrs)) =
+                arr.get(&wprs_php::Key::from_bytes(b"headers".to_vec()))
+            {
+                for (k, v) in hdrs.iter() {
+                    if let wprs_php::Key::String(kb) = k {
+                        headers.insert(
+                            String::from_utf8_lossy(kb),
+                            String::from_utf8_lossy(&v.to_string_bytes()).into_owned(),
+                        );
+                    }
+                }
+            }
+            Ok(HttpResponse {
+                headers,
+                body,
+                response: ResponseStatus { code, message },
+                cookies: Vec::new(),
+                filename: None,
+            })
+        }
+        _ => Err(HttpError::new(
+            "http_request_failed",
+            "Invalid pre_http_request response.",
+        )),
+    }
+}
+
 fn execute_request<C: HttpContext>(
     ctx: &mut C,
     raw_url: &str,
     resolved: &mut ResolvedArgs,
 ) -> Result<HttpResponse, HttpError> {
+    let mut parsed_args_arr = wprs_php::PhpArray::new();
+    parsed_args_arr.insert(
+        wprs_php::Key::from_bytes(b"method".to_vec()),
+        Value::String(resolved.method.as_bytes().to_vec()),
+    );
+    parsed_args_arr.insert(
+        wprs_php::Key::from_bytes(b"timeout".to_vec()),
+        Value::Float(resolved.timeout),
+    );
+    parsed_args_arr.insert(
+        wprs_php::Key::from_bytes(b"redirection".to_vec()),
+        Value::Int(i64::from(resolved.redirection)),
+    );
+    parsed_args_arr.insert(
+        wprs_php::Key::from_bytes(b"reject_unsafe_urls".to_vec()),
+        Value::Bool(resolved.reject_unsafe_urls),
+    );
+    if let Some(limit) = resolved.limit_response_size {
+        parsed_args_arr.insert(
+            wprs_php::Key::from_bytes(b"limit_response_size".to_vec()),
+            Value::Int(limit as i64),
+        );
+    }
+    let pre = apply_filters(
+        ctx,
+        "pre_http_request",
+        Value::Bool(false),
+        &[
+            Value::Array(parsed_args_arr),
+            Value::String(raw_url.as_bytes().to_vec()),
+        ],
+    );
+    if pre != Value::Bool(false) {
+        return pre_http_response_from_value(pre);
+    }
+
     let mut url = if resolved.reject_unsafe_urls {
         wp_http_validate_url(ctx, raw_url).unwrap_or_default()
     } else {
