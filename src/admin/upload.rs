@@ -581,6 +581,40 @@ fn bulk(ctx: &mut Ctx, request: &Request, action: &[u8]) -> Result<Mode> {
             let location = login::add_query_arg(ctx, &[(key, Value::Int(changed))], &location)?;
             Ok(Mode::Redirect(lossy(&location)))
         }
-        _ => unsupported("upload.php bulk actions other than delete, attach and detach"),
+        _ => {
+            let filtered = apply_upload_bulk_actions_filter(
+                ctx,
+                "upload",
+                &lossy(&location),
+                &lossy(action),
+                &ids,
+            );
+            Ok(Mode::Redirect(filtered))
+        }
     }
+}
+
+/// Applies `wp-admin/upload.php`'s `handle_bulk_actions-{$screen}` filter.
+pub(crate) fn apply_upload_bulk_actions_filter(
+    ctx: &mut Ctx,
+    screen: &str,
+    location: &str,
+    action: &str,
+    post_ids: &[i64],
+) -> String {
+    let mut ids_arr = PhpArray::new();
+    for (i, id) in post_ids.iter().enumerate() {
+        ids_arr.insert(Key::Int(i as i64), Value::Int(*id));
+    }
+    let hook = format!("handle_bulk_actions-{screen}");
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        &hook,
+        Value::String(location.as_bytes().to_vec()),
+        &[
+            Value::String(action.as_bytes().to_vec()),
+            Value::Array(ids_arr),
+        ],
+    );
+    lossy(&filtered.to_string_bytes())
 }

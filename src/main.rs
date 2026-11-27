@@ -5,6 +5,7 @@ mod ai_obj_vectors;
 mod assets;
 mod author_template_vectors;
 mod autoload_vectors;
+mod block_bindings_term_data;
 mod block_helpers;
 mod block_helpers_vectors;
 mod block_objects_vectors;

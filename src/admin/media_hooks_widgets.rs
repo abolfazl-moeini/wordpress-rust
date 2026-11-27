@@ -633,3 +633,86 @@ pub(crate) fn widget_media_sub_render(ctx: &mut Ctx, kind: &str, instance: &Valu
         _ => String::new(),
     }
 }
+
+// ---------------------------------------------------------------------------
+// wp-includes/widgets/class-wp-widget-tag-cloud.php
+// ---------------------------------------------------------------------------
+
+/// Port of `wp-includes/widgets/class-wp-widget-tag-cloud.php::WP_Widget_Tag_Cloud`.
+pub(crate) struct WpWidgetTagCloud;
+
+impl WpWidgetTagCloud {
+    /// `WP_Widget_Tag_Cloud::_get_current_taxonomy( $instance )`.
+    pub(crate) fn get_current_taxonomy(
+        reg: &wprs_model::taxonomy_api::TaxonomyRegistry,
+        instance: &Value,
+    ) -> String {
+        if let Value::Array(a) = instance
+            && let Some(tax) = a.get(&key("taxonomy"))
+        {
+            let s = String::from_utf8_lossy(&tax.to_string_bytes()).into_owned();
+            if !s.is_empty() && reg.get(s.as_bytes()).is_some() {
+                return s;
+            }
+        }
+        "post_tag".to_string()
+    }
+
+    /// `WP_Widget_Tag_Cloud::widget( $args, $instance )` hooks:
+    /// `widget_tag_cloud_args`, `widget_title`, `navigation_widgets_format`.
+    pub(crate) fn widget_hooks(
+        ctx: &mut Ctx,
+        reg: &wprs_model::taxonomy_api::TaxonomyRegistry,
+        instance: &Value,
+    ) -> Value {
+        let current_taxonomy = Self::get_current_taxonomy(reg, instance);
+        let raw_title = match instance {
+            Value::Array(a) => a
+                .get(&key("title"))
+                .filter(|v| v.to_bool())
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned()),
+            _ => None,
+        }
+        .unwrap_or_else(|| {
+            if current_taxonomy == "post_tag" {
+                "Tags".to_string()
+            } else if current_taxonomy == "category" {
+                "Categories".to_string()
+            } else {
+                "Tags".to_string()
+            }
+        });
+
+        let show_count = match instance {
+            Value::Array(a) => a.get(&key("count")).is_some_and(Value::to_bool),
+            _ => false,
+        };
+
+        let mut tc_args = PhpArray::new();
+        tc_args.insert(key("taxonomy"), text(&current_taxonomy));
+        tc_args.insert(key("echo"), Value::Bool(false));
+        tc_args.insert(key("show_count"), Value::Bool(show_count));
+        let filtered_args = apply_filters(
+            ctx,
+            "widget_tag_cloud_args",
+            Value::Array(tc_args),
+            std::slice::from_ref(instance),
+        );
+
+        let title = apply_filters(
+            ctx,
+            "widget_title",
+            text(&raw_title),
+            &[instance.clone(), text("tag_cloud")],
+        );
+
+        let format = apply_filters(ctx, "navigation_widgets_format", text("xhtml"), &[]);
+
+        let mut out = PhpArray::new();
+        out.insert(key("taxonomy"), text(&current_taxonomy));
+        out.insert(key("title"), title);
+        out.insert(key("tag_cloud_args"), filtered_args);
+        out.insert(key("format"), format);
+        Value::Array(out)
+    }
+}

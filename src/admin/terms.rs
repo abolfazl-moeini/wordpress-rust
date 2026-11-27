@@ -9,9 +9,179 @@ use super::routes::Screen;
 use super::{Result, require_unhooked, unsupported};
 use crate::{Ctx, login};
 use wprs_feeds::Response;
-use wprs_php::Value;
+use wprs_php::{Key, PhpArray, Value};
 use wprs_query::{QueryContext as _, Row};
 use wprs_theme::ThemeContext as _;
+
+/// Optional output buffer for callbacks hooked into `edit-tags.php` / `edit-tag-form.php` actions.
+#[derive(Debug, Default)]
+pub(crate) struct TermFormHookOutput(pub String);
+
+fn key(s: &str) -> Key {
+    Key::from_bytes(s.as_bytes().to_vec())
+}
+
+fn fire_action_html(ctx: &mut Ctx, hook: &str, args: &[Value], out: &mut String) {
+    ctx.theme_state()
+        .features
+        .get_mut::<TermFormHookOutput>()
+        .0
+        .clear();
+    wprs_hooks::do_action(ctx, hook, args);
+    let chunk = std::mem::take(&mut ctx.theme_state().features.get_mut::<TermFormHookOutput>().0);
+    out.push_str(&chunk);
+}
+
+fn fire_action_deprecated_html(
+    ctx: &mut Ctx,
+    hook: &str,
+    args: &[Value],
+    version: &str,
+    replacement: &str,
+    out: &mut String,
+) {
+    ctx.theme_state()
+        .features
+        .get_mut::<TermFormHookOutput>()
+        .0
+        .clear();
+    wprs_hooks::do_action_deprecated(
+        ctx,
+        hook,
+        args,
+        version.as_bytes(),
+        replacement.as_bytes(),
+        b"",
+        false,
+    );
+    let chunk = std::mem::take(&mut ctx.theme_state().features.get_mut::<TermFormHookOutput>().0);
+    out.push_str(&chunk);
+}
+
+fn parent_zero_obj() -> Value {
+    let mut props = PhpArray::new();
+    props.insert(key("parent"), Value::Int(0));
+    Value::Object {
+        class: "stdClass".to_owned(),
+        properties: props,
+    }
+}
+
+fn term_row_object(term: &Row) -> Value {
+    let mut props = PhpArray::new();
+    props.insert(key("term_id"), Value::Int(int(&field(term, "term_id"))));
+    props.insert(key("name"), Value::String(field(term, "name")));
+    props.insert(key("slug"), Value::String(field(term, "slug")));
+    props.insert(
+        key("term_group"),
+        Value::Int(int(&field(term, "term_group"))),
+    );
+    props.insert(
+        key("term_taxonomy_id"),
+        Value::Int(int(&field(term, "term_taxonomy_id"))),
+    );
+    props.insert(key("taxonomy"), Value::String(field(term, "taxonomy")));
+    props.insert(
+        key("description"),
+        Value::String(field(term, "description")),
+    );
+    props.insert(key("parent"), Value::Int(int(&field(term, "parent"))));
+    props.insert(key("count"), Value::Int(int(&field(term, "count"))));
+    props.insert(key("filter"), s("edit"));
+    Value::Object {
+        class: "WP_Term".to_owned(),
+        properties: props,
+    }
+}
+
+fn tax_object(tax: &Tax) -> Value {
+    let mut props = PhpArray::new();
+    props.insert(key("name"), s(tax.name));
+    props.insert(key("label"), s(tax.label));
+    props.insert(key("hierarchical"), Value::Bool(tax.hierarchical));
+    Value::Object {
+        class: "WP_Taxonomy".to_owned(),
+        properties: props,
+    }
+}
+
+/// Port of `wp-admin/includes/edit-tag-messages.php` including the
+/// `term_updated_messages` filter.
+pub(crate) fn term_updated_message(ctx: &mut Ctx, taxonomy: &str, msg_num: i64) -> Option<String> {
+    fn build_msgs(items: [&str; 7]) -> Value {
+        let mut arr = PhpArray::new();
+        for (i, item) in items.iter().enumerate() {
+            arr.insert(Key::Int(i as i64), s(item));
+        }
+        Value::Array(arr)
+    }
+
+    let mut messages = PhpArray::new();
+    messages.insert(
+        key("_item"),
+        build_msgs([
+            "",
+            "Item added.",
+            "Item deleted.",
+            "Item updated.",
+            "Item not added.",
+            "Item not updated.",
+            "Items deleted.",
+        ]),
+    );
+    messages.insert(
+        key("category"),
+        build_msgs([
+            "",
+            "Category added.",
+            "Category deleted.",
+            "Category updated.",
+            "Category not added.",
+            "Category not updated.",
+            "Categories deleted.",
+        ]),
+    );
+    messages.insert(
+        key("post_tag"),
+        build_msgs([
+            "",
+            "Tag added.",
+            "Tag deleted.",
+            "Tag updated.",
+            "Tag not added.",
+            "Tag not updated.",
+            "Tags deleted.",
+        ]),
+    );
+
+    let filtered =
+        wprs_hooks::apply_filters(ctx, "term_updated_messages", Value::Array(messages), &[]);
+    if msg_num == 0 {
+        return None;
+    }
+    let Value::Array(map) = filtered else {
+        return None;
+    };
+    let lookup = |bucket: &str| -> Option<String> {
+        let Value::Array(inner) = map.get(&key(bucket))? else {
+            return None;
+        };
+        let val = inner.get(&Key::Int(msg_num))?;
+        let text = lossy(&val.to_string_bytes());
+        if text.is_empty() || text == "0" {
+            None
+        } else {
+            Some(text)
+        }
+    };
+    if let Some(m) = lookup(taxonomy) {
+        return Some(m);
+    }
+    if map.get(&key(taxonomy)).is_none() {
+        return lookup("_item");
+    }
+    None
+}
 
 pub(crate) fn field(row: &Row, name: &str) -> Vec<u8> {
     row.iter()
@@ -263,7 +433,6 @@ pub(crate) fn require_term_hooks_unhooked(ctx: &mut Ctx, tax: &Tax) -> Result<()
         format!("edit_{t}_slug"),
         format!("edit_{t}_description"),
         format!("edit_{t}_parent"),
-        "editable_slug".into(),
         "get_edit_term_link".into(),
         "term_link".into(),
         "pre_term_link".into(),
@@ -272,9 +441,6 @@ pub(crate) fn require_term_hooks_unhooked(ctx: &mut Ctx, tax: &Tax) -> Result<()
         "wp_admin_notice_args".into(),
         "wp_admin_notice_markup".into(),
         "wp_admin_notice".into(),
-        "term_updated_messages".into(),
-        "redirect_term_location".into(),
-        "taxonomy_parent_dropdown_args".into(),
         "wp_dropdown_cats".into(),
         "list_cats".into(),
         "quick_edit_enabled_for_taxonomy".into(),
@@ -358,23 +524,39 @@ fn ancestors(ctx: &mut Ctx, tax: &Tax, term: &Row) -> Result<Vec<i64>> {
 /// rebuilt and stored when the option holds no array.
 fn term_hierarchy(ctx: &mut Ctx, tax: &Tax) -> Result<Vec<(i64, Vec<i64>)>> {
     let option_name = format!("{}_children", tax.name);
-    let Value::Array(children) = option(ctx, &option_name)? else {
-        return unsupported("rebuilding a missing term hierarchy option");
-    };
-    Ok(children
-        .iter()
-        .map(|(parent, kids)| {
-            let parent = match parent {
-                wprs_php::Key::Int(n) => *n,
-                wprs_php::Key::String(s) => int(s),
-            };
-            let kids = match kids {
-                Value::Array(kids) => kids.iter().map(|(_, k)| k.to_int()).collect(),
-                _ => Vec::new(),
-            };
-            (parent, kids)
-        })
-        .collect())
+    if let Value::Array(children) = option(ctx, &option_name)? {
+        return Ok(children
+            .iter()
+            .map(|(parent, kids)| {
+                let parent = match parent {
+                    wprs_php::Key::Int(n) => *n,
+                    wprs_php::Key::String(s) => int(s),
+                };
+                let kids = match kids {
+                    Value::Array(kids) => kids.iter().map(|(_, k)| k.to_int()).collect(),
+                    _ => Vec::new(),
+                };
+                (parent, kids)
+            })
+            .collect());
+    }
+    let prefix = ctx.table_prefix();
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT term_id, parent FROM {prefix}term_taxonomy WHERE taxonomy = '{}' AND parent > 0",
+            tax.name
+        ))
+        .map_err(|e| e.to_string())?;
+    let mut map: Vec<(i64, Vec<i64>)> = Vec::new();
+    for row in rows {
+        let tid = int(&field(&row, "term_id"));
+        let parent = int(&field(&row, "parent"));
+        match map.iter_mut().find(|(p, _)| *p == parent) {
+            Some((_, kids)) => kids.push(tid),
+            None => map.push((parent, vec![tid])),
+        }
+    }
+    Ok(map)
 }
 
 /// Term IDs shared by several taxonomies (pre-4.3 data that
@@ -640,19 +822,6 @@ fn prepare(
         "list_table_primary_column".into(),
         "default_hidden_columns".into(),
         "hidden_columns".into(),
-        "the_category".into(),
-        format!("{t}_pre_add_form"),
-        format!("{t}_term_new_form_tag"),
-        "add_tag_form_fields".into(),
-        format!("{t}_add_form_fields"),
-        format!("{t}_add_form"),
-        format!("after-{t}-table"),
-        "add_category_form_pre".into(),
-        "add_link_category_form_pre".into(),
-        "edit_link_category_form".into(),
-        "add_tag_form_pre".into(),
-        "edit_category_form".into(),
-        "add_tag_form".into(),
         "quick_edit_custom_box".into(),
         "load-categories.php".into(),
         "load-edit-link-categories.php".into(),
@@ -895,10 +1064,7 @@ fn render(ctx: &mut Ctx, admin: &mut Admin, table: &TermsTable) -> Result<String
         ));
     }
     out.push_str("\n<hr class=\"wp-header-end\">\n\n");
-    let message = match table.args.message {
-        n @ 1..=6 => Some(tax.messages[usize::try_from(n - 1).unwrap_or(0)]),
-        _ => None,
-    };
+    let message = term_updated_message(ctx, t, table.args.message);
     if let Some(message) = message {
         let class = if table.args.error { "error" } else { "updated" };
         out.push_str(&format!(
@@ -936,20 +1102,13 @@ fn render(ctx: &mut Ctx, admin: &mut Admin, table: &TermsTable) -> Result<String
     out.push_str("\n</form>\n\n");
     let import_link = login::admin_url(ctx, "import.php", "admin")?;
     let import_link = esc_url(ctx, &import_link)?;
-    if t == "category" {
-        let default = option(ctx, "default_category")?.to_int();
-        let name = get_term(ctx, tax, default)?.map_or(Vec::new(), |row| field(&row, "name"));
-        out.push_str(&format!(
-            "<div class=\"form-wrap edit-term-notes\">\n<p>\n\tDeleting a category does not delete the posts in that category. Instead, posts that were only assigned to the deleted category are set to the default category <strong>{}</strong>. The default category cannot be deleted.</p>\n",
-            lossy(&name)
-        ));
-        if admin.can(ctx, "import")? {
-            out.push_str(&format!("\t<p>\n\t\tCategories can be selectively converted to tags using the <a href=\"{import_link}\">category to tag converter</a>.\t</p>\n\t"));
-        }
-        out.push_str("</div>\n");
-    } else if t == "post_tag" && admin.can(ctx, "import")? {
-        out.push_str(&format!("<div class=\"form-wrap edit-term-notes\">\n<p>\n\tTags can be selectively converted to categories using the <a href=\"{import_link}\">tag to category converter</a>.\t</p>\n</div>\n\t"));
-    }
+    let can_import = admin.can(ctx, "import")?;
+    out.push_str(&render_edit_term_notes_and_after(
+        ctx,
+        tax,
+        can_import,
+        &import_link,
+    )?);
     if can_edit_terms {
         out.push_str("</div>\n</div><!-- /col-right -->\n\n</div><!-- /col-container -->\n");
     }
@@ -961,6 +1120,69 @@ fn render(ctx: &mut Ctx, admin: &mut Admin, table: &TermsTable) -> Result<String
     }
     out.push_str(&inline_edit(ctx, admin, table)?);
     Ok(out)
+}
+
+/// Renders the `edit-term-notes` block (applying `the_category`) and fires
+/// `after-{$taxonomy}-table`.
+pub(crate) fn render_edit_term_notes_and_after(
+    ctx: &mut Ctx,
+    tax: &Tax,
+    can_import: bool,
+    import_link: &str,
+) -> Result<String> {
+    let t = tax.name;
+    let mut out = String::new();
+    if t == "category" {
+        let default = option(ctx, "default_category")?.to_int();
+        let name = get_term(ctx, tax, default)?.map_or(Vec::new(), |row| field(&row, "name"));
+        let cat_name =
+            wprs_hooks::apply_filters(ctx, "the_category", Value::String(name), &[s(""), s("")])
+                .to_string_bytes();
+        out.push_str(&format!(
+            "<div class=\"form-wrap edit-term-notes\">\n<p>\n\tDeleting a category does not delete the posts in that category. Instead, posts that were only assigned to the deleted category are set to the default category <strong>{}</strong>. The default category cannot be deleted.</p>\n",
+            lossy(&cat_name)
+        ));
+        if can_import {
+            out.push_str(&format!("\t<p>\n\t\tCategories can be selectively converted to tags using the <a href=\"{import_link}\">category to tag converter</a>.\t</p>\n\t"));
+        }
+        out.push_str("</div>\n");
+    } else if t == "post_tag" && can_import {
+        out.push_str(&format!("<div class=\"form-wrap edit-term-notes\">\n<p>\n\tTags can be selectively converted to categories using the <a href=\"{import_link}\">tag to category converter</a>.\t</p>\n</div>\n\t"));
+    }
+    fire_action_html(ctx, &format!("after-{t}-table"), &[s(t)], &mut out);
+    Ok(out)
+}
+
+/// Applies `handle_bulk_actions-{$screen}` and, if a redirect URL is returned,
+/// applies `redirect_term_location`.
+pub(crate) fn apply_bulk_and_redirect_hooks(
+    ctx: &mut Ctx,
+    screen_id: &str,
+    tax: &Tax,
+    action: &str,
+    tag_ids: &[i64],
+) -> Option<String> {
+    let mut tags_arr = PhpArray::new();
+    for (i, id) in tag_ids.iter().enumerate() {
+        tags_arr.insert(Key::Int(i as i64), Value::Int(*id));
+    }
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        &format!("handle_bulk_actions-{screen_id}"),
+        Value::Bool(false),
+        &[s(action), Value::Array(tags_arr)],
+    );
+    if !filtered.to_bool() {
+        return None;
+    }
+    let loc = wprs_hooks::apply_filters(
+        ctx,
+        "redirect_term_location",
+        Value::String(filtered.to_string_bytes()),
+        &[tax_object(tax)],
+    )
+    .to_string_bytes();
+    Some(lossy(&loc))
 }
 
 /// WP_List_Table::search_box( $tax->labels->search_items, 'tag' ).
@@ -991,14 +1213,48 @@ fn search_box(ctx: &mut Ctx, table: &TermsTable) -> Result<String> {
 }
 
 /// The Add form (col-left) up to the opening of col-right.
-fn add_form(ctx: &mut Ctx, admin: &mut Admin, tax: &Tax) -> Result<String> {
+pub(crate) fn add_form(ctx: &mut Ctx, admin: &mut Admin, tax: &Tax) -> Result<String> {
     let t = tax.name;
     let mut out = String::from(
-        "<div id=\"col-container\" class=\"wp-clearfix\">\n\n<div id=\"col-left\">\n<div class=\"col-wrap\">\n\n\t\n<div class=\"form-wrap\">\n",
+        "<div id=\"col-container\" class=\"wp-clearfix\">\n\n<div id=\"col-left\">\n<div class=\"col-wrap\">\n\n\t",
     );
+    if t == "category" {
+        fire_action_deprecated_html(
+            ctx,
+            "add_category_form_pre",
+            &[parent_zero_obj()],
+            "3.0.0",
+            "{$taxonomy}_pre_add_form",
+            &mut out,
+        );
+    } else if t == "link_category" {
+        fire_action_deprecated_html(
+            ctx,
+            "add_link_category_form_pre",
+            &[parent_zero_obj()],
+            "3.0.0",
+            "{$taxonomy}_pre_add_form",
+            &mut out,
+        );
+    } else {
+        fire_action_deprecated_html(
+            ctx,
+            "add_tag_form_pre",
+            &[s(t)],
+            "3.0.0",
+            "{$taxonomy}_pre_add_form",
+            &mut out,
+        );
+    }
+    fire_action_html(ctx, &format!("{t}_pre_add_form"), &[s(t)], &mut out);
+    out.push_str("\n<div class=\"form-wrap\">\n");
     out.push_str(&format!(
-        "<h2>{}</h2>\n<form id=\"addtag\" method=\"post\" action=\"edit-tags.php\" class=\"validate\"\n\t>\n<input type=\"hidden\" name=\"action\" value=\"add-tag\" />\n<input type=\"hidden\" name=\"screen\" value=\"{}\" />\n<input type=\"hidden\" name=\"taxonomy\" value=\"{t}\" />\n<input type=\"hidden\" name=\"post_type\" value=\"{}\" />\n\t",
+        "<h2>{}</h2>\n<form id=\"addtag\" method=\"post\" action=\"edit-tags.php\" class=\"validate\"\n\t",
         tax.add_new_item,
+    ));
+    fire_action_html(ctx, &format!("{t}_term_new_form_tag"), &[], &mut out);
+    out.push_str(&format!(
+        ">\n<input type=\"hidden\" name=\"action\" value=\"add-tag\" />\n<input type=\"hidden\" name=\"screen\" value=\"{}\" />\n<input type=\"hidden\" name=\"taxonomy\" value=\"{t}\" />\n<input type=\"hidden\" name=\"post_type\" value=\"{}\" />\n\t",
         esc_attr(ctx, admin.screen.id.as_bytes())?,
         admin.screen.post_type
     ));
@@ -1006,30 +1262,95 @@ fn add_form(ctx: &mut Ctx, admin: &mut Admin, tax: &Tax) -> Result<String> {
     out.push_str(&format!("\n<div class=\"form-field form-required term-name-wrap\">\n\t<label for=\"tag-name\">Name</label>\n\t<input name=\"tag-name\" id=\"tag-name\" type=\"text\" value=\"\" size=\"40\" aria-required=\"true\" aria-describedby=\"name-description\" />\n\t<p id=\"name-description\">{NAME_FIELD_DESCRIPTION}</p>\n</div>\n<div class=\"form-field term-slug-wrap\">\n\t<label for=\"tag-slug\">Slug</label>\n\t<input name=\"slug\" id=\"tag-slug\" type=\"text\" value=\"\" size=\"40\" aria-describedby=\"slug-description\" />\n\t<p id=\"slug-description\">{SLUG_FIELD_DESCRIPTION}</p>\n</div>\n\t"));
     if tax.hierarchical {
         out.push_str("<div class=\"form-field term-parent-wrap\">\n\t<label for=\"parent\">Parent Category</label>\n\t\t");
-        out.push_str(&dropdown_categories(
+        let mut dd_args = PhpArray::new();
+        dd_args.insert(key("hide_empty"), Value::Int(0));
+        dd_args.insert(key("hide_if_empty"), Value::Bool(false));
+        dd_args.insert(key("taxonomy"), s(t));
+        dd_args.insert(key("name"), s("parent"));
+        dd_args.insert(key("orderby"), s("name"));
+        dd_args.insert(key("hierarchical"), Value::Bool(true));
+        dd_args.insert(key("show_option_none"), s("None"));
+        let filtered = wprs_hooks::apply_filters(
+            ctx,
+            "taxonomy_parent_dropdown_args",
+            Value::Array(dd_args),
+            &[s(t), s("new")],
+        );
+        let (dd_name, dd_none) = match &filtered {
+            Value::Array(a) => (
+                a.get(&key("name"))
+                    .map(|v| lossy(&v.to_string_bytes()))
+                    .unwrap_or_else(|| "parent".to_owned()),
+                a.get(&key("show_option_none"))
+                    .map(|v| lossy(&v.to_string_bytes()))
+                    .unwrap_or_else(|| "None".to_owned()),
+            ),
+            _ => ("parent".to_owned(), "None".to_owned()),
+        };
+        out.push_str(&dropdown_categories_with_none(
             ctx,
             tax,
-            "parent",
-            "parent",
+            &dd_name,
+            &dd_name,
             Some("parent-description"),
             None,
+            &dd_none,
         )?);
         out.push_str("\t\t\t\t<p id=\"parent-description\">Categories, unlike tags, can have a hierarchy. You might have a Jazz category, and under that have children categories for Bebop and Big Band. Totally optional.</p>\n\t</div>\n\t");
     }
-    out.push_str(&format!("<div class=\"form-field term-description-wrap\">\n\t<label for=\"tag-description\">Description</label>\n\t<textarea name=\"description\" id=\"tag-description\" rows=\"5\" cols=\"40\" aria-describedby=\"description-description\"></textarea>\n\t<p id=\"description-description\">{DESC_FIELD_DESCRIPTION}</p>\n</div>\n\n\t\t<p class=\"submit\">\n\t\t<input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"{}\"  />\t\t<span class=\"spinner\"></span>\n\t</p>\n\t</form></div>\n</div>\n</div><!-- /col-left -->\n\n<div id=\"col-right\">\n<div class=\"col-wrap\">\n", tax.add_new_item));
+    out.push_str(&format!("<div class=\"form-field term-description-wrap\">\n\t<label for=\"tag-description\">Description</label>\n\t<textarea name=\"description\" id=\"tag-description\" rows=\"5\" cols=\"40\" aria-describedby=\"description-description\"></textarea>\n\t<p id=\"description-description\">{DESC_FIELD_DESCRIPTION}</p>\n</div>\n\n\t"));
+    if !tax.hierarchical {
+        fire_action_html(ctx, "add_tag_form_fields", &[s(t)], &mut out);
+    }
+    fire_action_html(ctx, &format!("{t}_add_form_fields"), &[s(t)], &mut out);
+    out.push_str(&format!(
+        "\t<p class=\"submit\">\n\t\t<input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"{}\"  />\t\t<span class=\"spinner\"></span>\n\t</p>\n\t",
+        tax.add_new_item
+    ));
+    if t == "category" {
+        fire_action_deprecated_html(
+            ctx,
+            "edit_category_form",
+            &[parent_zero_obj()],
+            "3.0.0",
+            "{$taxonomy}_add_form",
+            &mut out,
+        );
+    } else if t == "link_category" {
+        fire_action_deprecated_html(
+            ctx,
+            "edit_link_category_form",
+            &[parent_zero_obj()],
+            "3.0.0",
+            "{$taxonomy}_add_form",
+            &mut out,
+        );
+    } else {
+        fire_action_deprecated_html(
+            ctx,
+            "add_tag_form",
+            &[s(t)],
+            "3.0.0",
+            "{$taxonomy}_add_form",
+            &mut out,
+        );
+    }
+    fire_action_html(ctx, &format!("{t}_add_form"), &[s(t)], &mut out);
+    out.push_str("</form></div>\n</div>\n</div><!-- /col-left -->\n\n<div id=\"col-right\">\n<div class=\"col-wrap\">\n");
     Ok(out)
 }
 
 /// wp_dropdown_categories() with hide_empty 0, orderby name, hierarchical
 /// and show_option_none 'None', for the term forms' parent field.
 /// `exclude_tree` drops a term and its descendants (the edit form).
-pub(crate) fn dropdown_categories(
+fn dropdown_categories_with_none(
     ctx: &mut Ctx,
     tax: &Tax,
     name: &str,
     id: &str,
     describedby: Option<&str>,
     selected_and_exclude: Option<(i64, i64)>,
+    show_option_none: &str,
 ) -> Result<String> {
     let prefix = ctx.table_prefix();
     let mut terms = ctx
@@ -1067,7 +1388,7 @@ pub(crate) fn dropdown_categories(
         ""
     };
     out.push_str(&format!(
-        "\t<option value='-1'{none_selected}>None</option>\n"
+        "\t<option value='-1'{none_selected}>{show_option_none}</option>\n"
     ));
     // Walker_CategoryDropdown through Walker::walk( $terms, 0 ).
     let mut lines: Vec<(Row, i64)> = Vec::new();
@@ -1902,12 +2223,6 @@ fn actions(
         &["_wp_http_referer", "_wpnonce", "error", "message", "paged"],
         &referer,
     )?;
-    for hook in [
-        format!("handle_bulk_actions-edit-{t}"),
-        "redirect_term_location".to_string(),
-    ] {
-        require_unhooked(ctx, &hook)?;
-    }
     let location = match current.as_slice() {
         b"add-tag" => {
             if let Some(ays) =
@@ -2056,8 +2371,31 @@ fn actions(
             if let Some(ays) = check_admin_referer(ctx, admin, request, "bulk-tags", "_wpnonce")? {
                 return Ok(Some(ays));
             }
-            // handle_bulk_actions-{$screen} leaves $location false.
-            return redirect_after(ctx, admin, tax, request, None, pagenum);
+            let screen = admin.screen.id.clone();
+            let mut tags_arr = PhpArray::new();
+            match delete_tags {
+                Some(Value::Array(items)) => {
+                    for (i, (_, v)) in items.iter().enumerate() {
+                        tags_arr.insert(Key::Int(i as i64), v.clone());
+                    }
+                }
+                Some(other) => {
+                    tags_arr.insert(Key::Int(0), other.clone());
+                }
+                None => {}
+            }
+            let filtered = wprs_hooks::apply_filters(
+                ctx,
+                &format!("handle_bulk_actions-{screen}"),
+                Value::Bool(false),
+                &[Value::String(current), Value::Array(tags_arr)],
+            );
+            let loc = if filtered.to_bool() {
+                Some(filtered.to_string_bytes())
+            } else {
+                None
+            };
+            return redirect_after(ctx, admin, tax, request, loc, pagenum);
         }
     };
     redirect_after(ctx, admin, tax, request, Some(location), pagenum)
@@ -2073,7 +2411,6 @@ fn redirect_after(
     location: Option<Vec<u8>>,
     pagenum: i64,
 ) -> Result<Option<Response>> {
-    let _ = tax;
     let location = match location {
         Some(location) => location,
         None if request
@@ -2085,12 +2422,18 @@ fn redirect_after(
         }
         None => return Ok(None),
     };
-    require_unhooked(ctx, "redirect_term_location")?;
     let location = if pagenum > 1 {
         add_args(ctx, &[("paged", Value::Int(pagenum))], &location)?
     } else {
         remove_args(ctx, &["paged"], &location)?
     };
+    let location = wprs_hooks::apply_filters(
+        ctx,
+        "redirect_term_location",
+        Value::String(location),
+        &[tax_object(tax)],
+    )
+    .to_string_bytes();
     let headers = page::response_headers(ctx, admin)?;
     login::redirect(ctx, headers, location, 302).map(Some)
 }
@@ -2136,20 +2479,7 @@ pub(crate) fn term_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
     admin.screen.post_type = post_type.into();
     admin.screen.id = format!("edit-{}", screen_tax.unwrap_or_default());
     admin.screen.taxonomy = screen_tax.unwrap_or_default().into();
-    for hook in [
-        "load-edit-tags.php",
-        "edit_category_form_pre",
-        "edit_link_category_form_pre",
-        "edit_link_category_form_fields",
-        "edit_link_category_form",
-        "edit_tag_form_pre",
-        "edit_category_form_fields",
-        "edit_tag_form_fields",
-        "edit_category_form",
-        "edit_tag_form",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
+    require_unhooked(ctx, "load-edit-tags.php")?;
     let tag_id = request
         .request("tag_ID")
         .filter(|v| !v.is_empty() && v != b"0");
@@ -2181,17 +2511,7 @@ pub(crate) fn term_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let Some(tax) = tax_by_name(&taxonomy) else {
         return permission_die(ctx, &admin, "Sorry, you are not allowed to edit this item.");
     };
-    let t = tax.name;
     require_term_hooks_unhooked(ctx, tax)?;
-    for hook in [
-        format!("{t}_pre_edit_form"),
-        format!("{t}_term_edit_form_tag"),
-        format!("{t}_term_edit_form_top"),
-        format!("{t}_edit_form_fields"),
-        format!("{t}_edit_form"),
-    ] {
-        require_unhooked(ctx, &hook)?;
-    }
     if !can(ctx, "edit_term", &[Value::Int(tag_id)])? {
         return permission_die(ctx, &admin, "Sorry, you are not allowed to edit this item.");
     }
@@ -2218,9 +2538,40 @@ pub(crate) fn term_screen(ctx: &mut Ctx, query: &str) -> Result<Response> {
 }
 
 /// wp-admin/edit-tag-form.php for a term read in the 'edit' context.
-fn edit_form(ctx: &mut Ctx, request: &Request, tax: &Tax, term: &Row) -> Result<String> {
+pub(crate) fn edit_form(ctx: &mut Ctx, request: &Request, tax: &Tax, term: &Row) -> Result<String> {
     let t = tax.name;
     let term_id = int(&field(term, "term_id"));
+    let term_obj = term_row_object(term);
+    let mut out = String::new();
+    // Back compat hooks before the Edit Term form.
+    if t == "category" {
+        fire_action_deprecated_html(
+            ctx,
+            "edit_category_form_pre",
+            std::slice::from_ref(&term_obj),
+            "3.0.0",
+            "{$taxonomy}_pre_edit_form",
+            &mut out,
+        );
+    } else if t == "link_category" {
+        fire_action_deprecated_html(
+            ctx,
+            "edit_link_category_form_pre",
+            std::slice::from_ref(&term_obj),
+            "3.0.0",
+            "{$taxonomy}_pre_edit_form",
+            &mut out,
+        );
+    } else {
+        fire_action_deprecated_html(
+            ctx,
+            "edit_tag_form_pre",
+            std::slice::from_ref(&term_obj),
+            "3.0.0",
+            "{$taxonomy}_pre_edit_form",
+            &mut out,
+        );
+    }
     let wp_http_referer = match request
         .request("wp_http_referer")
         .filter(|v| !v.is_empty() && v != b"0")
@@ -2231,19 +2582,26 @@ fn edit_form(ctx: &mut Ctx, request: &Request, tax: &Tax, term: &Row) -> Result<
         }
         None => Vec::new(),
     };
-    let mut out = format!("\n<div class=\"wrap\">\n<h1>{}</h1>\n\n", tax.edit_item);
-    let message = match request.request("message") {
-        None => None,
+    let msg_num = match request.request("message") {
+        None => 0,
         Some(value)
             if value.iter().all(u8::is_ascii_digit) && !value.is_empty() && value.len() < 10 =>
         {
-            match int(&value) {
-                n @ 1..=6 => Some(tax.messages[usize::try_from(n - 1).unwrap_or(0)]),
-                _ => None,
-            }
+            int(&value)
         }
         Some(_) => return unsupported("term.php with a non-numeric message"),
     };
+    let message = term_updated_message(ctx, t, msg_num);
+    fire_action_html(
+        ctx,
+        &format!("{t}_pre_edit_form"),
+        &[term_obj.clone(), s(t)],
+        &mut out,
+    );
+    out.push_str(&format!(
+        "\n<div class=\"wrap\">\n<h1>{}</h1>\n\n",
+        tax.edit_item
+    ));
     if let Some(message) = message {
         let class = if request.request("error").is_some() {
             "error"
@@ -2266,7 +2624,9 @@ fn edit_form(ctx: &mut Ctx, request: &Request, tax: &Tax, term: &Row) -> Result<
             "<div id=\"message\" class=\"notice notice-{class}\">{html}</div>"
         ));
     }
-    out.push_str("\n<div id=\"ajax-response\"></div>\n\n<form name=\"edittag\" id=\"edittag\" method=\"post\" action=\"edit-tags.php\" class=\"validate\"\n>\n<input type=\"hidden\" name=\"action\" value=\"editedtag\" />\n");
+    out.push_str("\n<div id=\"ajax-response\"></div>\n\n<form name=\"edittag\" id=\"edittag\" method=\"post\" action=\"edit-tags.php\" class=\"validate\"\n");
+    fire_action_html(ctx, &format!("{t}_term_edit_form_tag"), &[], &mut out);
+    out.push_str(">\n<input type=\"hidden\" name=\"action\" value=\"editedtag\" />\n");
     out.push_str(&format!(
         "<input type=\"hidden\" name=\"tag_ID\" value=\"{term_id}\" />\n<input type=\"hidden\" name=\"taxonomy\" value=\"{t}\" />\n"
     ));
@@ -2296,28 +2656,148 @@ fn edit_form(ctx: &mut Ctx, request: &Request, tax: &Tax, term: &Row) -> Result<
         &format!("update-tag_{term_id}"),
         "_wpnonce",
     )?);
+    fire_action_html(
+        ctx,
+        &format!("{t}_term_edit_form_top"),
+        &[term_obj.clone(), s(t)],
+        &mut out,
+    );
     // get_term( 'edit' ): esc_attr() of the name, esc_html() of the description.
     let name = esc_attr(ctx, &field(term, "name"))?;
     let name = esc_attr(ctx, name.as_bytes())?;
     let slug = esc_attr(ctx, &field(term, "slug"))?;
     let slug = editable_slug(slug.as_bytes())?;
-    let slug = esc_attr(ctx, slug.as_bytes())?;
+    let slug = wprs_hooks::apply_filters(
+        ctx,
+        "editable_slug",
+        Value::String(slug.into_bytes()),
+        std::slice::from_ref(&term_obj),
+    )
+    .to_string_bytes();
+    let slug = esc_attr(ctx, &slug)?;
     let description = esc_html(ctx, &field(term, "description"))?;
     out.push_str(&format!("\n\t<table class=\"form-table\" role=\"presentation\">\n\t\t<tr class=\"form-field form-required term-name-wrap\">\n\t\t\t<th scope=\"row\"><label for=\"name\">Name</label></th>\n\t\t\t<td><input name=\"name\" id=\"name\" type=\"text\" value=\"{name}\" size=\"40\" aria-required=\"true\" aria-describedby=\"name-description\" />\n\t\t\t<p class=\"description\" id=\"name-description\">{NAME_FIELD_DESCRIPTION}</p></td>\n\t\t</tr>\n\t\t<tr class=\"form-field term-slug-wrap\">\n\t\t\t<th scope=\"row\"><label for=\"slug\">Slug</label></th>\n\t\t\t<td><input name=\"slug\" id=\"slug\" type=\"text\" value=\"{slug}\" size=\"40\" aria-describedby=\"slug-description\" />\n\t\t\t<p class=\"description\" id=\"slug-description\">{SLUG_FIELD_DESCRIPTION}</p></td>\n\t\t</tr>\n"));
     if tax.hierarchical {
         out.push_str("\t\t<tr class=\"form-field term-parent-wrap\">\n\t\t\t<th scope=\"row\"><label for=\"parent\">Parent Category</label></th>\n\t\t\t<td>\n\t\t\t\t");
         let parent = int(&field(term, "parent")).max(0);
-        out.push_str(&dropdown_categories(
+        let mut dd_args = PhpArray::new();
+        dd_args.insert(key("hide_empty"), Value::Int(0));
+        dd_args.insert(key("hide_if_empty"), Value::Bool(false));
+        dd_args.insert(key("taxonomy"), s(t));
+        dd_args.insert(key("name"), s("parent"));
+        dd_args.insert(key("orderby"), s("name"));
+        dd_args.insert(key("selected"), Value::Int(parent));
+        dd_args.insert(key("exclude_tree"), Value::Int(term_id));
+        dd_args.insert(key("hierarchical"), Value::Bool(true));
+        dd_args.insert(key("show_option_none"), s("None"));
+        dd_args.insert(key("aria_describedby"), s("parent-description"));
+        let filtered = wprs_hooks::apply_filters(
+            ctx,
+            "taxonomy_parent_dropdown_args",
+            Value::Array(dd_args),
+            &[s(t), s("edit")],
+        );
+        let (dd_name, dd_selected, dd_exclude, dd_none, dd_desc) = match &filtered {
+            Value::Array(a) => (
+                a.get(&key("name"))
+                    .map(|v| lossy(&v.to_string_bytes()))
+                    .unwrap_or_else(|| "parent".to_owned()),
+                a.get(&key("selected")).map_or(parent, Value::to_int),
+                a.get(&key("exclude_tree")).map_or(term_id, Value::to_int),
+                a.get(&key("show_option_none"))
+                    .map(|v| lossy(&v.to_string_bytes()))
+                    .unwrap_or_else(|| "None".to_owned()),
+                a.get(&key("aria_describedby"))
+                    .map(|v| lossy(&v.to_string_bytes()))
+                    .filter(|s| !s.is_empty()),
+            ),
+            _ => (
+                "parent".to_owned(),
+                parent,
+                term_id,
+                "None".to_owned(),
+                Some("parent-description".to_owned()),
+            ),
+        };
+        out.push_str(&dropdown_categories_with_none(
             ctx,
             tax,
-            "parent",
-            "parent",
-            Some("parent-description"),
-            Some((parent, term_id)),
+            &dd_name,
+            &dd_name,
+            dd_desc.as_deref(),
+            Some((dd_selected, dd_exclude)),
+            &dd_none,
         )?);
         out.push_str("\t\t\t\t\t\t\t\t\t<p class=\"description\" id=\"parent-description\">Categories, unlike tags, can have a hierarchy. You might have a Jazz category, and under that have children categories for Bebop and Big Band. Totally optional.</p>\n\t\t\t\t\t\t\t</td>\n\t\t</tr>\n");
     }
-    out.push_str(&format!("\t\t<tr class=\"form-field term-description-wrap\">\n\t\t\t<th scope=\"row\"><label for=\"description\">Description</label></th>\n\t\t\t<td><textarea name=\"description\" id=\"description\" rows=\"5\" cols=\"50\" class=\"large-text\" aria-describedby=\"description-description\">{description}</textarea>\n\t\t\t<p class=\"description\" id=\"description-description\">{DESC_FIELD_DESCRIPTION}</p></td>\n\t\t</tr>\n\t\t\t</table>\n\n<div class=\"edit-tag-actions\">\n\n\t<input type=\"submit\" class=\"button button-primary\" value=\"Update\"  />\n"));
+    out.push_str(&format!("\t\t<tr class=\"form-field term-description-wrap\">\n\t\t\t<th scope=\"row\"><label for=\"description\">Description</label></th>\n\t\t\t<td><textarea name=\"description\" id=\"description\" rows=\"5\" cols=\"50\" class=\"large-text\" aria-describedby=\"description-description\">{description}</textarea>\n\t\t\t<p class=\"description\" id=\"description-description\">{DESC_FIELD_DESCRIPTION}</p></td>\n\t\t</tr>\n\t\t"));
+    // Back compat hooks after Edit Term form fields.
+    if t == "category" {
+        fire_action_deprecated_html(
+            ctx,
+            "edit_category_form_fields",
+            std::slice::from_ref(&term_obj),
+            "3.0.0",
+            "{$taxonomy}_edit_form_fields",
+            &mut out,
+        );
+    } else if t == "link_category" {
+        fire_action_deprecated_html(
+            ctx,
+            "edit_link_category_form_fields",
+            std::slice::from_ref(&term_obj),
+            "3.0.0",
+            "{$taxonomy}_edit_form_fields",
+            &mut out,
+        );
+    } else {
+        fire_action_deprecated_html(
+            ctx,
+            "edit_tag_form_fields",
+            std::slice::from_ref(&term_obj),
+            "3.0.0",
+            "{$taxonomy}_edit_form_fields",
+            &mut out,
+        );
+    }
+    fire_action_html(
+        ctx,
+        &format!("{t}_edit_form_fields"),
+        &[term_obj.clone(), s(t)],
+        &mut out,
+    );
+    out.push_str("\t</table>\n");
+    // Back compat hooks at the end of the Edit Term form.
+    if t == "category" {
+        fire_action_deprecated_html(
+            ctx,
+            "edit_category_form",
+            std::slice::from_ref(&term_obj),
+            "3.0.0",
+            "{$taxonomy}_add_form",
+            &mut out,
+        );
+    } else if t == "link_category" {
+        fire_action_deprecated_html(
+            ctx,
+            "edit_link_category_form",
+            std::slice::from_ref(&term_obj),
+            "3.0.0",
+            "{$taxonomy}_add_form",
+            &mut out,
+        );
+    } else {
+        fire_action_deprecated_html(
+            ctx,
+            "edit_tag_form",
+            std::slice::from_ref(&term_obj),
+            "3.0.0",
+            "{$taxonomy}_edit_form",
+            &mut out,
+        );
+    }
+    fire_action_html(ctx, &format!("{t}_edit_form"), &[term_obj, s(t)], &mut out);
+    out.push_str("\n<div class=\"edit-tag-actions\">\n\n\t<input type=\"submit\" class=\"button button-primary\" value=\"Update\"  />\n");
     if can(ctx, "delete_term", &[Value::Int(term_id)])? {
         let nonce = nonce(ctx, &format!("delete-tag_{term_id}"))?;
         let url = login::admin_url(
