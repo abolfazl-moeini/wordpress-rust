@@ -70,6 +70,8 @@ mod screens;
 mod settings;
 mod site_editor;
 mod site_health;
+pub(crate) mod site_icon;
+pub(crate) mod taxonomy_media_helpers;
 pub(crate) mod template_misc_api;
 pub(crate) mod terms;
 pub(crate) mod terms_list_table;

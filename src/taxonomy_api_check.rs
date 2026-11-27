@@ -9842,6 +9842,669 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "site_icon_ops" => {
+            use crate::admin::site_icon::WpSiteIcon;
+            use std::sync::Arc;
+            let push_v = |a: &mut PhpArray, v: Value| {
+                let idx = a.iter().count() as i64;
+                a.insert(Key::Int(idx), v);
+            };
+            let mut icon = WpSiteIcon::new(ctx);
+            let has_del = ctx.hooks().has("delete_attachment", None, None).to_bool();
+            let has_meta = ctx.hooks().has("get_post_metadata", None, None).to_bool();
+
+            // additional_sizes with site_icon_image_sizes filter
+            ctx.hooks().add(
+                "site_icon_image_sizes",
+                "test_site_icon_sizes",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let idx = a.iter().count() as i64;
+                        a.insert(Key::Int(idx), Value::Int(128));
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let mut in_sizes = PhpArray::new();
+            let mut thumb = PhpArray::new();
+            thumb.insert(Key::from_bytes(b"width".to_vec()), Value::Int(150));
+            thumb.insert(Key::from_bytes(b"height".to_vec()), Value::Int(150));
+            thumb.insert(Key::from_bytes(b"crop".to_vec()), Value::Bool(true));
+            in_sizes.insert(Key::from_bytes(b"thumbnail".to_vec()), Value::Array(thumb));
+            let mut med = PhpArray::new();
+            med.insert(Key::from_bytes(b"width".to_vec()), Value::Int(300));
+            med.insert(Key::from_bytes(b"height".to_vec()), Value::Int(300));
+            in_sizes.insert(Key::from_bytes(b"medium".to_vec()), Value::Array(med));
+
+            let add_sizes = icon.additional_sizes(ctx, &in_sizes);
+            ctx.hooks()
+                .remove("site_icon_image_sizes", "test_site_icon_sizes", 10);
+
+            // intermediate_image_sizes (with default sizes)
+            let mut icon2 = WpSiteIcon::default();
+            let inter = icon2
+                .intermediate_image_sizes(ctx, vec!["thumbnail".to_string(), "medium".to_string()]);
+            let mut inter_arr = PhpArray::new();
+            for s in inter {
+                push_v(&mut inter_arr, Value::String(s.into_bytes()));
+            }
+
+            // site_icon_attachment_metadata filter
+            ctx.hooks().add(
+                "site_icon_attachment_metadata",
+                "test_site_icon_meta",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(Key::from_bytes(b"filtered".to_vec()), Value::Bool(true));
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let mut raw_meta = PhpArray::new();
+            raw_meta.insert(Key::from_bytes(b"width".to_vec()), Value::Int(512));
+            raw_meta.insert(Key::from_bytes(b"height".to_vec()), Value::Int(512));
+            let filtered_meta = icon2.filter_attachment_metadata(ctx, Value::Array(raw_meta));
+            ctx.hooks()
+                .remove("site_icon_attachment_metadata", "test_site_icon_meta", 10);
+
+            // create_attachment_object with a temporary attachment row
+            let prefix = ctx.database.prefix().to_string();
+            let _ = ctx.database.execute(
+                &mut ctx.connection,
+                &format!(
+                    "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (999001, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Orig', '', 'inherit', 'open', 'closed', '', 'orig', '', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 0, 'http://example.org/wp-content/uploads/2026/01/orig.jpg', 0, 'attachment', 'image/jpeg', 0)"
+                ),
+            );
+            let att_obj =
+                icon2.create_attachment_object(ctx, "/nonexistent/cropped-site-icon.jpg", 999001);
+            let _ = ctx.database.execute(
+                &mut ctx.connection,
+                &format!("DELETE FROM {prefix}posts WHERE ID = 999001"),
+            );
+
+            // get_post_metadata + delete_attachment_data
+            let orig_site_icon = wprs_options::get(ctx, "site_icon", None).ok();
+            let _ = wprs_options::update(ctx, "site_icon", Value::Int(77777), &Value::Null);
+            let gpm_val = icon2.get_post_metadata(
+                ctx,
+                Value::Null,
+                77777,
+                "_wp_attachment_backup_sizes",
+                true,
+            );
+            let has_inter_after = ctx
+                .hooks()
+                .has("intermediate_image_sizes", None, None)
+                .to_bool();
+            let del_other = WpSiteIcon::delete_attachment_data(ctx, 88888);
+            let after_other = wprs_options::get(ctx, "site_icon", None)
+                .ok()
+                .filter(|v| !matches!(v, Value::Bool(false) | Value::Null))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            let del_match = WpSiteIcon::delete_attachment_data(ctx, 77777);
+            let after_match = wprs_options::get(ctx, "site_icon", None)
+                .ok()
+                .is_some_and(|v| !matches!(v, Value::Bool(false) | Value::Null));
+            if let Some(orig) =
+                orig_site_icon.filter(|v| !matches!(v, Value::Bool(false) | Value::Null))
+            {
+                let _ = wprs_options::update(ctx, "site_icon", orig, &Value::Null);
+            }
+            WpSiteIcon::unregister_hooks(ctx);
+
+            let mut out = PhpArray::new();
+            out.insert(
+                Key::from_bytes(b"min_size".to_vec()),
+                Value::Int(icon.min_size),
+            );
+            out.insert(
+                Key::from_bytes(b"page_crop".to_vec()),
+                Value::Int(icon.page_crop),
+            );
+            out.insert(Key::from_bytes(b"has_del".to_vec()), Value::Bool(has_del));
+            out.insert(Key::from_bytes(b"has_meta".to_vec()), Value::Bool(has_meta));
+            out.insert(
+                Key::from_bytes(b"additional_sizes".to_vec()),
+                Value::Array(add_sizes),
+            );
+            out.insert(
+                Key::from_bytes(b"intermediate_sizes".to_vec()),
+                Value::Array(inter_arr),
+            );
+            out.insert(Key::from_bytes(b"filtered_meta".to_vec()), filtered_meta);
+            out.insert(
+                Key::from_bytes(b"attachment_obj".to_vec()),
+                Value::Array(att_obj),
+            );
+            out.insert(
+                Key::from_bytes(b"gpm_is_null".to_vec()),
+                Value::Bool(matches!(gpm_val, Value::Null)),
+            );
+            out.insert(
+                Key::from_bytes(b"has_inter_after".to_vec()),
+                Value::Bool(has_inter_after),
+            );
+            out.insert(
+                Key::from_bytes(b"del_other".to_vec()),
+                Value::Bool(del_other),
+            );
+            out.insert(
+                Key::from_bytes(b"after_other".to_vec()),
+                Value::String(after_other.into_bytes()),
+            );
+            out.insert(
+                Key::from_bytes(b"del_match".to_vec()),
+                Value::Bool(del_match),
+            );
+            out.insert(
+                Key::from_bytes(b"after_match_exists".to_vec()),
+                Value::Bool(after_match),
+            );
+            Value::Array(out)
+        }
+        "widget_tag_cloud_ops" => {
+            use crate::admin::media_hooks_widgets::WpWidgetTagCloud;
+            use std::sync::Arc;
+            let empty_inst = Value::Array(PhpArray::new());
+            let mut cat_inst = PhpArray::new();
+            cat_inst.insert(
+                Key::from_bytes(b"taxonomy".to_vec()),
+                Value::String(b"category".to_vec()),
+            );
+            cat_inst.insert(
+                Key::from_bytes(b"title".to_vec()),
+                Value::String(b"Topics".to_vec()),
+            );
+            cat_inst.insert(Key::from_bytes(b"count".to_vec()), Value::Int(1));
+            let cat_inst_val = Value::Array(cat_inst);
+            let mut bad_inst = PhpArray::new();
+            bad_inst.insert(
+                Key::from_bytes(b"taxonomy".to_vec()),
+                Value::String(b"nonexistent_tax".to_vec()),
+            );
+            let bad_inst_val = Value::Array(bad_inst);
+
+            let tax_default = WpWidgetTagCloud::get_current_taxonomy(reg, &empty_inst);
+            let tax_cat = WpWidgetTagCloud::get_current_taxonomy(reg, &cat_inst_val);
+            let tax_bad = WpWidgetTagCloud::get_current_taxonomy(reg, &bad_inst_val);
+
+            ctx.hooks().add(
+                "widget_tag_cloud_args",
+                "test_wtc_args",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(Key::from_bytes(b"smallest".to_vec()), Value::Int(10));
+                        Value::Array(a)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "widget_title",
+                "test_wtc_title",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_, args| {
+                        let t = args
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let id_base = args
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        Value::String(format!("{t} [{id_base}]").into_bytes())
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "navigation_widgets_format",
+                "test_wtc_fmt",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_, _| Value::String(b"html5".to_vec())),
+                },
+            );
+
+            let hooks_default = WpWidgetTagCloud::widget_hooks(ctx, reg, &empty_inst);
+            let hooks_cat = WpWidgetTagCloud::widget_hooks(ctx, reg, &cat_inst_val);
+
+            ctx.hooks()
+                .remove("widget_tag_cloud_args", "test_wtc_args", 10);
+            ctx.hooks().remove("widget_title", "test_wtc_title", 10);
+            ctx.hooks()
+                .remove("navigation_widgets_format", "test_wtc_fmt", 10);
+
+            let mut out = PhpArray::new();
+            out.insert(
+                Key::from_bytes(b"tax_default".to_vec()),
+                Value::String(tax_default.into_bytes()),
+            );
+            out.insert(
+                Key::from_bytes(b"tax_cat".to_vec()),
+                Value::String(tax_cat.into_bytes()),
+            );
+            out.insert(
+                Key::from_bytes(b"tax_bad".to_vec()),
+                Value::String(tax_bad.into_bytes()),
+            );
+            out.insert(Key::from_bytes(b"hooks_default".to_vec()), hooks_default);
+            out.insert(Key::from_bytes(b"hooks_cat".to_vec()), hooks_cat);
+            Value::Array(out)
+        }
+        "template_media_checklist_ops" => {
+            use crate::admin::taxonomy_media_helpers as tmh;
+            use std::sync::Arc;
+            let push_v = |a: &mut PhpArray, v: Value| {
+                let idx = a.iter().count() as i64;
+                a.insert(Key::Int(idx), v);
+            };
+
+            // 1. get_media_states + _media_states + display_media_states
+            let orig_site_icon = wprs_options::get(ctx, "site_icon", None).ok();
+            let _ = wprs_options::update(ctx, "site_icon", Value::Int(77777), &Value::Null);
+            ctx.hooks().add(
+                "display_media_states",
+                "test_dms",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let idx = a.iter().count() as i64;
+                        a.insert(Key::Int(idx), Value::String(b"Custom State".to_vec()));
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let states = tmh::get_media_states(ctx, 77777);
+            let states_html = tmh::media_states_html(ctx, 77777);
+            ctx.hooks().remove("display_media_states", "test_dms", 10);
+            if let Some(orig) =
+                orig_site_icon.filter(|v| !matches!(v, Value::Bool(false) | Value::Null))
+            {
+                let _ = wprs_options::update(ctx, "site_icon", orig, &Value::Null);
+            } else {
+                let _ = wprs_options::delete(ctx, "site_icon");
+            }
+            let mut states_arr = PhpArray::new();
+            for s in states {
+                push_v(&mut states_arr, Value::String(s.into_bytes()));
+            }
+
+            // 2. wp_terms_checklist + wp_category_checklist + wp_terms_checklist_args + the_category
+            ctx.hooks().add(
+                "wp_terms_checklist_args",
+                "test_wtca",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(
+                            Key::from_bytes(b"checked_ontop".to_vec()),
+                            Value::Bool(true),
+                        );
+                        Value::Array(a)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "the_category",
+                "test_the_cat",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_, args| {
+                        let s = args
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        Value::String(format!("[{s}]").into_bytes())
+                    }),
+                },
+            );
+            let mut tc_args = PhpArray::new();
+            tc_args.insert(
+                Key::from_bytes(b"taxonomy".to_vec()),
+                Value::String(b"category".to_vec()),
+            );
+            let mut sel = PhpArray::new();
+            push_v(&mut sel, Value::Int(1));
+            tc_args.insert(
+                Key::from_bytes(b"selected_cats".to_vec()),
+                Value::Array(sel.clone()),
+            );
+            tc_args.insert(
+                Key::from_bytes(b"popular_cats".to_vec()),
+                Value::Array(sel.clone()),
+            );
+            tc_args.insert(Key::from_bytes(b"echo".to_vec()), Value::Bool(false));
+            let mut id_counters = std::collections::HashMap::new();
+            let terms_cl = tmh::wp_terms_checklist(
+                ctx,
+                reg,
+                0,
+                &Value::Array(tc_args),
+                true,
+                &mut id_counters,
+            );
+            ctx.hooks().remove("the_category", "test_the_cat", 10);
+            ctx.hooks()
+                .remove("wp_terms_checklist_args", "test_wtca", 10);
+
+            let cat_cl = tmh::wp_category_checklist(
+                ctx,
+                reg,
+                0,
+                0,
+                Value::Array(sel.clone()),
+                Value::Array(sel),
+                false,
+                true,
+                &mut id_counters,
+            );
+
+            // 3. wp_import_upload_form + import_upload_size_limit
+            ctx.hooks().add(
+                "import_upload_size_limit",
+                "test_iusl",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_, _| Value::Int(2097152)),
+                },
+            );
+            let form_raw =
+                tmh::wp_import_upload_form(ctx, "admin.php?import=wordpress&step=1", Some(""));
+            let form_norm = tmh::normalize_wpnonce_hex(&form_raw);
+            ctx.hooks()
+                .remove("import_upload_size_limit", "test_iusl", 10);
+
+            let mut out = PhpArray::new();
+            out.insert(
+                Key::from_bytes(b"media_states".to_vec()),
+                Value::Array(states_arr),
+            );
+            out.insert(
+                Key::from_bytes(b"media_states_html".to_vec()),
+                Value::String(states_html.into_bytes()),
+            );
+            out.insert(
+                Key::from_bytes(b"terms_checklist".to_vec()),
+                Value::String(terms_cl.into_bytes()),
+            );
+            out.insert(
+                Key::from_bytes(b"category_checklist".to_vec()),
+                Value::String(cat_cl.into_bytes()),
+            );
+            out.insert(
+                Key::from_bytes(b"import_form".to_vec()),
+                Value::String(form_norm.into_bytes()),
+            );
+            Value::Array(out)
+        }
+        "post_taxonomy_media_ops" => {
+            use crate::admin::taxonomy_media_helpers as tmh;
+            use std::sync::Arc;
+            let push_v = |a: &mut PhpArray, v: Value| {
+                let idx = a.iter().count() as i64;
+                a.insert(Key::Int(idx), v);
+            };
+
+            // 1. taxonomy_meta_box_sanitize_cb_checkboxes
+            let mut cb_in = PhpArray::new();
+            push_v(&mut cb_in, Value::String(b"1".to_vec()));
+            push_v(&mut cb_in, Value::String(b"42".to_vec()));
+            push_v(&mut cb_in, Value::String(b"0".to_vec()));
+            push_v(&mut cb_in, Value::String(b"abc".to_vec()));
+            let cb_out =
+                tmh::taxonomy_meta_box_sanitize_cb_checkboxes("category", &Value::Array(cb_in));
+
+            // 2. taxonomy_meta_box_sanitize_cb_input (string + array)
+            let inp_str = tmh::taxonomy_meta_box_sanitize_cb_input(
+                ctx,
+                reg,
+                "category",
+                &Value::String(b"Uncategorized,NewBrandTag,, ".to_vec()),
+            );
+            let mut arr_in = PhpArray::new();
+            push_v(&mut arr_in, Value::String(b"Uncategorized".to_vec()));
+            push_v(&mut arr_in, Value::String(b"FreshTerm".to_vec()));
+            push_v(&mut arr_in, Value::String(b"".to_vec()));
+            let inp_arr = tmh::taxonomy_meta_box_sanitize_cb_input(
+                ctx,
+                reg,
+                "category",
+                &Value::Array(arr_in),
+            );
+
+            // 3. _fix_attachment_links
+            let prefix = ctx.database.prefix().to_string();
+            let orig_ps = wprs_options::get(ctx, "permalink_structure", None).ok();
+            let home = wprs_options::get(ctx, "home", None)
+                .ok()
+                .filter(|v| !matches!(v, Value::Bool(false) | Value::Null))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_else(|| "http://example.org".to_string());
+            let _ = ctx.database.execute(
+                &mut ctx.connection,
+                &format!(
+                    "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (999002, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'AttPic', '', 'inherit', 'open', 'closed', '', 'att-pic', '', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 999003, '{home}/wp-content/uploads/pic.jpg', 0, 'attachment', 'image/jpeg', 0)"
+                ),
+            );
+            let content_before = format!(
+                "<p><a href=\"{home}/?attachment_id=999002\" rel=\"attachment wp-att-999002\">Pic</a></p>"
+            );
+            let esc_content = content_before.replace('\'', "\\'");
+            let _ = ctx.database.execute(
+                &mut ctx.connection,
+                &format!(
+                    "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (999003, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '{esc_content}', 'Parent Post', '', 'publish', 'open', 'open', '', 'parent-post', '', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 0, '{home}/?p=999003', 0, 'post', '', 0)"
+                ),
+            );
+            let _ = wprs_options::update(
+                ctx,
+                "permalink_structure",
+                Value::String(b"/%postname%/".to_vec()),
+                &Value::Null,
+            );
+            let fix_res = tmh::fix_attachment_links(ctx, 999003);
+            let content_after = ctx
+                .database
+                .query_rows(
+                    &mut ctx.connection,
+                    &format!("SELECT post_content FROM {prefix}posts WHERE ID = 999003"),
+                )
+                .ok()
+                .and_then(|rows| rows.into_iter().next())
+                .and_then(|r| {
+                    r.into_iter()
+                        .find(|(k, _)| k == "post_content")
+                        .and_then(|(_, v)| v)
+                        .map(|b| String::from_utf8_lossy(&b).into_owned())
+                })
+                .unwrap_or_default();
+            let _ = ctx.database.execute(
+                &mut ctx.connection,
+                &format!("DELETE FROM {prefix}posts WHERE ID IN (999002, 999003)"),
+            );
+            if let Some(orig) = orig_ps.filter(|v| !matches!(v, Value::Bool(false) | Value::Null)) {
+                let _ = wprs_options::update(ctx, "permalink_structure", orig, &Value::Null);
+            } else {
+                let _ = wprs_options::delete(ctx, "permalink_structure");
+            }
+
+            // 4. wp_edit_attachments_query_vars + wp_edit_attachments_query
+            let mut q1 = PhpArray::new();
+            q1.insert(
+                Key::from_bytes(b"m".to_vec()),
+                Value::String(b"202601".to_vec()),
+            );
+            q1.insert(
+                Key::from_bytes(b"cat".to_vec()),
+                Value::String(b"3".to_vec()),
+            );
+            q1.insert(
+                Key::from_bytes(b"attachment-filter".to_vec()),
+                Value::String(b"post_mime_type:image".to_vec()),
+            );
+            let qv_image = tmh::wp_edit_attachments_query_vars(ctx, &Value::Array(q1), true, 0, 1);
+
+            let mut q2 = PhpArray::new();
+            q2.insert(
+                Key::from_bytes(b"attachment-filter".to_vec()),
+                Value::String(b"trash".to_vec()),
+            );
+            let qv_trash =
+                tmh::wp_edit_attachments_query_vars(ctx, &Value::Array(q2), false, 30, 1);
+
+            let mut q3 = PhpArray::new();
+            q3.insert(
+                Key::from_bytes(b"attachment-filter".to_vec()),
+                Value::String(b"detached".to_vec()),
+            );
+            q3.insert(
+                Key::from_bytes(b"mine".to_vec()),
+                Value::String(b"1".to_vec()),
+            );
+            q3.insert(
+                Key::from_bytes(b"post_mime_type".to_vec()),
+                Value::String(b"invalid/type".to_vec()),
+            );
+            q3.insert(
+                Key::from_bytes(b"s".to_vec()),
+                Value::String(b"photo".to_vec()),
+            );
+            let qv_search = tmh::wp_edit_attachments_query_vars(ctx, &Value::Array(q3), true, 0, 1);
+            let has_filename_filter = ctx
+                .hooks()
+                .has("wp_allow_query_attachment_by_filename", None, None)
+                .to_bool();
+            ctx.hooks()
+                .remove("wp_allow_query_attachment_by_filename", "__return_true", 10);
+
+            let eq_res =
+                tmh::wp_edit_attachments_query(ctx, &Value::Array(PhpArray::new()), true, 0, 1);
+            let eq_mime_keys: PhpArray = match eq_res.get(&Key::Int(0)) {
+                Some(Value::Array(mimes)) => {
+                    let mut ks = PhpArray::new();
+                    for (k, _) in mimes.iter() {
+                        let s = match k {
+                            Key::Int(n) => n.to_string(),
+                            Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        };
+                        push_v(&mut ks, Value::String(s.into_bytes()));
+                    }
+                    ks
+                }
+                _ => PhpArray::new(),
+            };
+            let eq_avail = eq_res
+                .get(&Key::Int(1))
+                .cloned()
+                .unwrap_or(Value::Array(PhpArray::new()));
+
+            // 5. attachment_fields_to_save hook
+            ctx.hooks().add(
+                "attachment_fields_to_save",
+                "test_afts",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(
+                            Key::from_bytes(b"post_excerpt".to_vec()),
+                            Value::String(b"Saved Caption".to_vec()),
+                        );
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let mut tr = PhpArray::new();
+            tr.insert(Key::from_bytes(b"ID".to_vec()), Value::Int(123));
+            let mut ad = PhpArray::new();
+            ad.insert(
+                Key::from_bytes(b"post_excerpt".to_vec()),
+                Value::String(b"Raw".to_vec()),
+            );
+            let afts_out =
+                tmh::apply_attachment_fields_to_save(ctx, Value::Array(tr), Value::Array(ad));
+            ctx.hooks()
+                .remove("attachment_fields_to_save", "test_afts", 10);
+
+            let mut out = PhpArray::new();
+            out.insert(
+                Key::from_bytes(b"cb_checkboxes".to_vec()),
+                Value::Array(cb_out),
+            );
+            out.insert(
+                Key::from_bytes(b"cb_input_str".to_vec()),
+                Value::Array(inp_str),
+            );
+            out.insert(
+                Key::from_bytes(b"cb_input_arr".to_vec()),
+                Value::Array(inp_arr),
+            );
+            out.insert(Key::from_bytes(b"fix_res".to_vec()), fix_res);
+            out.insert(
+                Key::from_bytes(b"fix_content_after".to_vec()),
+                Value::String(content_after.into_bytes()),
+            );
+            out.insert(
+                Key::from_bytes(b"qv_image".to_vec()),
+                Value::Array(qv_image),
+            );
+            out.insert(
+                Key::from_bytes(b"qv_trash".to_vec()),
+                Value::Array(qv_trash),
+            );
+            out.insert(
+                Key::from_bytes(b"qv_search".to_vec()),
+                Value::Array(qv_search),
+            );
+            out.insert(
+                Key::from_bytes(b"has_filename_filter".to_vec()),
+                Value::Bool(has_filename_filter),
+            );
+            out.insert(
+                Key::from_bytes(b"eq_mime_keys".to_vec()),
+                Value::Array(eq_mime_keys),
+            );
+            out.insert(Key::from_bytes(b"eq_avail".to_vec()), eq_avail);
+            out.insert(Key::from_bytes(b"afts_out".to_vec()), afts_out);
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
