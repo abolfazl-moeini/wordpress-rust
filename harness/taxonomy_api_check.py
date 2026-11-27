@@ -2841,6 +2841,134 @@ def rest_attachments_controller_calls(fixture):
     return calls
 
 
+def ability_categories_upgrader_calls(fixture):
+    calls = []
+    fdir = str(fixture) if fixture is not None else ''
+
+    def add(fn, args=(), **extra):
+        calls.append({'fn': fn, 'args': list(args), **extra})
+
+    # 1. WP_Ability_Category (__construct, prepare_properties, getters, __sleep, __wakeup)
+    add('ability_category_new', ['data-export', {'label': 'Data Export', 'description': 'Export data', 'meta': {'tier': 'core'}}])
+    add('ability_category_new', ['simple', {'label': 'Simple', 'description': 'Simple desc'}])
+    add('ability_category_new', ['extra-prop', {'label': 'Extra', 'description': 'Desc', 'bogus': 123}])
+    add('ability_category_new', ['', {'label': 'Empty', 'description': 'Desc'}])
+    add('ability_category_new', ['no-label', {'description': 'Desc'}])
+    add('ability_category_new', ['bad-label', {'label': 42, 'description': 'Desc'}])
+    add('ability_category_new', ['no-desc', {'label': 'Label'}])
+    add('ability_category_new', ['bad-meta', {'label': 'Label', 'description': 'Desc', 'meta': 'not-array'}])
+    add('ability_category_serialize')
+
+    # 2. WP_Ability_Categories_Registry (register, unregister, get_all_registered, is_registered, get_registered, __sleep, __wakeup, wp_register_ability_category_args)
+    add('ability_categories_registry_lifecycle')
+
+    # 3. WP_Ability_Categories_Registry::get_instance, wp_abilities_api_categories_init, wp_register_core_ability_categories, wp_*_ability_category*
+    add('ability_categories_api_functions')
+
+    # 4. WP_REST_Abilities_V1_Categories_Controller (register_routes, get_collection_params, get_item_schema, permissions, prepare_item_for_response, get_item, get_items)
+    add('rest_ability_cat_register_routes')
+    add('rest_ability_cat_collection_params')
+    add('rest_ability_cat_item_schema')
+    add('rest_ability_cat_permissions', [0])
+    add('rest_ability_cat_permissions', [1])
+    add('rest_ability_cat_prepare_item', ['site', {}])
+    add('rest_ability_cat_prepare_item', ['site', {'context': 'embed'}])
+    add('rest_ability_cat_prepare_item', ['user', {'context': 'edit', '_fields': 'slug,label'}])
+    add('rest_ability_cat_get_item', [{'slug': 'site'}])
+    add('rest_ability_cat_get_item', [{'slug': 'user', 'context': 'embed'}])
+    add('rest_ability_cat_get_item', [{'slug': 'nonexistent'}])
+    add('rest_ability_cat_get_items', ['GET', {}])
+    add('rest_ability_cat_get_items', ['GET', {'per_page': 1, 'page': 1}])
+    add('rest_ability_cat_get_items', ['GET', {'per_page': 1, 'page': 2}])
+    add('rest_ability_cat_get_items', ['HEAD', {'per_page': 1, 'page': 1}])
+
+    # 5. File_Upload_Upgrader (__construct, cleanup)
+    add('file_upload_upgrader', ['empty', fdir])
+    add('file_upload_upgrader', ['upload_error', fdir])
+    add('file_upload_upgrader', ['numeric_missing', fdir])
+    add('file_upload_upgrader', ['numeric_existing', fdir])
+    add('file_upload_upgrader', ['compat_file_cleanup', fdir])
+    add('file_upload_upgrader', ['compat_missing', fdir])
+
+    return calls
+
+
+def imagick_customize_image_calls(fixture=None):
+    calls = []
+
+    def add(fn, args, **kw):
+        c = {'fn': fn, 'args': args}
+        c.update(kw)
+        calls.append(c)
+
+    fdir = str(fixture) if fixture is not None else '/tmp/wprs-imagick-fixture'
+
+    # 1. WP_Image_Editor_Imagick remaining 10 symbols
+    add('imagick_extra', ['set_imagick_time_limit', fdir])
+    add('imagick_extra', ['thumbnail_and_strip_meta', fdir])
+    add('imagick_extra', ['save_hooks', fdir])
+    add('imagick_extra', ['pdf_setup_and_load', fdir])
+
+    # 2. WP_Customize_Image_Control (4 deprecated methods)
+    add('customize_image_control', [])
+
+    # 3. WP_Customize_Background_Image_Control + Setting (3 methods)
+    add('customize_bg_image', [])
+
+    # 4. WP_Customize_Header_Image_Control (6 methods)
+    add('customize_header_image_control', ['props_and_template'])
+    add('customize_header_image_control', ['prepare_and_enqueue'])
+    add('customize_header_image_control', ['render_content', {'width': 1000, 'height': 250}, True])
+    add('customize_header_image_control', ['render_content', {'width': 800, 'height': 0}, True])
+    add('customize_header_image_control', ['render_content', {'width': 0, 'height': 300}, False])
+    add('customize_header_image_control', ['render_content', {'video': True, 'width': 1000, 'height': 250}, True])
+
+    # 5. WP_Customize_Header_Image_Setting (3 methods: sanitize, sanitize_choice, update)
+    add('customize_header_image_setting', ['sanitize', 'remove-header'])
+    add('customize_header_image_setting', ['sanitize', '  <b>random-default-image</b>  '])
+    add('customize_header_image_setting', ['sanitize', 12345])
+    add('customize_header_image_setting', ['sanitize', {
+        'attachment_id': 0,
+        'url': 'https://example.com/header.jpg',
+        'thumbnail_url': 'https://example.com/header-thumb.jpg',
+        'timestamp': 1700000000,
+        'width': 1200,
+        'height': 300,
+        'alt_text': '  My <b>Header</b>  ',
+        'attachment_parent': 0,
+        'evil_extra_key': 'should-be-dropped',
+    }])
+    add('customize_header_image_setting', ['sanitize', {
+        'choice': {
+            'url': 'https://example.com/legacy.jpg',
+            'width': '800',
+            'height': '200',
+            'unknown': 'dropped',
+        }
+    }])
+    add('customize_header_image_setting', ['sanitize', {'url': 'javascript:alert(1)'}])
+    add('customize_header_image_setting', ['sanitize', {'thumbnail_url': ''}])
+    add('customize_header_image_setting', ['sanitize', {'attachment_id': ['not-scalar']}])
+    add('customize_header_image_setting', ['sanitize', {'attachment_id': 1}])
+    add('customize_header_image_setting', ['update', 'remove-header'])
+    add('customize_header_image_setting', ['update', 'random-default-image'])
+    add('customize_header_image_setting', ['update', {
+        'url': 'https://example.com/h.jpg',
+        'thumbnail_url': 'https://example.com/h-t.jpg',
+        'width': 1000,
+        'height': 250,
+    }])
+    add('customize_header_image_setting', ['update', {
+        'attachment_id': 99,
+        'url': 'https://example.com/h2.jpg',
+        'thumbnail_url': 'https://example.com/h2-t.jpg',
+        'width': 1000,
+        'height': 250,
+    }])
+
+    return calls
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -2877,6 +3005,8 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:custom-image-header', native, root, local, binary, config, selected, custom_image_header_calls(fixture))
         + run_suite('taxonomy-api:rest-taxonomies-terms', native, root, local, binary, config, selected, rest_taxonomies_terms_calls())
         + run_suite('taxonomy-api:rest-attachments-controller', native, root, local, binary, config, selected, rest_attachments_controller_calls(fixture))
+        + run_suite('taxonomy-api:ability-categories-upgrader', native, root, local, binary, config, selected, ability_categories_upgrader_calls(fixture))
+        + run_suite('taxonomy-api:imagick-customize-image', native, root, local, binary, config, selected, imagick_customize_image_calls(fixture))
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
