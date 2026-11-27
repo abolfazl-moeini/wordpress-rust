@@ -6248,6 +6248,14 @@ const VECTORS: &[(&str, Replay)] = &[
         "WP_REST_Sidebars_Controller::get_items",
         crate::rest_search_sidebars_vectors::evaluate,
     ),
+    (
+        "WP_REST_Widgets_Controller::create_item",
+        crate::rest_widgets_vectors::evaluate,
+    ),
+    (
+        "WP_REST_Widget_Types_Controller::encode_form_data",
+        crate::rest_widgets_vectors::evaluate,
+    ),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),

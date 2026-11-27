@@ -99,12 +99,14 @@ mod templates;
 mod term_writes;
 mod widget_media;
 mod widget_types;
+pub mod widget_types_controller;
 mod widget_update;
 pub use widget_update::{
     factory_has as widget_factory_has, factory_update as widget_factory_update,
 };
 mod widget_writes;
 mod widgets;
+pub mod widgets_controller;
 pub use term_writes::wp_get_nav_menu_object_id;
 pub use term_writes::{
     Deleted, TermError, TermUpdate, clean_term_cache, delete_menu_item_post, wp_delete_nav_menu,
