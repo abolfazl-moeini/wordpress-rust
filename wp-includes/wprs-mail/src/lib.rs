@@ -11,6 +11,7 @@ mod mailer_mime;
 pub mod mailer_obj;
 mod mailer_tables;
 pub mod notify;
+pub mod oauth;
 pub mod phpmailer;
 pub mod phpmailer_lib;
 pub mod pop3;

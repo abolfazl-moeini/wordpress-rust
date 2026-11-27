@@ -1,4 +1,5 @@
 """Differential golden inputs for wp-includes/sodium_compat."""
+import base64
 import hashlib
 import json
 import random
@@ -210,6 +211,29 @@ SMTP_METHODS = ['getDebugLevel', 'setDebugLevel', 'getDebugOutput', 'setDebugOut
 for _m in SMTP_METHODS:
     COUNTS['PHPMailer\\PHPMailer\\SMTP::' + _m] = 64
     SOURCES['PHPMailer\\PHPMailer\\SMTP::' + _m] = 'wp-includes/PHPMailer/SMTP.php'
+
+# Slice 36: PHPMailer OAuth, OAuthTokenProvider, POP3 (net), SMTP (net) (33 methods + 4 classes = 37 symbols)
+SMTP_NET_METHODS = [
+    'connect', 'getSMTPConnection', 'startTLS', 'authenticate', 'connected', 'close',
+    'data', 'hello', 'sendHello', 'mail', 'quit', 'recipient', 'xclient', 'reset',
+    'sendCommand', 'sendAndMail', 'verify', 'noop', 'turn', 'client_send', 'get_lines',
+]
+for _m in SMTP_NET_METHODS:
+    COUNTS['PHPMailer\\PHPMailer\\SMTP::' + _m] = 10
+    SOURCES['PHPMailer\\PHPMailer\\SMTP::' + _m] = 'wp-includes/PHPMailer/SMTP.php'
+
+OAUTH_METHODS = ['__construct', 'getGrant', 'getToken', 'getOauth64']
+for _m in OAUTH_METHODS:
+    COUNTS['PHPMailer\\PHPMailer\\OAuth::' + _m] = 10
+    SOURCES['PHPMailer\\PHPMailer\\OAuth::' + _m] = 'wp-includes/PHPMailer/OAuth.php'
+
+COUNTS['PHPMailer\\PHPMailer\\OAuthTokenProvider::getOauth64'] = 10
+SOURCES['PHPMailer\\PHPMailer\\OAuthTokenProvider::getOauth64'] = 'wp-includes/PHPMailer/OAuthTokenProvider.php'
+
+POP3_NET_METHODS = ['popBeforeSmtp', 'authorise', 'connect', 'login', 'disconnect', 'getResponse', 'sendString']
+for _m in POP3_NET_METHODS:
+    COUNTS['PHPMailer\\PHPMailer\\POP3::' + _m] = 10
+    SOURCES['PHPMailer\\PHPMailer\\POP3::' + _m] = 'wp-includes/PHPMailer/POP3.php'
 
 
 # Slice 18: ParagonIE_Sodium_File (21 methods)
@@ -3306,11 +3330,362 @@ def spl_programs(rng, method, n):
     return out
 
 
+def oauth_programs(rng, cls, method, n):
+    out = []
+    if cls == 'PHPMailer\\PHPMailer\\OAuthTokenProvider':
+        fixed = [
+            {'provider_token': 'dXNlcj1hQGIuY29tAWF1dGg9QmVhcmVyIHRvazEBAQ=='},
+            {'provider_token': ''},
+            {'provider_token': 'abc123'},
+            {'provider_token': None, 'provider_err': 'token failed'},
+        ]
+        for f in fixed:
+            out.append({'oauth': f})
+        while len(out) < n:
+            tok = base64.b64encode(f'user=u{rng.randint(1,99)}@ex.com\x01auth=Bearer t{rng.randint(1,999)}\x01\x01'.encode()).decode()
+            out.append({'oauth': {'provider_token': tok}})
+        return out[:n]
+
+    if method == '__construct':
+        ops_list = [['getGrant'], ['getOauth64']]
+    elif method == 'getGrant':
+        ops_list = [['getGrant']]
+    elif method == 'getToken':
+        ops_list = [['getToken'], ['getToken']]
+    else:  # getOauth64
+        ops_list = [['getOauth64'], ['getOauth64'], ['expire'], ['getOauth64']]
+
+    fixed = [
+        {'userName': 'alice@example.com', 'clientSecret': 'sec', 'clientId': 'cid', 'refreshToken': 'ref1',
+         'tokens': [{'token': 'tokA', 'expired': False}, {'token': 'tokB', 'expired': False}, {'token': 'tokC', 'expired': False}], 'ops': ops_list},
+        {'userName': 'bob@example.org', 'clientSecret': 's2', 'clientId': 'c2', 'refreshToken': 'ref2',
+         'tokens': [{'token': 'expTok', 'expired': True}, {'token': 'freshTok', 'expired': False}, {'token': 'thirdTok', 'expired': False}], 'ops': ops_list},
+        {'userName': '', 'clientSecret': '', 'clientId': '', 'refreshToken': '',
+         'tokens': [{'token': '', 'expired': False}, {'token': 't2', 'expired': False}, {'token': 't3', 'expired': False}], 'ops': ops_list},
+        {'userName': 'err@example.com', 'clientSecret': 's', 'clientId': 'c', 'refreshToken': 'r',
+         'tokens': [{'throw': 'bad grant'}], 'ops': [['getOauth64']] if method != 'getToken' else [['getToken']]},
+    ]
+    for f in fixed:
+        out.append({'oauth': f})
+    while len(out) < n:
+        u = f'u{rng.randint(1,999)}@example.test'
+        t1 = f'tok_{rng.randint(1000,9999)}'
+        t2 = f'tok_{rng.randint(1000,9999)}'
+        t3 = f'tok_{rng.randint(1000,9999)}'
+        out.append({'oauth': {
+            'userName': u, 'clientSecret': 'cs', 'clientId': 'ci', 'refreshToken': f'rf_{rng.randint(1,99)}',
+            'tokens': [{'token': t1, 'expired': bool(rng.randint(0, 1))}, {'token': t2, 'expired': False}, {'token': t3, 'expired': False}],
+            'ops': ops_list,
+        }})
+    return out[:n]
+
+
+def pop3_net_programs(rng, method, n):
+    out = []
+    P = {'port': True}
+    if method == 'popBeforeSmtp':
+        fixed = [
+            {'server': {'greeting': '+OK POP3 ready\r\n', 'replies': [['line', '+OK user ok\r\n'], ['line', '+OK logged in\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['static', 'popBeforeSmtp', '127.0.0.1', P, 5, 'alice', 'secret', 0]]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '-ERR bad pass\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['static', 'popBeforeSmtp', '127.0.0.1', P, 5, 'alice', 'wrong', 2]]},
+            {'server': {'greeting': '-ERR busy\r\n', 'replies': [['line', '+OK bye\r\n']]},
+             'ops': [['static', 'popBeforeSmtp', '127.0.0.1', P, 5, 'alice', 'secret', 1]]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '-ERR unknown user\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['static', 'popBeforeSmtp', '127.0.0.1', P, 5, 'bob\r\nINJECT', 'pw\x00x', 0]]},
+        ]
+    elif method == 'authorise':
+        fixed = [
+            {'server': {'greeting': '+OK POP3 ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '+OK\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['call', 'authorise', '127.0.0.1', P, 5, 'user1', 'pass1', 0]]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '-ERR denied\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['call', 'authorise', '127.0.0.1', P, 5, 'user1', 'bad', 2]]},
+            {'server': {'greeting': '-ERR maintenance\r\n', 'replies': [['line', '+OK bye\r\n']]},
+             'ops': [['call', 'authorise', '127.0.0.1', P, 5, 'user1', 'pass1', 1]]},
+        ]
+    elif method == 'connect':
+        fixed = [
+            {'server': {'greeting': '+OK POP3 server ready\r\n', 'replies': [['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'disconnect']]},
+            {'server': {'greeting': '-ERR unavailable\r\n', 'replies': [['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'disconnect']]},
+            {'ops': [['set', 'connected', True], ['call', 'connect', '127.0.0.1', 110, 1]]},
+        ]
+    elif method == 'login':
+        fixed = [
+            {'ops': [['call', 'login', 'alice', 'secret']]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '+OK\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'login', 'alice', 'secret'], ['call', 'disconnect']]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '+OK\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['set', 'username', 'defu'], ['set', 'password', 'defp'], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'login', '', ''], ['call', 'disconnect']]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '-ERR no user\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'login', 'bad', 'pw'], ['call', 'disconnect']]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '-ERR bad pw\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'login', 'u\n1', 'p\r2'], ['call', 'disconnect']]},
+        ]
+    elif method == 'disconnect':
+        fixed = [
+            {'ops': [['set', 'pop_conn', False], ['call', 'disconnect']]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'disconnect'], ['call', 'disconnect']]},
+        ]
+    elif method == 'getResponse':
+        fixed = [
+            {'server': {'greeting': '+OK hello world\r\n', 'replies': [['line', '+OK second line\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['set', 'do_debug', 1], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendString', 'NOOP\r\n'], ['call', 'getResponse', 128], ['call', 'disconnect']]},
+            {'server': {'greeting': '+OK 0123456789abcdef\r\n', 'replies': [['line', '+OK 1234567890\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendString', 'STAT\r\n'], ['call', 'getResponse', 8], ['call', 'getResponse', 64], ['call', 'disconnect']]},
+        ]
+    else:  # sendString
+        fixed = [
+            {'ops': [['call', 'sendString', 'NOOP\r\n']]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK ok\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['set', 'do_debug', 2], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendString', 'NOOP\r\n'], ['call', 'getResponse', 128], ['call', 'disconnect']]},
+        ]
+    for f in fixed:
+        out.append({'pop3_net': f})
+    while len(out) < n:
+        u = f'u{rng.randint(1,999)}'
+        p = f'p{rng.randint(1,999)}'
+        ok = bool(rng.randint(0, 1))
+        out.append({'pop3_net': {
+            'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '+OK\r\n' if ok else '-ERR nope\r\n'], ['line', '+OK bye\r\n']]},
+            'ops': [['call', 'authorise', '127.0.0.1', P, 5, u, p, rng.choice([0, 1, 2])]],
+        }})
+    return out[:n]
+
+
+def smtp_net_programs(rng, method, n):
+    P = {'port': True}
+    ehlo_full = '250-smtp.example.com\r\n250-SIZE 35882577\r\n250-AUTH CRAM-MD5 LOGIN PLAIN XOAUTH2\r\n250 STARTTLS\r\n'
+    out = []
+
+    def wrap(server, ops):
+        d = {'ops': ops + [['state']]}
+        if server is not None:
+            d['server'] = server
+        return {'smtp': d}
+
+    if method == 'connect':
+        out = [
+            wrap({'greeting': '220 smtp.example.com ESMTP\r\n', 'replies': []},
+                 [['set', 'do_debug', 3], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'connected'], ['call', 'connect', '127.0.0.1', P, 5]]),
+            wrap({'greeting': '554 Transaction failed\r\n', 'replies': [['line', '221 Bye\r\n']]},
+                 [['set', 'do_debug', 3], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'connected']]),
+            wrap({'greeting': '421 Service not available\r\n', 'replies': []},
+                 [['set', 'do_debug', 3], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'connected']]),
+            wrap({'greeting': '220-Line 1\r\n220 Line 2\r\n', 'replies': []},
+                 [['call', 'connect', '127.0.0.1', P, 5]]),
+        ]
+    elif method == 'getSMTPConnection':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': []},
+                 [['call', 'getSMTPConnection', '127.0.0.1', P, 5], ['call', 'connected'], ['call', 'get_lines']]),
+            wrap({'greeting': '220-a\r\n220 b\r\n', 'replies': []},
+                 [['call', 'getSMTPConnection', '127.0.0.1', P, 5], ['call', 'get_lines'], ['call', 'close']]),
+        ]
+    elif method == 'startTLS':
+        out = [
+            wrap(None, [['call', 'startTLS']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', '454 TLS not available\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'startTLS']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', '502 Command not implemented\r\n']]},
+                 [['set', 'do_debug', 2], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'startTLS']]),
+        ]
+    elif method == 'authenticate':
+        chal = base64.b64encode(b'<1896.697170952@postoffice.example.net>').decode()
+        long_tok = 'A' * 500
+        out = [
+            wrap(None, [['call', 'authenticate', 'u', 'p']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', '250-smtp.example.com\r\n250 PIPELINING\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'client.local'], ['call', 'authenticate', 'u', 'p']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', '334 \r\n'], ['line', '235 2.7.0 Auth ok\r\n']]},
+                 [['set', 'do_debug', 2], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', 'alice', 'secret', 'PLAIN']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', '334 VXNlcm5hbWU6\r\n'], ['line', '334 UGFzc3dvcmQ6\r\n'], ['line', '235 ok\r\n']]},
+                 [['set', 'do_debug', 2], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', 'alice', 'secret', 'LOGIN']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', f'334 {chal}\r\n'], ['line', '235 ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', 'alice', 'secret', 'CRAM-MD5']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', f'334 {chal}\r\n'], ['line', '235 ok\r\n']]},
+                 [['set', 'do_debug', 4], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', 'alice', 'secret']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', '235 ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', '', '', 'XOAUTH2', {'oauth': {'ok': 'dG9r'}}]]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', '235 ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', '', '', 'XOAUTH2', {'oauth': {'ok': ''}}]]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', '334 \r\n'], ['line', '235 ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', '', '', 'XOAUTH2', {'oauth': {'ok': long_tok}}]]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full]]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', '', '', 'XOAUTH2', {'oauth': {'throw': 'boom'}}]]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', '250-smtp.example.com\r\n250 AUTH GSSAPI\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', 'u', 'p']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', '500 nope\r\n'], ['line', '250 smtp.example.com\r\n'], ['line', '334 u\r\n'], ['line', '334 p\r\n'], ['line', '235 ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', 'u', 'p']]),
+        ]
+    elif method == 'connected':
+        out = [
+            wrap(None, [['call', 'connected']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': []},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'connected'], ['call', 'close'], ['call', 'connected']]),
+        ]
+    elif method == 'close':
+        out = [
+            wrap(None, [['set', 'helo_rply', '250 hi'], ['call', 'close']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', ehlo_full]]},
+                 [['set', 'do_debug', 3], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'close'], ['call', 'connected']]),
+        ]
+    elif method == 'data':
+        long_hdr = 'Subject: ' + ('word ' * 240) + '\r\n\r\n' + ('.dotline\r\n' + ('x' * 1010) + '\nplain')
+        out = [
+            wrap(None, [['call', 'data', 'hello']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '354 Go ahead\r\n'], ['dot', '250 2.0.0 Ok: queued as ABC123\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'data', 'From: a@b.com\r\nSubject: Hi\r\n\r\nHello\r\n.dot\r\n..two']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '354 Go ahead\r\n'], ['dot', '250 OK id=MSG99\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'data', long_hdr]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '503 Bad sequence\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'data', 'body only']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '354 Go\r\n'], ['dot', '550 5.7.1 Rejected\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'data', 'no header line\nsecond line']]),
+        ]
+    elif method == 'hello':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', ehlo_full]]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'myhost.test']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '502 EHLO not supported\r\n'], ['line', '250 smtp.example.com\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'myhost.test']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '421 Shutting down\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'myhost.test']]),
+        ]
+    elif method == 'sendHello':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', ehlo_full]]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendHello', 'EHLO', 'h1.test']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 ok.example\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendHello', 'HELO', 'h2.test']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '500 Syntax error\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendHello', 'EHLO', 'bad']]),
+        ]
+    elif method == 'mail':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 2.1.0 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'mail', 'a@example.com']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['set', 'do_verp', True], ['set', 'do_smtputf8', True], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'mail', 'a@example.com']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '550 5.1.7 Bad sender\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'mail', 'bad@example.com']]),
+        ]
+    elif method == 'quit':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '221 2.0.0 Bye\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'quit'], ['call', 'connected']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '500 Nope\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'quit', True], ['call', 'connected']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '500 Nope\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'quit', False], ['call', 'connected']]),
+        ]
+    elif method == 'recipient':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'recipient', 'to@example.com']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '251 User not local\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'recipient', 'to@example.com', 'success,delay']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'recipient', 'to@example.com', 'never,failure']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '550 5.1.1 No such user\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'recipient', 'nobody@example.com', 'FAILURE']]),
+        ]
+    elif method == 'xclient':
+        out = [
+            wrap(None, [['call', 'xclient', {'array': [['UNKNOWN', '1']]}]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'xclient', {'array': [['NAME', 'host.test'], ['ADDR', '1.2.3.4'], ['BAD', 'x']]}]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '550 Not allowed\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'xclient', {'array': [['PORT', '2525'], ['PROTO', 'ESMTP']]}]]),
+        ]
+    elif method == 'reset':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'setError', 'keep me'], ['call', 'reset']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '500 Err\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'reset']]),
+        ]
+    elif method == 'sendCommand':
+        out = [
+            wrap(None, [['call', 'sendCommand', 'NOOP', 'NOOP', 250]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': []},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendCommand', 'BAD', 'A\r\nB', 250]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 2.0.0 OK\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendCommand', 'NOOP', 'NOOP', 250]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '550-5.1.1 Line1\r\n550 5.1.1 Line2\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendCommand', 'RCPT TO', 'RCPT TO:<x>', {'array': [[0, 250], [1, 251]]}]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', 'weirdreply\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendCommand', 'X', 'X', 250]]),
+        ]
+    elif method == 'sendAndMail':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendAndMail', 'a@b.com']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '502 Not implemented\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendAndMail', 'a@b.com']]),
+        ]
+    elif method == 'verify':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Alice <alice@example.com>\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'verify', 'alice']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '251 Will forward\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'verify', 'bob']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '252 Cannot VRFY\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'verify', 'carol']]),
+        ]
+    elif method == 'noop':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'noop']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '421 Timeout\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'noop']]),
+        ]
+    elif method == 'turn':
+        out = [
+            wrap(None, [['call', 'turn']]),
+            wrap(None, [['set', 'do_debug', 1], ['call', 'turn']]),
+            wrap(None, [['set', 'do_debug', 2], ['set', 'Debugoutput', 'html'], ['call', 'turn']]),
+        ]
+    elif method == 'client_send':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['set', 'do_debug', 2], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'client_send', 'NOOP\r\n', 'NOOP'], ['call', 'get_lines']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '235 Ok\r\n']]},
+                 [['set', 'do_debug', 2], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'client_send', 'c2VjcmV0\r\n', 'Password'], ['call', 'get_lines']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '235 Ok\r\n']]},
+                 [['set', 'do_debug', 4], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'client_send', 'c2VjcmV0\r\n', 'Password'], ['call', 'get_lines']]),
+        ]
+    else:  # get_lines
+        out = [
+            wrap(None, [['call', 'get_lines']]),
+            wrap({'greeting': '220-first\r\n220-second\r\n220 third\r\n', 'replies': []},
+                 [['set', 'do_debug', 4], ['call', 'getSMTPConnection', '127.0.0.1', P, 5], ['call', 'get_lines']]),
+            wrap({'greeting': '220\r\n', 'replies': []},
+                 [['call', 'getSMTPConnection', '127.0.0.1', P, 5], ['call', 'get_lines']]),
+        ]
+
+    while len(out) < n:
+        code = rng.choice([250, 500, 421])
+        out.append(wrap(
+            {'greeting': '220 ready\r\n', 'replies': [['line', f'{code} msg {rng.randint(1,99)}\r\n']]},
+            [['call', 'connect', '127.0.0.1', P, 5], ['call', 'noop']],
+        ))
+    return out[:n]
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
     cls, method = function.split('::', 1) if '::' in function else ('', function)
-    if function.startswith('PHPMailer\\PHPMailer\\SMTP::'):
+    if cls in ('PHPMailer\\PHPMailer\\OAuth', 'PHPMailer\\PHPMailer\\OAuthTokenProvider'):
+        return oauth_programs(rng, cls, method, n)
+    if cls == 'PHPMailer\\PHPMailer\\POP3':
+        return pop3_net_programs(rng, method, n)
+    if cls == 'PHPMailer\\PHPMailer\\SMTP':
+        if method in SMTP_NET_METHODS:
+            return smtp_net_programs(rng, method, n)
         return smtp_programs(rng, method, n)
     if function in LIB_TABLE:
         return lib_programs(rng, function, n)

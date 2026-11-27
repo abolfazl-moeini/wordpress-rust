@@ -62502,5 +62502,256 @@
     "cases": [
       "suite:sodiumCompatAutoloader"
     ]
+  },
+  "class:wp-includes/PHPMailer/OAuth.php:PHPMailer\\PHPMailer\\OAuth": {
+    "rust": "wprs_mail::oauth::OAuth",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\OAuth::__construct",
+      "suite:PHPMailer\\PHPMailer\\OAuth::getGrant",
+      "suite:PHPMailer\\PHPMailer\\OAuth::getToken",
+      "suite:PHPMailer\\PHPMailer\\OAuth::getOauth64"
+    ]
+  },
+  "method:wp-includes/PHPMailer/OAuth.php:PHPMailer\\PHPMailer\\OAuth::__construct": {
+    "rust": "wprs_mail::oauth::OAuth (__construct)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\OAuth::__construct"
+    ]
+  },
+  "method:wp-includes/PHPMailer/OAuth.php:PHPMailer\\PHPMailer\\OAuth::getGrant": {
+    "rust": "wprs_mail::oauth::OAuth (getGrant)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\OAuth::getGrant"
+    ]
+  },
+  "method:wp-includes/PHPMailer/OAuth.php:PHPMailer\\PHPMailer\\OAuth::getToken": {
+    "rust": "wprs_mail::oauth::OAuth (getToken)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\OAuth::getToken"
+    ]
+  },
+  "method:wp-includes/PHPMailer/OAuth.php:PHPMailer\\PHPMailer\\OAuth::getOauth64": {
+    "rust": "wprs_mail::oauth::OAuth (getOauth64)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\OAuth::getOauth64"
+    ]
+  },
+  "class:wp-includes/PHPMailer/OAuthTokenProvider.php:PHPMailer\\PHPMailer\\OAuthTokenProvider": {
+    "rust": "wprs_mail::oauth::OAuthTokenProvider",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\OAuthTokenProvider::getOauth64"
+    ]
+  },
+  "method:wp-includes/PHPMailer/OAuthTokenProvider.php:PHPMailer\\PHPMailer\\OAuthTokenProvider::getOauth64": {
+    "rust": "wprs_mail::oauth::OAuthTokenProvider (getOauth64)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\OAuthTokenProvider::getOauth64"
+    ]
+  },
+  "class:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3": {
+    "rust": "wprs_mail::pop3::Pop3",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\POP3::popBeforeSmtp",
+      "suite:PHPMailer\\PHPMailer\\POP3::authorise",
+      "suite:PHPMailer\\PHPMailer\\POP3::connect",
+      "suite:PHPMailer\\PHPMailer\\POP3::login",
+      "suite:PHPMailer\\PHPMailer\\POP3::disconnect",
+      "suite:PHPMailer\\PHPMailer\\POP3::getResponse",
+      "suite:PHPMailer\\PHPMailer\\POP3::sendString"
+    ]
+  },
+  "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::popBeforeSmtp": {
+    "rust": "wprs_mail::pop3::Pop3 (popBeforeSmtp)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\POP3::popBeforeSmtp"
+    ]
+  },
+  "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::authorise": {
+    "rust": "wprs_mail::pop3::Pop3 (authorise)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\POP3::authorise"
+    ]
+  },
+  "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::connect": {
+    "rust": "wprs_mail::pop3::Pop3 (connect)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\POP3::connect"
+    ]
+  },
+  "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::login": {
+    "rust": "wprs_mail::pop3::Pop3 (login)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\POP3::login"
+    ]
+  },
+  "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::disconnect": {
+    "rust": "wprs_mail::pop3::Pop3 (disconnect)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\POP3::disconnect"
+    ]
+  },
+  "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::getResponse": {
+    "rust": "wprs_mail::pop3::Pop3 (getResponse)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\POP3::getResponse"
+    ]
+  },
+  "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::sendString": {
+    "rust": "wprs_mail::pop3::Pop3 (sendString)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\POP3::sendString"
+    ]
+  },
+  "class:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP": {
+    "rust": "wprs_mail::smtp_state::Smtp",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::connect",
+      "suite:PHPMailer\\PHPMailer\\SMTP::getSMTPConnection",
+      "suite:PHPMailer\\PHPMailer\\SMTP::startTLS",
+      "suite:PHPMailer\\PHPMailer\\SMTP::authenticate",
+      "suite:PHPMailer\\PHPMailer\\SMTP::connected",
+      "suite:PHPMailer\\PHPMailer\\SMTP::close",
+      "suite:PHPMailer\\PHPMailer\\SMTP::data",
+      "suite:PHPMailer\\PHPMailer\\SMTP::hello",
+      "suite:PHPMailer\\PHPMailer\\SMTP::sendHello",
+      "suite:PHPMailer\\PHPMailer\\SMTP::mail",
+      "suite:PHPMailer\\PHPMailer\\SMTP::quit",
+      "suite:PHPMailer\\PHPMailer\\SMTP::recipient",
+      "suite:PHPMailer\\PHPMailer\\SMTP::xclient",
+      "suite:PHPMailer\\PHPMailer\\SMTP::reset",
+      "suite:PHPMailer\\PHPMailer\\SMTP::sendCommand",
+      "suite:PHPMailer\\PHPMailer\\SMTP::sendAndMail",
+      "suite:PHPMailer\\PHPMailer\\SMTP::verify",
+      "suite:PHPMailer\\PHPMailer\\SMTP::noop",
+      "suite:PHPMailer\\PHPMailer\\SMTP::turn",
+      "suite:PHPMailer\\PHPMailer\\SMTP::client_send",
+      "suite:PHPMailer\\PHPMailer\\SMTP::get_lines"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::connect": {
+    "rust": "wprs_mail::smtp_state::Smtp (connect)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::connect"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::getSMTPConnection": {
+    "rust": "wprs_mail::smtp_state::Smtp (getSMTPConnection)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::getSMTPConnection"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::startTLS": {
+    "rust": "wprs_mail::smtp_state::Smtp (startTLS)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::startTLS"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::authenticate": {
+    "rust": "wprs_mail::smtp_state::Smtp (authenticate)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::authenticate"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::connected": {
+    "rust": "wprs_mail::smtp_state::Smtp (connected)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::connected"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::close": {
+    "rust": "wprs_mail::smtp_state::Smtp (close)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::close"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::data": {
+    "rust": "wprs_mail::smtp_state::Smtp (data)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::data"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::hello": {
+    "rust": "wprs_mail::smtp_state::Smtp (hello)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::hello"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::sendHello": {
+    "rust": "wprs_mail::smtp_state::Smtp (sendHello)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::sendHello"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::mail": {
+    "rust": "wprs_mail::smtp_state::Smtp (mail)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::mail"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::quit": {
+    "rust": "wprs_mail::smtp_state::Smtp (quit)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::quit"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::recipient": {
+    "rust": "wprs_mail::smtp_state::Smtp (recipient)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::recipient"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::xclient": {
+    "rust": "wprs_mail::smtp_state::Smtp (xclient)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::xclient"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::reset": {
+    "rust": "wprs_mail::smtp_state::Smtp (reset)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::reset"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::sendCommand": {
+    "rust": "wprs_mail::smtp_state::Smtp (sendCommand)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::sendCommand"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::sendAndMail": {
+    "rust": "wprs_mail::smtp_state::Smtp (sendAndMail)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::sendAndMail"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::verify": {
+    "rust": "wprs_mail::smtp_state::Smtp (verify)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::verify"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::noop": {
+    "rust": "wprs_mail::smtp_state::Smtp (noop)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::noop"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::turn": {
+    "rust": "wprs_mail::smtp_state::Smtp (turn)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::turn"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::client_send": {
+    "rust": "wprs_mail::smtp_state::Smtp (client_send)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::client_send"
+    ]
+  },
+  "method:wp-includes/PHPMailer/SMTP.php:PHPMailer\\PHPMailer\\SMTP::get_lines": {
+    "rust": "wprs_mail::smtp_state::Smtp (get_lines)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\SMTP::get_lines"
+    ]
   }
 }
