@@ -13,8 +13,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | 824 | 490 |
 | cli-command | 415 | 221 |
 | function | 4383 | 3023 |
-| hook | 3110 | 1029 |
-| method | 7528 | 4622 |
+| hook | 3110 | 1043 |
+| method | 7528 | 4632 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -795,7 +795,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | _WP_Dependency | wp-includes/class-wp-dependency.php | not started |  |
 | class | WP_Duotone | wp-includes/class-wp-duotone.php | verified | wp-includes/wprs-blocks/src/render.rs (WP_Duotone); suite:do_blocks |
 | class | _WP_Editors | wp-includes/class-wp-editor.php | not started |  |
-| class | WP_Embed | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content (autoembed, shortcode, cache_oembed); media:upload:front-media-autoembed-files, media:upload:front-media-oembed-local |
+| class | WP_Embed | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content (autoembed, shortcode, cache_oembed); media:upload:front-media-autoembed-files, media:upload:front-media-oembed-local, taxonomy-api:oembed-classes |
 | class | WP_Error | wp-includes/class-wp-error.php | verified | wprs-rest / wprs-auth / wprs-model error representation; suite:auth, http:rest-unknown |
 | class | WP_Exception | wp-includes/class-wp-exception.php | not started |  |
 | class | WP_Fatal_Error_Handler | wp-includes/class-wp-fatal-error-handler.php | not started |  |
@@ -829,7 +829,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Network_Query | wp-includes/class-wp-network-query.php | not started |  |
 | class | WP_Network | wp-includes/class-wp-network.php | not started |  |
 | class | WP_Object_Cache | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache (16 ported method(s)); suite:cache |
-| class | WP_oEmbed_Controller | wp-includes/class-wp-oembed-controller.php | implemented | wprs-rest::oembed (GET /oembed/1.0/embed and /oembed/1.0/proxy); http:rest-oembed-embed-local-post, http:rest-oembed-proxy-post, editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-xml, editor:anonymous:oembed-embed-password, editor:anonymous:oembed-embed-draft, editor:anonymous:oembed-embed-non-embeddable, editor:anonymous:oembed-embed-front-page, editor:anonymous:oembed-embed-thumbnail, editor:anonymous:oembed-embed-image-attachment, editor:anonymous:oembed-embed-video-attachment, editor:administrator:oembed-proxy-thumbnail, editor:administrator:oembed-proxy-cached, editor:administrator:oembed-proxy-local-missing-no-discover, editor:administrator:oembed-proxy-external-not-found, media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml |
+| class | WP_oEmbed_Controller | wp-includes/class-wp-oembed-controller.php | implemented | wprs-rest::oembed (GET /oembed/1.0/embed and /oembed/1.0/proxy); http:rest-oembed-embed-local-post, http:rest-oembed-proxy-post, editor:anonymous:oembed-embed-post, editor:anonymous:oembed-embed-xml, editor:anonymous:oembed-embed-password, editor:anonymous:oembed-embed-draft, editor:anonymous:oembed-embed-non-embeddable, editor:anonymous:oembed-embed-front-page, editor:anonymous:oembed-embed-thumbnail, editor:anonymous:oembed-embed-image-attachment, editor:anonymous:oembed-embed-video-attachment, editor:administrator:oembed-proxy-thumbnail, editor:administrator:oembed-proxy-cached, editor:administrator:oembed-proxy-local-missing-no-discover, editor:administrator:oembed-proxy-external-not-found, media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml, taxonomy-api:oembed-classes |
 | class | WP_oEmbed | wp-includes/class-wp-oembed.php | verified | wprs-http-client::oembed::WpOEmbed; http_client:oembed-provider-youtube, http_client:oembed-get-data-json, http_client:oembed-get-html-link |
 | class | WP_Paused_Extensions_Storage | wp-includes/class-wp-paused-extensions-storage.php | not started |  |
 | class | WP_PHPMailer | wp-includes/class-wp-phpmailer.php | not started |  |
@@ -7188,12 +7188,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_link_query_args | wp-includes/class-wp-editor.php | not started |  |
 | hook | wp_mce_translation | wp-includes/class-wp-editor.php | verified | src/editor.rs::wp_mce_translation; suite:_WP_Editors::wp_mce_translation |
 | hook | wp_tiny_mce_init | wp-includes/class-wp-editor.php | not started |  |
-| hook | embed_cache_oembed_types | wp-includes/class-wp-embed.php | not started |  |
+| hook | embed_cache_oembed_types | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::cache_oembed; taxonomy-api:oembed-classes |
 | hook | embed_handler_html | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::get_embed_handler_html; suite:WP_Embed::get_embed_handler_html |
 | hook | embed_maybe_make_link | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::maybe_make_link; suite:WP_Embed::get_embed_handler_html |
-| hook | embed_oembed_discover | wp-includes/class-wp-embed.php | not started |  |
-| hook | embed_oembed_html | wp-includes/class-wp-embed.php | not started |  |
-| hook | oembed_ttl | wp-includes/class-wp-embed.php | not started |  |
+| hook | embed_oembed_discover | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::shortcode; taxonomy-api:oembed-classes |
+| hook | embed_oembed_html | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::shortcode; taxonomy-api:oembed-classes |
+| hook | oembed_ttl | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::shortcode; taxonomy-api:oembed-classes |
 | hook | wp_error_added | wp-includes/class-wp-error.php | not started |  |
 | hook | wp_php_error_args | wp-includes/class-wp-fatal-error-handler.php | not started |  |
 | hook | wp_php_error_message | wp-includes/class-wp-fatal-error-handler.php | not started |  |
@@ -7253,17 +7253,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | network_by_path_segments_count | wp-includes/class-wp-network.php | not started |  |
 | hook | pre_get_main_site_id | wp-includes/class-wp-network.php | not started |  |
 | hook | pre_get_network_by_path | wp-includes/class-wp-network.php | not started |  |
-| hook | oembed_default_width | wp-includes/class-wp-oembed-controller.php | not started |  |
-| hook | oembed_request_post_id | wp-includes/class-wp-oembed-controller.php | not started |  |
-| hook | oembed_result | wp-includes/class-wp-oembed-controller.php | not started |  |
-| hook | rest_oembed_ttl | wp-includes/class-wp-oembed-controller.php | not started |  |
+| hook | oembed_default_width | wp-includes/class-wp-oembed-controller.php | verified | wp-includes/wprs-rest/src/oembed.rs::WpOEmbedController::register_routes; taxonomy-api:oembed-classes |
+| hook | oembed_request_post_id | wp-includes/class-wp-oembed-controller.php | verified | wp-includes/wprs-rest/src/oembed.rs::WpOEmbedController::get_item; taxonomy-api:oembed-classes |
+| hook | oembed_result | wp-includes/class-wp-oembed-controller.php | verified | wp-includes/wprs-rest/src/oembed.rs::WpOEmbedController::get_proxy_item; taxonomy-api:oembed-classes |
+| hook | rest_oembed_ttl | wp-includes/class-wp-oembed-controller.php | verified | wp-includes/wprs-rest/src/oembed.rs::WpOEmbedController::get_proxy_item; taxonomy-api:oembed-classes |
 | hook | oembed_dataparse | wp-includes/class-wp-oembed.php | verified | wprs-http-client::oembed::WpOEmbed::data2html (applies oembed_dataparse); http_client:oembed-get-html-link, http_client:oembed-get-html-photo, http_client:oembed-get-html-rich |
-| hook | oembed_fetch_url | wp-includes/class-wp-oembed.php | not started |  |
-| hook | oembed_linktypes | wp-includes/class-wp-oembed.php | not started |  |
-| hook | oembed_providers | wp-includes/class-wp-oembed.php | not started |  |
-| hook | oembed_remote_get_args | wp-includes/class-wp-oembed.php | not started |  |
-| hook | oembed_result | wp-includes/class-wp-oembed.php | not started |  |
-| hook | pre_oembed_result | wp-includes/class-wp-oembed.php | not started |  |
+| hook | oembed_fetch_url | wp-includes/class-wp-oembed.php | verified | wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::fetch; taxonomy-api:oembed-classes |
+| hook | oembed_linktypes | wp-includes/class-wp-oembed.php | verified | wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::discover; taxonomy-api:oembed-classes |
+| hook | oembed_providers | wp-includes/class-wp-oembed.php | verified | wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::new; taxonomy-api:oembed-classes |
+| hook | oembed_remote_get_args | wp-includes/class-wp-oembed.php | verified | wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::fetch_with_format; taxonomy-api:oembed-classes |
+| hook | oembed_result | wp-includes/class-wp-oembed.php | verified | wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::get_html; taxonomy-api:oembed-classes |
+| hook | pre_oembed_result | wp-includes/class-wp-oembed.php | verified | wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::get_html; taxonomy-api:oembed-classes |
 | hook | wp_plugin_dependencies_slug | wp-includes/class-wp-plugin-dependencies.php | not started |  |
 | hook | dynamic: "register_{$post_type}_post_type_args", $args, $this->name ); $has_edit_link = ! empty( $args['_edit_link'] ); // Args prefixed with an underscore are reserved for internal use. $defaults = array( 'labels' => array( | wp-includes/class-wp-post-type.php | not started |  |
 | hook | register_post_type_args | wp-includes/class-wp-post-type.php | verified | wprs_model::post_type_api::register_post_type; suite:register_post_type, suite:unregister_post_type |
@@ -12363,18 +12363,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | _WP_Editors::wp_link_dialog | wp-includes/class-wp-editor.php | verified | src/tinymce_scripts.rs::wp_link_dialog; suite:_WP_Editors::print_default_editor_scripts |
 | method | _WP_Editors::wp_link_query | wp-includes/class-wp-editor.php | not started |  |
 | method | _WP_Editors::wp_mce_translation | wp-includes/class-wp-editor.php | verified | src/editor.rs::wp_mce_translation; suite:_WP_Editors::wp_mce_translation |
-| method | WP_Embed::__construct | wp-includes/class-wp-embed.php | not started |  |
-| method | WP_Embed::autoembed | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::autoembed; media:upload:front-media-autoembed-files, media:upload:front-media-oembed-offline, media:upload:front-media-oembed-local |
-| method | WP_Embed::autoembed_callback | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::autoembed; media:upload:front-media-autoembed-files, media:upload:front-media-oembed-local |
-| method | WP_Embed::cache_oembed | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::cache_oembed; admin:core-writes:ajax-oembed-cache-get, admin:core-writes:ajax-oembed-cache-post |
-| method | WP_Embed::delete_oembed_caches | wp-includes/class-wp-embed.php | not started |  |
-| method | WP_Embed::find_oembed_post_id | wp-includes/class-wp-embed.php | not started |  |
+| method | WP_Embed::__construct | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::construct; taxonomy-api:oembed-classes |
+| method | WP_Embed::autoembed | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::autoembed; media:upload:front-media-autoembed-files, media:upload:front-media-oembed-offline, media:upload:front-media-oembed-local, taxonomy-api:oembed-classes |
+| method | WP_Embed::autoembed_callback | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::autoembed; media:upload:front-media-autoembed-files, media:upload:front-media-oembed-local, taxonomy-api:oembed-classes |
+| method | WP_Embed::cache_oembed | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::cache_oembed; admin:core-writes:ajax-oembed-cache-get, admin:core-writes:ajax-oembed-cache-post, taxonomy-api:oembed-classes |
+| method | WP_Embed::delete_oembed_caches | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::delete_oembed_caches; taxonomy-api:oembed-classes |
+| method | WP_Embed::find_oembed_post_id | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::find_oembed_post_id; taxonomy-api:oembed-classes |
 | method | WP_Embed::get_embed_handler_html | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::get_embed_handler_html; suite:WP_Embed::get_embed_handler_html |
 | method | WP_Embed::maybe_make_link | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::maybe_make_link; suite:WP_Embed::get_embed_handler_html |
-| method | WP_Embed::maybe_run_ajax_cache | wp-includes/class-wp-embed.php | not started |  |
+| method | WP_Embed::maybe_run_ajax_cache | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::maybe_run_ajax_cache; taxonomy-api:oembed-classes |
 | method | WP_Embed::register_handler | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::register_handler; suite:WP_Embed::get_embed_handler_html |
-| method | WP_Embed::run_shortcode | wp-includes/class-wp-embed.php | not started |  |
-| method | WP_Embed::shortcode | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::embed_shortcode; media:upload:front-media-oembed-offline, media:upload:front-media-oembed-local |
+| method | WP_Embed::run_shortcode | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::run_shortcode; taxonomy-api:oembed-classes |
+| method | WP_Embed::shortcode | wp-includes/class-wp-embed.php | implemented | wprs-feeds::content::embed_shortcode; media:upload:front-media-oembed-offline, media:upload:front-media-oembed-local, taxonomy-api:oembed-classes |
 | method | WP_Embed::unregister_handler | wp-includes/class-wp-embed.php | verified | src/embed_helpers.rs::WpEmbed::unregister_handler; suite:WP_Embed::get_embed_handler_html |
 | method | WP_Error::__construct | wp-includes/class-wp-error.php | not started |  |
 | method | WP_Error::add | wp-includes/class-wp-error.php | not started |  |
@@ -12677,18 +12677,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_Object_Cache::set_multiple | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::write_multiple (valid-key default backend suite); suite:cache |
 | method | WP_Object_Cache::stats | wp-includes/class-wp-object-cache.php | not started |  |
 | method | WP_Object_Cache::switch_to_blog | wp-includes/class-wp-object-cache.php | verified | wprs-cache::ObjectCache::switch_to_blog (valid-key default backend suite); suite:cache |
-| method | WP_oEmbed_Controller::get_item | wp-includes/class-wp-oembed-controller.php | implemented | wprs-rest::oembed::get_embed; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml |
+| method | WP_oEmbed_Controller::get_item | wp-includes/class-wp-oembed-controller.php | implemented | wprs-rest::oembed::get_embed; media:upload:rest-oembed-embed, media:upload:rest-oembed-embed-xml, taxonomy-api:oembed-classes |
 | method | WP_oEmbed_Controller::get_proxy_item | wp-includes/class-wp-oembed-controller.php | verified | wprs-rest::oembed::get_proxy; http:rest-oembed-proxy-post, http:rest-oembed-proxy-page-xml-format |
 | method | WP_oEmbed_Controller::get_proxy_item_permissions_check | wp-includes/class-wp-oembed-controller.php | verified | wprs-rest::permissions::oembed_proxy_permissions_check; http:rest-oembed-proxy-post |
-| method | WP_oEmbed_Controller::register_routes | wp-includes/class-wp-oembed-controller.php | implemented | wprs-rest::oembed::handlers; media:upload:rest-oembed-embed, http:rest-oembed-proxy-post |
-| method | WP_oEmbed::__call | wp-includes/class-wp-oembed.php | not started |  |
+| method | WP_oEmbed_Controller::register_routes | wp-includes/class-wp-oembed-controller.php | implemented | wprs-rest::oembed::handlers; media:upload:rest-oembed-embed, http:rest-oembed-proxy-post, taxonomy-api:oembed-classes |
+| method | WP_oEmbed::__call | wp-includes/class-wp-oembed.php | verified | wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::call_compat; taxonomy-api:oembed-classes |
 | method | WP_oEmbed::__construct | wp-includes/class-wp-oembed.php | verified | wprs-http-client::oembed::WpOEmbed::new (default providers, oembed_providers filter); http_client:oembed-provider-youtube, http_client:oembed-provider-vimeo |
-| method | WP_oEmbed::_add_provider_early | wp-includes/class-wp-oembed.php | not started |  |
-| method | WP_oEmbed::_fetch_with_format | wp-includes/class-wp-oembed.php | not started |  |
+| method | WP_oEmbed::_add_provider_early | wp-includes/class-wp-oembed.php | verified | wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::add_provider_early; taxonomy-api:oembed-classes |
+| method | WP_oEmbed::_fetch_with_format | wp-includes/class-wp-oembed.php | verified | wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::fetch_with_format; taxonomy-api:oembed-classes |
 | method | WP_oEmbed::_parse_json | wp-includes/class-wp-oembed.php | verified | wprs-http-client::oembed::parse_json_oembed; http_client:oembed-get-data-json |
 | method | WP_oEmbed::_parse_xml | wp-includes/class-wp-oembed.php | verified | wprs-http-client::oembed::parse_xml_oembed; http_client:oembed-get-data-xml |
 | method | WP_oEmbed::_parse_xml_body | wp-includes/class-wp-oembed.php | verified | wprs-http-client::oembed::parse_xml_oembed; http_client:oembed-get-data-xml |
-| method | WP_oEmbed::_remove_provider_early | wp-includes/class-wp-oembed.php | not started |  |
+| method | WP_oEmbed::_remove_provider_early | wp-includes/class-wp-oembed.php | verified | wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::remove_provider_early; taxonomy-api:oembed-classes |
 | method | WP_oEmbed::_strip_newlines | wp-includes/class-wp-oembed.php | verified | wprs-http-client::oembed::strip_newlines; http_client:oembed-get-html-rich |
 | method | WP_oEmbed::data2html | wp-includes/class-wp-oembed.php | verified | wprs-http-client::oembed::WpOEmbed::data2html; http_client:oembed-get-html-link, http_client:oembed-get-html-photo, http_client:oembed-get-html-rich |
 | method | WP_oEmbed::discover | wp-includes/class-wp-oembed.php | verified | wprs-http-client::oembed::WpOEmbed::discover; http_client:oembed-provider-discover-json, http_client:oembed-provider-discover-xml |
@@ -12696,7 +12696,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WP_oEmbed::get_data | wp-includes/class-wp-oembed.php | verified | wprs-http-client::oembed::WpOEmbed::get_data; http_client:oembed-get-data-json, http_client:oembed-get-data-xml |
 | method | WP_oEmbed::get_html | wp-includes/class-wp-oembed.php | verified | wprs-http-client::oembed::WpOEmbed::get_html; http_client:oembed-get-html-link, http_client:oembed-get-html-photo, http_client:oembed-get-html-rich |
 | method | WP_oEmbed::get_provider | wp-includes/class-wp-oembed.php | verified | wprs-http-client::oembed::WpOEmbed::get_provider; http_client:oembed-provider-youtube, http_client:oembed-provider-vimeo, http_client:oembed-provider-discover-json, http_client:oembed-provider-discover-xml |
-| method | WP_oEmbed::sanitize_provider | wp-includes/class-wp-oembed.php | not started |  |
+| method | WP_oEmbed::sanitize_provider | wp-includes/class-wp-oembed.php | verified | wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::sanitize_provider; taxonomy-api:oembed-classes |
 | method | WP_Paused_Extensions_Storage::__construct | wp-includes/class-wp-paused-extensions-storage.php | not started |  |
 | method | WP_Paused_Extensions_Storage::delete | wp-includes/class-wp-paused-extensions-storage.php | not started |  |
 | method | WP_Paused_Extensions_Storage::delete_all | wp-includes/class-wp-paused-extensions-storage.php | not started |  |
