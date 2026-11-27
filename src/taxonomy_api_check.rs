@@ -1970,6 +1970,112 @@ fn dispatch(
             args.first().and_then(Json::as_str).unwrap_or("audio"),
             &arg(1),
         )),
+        "cih_construct" => crate::admin::custom_header::construct(
+            args.first().and_then(Json::as_str).unwrap_or(""),
+            args.get(1).and_then(Json::as_str).unwrap_or(""),
+        ),
+        "cih_step" => crate::admin::custom_header::step(
+            ctx,
+            args.first().and_then(Json::as_i64),
+            args.get(1).and_then(Json::as_str).unwrap_or(""),
+        ),
+        "cih_includes" => crate::admin::custom_header::includes_for_step(
+            args.first().and_then(Json::as_i64).unwrap_or(1),
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "cih_help" => crate::admin::custom_header::help_tabs(),
+        "cih_init" => crate::admin::custom_header::init_check(
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "cih_take_action" => crate::admin::custom_header::take_action_noop(),
+        "cih_js" => crate::admin::custom_header::js_check(
+            args.first().and_then(Json::as_i64).unwrap_or(1),
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "cih_show_header_selector" => crate::admin::custom_header::show_header_selector(
+            args.first().and_then(Json::as_str).unwrap_or("default"),
+            &arg(1),
+            args.get(2).and_then(Json::as_str).unwrap_or(""),
+            args.get(3).and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "cih_step_1" => crate::admin::custom_header::step_1(
+            ctx,
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "cih_finished" => crate::admin::custom_header::finished(ctx),
+        "cih_step_2_manage_upload" => crate::admin::custom_header::step_2_manage_upload_invalid(
+            args.first().and_then(Json::as_str).unwrap_or(""),
+            args.get(1).and_then(Json::as_str).unwrap_or(""),
+        ),
+        "cih_step_2" => crate::admin::custom_header::step_2_check(
+            ctx,
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+            args.get(1).and_then(Json::as_str).unwrap_or(""),
+            arg(2).to_int(),
+        ),
+        "cih_step_3" => crate::admin::custom_header::step_3_check(
+            ctx,
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+            args.get(2).and_then(Json::as_bool).unwrap_or(false),
+            args.get(3).and_then(Json::as_str).unwrap_or(""),
+            arg(4).to_int(),
+        ),
+        "cih_admin_page" => crate::admin::custom_header::admin_page(
+            ctx,
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+            args.get(1).and_then(Json::as_i64).unwrap_or(1),
+        ),
+        "cih_ajax_header_add" => crate::admin::custom_header::ajax_header_add(
+            ctx,
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+            arg(1).to_int(),
+        ),
+        "cih_ajax_header_remove" => crate::admin::custom_header::ajax_header_remove(
+            ctx,
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+            arg(1).to_int(),
+        ),
+        "cih_ajax_header_crop" => crate::admin::custom_header::ajax_header_crop(
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "cih_customize_set_last_used" => crate::admin::custom_header::customize_set_last_used(
+            ctx,
+            args.first().and_then(Json::as_i64),
+        ),
+        "cih_attachment_fields_to_edit" => {
+            crate::admin::custom_header::attachment_fields_to_edit(&arg(0))
+        }
+        "cih_filter_upload_tabs" => crate::admin::custom_header::filter_upload_tabs(&arg(0)),
+        "cih_get_default_header_images" => crate::admin::custom_header::get_default_header_images(),
+        "cih_get_uploaded_header_images" => {
+            crate::admin::custom_header::get_uploaded_header_images()
+        }
+        "cih_get_previous_crop" => crate::admin::custom_header::get_previous_crop(),
+        "cih_header_mod_op" => crate::admin::custom_header::header_image_mod_op(
+            args.first().and_then(Json::as_str).unwrap_or("set"),
+            args.get(1).and_then(Json::as_str).unwrap_or(""),
+        ),
+        "cih_get_header_dimensions" => crate::admin::custom_header::get_header_dimensions(
+            arg(0).to_int(),
+            arg(1).to_int(),
+            arg(2).to_int(),
+            arg(3).to_int(),
+            args.get(4).and_then(Json::as_bool).unwrap_or(false),
+            args.get(5).and_then(Json::as_bool).unwrap_or(false),
+            arg(6).to_int(),
+        ),
+        "cih_create_attachment_object" => crate::admin::custom_header::create_attachment_object(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or(""),
+            arg(1).to_int(),
+        ),
+        "cih_insert_attachment" => crate::admin::custom_header::insert_attachment(
+            ctx,
+            arg(0).to_int(),
+            args.get(1).and_then(Json::as_str).unwrap_or(""),
+        ),
         "permastruct_rewrite_rules_hook" => {
             let rw = Rewrite::new("/%postname%/", "", "", 0, true);
             let rules = rw.rewrite_rules_with(&mut |hook, rs| {
