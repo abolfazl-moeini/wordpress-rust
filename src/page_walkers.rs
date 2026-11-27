@@ -683,7 +683,7 @@ fn sprintf_positional(template: &[u8], args: &[&[u8]]) -> Vec<u8> {
 }
 
 /// `sanitize_html_class( $classname )` with the `sanitize_html_class` filter.
-fn sanitize_html_class<C: HookContext>(ctx: &mut C, raw: &[u8]) -> Vec<u8> {
+pub(crate) fn sanitize_html_class<C: HookContext>(ctx: &mut C, raw: &[u8]) -> Vec<u8> {
     let mut stripped = Vec::with_capacity(raw.len());
     let mut i = 0;
     while i < raw.len() {

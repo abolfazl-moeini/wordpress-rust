@@ -2,19 +2,42 @@
 //! (called from `requests_vectors::ai_http_program`).
 use wprs_http_client::ai_client::files::File;
 use wprs_http_client::ai_client::messages::{Candidate, Message, MessagePart};
+use wprs_http_client::ai_client::model_config::ModelConfig;
+use wprs_http_client::ai_client::prompt_builder::{
+    DISPATCHER_CLASS, PromptBuilder, REGISTRY_CLASS,
+};
 use wprs_http_client::ai_client::providers::{
     ModelMetadata, ProviderMetadata, ProviderModelsMetadata, RequiredOption, SupportedOption,
     TokenUsage,
 };
+use wprs_http_client::ai_client::requirements::{
+    AfterGenerateResultEvent, BeforeGenerateResultEvent, MessageBuilder, ModelRequirements,
+    new_dummy_model,
+};
 use wprs_http_client::ai_client::results::{GenerativeAiOperation, GenerativeAiResult};
-use wprs_http_client::ai_client::tools::{FunctionCall, FunctionResponse};
+use wprs_http_client::ai_client::tools::{
+    FunctionCall, FunctionDeclaration, FunctionResponse, WebSearch,
+};
 use wprs_http_client::requests::Thrown;
+use wprs_http_client::simplepie::file::{CLASS as SP_FILE_CLASS, File as SpFile};
+use wprs_http_client::simplepie::http_response::{
+    PSR7_CLASS, Psr7Response, RAW_CLASS, RawTextResponse,
+};
+use wprs_http_client::simplepie::registry::{CLASS as SP_REGISTRY_CLASS, Registry as SpRegistry};
+use wprs_http_client::simplepie::sanitize::{CLASS as SP_SANITIZE_CLASS, Sanitize as SpSanitize};
 use wprs_php::{PhpArray, Value};
 
 fn undefined(class: &str, method: &str) -> Thrown {
     Thrown {
         class: "Error",
         message: format!("Call to undefined method {class}::{method}()"),
+    }
+}
+
+fn plain_object(class: &str) -> Value {
+    Value::Object {
+        class: class.to_owned(),
+        properties: PhpArray::new(),
     }
 }
 
@@ -54,6 +77,22 @@ pub fn clone_object(obj: &Value) -> Option<Result<Value, Thrown>> {
             Some(o) => o.clone_php().map(|c| c.to_value()),
             None => Ok(obj.clone()),
         },
+        MessageBuilder::CLASS => match MessageBuilder::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        PromptBuilder::CLASS => match PromptBuilder::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        BeforeGenerateResultEvent::CLASS => match BeforeGenerateResultEvent::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
+        AfterGenerateResultEvent::CLASS => match AfterGenerateResultEvent::from_value(obj) {
+            Some(o) => o.clone_php().map(|c| c.to_value()),
+            None => Ok(obj.clone()),
+        },
         _ => return None,
     })
 }
@@ -77,6 +116,22 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "Candidate" => Candidate::new(args).map(|o| o.to_value()),
         "GenerativeAiResult" => GenerativeAiResult::new(args, false).map(|o| o.to_value()),
         "GenerativeAiOperation" => GenerativeAiOperation::new(args, false).map(|o| o.to_value()),
+        "ModelConfig" => Ok(ModelConfig::default().to_value()),
+        "ModelRequirements" => ModelRequirements::new(args).map(|o| o.to_value()),
+        "MessageBuilder" => MessageBuilder::new(args).map(|o| o.to_value()),
+        "BeforeGenerateResultEvent" => BeforeGenerateResultEvent::new(args).map(|o| o.to_value()),
+        "AfterGenerateResultEvent" => AfterGenerateResultEvent::new(args).map(|o| o.to_value()),
+        "DummyModel" => new_dummy_model(args),
+        "FunctionDeclaration" => FunctionDeclaration::new(args, false).map(|o| o.to_value()),
+        "WebSearch" => WebSearch::new(args).map(|o| o.to_value()),
+        "SpRegistry" => Ok(SpRegistry::default().to_value()),
+        "SpSanitize" => Ok(SpSanitize::new().to_value()),
+        "SpFile" => SpFile::new(args).map(|o| o.to_value()),
+        "RawTextResponse" => RawTextResponse::new(args).map(|o| o.to_value()),
+        "Psr7Response" => Psr7Response::new(args).map(|o| o.to_value()),
+        "ProviderRegistry" => Ok(plain_object(REGISTRY_CLASS)),
+        "DummyDispatcher" => Ok(plain_object(DISPATCHER_CLASS)),
+        "PromptBuilder" => PromptBuilder::new(args).map(|o| o.to_value()),
         _ => return None,
     })
 }
@@ -225,6 +280,222 @@ pub fn call_object(
                 _ => Err(bad()),
             }
         }
+        ModelRequirements::CLASS => {
+            let o = ModelRequirements::from_value(obj)?;
+            match method {
+                "getRequiredCapabilities" => Ok(o.get_required_capabilities()),
+                "getRequiredOptions" => Ok(o.get_required_options()),
+                "areMetBy" => o.are_met_by(args).map(Value::Bool),
+                "toArray" => o.to_array().map(arr),
+                _ => Err(bad()),
+            }
+        }
+        MessageBuilder::CLASS => {
+            let mut o = MessageBuilder::from_value(obj)?;
+            let res = match method {
+                "usingRole" => o.using_role(args).map(|()| o.to_value()),
+                "usingUserRole" => {
+                    o.using_user_role();
+                    Ok(o.to_value())
+                }
+                "usingModelRole" => {
+                    o.using_model_role();
+                    Ok(o.to_value())
+                }
+                "withText" => o.with_text(args, false).map(|()| o.to_value()),
+                "withFile" => o.with_file(args, false).map(|()| o.to_value()),
+                "withFunctionCall" => o.with_function_call(args).map(|()| o.to_value()),
+                "withFunctionResponse" => o.with_function_response(args).map(|()| o.to_value()),
+                "withMessageParts" => o.with_message_parts(args).map(|()| o.to_value()),
+                "get" => o.get().map(|m| m.to_value()),
+                _ => Err(bad()),
+            };
+            if res.is_ok() {
+                *obj = o.to_value();
+            }
+            res
+        }
+        SP_REGISTRY_CLASS => {
+            let mut o = SpRegistry::from_value(obj)?;
+            let res = match method {
+                "register" => o.register(args).map(Value::Bool),
+                "get_class" => o.get_class(args.first().unwrap_or(&Value::Null)),
+                "create" => o.create(args),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        SP_SANITIZE_CLASS => {
+            let mut o = SpSanitize::from_value(obj)?;
+            let res = match method {
+                "remove_div" => o.remove_div(args).map(|()| Value::Null),
+                "set_image_handler" => o.set_image_handler(args).map(|()| Value::Null),
+                "set_registry" => o.set_registry(args).map(|()| Value::Null),
+                "pass_cache_data" => o.pass_cache_data(args).map(|()| Value::Null),
+                "pass_file_data" => o.pass_file_data(args).map(|()| Value::Null),
+                "strip_htmltags" => o.strip_htmltags(args).map(|()| Value::Null),
+                "encode_instead_of_strip" => o.encode_instead_of_strip(args).map(|()| Value::Null),
+                "rename_attributes" => o.rename_attributes(args).map(|()| Value::Null),
+                "strip_attributes" => o.strip_attributes(args).map(|()| Value::Null),
+                "add_attributes" => o.add_attributes(args).map(|()| Value::Null),
+                "strip_comments" => o.strip_comments(args).map(|()| Value::Null),
+                "set_output_encoding" => o.set_output_encoding(args).map(|()| Value::Null),
+                "set_url_replacements" => o.set_url_replacements(args).map(|()| Value::Null),
+                "set_https_domains" => o.set_https_domains(args).map(|()| Value::Null),
+                "is_https_domain" => o.is_https_domain(args).map(Value::Bool),
+                "https_url" => o.https_url(args).map(Value::String),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        SP_FILE_CLASS => {
+            let mut o = SpFile::from_value(obj)?;
+            let res = match method {
+                "get_permanent_uri" => Ok(Value::String(o.get_permanent_uri())),
+                "get_final_requested_uri" => Ok(Value::String(o.get_final_requested_uri())),
+                "get_status_code" => Ok(Value::Int(o.get_status_code())),
+                "get_headers" => o.get_headers(),
+                "has_header" => o.has_header(args).map(Value::Bool),
+                "get_header" => o.get_header(args),
+                "with_header" => o.with_header(args).map(|n| n.to_value()),
+                "get_header_line" => o.get_header_line(args).map(Value::String),
+                "get_body_content" => Ok(Value::String(o.get_body_content())),
+                "maybe_update_headers" => o.maybe_update_headers().map(|()| Value::Null),
+                "set_headers" => o
+                    .set_headers_method(args.first().unwrap_or(&Value::Null))
+                    .map(|()| Value::Null),
+                "flatten_headers" => {
+                    SpFile::flatten_headers_method(args.first().unwrap_or(&Value::Null))
+                        .map(Value::Array)
+                }
+                _ => Err(bad()),
+            };
+            // maybe_update_headers() and set_headers() change the object even when a later step throws.
+            *obj = o.to_value();
+            res
+        }
+        RAW_CLASS => {
+            let o = RawTextResponse::from_value(obj)?;
+            match method {
+                "get_permanent_uri" => Ok(Value::String(o.get_permanent_uri())),
+                "get_final_requested_uri" => Ok(Value::String(o.get_final_requested_uri())),
+                "get_status_code" => Ok(Value::Int(o.get_status_code())),
+                "get_headers" => Ok(o.get_headers()),
+                "has_header" => o.has_header(args).map(Value::Bool),
+                "get_header" => o.get_header(args),
+                "with_header" => o.with_header(args).map(|n| n.to_value()),
+                "get_header_line" => o.get_header_line(args).map(Value::String),
+                "get_body_content" => Ok(Value::String(o.get_body_content())),
+                _ => Err(bad()),
+            }
+        }
+        PSR7_CLASS => {
+            let o = Psr7Response::from_value(obj)?;
+            match method {
+                "get_permanent_uri" => Ok(Value::String(o.get_permanent_uri())),
+                "get_final_requested_uri" => Ok(Value::String(o.get_final_requested_uri())),
+                "get_status_code" => Ok(Value::Int(o.get_status_code())),
+                "get_headers" => Ok(o.get_headers()),
+                "has_header" => o.has_header(args).map(Value::Bool),
+                "get_header" => o.get_header(args),
+                "with_header" => o.with_header(args).map(|n| n.to_value()),
+                "get_header_line" => o.get_header_line(args).map(Value::String),
+                "get_body_content" => Ok(Value::String(o.get_body_content())),
+                _ => Err(bad()),
+            }
+        }
+        PromptBuilder::CLASS => {
+            let mut o = PromptBuilder::from_value(obj)?;
+            let this = |o: &PromptBuilder| Ok(o.to_value());
+            let res = match method {
+                "withText" => o.with_text(args).and_then(|()| this(&o)),
+                "withFile" => o.with_file(args).and_then(|()| this(&o)),
+                "withFunctionResponse" => o.with_function_response(args).and_then(|()| this(&o)),
+                "withMessageParts" => o.with_message_parts(args).and_then(|()| this(&o)),
+                "withHistory" => o.with_history(args).and_then(|()| this(&o)),
+                "usingModel" => o.using_model(args).and_then(|()| this(&o)),
+                "usingModelPreference" => o.using_model_preference(args).and_then(|()| this(&o)),
+                "usingModelConfig" => o.using_model_config(args).and_then(|()| this(&o)),
+                "usingProvider" => o.using_provider(args).and_then(|()| this(&o)),
+                "usingSystemInstruction" => {
+                    o.using_system_instruction(args).and_then(|()| this(&o))
+                }
+                "usingMaxTokens" => o.using_max_tokens(args).and_then(|()| this(&o)),
+                "usingTemperature" => o.using_temperature(args).and_then(|()| this(&o)),
+                "usingTopP" => o.using_top_p(args).and_then(|()| this(&o)),
+                "usingTopK" => o.using_top_k(args).and_then(|()| this(&o)),
+                "usingStopSequences" => o.using_stop_sequences(args).and_then(|()| this(&o)),
+                "usingCandidateCount" => o.using_candidate_count(args).and_then(|()| this(&o)),
+                "usingFunctionDeclarations" => {
+                    o.using_function_declarations(args).and_then(|()| this(&o))
+                }
+                "usingPresencePenalty" => o.using_presence_penalty(args).and_then(|()| this(&o)),
+                "usingFrequencyPenalty" => o.using_frequency_penalty(args).and_then(|()| this(&o)),
+                "usingWebSearch" => o.using_web_search(args).and_then(|()| this(&o)),
+                "usingRequestOptions" => o.using_request_options(args).and_then(|()| this(&o)),
+                "usingTopLogprobs" => o.using_top_logprobs(args).and_then(|()| this(&o)),
+                "asOutputMimeType" => o.as_output_mime_type(args).and_then(|()| this(&o)),
+                "asOutputSchema" => o.as_output_schema(args).and_then(|()| this(&o)),
+                "asOutputModalities" => o.as_output_modalities(args).and_then(|()| this(&o)),
+                "asOutputFileType" => o.as_output_file_type(args).and_then(|()| this(&o)),
+                "asOutputMediaOrientation" => {
+                    o.as_output_media_orientation(args).and_then(|()| this(&o))
+                }
+                "asOutputMediaAspectRatio" => {
+                    o.as_output_media_aspect_ratio(args).and_then(|()| this(&o))
+                }
+                "asOutputSpeechVoice" => o.as_output_speech_voice(args).and_then(|()| this(&o)),
+                "asJsonResponse" => o.as_json_response(args).and_then(|()| this(&o)),
+                "appendPartToMessages" => o
+                    .append_part_to_messages(args.first().unwrap_or(&Value::Null))
+                    .map(|()| Value::Null),
+                "inferCapabilityFromOutputModalities" => {
+                    o.infer_capability_from_output_modalities()
+                }
+                "normalizePreferenceIdentifier" => {
+                    PromptBuilder::normalize_method(args).map(Value::String)
+                }
+                "createProviderModelPreferenceKey" => {
+                    PromptBuilder::create_provider_model_preference_key(args).map(Value::String)
+                }
+                "createModelPreferenceKey" => {
+                    PromptBuilder::create_model_preference_key(args).map(Value::String)
+                }
+                "parseMessage" => PromptBuilder::parse_message_method(args).map(|m| m.to_value()),
+                "validateMessages" => o.validate_messages().map(|()| Value::Null),
+                "isMessagesList" => Ok(Value::Bool(PromptBuilder::is_messages_list(
+                    args.first().unwrap_or(&Value::Null),
+                ))),
+                "includeOutputModalities" => {
+                    o.include_output_modalities(args).map(|()| Value::Null)
+                }
+                _ => Err(bad()),
+            };
+            // PHP keeps assignments made before a throw.
+            *obj = o.to_value();
+            res
+        }
+        BeforeGenerateResultEvent::CLASS => {
+            let o = BeforeGenerateResultEvent::from_value(obj)?;
+            match method {
+                "getMessages" => Ok(o.get_messages()),
+                "getModel" => Ok(o.get_model()),
+                "getCapability" => Ok(o.get_capability()),
+                _ => Err(bad()),
+            }
+        }
+        AfterGenerateResultEvent::CLASS => {
+            let o = AfterGenerateResultEvent::from_value(obj)?;
+            match method {
+                "getMessages" => Ok(o.get_messages()),
+                "getModel" => Ok(o.get_model()),
+                "getCapability" => Ok(o.get_capability()),
+                "getResult" => Ok(o.get_result()),
+                _ => Err(bad()),
+            }
+        }
         _ => return None,
     })
 }
@@ -275,6 +546,7 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
         ("ProviderModelsMetadata", "isArrayShape") => {
             ProviderModelsMetadata::is_array_shape(&arg(0)).map(Value::Bool)
         }
+        ("SpFile", "fromResponse") => SpFile::from_response(&arg(0)).map(|o| o.to_value()),
         ("TokenUsage", "fromArray") => TokenUsage::from_array_value(&arg(0)).map(|o| o.to_value()),
         ("TokenUsage", "getJsonSchema") => Ok(arr(TokenUsage::get_json_schema())),
         ("TokenUsage", "isArrayShape") => TokenUsage::is_array_shape(&arg(0)).map(Value::Bool),
@@ -323,6 +595,23 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
         ("GenerativeAiOperation", "isArrayShape") => {
             GenerativeAiOperation::is_array_shape(&arg(0)).map(Value::Bool)
         }
+        ("ModelConfig", "fromArray") => ModelConfig::from_array(&arg(0)).map(|o| o.to_value()),
+        ("ModelRequirements", "fromArray") => {
+            ModelRequirements::from_array_value(&arg(0)).map(|o| o.to_value())
+        }
+        ("ModelRequirements", "getJsonSchema") => Ok(arr(ModelRequirements::get_json_schema())),
+        ("ModelRequirements", "isArrayShape") => {
+            ModelRequirements::is_array_shape(&arg(0)).map(Value::Bool)
+        }
+        ("ModelRequirements", "fromPromptData") => {
+            ModelRequirements::from_prompt_data(args).map(|o| o.to_value())
+        }
+        ("ModelRequirements", "toRequiredOptions") => {
+            ModelRequirements::to_required_options_method(args).map(arr)
+        }
+        ("ModelRequirements", "includeInRequiredOptions") => {
+            ModelRequirements::include_in_required_options_method(args).map(arr)
+        }
         (
             "RequiredOption"
             | "SupportedOption"
@@ -336,7 +625,15 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
             | "UserMessage"
             | "Candidate"
             | "GenerativeAiResult"
-            | "GenerativeAiOperation",
+            | "GenerativeAiOperation"
+            | "ModelConfig"
+            | "ModelRequirements"
+            | "MessageBuilder"
+            | "BeforeGenerateResultEvent"
+            | "AfterGenerateResultEvent"
+            | "DummyModel"
+            | "PromptBuilder"
+            | "SpFile",
             _,
         ) => Err(bad()),
         _ => return None,

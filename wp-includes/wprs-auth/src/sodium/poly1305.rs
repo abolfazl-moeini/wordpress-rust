@@ -177,6 +177,16 @@ impl Poly1305State {
 
     /// `ParagonIE_Sodium_Core_Poly1305_State::finish()`
     pub fn finish(&mut self) -> Result<[u8; 16], SodiumError> {
+        self.finish_inner(false)
+    }
+
+    /// `ParagonIE_Sodium_Core32_Poly1305_State::finish()` (reproduces the pinned
+    /// PHP `($g4->toInt() >> 31) + 1` mask on 64-bit PHP).
+    pub fn finish_core32(&mut self) -> Result<[u8; 16], SodiumError> {
+        self.finish_inner(true)
+    }
+
+    fn finish_inner(&mut self, core32: bool) -> Result<[u8; 16], SodiumError> {
         if self.leftover != 0 {
             let mut i = self.leftover;
             self.buffer[i] = 1;
@@ -228,7 +238,11 @@ impl Poly1305State {
         let mut g4 = (h4 + c - (1 << 26)) & 0xffff_ffff;
 
         // select h if h < p, or h + -p if h >= p
-        let mut mask = (g4 >> 31) - 1;
+        let mut mask = if core32 {
+            (g4 >> 31) + 1
+        } else {
+            (g4 >> 31) - 1
+        };
         g0 &= mask;
         g1 &= mask;
         g2 &= mask;

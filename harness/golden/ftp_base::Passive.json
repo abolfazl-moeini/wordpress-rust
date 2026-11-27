@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp.php::ftp_base::Passive","function":"ftp_base::Passive",
+"cases":[
+{"id":"golden:ftp_base::Passive:0000","input":{"calls":[[],[false],[true],[null]]},"expected":{"results":[false,false,true,false],"events":[],"output":"Only passive connections available!\r\nOnly passive connections available!\r\nPassive mode on\r\nOnly passive connections available!\r\n","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}},
+{"id":"golden:ftp_base::Passive:0001","input":{"calls":[[],[false],[],[true]],"port_available":true},"expected":{"results":[true,true,true,true],"events":[],"output":"Passive mode on\r\nPassive mode off\r\nPassive mode on\r\nPassive mode on\r\n","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}}
+]}

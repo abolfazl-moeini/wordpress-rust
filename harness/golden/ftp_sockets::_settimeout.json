@@ -1,0 +1,4 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp-sockets.php::ftp_sockets::_settimeout","function":"ftp_sockets::_settimeout",
+"cases":[
+{"id":"golden:ftp_sockets::_settimeout:0000","input":{"op":"_settimeout","connected":true,"timeout":5},"expected":{"result":true,"output":"","code":0,"message":"","connected":false,"errors":[],"peer_received":""}}
+]}

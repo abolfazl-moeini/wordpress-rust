@@ -3,11 +3,14 @@ require_once __DIR__ . "/golden-output.php";
 // SimplePie classes load through the autoloader this file registers.
 require_once ABSPATH . WPINC . '/class-simplepie.php';
 require_once ABSPATH . WPINC . '/ID3/getid3.lib.php';
+require_once ABSPATH . WPINC . '/ID3/getid3.php';
+foreach (['audio.ac3', 'audio.dts', 'audio.flac', 'audio.ogg', 'audio-video.flv', 'tag.id3v1', 'tag.id3v2', 'audio.mp3', 'audio-video.matroska', 'audio-video.riff', 'audio-video.asf', 'audio-video.quicktime'] as $wprs_id3_module) { require_once ABSPATH . WPINC . '/ID3/module.' . $wprs_id3_module . '.php'; }
 require_once ABSPATH . WPINC . '/PHPMailer/PHPMailer.php';
 require_once ABSPATH . WPINC . '/PHPMailer/Exception.php';
 require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
 require_once ABSPATH . WPINC . '/PHPMailer/DSNConfigurator.php';
 require_once ABSPATH . WPINC . '/PHPMailer/POP3.php';
+require_once ABSPATH . 'wp-admin/includes/class-pclzip.php';
 require_once ABSPATH . WPINC . '/class-IXR.php';
 require_once ABSPATH . WPINC . '/php-ai-client/autoload.php';
 // Test oracle only. Runs the real pinned classes of wp-includes/Requests/src.
@@ -119,21 +122,78 @@ function wprs_rq_mailer_program(array $spec) {
             continue;
         }
         $a = array_map('wprs_rq_in', $op['a'] ?? []);
-        $results[] = wprs_rq_run(Closure::bind(fn() => $this->{$op['m']}(...$a), $m, $cls));
+        if (empty($op['norm'])) {
+            $results[] = wprs_rq_run(Closure::bind(fn() => $this->{$op['m']}(...$a), $m, $cls));
+            continue;
+        }
+        // A random value (unique id, current date): compare its shape, with the unique id masked.
+        $anyNorm = true;
+        $results[] = wprs_rq_run(function () use ($m, $op, $a, $cls) {
+            $v = Closure::bind(fn() => $this->{$op['m']}(...$a), $m, $cls)();
+            if ($op['m'] === 'generateId') { return (bool) preg_match('/^[A-Za-z0-9]{30,43}$/D', $v); }
+            if ($op['m'] === 'rfcDate') { return (bool) preg_match('/^[A-Z][a-z]{2}, \d{1,2} [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d [+-]\d{4}$/D', $v); }
+            return wprs_rq_uid_norm($v, (function () { return $this->uniqueid; })->call($m));
+        });
     }
-    $state = wprs_rq_mailer_state($m);
+    $state = wprs_rq_mailer_state($m, !empty($anyNorm));
     (static function () { self::$validator = 'php'; self::$language = []; self::$LE = "\r\n"; })->bindTo(null, $cls)();
     return ['results' => $results, 'state' => $state];
 }
+/** `$v` with the mailer's unique id replaced by `UNIQ` in every string. */
+function wprs_rq_uid_norm($v, $uid) {
+    if ($uid === '' || $uid === null) { return $v; }
+    if (is_string($v)) { return str_replace($uid, 'UNIQ', $v); }
+    if (is_array($v)) { foreach ($v as $k => $item) { $v[$k] = wprs_rq_uid_norm($item, $uid); } }
+    return $v;
+}
 /** The object's properties (declared, then dynamic) and the static validator/language summary. */
-function wprs_rq_mailer_state($m) {
+function wprs_rq_mailer_state($m, $norm = false) {
     $cls = \PHPMailer\PHPMailer\PHPMailer::class;
     $state = (function () { return get_object_vars($this); })->call($m);
+    if ($norm) {
+        $uid = (function () { return $this->uniqueid; })->call($m);
+        $state = wprs_rq_uid_norm($state, $uid);
+        $state['::uid_ok'] = (bool) preg_match('/^[A-Za-z0-9]{30,43}$/D', (string) $uid);
+    }
     $statics = (static function () { return [self::$validator, self::$language]; })->bindTo(null, $cls)();
     $state['::validator'] = $statics[0];
     $state['::language_count'] = count($statics[1]);
     $state['::invalid_address'] = $statics[1]['invalid_address'] ?? null;
     return wprs_rq_out($state);
+}
+/** A PclZip object: each op is a method call whose arguments are passed by reference; every op reports its result and its arguments afterwards. */
+function wprs_rq_pclzip_program(array $spec) {
+    $cls = 'PclZip';
+    $oldLimit = ini_get('memory_limit');
+    if (isset($spec['memory_limit'])) { ini_set('memory_limit', wprs_rq_in($spec['memory_limit'])); }
+    $o = new $cls(...array_map('wprs_rq_in', $spec['ctor'] ?? ['']));
+    $results = [];
+    foreach ($spec['ops'] as $op) {
+        $vals = array_map('wprs_rq_in', $op['a'] ?? []);
+        $call = Closure::bind(function () use (&$vals, $op) { return $this->{$op['m']}(...$vals); }, $o, $cls);
+        $results[] = ['result' => wprs_rq_run($call), 'args' => wprs_rq_out($vals)];
+    }
+    $state = (function () { return get_object_vars($this); })->call($o);
+    $state['::memory_limit'] = ini_get('memory_limit');
+    ini_set('memory_limit', $oldLimit);
+    return ['results' => $results, 'state' => wprs_rq_out($state)];
+}
+/** An FLV helper object (AMFStream / AMFReader / AVC SPS reader): each op is a method call, then the object state. */
+function wprs_rq_flv_program(array $spec) {
+    $bytes = wprs_rq_in($spec['bytes']);
+    switch ($spec['kind']) {
+        case 'stream': $o = new AMFStream($bytes); break;
+        case 'reader': $o = new AMFReader(new AMFStream($bytes)); break;
+        default: $o = new AVCSequenceParameterSetReader($bytes); break;
+    }
+    $results = [];
+    foreach ($spec['ops'] as $op) {
+        $a = array_map('wprs_rq_in', $op['a'] ?? []);
+        $results[] = wprs_rq_run(fn() => $o->{$op['m']}(...$a));
+    }
+    $state = get_object_vars($o);
+    if (isset($state['stream'])) { $state = ['stream' => get_object_vars($state['stream'])]; }
+    return ['results' => $results, 'state' => wprs_rq_out($state)];
 }
 /** A POP3 object: each op (a method call or a property write), then its properties. */
 function wprs_rq_pop3_program(array $spec) {
@@ -1110,6 +1170,14 @@ function wprs_ai_http_summary($v) {
             'request' => $req,
         ]];
     }
+    if ($v instanceof WprsPsrResponseDouble) {
+        $r = $v->inner;
+        return ['statusCode' => $r->getStatusCode(), 'headers' => $r->getHeaders(), 'body' => (string) $r->getBody(),
+            'protocol' => $r->getProtocolVersion(), 'reason' => $r->getReasonPhrase()];
+    }
+    if ($v instanceof \WordPress\AiClient\Providers\ProviderRegistry) {
+        return ['class' => get_class($v), 'props' => []];
+    }
     if ($v instanceof \WordPress\AiClient\Common\AbstractEnum) {
         return ['class' => get_class($v), 'props' => ['name' => $v->name, 'value' => $v->value]];
     }
@@ -1132,6 +1200,45 @@ function wprs_ai_http_summary($v) {
 }
 /** Programs over the php-ai-client Providers\Http classes: named objects, instance and static calls. */
 function wprs_rq_ai_http_program(array $in) {
+    if (!class_exists('WprsDummyAiModel', false)) {
+        eval('class WprsDummyAiModel implements \\WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface {
+            public string $id;
+            public function __construct(string $id = "m1") { $this->id = $id; }
+            public function metadata(): \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata { return new \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata($this->id, $this->id, [], []); }
+            public function providerMetadata(): \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata { return new \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata("dummy-provider", "Dummy", \\WordPress\\AiClient\\Providers\\Enums\\ProviderTypeEnum::cloud()); }
+            public function setConfig(\\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig $config): void {}
+            public function getConfig(): \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig { return new \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig(); }
+        }');
+    }
+    if (!interface_exists('Psr\\Http\\Message\\ResponseInterface', false)) {
+        eval('namespace Psr\\Http\\Message { interface ResponseInterface {} }');
+    }
+    if (!class_exists('WprsPsrResponseDouble', false)) {
+        // Test double for the unscoped Psr\\Http\\Message\\ResponseInterface that SimplePie's Psr7Response is typed against.
+        eval('class WprsPsrResponseDouble implements \\Psr\\Http\\Message\\ResponseInterface {
+            public $inner;
+            public function __construct($inner) { $this->inner = $inner; }
+            public function getStatusCode() { return $this->inner->getStatusCode(); }
+            public function getHeaders() { return $this->inner->getHeaders(); }
+            public function hasHeader($n) { return $this->inner->hasHeader($n); }
+            public function withHeader($n, $v) { return new self($this->inner->withHeader($n, $v)); }
+            public function getHeader($n) { return $this->inner->getHeader($n); }
+            public function getHeaderLine($n) { return $this->inner->getHeaderLine($n); }
+            public function getBody() { return $this->inner->getBody(); }
+        }');
+    }
+    foreach (['Cache', 'Locator', 'Parser', 'File', 'Sanitize', 'Item', 'Author', 'Category', 'Enclosure', 'Caption', 'Copyright',
+              'Credit', 'Rating', 'Restriction', 'Source', 'Misc'] as $short) {
+        if (!class_exists("Wprs_Sp_Sub_$short", false)) { eval("class Wprs_Sp_Sub_$short extends \\SimplePie\\$short {}"); }
+    }
+    if (!class_exists('Wprs_Sp_Sub_Sniffer', false)) { eval('class Wprs_Sp_Sub_Sniffer extends \\SimplePie\\Content\\Type\\Sniffer {}'); }
+    if (!class_exists('Wprs_Sp_Sub_DeclarationParser', false)) { eval('class Wprs_Sp_Sub_DeclarationParser extends \\SimplePie\\XML\\Declaration\\Parser {}'); }
+    if (!class_exists('Wprs_Sp_Sub_Date', false)) { eval('class Wprs_Sp_Sub_Date extends \\SimplePie\\Parse\\Date {}'); }
+    if (!class_exists('WprsDummyEventDispatcher', false)) {
+        eval('class WprsDummyEventDispatcher implements \\WordPress\\AiClientDependencies\\Psr\\EventDispatcher\\EventDispatcherInterface {
+            public function dispatch(object $event) { return $event; }
+        }');
+    }
     $ns = 'WordPress\\AiClient\\Providers\\Http\\';
     $map = [
         'HeadersCollection' => $ns . 'Collections\\HeadersCollection', 'RequestOptions' => $ns . 'DTO\\RequestOptions',
@@ -1157,11 +1264,35 @@ function wprs_rq_ai_http_program(array $in) {
         'Candidate' => 'WordPress\\AiClient\\Results\\DTO\\Candidate',
         'GenerativeAiResult' => 'WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult',
         'GenerativeAiOperation' => 'WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation',
+        'ModelConfig' => 'WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig',
+        'ModelRequirements' => 'WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements',
+        'MessageBuilder' => 'WordPress\\AiClient\\Builders\\MessageBuilder',
+        'BeforeGenerateResultEvent' => 'WordPress\\AiClient\\Events\\BeforeGenerateResultEvent',
+        'AfterGenerateResultEvent' => 'WordPress\\AiClient\\Events\\AfterGenerateResultEvent',
+        'DummyModel' => 'WprsDummyAiModel',
+        'ProviderRegistry' => 'WordPress\\AiClient\\Providers\\ProviderRegistry',
+        'DummyDispatcher' => 'WprsDummyEventDispatcher',
+        'SpFile' => 'SimplePie\\File',
+        'SpRegistry' => 'SimplePie\\Registry',
+        'SpSanitize' => 'SimplePie\\Sanitize',
+        'RawTextResponse' => 'SimplePie\\HTTP\\RawTextResponse',
+        'Psr7Response' => 'SimplePie\\HTTP\\Psr7Response',
+        'FunctionDeclaration' => 'WordPress\\AiClient\\Tools\\DTO\\FunctionDeclaration',
+        'WebSearch' => 'WordPress\\AiClient\\Tools\\DTO\\WebSearch',
+        'PromptBuilder' => 'WordPress\\AiClient\\Builders\\PromptBuilder',
     ];
+    $tmpDir = isset($in['files']) ? wprs_psr7_tmp_init($in['files']) : null;
     $objs = [];
+    $scrub = static function ($x) use (&$scrub, $tmpDir) {
+        if ($tmpDir === null) { return $x; }
+        if (is_string($x)) { return str_replace($tmpDir, '{TMP}', $x); }
+        if (is_array($x)) { foreach ($x as $k => $v) { $x[$k] = $scrub($v); } }
+        return $x;
+    };
     $dec = null;
-    $dec = static function ($v) use (&$objs, &$dec) {
+    $dec = static function ($v) use (&$objs, &$dec, $tmpDir) {
         if (is_array($v) && array_key_exists('ref', $v)) { return $objs[$v['ref']] ?? null; }
+        if (is_array($v) && array_key_exists('tmp_path', $v)) { return $tmpDir . '/' . $v['tmp_path']; }
         if (is_array($v) && array_key_exists('array', $v)) {
             $a = [];
             foreach ($v['array'] as [$k, $item]) { $a[wprs_rq_in($k)] = $dec($item); }
@@ -1170,6 +1301,13 @@ function wprs_rq_ai_http_program(array $in) {
         if (is_array($v) && array_key_exists('psr_request', $v)) {
             [$m, $u, $h, $b] = $v['psr_request'];
             return new \WordPress\AiClientDependencies\Nyholm\Psr7\Request(wprs_rq_in($m), wprs_rq_in($u), wprs_rq_in($h), wprs_rq_in($b));
+        }
+        if (is_array($v) && array_key_exists('psr_response', $v)) {
+            [$st, $h, $b] = $v['psr_response'];
+            return new WprsPsrResponseDouble(new \WordPress\AiClientDependencies\Nyholm\Psr7\Response(wprs_rq_in($st), wprs_rq_in($h), wprs_rq_in($b)));
+        }
+        if (is_array($v) && array_key_exists('psr_response_plain', $v)) {
+            return new \WordPress\AiClientDependencies\Nyholm\Psr7\Response(200);
         }
         if (is_array($v) && array_key_exists('throwable', $v)) { [$c, $m] = $v['throwable']; return new $c(wprs_rq_in($m)); }
         return wprs_rq_in($v);
@@ -1184,12 +1322,12 @@ function wprs_rq_ai_http_program(array $in) {
             if ($kind === 'new') {
                 $cls = $map[$op[2]];
                 $objs[$op[1]] = new $cls(...array_map($dec, array_slice($op, 3)));
-                $results[] = ['ok' => wprs_rq_out(wprs_ai_http_summary($objs[$op[1]]))];
+                $results[] = ['ok' => wprs_rq_out($scrub(wprs_ai_http_summary($objs[$op[1]])))];
                 continue;
             }
             if ($kind === 'clone') {
                 $objs[$op[1]] = clone $objs[$op[2]];
-                $results[] = ['ok' => wprs_rq_out(wprs_ai_http_summary($objs[$op[1]]))];
+                $results[] = ['ok' => wprs_rq_out($scrub(wprs_ai_http_summary($objs[$op[1]])))];
                 continue;
             }
             if ($kind === 'call' || $kind === 'callto') {
@@ -1209,13 +1347,14 @@ function wprs_rq_ai_http_program(array $in) {
                 $r = \Closure::bind(function () use ($method, $args) { return static::$method(...$args); }, null, $cls)();
             }
             if ($dest !== null && is_object($r)) { $objs[$dest] = $r; }
-            $results[] = ['ok' => wprs_rq_out(wprs_ai_http_summary($r))];
+            $results[] = ['ok' => wprs_rq_out($scrub(wprs_ai_http_summary($r)))];
         } catch (Throwable $e) {
-            $results[] = ['thrown' => [get_class($e), preg_replace('/, called in .*$/s', '', $e->getMessage())]];
+            $results[] = ['thrown' => [get_class($e), $scrub(preg_replace('/, called in .*$/s', '', $e->getMessage()))]];
         } finally {
             restore_error_handler();
         }
     }
+    if ($tmpDir !== null) { wprs_psr7_tmp_cleanup($tmpDir); }
     return ['results' => $results];
 }
 /** One program over WordPress\AiClient\Providers\Models\DTO\ModelConfig. */
@@ -1372,7 +1511,8 @@ function wprs_rq_spobj_program(array $in) {
 }
 $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERROR);
 $function = $inputs['function'];
-[$class, $method] = explode('::', $function);
+$wprsParts = explode('::', $function);
+[$class, $method] = count($wprsParts) === 2 ? $wprsParts : ['pclzip_fn', $wprsParts[0]];
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
@@ -1491,6 +1631,29 @@ foreach ($inputs['cases'] as $case) {
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
         continue;
     }
+    if (isset($in['flv'])) {
+        $value = wprs_rq_flv_program($in['flv']);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['pclzip'])) {
+        $value = wprs_rq_pclzip_program($in['pclzip']);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['fn'])) {
+        $call = array_map('wprs_rq_in', $in['args'] ?? []);
+        $value = wprs_rq_run(static fn() => $method(...$call));
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
+    if (isset($in['byref'])) {
+        $vals = array_map('wprs_rq_in', $in['byref']['args']);
+        $call = Closure::bind(static function () use (&$vals, $class, $method) { return $class::$method(...$vals); }, null, $class);
+        $result = wprs_rq_run($call);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => ['result' => $result, 'args' => wprs_rq_out($vals)]];
+        continue;
+    }
     if (isset($in['pop3'])) {
         $value = wprs_rq_pop3_program($in['pop3']);
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
@@ -1511,6 +1674,15 @@ foreach ($inputs['cases'] as $case) {
         $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
         continue;
     }
+    if (isset($in['gid3'])) {
+        // An instance method of a getID3 module: the module is built around a fresh getID3.
+        $call = array_map('wprs_rq_in', $in['args'] ?? []);
+        $obj = new $class(new getID3());
+        $invoke = Closure::bind(fn() => $this->$method(...$call), $obj, $class);
+        $value = wprs_rq_run($invoke);
+        $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
+        continue;
+    }
     if (isset($in['inst'])) {
         // An instance method: a fresh object with the listed properties set.
         $call = array_map('wprs_rq_in', $in['args'] ?? []);
@@ -1528,4 +1700,4 @@ foreach ($inputs['cases'] as $case) {
     $output[] = ['id' => $case['id'], 'input' => $in, 'expected' => $value];
 }
 wprs_write_golden($args[1], ['reference_version' => get_bloginfo('version'), 'function' => $function,
-    'reference' => str_replace(ABSPATH, '', (new ReflectionMethod($class, $method))->getFileName()) . '::' . $function, 'cases' => $output]);
+    'reference' => str_replace(ABSPATH, '', ($class === 'pclzip_fn' ? new ReflectionFunction($method) : new ReflectionMethod($class, $method))->getFileName()) . '::' . $function, 'cases' => $output]);

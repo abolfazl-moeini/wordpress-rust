@@ -918,4 +918,140 @@ impl ModelConfig {
     pub fn json_serialize(&self) -> Value {
         convert_empty_arrays_to_objects(Value::Array(self.to_array()), &Self::get_json_schema())
     }
+
+    pub fn to_value(&self) -> Value {
+        let list_vals = |items: Vec<Value>| {
+            let mut a = PhpArray::new();
+            for (i, v) in items.into_iter().enumerate() {
+                a.insert(Key::Int(i as i64), v);
+            }
+            Value::Array(a)
+        };
+        Value::Object {
+            class: Self::CLASS.to_owned(),
+            properties: kv(&[
+                ("candidateCount", self.get_candidate_count()),
+                ("customOptions", self.get_custom_options()),
+                ("frequencyPenalty", self.get_frequency_penalty()),
+                (
+                    "functionDeclarations",
+                    self.function_declarations
+                        .as_ref()
+                        .map_or(Value::Null, |fds| {
+                            list_vals(fds.iter().map(FunctionDeclaration::to_value).collect())
+                        }),
+                ),
+                ("logprobs", self.get_logprobs()),
+                ("maxTokens", self.get_max_tokens()),
+                (
+                    "outputFileType",
+                    self.output_file_type
+                        .as_ref()
+                        .map_or(Value::Null, EnumInstance::to_value),
+                ),
+                (
+                    "outputMediaAspectRatio",
+                    self.get_output_media_aspect_ratio(),
+                ),
+                (
+                    "outputMediaOrientation",
+                    self.output_media_orientation
+                        .as_ref()
+                        .map_or(Value::Null, EnumInstance::to_value),
+                ),
+                ("outputMimeType", self.get_output_mime_type()),
+                (
+                    "outputModalities",
+                    self.output_modalities.as_ref().map_or(Value::Null, |mods| {
+                        list_vals(mods.iter().map(EnumInstance::to_value).collect())
+                    }),
+                ),
+                ("outputSchema", self.get_output_schema()),
+                ("outputSpeechVoice", self.get_output_speech_voice()),
+                ("presencePenalty", self.get_presence_penalty()),
+                ("stopSequences", self.get_stop_sequences()),
+                ("systemInstruction", self.get_system_instruction()),
+                ("temperature", self.get_temperature()),
+                ("topK", self.get_top_k()),
+                ("topLogprobs", self.get_top_logprobs()),
+                ("topP", self.get_top_p()),
+                (
+                    "webSearch",
+                    self.web_search
+                        .as_ref()
+                        .map_or(Value::Null, WebSearch::to_value),
+                ),
+            ]),
+        }
+    }
+
+    pub fn from_value(v: &Value) -> Option<Self> {
+        let Value::Object { class, properties } = v else {
+            return None;
+        };
+        if class != Self::CLASS {
+            return None;
+        }
+        let g = |k: &[u8]| properties.get(&key(k));
+        let opt_str = |k: &[u8]| match g(k) {
+            Some(Value::String(b)) => Some(b.clone()),
+            _ => None,
+        };
+        let opt_int = |k: &[u8]| match g(k) {
+            Some(Value::Int(i)) => Some(*i),
+            _ => None,
+        };
+        let opt_flt = |k: &[u8]| match g(k) {
+            Some(Value::Float(f)) => Some(*f),
+            Some(Value::Int(i)) => Some(*i as f64),
+            _ => None,
+        };
+        let opt_arr = |k: &[u8]| match g(k) {
+            Some(Value::Array(a)) => Some(a.clone()),
+            _ => None,
+        };
+        let output_modalities = match g(b"outputModalities") {
+            Some(Value::Array(a)) => Some(
+                a.iter()
+                    .filter_map(|(_, v)| EnumInstance::from_value(v))
+                    .collect(),
+            ),
+            _ => None,
+        };
+        let function_declarations = match g(b"functionDeclarations") {
+            Some(Value::Array(a)) => Some(
+                a.iter()
+                    .filter_map(|(_, v)| FunctionDeclaration::from_value(v))
+                    .collect(),
+            ),
+            _ => None,
+        };
+        Some(Self {
+            output_modalities,
+            system_instruction: opt_str(b"systemInstruction"),
+            candidate_count: opt_int(b"candidateCount"),
+            max_tokens: opt_int(b"maxTokens"),
+            temperature: opt_flt(b"temperature"),
+            top_p: opt_flt(b"topP"),
+            top_k: opt_int(b"topK"),
+            stop_sequences: opt_arr(b"stopSequences"),
+            presence_penalty: opt_flt(b"presencePenalty"),
+            frequency_penalty: opt_flt(b"frequencyPenalty"),
+            logprobs: match g(b"logprobs") {
+                Some(Value::Bool(b)) => Some(*b),
+                _ => None,
+            },
+            top_logprobs: opt_int(b"topLogprobs"),
+            function_declarations,
+            web_search: g(b"webSearch").and_then(WebSearch::from_value),
+            output_file_type: g(b"outputFileType").and_then(EnumInstance::from_value),
+            output_mime_type: opt_str(b"outputMimeType"),
+            output_schema: opt_arr(b"outputSchema"),
+            output_media_orientation: g(b"outputMediaOrientation")
+                .and_then(EnumInstance::from_value),
+            output_media_aspect_ratio: opt_str(b"outputMediaAspectRatio"),
+            output_speech_voice: opt_str(b"outputSpeechVoice"),
+            custom_options: opt_arr(b"customOptions").unwrap_or_default(),
+        })
+    }
 }

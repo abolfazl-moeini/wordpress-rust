@@ -45,6 +45,8 @@ import theme_pure_corpus
 import block_processor_corpus
 import wpdb_corpus
 import load_env_corpus
+import ftp_corpus
+import ftp_ext_corpus
 import requests_corpus
 import sodium_corpus
 import block_registries_corpus
@@ -56,10 +58,20 @@ import scripts_wrappers_corpus
 import editor_corpus
 import theme_patterns_corpus
 import tinymce_corpus
+import block_helpers_corpus
+import interactivity_directives_corpus
+import interactivity_api_corpus
+import block_template_helpers_corpus
+import embed_helpers_corpus
+import nav_menu_registry_corpus
+import deprecated_pure_corpus
+import media_widget_templates_corpus
+import embed_template_corpus
+import media_widgets_corpus
 import scripts_functions_corpus
 import template_corpus
 import author_template_corpus
-GOLDEN_MODULES = [(html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php'), (theme_pure_corpus, 'harness/php/theme-pure-golden.php'), (block_processor_corpus, 'harness/php/block-processor-golden.php'), (requests_corpus, 'harness/php/requests-golden.php'), (sodium_corpus, 'harness/php/sodium-golden.php'), (block_registries_corpus, 'harness/php/block-registries-golden.php'), (block_objects_corpus, 'harness/php/block-objects-golden.php'), (page_walkers_corpus, 'harness/php/page-walkers-golden.php'), (fonts_corpus, 'harness/php/fonts-golden.php'), (checklist_walkers_corpus, 'harness/php/checklist-walkers-golden.php'), (scripts_wrappers_corpus, 'harness/php/scripts-wrappers-golden.php'), (editor_corpus, 'harness/php/editor-golden.php'), (theme_patterns_corpus, 'harness/php/theme-patterns-golden.php'), (tinymce_corpus, 'harness/php/tinymce-golden.php'), (scripts_functions_corpus, 'harness/php/scripts-functions-golden.php'), (template_corpus, 'harness/php/template-golden.php'), (author_template_corpus, 'harness/php/author-template-golden.php')]
+GOLDEN_MODULES = [(ftp_corpus, ftp_corpus.SCRIPT), (ftp_ext_corpus, ftp_ext_corpus.SCRIPT), (html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php'), (theme_pure_corpus, 'harness/php/theme-pure-golden.php'), (block_processor_corpus, 'harness/php/block-processor-golden.php'), (requests_corpus, 'harness/php/requests-golden.php'), (sodium_corpus, 'harness/php/sodium-golden.php'), (block_registries_corpus, 'harness/php/block-registries-golden.php'), (block_objects_corpus, 'harness/php/block-objects-golden.php'), (page_walkers_corpus, 'harness/php/page-walkers-golden.php'), (fonts_corpus, 'harness/php/fonts-golden.php'), (checklist_walkers_corpus, 'harness/php/checklist-walkers-golden.php'), (scripts_wrappers_corpus, 'harness/php/scripts-wrappers-golden.php'), (editor_corpus, 'harness/php/editor-golden.php'), (theme_patterns_corpus, 'harness/php/theme-patterns-golden.php'), (tinymce_corpus, 'harness/php/tinymce-golden.php'), (block_helpers_corpus, 'harness/php/block-helpers-golden.php'), (interactivity_directives_corpus, 'harness/php/interactivity-directives-golden.php'), (interactivity_api_corpus, 'harness/php/interactivity-api-golden.php'), (block_template_helpers_corpus, 'harness/php/block-template-helpers-golden.php'), (embed_helpers_corpus, 'harness/php/embed-helpers-golden.php'), (nav_menu_registry_corpus, 'harness/php/nav-menu-registry-golden.php'), (deprecated_pure_corpus, 'harness/php/deprecated-pure-golden.php'), (media_widget_templates_corpus, 'harness/php/media-widget-templates-golden.php'), (embed_template_corpus, 'harness/php/embed-template-golden.php'), (media_widgets_corpus, 'harness/php/media-widgets-golden.php'), (scripts_functions_corpus, 'harness/php/scripts-functions-golden.php'), (template_corpus, 'harness/php/template-golden.php'), (author_template_corpus, 'harness/php/author-template-golden.php')]
 from shortcodes_corpus import programs as shortcodes_programs, FUNCTIONS as SHORTCODES_FUNCTIONS
 from autop_corpus import programs as autop_programs, FUNCTIONS as AUTOP_FUNCTIONS
 from render_corpus import programs as render_programs, FUNCTION as RENDER_FUNCTION, SOURCE as RENDER_SOURCE, COUNT as RENDER_COUNT
@@ -111,6 +123,8 @@ GOLDENS = {
     **block_processor_corpus.GOLDENS,
     **wpdb_corpus.GOLDENS,
     **load_env_corpus.GOLDENS,
+    **ftp_corpus.GOLDENS,
+    **ftp_ext_corpus.GOLDENS,
     **requests_corpus.GOLDENS,
     **sodium_corpus.GOLDENS,
     **block_registries_corpus.GOLDENS,
@@ -122,6 +136,16 @@ GOLDENS = {
     **editor_corpus.GOLDENS,
     **theme_patterns_corpus.GOLDENS,
     **tinymce_corpus.GOLDENS,
+    **block_helpers_corpus.GOLDENS,
+    **interactivity_directives_corpus.GOLDENS,
+    **interactivity_api_corpus.GOLDENS,
+    **block_template_helpers_corpus.GOLDENS,
+    **embed_helpers_corpus.GOLDENS,
+    **nav_menu_registry_corpus.GOLDENS,
+    **deprecated_pure_corpus.GOLDENS,
+    **media_widget_templates_corpus.GOLDENS,
+    **embed_template_corpus.GOLDENS,
+    **media_widgets_corpus.GOLDENS,
     **scripts_functions_corpus.GOLDENS,
     **template_corpus.GOLDENS,
     **author_template_corpus.GOLDENS,

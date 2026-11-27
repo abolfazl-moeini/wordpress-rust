@@ -85,9 +85,48 @@ EXTRA = {
         'toVideoFiles', 'toMessages', 'getJsonSchema', 'toArray', 'fromArray', '__clone']),
     AI_NS + 'Operations\\DTO\\GenerativeAiOperation': ('Operations/DTO/GenerativeAiOperation.php', [
         '__construct', '__clone', 'getId', 'getState', 'getResult', 'getJsonSchema', 'toArray', 'fromArray']),
+    MODELS_DTO + 'ModelRequirements': ('Providers/Models/DTO/ModelRequirements.php', [
+        '__construct', 'getRequiredCapabilities', 'getRequiredOptions', 'areMetBy', 'fromPromptData',
+        'toRequiredOptions', 'includeInRequiredOptions', 'getJsonSchema', 'toArray', 'fromArray']),
+    AI_NS + 'Builders\\MessageBuilder': ('Builders/MessageBuilder.php', [
+        '__construct', '__clone', 'usingRole', 'usingUserRole', 'usingModelRole', 'withText', 'withFile',
+        'withFunctionCall', 'withFunctionResponse', 'withMessageParts', 'get']),
+    AI_NS + 'Builders\\PromptBuilder': ('Builders/PromptBuilder.php', [
+        '__construct', '__clone', 'withText', 'withFile', 'withFunctionResponse', 'withMessageParts', 'withHistory',
+        'usingModel', 'usingModelPreference', 'usingModelConfig', 'usingProvider', 'usingSystemInstruction',
+        'usingMaxTokens', 'usingTemperature', 'usingTopP', 'usingTopK', 'usingStopSequences', 'usingCandidateCount',
+        'usingFunctionDeclarations', 'usingPresencePenalty', 'usingFrequencyPenalty', 'usingWebSearch',
+        'usingRequestOptions', 'usingTopLogprobs', 'asOutputMimeType', 'asOutputSchema', 'asOutputModalities',
+        'asOutputFileType', 'asOutputMediaOrientation', 'asOutputMediaAspectRatio', 'asOutputSpeechVoice',
+        'asJsonResponse', 'inferCapabilityFromOutputModalities', 'appendPartToMessages',
+        'normalizePreferenceIdentifier', 'createProviderModelPreferenceKey', 'createModelPreferenceKey',
+        'parseMessage', 'validateMessages', 'isMessagesList', 'includeOutputModalities']),
+    'SimplePie\\HTTP\\RawTextResponse': ('wp-includes/SimplePie/src/HTTP/RawTextResponse.php', [
+        '__construct', 'get_permanent_uri', 'get_final_requested_uri', 'get_status_code', 'get_headers', 'has_header',
+        'get_header', 'with_header', 'get_header_line', 'get_body_content']),
+    'SimplePie\\HTTP\\Psr7Response': ('wp-includes/SimplePie/src/HTTP/Psr7Response.php', [
+        '__construct', 'get_permanent_uri', 'get_final_requested_uri', 'get_status_code', 'get_headers', 'has_header',
+        'get_header', 'with_header', 'get_header_line', 'get_body_content']),
+    'SimplePie\\File': ('wp-includes/SimplePie/src/File.php', [
+        '__construct', 'get_permanent_uri', 'get_final_requested_uri', 'get_status_code', 'get_headers', 'has_header',
+        'get_header', 'with_header', 'get_header_line', 'get_body_content', 'maybe_update_headers', 'set_headers',
+        'flatten_headers', 'fromResponse']),
+    'SimplePie\\Registry': ('wp-includes/SimplePie/src/Registry.php', ['__construct', 'register', 'get_class', 'create']),
+    'SimplePie\\Sanitize': ('wp-includes/SimplePie/src/Sanitize.php', [
+        '__construct', 'remove_div', 'set_image_handler', 'set_registry', 'pass_cache_data', 'pass_file_data',
+        'strip_htmltags', 'encode_instead_of_strip', 'rename_attributes', 'strip_attributes', 'add_attributes',
+        'strip_comments', 'set_output_encoding', 'set_url_replacements', 'set_https_domains', 'is_https_domain',
+        'https_url']),
+    AI_NS + 'Events\\BeforeGenerateResultEvent': ('Events/BeforeGenerateResultEvent.php', [
+        '__construct', 'getMessages', 'getModel', 'getCapability', '__clone']),
+    AI_NS + 'Events\\AfterGenerateResultEvent': ('Events/AfterGenerateResultEvent.php', [
+        '__construct', 'getMessages', 'getModel', 'getCapability', 'getResult', '__clone']),
 }
 
 SHORT = {full: full.rsplit('\\', 1)[1] for full in list(CLASSES) + list(EXTRA)}
+SHORT['SimplePie\\File'] = 'SpFile'
+SHORT['SimplePie\\Registry'] = 'SpRegistry'
+SHORT['SimplePie\\Sanitize'] = 'SpSanitize'
 
 
 def program(rng, full_cls, method):
@@ -96,7 +135,8 @@ def program(rng, full_cls, method):
 
 def source(full_cls):
     if full_cls in EXTRA:
-        return 'wp-includes/php-ai-client/src/' + EXTRA[full_cls][0]
+        path = EXTRA[full_cls][0]
+        return path if path.startswith('wp-includes/') else 'wp-includes/php-ai-client/src/' + path
     return SRC.replace('wp-includes/php-ai-client/src/', 'wp-includes/php-ai-client/src/') + CLASSES[full_cls][0]
 
 
@@ -1019,6 +1059,716 @@ def gen_op_program(rng, method):
     return {'ai_http': 1, 'ops': ops}
 
 
+CAP_ENUM = AI_NS + 'Providers\\Models\\Enums\\CapabilityEnum'
+OPT_ENUM = AI_NS + 'Providers\\Models\\Enums\\OptionEnum'
+
+
+def build_mc_arr(rng):
+    pairs = []
+    if rng.random() < .4:
+        pairs.append(('outputModalities', seq([rng.choice(['text', 'image'])])))
+    if rng.random() < .4:
+        pairs.append(('systemInstruction', 'Be helpful'))
+    if rng.random() < .3:
+        pairs.append(('candidateCount', 2))
+    if rng.random() < .4:
+        pairs.append(('maxTokens', 100))
+    if rng.random() < .4:
+        pairs.append(('temperature', 0.7))
+    if rng.random() < .3:
+        pairs.append(('topP', 0.9))
+    if rng.random() < .3:
+        pairs.append(('topK', 40))
+    if rng.random() < .3:
+        pairs.append(('outputMimeType', 'application/json'))
+    if rng.random() < .3:
+        pairs.append(('outputSchema', arr([('type', 'object')])))
+    if rng.random() < .3:
+        pairs.append(('stopSequences', seq(['END'])))
+    if rng.random() < .2:
+        pairs.append(('presencePenalty', 0.1))
+    if rng.random() < .2:
+        pairs.append(('frequencyPenalty', 0.2))
+    if rng.random() < .2:
+        pairs.append(('logprobs', True))
+    if rng.random() < .2:
+        pairs.append(('topLogprobs', 3))
+    if rng.random() < .3:
+        pairs.append(('functionDeclarations', seq([arr([('name', 'f'), ('description', 'd')])])))
+    if rng.random() < .3:
+        pairs.append(('webSearch', arr([('allowedDomains', seq(['example.com']))])))
+    if rng.random() < .3:
+        pairs.append(('outputFileType', 'inline'))
+    if rng.random() < .2:
+        pairs.append(('outputMediaOrientation', 'landscape'))
+    if rng.random() < .2:
+        pairs.append(('outputMediaAspectRatio', '16:9'))
+    if rng.random() < .3:
+        pairs.append(('customOptions', arr([('foo', 'bar'), ('n', 1)])))
+    return arr(pairs)
+
+
+def model_req_program(rng, method):
+    if method == 'getJsonSchema':
+        return {'ai_http': 1, 'ops': [['static', 'ModelRequirements', 'getJsonSchema']]}
+    if method == 'fromArray':
+        caps = seq([rng.choice(['text_generation', 'chat_history', 'bad']) for _ in range(rng.choice([0, 1, 2]))])
+        opts = seq([arr([('name', rng.choice(['temperature', 'maxTokens'])), ('value', rng.choice([0.5, 100]))])
+                    for _ in range(rng.choice([0, 1]))])
+        d = arr([('requiredCapabilities', caps), ('requiredOptions', opts)])
+        if rng.random() < .2:
+            d = rng.choice([arr([]), hx('x'), None, arr([('requiredCapabilities', 'bad'), ('requiredOptions', seq([]))])])
+        return {'ai_http': 1, 'ops': [['staticto', 'mr', 'ModelRequirements', 'fromArray', d],
+                                      ['static', 'ModelRequirements', 'isArrayShape', d], ['call', 'mr', 'toArray']]}
+    if method == 'toRequiredOptions':
+        ops = [['staticto', 'mc', 'ModelConfig', 'fromArray', build_mc_arr(rng)],
+               ['static', 'ModelRequirements', 'toRequiredOptions', {'ref': 'mc'} if rng.random() < .9 else None]]
+        return {'ai_http': 1, 'ops': ops}
+    if method == 'includeInRequiredOptions':
+        ops = [['new', 'ro1', 'RequiredOption', ai_enum(OPT_ENUM, 'temperature'), 0.5],
+               ['new', 'ro2', 'RequiredOption', ai_enum(OPT_ENUM, rng.choice(['temperature', 'maxTokens'])), 0.8],
+               ['static', 'ModelRequirements', 'includeInRequiredOptions',
+                seq([{'ref': 'ro1'}]) if rng.random() < .9 else None,
+                {'ref': 'ro2'} if rng.random() < .9 else None]]
+        return {'ai_http': 1, 'ops': ops}
+    if method == 'fromPromptData':
+        ops = [['staticto', 'mc', 'ModelConfig', 'fromArray', build_mc_arr(rng)]]
+        msgs = []
+        for i in range(rng.choice([0, 1, 2])):
+            mname = f'msg{i}'
+            parts = []
+            for j in range(rng.choice([1, 2])):
+                pname = f'{mname}_p{j}'
+                kind = rng.choice(['text', 'img', 'aud', 'vid', 'doc', 'fc', 'fr'])
+                if kind == 'text':
+                    ops.append(['new', pname, 'MessagePart', hx('hi')])
+                elif kind == 'img':
+                    ops.append(['new', pname + '_f', 'File', hx('https://example.com/a.png')])
+                    ops.append(['new', pname, 'MessagePart', {'ref': pname + '_f'}])
+                elif kind == 'aud':
+                    ops.append(['new', pname + '_f', 'File', hx('https://example.com/a.mp3')])
+                    ops.append(['new', pname, 'MessagePart', {'ref': pname + '_f'}])
+                elif kind == 'vid':
+                    ops.append(['new', pname + '_f', 'File', hx('https://example.com/a.mp4')])
+                    ops.append(['new', pname, 'MessagePart', {'ref': pname + '_f'}])
+                elif kind == 'doc':
+                    ops.append(['new', pname + '_f', 'File', hx('https://example.com/a.pdf')])
+                    ops.append(['new', pname, 'MessagePart', {'ref': pname + '_f'}])
+                elif kind == 'fc':
+                    ops.append(['new', pname + '_fc', 'FunctionCall', hx('1'), hx('fn')])
+                    ops.append(['new', pname, 'MessagePart', {'ref': pname + '_fc'}])
+                else:
+                    ops.append(['new', pname + '_fr', 'FunctionResponse', hx('1'), hx('fn'), hx('ok')])
+                    ops.append(['new', pname, 'MessagePart', {'ref': pname + '_fr'}])
+                parts.append({'ref': pname})
+            role = 'model' if any('fc' in str(op) for op in ops[-3:]) else 'user'
+            ops.append(['new', mname, 'Message', ai_enum(ROLE_ENUM, role), seq(parts)])
+            msgs.append({'ref': mname})
+        ops.append(['staticto', 'mr', 'ModelRequirements', 'fromPromptData',
+                    ai_enum(CAP_ENUM, rng.choice(['text_generation', 'image_generation'])),
+                    seq(msgs), {'ref': 'mc'}])
+        ops.append(['call', 'mr', 'toArray'])
+        return {'ai_http': 1, 'ops': ops}
+    ops = [['new', 'ro', 'RequiredOption', ai_enum(OPT_ENUM, rng.choice(['temperature', 'maxTokens'])),
+            rng.choice([0.5, 100, True])]]
+    caps_list = seq([ai_enum(CAP_ENUM, rng.choice(['text_generation', 'chat_history']))]) if rng.random() < .85 else arr([('k', ai_enum(CAP_ENUM, 'text_generation'))])
+    opts_list = seq([{'ref': 'ro'}]) if rng.random() < .85 else arr([('k', {'ref': 'ro'})])
+    ops.append(['new', 'mr', 'ModelRequirements', caps_list, opts_list])
+    if method == 'areMetBy':
+        ops.append(['new', 'so', 'SupportedOption', ai_enum(OPT_ENUM, rng.choice(['temperature', 'maxTokens'])),
+                    rng.choice([None, seq([0.5, 0.7]), seq([100])])])
+        ops.append(['new', 'mm', 'ModelMetadata', hx('m1'), hx('M'),
+                    seq([ai_enum(CAP_ENUM, rng.choice(['text_generation', 'chat_history']))]),
+                    seq([{'ref': 'so'}])])
+        ops.append(['call', 'mr', 'areMetBy', {'ref': 'mm'} if rng.random() < .9 else None])
+    elif method != '__construct':
+        ops.append(['call', 'mr', method])
+    ops.append(['call', 'mr', 'toArray'])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def msg_builder_program(rng, method):
+    ops = []
+    init_kind = rng.choice(['none', 'str', 'empty_str', 'part', 'file', 'fc', 'fr', 'arr_ok', 'arr_bad', 'int'])
+    role = rng.choice([None, ai_enum(ROLE_ENUM, 'user'), ai_enum(ROLE_ENUM, 'model')])
+    if init_kind == 'none':
+        ops.append(['new', 'b', 'MessageBuilder', None, role])
+    elif init_kind == 'str':
+        ops.append(['new', 'b', 'MessageBuilder', hx('hello'), role])
+    elif init_kind == 'empty_str':
+        ops.append(['new', 'b', 'MessageBuilder', hx('   '), role])
+    elif init_kind == 'part':
+        ops.append(['new', 'p0', 'MessagePart', hx('p0')])
+        ops.append(['new', 'b', 'MessageBuilder', {'ref': 'p0'}, role])
+    elif init_kind == 'file':
+        ops.append(['new', 'f0', 'File', hx('https://example.com/a.png')])
+        ops.append(['new', 'b', 'MessageBuilder', {'ref': 'f0'}, role])
+    elif init_kind == 'fc':
+        ops.append(['new', 'fc0', 'FunctionCall', hx('1'), hx('fn')])
+        ops.append(['new', 'b', 'MessageBuilder', {'ref': 'fc0'}, role])
+    elif init_kind == 'fr':
+        ops.append(['new', 'fr0', 'FunctionResponse', hx('1'), hx('fn'), hx('ok')])
+        ops.append(['new', 'b', 'MessageBuilder', {'ref': 'fr0'}, role])
+    elif init_kind == 'arr_ok':
+        ops.append(['new', 'b', 'MessageBuilder', arr([('text', 'from-arr')]), role])
+    elif init_kind == 'arr_bad':
+        ops.append(['new', 'b', 'MessageBuilder', arr([('nope', 1)]), role])
+    else:
+        ops.append(['new', 'b', 'MessageBuilder', 42, role])
+    if method == '__clone':
+        ops.extend([['clone', 'b2', 'b'], ['call', 'b2', 'usingUserRole'], ['call', 'b2', 'get']])
+    elif method == 'usingRole':
+        ops.append(['call', 'b', 'usingRole', rng.choice([ai_enum(ROLE_ENUM, 'user'), ai_enum(ROLE_ENUM, 'model'), None])])
+    elif method in ('usingUserRole', 'usingModelRole'):
+        ops.append(['call', 'b', method])
+    elif method == 'withText':
+        ops.append(['call', 'b', 'withText', rng.choice([hx('world'), hx(''), hx(' \t\n '), None, 123])])
+    elif method == 'withFile':
+        if rng.random() < .4:
+            ops.append(['new', 'f1', 'File', hx('https://example.com/b.png')])
+            ops.append(['call', 'b', 'withFile', {'ref': 'f1'}])
+        else:
+            ops.append(['call', 'b', 'withFile', rng.choice([hx('https://example.com/b.png'), hx('data:text/plain;base64,aGk='), hx('bad'), 123]), rng.choice([None, hx('image/png')])])
+    elif method == 'withFunctionCall':
+        ops.append(['new', 'fc1', 'FunctionCall', hx('2'), hx('g')])
+        ops.append(['call', 'b', 'withFunctionCall', {'ref': 'fc1'} if rng.random() < .85 else None])
+    elif method == 'withFunctionResponse':
+        ops.append(['new', 'fr1', 'FunctionResponse', hx('2'), hx('g'), hx('r')])
+        ops.append(['call', 'b', 'withFunctionResponse', {'ref': 'fr1'} if rng.random() < .85 else None])
+    elif method == 'withMessageParts':
+        ops.append(['new', 'mp1', 'MessagePart', hx('a')])
+        ops.append(['new', 'mp2', 'MessagePart', hx('b')])
+        ops.append(['call', 'b', 'withMessageParts', {'ref': 'mp1'}, {'ref': 'mp2'} if rng.random() < .85 else None])
+    ops.append(['call', 'b', 'get'])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def before_event_program(rng, method):
+    ops = [['new', 'dm', 'DummyModel', hx('m1')]]
+    msgs = []
+    for i in range(rng.choice([0, 1, 2])):
+        if rng.random() < .15:
+            msgs.append(None)
+        else:
+            build_msg(rng, f'em{i}', ops, cls='UserMessage')
+            msgs.append({'ref': f'em{i}'})
+    cap = rng.choice([None, ai_enum(CAP_ENUM, 'text_generation'), hx('bad')])
+    ops.append(['new', 'ev', 'BeforeGenerateResultEvent',
+                seq(msgs) if rng.random() < .9 else hx('bad'),
+                {'ref': 'dm'} if rng.random() < .9 else None,
+                cap])
+    if method == '__clone':
+        ops.extend([['clone', 'ev2', 'ev'], ['call', 'ev2', 'getMessages'], ['call', 'ev', 'getModel']])
+    elif method != '__construct':
+        ops.append(['call', 'ev', method])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def after_event_program(rng, method):
+    ops = [['new', 'dm', 'DummyModel', hx('m1')]]
+    msgs = []
+    for i in range(rng.choice([0, 1])):
+        build_msg(rng, f'em{i}', ops, cls='UserMessage')
+        msgs.append({'ref': f'em{i}'})
+    build_result(rng, 'res', ops)
+    cap = rng.choice([None, ai_enum(CAP_ENUM, 'text_generation')])
+    ops.append(['new', 'ev', 'AfterGenerateResultEvent',
+                seq(msgs) if rng.random() < .9 else hx('bad'),
+                {'ref': 'dm'} if rng.random() < .9 else None,
+                cap,
+                {'ref': 'res'} if rng.random() < .9 else None])
+    if method == '__clone':
+        ops.extend([['clone', 'ev2', 'ev'], ['call', 'ev2', 'getResult'], ['call', 'ev', 'getModel']])
+    elif method != '__construct':
+        ops.append(['call', 'ev', method])
+    return {'ai_http': 1, 'ops': ops}
+
+
+
+# ---- PromptBuilder -------------------------------------------------------------
+
+MODALITY_ENUM = AI_NS + 'Messages\\Enums\\ModalityEnum'
+FILETYPE_ENUM = AI_NS + 'Files\\Enums\\FileTypeEnum'
+ORIENT_ENUM = AI_NS + 'Files\\Enums\\MediaOrientationEnum'
+
+
+def pb_prompt(rng, ops):
+    """Builder constructor prompt argument (creating helper objects as needed)."""
+    k = rng.choice(['none', 'text', 'blank', 'part', 'msg', 'msgs', 'arr_msg', 'arr_part', 'parts', 'bad', 'bad_arr', 'empty_arr'])
+    if k == 'none':
+        return None
+    if k == 'text':
+        return hx(rng.choice(['hello', 'multi\nline']))
+    if k == 'blank':
+        return hx('  ')
+    if k == 'part':
+        build_part(rng, 'ip', ops, force_kind=rng.choice(['text', 'file', 'fc']))
+        return {'ref': 'ip'}
+    if k == 'msg':
+        build_msg(rng, 'im', ops, cls=rng.choice(['Message', 'UserMessage', 'ModelMessage']))
+        return {'ref': 'im'}
+    if k == 'msgs':
+        names = []
+        for i in range(rng.randint(1, 3)):
+            build_msg(rng, f'im{i}', ops, cls=rng.choice(['Message', 'UserMessage', 'ModelMessage']))
+            names.append({'ref': f'im{i}'})
+        return seq(names)
+    if k == 'arr_msg':
+        return arr([('role', rng.choice([hx('user'), hx('model'), hx('bogus')])),
+                    ('parts', seq([arr([('text', hx('t'))])]))])
+    if k == 'arr_part':
+        return arr([('text', hx('from-part-arr'))])
+    if k == 'parts':
+        build_part(rng, 'ip0', ops, force_kind='text')
+        return seq([hx('plain'), {'ref': 'ip0'}, arr([('text', hx('arr'))])][:rng.randint(1, 3)])
+    if k == 'bad_arr':
+        return rng.choice([seq([5]), seq([hx('a'), None]), arr([('x', 1)]), seq([arr([('nope', 1)])])])
+    if k == 'empty_arr':
+        return seq([])
+    return rng.choice([5, True, 1.5])
+
+
+def pb_new(rng, ops, name='pb'):
+    ops.append(['new', 'reg', 'ProviderRegistry'])
+    prompt = pb_prompt(rng, ops)
+    args = [{'ref': 'reg'} if rng.random() < .96 else rng.choice([None, hx('x')]), prompt]
+    if rng.random() < .3:
+        ops.append(['new', 'disp', 'DummyDispatcher'])
+        args.append({'ref': 'disp'} if rng.random() < .85 else hx('bad'))
+    ops.append(['new', name, 'PromptBuilder'] + args)
+
+
+def pb_value(rng):
+    return rng.choice([hx('x'), hx(''), 5, 1.5, None, True, hx('12'), hx('0.5'), -1, 0])
+
+
+def pb_int(rng):
+    return rng.choice([1, 5, 100, 0, -1, hx('7'), 2.0, 2.5, None, hx('abc'), True, seq([])])
+
+
+def pb_float(rng):
+    return rng.choice([0.5, 1, 0, 1.5, 2, -0.1, hx('0.7'), None, hx('x'), True, seq([])])
+
+
+def pb_modalities(rng, n=None):
+    out = []
+    for _ in range(n if n is not None else rng.randint(0, 3)):
+        out.append(ai_enum(MODALITY_ENUM, rng.choice(['text', 'image', 'audio', 'video', 'document'])))
+    if rng.random() < .08:
+        out.append(rng.choice([hx('text'), None, 5]))
+    return out
+
+
+def pb_msg_refs(rng, ops, prefix='h'):
+    refs = []
+    for i in range(rng.randint(0, 3)):
+        build_msg(rng, f'{prefix}{i}', ops, cls=rng.choice(['Message', 'UserMessage', 'ModelMessage']))
+        refs.append({'ref': f'{prefix}{i}'})
+    if rng.random() < .1:
+        refs.append(rng.choice([None, hx('x')]))
+    return refs
+
+
+def pb_pref(rng, ops):
+    k = rng.choice(['str', 'str', 'pad', 'empty', 'tuple', 'tuple', 'model', 'bad', 'badtuple', 'int'])
+    if k == 'str':
+        return hx(rng.choice(['gpt-x', 'claude']))
+    if k == 'pad':
+        return hx('  spaced  ')
+    if k == 'empty':
+        return hx(rng.choice(['', '   ']))
+    if k == 'tuple':
+        return seq([hx(rng.choice(['openai', ' p '])), hx(rng.choice(['m1', ' m2 ']))])
+    if k == 'badtuple':
+        return rng.choice([seq([hx('a')]), seq([hx('a'), hx('b'), hx('c')]), arr([('x', hx('a')), ('y', hx('b'))]),
+                           seq([hx(''), hx('b')]), seq([hx('a'), 5]), seq([None, hx('m')])])
+    if k == 'model':
+        ops.append(['new', 'dm', 'DummyModel', hx(rng.choice(['dm-1', 'dm-2']))])
+        return {'ref': 'dm'}
+    if k == 'int':
+        return rng.choice([5, None, True, 1.5])
+    return rng.choice([5, None])
+
+
+def pb_program(rng, method):
+    ops = []
+    pb_new(rng, ops)
+    call = lambda m, *a: ops.append(['call', 'pb', m] + list(a))
+    probes = True
+    if method == '__construct':
+        pass
+    elif method == '__clone':
+        ops.append(['clone', 'pb2', 'pb'])
+        ops.append(['call', 'pb2', 'withText', hx('extra')])
+        ops.append(['call', 'pb', 'validateMessages'])
+    elif method == 'withText':
+        for _ in range(rng.randint(1, 3)):
+            call('withText', rng.choice([hx('w'), hx(''), hx(' '), None, 5, seq([])]))
+    elif method == 'withFile':
+        for _ in range(rng.randint(1, 2)):
+            if rng.random() < .4:
+                ops.append(['new', 'wf', 'File', hx('https://example.com/b.png')])
+                call('withFile', {'ref': 'wf'}, rng.choice([None, hx('image/png')]))
+            else:
+                call('withFile', rng.choice([hx('https://example.com/b.png'), hx('data:text/plain;base64,aGk='), hx('bad file'), 123, None]),
+                     rng.choice([None, hx('image/png'), hx('bad'), 5]))
+    elif method == 'withFunctionResponse':
+        ops.append(['new', 'fr', 'FunctionResponse', hx('1'), hx('fn'), hx('ok')])
+        call('withFunctionResponse', rng.choice([{'ref': 'fr'}] * 4 + [None, hx('x')]))
+    elif method == 'withMessageParts':
+        names = []
+        for i in range(rng.randint(0, 3)):
+            build_part(rng, f'mp{i}', ops, force_kind=rng.choice(['text', 'file', 'fc', 'fr']))
+            names.append({'ref': f'mp{i}'})
+        if rng.random() < .1:
+            names.append(rng.choice([None, hx('x')]))
+        call('withMessageParts', *names)
+    elif method == 'withHistory':
+        call('withHistory', *pb_msg_refs(rng, ops))
+    elif method == 'usingModel':
+        ops.append(['new', 'dm', 'DummyModel', hx('dm-1')])
+        if rng.random() < .5:
+            call('usingMaxTokens', rng.choice([10, 20]))
+        call('usingModel', rng.choice([{'ref': 'dm'}] * 4 + [None, hx('x')]))
+    elif method == 'usingModelPreference':
+        call('usingModelPreference', *[pb_pref(rng, ops) for _ in range(rng.choice([0, 1, 1, 2, 3]))])
+    elif method == 'usingModelConfig':
+        ops.append(['staticto', 'mc', 'ModelConfig', 'fromArray', build_mc_arr(rng)])
+        if rng.random() < .5:
+            call('usingTemperature', rng.choice([0.1, 0.9]))
+        call('usingModelConfig', rng.choice([{'ref': 'mc'}] * 5 + [None, hx('x')]))
+    elif method == 'usingProvider':
+        call('usingProvider', rng.choice([hx('openai'), hx(''), 5, None, True, seq([])]))
+    elif method == 'usingSystemInstruction':
+        call('usingSystemInstruction', pb_value(rng))
+    elif method in ('usingMaxTokens', 'usingTopK', 'usingCandidateCount'):
+        call(method, pb_int(rng))
+    elif method in ('usingTemperature', 'usingTopP', 'usingPresencePenalty', 'usingFrequencyPenalty'):
+        call(method, pb_float(rng))
+    elif method == 'usingStopSequences':
+        call('usingStopSequences', *[rng.choice([hx('END'), hx(''), 5, None, True]) if rng.random() < .8 else hx('STOP')
+                                     for _ in range(rng.randint(0, 3))])
+    elif method == 'usingFunctionDeclarations':
+        names = []
+        for i in range(rng.randint(0, 2)):
+            ops.append(['new', f'fd{i}', 'FunctionDeclaration', hx(f'fn{i}'), hx('desc'),
+                        rng.choice([None, arr([('type', hx('object'))])])])
+            names.append({'ref': f'fd{i}'})
+        if rng.random() < .1:
+            names.append(rng.choice([None, hx('x')]))
+        call('usingFunctionDeclarations', *names)
+    elif method == 'usingWebSearch':
+        ops.append(['new', 'ws', 'WebSearch', rng.choice([None, seq([hx('a.com')])]), rng.choice([None, seq([hx('b.com')])])])
+        call('usingWebSearch', rng.choice([{'ref': 'ws'}] * 4 + [None, hx('x')]))
+    elif method == 'usingRequestOptions':
+        ops.append(['new', 'ro', 'RequestOptions'])
+        ops.append(['call', 'ro', 'setTimeout', rng.choice([1.5, 3, None])])
+        call('usingRequestOptions', rng.choice([{'ref': 'ro'}] * 4 + [None, hx('x')]))
+    elif method == 'usingTopLogprobs':
+        for _ in range(rng.randint(1, 2)):
+            call('usingTopLogprobs', *rng.choice([[], [None], [3], [hx('4')], [-1], [hx('x')], [2.5]]))
+    elif method == 'asOutputMimeType':
+        call('asOutputMimeType', rng.choice([hx('application/json'), hx('text/plain'), hx('image/png'), hx('bad'), hx(''), 5, None]))
+    elif method == 'asOutputSchema':
+        call('asOutputSchema', rng.choice([arr([('type', hx('object'))]), arr([]), seq([]), hx('x'), None]))
+    elif method == 'asOutputModalities':
+        call('asOutputModalities', *pb_modalities(rng))
+    elif method == 'asOutputFileType':
+        call('asOutputFileType', rng.choice([ai_enum(FILETYPE_ENUM, 'inline'), ai_enum(FILETYPE_ENUM, 'remote'), hx('inline'), None]))
+    elif method == 'asOutputMediaOrientation':
+        call('asOutputMediaOrientation', rng.choice([ai_enum(ORIENT_ENUM, 'square'), ai_enum(ORIENT_ENUM, 'landscape'),
+                                                    ai_enum(ORIENT_ENUM, 'portrait'), hx('square'), None]))
+        if rng.random() < .5:
+            call('asOutputMediaAspectRatio', rng.choice([hx('1:1'), hx('16:9'), hx('9:16'), hx('4:3')]))
+    elif method == 'asOutputMediaAspectRatio':
+        if rng.random() < .4:
+            call('asOutputMediaOrientation', ai_enum(ORIENT_ENUM, rng.choice(['square', 'landscape', 'portrait'])))
+        call('asOutputMediaAspectRatio', rng.choice([hx('1:1'), hx('16:9'), hx('9:16'), hx('bad'), hx(''), hx('3:2'), 5, None]))
+    elif method == 'asOutputSpeechVoice':
+        call('asOutputSpeechVoice', pb_value(rng))
+    elif method == 'asJsonResponse':
+        call('asJsonResponse', *rng.choice([[], [None], [arr([('type', hx('object'))])], [arr([])], [hx('x')], [5]]))
+    elif method == 'inferCapabilityFromOutputModalities':
+        if rng.random() < .85:
+            call('asOutputModalities', *pb_modalities(rng, rng.choice([0, 1, 1, 1, 2])))
+        call('inferCapabilityFromOutputModalities')
+    elif method == 'appendPartToMessages':
+        for i in range(rng.randint(1, 3)):
+            build_part(rng, f'ap{i}', ops, force_kind=rng.choice(['text', 'file', 'fc', 'fr']))
+            call('appendPartToMessages', {'ref': f'ap{i}'} if rng.random() < .93 else rng.choice([None, hx('x')]))
+    elif method == 'normalizePreferenceIdentifier':
+        for _ in range(rng.randint(1, 3)):
+            call(method, *rng.choice([[hx('m')], [hx('  m  ')], [hx('')], [hx('  ')], [None], [5], [hx(''), hx('custom msg')],
+                                      [None, hx('other')], [hx('x'), 5]]))
+    elif method == 'createProviderModelPreferenceKey':
+        call(method, rng.choice([hx('p'), 5, None]), rng.choice([hx('m'), hx(''), 7, None]))
+    elif method == 'createModelPreferenceKey':
+        call(method, rng.choice([hx('m'), hx(''), 7, None, True]))
+    elif method == 'parseMessage':
+        inp = pb_prompt(rng, ops)
+        call('parseMessage', inp, rng.choice([ai_enum(ROLE_ENUM, 'user'), ai_enum(ROLE_ENUM, 'model'), ai_enum(ROLE_ENUM, 'user'), hx('user'), None]))
+    elif method == 'validateMessages':
+        k = rng.random()
+        if k < .35:
+            call('withHistory', *pb_msg_refs(rng, ops, 'vh'))
+        elif k < .6:
+            call('withText', hx('more'))
+    elif method == 'isMessagesList':
+        refs = pb_msg_refs(rng, ops, 'ml')
+        call('isMessagesList', rng.choice([seq(refs), seq(refs), seq([]), arr([('k', refs[0] if refs else 1)]), hx('x'), None, seq([hx('a')]), 5]))
+    elif method == 'includeOutputModalities':
+        if rng.random() < .6:
+            call('asOutputModalities', *pb_modalities(rng, rng.choice([1, 2, 3])))
+        call('includeOutputModalities', *pb_modalities(rng))
+    if probes:
+        call('validateMessages')
+    return {'ai_http': 1, 'ops': ops}
+
+
+
+# ---- SimplePie\HTTP\RawTextResponse / Psr7Response ----------------------------
+
+HDR_NAMES = ['Content-Type', 'content-type', 'X-Test', 'x-test', 'Location', 'ACCEPT', 'accept', '123', 'a b', '']
+
+
+def sp_name(rng):
+    return rng.choice([hx(n) for n in HDR_NAMES] + [5, None, True, seq([])])
+
+
+def sp_value(rng):
+    return rng.choice([hx('v'), hx('a, b'), hx(''), 5, 1.5, True, None, seq([hx('x'), hx('y')]), seq([]),
+                       arr([('k', hx('v'))]), seq([5, hx('z')])])
+
+
+def raw_text_program(rng, method):
+    ops = [['new', 'r', 'RawTextResponse', rng.choice([hx('<rss/>'), hx(''), hx('body\nx'), 5, None]) if rng.random() < .1 else hx('<rss/>'),
+            rng.choice([hx('/tmp/feed.xml'), hx('http://x/y'), hx(''), 7]) if rng.random() < .15 else hx('/tmp/feed.xml')]]
+    for i in range(rng.randint(0, 3)):
+        ops.append(['callto', 'r', 'r', 'with_header', sp_name(rng), sp_value(rng)])
+    if method == 'with_header':
+        ops.append(['callto', 'r2', 'r', 'with_header', sp_name(rng), sp_value(rng)])
+        ops.append(['call', 'r2', 'get_headers'])
+        ops.append(['call', 'r', 'get_headers'])
+    elif method in ('has_header', 'get_header', 'get_header_line'):
+        for _ in range(rng.randint(1, 4)):
+            ops.append(['call', 'r', method, sp_name(rng)])
+    elif method != '__construct':
+        ops.append(['call', 'r', method])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def psr7_response_program(rng, method):
+    st = rng.choice([200, 200, 301, 404, 500, 204])
+    hdrs = arr([(rng.choice(['Content-Type', 'x-test', 'Location', 'X-Empty']), seq([hx(v) for v in rng.choice([['a'], ['a', 'b'], ['text/html']])]))
+                for _ in range(rng.randint(0, 3))])
+    resp = {'psr_response': [st, hdrs, rng.choice([hx('<feed/>'), hx(''), hx('payload')])]}
+    if rng.random() < .1:
+        resp = rng.choice([{'psr_response_plain': 1}, None, hx('x')])
+    ops = [['new', 'r', 'Psr7Response', resp, rng.choice([hx('http://perm/'), hx(''), 5]) if rng.random() < .1 else hx('http://perm/'),
+            hx('http://req/') if rng.random() < .9 else rng.choice([None, 7])]]
+    if method == 'with_header':
+        for _ in range(rng.randint(1, 3)):
+            ops.append(['callto', 'r2', 'r', 'with_header', rng.choice([hx(n) for n in HDR_NAMES[:8]] + [5, None]),
+                        rng.choice([hx('v'), seq([hx('a'), hx('b')]), hx(''), 5, None, seq([]), arr([('k', hx('v'))])])])
+            ops.append(['call', 'r2', 'get_headers'])
+        ops.append(['call', 'r', 'get_headers'])
+    elif method in ('has_header', 'get_header', 'get_header_line'):
+        for _ in range(rng.randint(1, 4)):
+            ops.append(['call', 'r', method, rng.choice([hx(n) for n in HDR_NAMES[:8]] + [5, None, hx('X-Empty')])])
+    elif method != '__construct':
+        ops.append(['call', 'r', method])
+    return {'ai_http': 1, 'ops': ops}
+
+
+
+# ---- SimplePie\File ---------------------------------------------------------------
+
+SP_FILES = {'feed.xml': hx('<?xml version="1.0"?><rss/>'), 'ws.xml': hx(' \n\t<rss/>'), 'vt.xml': hx('\x0b\x0c<a/>'),
+            'nel.xml': hx(b'\x85<a/>'), 'plain.txt': hx('no angle bracket here'), 'empty.xml': hx(''),
+            'ws_only.xml': hx('   \n'), 'two.xml': hx('\n\n  <a/>  <b/>')}
+
+
+def sp_ctor_url(rng):
+    return rng.choice([{'tmp_path': n} for n in SP_FILES] + [hx('/nonexistent/wprs.xml'), hx(''), hx('0'), 5, None, True, hx('relative/none.xml')])
+
+
+def sp_headers_value(rng):
+    return rng.choice([hx('v'), hx('a, b ,c'), hx(''), seq([hx('x'), hx('y')]), 5, None, seq([]), hx(',')])
+
+
+def sp_file_ops(rng, name='f'):
+    """Ops producing SpFile `name`; the file comes from a constructor or fromResponse()."""
+    ops = []
+    if rng.random() < .45:
+        args = [sp_ctor_url(rng)]
+        if rng.random() < .3:
+            args += [rng.choice([5, 10, hx('3'), None, hx('x')]), rng.choice([2, 5])]
+            if rng.random() < .5:
+                args += [rng.choice([None, seq([]), arr([('A', hx('b'))]), hx('x')]), rng.choice([None, hx('UA'), 5])]
+        ops.append(['new', name, 'SpFile'] + args)
+    else:
+        if rng.random() < .6:
+            ops.append(['new', 'src', 'RawTextResponse', rng.choice([hx('<rss/>'), hx(''), hx('b')]), rng.choice([hx('http://x/feed'), hx('/p')])])
+            for _ in range(rng.randint(0, 3)):
+                ops.append(['callto', 'src', 'src', 'with_header', rng.choice([hx(n) for n in HDR_NAMES[:7]]),
+                            rng.choice([hx('v'), seq([hx('a'), hx('b')]), seq([hx('x, y')]), seq([]), 5])])
+        else:
+            hdrs = arr([(rng.choice(['Content-Type', 'x-test', 'Location']), seq([hx(v) for v in rng.choice([['a'], ['a', 'b'], ['t/h']])]))
+                        for _ in range(rng.randint(0, 3))])
+            ops.append(['new', 'src', 'Psr7Response', {'psr_response': [rng.choice([200, 301, 404]), hdrs, hx('<feed/>')]},
+                        hx('http://perm/'), hx('http://req/')])
+        ops.append(['staticto', name, 'SpFile', 'fromResponse', {'ref': 'src'} if rng.random() < .93 else rng.choice([None, hx('x')])])
+    return ops
+
+
+def sp_file_program(rng, method):
+    ops = sp_file_ops(rng)
+    nm = lambda: rng.choice([hx(n) for n in HDR_NAMES[:8]] + [5, None, hx('X-Test')])
+    if method == 'with_header':
+        for _ in range(rng.randint(1, 3)):
+            ops.append(['callto', 'f', 'f', 'with_header', nm(), sp_headers_value(rng)])
+        ops.append(['call', 'f', 'get_headers'])
+    elif method in ('has_header', 'get_header', 'get_header_line'):
+        if rng.random() < .5:
+            ops.append(['callto', 'f', 'f', 'with_header', hx('X-Test'), sp_headers_value(rng)])
+        for _ in range(rng.randint(1, 4)):
+            ops.append(['call', 'f', method, nm()])
+    elif method == 'set_headers':
+        d = rng.choice([arr([('a', seq([hx('1'), hx('2')])), ('B', seq([hx('x')]))]), arr([]), arr([('a', hx('str'))]), hx('x'), None,
+                        arr([('a', seq([5, None, True]))])])
+        ops.append(['call', 'f', 'set_headers', d])
+        ops.append(['call', 'f', 'get_headers'])
+    elif method == 'flatten_headers':
+        d = rng.choice([arr([('a', seq([hx('1'), hx('2')])), ('B', seq([hx('x')]))]), arr([]), arr([('a', hx('s'))]), hx('x'), None])
+        ops.append(['call', 'f', 'flatten_headers', d])
+    elif method == 'maybe_update_headers':
+        ops.append(['call', 'f', 'maybe_update_headers'])
+        ops.append(['call', 'f', 'get_headers'])
+    elif method == 'fromResponse':
+        pass
+    elif method != '__construct':
+        ops.append(['call', 'f', method])
+    return {'ai_http': 1, 'ops': ops, 'files': SP_FILES}
+
+
+
+# ---- SimplePie\Registry / Sanitize -----------------------------------------------
+
+SP_TYPES = ['SimplePie\\Cache', 'SimplePie\\Locator', 'SimplePie\\Parser', 'SimplePie\\File', 'SimplePie\\Sanitize', 'SimplePie\\Item',
+            'SimplePie\\Author', 'SimplePie\\Category', 'SimplePie\\Enclosure', 'SimplePie\\Caption', 'SimplePie\\Copyright',
+            'SimplePie\\Credit', 'SimplePie\\Rating', 'SimplePie\\Restriction', 'SimplePie\\Content\\Type\\Sniffer', 'SimplePie\\Source',
+            'SimplePie\\Misc', 'SimplePie\\XML\\Declaration\\Parser', 'SimplePie\\Parse\\Date']
+SP_LEGACY = ['Cache', 'Locator', 'Parser', 'File', 'Sanitize', 'Item', 'Author', 'Category', 'Enclosure', 'Caption', 'Copyright', 'Credit',
+             'Rating', 'Restriction', 'Content_Type_Sniffer', 'Source', 'Misc', 'XML_Declaration_Parser', 'Parse_Date']
+SP_SUBS = ['Wprs_Sp_Sub_' + n for n in ['Cache', 'Locator', 'Parser', 'File', 'Sanitize', 'Item', 'Author', 'Category', 'Enclosure', 'Caption',
+                                         'Copyright', 'Credit', 'Rating', 'Restriction', 'Sniffer', 'Source', 'Misc', 'DeclarationParser', 'Date']]
+
+
+def sp_type(rng):
+    return rng.choice([hx(t) for t in SP_TYPES] * 2 + [hx(t) for t in SP_LEGACY] + [hx('bogus'), hx(''), 5, None, hx('simplepie\\author')])
+
+
+def sp_class(rng):
+    return rng.choice([hx(c) for c in SP_SUBS] * 3 + [hx(t) for t in SP_TYPES[:6]] + [hx('stdClass'), hx('ArrayObject'), hx('NoSuchClass'),
+                                                                                          hx(''), hx('\\' + SP_SUBS[6]), hx(SP_SUBS[6].lower()), 5, None])
+
+
+def sp_registry_program(rng, method):
+    ops = [['new', 'g', 'SpRegistry']]
+    if method == 'register':
+        for _ in range(rng.randint(1, 5)):
+            i = rng.randrange(len(SP_TYPES))
+            if rng.random() < .6:
+                ops.append(['call', 'g', 'register', hx(SP_TYPES[i]) if rng.random() < .6 else hx(SP_LEGACY[i]), hx(SP_SUBS[i]) if rng.random() < .8 else sp_class(rng),
+                            *([rng.choice([True, False, 1, hx('x'), None])] if rng.random() < .4 else [])])
+            else:
+                ops.append(['call', 'g', 'register', sp_type(rng), sp_class(rng), *([True] if rng.random() < .3 else [])])
+    elif method == 'get_class':
+        for _ in range(rng.randint(0, 3)):
+            i = rng.randrange(len(SP_TYPES))
+            ops.append(['call', 'g', 'register', hx(SP_TYPES[i]), hx(SP_SUBS[i])])
+        for _ in range(rng.randint(1, 4)):
+            ops.append(['call', 'g', 'get_class', sp_type(rng)])
+    elif method == 'create':
+        for _ in range(rng.randint(1, 3)):
+            t = rng.choice([hx('SimplePie\\Author'), hx('Author'), hx('SimplePie\\Category'), hx('Category'), hx('SimplePie\\Caption'),
+                            hx('SimplePie\\Credit'), hx('SimplePie\\Rating'), hx('SimplePie\\Restriction'), hx('SimplePie\\Copyright'),
+                            hx('SimplePie\\Sanitize'), hx('Sanitize'), hx('bogus'), hx(''), 5])
+            params = rng.choice([[], [seq([hx('N'), hx('http://l'), hx('e@x')])], [seq([hx('a')])], [seq([None, None, hx('z')])], [hx('x')], [seq([seq([])])], []])
+            ops.append(['call', 'g', 'create', t, *params])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def sp_domains(rng):
+    pool = ['example.com', 'www.example.com', 'a.b.example.org', ' padded.com ', '.dot.com.', 'EXAMPLE.COM', 'com', '', '1.2.3', '123', 'a..b', '*.x.com', 'x.com\n']
+    items = [hx(rng.choice(pool)) for _ in range(rng.randint(0, 4))]
+    if rng.random() < .08:
+        items.append(rng.choice([5, None, seq([])]))
+    return seq(items)
+
+
+def sp_sanitize_program(rng, method):
+    ops = [['new', 's', 'SpSanitize']]
+    call = lambda m, *a: ops.append(['call', 's', m, *a])
+    if rng.random() < .3 and method != '__construct':
+        call('set_https_domains', sp_domains(rng))
+    if method == '__construct':
+        pass
+    elif method == 'remove_div':
+        for _ in range(rng.randint(1, 2)):
+            call('remove_div', *rng.choice([[], [True], [False], [0], [hx('0')], [hx('x')], [None], [seq([])], [1.5]]))
+    elif method == 'set_image_handler':
+        call('set_image_handler', *rng.choice([[], [hx('http://img/?u=')], [hx('')], [hx('0')], [False], [True], [5], [0], [None], [1.5]]))
+    elif method == 'set_registry':
+        ops.append(['new', 'g', 'SpRegistry'])
+        if rng.random() < .5:
+            ops.append(['call', 'g', 'register', hx('SimplePie\\Author'), hx('Wprs_Sp_Sub_Author')])
+        call('set_registry', rng.choice([{'ref': 'g'}] * 4 + [None, hx('x')]))
+    elif method == 'pass_cache_data':
+        args = [rng.choice([True, False, 0, hx('x'), None, seq([])]) if rng.random() < .85 else True,
+                rng.choice([hx('./cache'), hx('/tmp/c'), hx(''), hx('0'), 5, None]),
+                rng.choice([hx('md5'), hx('sha1'), hx(''), 5, None, seq([]), hx('strtolower')]),
+                rng.choice([hx('SimplePie\\Cache'), hx('x'), 5, None]),
+                rng.choice([None, None, hx('x')])]
+        call('pass_cache_data', *args[:rng.randint(0, 5)])
+    elif method == 'pass_file_data':
+        args = [rng.choice([hx('SimplePie\\File'), hx('x'), 5, None]), rng.choice([10, 0, 30, hx('5'), None, hx('x'), 2.5, True]),
+                rng.choice([hx('UA/1'), hx(''), hx('0'), 5, None]), rng.choice([True, False, 1, None, hx('x')]),
+                rng.choice([seq([]), arr([('a', 1)]), None, hx('x')])]
+        if rng.random() < .3:
+            call('pass_file_data', *args[:rng.randint(0, 5)])
+        call('pass_file_data', *args[:rng.randint(0, 5)])
+    elif method in ('strip_htmltags', 'strip_attributes', 'rename_attributes'):
+        for _ in range(rng.randint(1, 2)):
+            call(method, *rng.choice([[], [hx('a,b,c')], [hx('')], [hx('0')], [seq([hx('x'), hx('y')])], [seq([])], [None], [False], [5], [True], [hx('single')],
+                                      [arr([('k', hx('v'))])], [hx(',')]]))
+    elif method == 'add_attributes':
+        call('add_attributes', *rng.choice([[], [arr([('a', arr([('x', hx('y'))]))])], [arr([])], [hx('x')], [None], [seq([])]]))
+    elif method in ('encode_instead_of_strip', 'strip_comments'):
+        call(method, *rng.choice([[], [True], [False], [1], [hx('x')], [None], [seq([])]]))
+    elif method == 'set_output_encoding':
+        call(method, *rng.choice([[], [hx('ISO-8859-1')], [hx('')], [5], [None], [seq([])]]))
+    elif method == 'set_url_replacements':
+        call(method, *rng.choice([[], [None], [arr([('a', hx('href'))])], [arr([])], [hx('x')], [5], [seq([hx('q')])]]))
+    elif method == 'set_https_domains':
+        for _ in range(rng.randint(1, 2)):
+            call(method, rng.choice([sp_domains(rng), sp_domains(rng), seq([]), hx('x'), None]))
+    elif method == 'is_https_domain':
+        call('set_https_domains', sp_domains(rng))
+        for _ in range(rng.randint(1, 4)):
+            call(method, rng.choice([hx('example.com'), hx('www.example.com'), hx('sub.www.example.com'), hx('other.org'), hx(''), hx('.example.com.'),
+                                     hx('a.b.example.org'), hx('padded.com'), hx('com'), 5, None, hx('1.2.3'), hx('EXAMPLE.com')]))
+    elif method == 'https_url':
+        call('set_https_domains', sp_domains(rng))
+        for _ in range(rng.randint(1, 4)):
+            call(method, rng.choice([hx('http://example.com/x'), hx('HTTP://www.example.com/'), hx('http://other.org/'), hx('https://example.com/'),
+                                     hx('http://'), hx('http:///path'), hx('http://u:p@example.com:80/p?q#f'), hx('ftp://example.com'), hx(''),
+                                     hx('http://padded.com'), hx('http://a.b.example.org/z'), hx('http://exa mple.com/'), hx('http://1.2.3/'),
+                                     hx('http://example.com:abc/'), hx('//example.com/'), 5, None]))
+    call('strip_htmltags') if False else None
+    return {'ai_http': 1, 'ops': ops}
+
+
 GENERATORS = {
     'HeadersCollection': hc_program,
     'RequestOptions': ro_program,
@@ -1045,4 +1795,14 @@ GENERATORS = {
     'Candidate': candidate_program,
     'GenerativeAiResult': gen_result_program,
     'GenerativeAiOperation': gen_op_program,
+    'ModelRequirements': model_req_program,
+    'MessageBuilder': msg_builder_program,
+    'PromptBuilder': pb_program,
+    'RawTextResponse': raw_text_program,
+    'SpRegistry': sp_registry_program,
+    'SpSanitize': sp_sanitize_program,
+    'SpFile': sp_file_program,
+    'Psr7Response': psr7_response_program,
+    'BeforeGenerateResultEvent': before_event_program,
+    'AfterGenerateResultEvent': after_event_program,
 }
