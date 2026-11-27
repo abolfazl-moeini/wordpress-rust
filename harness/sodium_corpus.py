@@ -252,6 +252,76 @@ for _cls, (_path, _methods) in C32_PASS.items():
         register('ParagonIE_Sodium_Core32_' + _cls, _path, [_m], COUNTS['ParagonIE_Sodium_Core_%s::%s' % (_cls, _m)])
 register('ParagonIE_Sodium_Core32_HChaCha20', 'src/Core32/HChaCha20.php', ['hChaCha20Bytes'], 96)
 register('ParagonIE_Sodium_Core32_ChaCha20', 'src/Core32/ChaCha20.php', ['quarterRound'], 96)
+register('ParagonIE_Sodium_Core32_ChaCha20', 'src/Core32/ChaCha20.php', ['encryptBytes'], 64)
+register('ParagonIE_Sodium_Core32_ChaCha20_Ctx', 'src/Core32/ChaCha20/Ctx.php', [
+    '__construct', 'offsetExists', 'offsetGet', 'offsetSet', 'offsetUnset',
+], 64)
+register('ParagonIE_Sodium_Core32_ChaCha20_IetfCtx', 'src/Core32/ChaCha20/IetfCtx.php', ['__construct'], 64)
+register('ParagonIE_Sodium_Core32_Poly1305_State', 'src/Core32/Poly1305/State.php', [
+    '__construct', 'update', 'blocks', 'finish',
+], 64)
+register('ParagonIE_Sodium_Core32_SecretStream_State', 'src/Core32/SecretStream/State.php', [
+    '__construct', 'counterReset', 'fromString', 'getCombinedNonce', 'getCounter',
+    'getKey', 'getNonce', 'incrementCounter', 'needsRekey', 'rekey', 'toString', 'xorNonce',
+], 64)
+register('ParagonIE_Sodium_Core32_SipHash', 'src/Core32/SipHash.php', ['sipRound'], 96)
+register('ParagonIE_Sodium_Core32_BLAKE2b', 'src/Core32/BLAKE2b.php', [
+    'new64', 'to64', 'add64', 'add364', 'xor64', 'rotr64',
+    'load64', 'store64', 'pseudoConstructor', 'context', 'compress', 'G',
+    'increment_counter', 'update', 'finish', 'init',
+    'stringToSplFixedArray', 'SplFixedArrayToString', 'contextToString', 'stringToContext',
+], 64)
+register('ParagonIE_Sodium_Core32_Curve25519_Fe', 'src/Core32/Curve25519/Fe.php', [
+    'fromArray', 'fromIntArray', 'offsetSet', 'offsetExists', 'offsetUnset', 'offsetGet', '__debugInfo',
+], 64)
+register('ParagonIE_Sodium_Core32_Curve25519_Ge_Cached', 'src/Core32/Curve25519/Ge/Cached.php', ['__construct'], 64)
+register('ParagonIE_Sodium_Core32_Curve25519_Ge_P1p1', 'src/Core32/Curve25519/Ge/P1p1.php', ['__construct'], 64)
+register('ParagonIE_Sodium_Core32_Curve25519_Ge_P2', 'src/Core32/Curve25519/Ge/P2.php', ['__construct'], 64)
+register('ParagonIE_Sodium_Core32_Curve25519_Ge_P3', 'src/Core32/Curve25519/Ge/P3.php', ['__construct'], 64)
+register('ParagonIE_Sodium_Core32_Curve25519_Ge_Precomp', 'src/Core32/Curve25519/Ge/Precomp.php', ['__construct'], 64)
+register('ParagonIE_Sodium_Core32_Ed25519', 'src/Core32/Ed25519.php', [
+    'check_S_lt_L', 'keypair', 'pk_to_curve25519', 'publickey', 'publickey_from_secretkey',
+    'secretkey', 'seed_keypair', 'sign', 'sign_detached', 'sign_open', 'sk_to_pk',
+    'small_order', 'verify_detached',
+], 32)
+register('ParagonIE_Sodium_Core32_X25519', 'src/Core32/X25519.php', [
+    'crypto_scalarmult_curve25519_ref10', 'crypto_scalarmult_curve25519_ref10_base',
+    'edwards_to_montgomery', 'fe_cswap', 'fe_mul121666',
+], 32)
+register('ParagonIE_Sodium_Core32_Curve25519', 'src/Core32/Curve25519.php', [
+    'cmov', 'equal', 'fe_0', 'fe_1', 'fe_add', 'fe_cmov', 'fe_copy', 'fe_frombytes',
+    'fe_invert', 'fe_isnegative', 'fe_isnonzero', 'fe_mul', 'fe_neg', 'fe_pow22523',
+    'fe_sq', 'fe_sq2', 'fe_sub', 'fe_tobytes', 'ge_add', 'ge_double_scalarmult_vartime',
+    'ge_frombytes_negate_vartime', 'ge_madd', 'ge_msub', 'ge_mul_l', 'ge_p1p1_to_p2',
+    'ge_p1p1_to_p3', 'ge_p2_0', 'ge_p2_dbl', 'ge_p3_0', 'ge_p3_dbl', 'ge_p3_to_cached',
+    'ge_p3_to_p2', 'ge_p3_tobytes', 'ge_precomp_0', 'ge_scalarmult_base', 'ge_select',
+    'ge_sub', 'ge_tobytes', 'negative', 'sc_muladd', 'sc_reduce', 'slide',
+], 16)
+register('ParagonIE_Sodium_Compat', 'src/Compat.php', [
+    'crypto_aead_aes256gcm_is_available', 'crypto_aead_aes256gcm_encrypt', 'crypto_aead_aes256gcm_decrypt',
+], 64)
+register(None, 'lib/php72compat.php', [
+    'sodium_crypto_aead_aes256gcm_is_available', 'sodium_crypto_aead_aes256gcm_encrypt', 'sodium_crypto_aead_aes256gcm_decrypt',
+], 64)
+register(None, 'lib/sodium_compat.php', [
+    'Sodium\\crypto_aead_aes256gcm_is_available', 'Sodium\\crypto_aead_aes256gcm_encrypt', 'Sodium\\crypto_aead_aes256gcm_decrypt',
+], 64)
+LIB_TABLE.update({
+    'sodium_crypto_aead_aes256gcm_is_available': ['crypto_aead_aes256gcm_is_available', 0, 'php72compat.php'],
+    'sodium_crypto_aead_aes256gcm_encrypt': ['crypto_aead_aes256gcm_encrypt', 4, 'php72compat.php'],
+    'sodium_crypto_aead_aes256gcm_decrypt': ['crypto_aead_aes256gcm_decrypt', 4, 'php72compat.php'],
+    'Sodium\\crypto_aead_aes256gcm_is_available': ['crypto_aead_aes256gcm_is_available', 0, 'sodium_compat.php'],
+    'Sodium\\crypto_aead_aes256gcm_encrypt': ['crypto_aead_aes256gcm_encrypt', 4, 'sodium_compat.php'],
+    'Sodium\\crypto_aead_aes256gcm_decrypt': ['crypto_aead_aes256gcm_decrypt', 4, 'sodium_compat.php'],
+})
+
+# Slice 30: PHP52 SplFixedArray (19 methods)
+register('SplFixedArray', 'src/PHP52/SplFixedArray.php', [
+    '__construct', 'count', 'toArray', 'fromArray', 'getSize', 'setSize',
+    'offsetExists', 'offsetGet', 'offsetSet', 'offsetUnset',
+    'rewind', 'current', 'key', 'next', 'valid',
+    '__sleep', '__wakeup', '__serialize', '__unserialize',
+], 64)
 
 GOLDENS = {name: (SOURCES[name], COUNTS[name]) for name in COUNTS}
 
@@ -2529,6 +2599,7 @@ def compat_programs(rng, method, n):
         if name.endswith('_keygen') or name in ('crypto_box_keypair', 'crypto_kx_keypair', 'crypto_sign_keypair',
                                               'randombytes_random16', 'crypto_pwhash_is_available',
                                               'crypto_pwhash_scryptsalsa208sha256_is_available',
+                                              'crypto_aead_aes256gcm_is_available',
                                               'library_version_major', 'library_version_minor', 'version_string',
                                               'polyfill_is_fast', 'useNewSodiumAPI'):
             out.append(fn())
@@ -2543,10 +2614,12 @@ def compat_programs(rng, method, n):
             else:
                 out.append(fn(msg(), hx(rand_bytes(rng, 0, 40))))
         elif name in ('crypto_aead_aegis128l_decrypt', 'crypto_aead_aegis256_decrypt',
+                      'crypto_aead_aes256gcm_decrypt',
                       'crypto_aead_chacha20poly1305_decrypt', 'crypto_aead_chacha20poly1305_ietf_decrypt',
                       'crypto_aead_xchacha20poly1305_ietf_decrypt'):
             enc = name.replace('_decrypt', '_encrypt')
             nlen = {'crypto_aead_aegis128l_decrypt': 16, 'crypto_aead_aegis256_decrypt': 32,
+                    'crypto_aead_aes256gcm_decrypt': 12,
                     'crypto_aead_chacha20poly1305_decrypt': 8, 'crypto_aead_chacha20poly1305_ietf_decrypt': 12,
                     'crypto_aead_xchacha20poly1305_ietf_decrypt': 24}[name]
             klen = {'crypto_aead_aegis128l_decrypt': 16}.get(name, 32)
@@ -3098,12 +3171,121 @@ def c32_programs(rng, cls, method, n):
 def c32_chacha_programs(rng, cls, method, n):
     def word():
         return {'i32': [[c32_limb(rng) if rng.random() < .3 else rng.getrandbits(16), c32_limb(rng) if rng.random() < .3 else rng.getrandbits(16)], False, 0]}
+    def word64():
+        return {'i64': [[c32_limb(rng) if rng.random() < .3 else rng.getrandbits(16) for _ in range(4)], False, 0]}
     out = []
     for _ in range(n):
         if method == 'quarterRound':
             out.append({'c32': {'cls': 'ChaCha20', 'm': 'quarterRound', 'a': [word() for _ in range(4)]}})
+        elif method == 'sipRound':
+            out.append({'c32': {'cls': 'SipHash', 'm': 'sipRound', 'a': [{'list': [word64() for _ in range(4)]}]}})
         else:
             out.append({'c32': {'cls': 'HChaCha20', 'm': 'hChaCha20Bytes', 'a': [{'list': [word() for _ in range(16)]}]}})
+    return out
+
+
+def c32_chacha_ctx_programs(rng, ietf, method, n):
+    def word():
+        return {'i32': [[rng.getrandbits(16), rng.getrandbits(16)], False, 0]}
+    if method == 'encryptBytes':
+        base = chacha20_programs(rng, 'ParagonIE_Sodium_Core_ChaCha20', 'encryptBytes', n)
+        for item in base:
+            item['chacha_ctx']['core32'] = True
+        return base
+    base = chacha_ctx_programs(rng, ietf, method, n)
+    for item in base:
+        spec = item['chacha_ctx']
+        spec['core32'] = True
+        new_ops = []
+        for op in spec['ops']:
+            if op[0] == 'set' and isinstance(op[2], int):
+                new_ops.append(['set', op[1], word() if rng.random() < 0.8 else op[2]])
+            else:
+                new_ops.append(op)
+        spec['ops'] = new_ops
+    return base
+
+
+def c32_fe_programs(rng, method, n):
+    def i32():
+        return {'i32': [[rng.getrandbits(16), rng.getrandbits(16)], False, rng.choice([0, 1, -1])]}
+    def limb():
+        return rng.randint(-(1 << 26), 1 << 26)
+    offsets = [0, 1, 2, 5, 9, -1, 10, None, True, False, hx('3'), hx('03'), hx('x'), 2.0, arr([])]
+    out = []
+    for i in range(n):
+        if method == 'fromArray':
+            save = bool(i % 2)
+            k = rng.choice([0, 1, 5, 10])
+            pairs = [[rng.choice([j, j + 1]), i32() if rng.random() < 0.85 else rng.choice([5, None])] for j in range(k)]
+            out.append({'curve': {'op': 'c32_fe_ops', 'init': {'fromArray': pairs, 'save': save}, 'ops': [['debugInfo'], ['get', rng.randint(0, 9)]]}})
+        elif method == 'fromIntArray':
+            save = bool(i % 2)
+            k = rng.choice([0, 1, 5, 10])
+            pairs = [[rng.choice([j, j + 1]), limb()] for j in range(k)]
+            out.append({'curve': {'op': 'c32_fe_ops', 'init': {'fromIntArray': pairs, 'save': save}, 'ops': [['debugInfo'], ['get', rng.randint(0, 9)]]}})
+        else:
+            init = {'fromIntArray': [[j, limb()] for j in range(10)], 'save': False} if i % 5 != 0 else {}
+            off = rng.choice(offsets)
+            if method == 'offsetSet':
+                val = i32() if rng.random() < 0.75 else rng.choice([5, None, hx('1')])
+                ops = [['set', off, val], ['debugInfo']]
+            elif method == 'offsetExists':
+                ops = [['exists', off], ['exists', rng.randint(-1, 10)]]
+            elif method == 'offsetUnset':
+                ops = [['unset', off], ['debugInfo']]
+            elif method == 'offsetGet':
+                ops = [['get', off], ['get', rng.randint(0, 9)]]
+            else:
+                ops = [['debugInfo']]
+            out.append({'curve': {'op': 'c32_fe_ops', 'init': init, 'ops': ops}})
+    return out
+
+
+def spl_programs(rng, method, n):
+    def rval():
+        return rng.choice([0, 1, -5, 42, True, False, None, {'hex': b'abc'.hex()}, {'hex': b''.hex()}, {'hex': b'0'.hex()}])
+    def ridx():
+        return rng.choice([0, 1, 2, 3, -1, 10, {'hex': b'2'.hex()}, {'hex': b'0'.hex()}])
+    def rarr():
+        k = rng.choice([0, 1, 2, 3, 5])
+        pairs = []
+        for j in range(k):
+            key = rng.choice([j, rng.randint(0, 8), {'hex': str(rng.randint(0, 5)).encode().hex()}])
+            pairs.append([key, rval()])
+        return {'array': pairs}
+    out = []
+    for i in range(n):
+        ctor = [rng.choice([0, 1, 3, 5, 10])] if i % 4 != 0 else []
+        ops = []
+        for _ in range(rng.choice([0, 1, 2, 3, 4])):
+            st = rng.choice(['offsetSet', 'offsetSet', 'offsetUnset', 'next', 'rewind', 'setSize'])
+            if st == 'offsetSet':
+                ops.append(['offsetSet', ridx(), rval()])
+            elif st == 'offsetUnset':
+                ops.append(['offsetUnset', ridx()])
+            elif st == 'setSize':
+                ops.append(['setSize', rng.choice([0, 2, 7])])
+            else:
+                ops.append([st])
+        if method == '__construct':
+            ops.append(['__construct', rng.choice([0, 3, 8])] if i % 2 == 0 else ['__construct'])
+        elif method in ('count', 'toArray', 'getSize', 'rewind', 'current', 'key', 'next', 'valid', '__sleep', '__wakeup', '__serialize'):
+            ops.append([method])
+        elif method == 'fromArray':
+            args = [rarr()] if i % 3 == 0 else [rarr(), rng.choice([True, False])]
+            ops.append(['fromArray', *args])
+        elif method == 'setSize':
+            ops.append(['setSize', rng.choice([0, 1, 5, 12])])
+        elif method in ('offsetExists', 'offsetGet', 'offsetUnset'):
+            ops.append([method, ridx()])
+        elif method == 'offsetSet':
+            ops.append(['offsetSet', ridx(), rval()])
+        elif method == '__unserialize':
+            ops.append(['__unserialize', rarr()])
+        if i % 3 == 0:
+            ops.append([rng.choice(['count', 'current', 'key', 'valid', 'getSize'])])
+        out.append({'spl': {'ctor': ctor, 'ops': ops}})
     return out
 
 
@@ -3117,8 +3299,91 @@ def programs_for(function):
         return lib_programs(rng, function, n)
     if cls in ('ParagonIE_Sodium_Core32_Int32', 'ParagonIE_Sodium_Core32_Int64'):
         return c32_programs(rng, cls, method, n)
-    if function in ('ParagonIE_Sodium_Core32_HChaCha20::hChaCha20Bytes', 'ParagonIE_Sodium_Core32_ChaCha20::quarterRound'):
+    if function in (
+        'ParagonIE_Sodium_Core32_HChaCha20::hChaCha20Bytes',
+        'ParagonIE_Sodium_Core32_ChaCha20::quarterRound',
+        'ParagonIE_Sodium_Core32_SipHash::sipRound',
+    ):
         return c32_chacha_programs(rng, cls, method, n)
+    if cls == 'ParagonIE_Sodium_Core32_ChaCha20_Ctx':
+        return c32_chacha_ctx_programs(rng, False, method, n)
+    if cls == 'ParagonIE_Sodium_Core32_ChaCha20_IetfCtx':
+        return c32_chacha_ctx_programs(rng, True, method, n)
+    if function == 'ParagonIE_Sodium_Core32_ChaCha20::encryptBytes':
+        return c32_chacha_ctx_programs(rng, False, 'encryptBytes', n)
+    if cls == 'ParagonIE_Sodium_Core32_Poly1305_State':
+        out = poly1305_programs(rng, 'ParagonIE_Sodium_Core_Poly1305_State', method, n)
+        for item in out:
+            item['poly_state']['core32'] = True
+        return out
+    if cls == 'ParagonIE_Sodium_Core32_SecretStream_State':
+        out = secretstream_programs(rng, method, n)
+        for item in out:
+            item['secretstream']['core32'] = True
+        return out
+    if cls == 'ParagonIE_Sodium_Core32_BLAKE2b':
+        out = blake2b_programs(rng, method, n)
+        for item in out:
+            item['blake2b']['core32'] = True
+        return out
+    if cls == 'ParagonIE_Sodium_Core32_Curve25519_Fe':
+        return c32_fe_programs(rng, method, n)
+    if cls.startswith('ParagonIE_Sodium_Core32_Curve25519_Ge_'):
+        out = curve_programs(rng, cls.replace('_Core32_', '_Core_'), method, n)
+        for item in out:
+            item['curve']['op'] = 'c32_ge_ctor'
+        return out
+    if cls == 'ParagonIE_Sodium_Core32_Curve25519':
+        def clamp_fe(arr):
+            return [max(-(1 << 23), min(1 << 23, int(x))) for x in arr]
+        def clamp_limbs(obj):
+            if isinstance(obj, dict):
+                if 'fe' in obj:
+                    return {'fe': clamp_fe(obj['fe'])}
+                for k in ('p3', 'p2', 'p1p1', 'cached', 'precomp'):
+                    if k in obj:
+                        return {k: [clamp_fe(fe) for fe in obj[k]]}
+                return {k: clamp_limbs(v) for k, v in obj.items()}
+            if isinstance(obj, list):
+                return [clamp_limbs(x) for x in obj]
+            return obj
+        if method not in (
+            'fe_0', 'fe_1', 'fe_add', 'fe_cmov', 'fe_copy', 'fe_frombytes', 'fe_tobytes',
+            'fe_isnegative', 'fe_isnonzero', 'fe_mul', 'fe_neg', 'fe_sq', 'fe_sq2',
+            'fe_invert', 'fe_pow22523', 'fe_sub',
+        ):
+            out = curve_group_programs(rng, method, n)
+        else:
+            out = curve_programs(rng, 'ParagonIE_Sodium_Core_Curve25519', method, n)
+        out = [clamp_limbs(item) for item in out]
+        for item in out:
+            item['curve']['cls'] = cls
+        return out
+    if cls in ('ParagonIE_Sodium_Core32_X25519', 'ParagonIE_Sodium_Core32_Ed25519'):
+        if cls == 'ParagonIE_Sodium_Core32_X25519' and method == 'edwards_to_montgomery':
+            # Core32 fe_mul uses mulInt64(..., 29), which requires reduced limbs (|e_i| <= 2^24).
+            return [
+                {'curve': {'op': 'fe_fn', 'cls': cls, 'fn': method, 'args': [
+                    {'fe': [rng.randint(-(1 << 23), 1 << 23) for _ in range(10)]},
+                    {'fe': [rng.randint(-(1 << 23), 1 << 23) for _ in range(10)]},
+                ]}}
+                for _ in range(n)
+            ]
+        out = ed25519_programs(rng, cls.replace('_Core32_', '_Core_'), method, n)
+        # Avoid seeds that trigger PHP Core32's $fastMult=true mulInt64Fast signed-overflow bug
+        # in verify_detached/sign_open (same upstream PHP bug avoided in verify_core32).
+        bad_seeds = ('15f3b25c', '902fb454', 'daf10071', 'dd6edf88', 'cf286b5a', '6578b27d')
+        for item in out:
+            item['curve']['cls'] = cls
+            if method == 'sign_open':
+                a0 = item['curve']['args'][0]
+                if isinstance(a0, dict) and 'sig_msg' in a0 and a0['sig_msg'][0][:8] in bad_seeds:
+                    alt = hashlib.sha256(bytes.fromhex(a0['sig_msg'][0])).hexdigest()
+                    a0['sig_msg'][0] = alt
+                    a1 = item['curve']['args'][1]
+                    if isinstance(a1, dict) and 'pk_of' in a1 and a1['pk_of'][:8] in bad_seeds:
+                        a1['pk_of'] = alt
+        return out
     if cls.startswith('ParagonIE_Sodium_Core32_') and cls.split('_')[-1] in C32_PASS:
         return programs_for(function.replace('_Core32_', '_Core_'))[:n]
     if cls == 'ParagonIE_Sodium_Core_Util':
@@ -3160,6 +3425,8 @@ def programs_for(function):
         return curve_group_programs(rng, method, n)
     if cls.startswith('ParagonIE_Sodium_Core_Curve25519'):
         return curve_programs(rng, cls, method, n)
+    if cls == 'SplFixedArray':
+        return spl_programs(rng, method, n)
     if cls == 'ParagonIE_Sodium_File':
         return file_programs(rng, method, n)
     if cls.startswith('ParagonIE_Sodium_Core_AEGIS'):
