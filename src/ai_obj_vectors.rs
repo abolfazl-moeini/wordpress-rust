@@ -43,6 +43,7 @@ use wprs_http_client::simplepie::http_client::{
 use wprs_http_client::simplepie::http_response::{
     PSR7_CLASS, Psr7Response, RAW_CLASS, RawTextResponse,
 };
+use wprs_http_client::simplepie::item::{ITEM_CLASS, Item as SpItem, new_dummy_feed};
 use wprs_http_client::simplepie::misc as sp_misc;
 use wprs_http_client::simplepie::parser::{PARSER_CLASS, Parser as SpParser};
 use wprs_http_client::simplepie::registry::{CLASS as SP_REGISTRY_CLASS, Registry as SpRegistry};
@@ -167,6 +168,8 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "DummyUriFactory" => Ok(make_dummy_uri_factory()),
         "SpFile" => SpFile::new(args).map(|o| o.to_value()),
         "SpSource" => SpSource::new(args).map(|o| o.to_value()),
+        "SpItem" => SpItem::new(args).map(|o| o.to_value()),
+        "DummySpFeed" => Ok(new_dummy_feed(args)),
         "SpParser" => Ok(SpParser::new().to_value()),
         "DummySpItem" => Ok(new_dummy_item(args)),
         "RawTextResponse" => RawTextResponse::new(args).map(|o| o.to_value()),
@@ -691,6 +694,47 @@ pub fn call_object(
                 "get_latitude" => Ok(o.get_latitude()),
                 "get_longitude" => Ok(o.get_longitude()),
                 "get_image_url" => Ok(o.get_image_url()),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        ITEM_CLASS => {
+            let mut o = SpItem::from_value(obj)?;
+            let res = match method {
+                "set_registry" => o.set_registry(args).map(|()| Value::Null),
+                "__toString" => Ok(Value::String(o.to_string_value())),
+                "get_item_tags" => o.get_item_tags(args),
+                "get_base" => o.get_base(args).map(Value::String),
+                "sanitize" => o.sanitize(args).map(Value::String),
+                "get_feed" => Ok(o.get_feed()),
+                "get_id" => o.get_id(args),
+                "get_title" => Ok(o.get_title()),
+                "get_description" => o.get_description(args),
+                "get_content" => o.get_content(args),
+                "get_thumbnail" => Ok(o.get_thumbnail()),
+                "get_category" => o.get_category(args),
+                "get_categories" => Ok(o.get_categories()),
+                "get_author" => o.get_author(args),
+                "get_authors" => Ok(o.get_authors()),
+                "get_contributor" => o.get_contributor(args),
+                "get_contributors" => Ok(o.get_contributors()),
+                "get_copyright" => Ok(o.get_copyright()),
+                "get_date" => o.get_date(args),
+                "get_updated_date" => o.get_updated_date(args),
+                "get_local_date" => o.get_local_date(args),
+                "get_gmdate" => o.get_gmdate(args),
+                "get_updated_gmdate" => o.get_updated_gmdate(args),
+                "get_permalink" => Ok(o.get_permalink()),
+                "get_link" => o.get_link(args),
+                "get_links" => o.get_links(args),
+                "get_enclosure" => o.get_enclosure(args),
+                "get_enclosures" => Ok(o.get_enclosures()),
+                "get_latitude" => Ok(o.get_latitude()),
+                "get_longitude" => Ok(o.get_longitude()),
+                "get_source" => Ok(o.get_source()),
+                "set_sanitize" => o.set_sanitize(args).map(|()| Value::Null),
+                "get_sanitize" => Ok(o.get_sanitize()),
                 _ => Err(bad()),
             };
             *obj = o.to_value();

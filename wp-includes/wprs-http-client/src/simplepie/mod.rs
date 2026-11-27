@@ -10,6 +10,7 @@ pub mod http_client;
 pub mod http_parser;
 pub mod http_response;
 pub mod iri;
+pub mod item;
 pub mod misc;
 pub mod parser;
 pub mod registry;

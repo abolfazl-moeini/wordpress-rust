@@ -148,6 +148,14 @@ EXTRA = {
         'set_registry', 'parse', 'get_error_code', 'get_error_string',
         'get_current_line', 'get_current_column', 'get_current_byte', 'get_data',
         'tag_open', 'cdata', 'tag_close', 'split_ns']),
+    'SimplePie\\Item': ('wp-includes/SimplePie/src/Item.php', [
+        '__construct', 'set_registry', '__toString', 'get_item_tags', 'get_base', 'sanitize',
+        'get_feed', 'get_id', 'get_title', 'get_description', 'get_content', 'get_thumbnail',
+        'get_category', 'get_categories', 'get_author', 'get_authors', 'get_contributor',
+        'get_contributors', 'get_copyright', 'get_date', 'get_updated_date', 'get_local_date',
+        'get_gmdate', 'get_updated_gmdate', 'get_permalink', 'get_link', 'get_links',
+        'get_enclosure', 'get_enclosures', 'get_latitude', 'get_longitude', 'get_source',
+        'set_sanitize']),
     AI_NS + 'Providers\\ProviderRegistry': ('Providers/ProviderRegistry.php', [
         'registerProvider', 'getRegisteredProviderIds', 'hasProvider', 'getProviderClassName',
         'getProviderId', 'isProviderConfigured', 'findModelsMetadataForSupport',
@@ -179,6 +187,7 @@ SHORT['SimplePie\\HTTP\\Psr18Client'] = 'SpPsr18Client'
 SHORT['SimplePie\\Misc'] = 'SpMisc'
 SHORT['SimplePie\\Source'] = 'SpSource'
 SHORT['SimplePie\\Parser'] = 'SpParser'
+SHORT['SimplePie\\Item'] = 'SpItem'
 
 
 def program(rng, full_cls, method):
@@ -2485,6 +2494,164 @@ def sp_parser_program(rng, method):
     return {'ai_http': 1, 'ops': ops}
 
 
+def sp_item_program(rng, method):
+    NS_ATOM10 = 'http://www.w3.org/2005/Atom'
+    NS_ATOM03 = 'http://purl.org/atom/ns#'
+    NS_RSS20 = ''
+    NS_RSS10 = 'http://purl.org/rss/1.0/'
+    NS_CONTENT = 'http://purl.org/rss/1.0/modules/content/'
+    NS_DC11 = 'http://purl.org/dc/elements/1.1/'
+    NS_ITUNES = 'http://www.itunes.com/dtds/podcast-1.0.dtd'
+    NS_MEDIA = 'http://search.yahoo.com/mrss/'
+    NS_GEO = 'http://www.w3.org/2003/01/geo/wgs84_pos#'
+    NS_GEORSS = 'http://www.georss.org/georss'
+    NS_RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
+    IANA = 'http://www.iana.org/assignments/relation/'
+
+    def el(data='', attribs=None, child=None, xml_base=None, xml_base_explicit=False):
+        pairs = [('data', hx(data))]
+        if attribs is not None:
+            pairs.append(('attribs', arr([('', arr([(k, hx(v)) for k, v in attribs.items()]))])))
+        else:
+            pairs.append(('attribs', arr([('', arr([]))])))
+        if child is not None:
+            pairs.append(('child', child))
+        if xml_base is not None:
+            pairs.append(('xml_base', hx(xml_base)))
+            pairs.append(('xml_base_explicit', xml_base_explicit))
+        return arr(pairs)
+
+    base = rng.choice(['https://example.com/feed/', 'https://blog.test/rss/'])
+    ops = [['new', 'feed', 'DummySpFeed', hx(base)], ['new', 'reg', 'SpRegistry']]
+
+    variant = rng.choice(['atom10', 'atom03', 'rss20', 'dc11', 'geo', 'media', 'empty'])
+    child_pairs = []
+    extra_pairs = []
+    if variant == 'atom10':
+        src_el = el('', child=arr([(NS_ATOM10, arr([
+            ('title', seq([el('Origin Feed')])),
+            ('author', seq([el('', child=arr([(NS_ATOM10, arr([('name', seq([el('SrcAuthor')]))]))]))])),
+        ]))]))
+        child_pairs.append((NS_ATOM10, arr([
+            ('id', seq([el('urn:uuid:1234-5678')])),
+            ('title', seq([el('Atom Item Title', {'type': 'text'})])),
+            ('summary', seq([el('Atom Summary', {'type': 'text'})])),
+            ('content', seq([el('<p>Full Atom Content</p>', {'type': 'html'})])),
+            ('rights', seq([el('CC-BY 4.0', {'type': 'text'})])),
+            ('published', seq([el('2024-06-15T10:30:00Z')])),
+            ('updated', seq([el('2024-06-16T12:00:00Z')])),
+            ('category', seq([
+                el('', {'term': 'rust', 'scheme': 'https://example.com/t', 'label': 'Rust'}),
+                el('', {'term': 'rust', 'scheme': 'https://example.com/t', 'label': 'Rust'}),
+            ])),
+            ('author', seq([
+                el('', child=arr([(NS_ATOM10, arr([
+                    ('name', seq([el('Alice')])),
+                    ('uri', seq([el('/alice')])),
+                    ('email', seq([el('alice@example.com')])),
+                ]))])),
+            ])),
+            ('contributor', seq([
+                el('', child=arr([(NS_ATOM10, arr([('name', seq([el('Bob')]))]))])),
+            ])),
+            ('link', seq([
+                el('', {'href': '/post-1', 'rel': 'alternate'}),
+                el('', {'href': '/ep1.mp3', 'rel': 'enclosure', 'type': 'audio/mpeg', 'length': '4096', 'title': 'Episode 1'}),
+            ])),
+            ('source', seq([src_el])),
+        ])))
+    elif variant == 'atom03':
+        child_pairs.append((NS_ATOM03, arr([
+            ('id', seq([el('tag:example.com,2024:1')])),
+            ('title', seq([el('Atom 0.3 Title', {'mode': 'escaped'})])),
+            ('summary', seq([el('A03 Summary', {'mode': 'escaped'})])),
+            ('issued', seq([el('2024-01-20T08:00:00Z')])),
+            ('author', seq([el('', child=arr([(NS_ATOM03, arr([('name', seq([el('Carol')])), ('url', seq([el('/carol')]))]))]))])),
+            ('contributor', seq([el('', child=arr([(NS_ATOM03, arr([('name', seq([el('Dan')]))]))]))])),
+            ('link', seq([
+                el('', {'href': '/a03-post'}),
+                el('', {'href': '/a03.mp3', 'rel': 'enclosure', 'type': 'audio/mpeg', 'length': '1024'}),
+            ])),
+        ])))
+    elif variant == 'rss20':
+        child_pairs.append((NS_RSS20, arr([
+            ('title', seq([el('RSS Item Title')])),
+            ('description', seq([el('RSS Item Desc')])),
+            ('guid', seq([el('https://example.com/guid-1', {'isPermaLink': 'true'})])),
+            ('link', seq([el('https://example.com/rss-item')])),
+            ('pubDate', seq([el('Mon, 15 Jan 2024 12:34:56 +0000')])),
+            ('author', seq([el('writer@example.com')])),
+            ('category', seq([el('Tech', {'domain': 'https://example.com/cat'})])),
+            ('enclosure', seq([el('', {'url': 'https://example.com/media.mp3', 'type': 'audio/mpeg', 'length': '2048'})])),
+        ])))
+        child_pairs.append((NS_CONTENT, arr([('encoded', seq([el('<p>Encoded HTML</p>')]))])))
+    elif variant == 'dc11':
+        child_pairs.append((NS_DC11, arr([
+            ('title', seq([el('DC Item')])),
+            ('description', seq([el('DC Desc')])),
+            ('rights', seq([el('DC Rights')])),
+            ('date', seq([el('2023-11-05T00:00:00Z')])),
+            ('subject', seq([el('Physics')])),
+            ('creator', seq([el('Eve')])),
+        ])))
+        extra_pairs.append(('attribs', arr([(NS_RDF, arr([('about', hx('https://example.com/rdf/1'))]))])))
+    elif variant == 'geo':
+        if rng.random() < .5:
+            child_pairs.append((NS_GEO, arr([('lat', seq([el('51.5074')])), ('lon', seq([el('-0.1278')]))])))
+        else:
+            pt = rng.choice(['35.6762 139.6503', 'bad', '-33.8688 151.2093'])
+            child_pairs.append((NS_GEORSS, arr([('point', seq([el(pt)]))])))
+    elif variant == 'media':
+        child_pairs.append((NS_MEDIA, arr([
+            ('thumbnail', seq([el('', {'url': '/thumb.jpg', 'width': '120', 'height': '90'})])),
+        ])))
+        child_pairs.append((NS_ITUNES, arr([('summary', seq([el('Show notes')])), ('author', seq([el('Podcaster')]))])))
+        child_pairs.append((NS_RSS10, arr([('title', seq([el('RSS10 Item')])), ('link', seq([el('/r10')]))])))
+
+    data_val = arr([('child', arr(child_pairs))] + extra_pairs)
+
+    if method == '__construct':
+        a0 = {'ref': 'feed'} if rng.random() < .85 else rng.choice([None, hx('bad')])
+        a1 = data_val if rng.random() < .85 else rng.choice([None, hx('bad')])
+        ops.append(['new', 'it', 'SpItem', a0, a1])
+        return {'ai_http': 1, 'ops': ops}
+
+    ops.append(['new', 'it', 'SpItem', {'ref': 'feed'}, data_val])
+    ops.append(['call', 'it', 'set_registry', {'ref': 'reg'}])
+    if method == 'set_registry':
+        ops.append(['call', 'it', 'set_registry', {'ref': 'reg'} if rng.random() < .8 else rng.choice([None, hx('bad')])])
+    elif method == 'set_sanitize':
+        if rng.random() < .8:
+            ops.append(['new', 'san', 'SpSanitize'])
+            ops.append(['call', 'it', 'set_sanitize', {'ref': 'san'}])
+        else:
+            ops.append(['call', 'it', 'set_sanitize', rng.choice([None, hx('bad')])])
+    elif method == 'get_item_tags':
+        ops.append(['call', 'it', 'get_item_tags', rng.choice([hx(NS_ATOM10), hx(NS_RSS20), hx('missing'), None]), rng.choice([hx('title'), hx('link'), None])])
+    elif method == 'get_base':
+        arg = rng.choice([arr([]), arr([('xml_base', hx('https://sub.example.com/')), ('xml_base_explicit', True)]), hx('bad')])
+        ops.append(['call', 'it', 'get_base', arg])
+    elif method == 'sanitize':
+        ops.append(['call', 'it', 'sanitize', rng.choice([hx('  hi  '), hx('/rel'), None]), rng.choice([1, 2, 16, hx('bad')]), rng.choice([hx(''), hx('https://x.test/')])])
+    elif method == 'get_id':
+        ops.append(['call', 'it', 'get_id', rng.choice([False, True, None]), rng.choice([hx('md5'), hx('sha1'), False, hx('nonexistent_fn_xyz')])])
+    elif method in ('get_description', 'get_content'):
+        ops.append(['call', 'it', method, rng.choice([False, True, None])])
+    elif method in ('get_category', 'get_author', 'get_contributor', 'get_enclosure'):
+        ops.append(['call', 'it', method, rng.choice([0, 1, 5, hx('bad')])])
+    elif method in ('get_date', 'get_updated_date', 'get_gmdate', 'get_updated_gmdate'):
+        ops.append(['call', 'it', method, rng.choice([hx('Y-m-d H:i:s'), hx('U'), hx(''), hx('j F Y, g:i a'), None])])
+    elif method == 'get_local_date':
+        ops.append(['call', 'it', method, rng.choice([hx('%Y-%m-%d %H:%M:%S'), hx('%F'), hx(''), None])])
+    elif method == 'get_link':
+        ops.append(['call', 'it', 'get_link', rng.choice([0, 1, 5]), rng.choice([hx('alternate'), hx('enclosure'), hx(IANA + 'alternate'), hx('missing')])])
+    elif method == 'get_links':
+        ops.append(['call', 'it', 'get_links', rng.choice([hx('alternate'), hx('enclosure'), hx(IANA + 'alternate'), None])])
+    else:
+        ops.append(['call', 'it', method])
+    return {'ai_http': 1, 'ops': ops}
+
+
 GENERATORS = {
     'HeadersCollection': hc_program,
     'RequestOptions': ro_program,
@@ -2531,6 +2698,7 @@ GENERATORS = {
     'SpMisc': sp_misc_program,
     'SpSource': sp_source_program,
     'SpParser': sp_parser_program,
+    'SpItem': sp_item_program,
     'ProviderRegistry': provider_registry_program,
     'AiClient': ai_client_program,
     'BeforeGenerateResultEvent': before_event_program,

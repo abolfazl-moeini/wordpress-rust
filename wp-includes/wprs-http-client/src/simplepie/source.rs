@@ -94,10 +94,18 @@ pub fn new_dummy_item(args: &[Value]) -> Value {
 }
 
 fn item_base(item: &Value) -> Vec<u8> {
-    if let Value::Object { properties, .. } = item
-        && let Some(v) = properties.get(&key(b"base"))
-    {
-        return v.to_string_bytes();
+    if let Value::Object { properties, .. } = item {
+        if let Some(v) = properties.get(&key(b"base")) {
+            return v.to_string_bytes();
+        }
+        if let Some(Value::Object {
+            properties: feed_props,
+            ..
+        }) = properties.get(&key(b"feed"))
+            && let Some(v) = feed_props.get(&key(b"base"))
+        {
+            return v.to_string_bytes();
+        }
     }
     b"https://example.com/feed/".to_vec()
 }

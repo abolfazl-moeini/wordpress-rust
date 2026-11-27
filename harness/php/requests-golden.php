@@ -1185,6 +1185,9 @@ function wprs_ai_http_summary($v) {
     if ($v instanceof WprsDummySpItem) {
         return ['class' => 'WprsDummySpItem', 'props' => ['base' => $v->base]];
     }
+    if ($v instanceof WprsDummySpFeed) {
+        return ['class' => 'WprsDummySpFeed', 'props' => ['base' => $v->base]];
+    }
     if ($v instanceof \WordPress\AiClient\Common\AbstractEnum) {
         return ['class' => get_class($v), 'props' => ['name' => $v->name, 'value' => $v->value]];
     }
@@ -1428,6 +1431,25 @@ function wprs_rq_ai_http_program(array $in) {
                 }
                 return trim((string)$data);
             }
+        }
+        class WprsDummySpFeed extends \\SimplePie\\SimplePie {
+            public string $base;
+            public function __construct(string $base = "https://example.com/feed/") {
+                $this->base = $base;
+            }
+            public function get_base($element = []) {
+                return (is_array($element) && isset($element["xml_base"])) ? (string)$element["xml_base"] : $this->base;
+            }
+            public function sanitize($data, $type, $base = "") {
+                if (($type & \\SimplePie\\SimplePie::CONSTRUCT_IRI) !== 0) {
+                    $b = $base !== "" ? $base : $this->base;
+                    $r = \\SimplePie\\Misc::absolutize_url($data, $b);
+                    return $r === false ? "" : $r;
+                }
+                return trim((string)$data);
+            }
+            public function get_authors() { return null; }
+            public function get_channel_tags($namespace, $tag) { return null; }
         }');
     }
     if (!class_exists('WprsPsrResponseDouble', false)) {
@@ -1519,8 +1541,10 @@ function wprs_rq_ai_http_program(array $in) {
         'CapableModel' => 'WprsCapableAiModel',
         'AiClientReset' => 'WprsAiClientReset',
         'SpSource' => 'SimplePie\\Source',
+        'SpItem' => 'SimplePie\\Item',
         'SpParser' => 'SimplePie\\Parser',
         'DummySpItem' => 'WprsDummySpItem',
+        'DummySpFeed' => 'WprsDummySpFeed',
     ];
     $tmpDir = isset($in['files']) ? wprs_psr7_tmp_init($in['files']) : null;
     $objs = [];
