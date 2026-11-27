@@ -32,7 +32,7 @@ mod links;
 mod list_table;
 pub(crate) mod list_table_api;
 pub(crate) mod media;
-mod media_ajax;
+pub(crate) mod media_ajax;
 mod media_enqueue;
 pub(crate) mod media_helpers;
 mod media_list;

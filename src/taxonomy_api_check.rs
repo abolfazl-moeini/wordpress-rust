@@ -1428,10 +1428,23 @@ fn dispatch(
             let errs = if args.len() > 1 { arg(1) } else { Value::Null };
             crate::admin::media_ops::get_attachment_fields_to_edit(ctx, &arg(0), &errs)
         }
-        "wp_edit_theme_plugin_file" => crate::admin::media_ops::wp_edit_theme_plugin_file(&arg(0)),
+        "wp_edit_theme_plugin_file" => {
+            let is_admin = args.get(1).and_then(Json::as_bool).unwrap_or(false);
+            crate::admin::media_ops::wp_edit_theme_plugin_file(ctx, &arg(0), is_admin)
+        }
         "wp_media_attach_action" => {
             let action = args.get(1).and_then(Json::as_str).unwrap_or("attach");
-            crate::admin::media_ops::wp_media_attach_action(arg(0).to_int(), action)
+            let media_ids: Vec<i64> = args
+                .get(2)
+                .and_then(Json::as_array)
+                .map(|a| a.iter().filter_map(Json::as_i64).collect())
+                .unwrap_or_default();
+            crate::admin::media_ops::wp_media_attach_action(
+                ctx,
+                arg(0).to_int(),
+                action,
+                &media_ids,
+            )
         }
         "media_buttons" => {
             let ed = bytes_arg(args, 0, "content");
@@ -1445,7 +1458,17 @@ fn dispatch(
         "media_handle_sideload" => {
             crate::admin::media_ops::media_handle_sideload(ctx, &arg(0), b"/tmp")
         }
-        "media_upload_form_handler" => crate::admin::media_ops::media_upload_form_handler(),
+        "media_upload_form_handler" => {
+            let post_data = if args.is_empty() {
+                Value::Array(PhpArray::new())
+            } else {
+                arg(0)
+            };
+            crate::admin::media_ops::media_upload_form_handler(ctx, &post_data)
+        }
+        "wp_media_upload_handler_insertonly" => {
+            crate::admin::media_ops::wp_media_upload_handler_insertonly(ctx, &arg(0))
+        }
         "_wp_check_for_scheduled_split_terms" => {
             crate::admin::media_ops::wp_check_for_scheduled_split_terms(true)
         }
@@ -1496,6 +1519,83 @@ fn dispatch(
             Value::String(crate::admin::media_ops::media_upload_gallery_form(
                 ctx, post_id, mtype, tab, req_uri,
             ))
+        }
+        "media_upload_library_form" => {
+            let post_id = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let mtype = args.get(1).and_then(Json::as_str).unwrap_or("");
+            let tab = args.get(2).and_then(Json::as_str).unwrap_or("");
+            let req_uri = args.get(3).and_then(Json::as_str).unwrap_or("");
+            let search = args.get(4).and_then(Json::as_str).unwrap_or("");
+            Value::String(crate::admin::media_ops::media_upload_library_form(
+                ctx, post_id, mtype, tab, req_uri, search,
+            ))
+        }
+        "media_upload_gallery" => {
+            let post_id = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let mtype = args.get(1).and_then(Json::as_str).unwrap_or("");
+            let tab = args.get(2).and_then(Json::as_str).unwrap_or("");
+            let req_uri = args.get(3).and_then(Json::as_str).unwrap_or("");
+            let (head_start, body) =
+                crate::admin::media_ops::media_upload_gallery(ctx, post_id, mtype, tab, req_uri);
+            let mut res = PhpArray::new();
+            res.insert(Key::from_bytes(b"ret".to_vec()), Value::Null);
+            res.insert(
+                Key::from_bytes(b"head_start".to_vec()),
+                Value::String(head_start),
+            );
+            res.insert(
+                Key::from_bytes(b"has_form".to_vec()),
+                Value::Bool(String::from_utf8_lossy(&body).contains("id=\"gallery-form\"")),
+            );
+            Value::Array(res)
+        }
+        "media_upload_library" => {
+            let post_id = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let mtype = args.get(1).and_then(Json::as_str).unwrap_or("");
+            let tab = args.get(2).and_then(Json::as_str).unwrap_or("");
+            let req_uri = args.get(3).and_then(Json::as_str).unwrap_or("");
+            let search = args.get(4).and_then(Json::as_str).unwrap_or("");
+            let (head_start, body) = crate::admin::media_ops::media_upload_library(
+                ctx, post_id, mtype, tab, req_uri, search,
+            );
+            let mut res = PhpArray::new();
+            res.insert(Key::from_bytes(b"ret".to_vec()), Value::Null);
+            res.insert(
+                Key::from_bytes(b"head_start".to_vec()),
+                Value::String(head_start),
+            );
+            res.insert(
+                Key::from_bytes(b"has_form".to_vec()),
+                Value::Bool(String::from_utf8_lossy(&body).contains("id=\"library-form\"")),
+            );
+            Value::Array(res)
+        }
+        "wp_read_video_metadata" => {
+            let path_s = args.first().and_then(Json::as_str).unwrap_or("");
+            match crate::admin::media::wp_read_video_metadata(ctx, std::path::Path::new(path_s)) {
+                Ok(Some(a)) => Value::Array(a),
+                Ok(None) => Value::Bool(false),
+                Err(_) => Value::Bool(false),
+            }
+        }
+        "wp_prepare_attachment_for_js" => {
+            use wprs_query::QueryContext as _;
+            let att_id = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let p = ctx.table_prefix().to_owned();
+            let rows = ctx
+                .query_rows(&format!("SELECT * FROM {p}posts WHERE ID = {att_id}"))
+                .unwrap_or_default();
+            if let Some(row) = rows.first() {
+                match crate::admin::media_ajax::prepare_attachment_for_js(ctx, row) {
+                    Ok(Some(j)) => value_from_json(&j),
+                    _ => Value::Null,
+                }
+            } else {
+                Value::Null
+            }
+        }
+        "wp_enqueue_media_views_check" => {
+            crate::admin::media_ops::wp_enqueue_media_views_check(ctx)
         }
         "permastruct_rewrite_rules_hook" => {
             let rw = Rewrite::new("/%postname%/", "", "", 0, true);

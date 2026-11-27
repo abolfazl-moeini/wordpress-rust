@@ -8,6 +8,7 @@ use crate::{Ctx, login};
 use serde_json::{Map, Value as Json, json};
 use wprs_auth::cookie::AuthContext as _;
 use wprs_feeds::Response;
+use wprs_hooks::HookContext as _;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::{QueryContext as _, Row};
 use wprs_rest::RestContext as _;
@@ -1142,7 +1143,13 @@ fn prepare_attachment_for_js_inner(
         return Ok(None);
     }
     let id = Value::String(field(post, "ID")).to_int();
-    let meta_value = meta(ctx, id, "_wp_attachment_metadata")?;
+    let raw_meta = meta(ctx, id, "_wp_attachment_metadata")?.unwrap_or(Value::Bool(false));
+    let meta_value = Some(wprs_hooks::apply_filters(
+        ctx,
+        "wp_get_attachment_metadata",
+        raw_meta,
+        &[Value::Int(id)],
+    ));
     let meta_array = match &meta_value {
         Some(Value::Array(a)) if !a.is_empty() => Some(a.clone()),
         None | Some(Value::Array(_)) => None,
@@ -1325,26 +1332,58 @@ fn prepare_attachment_for_js_inner(
             _ => PhpArray::new(),
         };
         if ty == "image" || !sizes_meta.is_empty() {
-            for hook in [
-                "image_size_names_choose",
-                "image_downsize",
-                "editor_max_image_size",
-            ] {
+            for hook in ["image_downsize", "editor_max_image_size"] {
                 require_unhooked(ctx, hook)?;
             }
             let mut sizes = Map::new();
-            let chosen: &[&str] = if site_icon {
-                &[
-                    "site_icon-270",
-                    "site_icon-192",
-                    "site_icon-180",
-                    "site_icon-64",
-                    "site_icon-32",
+            let chosen_owned: Vec<String> = if site_icon {
+                vec![
+                    "site_icon-270".into(),
+                    "site_icon-192".into(),
+                    "site_icon-180".into(),
+                    "site_icon-64".into(),
+                    "site_icon-32".into(),
                 ]
             } else {
-                &["thumbnail", "medium", "large"]
+                let mut defaults = PhpArray::new();
+                defaults.insert(
+                    Key::from_bytes(b"thumbnail".to_vec()),
+                    Value::String(b"Thumbnail".to_vec()),
+                );
+                defaults.insert(
+                    Key::from_bytes(b"medium".to_vec()),
+                    Value::String(b"Medium".to_vec()),
+                );
+                defaults.insert(
+                    Key::from_bytes(b"large".to_vec()),
+                    Value::String(b"Large".to_vec()),
+                );
+                defaults.insert(
+                    Key::from_bytes(b"full".to_vec()),
+                    Value::String(b"Full Size".to_vec()),
+                );
+                let filtered = wprs_hooks::apply_filters(
+                    ctx,
+                    "image_size_names_choose",
+                    Value::Array(defaults),
+                    &[],
+                );
+                match filtered {
+                    Value::Array(arr) => arr
+                        .iter()
+                        .filter_map(|(k, _)| {
+                            let name = match k {
+                                Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                Key::Int(n) => n.to_string(),
+                            };
+                            if name == "full" { None } else { Some(name) }
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                }
             };
-            for &size in chosen {
+            for size_str in &chosen_owned {
+                let size = size_str.as_str();
                 let Some(Value::Array(size_meta)) = get(&sizes_meta, size) else {
                     continue;
                 };
@@ -1499,7 +1538,58 @@ fn prepare_attachment_for_js_inner(
     if !states.is_empty() {
         out.insert("mediaStates".into(), Json::String(states.join(", ")));
     }
+    if ctx
+        .hooks()
+        .has("wp_prepare_attachment_for_js", None, None)
+        .to_bool()
+    {
+        let mut resp_arr = PhpArray::new();
+        for (k, v) in &out {
+            resp_arr.insert(Key::from_bytes(k.as_bytes().to_vec()), json_to_value(v));
+        }
+        let meta_arg = meta_array.map(Value::Array).unwrap_or(Value::Bool(false));
+        let filtered = wprs_hooks::apply_filters(
+            ctx,
+            "wp_prepare_attachment_for_js",
+            Value::Array(resp_arr),
+            &[Value::Int(id), meta_arg],
+        );
+        if let Value::Array(arr) = filtered {
+            return Ok(Some(to_json(&Value::Array(arr))?));
+        }
+    }
     Ok(Some(Json::Object(out)))
+}
+
+fn json_to_value(j: &Json) -> Value {
+    match j {
+        Json::Null => Value::Null,
+        Json::Bool(b) => Value::Bool(*b),
+        Json::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Value::Int(i)
+            } else if let Some(f) = n.as_f64() {
+                Value::Float(f)
+            } else {
+                Value::Int(0)
+            }
+        }
+        Json::String(s) => Value::String(s.as_bytes().to_vec()),
+        Json::Array(items) => {
+            let mut a = PhpArray::new();
+            for (i, item) in items.iter().enumerate() {
+                a.insert(Key::Int(i as i64), json_to_value(item));
+            }
+            Value::Array(a)
+        }
+        Json::Object(map) => {
+            let mut a = PhpArray::new();
+            for (k, v) in map {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), json_to_value(v));
+            }
+            Value::Array(a)
+        }
+    }
 }
 
 /// get_media_states( $post ) for a block theme (no custom header or

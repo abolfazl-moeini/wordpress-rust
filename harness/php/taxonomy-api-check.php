@@ -1091,12 +1091,71 @@ foreach ($input['calls'] as $case) {
         case 'get_attachment_fields_to_edit':
             $val = get_attachment_fields_to_edit($cargs[0], $cargs[1] ?? null);
             break;
-        case 'wp_edit_theme_plugin_file':
-            $val = wp_edit_theme_plugin_file($cargs[0] ?? []);
+        case 'wp_edit_theme_plugin_file': {
+            $a = $cargs[0] ?? [];
+            $is_admin = !empty($cargs[1]);
+            $old_uid = get_current_user_id();
+            $ssl_seen = null;
+            $pre_cb = null;
+            if ($is_admin) {
+                wp_set_current_user(1);
+                $theme_name = $a['theme'] ?? '';
+                $rel_file = $a['file'] ?? '';
+                $t = wp_get_theme($theme_name);
+                $full_path = $t->get_stylesheet_directory() . '/' . $rel_file;
+                if (is_file($full_path)) {
+                    $a['newcontent'] = file_get_contents($full_path);
+                }
+                $a['nonce'] = wp_create_nonce("edit-theme_{$theme_name}_{$rel_file}");
+                $pre_cb = static function ($pre, $r, $url) use (&$ssl_seen) {
+                    $ssl_seen = $r['sslverify'] ?? null;
+                    return new WP_Error('http_request_failed', 'blocked');
+                };
+                add_filter('pre_http_request', $pre_cb, 10, 3);
+            }
+            $val = wp_edit_theme_plugin_file($a);
+            if ($pre_cb !== null) {
+                remove_filter('pre_http_request', $pre_cb, 10);
+            }
+            if ($is_admin) {
+                wp_set_current_user($old_uid);
+                $val = ['ret' => $val, 'sslverify' => $ssl_seen];
+            }
             break;
-        case 'wp_media_attach_action':
-            $val = wp_media_attach_action($cargs[0] ?? 0, $cargs[1] ?? 'attach');
+        }
+        case 'wp_media_attach_action': {
+            $parent_id = $cargs[0] ?? 0;
+            $action = $cargs[1] ?? 'attach';
+            $media_ids = $cargs[2] ?? [];
+            if (empty($media_ids)) {
+                $val = wp_media_attach_action($parent_id, $action);
+            } else {
+                $old_uid = get_current_user_id();
+                $old_req = $_REQUEST;
+                wp_set_current_user(1);
+                $_REQUEST['media'] = $media_ids;
+                $redir_cb = static function ($loc) {
+                    throw new RuntimeException('WPRS_REDIRECT:' . $loc);
+                };
+                add_filter('wp_redirect', $redir_cb, 9999, 1);
+                try {
+                    $val = wp_media_attach_action($parent_id, $action);
+                } catch (RuntimeException $e) {
+                    if (str_starts_with($e->getMessage(), 'WPRS_REDIRECT:')) {
+                        $val = substr($e->getMessage(), strlen('WPRS_REDIRECT:'));
+                    } else {
+                        remove_filter('wp_redirect', $redir_cb, 9999);
+                        wp_set_current_user($old_uid);
+                        $_REQUEST = $old_req;
+                        throw $e;
+                    }
+                }
+                remove_filter('wp_redirect', $redir_cb, 9999);
+                wp_set_current_user($old_uid);
+                $_REQUEST = $old_req;
+            }
             break;
+        }
         case 'media_buttons': {
             ob_start();
             media_buttons($cargs[0] ?? 'content');
@@ -1118,10 +1177,59 @@ foreach ($input['calls'] as $case) {
         case 'media_upload_form_handler': {
             $old_req = $_REQUEST;
             $old_post = $_POST;
+            $old_uid = get_current_user_id();
+            $_POST = $cargs[0] ?? [];
+            if (!empty($_POST)) {
+                wp_set_current_user(1);
+            }
             $_REQUEST['_wpnonce'] = wp_create_nonce('media-form');
-            $_POST = [];
-            $val = media_upload_form_handler();
+            $send_cb = null;
+            if (isset($_POST['send'])) {
+                $send_cb = static function ($html) {
+                    throw new RuntimeException('WPRS_SEND:' . $html);
+                };
+                add_filter('media_send_to_editor', $send_cb, 9999, 1);
+            }
+            try {
+                $val = media_upload_form_handler();
+            } catch (RuntimeException $e) {
+                if (str_starts_with($e->getMessage(), 'WPRS_SEND:')) {
+                    $val = substr($e->getMessage(), strlen('WPRS_SEND:'));
+                } else {
+                    if ($send_cb) { remove_filter('media_send_to_editor', $send_cb, 9999); }
+                    wp_set_current_user($old_uid);
+                    $_REQUEST = $old_req;
+                    $_POST = $old_post;
+                    throw $e;
+                }
+            }
+            if ($send_cb) { remove_filter('media_send_to_editor', $send_cb, 9999); }
+            wp_set_current_user($old_uid);
             $_REQUEST = $old_req;
+            $_POST = $old_post;
+            break;
+        }
+        case 'wp_media_upload_handler_insertonly': {
+            $old_post = $_POST;
+            $_POST = $cargs[0] ?? [];
+            $_POST['insertonlybutton'] = '1';
+            $stop_cb = static function ($html) {
+                throw new RuntimeException('WPRS_SEND:' . $html);
+            };
+            $hooks = ['image_send_to_editor_url', 'file_send_to_editor_url', 'audio_send_to_editor_url', 'video_send_to_editor_url'];
+            foreach ($hooks as $h) { add_filter($h, $stop_cb, 9999, 1); }
+            try {
+                $val = wp_media_upload_handler();
+            } catch (RuntimeException $e) {
+                if (str_starts_with($e->getMessage(), 'WPRS_SEND:')) {
+                    $val = substr($e->getMessage(), strlen('WPRS_SEND:'));
+                } else {
+                    foreach ($hooks as $h) { remove_filter($h, $stop_cb, 9999); }
+                    $_POST = $old_post;
+                    throw $e;
+                }
+            }
+            foreach ($hooks as $h) { remove_filter($h, $stop_cb, 9999); }
             $_POST = $old_post;
             break;
         }
@@ -1190,6 +1298,102 @@ foreach ($input['calls'] as $case) {
             if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
             if (null === $old_type) { unset($GLOBALS['type']); } else { $GLOBALS['type'] = $old_type; }
             if (null === $old_tab) { unset($GLOBALS['tab']); } else { $GLOBALS['tab'] = $old_tab; }
+            break;
+        }
+        case 'media_upload_library_form': {
+            $old_req = $_REQUEST;
+            $old_get = $_GET;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            $old_type = $GLOBALS['type'] ?? null;
+            $old_tab = $GLOBALS['tab'] ?? null;
+            if (isset($cargs[0])) { $_REQUEST['post_id'] = $cargs[0]; } else { unset($_REQUEST['post_id']); }
+            if (isset($cargs[1])) { $GLOBALS['type'] = $cargs[1]; } else { unset($GLOBALS['type']); }
+            if (isset($cargs[2])) { $GLOBALS['tab'] = $cargs[2]; } else { unset($GLOBALS['tab']); }
+            $_SERVER['REQUEST_URI'] = $cargs[3] ?? '';
+            $_GET = [];
+            if (!empty($cargs[4])) { $_GET['s'] = $cargs[4]; }
+            ob_start();
+            media_upload_library_form([]);
+            $val = ob_get_clean();
+            $_REQUEST = $old_req;
+            $_GET = $old_get;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            if (null === $old_type) { unset($GLOBALS['type']); } else { $GLOBALS['type'] = $old_type; }
+            if (null === $old_tab) { unset($GLOBALS['tab']); } else { $GLOBALS['tab'] = $old_tab; }
+            break;
+        }
+        case 'media_upload_gallery': {
+            $old_req = $_REQUEST;
+            $old_post = $_POST;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            $old_type = $GLOBALS['type'] ?? null;
+            $old_tab = $GLOBALS['tab'] ?? null;
+            $_POST = [];
+            if (isset($cargs[0])) { $_REQUEST['post_id'] = $cargs[0]; } else { unset($_REQUEST['post_id']); }
+            if (isset($cargs[1])) { $GLOBALS['type'] = $cargs[1]; } else { unset($GLOBALS['type']); }
+            if (isset($cargs[2])) { $GLOBALS['tab'] = $cargs[2]; } else { unset($GLOBALS['tab']); }
+            $_SERVER['REQUEST_URI'] = $cargs[3] ?? '';
+            ob_start();
+            $ret = media_upload_gallery();
+            $html = ob_get_clean();
+            $end = strpos($html, '</script>');
+            $val = [
+                'ret' => $ret,
+                'head_start' => false === $end ? '' : substr($html, 0, $end + 9),
+                'has_form' => str_contains($html, 'id="gallery-form"'),
+            ];
+            $_REQUEST = $old_req;
+            $_POST = $old_post;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            if (null === $old_type) { unset($GLOBALS['type']); } else { $GLOBALS['type'] = $old_type; }
+            if (null === $old_tab) { unset($GLOBALS['tab']); } else { $GLOBALS['tab'] = $old_tab; }
+            break;
+        }
+        case 'media_upload_library': {
+            $old_req = $_REQUEST;
+            $old_post = $_POST;
+            $old_get = $_GET;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            $old_type = $GLOBALS['type'] ?? null;
+            $old_tab = $GLOBALS['tab'] ?? null;
+            $_POST = [];
+            if (isset($cargs[0])) { $_REQUEST['post_id'] = $cargs[0]; } else { unset($_REQUEST['post_id']); }
+            if (isset($cargs[1])) { $GLOBALS['type'] = $cargs[1]; } else { unset($GLOBALS['type']); }
+            if (isset($cargs[2])) { $GLOBALS['tab'] = $cargs[2]; } else { unset($GLOBALS['tab']); }
+            $_SERVER['REQUEST_URI'] = $cargs[3] ?? '';
+            $_GET = [];
+            if (!empty($cargs[4])) { $_GET['s'] = $cargs[4]; }
+            ob_start();
+            $ret = media_upload_library();
+            $html = ob_get_clean();
+            $end = strpos($html, '</script>');
+            $val = [
+                'ret' => $ret,
+                'head_start' => false === $end ? '' : substr($html, 0, $end + 9),
+                'has_form' => str_contains($html, 'id="library-form"'),
+            ];
+            $_REQUEST = $old_req;
+            $_POST = $old_post;
+            $_GET = $old_get;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            if (null === $old_type) { unset($GLOBALS['type']); } else { $GLOBALS['type'] = $old_type; }
+            if (null === $old_tab) { unset($GLOBALS['tab']); } else { $GLOBALS['tab'] = $old_tab; }
+            break;
+        }
+        case 'wp_read_video_metadata':
+            $val = wp_read_video_metadata($cargs[0] ?? '');
+            break;
+        case 'wp_prepare_attachment_for_js':
+            $val = wp_prepare_attachment_for_js($cargs[0] ?? 0);
+            break;
+        case 'wp_enqueue_media_views_check': {
+            wp_enqueue_media();
+            $data = wp_scripts()->get_data('media-views', 'data');
+            $data_str = is_string($data) ? $data : '';
+            $val = [
+                'has_setting' => str_contains($data_str, '"wprs_test_setting":"ok"'),
+                'has_string' => str_contains($data_str, '"wprs_test_string":"ok"'),
+            ];
             break;
         }
         case 'the_tags': {

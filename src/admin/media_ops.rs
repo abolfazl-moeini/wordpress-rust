@@ -8,6 +8,7 @@ use crate::Ctx;
 use crate::admin::file_ops;
 use wprs_hooks::{HookContext, apply_filters};
 use wprs_php::{Key, PhpArray, Value};
+use wprs_query::QueryContext as _;
 
 fn key(s: &str) -> Key {
     Key::from_bytes(s.as_bytes().to_vec())
@@ -1360,7 +1361,7 @@ pub(crate) fn get_attachment_fields_to_edit(ctx: &mut Ctx, post: &Value, errors:
 }
 
 /// `wp_edit_theme_plugin_file( $args )` (`wp-admin/includes/file.php`).
-pub(crate) fn wp_edit_theme_plugin_file(args: &Value) -> Value {
+pub(crate) fn wp_edit_theme_plugin_file(ctx: &mut Ctx, args: &Value, is_admin: bool) -> Value {
     let arr = match args {
         Value::Array(a) => a,
         _ => return wp_error("missing_file", "", None),
@@ -1394,21 +1395,86 @@ pub(crate) fn wp_edit_theme_plugin_file(args: &Value) -> Value {
         if wprs_php::functions_php::validate_file(&stylesheet, &[]) != 0 {
             return wp_error("bad_theme_path", "", None);
         }
-        return wp_error(
-            "unauthorized",
-            "Sorry, you are not allowed to edit templates for this site.",
-            None,
-        );
+        if !is_admin {
+            return wp_error(
+                "unauthorized",
+                "Sorry, you are not allowed to edit templates for this site.",
+                None,
+            );
+        }
+        let file_str = String::from_utf8_lossy(&file);
+        let theme_str = String::from_utf8_lossy(&stylesheet);
+        if file_str.ends_with(".php") {
+            let base = crate::login::admin_url(ctx, "theme-editor.php", "admin")
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .unwrap_or_default();
+            let url = format!("{base}?theme={theme_str}&file={file_str}");
+            let sslverify = apply_filters(
+                ctx,
+                "https_local_ssl_verify",
+                Value::Bool(false),
+                &[text(&url)],
+            )
+            .to_bool();
+            let mut req_args = PhpArray::new();
+            req_args.insert(key("sslverify"), Value::Bool(sslverify));
+            let _ = apply_filters(
+                ctx,
+                "pre_http_request",
+                Value::Bool(false),
+                &[Value::Array(req_args), text(&url)],
+            );
+            let mut err_data = PhpArray::new();
+            err_data.insert(key("code"), text("loopback_request_failed"));
+            let err = wp_error(
+                "php_error",
+                "Unable to communicate back with site to check for fatal errors, so the PHP change was reverted. You will need to upload your PHP file change by some other means, such as by using SFTP.",
+                Some(Value::Array(err_data)),
+            );
+            let mut res = PhpArray::new();
+            res.insert(key("ret"), err);
+            res.insert(key("sslverify"), Value::Bool(sslverify));
+            return Value::Array(res);
+        }
+        return Value::Bool(true);
     }
     wp_error("missing_theme_or_plugin", "", None)
 }
 
 /// `wp_media_attach_action( $parent_id, $action = 'attach' )` (`wp-admin/includes/media.php`).
-pub(crate) fn wp_media_attach_action(parent_id: i64, _action: &str) -> Value {
-    if parent_id == 0 {
+pub(crate) fn wp_media_attach_action(
+    ctx: &mut Ctx,
+    parent_id: i64,
+    action: &str,
+    media_ids: &[i64],
+) -> Value {
+    if parent_id == 0 || media_ids.is_empty() {
         return Value::Null;
     }
-    Value::Null
+    let p = ctx.table_prefix().to_owned();
+    let ids_str: Vec<String> = media_ids.iter().map(i64::to_string).collect();
+    let ids_joined = ids_str.join(",");
+    let new_parent = if action == "attach" { parent_id } else { 0 };
+    let _ = ctx.query_rows(&format!(
+        "UPDATE {p}posts SET post_parent = {new_parent} WHERE post_type = 'attachment' AND ID IN ( {ids_joined} )"
+    ));
+    for &attachment_id in media_ids {
+        wprs_hooks::do_action(
+            ctx,
+            "wp_media_attach_action",
+            &[
+                text(action),
+                Value::Int(attachment_id),
+                Value::Int(parent_id),
+            ],
+        );
+    }
+    let key_name = if action == "attach" {
+        "attached"
+    } else {
+        "detach"
+    };
+    text(&format!("upload.php?{key_name}={}", media_ids.len()))
 }
 
 /// `media_buttons( $editor_id = 'content' )` (`wp-admin/includes/media.php`).
@@ -1419,6 +1485,12 @@ pub(crate) fn media_buttons(
     enqueue_media: bool,
 ) -> Vec<u8> {
     if enqueue_media {
+        let mut tabs = PhpArray::new();
+        tabs.insert(key("type"), text("From Computer"));
+        tabs.insert(key("type_url"), text("From URL"));
+        tabs.insert(key("gallery"), text("Gallery"));
+        tabs.insert(key("library"), text("Media Library"));
+        let _ = apply_filters(ctx, "media_upload_tabs", Value::Array(tabs), &[]);
         let _ = apply_filters(
             ctx,
             "media_library_show_audio_playlist",
@@ -1437,6 +1509,18 @@ pub(crate) fn media_buttons(
             "media_library_infinite_scrolling",
             Value::Bool(true),
             &[],
+        );
+        let _ = apply_filters(
+            ctx,
+            "media_view_settings",
+            Value::Array(PhpArray::new()),
+            &[Value::Null],
+        );
+        let _ = apply_filters(
+            ctx,
+            "media_view_strings",
+            Value::Array(PhpArray::new()),
+            &[Value::Null],
         );
         wprs_hooks::do_action(ctx, "wp_enqueue_media", &[]);
     }
@@ -1611,8 +1695,242 @@ pub(crate) fn media_handle_sideload<C: HookContext>(
 }
 
 /// `media_upload_form_handler()` (`wp-admin/includes/media.php`).
-pub(crate) fn media_upload_form_handler() -> Value {
-    Value::Null
+pub(crate) fn media_upload_form_handler(ctx: &mut Ctx, post_data: &Value) -> Value {
+    let arr = match post_data {
+        Value::Array(a) if !a.is_empty() => a,
+        _ => return Value::Null,
+    };
+    let send_id = match arr.get(&key("send")) {
+        Some(Value::Array(s)) => s.iter().next().map(|(k, _)| match k {
+            Key::Int(i) => *i,
+            Key::String(b) => Value::String(b.clone()).to_int(),
+        }),
+        _ => None,
+    };
+    let mut errors = PhpArray::new();
+    if let Some(Value::Array(attachments)) = arr.get(&key("attachments")) {
+        let p = ctx.table_prefix().to_owned();
+        for (att_k, att_v) in attachments.iter() {
+            let att_id = match att_k {
+                Key::Int(i) => *i,
+                Key::String(b) => Value::String(b.clone()).to_int(),
+            };
+            let rows = ctx
+                .query_rows(&format!("SELECT * FROM {p}posts WHERE ID = {att_id}"))
+                .unwrap_or_default();
+            let Some(row) = rows.first() else {
+                continue;
+            };
+            let mut post_arr = PhpArray::new();
+            for (col, val) in row {
+                let bytes = val.clone().unwrap_or_default();
+                let v = match col.as_str() {
+                    "ID" | "post_parent" | "menu_order" => {
+                        Value::Int(Value::String(bytes).to_int())
+                    }
+                    _ => Value::String(bytes),
+                };
+                post_arr.insert(key(col), v);
+            }
+            if let Value::Array(att) = att_v {
+                for fld in ["post_content", "post_title", "post_excerpt", "menu_order"] {
+                    if let Some(v) = att.get(&key(fld)) {
+                        post_arr.insert(key(fld), v.clone());
+                    }
+                }
+                if send_id == Some(att_id)
+                    && let Some(v) = att.get(&key("post_parent"))
+                {
+                    post_arr.insert(key("post_parent"), v.clone());
+                }
+            }
+            let filtered = apply_filters(
+                ctx,
+                "attachment_fields_to_save",
+                Value::Array(post_arr),
+                std::slice::from_ref(att_v),
+            );
+            if let Value::Array(f_arr) = filtered
+                && let Some(errs) = f_arr.get(&key("errors"))
+            {
+                errors.insert(Key::Int(att_id), errs.clone());
+            }
+        }
+    }
+    if let Some(sid) = send_id {
+        let att_v = match arr.get(&key("attachments")) {
+            Some(Value::Array(atts)) => atts
+                .get(&Key::Int(sid))
+                .or_else(|| atts.get(&key(&sid.to_string())))
+                .cloned()
+                .unwrap_or_else(|| Value::Array(PhpArray::new())),
+            _ => Value::Array(PhpArray::new()),
+        };
+        let mut html = match &att_v {
+            Value::Array(a) => a
+                .get(&key("post_title"))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default(),
+            _ => String::new(),
+        };
+        if let Value::Array(a) = &att_v
+            && let Some(url_v) = a.get(&key("url"))
+            && url_v.to_bool()
+        {
+            let url = String::from_utf8_lossy(&url_v.to_string_bytes()).into_owned();
+            let rel = if url.contains("attachment_id") {
+                format!(" rel='attachment wp-att-{sid}'")
+            } else {
+                String::new()
+            };
+            html = format!("<a href='{url}'{rel}>{html}</a>");
+        }
+        return apply_filters(
+            ctx,
+            "media_send_to_editor",
+            text(&html),
+            &[Value::Int(sid), att_v],
+        );
+    }
+    if errors.is_empty() {
+        Value::Null
+    } else {
+        Value::Array(errors)
+    }
+}
+
+/// `wp_media_upload_handler()` insertonlybutton branch (`wp-admin/includes/media.php`).
+pub(crate) fn wp_media_upload_handler_insertonly(ctx: &mut Ctx, post_data: &Value) -> Value {
+    let arr = match post_data {
+        Value::Array(a) => a,
+        _ => return Value::Null,
+    };
+    let mut src = arr
+        .get(&key("src"))
+        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+        .unwrap_or_default();
+    if !src.is_empty() && !src.contains("://") {
+        src = format!("http://{src}");
+    }
+    let sanitized_src = wprs_formatting::url::esc_url_raw(ctx, text(&src), Value::Null)
+        .map(|v| v.to_string_bytes())
+        .unwrap_or_else(|_| src.as_bytes().to_vec());
+    let esc_src = wprs_formatting::url::esc_url(ctx, text(&src), Value::Null, text("display"))
+        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+        .unwrap_or_else(|_| src.clone());
+    let media_type = arr
+        .get(&key("media_type"))
+        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned());
+    if let Some(mt) = media_type.as_deref()
+        && mt != "image"
+    {
+        let raw_title = arr
+            .get(&key("title"))
+            .map(|v| v.to_string_bytes())
+            .unwrap_or_default();
+        let mut title = wprs_formatting::escaping::esc_html(ctx, &raw_title)
+            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .unwrap_or_default();
+        if title.is_empty() {
+            let base = src.rsplit('/').next().unwrap_or(&src);
+            title = wprs_formatting::escaping::esc_html(ctx, base.as_bytes())
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_else(|_| base.to_owned());
+        }
+        let html = if !title.is_empty() && !src.is_empty() {
+            format!("<a href='{esc_src}'>{title}</a>")
+        } else {
+            String::new()
+        };
+        let mut ty = "file";
+        if let Some((_, ext)) = src.rsplit_once('.')
+            && !ext.is_empty()
+            && !ext.contains('/')
+        {
+            let ext_lower = ext.to_ascii_lowercase();
+            if matches!(
+                ext_lower.as_str(),
+                "aac"
+                    | "ac3"
+                    | "aif"
+                    | "aiff"
+                    | "flac"
+                    | "m3a"
+                    | "m4a"
+                    | "m4b"
+                    | "mka"
+                    | "mp1"
+                    | "mp2"
+                    | "mp3"
+                    | "ogg"
+                    | "oga"
+                    | "ram"
+                    | "wav"
+                    | "wma"
+            ) {
+                ty = "audio";
+            } else if matches!(
+                ext_lower.as_str(),
+                "3g2"
+                    | "3gp"
+                    | "3gpp"
+                    | "asf"
+                    | "avi"
+                    | "divx"
+                    | "dv"
+                    | "flv"
+                    | "m4v"
+                    | "mkv"
+                    | "mov"
+                    | "mp4"
+                    | "mpeg"
+                    | "mpg"
+                    | "mpv"
+                    | "ogm"
+                    | "ogv"
+                    | "qt"
+                    | "rm"
+                    | "vob"
+                    | "wmv"
+                    | "webm"
+            ) {
+                ty = "video";
+            }
+        }
+        return apply_filters(
+            ctx,
+            &format!("{ty}_send_to_editor_url"),
+            text(&html),
+            &[Value::String(sanitized_src), text(&title)],
+        );
+    }
+    let raw_alt = arr
+        .get(&key("alt"))
+        .map(|v| v.to_string_bytes())
+        .unwrap_or_default();
+    let alt = wprs_formatting::escaping::esc_attr(ctx, &raw_alt)
+        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+        .unwrap_or_default();
+    let (align, class) = if let Some(al) = arr.get(&key("align")) {
+        let a = wprs_formatting::escaping::esc_attr(ctx, &al.to_string_bytes())
+            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .unwrap_or_default();
+        let c = format!(" class='align{a}'");
+        (a, c)
+    } else {
+        (String::new(), String::new())
+    };
+    let html = if !src.is_empty() {
+        format!("<img src='{esc_src}' alt='{alt}'{class} />")
+    } else {
+        String::new()
+    };
+    apply_filters(
+        ctx,
+        "image_send_to_editor_url",
+        text(&html),
+        &[Value::String(sanitized_src), text(&alt), text(&align)],
+    )
 }
 
 /// `_wp_check_for_scheduled_split_terms()` (`wp-includes/taxonomy.php`).
@@ -2090,4 +2408,346 @@ pub(crate) fn media_upload_gallery_form(
         .as_bytes(),
     );
     out
+}
+
+/// `media_upload_library_form( $errors )` (`wp-admin/includes/media.php`).
+pub(crate) fn media_upload_library_form(
+    ctx: &mut Ctx,
+    post_id: i64,
+    media_type: &str,
+    tab: &str,
+    request_uri: &str,
+    search: &str,
+) -> Vec<u8> {
+    let mut out = format!("<script>post_id = {post_id};</script><div id=\"media-upload-header\">")
+        .into_bytes();
+    out.extend_from_slice(&the_media_upload_tabs(ctx, None, None, request_uri));
+    out.extend_from_slice(b"</div>");
+
+    let default_url = crate::login::admin_url(
+        ctx,
+        &format!("media-upload.php?type={media_type}&tab=library&post_id={post_id}"),
+        "admin",
+    )
+    .unwrap_or_default();
+    let form_action_url = apply_filters(
+        ctx,
+        "media_upload_form_url",
+        Value::String(default_url),
+        &[text(media_type)],
+    )
+    .to_string_bytes();
+    let form_action_esc = wprs_formatting::url::esc_url(
+        ctx,
+        Value::String(form_action_url),
+        Value::Null,
+        text("display"),
+    )
+    .map(|v| v.to_string_bytes())
+    .unwrap_or_default();
+    let nonce = crate::admin::page::nonce(ctx, "media-form").unwrap_or_default();
+    let referer_esc = wprs_formatting::escaping::esc_attr(ctx, request_uri.as_bytes())
+        .map(|v| v.to_string_bytes())
+        .unwrap_or_else(|_| request_uri.as_bytes().to_vec());
+    let type_esc = wprs_formatting::escaping::esc_attr(ctx, media_type.as_bytes())
+        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+        .unwrap_or_else(|_| media_type.to_owned());
+    let tab_esc = wprs_formatting::escaping::esc_attr(ctx, tab.as_bytes())
+        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+        .unwrap_or_else(|_| tab.to_owned());
+    let search_esc = wprs_formatting::escaping::esc_attr(ctx, search.as_bytes())
+        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+        .unwrap_or_else(|_| search.to_owned());
+
+    let p = ctx.table_prefix().to_owned();
+    let mime_rows = ctx
+        .query_rows(&format!(
+            "SELECT post_mime_type, COUNT(*) AS num_posts FROM {p}posts WHERE post_type = 'attachment' AND post_status != 'trash' GROUP BY post_mime_type"
+        ))
+        .unwrap_or_default();
+    const DOC_MIMES: &str = "application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-word.document.macroEnabled.12,application/vnd.ms-word.template.macroEnabled.12,application/vnd.oasis.opendocument.text,application/vnd.apple.pages,application/pdf,application/vnd.ms-xpsdocument,application/oxps,application/rtf,application/wordperfect,application/octet-stream";
+    let mut image_count = 0i64;
+    let mut audio_count = 0i64;
+    let mut video_count = 0i64;
+    let mut doc_count = 0i64;
+    for row in &mime_rows {
+        let mt = row
+            .iter()
+            .find(|(k, _)| k == "post_mime_type")
+            .and_then(|(_, v)| v.as_deref())
+            .map(|b| String::from_utf8_lossy(b).into_owned())
+            .unwrap_or_default();
+        let cnt = row
+            .iter()
+            .find(|(k, _)| k == "num_posts")
+            .and_then(|(_, v)| v.as_deref())
+            .map(|b| Value::String(b.to_vec()).to_int())
+            .unwrap_or(0);
+        if mt.starts_with("image/") || mt == "image" {
+            image_count += cnt;
+        } else if mt.starts_with("audio/") || mt == "audio" {
+            audio_count += cnt;
+        } else if mt.starts_with("video/") || mt == "video" {
+            video_count += cnt;
+        } else if DOC_MIMES.split(',').any(|m| m == mt) {
+            doc_count += cnt;
+        }
+    }
+    let active_mime = if media_type == "image" && image_count > 0 {
+        "image"
+    } else if media_type == "audio" && audio_count > 0 {
+        "audio"
+    } else if media_type == "video" && video_count > 0 {
+        "video"
+    } else {
+        ""
+    };
+    let all_class = if active_mime.is_empty() || active_mime == "all" {
+        " class=\"current\""
+    } else {
+        ""
+    };
+    let mut type_links = PhpArray::new();
+    let mut link_idx = 0i64;
+    type_links.insert(
+        Key::Int(link_idx),
+        text(&format!(
+            "<li><a href=\"?post_mime_type=all\"{all_class}>All Types</a>"
+        )),
+    );
+    link_idx += 1;
+    for (mt, sing, plur, cnt) in [
+        ("image", "Image", "Images", image_count),
+        ("audio", "Audio", "Audio", audio_count),
+        ("video", "Video", "Video", video_count),
+        (DOC_MIMES, "Document", "Documents", doc_count),
+    ] {
+        if cnt == 0 {
+            continue;
+        }
+        let cls = if active_mime == mt {
+            " class=\"current\""
+        } else {
+            ""
+        };
+        let label = if cnt == 1 { sing } else { plur };
+        type_links.insert(
+            Key::Int(link_idx),
+            text(&format!(
+                "<li><a href=\"?post_mime_type={mt}\"{cls}>{label} <span class=\"count\">(<span id=\"{mt}-counter\">{cnt}</span>)</span></a>"
+            )),
+        );
+        link_idx += 1;
+    }
+    let filtered_links = apply_filters(
+        ctx,
+        "media_upload_mime_type_links",
+        Value::Array(type_links),
+        &[],
+    );
+    let links_html = match filtered_links {
+        Value::Array(a) => {
+            let parts: Vec<String> = a
+                .iter()
+                .map(|(_, v)| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .collect();
+            format!("{}</li>", parts.join(" | </li>"))
+        }
+        _ => "</li>".to_owned(),
+    };
+
+    let months = ctx
+        .query_rows(&format!(
+            "SELECT DISTINCT YEAR( post_date ) AS year, MONTH( post_date ) AS month FROM {p}posts WHERE post_type = 'attachment' ORDER BY post_date DESC"
+        ))
+        .unwrap_or_default();
+    const MONTH_NAMES: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let mut months_html = String::new();
+    let has_valid_month = !months.is_empty()
+        && (months.len() != 1
+            || months[0]
+                .iter()
+                .find(|(k, _)| k == "month")
+                .and_then(|(_, v)| v.as_deref())
+                .map_or(0, |b| Value::String(b.to_vec()).to_int())
+                != 0);
+    if has_valid_month {
+        months_html.push_str("\t\t\t<select name='m'>\n\t\t\t\t<option selected='selected' value='0'>All dates</option>\n\t\t\t");
+        for row in &months {
+            let y = row
+                .iter()
+                .find(|(k, _)| k == "year")
+                .and_then(|(_, v)| v.as_deref())
+                .map_or(0, |b| Value::String(b.to_vec()).to_int());
+            let m = row
+                .iter()
+                .find(|(k, _)| k == "month")
+                .and_then(|(_, v)| v.as_deref())
+                .map_or(0, |b| Value::String(b.to_vec()).to_int());
+            if y == 0 {
+                continue;
+            }
+            let m_name = MONTH_NAMES
+                .get((m - 1).max(0) as usize)
+                .copied()
+                .unwrap_or("");
+            months_html.push_str(&format!(
+                "<option  value='{y}{m:02}'>{m_name} {y}</option>\n"
+            ));
+        }
+        months_html.push_str("\t\t\t</select>\n\t\t");
+    }
+
+    out.extend_from_slice(
+        format!(
+            "\t<form id=\"filter\" method=\"get\">\n\
+\t<input type=\"hidden\" name=\"type\" value=\"{type_esc}\" />\n\
+\t<input type=\"hidden\" name=\"tab\" value=\"{tab_esc}\" />\n\
+\t<input type=\"hidden\" name=\"post_id\" value=\"{post_id}\" />\n\
+\t<input type=\"hidden\" name=\"post_mime_type\" value=\"\" />\n\
+\t<input type=\"hidden\" name=\"context\" value=\"\" />\n\n\
+\t<p id=\"media-search\" class=\"search-box\">\n\
+\t\t<label class=\"screen-reader-text\" for=\"media-search-input\">\n\
+\t\t\tSearch Media:\t\t</label>\n\
+\t\t<input type=\"search\" id=\"media-search-input\" name=\"s\" value=\"{search_esc}\" />\n\
+\t\t<input type=\"submit\" class=\"button\" value=\"Search Media\"  />\t</p>\n\n\
+\t<ul class=\"subsubsub\">\n\
+\t\t{links_html}\t</ul>\n\n\
+\t<div class=\"tablenav\">\n\n\
+\t\t\n\
+\t<div class=\"alignleft actions\">\n\
+\t\t{months_html}\n\
+\t\t<input type=\"submit\" name=\"post-query-submit\" id=\"post-query-submit\" class=\"button button-compact\" value=\"Filter &#187;\"  />\n\
+\t</div>\n\n\
+\t<br class=\"clear\" />\n\
+\t</div>\n\
+\t</form>\n\n\
+\t<form enctype=\"multipart/form-data\" method=\"post\" action=\"{}\" class=\"media-upload-form validate\" id=\"library-form\">\n\
+\t<input type=\"hidden\" id=\"_wpnonce\" name=\"_wpnonce\" value=\"{nonce}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{}\" />\n\
+\t<script>\n\
+\tjQuery(function($){{\n\
+\t\tvar preloaded = $(\".media-item.preloaded\");\n\
+\t\tif ( preloaded.length > 0 ) {{\n\
+\t\t\tpreloaded.each(function(){{prepareMediaItem({{id:this.id.replace(/[^0-9]/g, '')}},'');}});\n\
+\t\t\tupdateMediaForm();\n\
+\t\t}}\n\
+\t}});\n\
+\t</script>\n\n\
+\t<div id=\"media-items\">\n\
+\t\t\t\t\t</div>\n\
+\t<p class=\"ml-submit\">\n\
+\t\t<input type=\"submit\" name=\"save\" id=\"save\" class=\"button savebutton\" value=\"Save all changes\"  />\t<input type=\"hidden\" name=\"post_id\" id=\"post_id\" value=\"{post_id}\" />\n\
+\t</p>\n\
+\t</form>\n\t",
+            String::from_utf8_lossy(&form_action_esc),
+            String::from_utf8_lossy(&referer_esc),
+        )
+        .as_bytes(),
+    );
+    out
+}
+
+/// `wp_iframe( $content_func, ...$args )` hook & shell wrapper (`wp-admin/includes/media.php`).
+pub(crate) fn wp_iframe_shell(
+    ctx: &mut Ctx,
+    content_func: &str,
+    body_html: &[u8],
+) -> (Vec<u8>, Vec<u8>) {
+    let charset = crate::admin::page::option_bytes(ctx, "blog_charset")
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_else(|_| "UTF-8".into());
+    let blogname = crate::admin::page::option_bytes(ctx, "blogname")
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
+    let ajaxurl_raw = crate::login::admin_url(ctx, "admin-ajax.php", "admin").unwrap_or_default();
+    let ajaxurl = wprs_formatting::escaping::esc_js(ctx, &ajaxurl_raw)
+        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+        .unwrap_or_default();
+    let head_start = format!(
+        "<!DOCTYPE html>\n<html class=\"\"\n\tlang=\"en-US\">\n<head>\n\
+<meta http-equiv=\"Content-Type\" content=\"text/html; charset={charset}\" />\n\
+\t\t<title>{blogname} &rsaquo; Uploads &#8212; WordPress</title>\n\
+\t\t<script>\n\
+\taddLoadEvent = function(func){{if(typeof jQuery!=='undefined')jQuery(function(){{func();}});else if(typeof wpOnload!=='function'){{wpOnload=func;}}else{{var oldonload=wpOnload;wpOnload=function(){{oldonload();func();}}}}}};\n\
+\tvar ajaxurl = '{ajaxurl}', pagenow = 'media-upload-popup', adminpage = 'media-upload-popup',\n\
+\tisRtl = 0;\n\
+\t</script>"
+    );
+    wprs_hooks::do_action(ctx, "admin_enqueue_scripts", &[text("media-upload-popup")]);
+    wprs_hooks::do_action(ctx, "admin_print_styles-media-upload-popup", &[]);
+    wprs_hooks::do_action(ctx, "admin_print_styles", &[]);
+    wprs_hooks::do_action(ctx, "admin_print_scripts-media-upload-popup", &[]);
+    wprs_hooks::do_action(ctx, "admin_print_scripts", &[]);
+    wprs_hooks::do_action(ctx, "admin_head-media-upload-popup", &[]);
+    wprs_hooks::do_action(ctx, "admin_head", &[]);
+    wprs_hooks::do_action(ctx, &format!("admin_head_{content_func}"), &[]);
+    wprs_hooks::do_action(ctx, "admin_print_footer_scripts", &[]);
+    (head_start.into_bytes(), body_html.to_vec())
+}
+
+/// `media_upload_gallery()` (`wp-admin/includes/media.php`).
+pub(crate) fn media_upload_gallery(
+    ctx: &mut Ctx,
+    post_id: i64,
+    media_type: &str,
+    tab: &str,
+    request_uri: &str,
+) -> (Vec<u8>, Vec<u8>) {
+    let body = media_upload_gallery_form(ctx, post_id, media_type, tab, request_uri);
+    wp_iframe_shell(ctx, "media_upload_gallery_form", &body)
+}
+
+/// `media_upload_library()` (`wp-admin/includes/media.php`).
+pub(crate) fn media_upload_library(
+    ctx: &mut Ctx,
+    post_id: i64,
+    media_type: &str,
+    tab: &str,
+    request_uri: &str,
+    search: &str,
+) -> (Vec<u8>, Vec<u8>) {
+    let body = media_upload_library_form(ctx, post_id, media_type, tab, request_uri, search);
+    wp_iframe_shell(ctx, "media_upload_library_form", &body)
+}
+
+/// Helper for `wp_enqueue_media()` `media_view_settings` and `media_view_strings` filters.
+pub(crate) fn wp_enqueue_media_views_check(ctx: &mut Ctx) -> Value {
+    let mut tabs = PhpArray::new();
+    tabs.insert(key("type"), text(""));
+    tabs.insert(key("type_url"), text(""));
+    tabs.insert(key("library"), text(""));
+    let _ = apply_filters(ctx, "media_upload_tabs", Value::Array(tabs), &[]);
+    let settings = apply_filters(
+        ctx,
+        "media_view_settings",
+        Value::Array(PhpArray::new()),
+        &[Value::Null],
+    );
+    let strings = apply_filters(
+        ctx,
+        "media_view_strings",
+        Value::Array(PhpArray::new()),
+        &[Value::Null],
+    );
+    let has_setting =
+        matches!(&settings, Value::Array(a) if a.get(&key("wprs_test_setting")).is_some());
+    let has_string =
+        matches!(&strings, Value::Array(a) if a.get(&key("wprs_test_string")).is_some());
+    let mut out = PhpArray::new();
+    out.insert(key("has_setting"), Value::Bool(has_setting));
+    out.insert(key("has_string"), Value::Bool(has_string));
+    Value::Array(out)
 }

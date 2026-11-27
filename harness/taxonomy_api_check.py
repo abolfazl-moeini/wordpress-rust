@@ -1734,6 +1734,111 @@ def media_templates_calls():
     return calls
 
 
+def media_remaining_calls():
+    calls = []
+    # wp_enqueue_media: media_upload_tabs, media_view_settings, media_view_strings
+    calls.append({
+        'fn': 'wp_enqueue_media_views_check',
+        'args': [],
+        'record_hooks': ['media_upload_tabs'],
+        'filter_patch_array': {
+            'media_view_settings': {'wprs_test_setting': 'ok'},
+            'media_view_strings': {'wprs_test_string': 'ok'},
+        },
+    })
+    # media_upload_library_form + media_upload_mime_type_links
+    calls.append({'fn': 'media_upload_library_form', 'args': [0, 'image', 'library', '', '__wprs_no_match__'], 'record_hooks': ['media_upload_mime_type_links']})
+    calls.append({'fn': 'media_upload_library_form', 'args': [0, 'image', 'library', '', '__wprs_no_match__'], 'filters': {'media_upload_mime_type_links': ['<li><a href="?x=1">Custom</a>']}})
+    # media_upload_gallery + 9 wp_iframe hooks
+    calls.append({
+        'fn': 'media_upload_gallery',
+        'args': [0, 'image', 'gallery', ''],
+        'record_hooks': [
+            'admin_enqueue_scripts',
+            'admin_print_styles-media-upload-popup',
+            'admin_print_styles',
+            'admin_print_scripts-media-upload-popup',
+            'admin_print_scripts',
+            'admin_head-media-upload-popup',
+            'admin_head',
+            'admin_head_media_upload_gallery_form',
+            'admin_print_footer_scripts',
+        ],
+    })
+    # media_upload_library + dynamic admin_head_media_upload_library_form
+    calls.append({
+        'fn': 'media_upload_library',
+        'args': [0, 'image', 'library', '', '__wprs_no_match__'],
+        'record_hooks': ['admin_head_media_upload_library_form'],
+    })
+    # media_upload_form_handler: attachment_fields_to_save + media_send_to_editor
+    calls.append({
+        'fn': 'media_upload_form_handler',
+        'args': [{'attachments': {'2002': {'post_title': 'b'}}}],
+        'filter_patch_array': {'attachment_fields_to_save': {'errors': {'post_title': 'err'}}},
+    })
+    calls.append({
+        'fn': 'media_upload_form_handler',
+        'args': [{
+            'attachments': {'2003': {'post_title': 'Doc', 'url': 'http://example.test/doc.pdf'}},
+            'send': {'2003': 'Insert into Post'},
+        }],
+        'record_hooks': ['media_send_to_editor'],
+    })
+    # wp_media_upload_handler insertonly: image_send_to_editor_url + {$type}_send_to_editor_url
+    calls.append({
+        'fn': 'wp_media_upload_handler_insertonly',
+        'args': [{'media_type': 'image', 'src': 'example.test/a.png', 'alt': 'Alt Text', 'align': 'center'}],
+        'record_hooks': ['image_send_to_editor_url'],
+    })
+    calls.append({
+        'fn': 'wp_media_upload_handler_insertonly',
+        'args': [{'media_type': 'file', 'src': 'https://example.test/doc.pdf', 'title': 'Doc'}],
+        'record_hooks': ['file_send_to_editor_url'],
+    })
+    calls.append({
+        'fn': 'wp_media_upload_handler_insertonly',
+        'args': [{'media_type': 'audio', 'src': 'https://example.test/song.mp3', 'title': ''}],
+        'record_hooks': ['audio_send_to_editor_url'],
+    })
+    # wp_media_attach_action hook
+    calls.append({
+        'fn': 'wp_media_attach_action',
+        'args': [1001, 'attach', [2002]],
+        'record_hooks': ['wp_media_attach_action'],
+    })
+    # wp_read_video_metadata hook
+    calls.append({
+        'fn': 'wp_read_video_metadata',
+        'args': ['/nonexistent-wprs-video.mp4'],
+    })
+    calls.append({
+        'fn': 'wp_read_video_metadata',
+        'args': ['/etc/hosts'],
+        'filters': {'wp_read_video_metadata': {'custom': 'ok'}},
+    })
+    # wp_prepare_attachment_for_js + image_size_names_choose + wp_prepare_attachment_for_js hook
+    calls.append({
+        'fn': 'wp_prepare_attachment_for_js',
+        'args': [2001],
+        'filter_patch_array': {
+            'wp_prepare_attachment_for_js': {'customField': 'yes'},
+        },
+        'record_hooks': ['image_size_names_choose'],
+    })
+    # wp_edit_theme_plugin_file: https_local_ssl_verify hook
+    calls.append({
+        'fn': 'wp_edit_theme_plugin_file',
+        'args': [{'theme': 'twentytwentyfive', 'file': 'functions.php', 'newcontent': '', 'nonce': ''}, True],
+        'filters': {'https_local_ssl_verify': True},
+    })
+    calls.append({
+        'fn': 'wp_edit_theme_plugin_file',
+        'args': [{'theme': 'twentytwentyfive', 'file': 'functions.php', 'newcontent': '', 'nonce': ''}, True],
+    })
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -2173,6 +2278,7 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:media-upload-hooks', native, root, local, binary, config, selected, media_upload_hook_calls())
         + run_suite('taxonomy-api:media-more', native, root, local, binary, config, selected, media_more_calls())
         + run_suite('taxonomy-api:media-templates', native, root, local, binary, config, selected, media_templates_calls())
+        + run_suite('taxonomy-api:media-remaining', native, root, local, binary, config, selected, media_remaining_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
