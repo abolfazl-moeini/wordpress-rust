@@ -13,6 +13,7 @@ mod comments_bulk;
 mod comments_list;
 pub(crate) mod cron;
 pub(crate) mod cross_origin;
+pub(crate) mod custom_header;
 pub(crate) mod customize;
 mod customize_ajax;
 mod dashboard;

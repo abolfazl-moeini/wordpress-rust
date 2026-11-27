@@ -2086,6 +2086,148 @@ foreach ($input['calls'] as $case) {
             }
             break;
         }
+        case 'cih_construct':
+        case 'cih_step':
+        case 'cih_includes':
+        case 'cih_help':
+        case 'cih_init':
+        case 'cih_take_action':
+        case 'cih_js':
+        case 'cih_attachment_fields_to_edit':
+        case 'cih_filter_upload_tabs':
+        case 'cih_get_default_header_images':
+        case 'cih_get_uploaded_header_images':
+        case 'cih_get_previous_crop':
+        case 'cih_header_mod_op':
+        case 'cih_get_header_dimensions':
+        case 'cih_create_attachment_object':
+        case 'cih_insert_attachment': {
+            require_once ABSPATH . 'wp-admin/includes/class-custom-image-header.php';
+            require_once ABSPATH . 'wp-admin/includes/screen.php';
+            $old_get = $_GET;
+            $old_req = $_REQUEST;
+            $old_post = $_POST;
+            $old_uid = get_current_user_id();
+            $cih = new Custom_Image_Header($cargs[0] ?? '', $cargs[1] ?? '');
+            if ($fn === 'cih_construct') {
+                $val = [
+                    'admin_header_callback' => $cih->admin_header_callback,
+                    'admin_image_div_callback' => $cih->admin_image_div_callback,
+                    'has_admin_menu' => (bool) has_action('admin_menu', [$cih, 'init']),
+                    'has_ajax_crop' => (bool) has_action('wp_ajax_custom-header-crop', [$cih, 'ajax_header_crop']),
+                    'has_ajax_add' => (bool) has_action('wp_ajax_custom-header-add', [$cih, 'ajax_header_add']),
+                    'has_ajax_remove' => (bool) has_action('wp_ajax_custom-header-remove', [$cih, 'ajax_header_remove']),
+                ];
+            } elseif ($fn === 'cih_step') {
+                $_GET = [];
+                $_REQUEST = [];
+                if ($cargs[0] !== null) { $_GET['step'] = $cargs[0]; }
+                $nonce = $cargs[1] ?? '';
+                if ($nonce === 'VALID2') { $nonce = wp_create_nonce('custom-header-upload'); }
+                if ($nonce === 'VALID3') { $nonce = wp_create_nonce('custom-header-crop-image'); }
+                $_REQUEST['_wpnonce-custom-header-upload'] = $nonce;
+                $_REQUEST['_wpnonce'] = $nonce;
+                $val = $cih->step();
+            } elseif ($fn === 'cih_includes') {
+                $_GET = ['step' => (int) ($cargs[0] ?? 1)];
+                $_REQUEST = [
+                    '_wpnonce-custom-header-upload' => wp_create_nonce('custom-header-upload'),
+                    '_wpnonce' => wp_create_nonce('custom-header-crop-image'),
+                ];
+                wp_dequeue_script('custom-header');
+                wp_dequeue_script('imgareaselect');
+                wp_dequeue_style('imgareaselect');
+                $cih->js_includes();
+                $cih->css_includes();
+                $val = [
+                    'js_custom_header' => wp_script_is('custom-header', 'enqueued'),
+                    'js_imgareaselect' => wp_script_is('imgareaselect', 'enqueued'),
+                    'css_imgareaselect' => wp_style_is('imgareaselect', 'enqueued'),
+                ];
+            } elseif ($fn === 'cih_help') {
+                $screen = WP_Screen::get('appearance_page_custom-header');
+                $old_screen = $GLOBALS['current_screen'] ?? null;
+                $GLOBALS['current_screen'] = $screen;
+                $cih->help();
+                $val = array_keys($screen->get_help_tabs());
+                $GLOBALS['current_screen'] = $old_screen;
+            } elseif ($fn === 'cih_init') {
+                wp_set_current_user(!empty($cargs[0]) ? 1 : 0);
+                $cih->init();
+                $val = (bool) has_action('admin_head-appearance_page_custom-header', [$cih, 'help']);
+                remove_action('admin_head-appearance_page_custom-header', [$cih, 'help']);
+            } elseif ($fn === 'cih_take_action') {
+                $_POST = [];
+                $val = $cih->take_action();
+            } elseif ($fn === 'cih_js') {
+                $_GET = ['step' => (int) ($cargs[0] ?? 1)];
+                $_REQUEST = [
+                    '_wpnonce-custom-header-upload' => wp_create_nonce('custom-header-upload'),
+                    '_wpnonce' => wp_create_nonce('custom-header-crop-image'),
+                ];
+                ob_start();
+                $cih->js();
+                $html = ob_get_clean();
+                $val = [
+                    'has_pickColor' => str_contains($html, 'function pickColor'),
+                    'has_onEndCrop' => str_contains($html, 'function onEndCrop'),
+                ];
+            } elseif ($fn === 'cih_attachment_fields_to_edit') {
+                $val = $cih->attachment_fields_to_edit($cargs[0] ?? []);
+            } elseif ($fn === 'cih_filter_upload_tabs') {
+                $val = $cih->filter_upload_tabs($cargs[0] ?? []);
+            } elseif ($fn === 'cih_get_default_header_images') {
+                $val = $cih->get_default_header_images();
+            } elseif ($fn === 'cih_get_uploaded_header_images') {
+                $val = $cih->get_uploaded_header_images();
+            } elseif ($fn === 'cih_get_previous_crop') {
+                $val = $cih->get_previous_crop(['post_parent' => 2001]);
+            } elseif ($fn === 'cih_header_mod_op') {
+                $op = $cargs[0] ?? 'set';
+                remove_theme_mod('header_image');
+                if ($op === 'remove') {
+                    $cih->remove_header_image();
+                } elseif ($op === 'reset') {
+                    $cih->reset_header_image();
+                } else {
+                    $cih->set_header_image($cargs[1] ?? '');
+                }
+                $val = get_theme_mod('header_image');
+                remove_theme_mod('header_image');
+            } elseif ($fn === 'cih_get_header_dimensions') {
+                add_theme_support('custom-header', [
+                    'width' => (int) $cargs[2],
+                    'height' => (int) $cargs[3],
+                    'flex-width' => !empty($cargs[4]),
+                    'flex-height' => !empty($cargs[5]),
+                    'max-width' => (int) $cargs[6],
+                ]);
+                $val = $cih->get_header_dimensions(['width' => (int) $cargs[0], 'height' => (int) $cargs[1]]);
+                remove_theme_support('custom-header');
+            } elseif ($fn === 'cih_create_attachment_object') {
+                $val = @$cih->create_attachment_object($cargs[0] ?? '', (int) ($cargs[1] ?? 0));
+            } elseif ($fn === 'cih_insert_attachment') {
+                $parent_id = (int) ($cargs[0] ?? 0);
+                $cropped = $cargs[1] ?? '';
+                $att = ['post_title' => 'crop', 'post_mime_type' => 'image/png', 'post_parent' => $parent_id];
+                $new_id = $cih->insert_attachment($att, $cropped);
+                $meta = wp_get_attachment_metadata($new_id);
+                $val = [
+                    'has_parent_meta' => is_array($meta) && isset($meta['attachment_parent']),
+                    'inserted' => $new_id > 0,
+                ];
+            }
+            remove_action('admin_menu', [$cih, 'init']);
+            remove_action('customize_save_after', [$cih, 'customize_set_last_used']);
+            remove_action('wp_ajax_custom-header-crop', [$cih, 'ajax_header_crop']);
+            remove_action('wp_ajax_custom-header-add', [$cih, 'ajax_header_add']);
+            remove_action('wp_ajax_custom-header-remove', [$cih, 'ajax_header_remove']);
+            wp_set_current_user($old_uid);
+            $_GET = $old_get;
+            $_REQUEST = $old_req;
+            $_POST = $old_post;
+            break;
+        }
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();

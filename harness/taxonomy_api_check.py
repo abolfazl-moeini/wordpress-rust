@@ -2101,6 +2101,41 @@ def media_widgets_sub_calls():
     return calls
 
 
+def custom_image_header_calls(fixture):
+    calls = []
+    calls.append({'fn': 'cih_construct', 'args': ['my_hdr_cb', 'my_div_cb']})
+    calls.append({'fn': 'cih_step', 'args': [None, '']})
+    calls.append({'fn': 'cih_step', 'args': [0, '']})
+    calls.append({'fn': 'cih_step', 'args': [4, '']})
+    calls.append({'fn': 'cih_step', 'args': [2, 'bad-nonce']})
+    calls.append({'fn': 'cih_step', 'args': [3, 'bad-nonce']})
+    calls.append({'fn': 'cih_includes', 'args': [1]})
+    calls.append({'fn': 'cih_includes', 'args': [2]})
+    calls.append({'fn': 'cih_help', 'args': []})
+    calls.append({'fn': 'cih_init', 'args': [True]})
+    calls.append({'fn': 'cih_init', 'args': [False]})
+    calls.append({'fn': 'cih_take_action', 'args': []})
+    calls.append({'fn': 'cih_js', 'args': [1]})
+    calls.append({'fn': 'cih_js', 'args': [2]})
+    calls.append({'fn': 'cih_attachment_fields_to_edit', 'args': [{'a': '1'}]})
+    calls.append({'fn': 'cih_filter_upload_tabs', 'args': [{'type': 'From Computer'}]})
+    calls.append({'fn': 'cih_get_default_header_images', 'args': []})
+    calls.append({'fn': 'cih_get_uploaded_header_images', 'args': []})
+    calls.append({'fn': 'cih_get_previous_crop', 'args': []})
+    calls.append({'fn': 'cih_header_mod_op', 'args': ['set', 'random-default-image']})
+    calls.append({'fn': 'cih_header_mod_op', 'args': ['remove', '']})
+    calls.append({'fn': 'cih_header_mod_op', 'args': ['reset', '']})
+    calls.append({'fn': 'cih_get_header_dimensions', 'args': [1000, 500, 800, 200, False, False, 0]})
+    calls.append({'fn': 'cih_get_header_dimensions', 'args': [1000, 500, 800, 200, True, True, 0]})
+    calls.append({'fn': 'cih_get_header_dimensions', 'args': [2000, 1000, 800, 200, True, True, 1600]})
+    calls.append({'fn': 'cih_get_header_dimensions', 'args': [1000, 500, 800, 200, False, True, 0]})
+    if fixture is not None:
+        png_path = str(fixture / 'img.png')
+        calls.append({'fn': 'cih_create_attachment_object', 'args': [png_path, 2001]})
+        calls.append({'fn': 'cih_insert_attachment', 'args': [2001, png_path], 'filter_patch_array': {'wp_header_image_attachment_metadata': {'custom': 'ok'}}})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -2500,7 +2535,7 @@ def make_file_fixture(local):
 
 
 def cases(native, root, local, binary, config, selected, fetch=None):
-    if selected is None or selected in ('taxonomy-api:file-helpers', 'taxonomy-api:image-walker-split', 'taxonomy-api:image-editor-widgets'):
+    if selected is None or selected in ('taxonomy-api:file-helpers', 'taxonomy-api:image-walker-split', 'taxonomy-api:image-editor-widgets', 'taxonomy-api:custom-image-header'):
         fixture = make_file_fixture(local)
         file_calls = file_helper_calls(fixture) if selected in (None, 'taxonomy-api:file-helpers') else []
     else:
@@ -2546,6 +2581,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:media-list-table', native, root, local, binary, config, selected, media_list_table_calls())
         + run_suite('taxonomy-api:image-editor-widgets', native, root, local, binary, config, selected, image_editor_widgets_calls(fixture))
         + run_suite('taxonomy-api:media-widgets-sub', native, root, local, binary, config, selected, media_widgets_sub_calls())
+        + run_suite('taxonomy-api:custom-image-header', native, root, local, binary, config, selected, custom_image_header_calls(fixture))
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
