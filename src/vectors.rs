@@ -6200,6 +6200,30 @@ const VECTORS: &[(&str, Replay)] = &[
         "WP_List_Table::single_row_columns",
         crate::list_table_vectors::evaluate,
     ),
+    (
+        "WP_REST_Controller::register_routes",
+        crate::rest_core_vectors::evaluate,
+    ),
+    (
+        "WP_REST_Controller::get_item_schema",
+        crate::rest_core_vectors::evaluate,
+    ),
+    (
+        "WP_REST_Controller::add_additional_fields_schema",
+        crate::rest_core_vectors::evaluate,
+    ),
+    (
+        "WP_REST_Server::send_header",
+        crate::rest_core_vectors::evaluate,
+    ),
+    (
+        "WP_REST_Server::envelope_response",
+        crate::rest_core_vectors::evaluate,
+    ),
+    (
+        "rest_handle_deprecated_function",
+        crate::rest_core_vectors::evaluate,
+    ),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),

@@ -101,6 +101,7 @@ mod post_template;
 mod post_type_vectors;
 mod render_vectors;
 mod requests_vectors;
+mod rest_core_vectors;
 mod rest_route_vectors;
 mod rest_schema_vectors;
 mod rest_server_vectors;

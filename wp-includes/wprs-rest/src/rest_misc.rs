@@ -263,3 +263,87 @@ pub fn rest_application_password_check_errors(state: &mut RestAuthState, result:
         _ => result.clone(),
     }
 }
+
+fn is_php_empty_bytes(bytes: &[u8]) -> bool {
+    bytes.is_empty() || bytes == b"0"
+}
+
+/// `rest_handle_deprecated_function( $function_name, $replacement, $version )`.
+/// Returns the `X-WP-DeprecatedFunction: ...` header line when `wp_debug && !headers_sent`.
+pub fn rest_handle_deprecated_function(
+    wp_debug: bool,
+    headers_sent: bool,
+    function_name: &[u8],
+    replacement: &[u8],
+    version: &[u8],
+) -> Option<Vec<u8>> {
+    if !wp_debug || headers_sent {
+        return None;
+    }
+    let mut out = b"X-WP-DeprecatedFunction: ".to_vec();
+    out.extend_from_slice(function_name);
+    out.extend_from_slice(b" (since ");
+    out.extend_from_slice(version);
+    if !is_php_empty_bytes(replacement) {
+        out.extend_from_slice(b"; use ");
+        out.extend_from_slice(replacement);
+        out.extend_from_slice(b" instead)");
+    } else {
+        out.extend_from_slice(b"; no alternative available)");
+    }
+    Some(out)
+}
+
+/// `rest_handle_deprecated_argument( $function_name, $message, $version )`.
+/// Returns the `X-WP-DeprecatedParam: ...` header line when `wp_debug && !headers_sent`.
+pub fn rest_handle_deprecated_argument(
+    wp_debug: bool,
+    headers_sent: bool,
+    function_name: &[u8],
+    message: &[u8],
+    version: &[u8],
+) -> Option<Vec<u8>> {
+    if !wp_debug || headers_sent {
+        return None;
+    }
+    let mut out = b"X-WP-DeprecatedParam: ".to_vec();
+    out.extend_from_slice(function_name);
+    out.extend_from_slice(b" (since ");
+    out.extend_from_slice(version);
+    if !is_php_empty_bytes(message) {
+        out.extend_from_slice(b"; ");
+        out.extend_from_slice(message);
+        out.push(b')');
+    } else {
+        out.extend_from_slice(b"; no alternative available)");
+    }
+    Some(out)
+}
+
+/// `rest_handle_doing_it_wrong( $function_name, $message, $version )`.
+/// Returns the `X-WP-DoingItWrong: ...` header line when `wp_debug && !headers_sent`.
+pub fn rest_handle_doing_it_wrong(
+    wp_debug: bool,
+    headers_sent: bool,
+    function_name: &[u8],
+    message: &[u8],
+    version: Option<&[u8]>,
+) -> Option<Vec<u8>> {
+    if !wp_debug || headers_sent {
+        return None;
+    }
+    let mut out = b"X-WP-DoingItWrong: ".to_vec();
+    out.extend_from_slice(function_name);
+    if let Some(ver) = version.filter(|v| !is_php_empty_bytes(v)) {
+        out.extend_from_slice(b" (since ");
+        out.extend_from_slice(ver);
+        out.extend_from_slice(b"; ");
+        out.extend_from_slice(message);
+        out.push(b')');
+    } else {
+        out.extend_from_slice(b" (");
+        out.extend_from_slice(message);
+        out.push(b')');
+    }
+    Some(out)
+}
