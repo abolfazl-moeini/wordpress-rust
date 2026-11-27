@@ -6236,6 +6236,18 @@ const VECTORS: &[(&str, Replay)] = &[
         "WP_REST_Meta_Fields::update_value",
         crate::rest_meta_fields_vectors::evaluate,
     ),
+    (
+        "WP_REST_Search_Handler::search_items",
+        crate::rest_search_sidebars_vectors::evaluate,
+    ),
+    (
+        "WP_REST_Search_Controller::get_item_schema",
+        crate::rest_search_sidebars_vectors::evaluate,
+    ),
+    (
+        "WP_REST_Sidebars_Controller::get_items",
+        crate::rest_search_sidebars_vectors::evaluate,
+    ),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),

@@ -105,6 +105,7 @@ mod rest_core_vectors;
 mod rest_meta_fields_vectors;
 mod rest_route_vectors;
 mod rest_schema_vectors;
+mod rest_search_sidebars_vectors;
 mod rest_server_vectors;
 mod sanitize_option_vectors;
 mod screen_vectors;
