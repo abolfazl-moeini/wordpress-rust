@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 115 |
-| class | 824 | 493 |
+| class | 824 | 494 |
 | cli-command | 415 | 221 |
-| function | 4383 | 3032 |
-| hook | 3110 | 1055 |
-| method | 7528 | 4717 |
+| function | 4383 | 3040 |
+| hook | 3110 | 1102 |
+| method | 7528 | 4727 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -467,7 +467,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | Bulk_Theme_Upgrader_Skin | wp-admin/includes/class-bulk-theme-upgrader-skin.php | not started |  |
 | class | Bulk_Upgrader_Skin | wp-admin/includes/class-bulk-upgrader-skin.php | not started |  |
 | class | Core_Upgrader | wp-admin/includes/class-core-upgrader.php | not started |  |
-| class | Custom_Background | wp-admin/includes/class-custom-background.php | not started |  |
+| class | Custom_Background | wp-admin/includes/class-custom-background.php | verified | src/admin/custom_background.rs::CustomBackground; taxonomy-api:custom-background |
 | class | Custom_Image_Header | wp-admin/includes/class-custom-image-header.php | verified | src/admin/custom_header.rs; taxonomy-api:custom-image-header |
 | class | File_Upload_Upgrader | wp-admin/includes/class-file-upload-upgrader.php | verified | src/admin/file_upload_upgrader.rs::FileUploadUpgrader; taxonomy-api:ability-categories-upgrader |
 | class | ftp_pure | wp-admin/includes/class-ftp-pure.php | verified | wprs-admin::class_ftp_transports::FtpPure; suite:ftp_pure::__construct |
@@ -2093,13 +2093,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | got_mod_rewrite | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::got_mod_rewrite; golden:wp_make_theme_file_tree:0000 |
 | function | got_url_rewrite | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::got_url_rewrite; golden:wp_make_theme_file_tree:0000 |
 | function | heartbeat_autosave | wp-admin/includes/misc.php | not started |  |
-| function | iis7_add_rewrite_rule | wp-admin/includes/misc.php | not started |  |
-| function | iis7_delete_rewrite_rule | wp-admin/includes/misc.php | not started |  |
-| function | iis7_rewrite_rule_exists | wp-admin/includes/misc.php | not started |  |
-| function | iis7_save_url_rewrite_rules | wp-admin/includes/misc.php | not started |  |
+| function | iis7_add_rewrite_rule | wp-admin/includes/misc.php | verified | src/admin/misc_rewrite.rs::iis7_add_rewrite_rule; taxonomy-api:misc-rewrite |
+| function | iis7_delete_rewrite_rule | wp-admin/includes/misc.php | verified | src/admin/misc_rewrite.rs::iis7_delete_rewrite_rule; taxonomy-api:misc-rewrite |
+| function | iis7_rewrite_rule_exists | wp-admin/includes/misc.php | verified | src/admin/misc_rewrite.rs::iis7_rewrite_rule_exists; taxonomy-api:misc-rewrite |
+| function | iis7_save_url_rewrite_rules | wp-admin/includes/misc.php | verified | src/admin/misc_rewrite.rs::iis7_save_url_rewrite_rules; taxonomy-api:misc-rewrite |
 | function | insert_with_markers | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::insert_with_markers; golden:extract_from_markers:0000 |
-| function | saveDomDocument | wp-admin/includes/misc.php | not started |  |
-| function | save_mod_rewrite_rules | wp-admin/includes/misc.php | not started |  |
+| function | saveDomDocument | wp-admin/includes/misc.php | verified | src/admin/misc_rewrite.rs::save_dom_document; taxonomy-api:misc-rewrite |
+| function | save_mod_rewrite_rules | wp-admin/includes/misc.php | verified | src/admin/misc_rewrite.rs::save_mod_rewrite_rules; taxonomy-api:misc-rewrite |
 | function | set_screen_options | wp-admin/includes/misc.php | not started |  |
 | function | show_message | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::show_message; golden:wp_make_theme_file_tree:0000 |
 | function | update_home_siteurl | wp-admin/includes/misc.php | not started |  |
@@ -2637,8 +2637,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | _register_block_bindings_post_data_source | wp-includes/block-bindings/post-data.php | not started |  |
 | function | _block_bindings_post_meta_get_value | wp-includes/block-bindings/post-meta.php | not started |  |
 | function | _register_block_bindings_post_meta_source | wp-includes/block-bindings/post-meta.php | not started |  |
-| function | _block_bindings_term_data_get_value | wp-includes/block-bindings/term-data.php | not started |  |
-| function | _register_block_bindings_term_data_source | wp-includes/block-bindings/term-data.php | not started |  |
+| function | _block_bindings_term_data_get_value | wp-includes/block-bindings/term-data.php | verified | src/block_bindings_term_data.rs::block_bindings_term_data_get_value; taxonomy-api:term-data-embed-hooks |
+| function | _register_block_bindings_term_data_source | wp-includes/block-bindings/term-data.php | verified | src/block_bindings_term_data.rs::register_block_bindings_term_data_source; taxonomy-api:term-data-embed-hooks |
 | function | _wp_get_iframed_editor_assets | wp-includes/block-editor.php | not started |  |
 | function | block_editor_rest_api_preload | wp-includes/block-editor.php | not started |  |
 | function | get_allowed_block_types | wp-includes/block-editor.php | verified | src/block_states_editor.rs; suite:wp_normalize_state_preset_vars |
@@ -6168,38 +6168,38 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | add_meta_boxes_link | wp-admin/edit-link-form.php | not started |  |
 | hook | do_meta_boxes | wp-admin/edit-link-form.php | not started |  |
 | hook | submitlink_box | wp-admin/edit-link-form.php | not started |  |
-| hook | dynamic: "{$taxonomy}_edit_form", $tag, $taxonomy ); ?> <div class="edit-tag-actions"> <?php submit_button( __( 'Update' | wp-admin/edit-tag-form.php | not started |  |
-| hook | dynamic: "{$taxonomy}_edit_form_fields", $tag, $taxonomy ); ?> </table> <?php // Back compat hooks. if ( 'category' === $taxonomy ) { /** This action is documented in wp-admin/edit-tags.php */ do_action_deprecated( 'edit_category_form' | wp-admin/edit-tag-form.php | not started |  |
-| hook | dynamic: "{$taxonomy}_pre_edit_form", $tag, $taxonomy ); ?> <div class="wrap"> <h1><?php echo $tax->labels->edit_item; ?></h1> <?php $class = ( isset( $_REQUEST['error'] | wp-admin/edit-tag-form.php | not started |  |
+| hook | dynamic: "{$taxonomy}_edit_form", $tag, $taxonomy ); ?> <div class="edit-tag-actions"> <?php submit_button( __( 'Update' | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | dynamic: "{$taxonomy}_edit_form_fields", $tag, $taxonomy ); ?> </table> <?php // Back compat hooks. if ( 'category' === $taxonomy ) { /** This action is documented in wp-admin/edit-tags.php */ do_action_deprecated( 'edit_category_form' | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | dynamic: "{$taxonomy}_pre_edit_form", $tag, $taxonomy ); ?> <div class="wrap"> <h1><?php echo $tax->labels->edit_item; ?></h1> <?php $class = ( isset( $_REQUEST['error'] | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
 | hook | dynamic: "{$taxonomy}_term_edit_form_tag" ); ?> > <input type="hidden" name="action" value="editedtag" /> <input type="hidden" name="tag_ID" value="<?php echo esc_attr( $tag_ID ); ?>" /> <input type="hidden" name="taxonomy" value="<?php echo esc_attr( $taxonomy ); ?>" /> <?php wp_original_referer_field( true, 'previous' ); wp_nonce_field( 'update-tag_' . $tag_ID ); /** * Fires at the beginning of the Edit Term form. * * At this point, the required hidden fields and nonces have already been output. * * The dynamic portion of the hook name, `$taxonomy`, refers to the taxonomy slug. * * Possible hook names include: * * - `category_term_edit_form_top` * - `post_tag_term_edit_form_top` * * @since 4.5.0 * * @param WP_Term $tag Current taxonomy term object. * @param string $taxonomy Current $taxonomy slug. */ do_action( "{$taxonomy}_term_edit_form_top", $tag, $taxonomy ); $tag_name_value = ''; if ( isset( $tag->name ) ) { $tag_name_value = esc_attr( $tag->name ); } ?> <table class="form-table" role="presentation"> <tr class="form-field form-required term-name-wrap"> <th scope="row"><label for="name"><?php _ex( 'Name', 'term name' ); ?></label></th> <td><input name="name" id="name" type="text" value="<?php echo $tag_name_value; ?>" size="40" aria-required="true" aria-describedby="name-description" /> <p class="description" id="name-description"><?php echo $tax->labels->name_field_description; ?></p></td> </tr> <tr class="form-field term-slug-wrap"> <th scope="row"><label for="slug"><?php _e( 'Slug' ); ?></label></th> <?php /** * Filters the editable slug for a post or term. * * Note: This is a multi-use hook in that it is leveraged both for editable * post URIs and term slugs. * * @since 2.6.0 * @since 4.4.0 The `$tag` parameter was added. * * @param string $slug The editable slug. Will be either a term slug or post URI depending * upon the context in which it is evaluated. * @param WP_Term\|WP_Post $tag Term or post object. */ $slug = isset( $tag->slug ) ? apply_filters( 'editable_slug', $tag->slug, $tag ) : ''; ?> <td><input name="slug" id="slug" type="text" value="<?php echo esc_attr( $slug ); ?>" size="40" aria-describedby="slug-description" /> <p class="description" id="slug-description"><?php echo $tax->labels->slug_field_description; ?></p></td> </tr> <?php if ( is_taxonomy_hierarchical( $taxonomy ) ) : ?> <tr class="form-field term-parent-wrap"> <th scope="row"><label for="parent"><?php echo esc_html( $tax->labels->parent_item ); ?></label></th> <td> <?php $dropdown_args = array( 'hide_empty' => 0, 'hide_if_empty' => false, 'taxonomy' => $taxonomy, 'name' => 'parent', 'orderby' => 'name', 'selected' => $tag->parent, 'exclude_tree' => $tag->term_id, 'hierarchical' => true, 'show_option_none' => __( 'None' ), 'aria_describedby' => 'parent-description', ); /** This filter is documented in wp-admin/edit-tags.php */ $dropdown_args = apply_filters( 'taxonomy_parent_dropdown_args', $dropdown_args, $taxonomy, 'edit' ); wp_dropdown_categories( $dropdown_args ); ?> <?php if ( 'category' === $taxonomy ) : ?> <p class="description" id="parent-description"><?php _e( 'Categories, unlike tags, can have a hierarchy. You might have a Jazz category, and under that have children categories for Bebop and Big Band. Totally optional.' ); ?></p> <?php else : ?> <p class="description" id="parent-description"><?php echo $tax->labels->parent_field_description; ?></p> <?php endif; ?> </td> </tr> <?php endif; // is_taxonomy_hierarchical() ?> <tr class="form-field term-description-wrap"> <th scope="row"><label for="description"><?php _e( 'Description' ); ?></label></th> <td><textarea name="description" id="description" rows="5" cols="50" class="large-text" aria-describedby="description-description"><?php echo $tag->description; // textarea_escaped ?></textarea> <p class="description" id="description-description"><?php echo $tax->labels->desc_field_description; ?></p></td> </tr> <?php // Back compat hooks. if ( 'category' === $taxonomy ) { /** * Fires after the Edit Category form fields are displayed. * * @since 2.9.0 * @deprecated 3.0.0 Use {@see '{$taxonomy}_edit_form_fields'} instead. * * @param WP_Term $tag Current category term object. */ do_action_deprecated( 'edit_category_form_fields', array( $tag | wp-admin/edit-tag-form.php | not started |  |
-| hook | dynamic: "{$taxonomy}_term_edit_form_top", $tag, $taxonomy ); $tag_name_value = ''; if ( isset( $tag->name | wp-admin/edit-tag-form.php | not started |  |
-| hook | edit_category_form | wp-admin/edit-tag-form.php | not started |  |
-| hook | edit_category_form_fields | wp-admin/edit-tag-form.php | not started |  |
-| hook | edit_category_form_pre | wp-admin/edit-tag-form.php | not started |  |
-| hook | edit_link_category_form | wp-admin/edit-tag-form.php | not started |  |
-| hook | edit_link_category_form_fields | wp-admin/edit-tag-form.php | not started |  |
-| hook | edit_link_category_form_pre | wp-admin/edit-tag-form.php | not started |  |
-| hook | edit_tag_form | wp-admin/edit-tag-form.php | not started |  |
-| hook | edit_tag_form_fields | wp-admin/edit-tag-form.php | not started |  |
-| hook | edit_tag_form_pre | wp-admin/edit-tag-form.php | not started |  |
-| hook | editable_slug | wp-admin/edit-tag-form.php | not started |  |
-| hook | taxonomy_parent_dropdown_args | wp-admin/edit-tag-form.php | not started |  |
-| hook | add_category_form_pre | wp-admin/edit-tags.php | not started |  |
-| hook | add_link_category_form_pre | wp-admin/edit-tags.php | not started |  |
-| hook | add_tag_form | wp-admin/edit-tags.php | not started |  |
-| hook | add_tag_form_fields | wp-admin/edit-tags.php | not started |  |
-| hook | add_tag_form_pre | wp-admin/edit-tags.php | not started |  |
-| hook | dynamic: "after-{$taxonomy}-table", $taxonomy ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores if ( $can_edit_terms ) { ?> </div> </div><!-- /col-right --> </div><!-- /col-container --> <?php } ?> </div><!-- /wrap --> <?php if ( ! wp_is_mobile( | wp-admin/edit-tags.php | not started |  |
-| hook | dynamic: "handle_bulk_actions-{$screen}", $location, $wp_list_table->current_action( | wp-admin/edit-tags.php | not started |  |
-| hook | dynamic: "{$taxonomy}_add_form", $taxonomy ); ?> </form></div> </div> </div><!-- /col-left --> <div id="col-right"> <div class="col-wrap"> <?php } ?> <?php $wp_list_table->views(); ?> <form id="posts-filter" method="post"> <input type="hidden" name="taxonomy" value="<?php echo esc_attr( $taxonomy ); ?>" /> <input type="hidden" name="post_type" value="<?php echo esc_attr( $post_type ); ?>" /> <?php $wp_list_table->display(); ?> </form> <?php if ( 'category' === $taxonomy ) : ?> <div class="form-wrap edit-term-notes"> <p> <?php printf( /* translators: %s: Default category. */ __( 'Deleting a category does not delete the posts in that category. Instead, posts that were only assigned to the deleted category are set to the default category %s. The default category cannot be deleted.' ), /** This filter is documented in wp-includes/category-template.php */ '<strong>' . apply_filters( 'the_category', get_cat_name( get_option( 'default_category' ) | wp-admin/edit-tags.php | not started |  |
-| hook | dynamic: "{$taxonomy}_add_form_fields", $taxonomy ); ?> <p class="submit"> <?php submit_button( $tax->labels->add_new_item, 'primary', 'submit', false ); ?> <span class="spinner"></span> </p> <?php if ( 'category' === $taxonomy ) { /** * Fires at the end of the Edit Category form. * * @since 2.1.0 * @deprecated 3.0.0 Use {@see '{$taxonomy}_add_form'} instead. * * @param object $arg Optional arguments cast to an object. */ do_action_deprecated( 'edit_category_form' | wp-admin/edit-tags.php | not started |  |
+| hook | dynamic: "{$taxonomy}_term_edit_form_top", $tag, $taxonomy ); $tag_name_value = ''; if ( isset( $tag->name | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | edit_category_form | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | edit_category_form_fields | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | edit_category_form_pre | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | edit_link_category_form | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | edit_link_category_form_fields | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | edit_link_category_form_pre | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | edit_tag_form | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | edit_tag_form_fields | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | edit_tag_form_pre | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | editable_slug | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | taxonomy_parent_dropdown_args | wp-admin/edit-tag-form.php | verified | src/admin/terms.rs::edit_form; taxonomy-api:edit-tags-hooks |
+| hook | add_category_form_pre | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
+| hook | add_link_category_form_pre | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
+| hook | add_tag_form | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
+| hook | add_tag_form_fields | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
+| hook | add_tag_form_pre | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
+| hook | dynamic: "after-{$taxonomy}-table", $taxonomy ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores if ( $can_edit_terms ) { ?> </div> </div><!-- /col-right --> </div><!-- /col-container --> <?php } ?> </div><!-- /wrap --> <?php if ( ! wp_is_mobile( | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
+| hook | dynamic: "handle_bulk_actions-{$screen}", $location, $wp_list_table->current_action( | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
+| hook | dynamic: "{$taxonomy}_add_form", $taxonomy ); ?> </form></div> </div> </div><!-- /col-left --> <div id="col-right"> <div class="col-wrap"> <?php } ?> <?php $wp_list_table->views(); ?> <form id="posts-filter" method="post"> <input type="hidden" name="taxonomy" value="<?php echo esc_attr( $taxonomy ); ?>" /> <input type="hidden" name="post_type" value="<?php echo esc_attr( $post_type ); ?>" /> <?php $wp_list_table->display(); ?> </form> <?php if ( 'category' === $taxonomy ) : ?> <div class="form-wrap edit-term-notes"> <p> <?php printf( /* translators: %s: Default category. */ __( 'Deleting a category does not delete the posts in that category. Instead, posts that were only assigned to the deleted category are set to the default category %s. The default category cannot be deleted.' ), /** This filter is documented in wp-includes/category-template.php */ '<strong>' . apply_filters( 'the_category', get_cat_name( get_option( 'default_category' ) | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
+| hook | dynamic: "{$taxonomy}_add_form_fields", $taxonomy ); ?> <p class="submit"> <?php submit_button( $tax->labels->add_new_item, 'primary', 'submit', false ); ?> <span class="spinner"></span> </p> <?php if ( 'category' === $taxonomy ) { /** * Fires at the end of the Edit Category form. * * @since 2.1.0 * @deprecated 3.0.0 Use {@see '{$taxonomy}_add_form'} instead. * * @param object $arg Optional arguments cast to an object. */ do_action_deprecated( 'edit_category_form' | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
 | hook | dynamic: "{$taxonomy}_pre_add_form", $taxonomy ); ?> <div class="form-wrap"> <h2><?php echo $tax->labels->add_new_item; ?></h2> <form id="addtag" method="post" action="edit-tags.php" class="validate" <?php /** * Fires inside the Add Tag form tag. * * The dynamic portion of the hook name, `$taxonomy`, refers to the taxonomy slug. * * Possible hook names include: * * - `category_term_new_form_tag` * - `post_tag_term_new_form_tag` * * @since 3.7.0 */ do_action( "{$taxonomy}_term_new_form_tag" ); ?> > <input type="hidden" name="action" value="add-tag" /> <input type="hidden" name="screen" value="<?php echo esc_attr( $current_screen->id ); ?>" /> <input type="hidden" name="taxonomy" value="<?php echo esc_attr( $taxonomy ); ?>" /> <input type="hidden" name="post_type" value="<?php echo esc_attr( $post_type ); ?>" /> <?php wp_nonce_field( 'add-tag', '_wpnonce_add-tag' ); ?> <div class="form-field form-required term-name-wrap"> <label for="tag-name"><?php _ex( 'Name', 'term name' ); ?></label> <input name="tag-name" id="tag-name" type="text" value="" size="40" aria-required="true" aria-describedby="name-description" /> <p id="name-description"><?php echo $tax->labels->name_field_description; ?></p> </div> <div class="form-field term-slug-wrap"> <label for="tag-slug"><?php _e( 'Slug' ); ?></label> <input name="slug" id="tag-slug" type="text" value="" size="40" aria-describedby="slug-description" /> <p id="slug-description"><?php echo $tax->labels->slug_field_description; ?></p> </div> <?php if ( is_taxonomy_hierarchical( $taxonomy ) ) : ?> <div class="form-field term-parent-wrap"> <label for="parent"><?php echo esc_html( $tax->labels->parent_item ); ?></label> <?php $dropdown_args = array( 'hide_empty' => 0, 'hide_if_empty' => false, 'taxonomy' => $taxonomy, 'name' => 'parent', 'orderby' => 'name', 'hierarchical' => true, 'show_option_none' => __( 'None' ), ); /** * Filters the taxonomy parent drop-down on the Edit Term page. * * @since 3.7.0 * @since 4.2.0 Added `$context` parameter. * * @param array $dropdown_args { * An array of taxonomy parent drop-down arguments. * * @type int\|bool $hide_empty Whether to hide terms not attached to any posts. Default 0. * @type bool $hide_if_empty Whether to hide the drop-down if no terms exist. Default false. * @type string $taxonomy The taxonomy slug. * @type string $name Value of the name attribute to use for the drop-down select element. * Default 'parent'. * @type string $orderby The field to order by. Default 'name'. * @type bool $hierarchical Whether the taxonomy is hierarchical. Default true. * @type string $show_option_none Label to display if there are no terms. Default 'None'. * } * @param string $taxonomy The taxonomy slug. * @param string $context Filter context. Accepts 'new' or 'edit'. */ $dropdown_args = apply_filters( 'taxonomy_parent_dropdown_args', $dropdown_args, $taxonomy, 'new' ); $dropdown_args['aria_describedby'] = 'parent-description'; wp_dropdown_categories( $dropdown_args ); ?> <?php if ( 'category' === $taxonomy ) : ?> <p id="parent-description"><?php _e( 'Categories, unlike tags, can have a hierarchy. You might have a Jazz category, and under that have children categories for Bebop and Big Band. Totally optional.' ); ?></p> <?php else : ?> <p id="parent-description"><?php echo $tax->labels->parent_field_description; ?></p> <?php endif; ?> </div> <?php endif; // is_taxonomy_hierarchical() ?> <div class="form-field term-description-wrap"> <label for="tag-description"><?php _e( 'Description' ); ?></label> <textarea name="description" id="tag-description" rows="5" cols="40" aria-describedby="description-description"></textarea> <p id="description-description"><?php echo $tax->labels->desc_field_description; ?></p> </div> <?php if ( ! is_taxonomy_hierarchical( $taxonomy ) ) { /** * Fires after the Add Tag form fields for non-hierarchical taxonomies. * * @since 3.0.0 * * @param string $taxonomy The taxonomy slug. */ do_action( 'add_tag_form_fields', $taxonomy ); } /** * Fires after the Add Term form fields. * * The dynamic portion of the hook name, `$taxonomy`, refers to the taxonomy slug. * * Possible hook names include: * * - `category_add_form_fields` * - `post_tag_add_form_fields` * * @since 3.0.0 * * @param string $taxonomy The taxonomy slug. */ do_action( "{$taxonomy}_add_form_fields", $taxonomy ); ?> <p class="submit"> <?php submit_button( $tax->labels->add_new_item, 'primary', 'submit', false ); ?> <span class="spinner"></span> </p> <?php if ( 'category' === $taxonomy ) { /** * Fires at the end of the Edit Category form. * * @since 2.1.0 * @deprecated 3.0.0 Use {@see '{$taxonomy}_add_form'} instead. * * @param object $arg Optional arguments cast to an object. */ do_action_deprecated( 'edit_category_form', array( (object) array( 'parent' => 0 | wp-admin/edit-tags.php | not started |  |
-| hook | dynamic: "{$taxonomy}_term_new_form_tag" ); ?> > <input type="hidden" name="action" value="add-tag" /> <input type="hidden" name="screen" value="<?php echo esc_attr( $current_screen->id ); ?>" /> <input type="hidden" name="taxonomy" value="<?php echo esc_attr( $taxonomy ); ?>" /> <input type="hidden" name="post_type" value="<?php echo esc_attr( $post_type ); ?>" /> <?php wp_nonce_field( 'add-tag', '_wpnonce_add-tag' ); ?> <div class="form-field form-required term-name-wrap"> <label for="tag-name"><?php _ex( 'Name', 'term name' ); ?></label> <input name="tag-name" id="tag-name" type="text" value="" size="40" aria-required="true" aria-describedby="name-description" /> <p id="name-description"><?php echo $tax->labels->name_field_description; ?></p> </div> <div class="form-field term-slug-wrap"> <label for="tag-slug"><?php _e( 'Slug' ); ?></label> <input name="slug" id="tag-slug" type="text" value="" size="40" aria-describedby="slug-description" /> <p id="slug-description"><?php echo $tax->labels->slug_field_description; ?></p> </div> <?php if ( is_taxonomy_hierarchical( $taxonomy | wp-admin/edit-tags.php | not started |  |
-| hook | edit_category_form | wp-admin/edit-tags.php | not started |  |
-| hook | edit_link_category_form | wp-admin/edit-tags.php | not started |  |
-| hook | redirect_term_location | wp-admin/edit-tags.php | not started |  |
-| hook | taxonomy_parent_dropdown_args | wp-admin/edit-tags.php | not started |  |
-| hook | the_category | wp-admin/edit-tags.php | not started |  |
+| hook | dynamic: "{$taxonomy}_term_new_form_tag" ); ?> > <input type="hidden" name="action" value="add-tag" /> <input type="hidden" name="screen" value="<?php echo esc_attr( $current_screen->id ); ?>" /> <input type="hidden" name="taxonomy" value="<?php echo esc_attr( $taxonomy ); ?>" /> <input type="hidden" name="post_type" value="<?php echo esc_attr( $post_type ); ?>" /> <?php wp_nonce_field( 'add-tag', '_wpnonce_add-tag' ); ?> <div class="form-field form-required term-name-wrap"> <label for="tag-name"><?php _ex( 'Name', 'term name' ); ?></label> <input name="tag-name" id="tag-name" type="text" value="" size="40" aria-required="true" aria-describedby="name-description" /> <p id="name-description"><?php echo $tax->labels->name_field_description; ?></p> </div> <div class="form-field term-slug-wrap"> <label for="tag-slug"><?php _e( 'Slug' ); ?></label> <input name="slug" id="tag-slug" type="text" value="" size="40" aria-describedby="slug-description" /> <p id="slug-description"><?php echo $tax->labels->slug_field_description; ?></p> </div> <?php if ( is_taxonomy_hierarchical( $taxonomy | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
+| hook | edit_category_form | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
+| hook | edit_link_category_form | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
+| hook | redirect_term_location | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
+| hook | taxonomy_parent_dropdown_args | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
+| hook | the_category | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve (add_form / render / actions); taxonomy-api:edit-tags-hooks |
 | hook | bulk_post_updated_messages | wp-admin/edit.php | not started |  |
 | hook | dynamic: "handle_bulk_actions-{$screen}", $sendback, $doaction, $post_ids ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores break; } $sendback = remove_query_arg( array( 'action', 'action2', 'tags_input', 'post_author', 'comment_status', 'ping_status', '_status', 'post', 'bulk_edit', 'post_view' ), $sendback ); wp_redirect( $sendback ); exit; } elseif ( ! empty( $_REQUEST['_wp_http_referer'] ) ) { wp_redirect( remove_query_arg( array( '_wp_http_referer' | wp-admin/edit.php | not started |  |
 | hook | export_args | wp-admin/export.php | not started |  |
@@ -6249,8 +6249,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | allow_minor_auto_core_updates | wp-admin/includes/class-core-upgrader.php | not started |  |
 | hook | update_feedback | wp-admin/includes/class-core-upgrader.php | not started |  |
 | hook | upgrader_process_complete | wp-admin/includes/class-core-upgrader.php | not started |  |
-| hook | image_size_names_choose | wp-admin/includes/class-custom-background.php | not started |  |
-| hook | wp_create_file_in_uploads | wp-admin/includes/class-custom-background.php | not started |  |
+| hook | image_size_names_choose | wp-admin/includes/class-custom-background.php | verified | src/admin/custom_background.rs::CustomBackground::wp_set_background_image; taxonomy-api:custom-background |
+| hook | wp_create_file_in_uploads | wp-admin/includes/class-custom-background.php | verified | src/admin/custom_background.rs::CustomBackground::handle_upload; taxonomy-api:custom-background |
 | hook | custom_header_options | wp-admin/includes/class-custom-image-header.php | verified | src/admin/custom_header.rs; taxonomy-api:custom-image-header |
 | hook | wp_create_file_in_uploads | wp-admin/includes/class-custom-image-header.php | verified | src/admin/custom_header.rs; taxonomy-api:custom-image-header |
 | hook | wp_header_image_attachment_metadata | wp-admin/includes/class-custom-image-header.php | verified | src/admin/custom_header.rs; taxonomy-api:custom-image-header |
@@ -6491,7 +6491,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | get_others_drafts | wp-admin/includes/deprecated.php | not started |  |
 | hook | pre_user_search | wp-admin/includes/deprecated.php | not started |  |
 | hook | wp_create_thumbnail | wp-admin/includes/deprecated.php | not started |  |
-| hook | term_updated_messages | wp-admin/includes/edit-tag-messages.php | not started |  |
+| hook | term_updated_messages | wp-admin/includes/edit-tag-messages.php | verified | src/admin/terms.rs::term_updated_message; taxonomy-api:edit-tags-hooks |
 | hook | export_wp | wp-admin/includes/export.php | implemented | src/admin/export.rs::export_wp; admin:core:export-posts, admin:core-writes:export-all |
 | hook | export_wp_filename | wp-admin/includes/export.php | implemented | src/admin/export.rs::export_wp; admin:core:export-posts, admin:core-writes:export-all |
 | hook | rss2_head | wp-admin/includes/export.php | implemented | src/admin/export.rs::export_wp; admin:core:export-posts, admin:core-writes:export-all |
@@ -6529,7 +6529,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_image_editor_before_change | wp-admin/includes/image-edit.php | verified | src/admin/media_hooks_widgets.rs; taxonomy-api:image-editor-widgets |
 | hook | wp_save_image_editor_file | wp-admin/includes/image-edit.php | verified | src/admin/media_hooks_widgets.rs; taxonomy-api:image-editor-widgets |
 | hook | wp_save_image_file | wp-admin/includes/image-edit.php | verified | src/admin/media_hooks_widgets.rs; taxonomy-api:image-editor-widgets |
-| hook | attachment_thumbnail_args | wp-admin/includes/image.php | not started |  |
+| hook | attachment_thumbnail_args | wp-admin/includes/image.php | verified | wp-includes/wprs-rest/src/media_writes.rs::apply_attachment_thumbnail_args; taxonomy-api:term-data-embed-hooks |
 | hook | big_image_size_threshold | wp-admin/includes/image.php | verified | src/admin/media_ops.rs::wp_generate_attachment_metadata; taxonomy-api:image-walker-split |
 | hook | fallback_intermediate_image_sizes | wp-admin/includes/image.php | verified | src/admin/media_ops.rs::wp_generate_attachment_metadata; taxonomy-api:image-walker-split |
 | hook | file_is_displayable_image | wp-admin/includes/image.php | verified | wprs-theme::media_filters::file_is_displayable_image; taxonomy-api:file-helpers |
@@ -6583,7 +6583,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | pre-upload-ui | wp-admin/includes/media.php | verified | src/admin/media_ops.rs::media_upload_form; taxonomy-api:media-upload-hooks |
 | hook | type_url_form_media | wp-admin/includes/media.php | verified | src/admin/media_ops.rs::media_upload_type_url_form; taxonomy-api:media-upload-hooks |
 | hook | upload_post_params | wp-admin/includes/media.php | verified | src/admin/media_ops.rs::media_upload_form; taxonomy-api:media-upload-hooks |
-| hook | upload_ui_over_quota | wp-admin/includes/media.php | not started |  |
+| hook | upload_ui_over_quota | wp-admin/includes/media.php | verified | src/admin/media.rs::check_upload_ui_over_quota; taxonomy-api:term-data-embed-hooks |
 | hook | wp_edit_form_attachment_display | wp-admin/includes/media.php | verified | src/admin/media_ops.rs::edit_form_image_editor; taxonomy-api:media-templates |
 | hook | wp_media_attach_action | wp-admin/includes/media.php | verified | src/admin/media_ops.rs::wp_media_attach_action; taxonomy-api:media-remaining |
 | hook | wp_prevent_unsupported_mime_type_uploads | wp-admin/includes/media.php | verified | src/admin/media_ops.rs::media_upload_form; taxonomy-api:media-upload-hooks |
@@ -6618,9 +6618,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | admin_viewport_meta | wp-admin/includes/misc.php | not started |  |
 | hook | documentation_ignore_functions | wp-admin/includes/misc.php | not started |  |
 | hook | dynamic: "set_screen_option_{$option}", $screen_option, $option, $value ); if ( false === $value ) { return; } break; } update_user_meta( $user->ID, $option, $value ); $url = remove_query_arg( array( 'pagenum', 'apage', 'paged' ), wp_get_referer() ); if ( isset( $_POST['mode'] ) ) { $url = add_query_arg( array( 'mode' => $_POST['mode'] | wp-admin/includes/misc.php | not started |  |
-| hook | got_rewrite | wp-admin/includes/misc.php | not started |  |
-| hook | got_url_rewrite | wp-admin/includes/misc.php | not started |  |
-| hook | insert_with_markers_inline_instructions | wp-admin/includes/misc.php | not started |  |
+| hook | got_rewrite | wp-admin/includes/misc.php | verified | src/admin/misc_rewrite.rs::got_mod_rewrite; taxonomy-api:misc-rewrite |
+| hook | got_url_rewrite | wp-admin/includes/misc.php | verified | src/admin/misc_rewrite.rs::got_url_rewrite; taxonomy-api:misc-rewrite |
+| hook | insert_with_markers_inline_instructions | wp-admin/includes/misc.php | verified | src/admin/misc_rewrite.rs::insert_with_markers; taxonomy-api:misc-rewrite |
 | hook | new_admin_email_content | wp-admin/includes/misc.php | verified | src/admin/options.rs (update_option_new_admin_email); admin:settings-writes |
 | hook | new_admin_email_subject | wp-admin/includes/misc.php | verified | src/admin/options.rs (update_option_new_admin_email); admin:settings-writes |
 | hook | set-screen-option | wp-admin/includes/misc.php | not started |  |
@@ -6863,7 +6863,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | core_upgrade_preamble | wp-admin/update-core.php | not started |  |
 | hook | dynamic: "update-core-custom_{$action}" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores } | wp-admin/update-core.php | not started |  |
 | hook | dynamic: "update-custom_{$action}" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores } } | wp-admin/update.php | not started |  |
-| hook | dynamic: "handle_bulk_actions-{$screen}", $location, $doaction, $post_ids ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores } wp_redirect( $location ); exit; } elseif ( ! empty( $_GET['_wp_http_referer'] ) ) { wp_redirect( remove_query_arg( array( '_wp_http_referer' | wp-admin/upload.php | not started |  |
+| hook | dynamic: "handle_bulk_actions-{$screen}", $location, $doaction, $post_ids ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores } wp_redirect( $location ); exit; } elseif ( ! empty( $_GET['_wp_http_referer'] ) ) { wp_redirect( remove_query_arg( array( '_wp_http_referer' | wp-admin/upload.php | verified | src/admin/upload.rs::apply_upload_bulk_actions_filter; taxonomy-api:term-data-embed-hooks |
 | hook | additional_capabilities_display | wp-admin/user-edit.php | not started |  |
 | hook | admin_color_scheme_picker | wp-admin/user-edit.php | not started |  |
 | hook | dynamic: "user_{$name}_label", $desc ); ?> </label> </th> <td> <input type="text" name="<?php echo $name; ?>" id="<?php echo $name; ?>" value="<?php echo esc_attr( $profile_user->$name ); ?>" class="regular-text" /> </td> </tr> <?php endforeach; ?> </table> <h2><?php IS_PROFILE_PAGE ? _e( 'About Yourself' ) : _e( 'About the user' ); ?></h2> <table class="form-table" role="presentation"> <tr class="user-description-wrap"> <th><label for="description"><?php _e( 'Biographical Info' ); ?></label></th> <td><textarea name="description" id="description" rows="5" cols="30"><?php echo $profile_user->description; // textarea_escaped ?></textarea> <p class="description"><?php _e( 'Share a little biographical information to fill out your profile. This may be shown publicly.' ); ?></p></td> </tr> <?php if ( get_option( 'show_avatars' | wp-admin/user-edit.php | not started |  |
@@ -8903,14 +8903,14 @@ This inventory records source symbols and runtime registrations. Verification is
 | hook | wp_should_output_buffer_template_for_enhancement | wp-includes/template.php | verified | wp-includes/wprs-theme/src/template_api.rs::wp_should_output_buffer_template_for_enhancement; suite:wp_finalize_template_enhancement_output_buffer |
 | hook | wp_template_enhancement_output_buffer | wp-includes/template.php | verified | wp-includes/wprs-theme/src/template_api.rs::wp_finalize_template_enhancement_output_buffer; suite:wp_finalize_template_enhancement_output_buffer |
 | hook | wp_template_enhancement_output_buffer_started | wp-includes/template.php | verified | wp-includes/wprs-theme/src/template_api.rs::wp_start_template_enhancement_output_buffer; suite:wp_finalize_template_enhancement_output_buffer |
-| hook | embed_content | wp-includes/theme-compat/embed-404.php | not started |  |
-| hook | embed_content | wp-includes/theme-compat/embed-content.php | not started |  |
-| hook | embed_content_meta | wp-includes/theme-compat/embed-content.php | not started |  |
-| hook | embed_thumbnail_id | wp-includes/theme-compat/embed-content.php | not started |  |
-| hook | embed_thumbnail_image_shape | wp-includes/theme-compat/embed-content.php | not started |  |
-| hook | embed_thumbnail_image_size | wp-includes/theme-compat/embed-content.php | not started |  |
-| hook | embed_footer | wp-includes/theme-compat/footer-embed.php | not started |  |
-| hook | embed_head | wp-includes/theme-compat/header-embed.php | not started |  |
+| hook | embed_content | wp-includes/theme-compat/embed-404.php | verified | src/embed_template.rs::render_embed_404; taxonomy-api:term-data-embed-hooks |
+| hook | embed_content | wp-includes/theme-compat/embed-content.php | verified | src/embed_template.rs::render_embed_content; taxonomy-api:term-data-embed-hooks |
+| hook | embed_content_meta | wp-includes/theme-compat/embed-content.php | verified | src/embed_template.rs::render_embed_content; taxonomy-api:term-data-embed-hooks |
+| hook | embed_thumbnail_id | wp-includes/theme-compat/embed-content.php | verified | src/embed_template.rs::render_embed_content; taxonomy-api:term-data-embed-hooks |
+| hook | embed_thumbnail_image_shape | wp-includes/theme-compat/embed-content.php | verified | src/embed_template.rs::render_embed_content; taxonomy-api:term-data-embed-hooks |
+| hook | embed_thumbnail_image_size | wp-includes/theme-compat/embed-content.php | verified | src/embed_template.rs::render_embed_content; taxonomy-api:term-data-embed-hooks |
+| hook | embed_footer | wp-includes/theme-compat/footer-embed.php | verified | src/embed_template.rs::render_footer_embed; taxonomy-api:term-data-embed-hooks |
+| hook | embed_head | wp-includes/theme-compat/header-embed.php | verified | src/embed_template.rs::render_header_embed; taxonomy-api:term-data-embed-hooks |
 | hook | after_switch_theme | wp-includes/theme.php | not started |  |
 | hook | customize_register | wp-includes/theme.php | verified | src/admin/customize.rs (serve); admin:core |
 | hook | dynamic: "current_theme_supports-{$feature}", true, $args, $_wp_theme_features[ $feature ] ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores } /** * Checks a theme's support for a given feature before loading the functions which implement it. * * @since 2.9.0 * * @param string $feature The feature being checked. See add_theme_support() for the list * of possible values. * @param string $file Path to the file. * @return bool True if the active theme supports the supplied feature, false otherwise. */ function require_if_theme_supports( $feature, $file ) { if ( current_theme_supports( $feature | wp-includes/theme.php | not started |  |
@@ -9223,16 +9223,16 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | Core_Upgrader::should_update_to_version | wp-admin/includes/class-core-upgrader.php | not started |  |
 | method | Core_Upgrader::upgrade | wp-admin/includes/class-core-upgrader.php | not started |  |
 | method | Core_Upgrader::upgrade_strings | wp-admin/includes/class-core-upgrader.php | not started |  |
-| method | Custom_Background::__construct | wp-admin/includes/class-custom-background.php | not started |  |
-| method | Custom_Background::admin_load | wp-admin/includes/class-custom-background.php | not started |  |
-| method | Custom_Background::admin_page | wp-admin/includes/class-custom-background.php | not started |  |
-| method | Custom_Background::ajax_background_add | wp-admin/includes/class-custom-background.php | not started |  |
-| method | Custom_Background::attachment_fields_to_edit | wp-admin/includes/class-custom-background.php | not started |  |
-| method | Custom_Background::filter_upload_tabs | wp-admin/includes/class-custom-background.php | not started |  |
-| method | Custom_Background::handle_upload | wp-admin/includes/class-custom-background.php | not started |  |
-| method | Custom_Background::init | wp-admin/includes/class-custom-background.php | not started |  |
-| method | Custom_Background::take_action | wp-admin/includes/class-custom-background.php | not started |  |
-| method | Custom_Background::wp_set_background_image | wp-admin/includes/class-custom-background.php | not started |  |
+| method | Custom_Background::__construct | wp-admin/includes/class-custom-background.php | verified | src/admin/custom_background.rs::CustomBackground::new; taxonomy-api:custom-background |
+| method | Custom_Background::admin_load | wp-admin/includes/class-custom-background.php | verified | src/admin/custom_background.rs::CustomBackground::admin_load; taxonomy-api:custom-background |
+| method | Custom_Background::admin_page | wp-admin/includes/class-custom-background.php | verified | src/admin/custom_background.rs::CustomBackground::admin_page; taxonomy-api:custom-background |
+| method | Custom_Background::ajax_background_add | wp-admin/includes/class-custom-background.php | verified | src/admin/custom_background.rs::CustomBackground::ajax_background_add; taxonomy-api:custom-background |
+| method | Custom_Background::attachment_fields_to_edit | wp-admin/includes/class-custom-background.php | verified | src/admin/custom_background.rs::CustomBackground::attachment_fields_to_edit; taxonomy-api:custom-background |
+| method | Custom_Background::filter_upload_tabs | wp-admin/includes/class-custom-background.php | verified | src/admin/custom_background.rs::CustomBackground::filter_upload_tabs; taxonomy-api:custom-background |
+| method | Custom_Background::handle_upload | wp-admin/includes/class-custom-background.php | verified | src/admin/custom_background.rs::CustomBackground::handle_upload; taxonomy-api:custom-background |
+| method | Custom_Background::init | wp-admin/includes/class-custom-background.php | verified | src/admin/custom_background.rs::CustomBackground::init; taxonomy-api:custom-background |
+| method | Custom_Background::take_action | wp-admin/includes/class-custom-background.php | verified | src/admin/custom_background.rs::CustomBackground::take_action; taxonomy-api:custom-background |
+| method | Custom_Background::wp_set_background_image | wp-admin/includes/class-custom-background.php | verified | src/admin/custom_background.rs::CustomBackground::wp_set_background_image; taxonomy-api:custom-background |
 | method | Custom_Image_Header::__construct | wp-admin/includes/class-custom-image-header.php | verified | src/admin/custom_header.rs; taxonomy-api:custom-image-header |
 | method | Custom_Image_Header::admin_page | wp-admin/includes/class-custom-image-header.php | verified | src/admin/custom_header.rs; taxonomy-api:custom-image-header |
 | method | Custom_Image_Header::ajax_header_add | wp-admin/includes/class-custom-image-header.php | verified | src/admin/custom_header.rs; taxonomy-api:custom-image-header |
