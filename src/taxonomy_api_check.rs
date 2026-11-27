@@ -1094,6 +1094,101 @@ fn dispatch(
                         fsd::wp_filesystem(ctx, &a0, &cdir, allow, b"<ABSPATH>/", b"<T>")
                     }
                     "wp_zip_file_is_valid" => fsd::wp_zip_file_is_valid(ctx, &b(0)),
+                    "wp_tempnam" => {
+                        let fname = b(0);
+                        let dir = b(1);
+                        let default_dir = b(2);
+                        let path =
+                            crate::admin::file_ops::wp_tempnam(ctx, &fname, &dir, &default_dir);
+                        let path_s = String::from_utf8_lossy(&path).into_owned();
+                        let exists = std::path::Path::new(&path_s).is_file();
+                        let size = std::fs::metadata(&path_s).map_or(-1, |m| m.len() as i64);
+                        let base = path_s.rsplit('/').next().unwrap_or("");
+                        let len_ok = base.len() <= 252;
+                        let ends_tmp = base.ends_with(".tmp");
+                        // Strip the 6-char random suffix `-XXXXXX.tmp` for deterministic comparison.
+                        let prefix = if base.len() >= 11
+                            && base.ends_with(".tmp")
+                            && base.as_bytes()[base.len() - 11] == b'-'
+                        {
+                            &base[..base.len() - 11]
+                        } else {
+                            base
+                        };
+                        let mut out = PhpArray::new();
+                        put(&mut out, "exists", Value::Bool(exists));
+                        put(&mut out, "size", Value::Int(size));
+                        put(&mut out, "len_ok", Value::Bool(len_ok));
+                        put(&mut out, "ends_tmp", Value::Bool(ends_tmp));
+                        put(&mut out, "prefix_len", Value::Int(prefix.len() as i64));
+                        if !fname.is_empty() && fname != b"." && fname != b"/" && fname != b"\\" {
+                            put(&mut out, "prefix", text(prefix));
+                        }
+                        Value::Array(out)
+                    }
+                    "wp_handle_upload_error" => {
+                        let file = step_args.first().cloned().unwrap_or(Value::Null);
+                        let msg = step_args.get(1).cloned().unwrap_or_else(|| text(""));
+                        crate::admin::file_ops::wp_handle_upload_error(&file, msg)
+                    }
+                    "wp_handle_upload" => {
+                        let file = step_args.first().cloned().unwrap_or(Value::Null);
+                        let ov = step_args.get(1).cloned().unwrap_or(Value::Bool(false));
+                        let post_act = step_args.get(2).and_then(|v| match v {
+                            Value::Null => None,
+                            other => {
+                                Some(String::from_utf8_lossy(&other.to_string_bytes()).into_owned())
+                            }
+                        });
+                        let up_dir = b(3);
+                        crate::admin::file_ops::wp_handle_upload(
+                            ctx,
+                            &file,
+                            &ov,
+                            post_act.as_deref(),
+                            &up_dir,
+                            b"http://example.com/uploads",
+                            b"<ABSPATH>/",
+                        )
+                    }
+                    "wp_handle_sideload" => {
+                        let file = step_args.first().cloned().unwrap_or(Value::Null);
+                        let ov = step_args.get(1).cloned().unwrap_or(Value::Bool(false));
+                        let post_act = step_args.get(2).and_then(|v| match v {
+                            Value::Null => None,
+                            other => {
+                                Some(String::from_utf8_lossy(&other.to_string_bytes()).into_owned())
+                            }
+                        });
+                        let up_dir = b(3);
+                        crate::admin::file_ops::wp_handle_sideload(
+                            ctx,
+                            &file,
+                            &ov,
+                            post_act.as_deref(),
+                            &up_dir,
+                            b"http://example.com/uploads",
+                            b"<ABSPATH>/",
+                        )
+                    }
+                    "unzip_file" => {
+                        crate::admin::file_ops::unzip_file(ctx, Some(&fs_direct), &b(0), &b(1))
+                    }
+                    "unzip_no_fs" => crate::admin::file_ops::unzip_file(ctx, None, &b(0), &b(1)),
+                    "_unzip_file_ziparchive" => crate::admin::file_ops::_unzip_file_ziparchive(
+                        ctx,
+                        &fs_direct,
+                        &b(0),
+                        &b(1),
+                        Vec::new(),
+                    ),
+                    "_unzip_file_pclzip" => crate::admin::file_ops::_unzip_file_pclzip(
+                        ctx,
+                        &fs_direct,
+                        &b(0),
+                        &b(1),
+                        Vec::new(),
+                    ),
                     "write_bytes" => {
                         // Hex-encoded raw bytes (e.g. minimal valid zip or corrupt zip).
                         let hex = String::from_utf8_lossy(&b(1)).into_owned();
@@ -1109,6 +1204,38 @@ fn dispatch(
                 }
             })
             .map_err(|_| QueryError::Unsupported("file_ops temp dir"))?
+        }
+        "request_filesystem_credentials" => {
+            let form_post = bytes_arg(args, 0, "");
+            let fs_type = bytes_arg(args, 1, "");
+            let error = if args.len() > 2 {
+                arg(2)
+            } else {
+                Value::Bool(false)
+            };
+            let context = bytes_arg(args, 3, "");
+            let extra = if args.len() > 4 { arg(4) } else { Value::Null };
+            let allow = args.get(5).and_then(Json::as_bool).unwrap_or(false);
+            let pagenow = args.get(6).and_then(Json::as_str).unwrap_or("");
+            let (ret, echoed) = crate::admin::file_ops::request_filesystem_credentials(
+                ctx, &form_post, &fs_type, &error, &context, &extra, allow, pagenow,
+            );
+            let mut res = PhpArray::new();
+            put(&mut res, "return", ret);
+            put(&mut res, "echo", Value::String(echoed));
+            Value::Array(res)
+        }
+        "wp_print_request_filesystem_credentials_modal" => {
+            let pagenow = args.first().and_then(Json::as_str).unwrap_or("");
+            Value::String(
+                crate::admin::file_ops::wp_print_request_filesystem_credentials_modal(ctx, pagenow),
+            )
+        }
+        "wp_underscore_audio_template" => {
+            Value::String(crate::admin::file_ops::wp_underscore_audio_template(ctx))
+        }
+        "wp_underscore_video_template" => {
+            Value::String(crate::admin::file_ops::wp_underscore_video_template(ctx))
         }
         "the_tags" => {
             let pid = arg(0);

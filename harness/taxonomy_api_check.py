@@ -1431,6 +1431,106 @@ def fs_direct_calls():
     return calls
 
 
+def file_media_ops_calls():
+    calls = []
+    # Minimal valid ZIP containing 'a.txt' ('hi') (stored, method 0).
+    valid_zip_hex = (
+        '504b030414000000000000002100d8932806020000000200000005000000612e7478746869'
+        '504b0102140014000000000000002100d89328060200000002000000050000000000000000000000000000000000612e747874'
+        '504b0506000000000100010033000000250000000000'
+    )
+    # Empty ZIP (0 entries, valid EOCD).
+    empty_zip_hex = '504b0506000000000000000000000000000000000000'
+    # wp_tempnam
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['wp_tempnam', 'hello.txt', '<T>/', '<T>/'],
+        ['wp_tempnam', 'dir/sub/report.tar.gz', '<T>/', '<T>/'],
+        ['wp_tempnam', '', '<T>/', '<T>/'],
+        ['wp_tempnam', '.', '<T>/', '<T>/'],
+        ['wp_tempnam', 'a' * 260 + '.txt', '<T>/', '<T>/'],
+    ]]})
+    # wp_handle_upload_error, wp_handle_upload, wp_handle_sideload + hooks
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['wp_handle_upload_error', {'name': 'a.txt'}, 'Custom error'],
+        ['wp_handle_upload', {'name': 'a.txt', 'tmp_name': '<T>/in.txt', 'size': 5, 'error': 0}, False, None, '<T>/uploads'],
+        ['wp_handle_upload', {'name': 'a.txt', 'tmp_name': '<T>/in.txt', 'size': 5, 'error': 1}, {'test_form': False}, None, '<T>/uploads'],
+        ['wp_handle_upload', {'name': 'a.txt', 'tmp_name': '<T>/in.txt', 'size': 5, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+        ['wp_handle_upload', {'name': 'a.txt', 'error': 'Prefilter error'}, {'test_form': False}, None, '<T>/uploads'],
+        ['put_contents', '<T>/empty.txt', ''],
+        ['wp_handle_sideload', {'name': 'empty.txt', 'tmp_name': '<T>/empty.txt', 'size': 0, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+        ['put_contents', '<T>/bad.exe', 'MZ'],
+        ['wp_handle_sideload', {'name': 'bad.exe', 'tmp_name': '<T>/bad.exe', 'size': 2, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+        ['put_contents', '<T>/ok.txt', 'hello world'],
+        ['mkdir', '<T>/uploads'],
+        ['wp_handle_sideload', {'name': 'ok.txt', 'tmp_name': '<T>/ok.txt', 'size': 11, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+        ['get_contents', '<T>/uploads/ok.txt'],
+        ['exists', '<T>/ok.txt'],
+    ]]})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['mkdir', '<T>/uploads'],
+        ['put_contents', '<T>/h.txt', 'abc'],
+        ['wp_handle_sideload', {'name': 'h.txt', 'tmp_name': '<T>/h.txt', 'size': 3, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+    ]], 'filters': {'wp_handle_sideload_prefilter': {'name': 'h.txt', 'error': 'blocked by prefilter'}}})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['mkdir', '<T>/uploads'],
+        ['put_contents', '<T>/o.txt', 'abc'],
+        ['wp_handle_sideload', {'name': 'o.txt', 'tmp_name': '<T>/o.txt', 'size': 3, 'error': 0}, {'test_form': True}, None, '<T>/uploads'],
+    ]], 'filters': {'wp_handle_sideload_overrides': {'test_form': False}}})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['mkdir', '<T>/uploads'],
+        ['put_contents', '<T>/p.txt', 'abc'],
+        ['wp_handle_sideload', {'name': 'p.txt', 'tmp_name': '<T>/p.txt', 'size': 3, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+    ]], 'filters': {'pre_move_uploaded_file': True}})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['mkdir', '<T>/uploads'],
+        ['put_contents', '<T>/w.txt', 'abc'],
+        ['wp_handle_sideload', {'name': 'w.txt', 'tmp_name': '<T>/w.txt', 'size': 3, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+    ]], 'filters': {'wp_handle_upload': {'file': 'filtered', 'url': 'u', 'type': 't'}}})
+    # unzip_file, _unzip_file_ziparchive, _unzip_file_pclzip + pre_unzip_file, unzip_file hooks
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['write_bytes', '<T>/good.zip', valid_zip_hex],
+        ['write_bytes', '<T>/empty.zip', empty_zip_hex],
+        ['write_bytes', '<T>/bad.zip', '6e6f74207a6970'],
+        ['unzip_no_fs', '<T>/good.zip', '<T>/out0'],
+        ['unzip_file', '<T>/good.zip', '<T>/out1'],
+        ['get_contents', '<T>/out1/a.txt'],
+        ['_unzip_file_ziparchive', '<T>/good.zip', '<T>/out2/'],
+        ['get_contents', '<T>/out2/a.txt'],
+        ['_unzip_file_pclzip', '<T>/good.zip', '<T>/out3/'],
+        ['get_contents', '<T>/out3/a.txt'],
+        ['_unzip_file_pclzip', '<T>/empty.zip', '<T>/out4/'],
+    ]]})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['write_bytes', '<T>/good.zip', valid_zip_hex],
+        ['unzip_file', '<T>/good.zip', '<T>/out_pre'],
+    ]], 'filters': {'pre_unzip_file': True}})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['write_bytes', '<T>/good.zip', valid_zip_hex],
+        ['unzip_file', '<T>/good.zip', '<T>/out_post'],
+    ]], 'filters': {'unzip_file': False}})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['write_bytes', '<T>/good.zip', valid_zip_hex],
+        ['unzip_file', '<T>/good.zip', '<T>/out_pcl'],
+        ['get_contents', '<T>/out_pcl/a.txt'],
+    ]], 'filters': {'unzip_file_use_ziparchive': False}})
+    # request_filesystem_credentials + wp_print_request_filesystem_credentials_modal + hooks
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/update.php', 'direct']})
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/update.php', 'ftpext', False, '', None, False, 'update.php']})
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/plugins.php', 'ftpext', True, '', None, False, 'plugins.php']})
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/update.php', 'ftpext'], 'filters': {'request_filesystem_credentials': True}})
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/update.php', 'ftpext'], 'record_hooks': ['request_filesystem_credentials']})
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/update.php', 'ftpext'], 'filters': {'fs_ftp_connection_types': {'ftp': 'FTP', 'ssh': 'SSH2'}}})
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/update.php', 'ftpext'], 'record_hooks': ['fs_ftp_connection_types']})
+    calls.append({'fn': 'wp_print_request_filesystem_credentials_modal', 'args': ['update.php']})
+    calls.append({'fn': 'wp_print_request_filesystem_credentials_modal', 'args': ['plugins.php'], 'filters': {'filesystem_method': 'ftpext'}})
+    # media-template.php: wp_underscore_audio_template, wp_underscore_video_template
+    calls.append({'fn': 'wp_underscore_audio_template', 'args': []})
+    calls.append({'fn': 'wp_underscore_audio_template', 'args': [], 'filters': {'wp_audio_extensions': ['mp3', 'ogg']}})
+    calls.append({'fn': 'wp_underscore_video_template', 'args': []})
+    calls.append({'fn': 'wp_underscore_video_template', 'args': [], 'filters': {'wp_video_extensions': ['mp4', 'webm']}})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -1865,6 +1965,7 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:adjacent-image', native, root, local, binary, config, selected, adjacent_image_calls())
         + run_suite('taxonomy-api:insert-url-form', native, root, local, binary, config, selected, insert_url_form_calls())
         + run_suite('taxonomy-api:fs-direct', native, root, local, binary, config, selected, fs_direct_calls())
+        + run_suite('taxonomy-api:file-media-ops', native, root, local, binary, config, selected, file_media_ops_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

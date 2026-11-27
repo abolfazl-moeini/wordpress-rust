@@ -886,6 +886,52 @@ foreach ($input['calls'] as $case) {
                 elseif ('get_filesystem_method' === $op) { $r = get_filesystem_method($s[0] ?? [], $s[1] ?? $tmp, $s[2] ?? false); }
                 elseif ('WP_Filesystem' === $op) { $r = WP_Filesystem($s[0] ?? false, $s[1] ?? $tmp, $s[2] ?? false); $wp_filesystem = new WP_Filesystem_Direct(null); }
                 elseif ('wp_zip_file_is_valid' === $op) { $r = wp_zip_file_is_valid($s[0]); }
+                elseif ('wp_tempnam' === $op) {
+                    $p = wp_tempnam($s[0] ?? '', $s[1] ?? ($s[2] ?? ($tmp . '/')));
+                    $base = basename($p);
+                    $prefix = preg_replace('/-[A-Za-z0-9]{6}\.tmp$/', '', $base);
+                    $r = [
+                        'exists' => is_file($p),
+                        'size' => is_file($p) ? filesize($p) : -1,
+                        'len_ok' => strlen($base) <= 252,
+                        'ends_tmp' => str_ends_with($base, '.tmp'),
+                        'prefix_len' => strlen($prefix),
+                    ];
+                    if (($s[0] ?? '') !== '' && !in_array($s[0], ['.', '/', '\\'], true)) {
+                        $r['prefix'] = $prefix;
+                    }
+                }
+                elseif ('wp_handle_upload_error' === $op) {
+                    if (!function_exists('wp_handle_upload_error')) {
+                        $dummy = ['name' => 'x', 'error' => 1];
+                        _wp_handle_upload($dummy, ['test_form' => false], null, 'wp_handle_upload');
+                    }
+                    $f = $s[0];
+                    $r = wp_handle_upload_error($f, $s[1]);
+                }
+                elseif ('wp_handle_upload' === $op || 'wp_handle_sideload' === $op) {
+                    $f = $s[0];
+                    $ov = $s[1] ?? false;
+                    $old_post = $_POST;
+                    if (isset($s[2]) && null !== $s[2]) { $_POST['action'] = $s[2]; } else { unset($_POST['action']); }
+                    $up_dir = $s[3] ?? ($tmp . '/uploads');
+                    $up_cb = static function () use ($up_dir) {
+                        return ['path' => $up_dir, 'url' => 'http://example.com/uploads', 'subdir' => '', 'basedir' => $up_dir, 'baseurl' => 'http://example.com/uploads', 'error' => false];
+                    };
+                    add_filter('upload_dir', $up_cb, 999);
+                    $r = ('wp_handle_upload' === $op) ? wp_handle_upload($f, $ov) : wp_handle_sideload($f, $ov);
+                    remove_filter('upload_dir', $up_cb, 999);
+                    $_POST = $old_post;
+                }
+                elseif ('unzip_file' === $op) { $r = unzip_file($s[0], $s[1]); }
+                elseif ('unzip_no_fs' === $op) {
+                    $saved_fs = $wp_filesystem;
+                    $wp_filesystem = null;
+                    $r = unzip_file($s[0], $s[1]);
+                    $wp_filesystem = $saved_fs;
+                }
+                elseif ('_unzip_file_ziparchive' === $op) { $r = _unzip_file_ziparchive($s[0], trailingslashit($s[1])); }
+                elseif ('_unzip_file_pclzip' === $op) { $r = _unzip_file_pclzip($s[0], trailingslashit($s[1])); }
                 elseif ('write_bytes' === $op) { $r = (false !== file_put_contents($s[0], hex2bin($s[1]))); }
                 else { $r = $wp_filesystem->$op(...$s); }
                 $val[] = $norm($r);
@@ -893,6 +939,41 @@ foreach ($input['calls'] as $case) {
             $trace = $norm($trace);
             chdir($old_cwd);
             exec('rm -rf ' . escapeshellarg($tmp));
+            break;
+        }
+        case 'request_filesystem_credentials': {
+            remove_all_filters('filesystem_method', 99);
+            $old_pagenow = $GLOBALS['pagenow'] ?? null;
+            if (isset($cargs[6])) { $GLOBALS['pagenow'] = $cargs[6]; }
+            ob_start();
+            $ret = request_filesystem_credentials($cargs[0] ?? '', $cargs[1] ?? '', $cargs[2] ?? false, $cargs[3] ?? '', $cargs[4] ?? null, $cargs[5] ?? false);
+            $echoed = ob_get_clean();
+            if (null === $old_pagenow) { unset($GLOBALS['pagenow']); } else { $GLOBALS['pagenow'] = $old_pagenow; }
+            $val = ['return' => $ret, 'echo' => $echoed];
+            break;
+        }
+        case 'wp_print_request_filesystem_credentials_modal': {
+            remove_all_filters('filesystem_method', 99);
+            $old_pagenow = $GLOBALS['pagenow'] ?? null;
+            if (isset($cargs[0])) { $GLOBALS['pagenow'] = $cargs[0]; }
+            ob_start();
+            wp_print_request_filesystem_credentials_modal();
+            $val = ob_get_clean();
+            if (null === $old_pagenow) { unset($GLOBALS['pagenow']); } else { $GLOBALS['pagenow'] = $old_pagenow; }
+            break;
+        }
+        case 'wp_underscore_audio_template': {
+            require_once ABSPATH . 'wp-includes/media-template.php';
+            ob_start();
+            wp_underscore_audio_template();
+            $val = ob_get_clean();
+            break;
+        }
+        case 'wp_underscore_video_template': {
+            require_once ABSPATH . 'wp-includes/media-template.php';
+            ob_start();
+            wp_underscore_video_template();
+            $val = ob_get_clean();
             break;
         }
         case 'the_tags': {

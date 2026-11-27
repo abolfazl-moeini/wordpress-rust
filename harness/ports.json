@@ -59183,5 +59183,131 @@
     "cases": [
       "taxonomy-api:fs-direct"
     ]
+  },
+  "function:wp-admin/includes/file.php:wp_tempnam": {
+    "rust": "src/admin/file_ops.rs::wp_tempnam",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_handle_upload_error": {
+    "rust": "src/admin/file_ops.rs::wp_handle_upload_error",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:_wp_handle_upload": {
+    "rust": "src/admin/file_ops.rs::_wp_handle_upload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_handle_upload": {
+    "rust": "src/admin/file_ops.rs::wp_handle_upload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_handle_sideload": {
+    "rust": "src/admin/file_ops.rs::wp_handle_sideload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:unzip_file": {
+    "rust": "src/admin/file_ops.rs::unzip_file",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:_unzip_file_ziparchive": {
+    "rust": "src/admin/file_ops.rs::_unzip_file_ziparchive",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:_unzip_file_pclzip": {
+    "rust": "src/admin/file_ops.rs::_unzip_file_pclzip",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:request_filesystem_credentials": {
+    "rust": "src/admin/file_ops.rs::request_filesystem_credentials",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_print_request_filesystem_credentials_modal": {
+    "rust": "src/admin/file_ops.rs::wp_print_request_filesystem_credentials_modal",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:pre_move_uploaded_file": {
+    "rust": "src/admin/file_ops.rs::_wp_handle_upload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:wp_handle_upload": {
+    "rust": "src/admin/file_ops.rs::_wp_handle_upload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:pre_unzip_file": {
+    "rust": "src/admin/file_ops.rs::_unzip_file_ziparchive",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:unzip_file": {
+    "rust": "src/admin/file_ops.rs::_unzip_file_ziparchive",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:request_filesystem_credentials": {
+    "rust": "src/admin/file_ops.rs::request_filesystem_credentials",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:fs_ftp_connection_types": {
+    "rust": "src/admin/file_ops.rs::request_filesystem_credentials",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:dynamic: \"{$action}_prefilter\", $file ); /** * Filters the override parameters for a file before it is uploaded to WordPress. * * The dynamic portion of the hook name, `$action`, refers to the post action. * * Possible hook names include: * * - `wp_handle_sideload_overrides` * - `wp_handle_upload_overrides` * * @since 5.7.0 * * @param array|false $overrides An array of override parameters for this file. Boolean false if none are * provided. See {@see _wp_handle_upload()}. * @param array $file { * Reference to a single element from `$_FILES`. * * @type string $name The original name of the file on the client machine. * @type string $type The mime type of the file, if the browser provided this information. * @type string $tmp_name The temporary filename of the file in which the uploaded file was stored on the server. * @type int $size The size, in bytes, of the uploaded file. * @type int $error The error code associated with this file upload. * } */ $overrides = apply_filters( \"{$action}_overrides\", $overrides, $file ); // You may define your own function and pass the name in $overrides['upload_error_handler']. $upload_error_handler = 'wp_handle_upload_error'; if ( isset( $overrides['upload_error_handler'] ) ) { $upload_error_handler = $overrides['upload_error_handler']; } // You may have had one or more 'wp_handle_upload_prefilter' functions error out the file. Handle that gracefully. if ( isset( $file['error'] ) && ! is_numeric( $file['error'] ) && $file['error'] ) { return call_user_func_array( $upload_error_handler, array( &$file": {
+    "rust": "src/admin/file_ops.rs::_wp_handle_upload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:dynamic: \"{$action}_overrides\", $overrides, $file ); // You may define your own function and pass the name in $overrides['upload_error_handler']. $upload_error_handler = 'wp_handle_upload_error'; if ( isset( $overrides['upload_error_handler']": {
+    "rust": "src/admin/file_ops.rs::_wp_handle_upload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-includes/media-template.php:wp_underscore_audio_template": {
+    "rust": "src/admin/file_ops.rs::wp_underscore_audio_template",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-includes/media-template.php:wp_underscore_video_template": {
+    "rust": "src/admin/file_ops.rs::wp_underscore_video_template",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/taxonomy.php:wp_create_categories": {
+    "rust": "wp-includes/wprs-query/src/term_admin.rs::wp_create_categories",
+    "cases": [
+      "taxonomy-api:admin-taxonomy"
+    ]
   }
 }
