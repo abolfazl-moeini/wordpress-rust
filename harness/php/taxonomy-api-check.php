@@ -1148,6 +1148,19 @@ foreach ($input['calls'] as $case) {
             $wp_rewrite->set_permalink_structure($old_struct);
             break;
         }
+        case 'wp_print_media_templates': {
+            require_once ABSPATH . 'wp-includes/media-template.php';
+            ob_start();
+            wp_print_media_templates();
+            $val = ob_get_clean();
+            break;
+        }
+        case 'wp_get_image_encode_quality':
+            $val = wp_get_image_encode_quality($cargs[0] ?? 'image/jpeg', $cargs[1] ?? [], $cargs[2] ?? null);
+            break;
+        case 'wp_get_image_editor_output_format':
+            $val = wp_get_image_editor_output_format($cargs[0] ?? '', $cargs[1] ?? '');
+            break;
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();

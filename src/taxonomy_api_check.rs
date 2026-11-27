@@ -1453,6 +1453,30 @@ fn dispatch(
             crate::admin::media_ops::wp_check_split_nav_menu_terms(&bytes_arg(args, 3, ""))
         }
         "post_format_rewrite_slug" => crate::admin::media_ops::post_format_rewrite_slug(ctx),
+        "wp_print_media_templates" => {
+            Value::String(crate::admin::media_ops::wp_print_media_templates(ctx))
+        }
+        "wp_get_image_encode_quality" => {
+            let size = if args.len() > 1 {
+                arg(1)
+            } else {
+                Value::Array(PhpArray::new())
+            };
+            let def_q = args.get(2).and_then(Json::as_i64);
+            Value::Int(crate::admin::media_ops::wp_get_image_encode_quality(
+                ctx,
+                &bytes_arg(args, 0, "image/jpeg"),
+                &size,
+                def_q,
+            ))
+        }
+        "wp_get_image_editor_output_format" => {
+            crate::admin::media_ops::wp_get_image_editor_output_format(
+                ctx,
+                &bytes_arg(args, 0, ""),
+                &bytes_arg(args, 1, ""),
+            )
+        }
         "permastruct_rewrite_rules_hook" => {
             let rw = Rewrite::new("/%postname%/", "", "", 0, true);
             let rules = rw.rewrite_rules_with(&mut |hook, rs| {

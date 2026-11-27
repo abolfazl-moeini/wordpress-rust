@@ -1700,6 +1700,31 @@ def media_more_calls():
     return calls
 
 
+def media_templates_calls():
+    calls = []
+    # wp_print_media_templates + 7 hooks in wp-includes/media-template.php
+    calls.append({'fn': 'wp_print_media_templates', 'args': [], 'record_hooks': [
+        'pre-upload-ui', 'pre-plupload-upload-ui', 'post-plupload-upload-ui',
+        'post-upload-ui', 'image_size_names_choose', 'disable_captions',
+        'print_media_templates',
+    ]})
+    # wp_get_image_encode_quality + wp_editor_set_quality + jpeg_quality
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {'width': 800, 'height': 600}, None]})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/webp', {}, None]})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/png', {}, 90]})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {'width': 100}, None], 'record_hooks': ['wp_editor_set_quality', 'jpeg_quality']})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {}, None], 'filters': {'wp_editor_set_quality': 75}})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {}, None], 'filters': {'jpeg_quality': 60}})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {}, None], 'filters': {'jpeg_quality': 0}})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {}, None], 'filters': {'jpeg_quality': 150}})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {}, None], 'filters': {'jpeg_quality': 'bad'}})
+    # wp_get_image_editor_output_format + image_editor_output_format
+    calls.append({'fn': 'wp_get_image_editor_output_format', 'args': ['/tmp/a.heic', 'image/heic']})
+    calls.append({'fn': 'wp_get_image_editor_output_format', 'args': ['/tmp/a.jpg', 'image/jpeg'], 'record_hooks': ['image_editor_output_format']})
+    calls.append({'fn': 'wp_get_image_editor_output_format', 'args': ['/tmp/a.jpg', 'image/jpeg'], 'filters': {'image_editor_output_format': {'image/png': 'image/webp'}}})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -2138,6 +2163,7 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:media-ops', native, root, local, binary, config, selected, media_ops_calls())
         + run_suite('taxonomy-api:media-upload-hooks', native, root, local, binary, config, selected, media_upload_hook_calls())
         + run_suite('taxonomy-api:media-more', native, root, local, binary, config, selected, media_more_calls())
+        + run_suite('taxonomy-api:media-templates', native, root, local, binary, config, selected, media_templates_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

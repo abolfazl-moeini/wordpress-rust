@@ -1639,3 +1639,120 @@ pub(crate) fn post_format_rewrite_slug<C: HookContext>(ctx: &mut C) -> Value {
         Value::Bool(false)
     }
 }
+
+/// `wp_print_media_templates()` (`wp-includes/media-template.php`).
+pub(crate) fn wp_print_media_templates(ctx: &mut Ctx) -> Vec<u8> {
+    wprs_hooks::do_action(ctx, "pre-upload-ui", &[]);
+    wprs_hooks::do_action(ctx, "pre-plupload-upload-ui", &[]);
+    wprs_hooks::do_action(ctx, "post-plupload-upload-ui", &[]);
+    wprs_hooks::do_action(ctx, "post-upload-ui", &[]);
+
+    let mut default_sizes = PhpArray::new();
+    default_sizes.insert(key("thumbnail"), text("Thumbnail"));
+    default_sizes.insert(key("medium"), text("Medium"));
+    default_sizes.insert(key("large"), text("Large"));
+    default_sizes.insert(key("full"), text("Full Size"));
+    let _ = apply_filters(
+        ctx,
+        "image_size_names_choose",
+        Value::Array(default_sizes.clone()),
+        &[],
+    );
+    let _ = apply_filters(
+        ctx,
+        "image_size_names_choose",
+        Value::Array(default_sizes.clone()),
+        &[],
+    );
+    let _ = apply_filters(ctx, "disable_captions", text(""), &[]);
+    let _ = apply_filters(ctx, "disable_captions", text(""), &[]);
+    let _ = apply_filters(
+        ctx,
+        "image_size_names_choose",
+        Value::Array(default_sizes),
+        &[],
+    );
+
+    let site = crate::admin::page::option_bytes(ctx, "siteurl")
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
+    let view = if crate::admin::page::option_bytes(ctx, "wp_attachment_pages_enabled")
+        .is_ok_and(|b| b == b"1")
+    {
+        "View attachment page"
+    } else {
+        "View media file"
+    };
+    let title_raw = crate::login::bloginfo_display(ctx, "name", "blogname").unwrap_or_default();
+    let title = wprs_formatting::escaping::esc_js(ctx, &title_raw)
+        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+        .unwrap_or_else(|_| String::from_utf8_lossy(&title_raw).into_owned());
+    let html = crate::admin::media_enqueue::MEDIA_TEMPLATES
+        .replace("{site}", &site)
+        .replace("{view_media_text}", view)
+        .replace("{site_title}", &title);
+
+    let mut out = b"\n".to_vec();
+    out.extend_from_slice(html.as_bytes());
+    wprs_hooks::do_action(ctx, "print_media_templates", &[]);
+    out
+}
+
+/// `wp_get_image_encode_quality( $mime_type, $size = array(), $default_quality = null )`
+/// (`wp-includes/media.php`).
+pub(crate) fn wp_get_image_encode_quality<C: HookContext>(
+    ctx: &mut C,
+    mime_type: &[u8],
+    size: &Value,
+    default_quality: Option<i64>,
+) -> i64 {
+    let default_q = default_quality.unwrap_or(if mime_type == b"image/webp" { 86 } else { 82 });
+    let mut quality = apply_filters(
+        ctx,
+        "wp_editor_set_quality",
+        Value::Int(default_q),
+        &[Value::String(mime_type.to_vec()), size.clone()],
+    );
+    if mime_type == b"image/jpeg" {
+        quality = apply_filters(ctx, "jpeg_quality", quality, &[text("image_resize")]);
+    }
+    let is_num = match &quality {
+        Value::Int(_) | Value::Float(_) => true,
+        Value::String(s) => {
+            let t = String::from_utf8_lossy(s);
+            let t = t.trim();
+            !t.is_empty() && (t.parse::<i64>().is_ok() || t.parse::<f64>().is_ok())
+        }
+        _ => false,
+    };
+    let mut q = if is_num { quality.to_int() } else { default_q };
+    if !(0..=100).contains(&q) {
+        q = default_q;
+    }
+    if q == 0 {
+        q = 1;
+    }
+    q
+}
+
+/// `wp_get_image_editor_output_format( $filename, $mime_type )` (`wp-includes/media.php`).
+pub(crate) fn wp_get_image_editor_output_format<C: HookContext>(
+    ctx: &mut C,
+    filename: &[u8],
+    mime_type: &[u8],
+) -> Value {
+    let mut out = PhpArray::new();
+    out.insert(key("image/heic"), text("image/jpeg"));
+    out.insert(key("image/heif"), text("image/jpeg"));
+    out.insert(key("image/heic-sequence"), text("image/jpeg"));
+    out.insert(key("image/heif-sequence"), text("image/jpeg"));
+    apply_filters(
+        ctx,
+        "image_editor_output_format",
+        Value::Array(out),
+        &[
+            Value::String(filename.to_vec()),
+            Value::String(mime_type.to_vec()),
+        ],
+    )
+}
