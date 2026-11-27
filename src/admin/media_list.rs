@@ -308,10 +308,9 @@ pub(crate) fn prepare(ctx: &mut Ctx, admin: &mut Admin, args: &PhpArray) -> Resu
     for (id, title, content) in HELP {
         admin
             .screen
-            .help_tabs
-            .push((id.into(), title.into(), content.into()));
+            .add_help((id.into(), title.into(), content.into()));
     }
-    admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/media-library-screen/\">Documentation on Media Library</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+    admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/media-library-screen/\">Documentation on Media Library</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
     let table = Table {
         args: args.clone(),
         mode,

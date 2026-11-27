@@ -37,7 +37,7 @@ pub(super) fn edit(
     admin.parent_file = "edit-comments.php".into();
     admin.submenu_file = Some("edit-comments.php".into());
     admin.title = "Edit Comment".into();
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "overview".into(),
         "Overview".into(),
         concat!(
@@ -46,12 +46,12 @@ pub(super) fn edit(
         )
         .into(),
     ));
-    admin.screen.help_sidebar = concat!(
+    admin.screen.set_help_sidebar(concat!(
         "<p><strong>For more information:</strong></p>",
         "<p><a href=\"https://wordpress.org/documentation/article/comments-screen/\">Documentation on Comments</a></p>",
         "<p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>",
     )
-    .into();
+    .into());
     admin.enqueue_script("comment")?;
 
     let comment = find_comment(ctx, id)?;

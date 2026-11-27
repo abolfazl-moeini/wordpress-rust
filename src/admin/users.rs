@@ -640,12 +640,12 @@ fn count_posts(ctx: &mut Ctx, ids: &[i64]) -> Result<Vec<(i64, i64)>> {
 }
 
 fn help(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "overview".into(),
         "Overview".into(),
         "<p>This screen lists all the existing users for your site. Each user has one of five defined roles as set by the site admin: Site Administrator, Editor, Author, Contributor, or Subscriber. Users with roles other than Administrator will see fewer options in the dashboard navigation when they are logged in, based on their role.</p><p>To add a new user for your site, click the Add User button at the top of the screen or Add User in the Users menu section.</p>".into(),
     ));
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "screen-content".into(),
         "Screen Content".into(),
         "<p>You can customize the display of this screen in a number of ways:</p><ul><li>You can hide/display columns based on your needs and decide how many users to list per screen using the Screen Options tab.</li><li>You can filter the list of users by User Role using the text links above the users list to show All, Administrator, Editor, Author, Contributor, or Subscriber. The default view is to show all users. Unused User Roles are not listed.</li><li>You can view all posts made by a user by clicking on the number under the Posts column.</li></ul>".into(),
@@ -659,9 +659,8 @@ fn help(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     actions.push_str("</ul>");
     admin
         .screen
-        .help_tabs
-        .push(("action-links".into(), "Available Actions".into(), actions));
-    admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/users-screen/\">Documentation on Managing Users</a></p><p><a href=\"https://wordpress.org/documentation/article/roles-and-capabilities/\">Descriptions of Roles and Capabilities</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+        .add_help(("action-links".into(), "Available Actions".into(), actions));
+    admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/users-screen/\">Documentation on Managing Users</a></p><p><a href=\"https://wordpress.org/documentation/article/roles-and-capabilities/\">Descriptions of Roles and Capabilities</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
     Ok(())
 }
 

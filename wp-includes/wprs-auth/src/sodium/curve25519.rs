@@ -7,9 +7,28 @@
 //! `Util::mul` (which only looks at `size + 1` low bits of its second operand).
 
 use super::{SodiumError, util};
+use std::cell::Cell;
 use std::cmp::Ordering;
 use std::num::Wrapping;
 use wprs_php::{Key, Value};
+
+thread_local! {
+    static CORE32_FAST_MULT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Run `f` using `ParagonIE_Sodium_Core32_Int64::mulInt64Fast` semantics (matching
+/// `ParagonIE_Sodium_Core32_Ed25519::verify_detached`, which sets `$fastMult = true`).
+pub fn with_core32_fast_mult<T>(f: impl FnOnce() -> T) -> T {
+    struct Guard(bool);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            CORE32_FAST_MULT.with(|c| c.set(self.0));
+        }
+    }
+    let prev = CORE32_FAST_MULT.with(|c| c.replace(true));
+    let _g = Guard(prev);
+    f()
+}
 
 type W = Wrapping<i64>;
 
@@ -19,6 +38,17 @@ fn W(v: i64) -> W {
 }
 
 fn mul(a: W, b: W, size: i64) -> W {
+    if CORE32_FAST_MULT.with(Cell::get) {
+        let ia = super::core32::Int64::from_ints(a.0 & 0xffff_ffff, (a.0 >> 32) & 0xffff_ffff);
+        let ib = super::core32::Int64::from_ints(b.0 & 0xffff_ffff, (b.0 >> 32) & 0xffff_ffff);
+        if let Ok(p) = ia.mul_int64_fast(&ib) {
+            let v = ((p.limbs[0] & 0xffff) << 48)
+                | ((p.limbs[1] & 0xffff) << 32)
+                | ((p.limbs[2] & 0xffff) << 16)
+                | (p.limbs[3] & 0xffff);
+            return Wrapping(v);
+        }
+    }
     Wrapping(util::mul_ints(a.0, b.0, size))
 }
 
