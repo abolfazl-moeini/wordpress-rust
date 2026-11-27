@@ -101,6 +101,7 @@ mod post_api_check;
 mod post_api_vectors;
 mod post_template;
 mod post_type_vectors;
+mod posts_list_table_vectors;
 mod render_vectors;
 mod requests_vectors;
 mod rest_route_vectors;

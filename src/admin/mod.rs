@@ -51,6 +51,7 @@ pub(crate) mod plugin_api;
 mod plugin_install;
 mod plugins;
 pub(crate) mod post_ajax;
+pub(crate) mod posts_list_table_api;
 mod pre_admin;
 mod privacy;
 mod privacy_export;

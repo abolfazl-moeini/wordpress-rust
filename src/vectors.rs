@@ -6056,6 +6056,18 @@ const VECTORS: &[(&str, Replay)] = &[
         "Theme_Installer_Skin::__construct",
         crate::upgrader_skins_extra_vectors::evaluate,
     ),
+    (
+        "WP_Posts_List_Table::__construct",
+        crate::posts_list_table_vectors::evaluate,
+    ),
+    (
+        "WP_Posts_List_Table::extra_tablenav",
+        crate::posts_list_table_vectors::evaluate,
+    ),
+    (
+        "WP_Posts_List_Table::column_title",
+        crate::posts_list_table_vectors::evaluate,
+    ),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),
