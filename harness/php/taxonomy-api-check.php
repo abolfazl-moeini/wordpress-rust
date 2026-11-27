@@ -1097,6 +1097,57 @@ foreach ($input['calls'] as $case) {
         case 'wp_media_attach_action':
             $val = wp_media_attach_action($cargs[0] ?? 0, $cargs[1] ?? 'attach');
             break;
+        case 'media_buttons': {
+            ob_start();
+            media_buttons($cargs[0] ?? 'content');
+            $val = ob_get_clean();
+            break;
+        }
+        case 'attachment_submitbox_metadata': {
+            $old_post = $GLOBALS['post'] ?? null;
+            $GLOBALS['post'] = $cargs[0];
+            ob_start();
+            attachment_submitbox_metadata();
+            $val = ob_get_clean();
+            if (null === $old_post) { unset($GLOBALS['post']); } else { $GLOBALS['post'] = $old_post; }
+            break;
+        }
+        case 'media_handle_sideload':
+            $val = media_handle_sideload($cargs[0] ?? [], $cargs[1] ?? 0);
+            break;
+        case 'media_upload_form_handler': {
+            $old_req = $_REQUEST;
+            $old_post = $_POST;
+            $_REQUEST['_wpnonce'] = wp_create_nonce('media-form');
+            $_POST = [];
+            $val = media_upload_form_handler();
+            $_REQUEST = $old_req;
+            $_POST = $old_post;
+            break;
+        }
+        case '_wp_check_for_scheduled_split_terms':
+            $val = _wp_check_for_scheduled_split_terms();
+            break;
+        case '_wp_check_split_nav_menu_terms':
+            $val = _wp_check_split_nav_menu_terms($cargs[0] ?? 0, $cargs[1] ?? 0, $cargs[2] ?? 0, $cargs[3] ?? 'category');
+            break;
+        case 'post_format_rewrite_slug': {
+            $old_struct = $wp_rewrite->permalink_structure;
+            $wp_rewrite->set_permalink_structure('/%postname%/');
+            create_initial_taxonomies();
+            $tax = get_taxonomy('post_format');
+            $val = is_array($tax->rewrite) ? $tax->rewrite['slug'] : false;
+            $wp_rewrite->set_permalink_structure($old_struct);
+            break;
+        }
+        case 'permastruct_rewrite_rules_hook': {
+            $old_struct = $wp_rewrite->permalink_structure;
+            $wp_rewrite->set_permalink_structure('/%postname%/');
+            $rules = $wp_rewrite->rewrite_rules();
+            $val = isset($rules['custom-cat/?$']);
+            $wp_rewrite->set_permalink_structure($old_struct);
+            break;
+        }
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();

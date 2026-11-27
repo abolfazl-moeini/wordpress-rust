@@ -1433,6 +1433,52 @@ fn dispatch(
             let action = args.get(1).and_then(Json::as_str).unwrap_or("attach");
             crate::admin::media_ops::wp_media_attach_action(arg(0).to_int(), action)
         }
+        "media_buttons" => {
+            let ed = bytes_arg(args, 0, "content");
+            let inst = args.get(1).and_then(Json::as_i64).unwrap_or(1);
+            let enq = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+            Value::String(crate::admin::media_ops::media_buttons(ctx, &ed, inst, enq))
+        }
+        "attachment_submitbox_metadata" => Value::String(
+            crate::admin::media_ops::attachment_submitbox_metadata(ctx, &arg(0)),
+        ),
+        "media_handle_sideload" => {
+            crate::admin::media_ops::media_handle_sideload(ctx, &arg(0), b"/tmp")
+        }
+        "media_upload_form_handler" => crate::admin::media_ops::media_upload_form_handler(),
+        "_wp_check_for_scheduled_split_terms" => {
+            crate::admin::media_ops::wp_check_for_scheduled_split_terms(true)
+        }
+        "_wp_check_split_nav_menu_terms" => {
+            crate::admin::media_ops::wp_check_split_nav_menu_terms(&bytes_arg(args, 3, ""))
+        }
+        "post_format_rewrite_slug" => crate::admin::media_ops::post_format_rewrite_slug(ctx),
+        "permastruct_rewrite_rules_hook" => {
+            let rw = Rewrite::new("/%postname%/", "", "", 0, true);
+            let rules = rw.rewrite_rules_with(&mut |hook, rs| {
+                let mut arr = PhpArray::new();
+                for (k, v) in rs.0 {
+                    arr.insert(Key::from_bytes(k.into_bytes()), text(&v));
+                }
+                let filtered = wprs_hooks::apply_filters(ctx, hook, Value::Array(arr), &[]);
+                let mut out = Vec::new();
+                if let Value::Array(a) = filtered {
+                    for (k, v) in a.iter() {
+                        let ks = match k {
+                            Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                            Key::Int(n) => n.to_string(),
+                        };
+                        out.push((
+                            ks,
+                            String::from_utf8_lossy(&v.to_string_bytes()).into_owned(),
+                        ));
+                    }
+                }
+                Ok::<_, ()>(wprs_query::rewrite::Rules(out))
+            });
+            let found = rules.is_ok_and(|r| r.0.iter().any(|(k, _)| k == "custom-cat/?$"));
+            Value::Bool(found)
+        }
         "the_tags" => {
             let pid = arg(0);
             let before = if args.len() > 1 { arg(1) } else { Value::Null };

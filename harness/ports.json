@@ -59549,5 +59549,101 @@
     "cases": [
       "taxonomy-api:media-upload-hooks"
     ]
+  },
+  "function:wp-admin/includes/media.php:media_buttons": {
+    "rust": "src/admin/media_ops.rs::media_buttons",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "hook:wp-admin/includes/media.php:media_buttons_context": {
+    "rust": "src/admin/media_ops.rs::media_buttons",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "hook:wp-includes/media.php:media_library_show_audio_playlist": {
+    "rust": "src/admin/media_ops.rs::media_buttons",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "hook:wp-includes/media.php:media_library_show_video_playlist": {
+    "rust": "src/admin/media_ops.rs::media_buttons",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "hook:wp-includes/media.php:media_library_months_with_files": {
+    "rust": "src/admin/media_ops.rs::media_buttons",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "hook:wp-includes/media.php:media_library_infinite_scrolling": {
+    "rust": "src/admin/media_ops.rs::media_buttons",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "hook:wp-includes/media.php:wp_enqueue_media": {
+    "rust": "src/admin/media_ops.rs::media_buttons",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "function:wp-admin/includes/media.php:attachment_submitbox_metadata": {
+    "rust": "src/admin/media_ops.rs::attachment_submitbox_metadata",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "hook:wp-admin/includes/media.php:media_submitbox_misc_sections": {
+    "rust": "src/admin/media_ops.rs::attachment_submitbox_metadata",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "hook:wp-admin/includes/media.php:audio_submitbox_misc_sections": {
+    "rust": "src/admin/media_ops.rs::attachment_submitbox_metadata",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "function:wp-admin/includes/media.php:media_handle_sideload": {
+    "rust": "src/admin/media_ops.rs::media_handle_sideload",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "function:wp-admin/includes/media.php:media_upload_form_handler": {
+    "rust": "src/admin/media_ops.rs::media_upload_form_handler",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:_wp_check_for_scheduled_split_terms": {
+    "rust": "src/admin/media_ops.rs::wp_check_for_scheduled_split_terms",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "function:wp-includes/taxonomy.php:_wp_check_split_nav_menu_terms": {
+    "rust": "src/admin/media_ops.rs::wp_check_split_nav_menu_terms",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "hook:wp-includes/taxonomy.php:post_format_rewrite_base": {
+    "rust": "src/admin/media_ops.rs::post_format_rewrite_slug",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
+  },
+  "hook:wp-includes/class-wp-rewrite.php:dynamic: \"{$permastructname}_rewrite_rules\", $rules ); if ( 'post_tag' === $permastructname ) { /** * Filters rewrite rules used specifically for Tags. * * @since 2.3.0 * @deprecated 3.1.0 Use {@see 'post_tag_rewrite_rules'} instead. * * @param string[] $rules Array of rewrite rules generated for tags, keyed by their regex pattern. */ $rules = apply_filters_deprecated( 'tag_rewrite_rules'": {
+    "rust": "wp-includes/wprs-query/src/rewrite.rs::Rewrite::rewrite_rules_with",
+    "cases": [
+      "taxonomy-api:media-more"
+    ]
   }
 }

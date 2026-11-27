@@ -1663,6 +1663,43 @@ def media_upload_hook_calls():
     return calls
 
 
+def media_more_calls():
+    calls = []
+    # media_buttons + wp_enqueue_media hooks (first call runs wp_enqueue_media!)
+    calls.append({'fn': 'media_buttons', 'args': ['content', 1, True], 'record_hooks': [
+        'media_library_show_audio_playlist',
+        'media_library_show_video_playlist',
+        'media_library_months_with_files',
+        'media_library_infinite_scrolling',
+        'wp_enqueue_media',
+        'media_buttons_context',
+    ]})
+    calls.append({'fn': 'media_buttons', 'args': ['bio', 2, False], 'filters': {'media_buttons_context': '<span>extra</span>'}})
+    calls.append({'fn': 'media_buttons', 'args': ['x', 3, False], 'filters': {'media_buttons_context': '</a>broken'}})
+    # attachment_submitbox_metadata + media_submitbox_misc_sections + audio_submitbox_misc_sections
+    aud_post = {'__class': 'stdClass', 'ID': 0, 'post_author': 0, 'post_parent': 0, 'post_mime_type': 'audio/mpeg'}
+    img_post = {'__class': 'stdClass', 'ID': 0, 'post_author': 0, 'post_parent': 0, 'post_mime_type': 'image/jpeg'}
+    calls.append({'fn': 'attachment_submitbox_metadata', 'args': [img_post]})
+    calls.append({'fn': 'attachment_submitbox_metadata', 'args': [aud_post], 'record_hooks': [
+        'media_submitbox_misc_sections', 'audio_submitbox_misc_sections',
+    ]})
+    calls.append({'fn': 'attachment_submitbox_metadata', 'args': [img_post], 'filters': {'media_meta': '100x200'}})
+    # media_handle_sideload (error path)
+    calls.append({'fn': 'media_handle_sideload', 'args': [{'name': 'missing.txt', 'tmp_name': '/nonexistent-wprs-file', 'size': 0, 'error': 0}, 0]})
+    calls.append({'fn': 'media_handle_sideload', 'args': [{'name': 'err.txt', 'tmp_name': '', 'size': 0, 'error': 1}, 0]})
+    # media_upload_form_handler
+    calls.append({'fn': 'media_upload_form_handler', 'args': []})
+    # taxonomy.php split helpers + post_format_rewrite_base hook
+    calls.append({'fn': '_wp_check_for_scheduled_split_terms', 'args': []})
+    calls.append({'fn': '_wp_check_split_nav_menu_terms', 'args': [10, 20, 30, 'category']})
+    calls.append({'fn': 'post_format_rewrite_slug', 'args': [], 'record_hooks': ['post_format_rewrite_base']})
+    calls.append({'fn': 'post_format_rewrite_slug', 'args': [], 'filters': {'post_format_rewrite_base': 'format'}})
+    calls.append({'fn': 'post_format_rewrite_slug', 'args': [], 'filters': {'post_format_rewrite_base': False}})
+    # class-wp-rewrite.php dynamic {$permastructname}_rewrite_rules hook
+    calls.append({'fn': 'permastruct_rewrite_rules_hook', 'args': [], 'filters': {'category_rewrite_rules': {'custom-cat/?$': 'index.php?category_name=x'}}})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -2100,6 +2137,7 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:file-media-ops', native, root, local, binary, config, selected, file_media_ops_calls())
         + run_suite('taxonomy-api:media-ops', native, root, local, binary, config, selected, media_ops_calls())
         + run_suite('taxonomy-api:media-upload-hooks', native, root, local, binary, config, selected, media_upload_hook_calls())
+        + run_suite('taxonomy-api:media-more', native, root, local, binary, config, selected, media_more_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

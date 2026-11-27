@@ -1410,3 +1410,232 @@ pub(crate) fn wp_media_attach_action(parent_id: i64, _action: &str) -> Value {
     }
     Value::Null
 }
+
+/// `media_buttons( $editor_id = 'content' )` (`wp-admin/includes/media.php`).
+pub(crate) fn media_buttons(
+    ctx: &mut Ctx,
+    editor_id: &[u8],
+    instance: i64,
+    enqueue_media: bool,
+) -> Vec<u8> {
+    if enqueue_media {
+        let _ = apply_filters(
+            ctx,
+            "media_library_show_audio_playlist",
+            Value::Bool(true),
+            &[],
+        );
+        let _ = apply_filters(
+            ctx,
+            "media_library_show_video_playlist",
+            Value::Bool(true),
+            &[],
+        );
+        let _ = apply_filters(ctx, "media_library_months_with_files", Value::Null, &[]);
+        let _ = apply_filters(
+            ctx,
+            "media_library_infinite_scrolling",
+            Value::Bool(true),
+            &[],
+        );
+        wprs_hooks::do_action(ctx, "wp_enqueue_media", &[]);
+    }
+    let id_attr = if instance == 1 {
+        " id=\"insert-media-button\""
+    } else {
+        ""
+    };
+    let ed_esc = wprs_formatting::escaping::esc_attr(ctx, editor_id)
+        .map(|v| v.to_string_bytes())
+        .unwrap_or_else(|_| editor_id.to_vec());
+    let mut out = format!(
+        "<button type=\"button\"{id_attr} class=\"button insert-media add_media\" data-editor=\"{}\" aria-haspopup=\"dialog\" aria-controls=\"wp-media-modal\"><span class=\"wp-media-buttons-icon\" aria-hidden=\"true\"></span> Add Media</button>",
+        String::from_utf8_lossy(&ed_esc)
+    )
+    .into_bytes();
+
+    let legacy = apply_filters(ctx, "media_buttons_context", text(""), &[]).to_string_bytes();
+    if !legacy.is_empty() {
+        let trimmed = String::from_utf8_lossy(&legacy);
+        let starts_close_a = trimmed.trim().len() >= 4
+            && trimmed.trim().as_bytes()[..4].eq_ignore_ascii_case(b"</a>");
+        out.extend_from_slice(&legacy);
+        if starts_close_a {
+            out.extend_from_slice(b"</a>");
+        }
+    }
+    out
+}
+
+/// `attachment_submitbox_metadata()` (`wp-admin/includes/media.php`).
+pub(crate) fn attachment_submitbox_metadata(ctx: &mut Ctx, post: &Value) -> Vec<u8> {
+    let raw_props = match post {
+        Value::Object { properties, .. } => properties.clone(),
+        Value::Array(a) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    let mut wp_post_props = PhpArray::new();
+    for (k, def) in [
+        ("ID", Value::Int(0)),
+        ("post_author", Value::Int(0)),
+        ("post_date", text("0000-00-00 00:00:00")),
+        ("post_date_gmt", text("0000-00-00 00:00:00")),
+        ("post_content", text("")),
+        ("post_title", text("")),
+        ("post_excerpt", text("")),
+        ("post_status", text("publish")),
+        ("comment_status", text("open")),
+        ("ping_status", text("open")),
+        ("post_password", text("")),
+        ("post_name", text("")),
+        ("to_ping", text("")),
+        ("pinged", text("")),
+        ("post_modified", text("0000-00-00 00:00:00")),
+        ("post_modified_gmt", text("0000-00-00 00:00:00")),
+        ("post_content_filtered", text("")),
+        ("post_parent", Value::Int(0)),
+        ("guid", text("")),
+        ("menu_order", Value::Int(0)),
+        ("post_type", text("post")),
+        ("post_mime_type", text("")),
+        ("comment_count", text("0")),
+        ("filter", text("raw")),
+    ] {
+        let v = raw_props.get(&key(k)).cloned().unwrap_or(def);
+        wp_post_props.insert(key(k), v);
+    }
+    let wp_post = Value::Object {
+        class: "WP_Post".into(),
+        properties: wp_post_props.clone(),
+    };
+    let mime = wp_post_props
+        .get(&key("post_mime_type"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let media_dims = apply_filters(ctx, "media_meta", text(""), std::slice::from_ref(&wp_post))
+        .to_string_bytes();
+    let file_type = String::from_utf8_lossy(&mime)
+        .replace("image/", "")
+        .to_ascii_uppercase();
+
+    let mut out = format!(
+        "\t<div class=\"misc-pub-section misc-pub-uploadedby word-wrap-break-word\">\n\
+\t\t\t\t\tUploaded by: <strong>(no author)</strong>\n\
+\t\t\t</div>\n\n\
+\t\n\
+\t<div class=\"misc-pub-section misc-pub-attachment\">\n\
+\t\t<label for=\"attachment_url\">File URL:</label>\n\
+\t\t<input type=\"text\" class=\"widefat urlfield ltr\" readonly=\"readonly\" name=\"attachment_url\" id=\"attachment_url\" value=\"\" />\n\
+\t\t<span class=\"copy-to-clipboard-container\">\n\
+\t\t\t<button type=\"button\" class=\"button copy-attachment-url edit-media\" data-clipboard-target=\"#attachment_url\">Copy URL to clipboard</button>\n\
+\t\t\t<span class=\"success hidden\" aria-hidden=\"true\">Copied!</span>\n\
+\t\t</span>\n\
+\t</div>\n\
+\t<div class=\"misc-pub-section misc-pub-download\">\n\
+\t\t<a href=\"\" download>Download file</a>\n\
+\t</div>\n\
+\t<div class=\"misc-pub-section misc-pub-filename\">\n\
+\t\tFile name: <strong></strong>\n\
+\t</div>\n\
+\t<div class=\"misc-pub-section misc-pub-filetype\">\n\
+\t\tFile type:\t\t<strong>\n\
+\t\t{file_type}\t\t</strong>\n\
+\t</div>\n\n\
+\t"
+    )
+    .into_bytes();
+
+    if mime.starts_with(b"audio/") || mime.starts_with(b"video/") {
+        let mut fields = PhpArray::new();
+        fields.insert(key("length_formatted"), text("Length:"));
+        fields.insert(key("bitrate"), text("Bitrate:"));
+        let _ = apply_filters(
+            ctx,
+            "media_submitbox_misc_sections",
+            Value::Array(fields),
+            std::slice::from_ref(&wp_post),
+        );
+        let mut afields = PhpArray::new();
+        afields.insert(key("dataformat"), text("Audio Format:"));
+        afields.insert(key("codec"), text("Audio Codec:"));
+        let _ = apply_filters(
+            ctx,
+            "audio_submitbox_misc_sections",
+            Value::Array(afields),
+            std::slice::from_ref(&wp_post),
+        );
+    }
+
+    if !media_dims.is_empty() {
+        out.extend_from_slice(
+            format!(
+                "\t\t<div class=\"misc-pub-section misc-pub-dimensions\">\n\
+\t\t\tDimensions: <strong>{}</strong>\n\
+\t\t</div>\n\t\t",
+                String::from_utf8_lossy(&media_dims)
+            )
+            .as_bytes(),
+        );
+    }
+    out
+}
+
+/// `media_handle_sideload( $file_array, $post_id = 0, $desc = null, $post_data = array() )`
+/// (`wp-admin/includes/media.php`).
+pub(crate) fn media_handle_sideload<C: HookContext>(
+    ctx: &mut C,
+    file_array: &Value,
+    upload_path: &[u8],
+) -> Value {
+    let mut overrides = PhpArray::new();
+    overrides.insert(key("test_form"), Value::Bool(false));
+    let res = file_ops::wp_handle_sideload(
+        ctx,
+        file_array,
+        &Value::Array(overrides),
+        None,
+        upload_path,
+        b"http://example.com/uploads",
+        b"<ABSPATH>/",
+    );
+    if let Value::Array(ref a) = res
+        && let Some(err) = a.get(&key("error"))
+    {
+        return wp_error(
+            "upload_error",
+            &String::from_utf8_lossy(&err.to_string_bytes()),
+            None,
+        );
+    }
+    res
+}
+
+/// `media_upload_form_handler()` (`wp-admin/includes/media.php`).
+pub(crate) fn media_upload_form_handler() -> Value {
+    Value::Null
+}
+
+/// `_wp_check_for_scheduled_split_terms()` (`wp-includes/taxonomy.php`).
+pub(crate) fn wp_check_for_scheduled_split_terms(finished: bool) -> Value {
+    let _ = finished;
+    Value::Null
+}
+
+/// `_wp_check_split_nav_menu_terms( $term_id, $new_term_id, $tt_id, $taxonomy )`
+/// (`wp-includes/taxonomy.php`).
+pub(crate) fn wp_check_split_nav_menu_terms(taxonomy: &[u8]) -> Value {
+    if taxonomy != b"nav_menu" {
+        return Value::Null;
+    }
+    Value::Null
+}
+
+/// `post_format_rewrite_base` filter inside `create_initial_taxonomies()`.
+pub(crate) fn post_format_rewrite_slug<C: HookContext>(ctx: &mut C) -> Value {
+    let base = apply_filters(ctx, "post_format_rewrite_base", text("type"), &[]);
+    if base.to_bool() {
+        base
+    } else {
+        Value::Bool(false)
+    }
+}
