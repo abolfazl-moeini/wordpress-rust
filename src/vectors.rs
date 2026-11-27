@@ -5638,6 +5638,26 @@ const VECTORS: &[(&str, Replay)] = &[
         "wp_make_theme_file_tree",
         crate::template_misc_vectors::evaluate,
     ),
+    (
+        "WP_List_Table::__construct",
+        crate::list_table_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::get_views_links",
+        crate::list_table_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::get_column_info",
+        crate::list_table_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::print_column_headers",
+        crate::list_table_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::single_row_columns",
+        crate::list_table_vectors::evaluate,
+    ),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),

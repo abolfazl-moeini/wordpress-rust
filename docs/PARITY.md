@@ -14,7 +14,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | cli-command | 415 | 0 |
 | function | 4383 | 64 |
 | hook | 3110 | 3 |
-| method | 7528 | 20 |
+| method | 7528 | 60 |
 | rest-route | 257 | 0 |
 | xmlrpc-method | 77 | 0 |
 
@@ -9733,55 +9733,55 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | _WP_List_Table_Compat::__construct | wp-admin/includes/class-wp-list-table-compat.php | not started |  |
 | method | _WP_List_Table_Compat::get_column_info | wp-admin/includes/class-wp-list-table-compat.php | not started |  |
 | method | _WP_List_Table_Compat::get_columns | wp-admin/includes/class-wp-list-table-compat.php | not started |  |
-| method | WP_List_Table::__call | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::__construct | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::__get | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::__isset | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::__set | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::__unset | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::_js_vars | wp-admin/includes/class-wp-list-table.php | not started |  |
+| method | WP_List_Table::__call | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::magic_call; golden:WP_List_Table::__construct:0000 |
+| method | WP_List_Table::__construct | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::construct; golden:WP_List_Table::__construct:0000 |
+| method | WP_List_Table::__get | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::magic_get; golden:WP_List_Table::__construct:0000 |
+| method | WP_List_Table::__isset | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::magic_isset; golden:WP_List_Table::__construct:0000 |
+| method | WP_List_Table::__set | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::magic_set; golden:WP_List_Table::__construct:0000 |
+| method | WP_List_Table::__unset | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::magic_unset; golden:WP_List_Table::__construct:0000 |
+| method | WP_List_Table::_js_vars | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::js_vars; golden:WP_List_Table::__construct:0000 |
 | method | WP_List_Table::ajax_response | wp-admin/includes/class-wp-list-table.php | not started |  |
 | method | WP_List_Table::ajax_user_can | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::bulk_actions | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::column_cb | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::column_default | wp-admin/includes/class-wp-list-table.php | not started |  |
+| method | WP_List_Table::bulk_actions | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::bulk_actions; golden:WP_List_Table::get_views_links:0000 |
+| method | WP_List_Table::column_cb | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::column_cb; golden:WP_List_Table::single_row_columns:0000 |
+| method | WP_List_Table::column_default | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::column_default; golden:WP_List_Table::single_row_columns:0000 |
 | method | WP_List_Table::comments_bubble | wp-admin/includes/class-wp-list-table.php | implemented | src/admin/comments_list.rs::comments_bubble; admin:edit-comments, admin:comment-moderation |
-| method | WP_List_Table::current_action | wp-admin/includes/class-wp-list-table.php | not started |  |
+| method | WP_List_Table::current_action | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::current_action; golden:WP_List_Table::__construct:0000 |
 | method | WP_List_Table::display | wp-admin/includes/class-wp-list-table.php | implemented | src/admin/plugins.rs::display; admin:core, admin:core-writes |
-| method | WP_List_Table::display_rows | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::display_rows_or_placeholder | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::display_tablenav | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::extra_tablenav | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_bulk_actions | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_column_count | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_column_info | wp-admin/includes/class-wp-list-table.php | not started |  |
+| method | WP_List_Table::display_rows | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::display_rows; golden:WP_List_Table::single_row_columns:0000 |
+| method | WP_List_Table::display_rows_or_placeholder | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::display_rows_or_placeholder; golden:WP_List_Table::single_row_columns:0000 |
+| method | WP_List_Table::display_tablenav | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::display_tablenav; golden:WP_List_Table::single_row_columns:0000 |
+| method | WP_List_Table::extra_tablenav | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::extra_tablenav; golden:WP_List_Table::single_row_columns:0000 |
+| method | WP_List_Table::get_bulk_actions | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_bulk_actions; golden:WP_List_Table::get_views_links:0000 |
+| method | WP_List_Table::get_column_count | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_column_count; golden:WP_List_Table::get_column_info:0000 |
+| method | WP_List_Table::get_column_info | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_column_info; golden:WP_List_Table::get_column_info:0000 |
 | method | WP_List_Table::get_columns | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_default_primary_column_name | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_items_per_page | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_pagenum | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_pagination_arg | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_primary_column | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_primary_column_aria_label | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_primary_column_name | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_sortable_columns | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_table_classes | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_views | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::get_views_links | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::handle_row_actions | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::has_items | wp-admin/includes/class-wp-list-table.php | not started |  |
+| method | WP_List_Table::get_default_primary_column_name | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_default_primary_column_name; golden:WP_List_Table::get_column_info:0000 |
+| method | WP_List_Table::get_items_per_page | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_items_per_page; golden:WP_List_Table::__construct:0000 |
+| method | WP_List_Table::get_pagenum | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_pagenum; golden:WP_List_Table::__construct:0000 |
+| method | WP_List_Table::get_pagination_arg | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_pagination_arg; golden:WP_List_Table::__construct:0000 |
+| method | WP_List_Table::get_primary_column | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_primary_column; golden:WP_List_Table::get_column_info:0000 |
+| method | WP_List_Table::get_primary_column_aria_label | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_primary_column_aria_label; golden:WP_List_Table::single_row_columns:0000 |
+| method | WP_List_Table::get_primary_column_name | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_primary_column_name; golden:WP_List_Table::get_column_info:0000 |
+| method | WP_List_Table::get_sortable_columns | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_sortable_columns; golden:WP_List_Table::get_column_info:0000 |
+| method | WP_List_Table::get_table_classes | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_table_classes; golden:WP_List_Table::__construct:0000 |
+| method | WP_List_Table::get_views | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_views; golden:WP_List_Table::get_views_links:0000 |
+| method | WP_List_Table::get_views_links | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::get_views_links; golden:WP_List_Table::get_views_links:0000 |
+| method | WP_List_Table::handle_row_actions | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::handle_row_actions; golden:WP_List_Table::single_row_columns:0000 |
+| method | WP_List_Table::has_items | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::has_items; golden:WP_List_Table::__construct:0000 |
 | method | WP_List_Table::months_dropdown | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::no_items | wp-admin/includes/class-wp-list-table.php | not started |  |
+| method | WP_List_Table::no_items | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::no_items; golden:WP_List_Table::__construct:0000 |
 | method | WP_List_Table::pagination | wp-admin/includes/class-wp-list-table.php | implemented | src/admin/edit.rs::pagination; admin:screen:administrator:/wp-admin/edit.php |
 | method | WP_List_Table::prepare_items | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::print_column_headers | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::print_table_description | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::row_actions | wp-admin/includes/class-wp-list-table.php | not started |  |
+| method | WP_List_Table::print_column_headers | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::print_column_headers; golden:WP_List_Table::print_column_headers:0000 |
+| method | WP_List_Table::print_table_description | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::print_table_description; golden:WP_List_Table::print_column_headers:0000 |
+| method | WP_List_Table::row_actions | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::row_actions; golden:WP_List_Table::get_views_links:0000 |
 | method | WP_List_Table::search_box | wp-admin/includes/class-wp-list-table.php | implemented | src/admin/terms.rs::search_box; admin:edit-tags, admin:term-writes |
-| method | WP_List_Table::set_pagination_args | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::single_row | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::single_row_columns | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::view_switcher | wp-admin/includes/class-wp-list-table.php | not started |  |
-| method | WP_List_Table::views | wp-admin/includes/class-wp-list-table.php | not started |  |
+| method | WP_List_Table::set_pagination_args | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::set_pagination_args; golden:WP_List_Table::__construct:0000 |
+| method | WP_List_Table::single_row | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::single_row; golden:WP_List_Table::single_row_columns:0000 |
+| method | WP_List_Table::single_row_columns | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::single_row_columns; golden:WP_List_Table::single_row_columns:0000 |
+| method | WP_List_Table::view_switcher | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::view_switcher; golden:WP_List_Table::get_views_links:0000 |
+| method | WP_List_Table::views | wp-admin/includes/class-wp-list-table.php | verified | src/admin/list_table_api.rs::WpListTable::views; golden:WP_List_Table::get_views_links:0000 |
 | method | WP_Media_List_Table::__construct | wp-admin/includes/class-wp-media-list-table.php | not started |  |
 | method | WP_Media_List_Table::_get_row_actions | wp-admin/includes/class-wp-media-list-table.php | not started |  |
 | method | WP_Media_List_Table::ajax_user_can | wp-admin/includes/class-wp-media-list-table.php | not started |  |
