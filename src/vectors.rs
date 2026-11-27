@@ -5935,6 +5935,18 @@ const VECTORS: &[(&str, Replay)] = &[
         "WP_Post_Comments_List_Table::get_column_info",
         crate::list_table_subclasses_vectors::evaluate,
     ),
+    (
+        "WP_Upgrader_Skin::__construct",
+        crate::upgrader_skins_vectors::evaluate,
+    ),
+    (
+        "Automatic_Upgrader_Skin::feedback",
+        crate::upgrader_skins_vectors::evaluate,
+    ),
+    (
+        "Language_Pack_Upgrader_Skin::__construct",
+        crate::upgrader_skins_vectors::evaluate,
+    ),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),

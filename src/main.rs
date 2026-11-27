@@ -134,6 +134,7 @@ mod tinymce_scripts;
 mod tinymce_vectors;
 mod tooling;
 mod transient_vectors;
+mod upgrader_skins_vectors;
 mod url_vectors;
 mod user_auth;
 mod user_privacy_api;
