@@ -278,12 +278,12 @@ pub(crate) fn build(
             .collect(),
         _ => Vec::new(),
     };
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "overview".into(),
         "Overview".into(),
         "<p>This screen allows you to edit fields for metadata in a file within the media library.</p><p>For images only, you can click on Edit Image under the thumbnail to expand out an inline image editor with icons for cropping, rotating, or flipping the image as well as for undoing and redoing. The boxes on the right give you more options for scaling the image, for cropping it, and for cropping the thumbnail in a different way than you crop the original image. You can click on Help in those boxes to get more information.</p><p>Note that you crop the image by clicking on it (the Crop icon is already selected) and dragging the cropping frame to select the desired part. Then click Save to retain the cropping.</p><p>Remember to click Update to save metadata entered or changed.</p>".into(),
     ));
-    admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/edit-media/\">Documentation on Edit Media</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+    admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/edit-media/\">Documentation on Edit Media</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
     admin.screen.options = Some(screen_options(admin, &boxes, &hidden, columns));
 
     // The page markup.

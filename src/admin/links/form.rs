@@ -158,7 +158,7 @@ fn screen(
     if wprs_theme::ThemeContext::theme_state(ctx).mobile {
         admin.enqueue_script("jquery-touch-punch")?;
     }
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "overview".into(), "Overview".into(),
         concat!(
             "<p>You can add or edit links on this screen by entering information in each of the boxes. Only the link&#8217;s web address and name (the text you want to display on your site as the link) are required fields.</p>",
@@ -166,11 +166,11 @@ fn screen(
             "<p>XFN stands for <a href=\"https://gmpg.org/xfn/\">XHTML Friends Network</a>, which is optional. WordPress allows the generation of XFN attributes to show how you are related to the authors/owners of the site to which you are linking.</p>",
         ).into(),
     ));
-    admin.screen.help_sidebar = concat!(
+    admin.screen.set_help_sidebar(concat!(
         "<p><strong>For more information:</strong></p>",
         "<p><a href=\"https://codex.wordpress.org/Links_Add_New_Screen\">Documentation on Creating Links</a></p>",
         "<p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>",
-    ).into();
+    ).into());
 
     let uid = admin.user_id;
     let columns = user_option(ctx, uid, "screen_layout_link")?.to_int();

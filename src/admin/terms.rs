@@ -753,12 +753,12 @@ fn prepare(
 
 fn help(admin: &mut Admin, tax: &Tax) {
     if tax.name == "link_category" {
-        admin.screen.help_tabs.push((
+        admin.screen.add_help((
             "overview".into(),
             "Overview".into(),
             "<p>You can create groups of links by using Link Categories. Link Category names must be unique and Link Categories are separate from the categories you use for posts.</p><p>You can delete Link Categories in the Bulk Action pull-down, but that action does not delete the links within the category. Instead, it moves them to the default Link Category.</p>".into(),
         ));
-        admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://codex.wordpress.org/Links_Link_Categories_Screen\">Documentation on Link Categories</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+        admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://codex.wordpress.org/Links_Link_Categories_Screen\">Documentation on Link Categories</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
         return;
     }
     if !matches!(tax.name, "category" | "post_tag") {
@@ -773,8 +773,7 @@ fn help(admin: &mut Admin, tax: &Tax) {
     overview.push_str("<p>What&#8217;s the difference between categories and tags? Normally, tags are ad-hoc keywords that identify important information in your post (names, subjects, etc) that may or may not recur in other posts, while categories are pre-determined sections. If you think of your site like a book, the categories are like the Table of Contents and the tags are like the terms in the index.</p>");
     admin
         .screen
-        .help_tabs
-        .push(("overview".into(), "Overview".into(), overview));
+        .add_help(("overview".into(), "Overview".into(), overview));
     let mut adding = if category {
         "<p>When adding a new category on this screen, you&#8217;ll fill in the following fields:</p>".to_string()
     } else {
@@ -786,7 +785,7 @@ fn help(admin: &mut Admin, tax: &Tax) {
         adding.push_str("<li><strong>Parent</strong> &mdash; Categories, unlike tags, can have a hierarchy. You might have a Jazz category, and under that have child categories for Bebop and Big Band. Totally optional. To create a subcategory, just choose another category from the Parent dropdown.</li>");
     }
     adding.push_str("<li><strong>Description</strong> &mdash; The description is not prominent by default; however, some themes may display it.</li></ul><p>You can change the display of this screen using the Screen Options tab to set how many items are displayed per screen and to display/hide columns in the table.</p>");
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "adding-terms".into(),
         if category {
             "Adding Categories"
@@ -801,9 +800,9 @@ fn help(admin: &mut Admin, tax: &Tax) {
     } else {
         "<a href=\"https://wordpress.org/documentation/article/posts-tags-screen/\">Documentation on Tags</a>"
     };
-    admin.screen.help_sidebar = format!(
+    admin.screen.set_help_sidebar(format!(
         "<p><strong>For more information:</strong></p><p>{docs}</p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>"
-    );
+    ));
 }
 
 /// The screen options: the hidable columns and the per_page option.
