@@ -802,22 +802,25 @@ function wprs_curve_limbs(ParagonIE_Sodium_Core_Curve25519_Fe $v): array {
     return [$v->e0, $v->e1, $v->e2, $v->e3, $v->e4, $v->e5, $v->e6, $v->e7, $v->e8, $v->e9];
 }
 
-function wprs_curve_arg($v) {
+function wprs_curve_arg($v, bool $core32 = false) {
     if (!is_array($v)) {
         return wprs_sodium_in($v);
     }
-    $fe = static fn(array $limbs) => ParagonIE_Sodium_Core_Curve25519_Fe::fromArray($limbs);
+    $prefix = $core32 ? 'ParagonIE_Sodium_Core32_' : 'ParagonIE_Sodium_Core_';
+    $fe = $core32
+        ? static fn(array $limbs) => ParagonIE_Sodium_Core32_Curve25519_Fe::fromIntArray($limbs)
+        : static fn(array $limbs) => ParagonIE_Sodium_Core_Curve25519_Fe::fromArray($limbs);
     if (isset($v['fe'])) {
         return $fe($v['fe']);
     }
-    $C = 'ParagonIE_Sodium_Core_Curve25519';
-    if (isset($v['p3'])) { return new ParagonIE_Sodium_Core_Curve25519_Ge_P3(...array_map($fe, $v['p3'])); }
-    if (isset($v['p2'])) { return new ParagonIE_Sodium_Core_Curve25519_Ge_P2(...array_map($fe, $v['p2'])); }
-    if (isset($v['p1p1'])) { return new ParagonIE_Sodium_Core_Curve25519_Ge_P1p1(...array_map($fe, $v['p1p1'])); }
-    if (isset($v['cached'])) { return new ParagonIE_Sodium_Core_Curve25519_Ge_Cached(...array_map($fe, $v['cached'])); }
-    if (isset($v['precomp'])) { return new ParagonIE_Sodium_Core_Curve25519_Ge_Precomp(...array_map($fe, $v['precomp'])); }
+    $C = $prefix . 'Curve25519';
+    if (isset($v['p3'])) { $cls = $C . '_Ge_P3'; return new $cls(...array_map($fe, $v['p3'])); }
+    if (isset($v['p2'])) { $cls = $C . '_Ge_P2'; return new $cls(...array_map($fe, $v['p2'])); }
+    if (isset($v['p1p1'])) { $cls = $C . '_Ge_P1p1'; return new $cls(...array_map($fe, $v['p1p1'])); }
+    if (isset($v['cached'])) { $cls = $C . '_Ge_Cached'; return new $cls(...array_map($fe, $v['cached'])); }
+    if (isset($v['precomp'])) { $cls = $C . '_Ge_Precomp'; return new $cls(...array_map($fe, $v['precomp'])); }
     if (isset($v['scalarbase'])) { return $C::ge_scalarmult_base(hex2bin($v['scalarbase'])); }
-    $E = 'ParagonIE_Sodium_Core_Ed25519';
+    $E = $prefix . 'Ed25519';
     $tamper = static function (string $s, $idx): string {
         if ($idx === null || $s === '') { return $s; }
         $idx %= strlen($s);
@@ -906,9 +909,24 @@ function wprs_curve_arg($v) {
     return wprs_sodium_in($v);
 }
 
+function wprs_c32_fe_limbs(ParagonIE_Sodium_Core32_Curve25519_Fe $v): array {
+    $limbs = [];
+    for ($i = 0; $i < 10; ++$i) {
+        $n = $v->offsetExists($i) ? (int) $v->offsetGet($i)->toInt() : 0;
+        if ($n >= 0x80000000) {
+            $n -= 0x100000000;
+        }
+        $limbs[] = $n;
+    }
+    return $limbs;
+}
+
 function wprs_curve_out($v) {
     if ($v instanceof ParagonIE_Sodium_Core_Curve25519_Fe) {
         return ['fe' => wprs_curve_limbs($v)];
+    }
+    if ($v instanceof ParagonIE_Sodium_Core32_Curve25519_Fe) {
+        return ['fe' => wprs_c32_fe_limbs($v)];
     }
     foreach ([
         'P3' => ['p3', ['X', 'Y', 'Z', 'T']],
@@ -919,6 +937,9 @@ function wprs_curve_out($v) {
     ] as $cls => [$key, $props]) {
         if ($v instanceof ('ParagonIE_Sodium_Core_Curve25519_Ge_' . $cls)) {
             return [$key => array_map(static fn($p) => wprs_curve_limbs($v->$p), $props)];
+        }
+        if ($v instanceof ('ParagonIE_Sodium_Core32_Curve25519_Ge_' . $cls)) {
+            return [$key => array_map(static fn($p) => wprs_c32_fe_limbs($v->$p), $props)];
         }
     }
     if (is_string($v)) {
@@ -966,7 +987,8 @@ function wprs_sodium_curve(array $spec): array {
             'fe_fn' => (static function () use ($spec) {
                 $cls = $spec['cls'] ?? 'ParagonIE_Sodium_Core_Curve25519';
                 $fn = $spec['fn'];
-                $args = array_map('wprs_curve_arg', $spec['args']);
+                $core32 = str_contains($cls, '_Core32_');
+                $args = array_map(static fn($a) => wprs_curve_arg($a, $core32), $spec['args']);
                 if ($fn === 'fe_cswap') {
                     [$f, $g, $b] = $args;
                     $cls::fe_cswap($f, $g, $b);

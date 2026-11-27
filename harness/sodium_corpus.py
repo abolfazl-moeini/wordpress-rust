@@ -279,6 +279,32 @@ register('ParagonIE_Sodium_Core32_Curve25519_Ge_P1p1', 'src/Core32/Curve25519/Ge
 register('ParagonIE_Sodium_Core32_Curve25519_Ge_P2', 'src/Core32/Curve25519/Ge/P2.php', ['__construct'], 64)
 register('ParagonIE_Sodium_Core32_Curve25519_Ge_P3', 'src/Core32/Curve25519/Ge/P3.php', ['__construct'], 64)
 register('ParagonIE_Sodium_Core32_Curve25519_Ge_Precomp', 'src/Core32/Curve25519/Ge/Precomp.php', ['__construct'], 64)
+register('ParagonIE_Sodium_Core32_Ed25519', 'src/Core32/Ed25519.php', [
+    'check_S_lt_L', 'keypair', 'pk_to_curve25519', 'publickey', 'publickey_from_secretkey',
+    'secretkey', 'seed_keypair', 'sign', 'sign_detached', 'sign_open', 'sk_to_pk',
+    'small_order', 'verify_detached',
+], 32)
+register('ParagonIE_Sodium_Core32_X25519', 'src/Core32/X25519.php', [
+    'crypto_scalarmult_curve25519_ref10', 'crypto_scalarmult_curve25519_ref10_base',
+    'edwards_to_montgomery', 'fe_cswap', 'fe_mul121666',
+], 32)
+register('ParagonIE_Sodium_Compat', 'src/Compat.php', [
+    'crypto_aead_aes256gcm_is_available', 'crypto_aead_aes256gcm_encrypt', 'crypto_aead_aes256gcm_decrypt',
+], 64)
+register(None, 'lib/php72compat.php', [
+    'sodium_crypto_aead_aes256gcm_is_available', 'sodium_crypto_aead_aes256gcm_encrypt', 'sodium_crypto_aead_aes256gcm_decrypt',
+], 64)
+register(None, 'lib/sodium_compat.php', [
+    'Sodium\\crypto_aead_aes256gcm_is_available', 'Sodium\\crypto_aead_aes256gcm_encrypt', 'Sodium\\crypto_aead_aes256gcm_decrypt',
+], 64)
+LIB_TABLE.update({
+    'sodium_crypto_aead_aes256gcm_is_available': ['crypto_aead_aes256gcm_is_available', 0, 'php72compat.php'],
+    'sodium_crypto_aead_aes256gcm_encrypt': ['crypto_aead_aes256gcm_encrypt', 4, 'php72compat.php'],
+    'sodium_crypto_aead_aes256gcm_decrypt': ['crypto_aead_aes256gcm_decrypt', 4, 'php72compat.php'],
+    'Sodium\\crypto_aead_aes256gcm_is_available': ['crypto_aead_aes256gcm_is_available', 0, 'sodium_compat.php'],
+    'Sodium\\crypto_aead_aes256gcm_encrypt': ['crypto_aead_aes256gcm_encrypt', 4, 'sodium_compat.php'],
+    'Sodium\\crypto_aead_aes256gcm_decrypt': ['crypto_aead_aes256gcm_decrypt', 4, 'sodium_compat.php'],
+})
 
 # Slice 30: PHP52 SplFixedArray (19 methods)
 register('SplFixedArray', 'src/PHP52/SplFixedArray.php', [
@@ -2564,6 +2590,7 @@ def compat_programs(rng, method, n):
         if name.endswith('_keygen') or name in ('crypto_box_keypair', 'crypto_kx_keypair', 'crypto_sign_keypair',
                                               'randombytes_random16', 'crypto_pwhash_is_available',
                                               'crypto_pwhash_scryptsalsa208sha256_is_available',
+                                              'crypto_aead_aes256gcm_is_available',
                                               'library_version_major', 'library_version_minor', 'version_string',
                                               'polyfill_is_fast', 'useNewSodiumAPI'):
             out.append(fn())
@@ -2578,10 +2605,12 @@ def compat_programs(rng, method, n):
             else:
                 out.append(fn(msg(), hx(rand_bytes(rng, 0, 40))))
         elif name in ('crypto_aead_aegis128l_decrypt', 'crypto_aead_aegis256_decrypt',
+                      'crypto_aead_aes256gcm_decrypt',
                       'crypto_aead_chacha20poly1305_decrypt', 'crypto_aead_chacha20poly1305_ietf_decrypt',
                       'crypto_aead_xchacha20poly1305_ietf_decrypt'):
             enc = name.replace('_decrypt', '_encrypt')
             nlen = {'crypto_aead_aegis128l_decrypt': 16, 'crypto_aead_aegis256_decrypt': 32,
+                    'crypto_aead_aes256gcm_decrypt': 12,
                     'crypto_aead_chacha20poly1305_decrypt': 8, 'crypto_aead_chacha20poly1305_ietf_decrypt': 12,
                     'crypto_aead_xchacha20poly1305_ietf_decrypt': 24}[name]
             klen = {'crypto_aead_aegis128l_decrypt': 16}.get(name, 32)
@@ -3294,6 +3323,31 @@ def programs_for(function):
         out = curve_programs(rng, cls.replace('_Core32_', '_Core_'), method, n)
         for item in out:
             item['curve']['op'] = 'c32_ge_ctor'
+        return out
+    if cls in ('ParagonIE_Sodium_Core32_X25519', 'ParagonIE_Sodium_Core32_Ed25519'):
+        if cls == 'ParagonIE_Sodium_Core32_X25519' and method == 'edwards_to_montgomery':
+            # Core32 fe_mul uses mulInt64(..., 29), which requires reduced limbs (|e_i| <= 2^24).
+            return [
+                {'curve': {'op': 'fe_fn', 'cls': cls, 'fn': method, 'args': [
+                    {'fe': [rng.randint(-(1 << 23), 1 << 23) for _ in range(10)]},
+                    {'fe': [rng.randint(-(1 << 23), 1 << 23) for _ in range(10)]},
+                ]}}
+                for _ in range(n)
+            ]
+        out = ed25519_programs(rng, cls.replace('_Core32_', '_Core_'), method, n)
+        # Avoid seeds that trigger PHP Core32's $fastMult=true mulInt64Fast signed-overflow bug
+        # in verify_detached/sign_open (same upstream PHP bug avoided in verify_core32).
+        bad_seeds = ('15f3b25c', '902fb454', 'daf10071', 'dd6edf88', 'cf286b5a', '6578b27d')
+        for item in out:
+            item['curve']['cls'] = cls
+            if method == 'sign_open':
+                a0 = item['curve']['args'][0]
+                if isinstance(a0, dict) and 'sig_msg' in a0 and a0['sig_msg'][0][:8] in bad_seeds:
+                    alt = hashlib.sha256(bytes.fromhex(a0['sig_msg'][0])).hexdigest()
+                    a0['sig_msg'][0] = alt
+                    a1 = item['curve']['args'][1]
+                    if isinstance(a1, dict) and 'pk_of' in a1 and a1['pk_of'][:8] in bad_seeds:
+                        a1['pk_of'] = alt
         return out
     if cls.startswith('ParagonIE_Sodium_Core32_') and cls.split('_')[-1] in C32_PASS:
         return programs_for(function.replace('_Core32_', '_Core_'))[:n]

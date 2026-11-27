@@ -2003,10 +2003,73 @@ fn replay_curve(spec: &Json) -> Result<Json, String> {
             Ok(json!({"results": results, "state": fe.e}))
         }
         "fe_fn" => {
+            let cls = spec.get("cls").and_then(Json::as_str).unwrap_or("");
             let name = spec["fn"].as_str().unwrap_or("");
             let args = spec["args"]
                 .as_array()
                 .ok_or_else(|| SodiumError::runtime("args"))?;
+            if cls == "ParagonIE_Sodium_Core32_Ed25519" || cls == "ParagonIE_Sodium_Core32_X25519" {
+                use wprs_auth::sodium::core32_curve as c32v;
+                let decoded: Vec<CurveArg> =
+                    args.iter().map(curve_arg).collect::<Result<_, _>>()?;
+                let bytes = |i: usize| -> Result<&[u8], SodiumError> {
+                    match decoded.get(i) {
+                        Some(CurveArg::Bytes(b)) => Ok(b.as_slice()),
+                        _ => Err(SodiumError::runtime("expected bytes")),
+                    }
+                };
+                match name {
+                    "seed_keypair" => {
+                        let (pk, sk, ret) = c32v::ed25519_seed_keypair(bytes(0)?)?;
+                        return Ok(
+                            json!({"pk": hex_encode(&pk), "sk": hex_encode(&sk), "ret": hex_encode(&ret)}),
+                        );
+                    }
+                    "publickey" => {
+                        return Ok(
+                            json!({"hex": hex_encode(&c32v::ed25519_publickey(bytes(0)?)?)}),
+                        );
+                    }
+                    "secretkey" => {
+                        return Ok(
+                            json!({"hex": hex_encode(&c32v::ed25519_secretkey(bytes(0)?)?)}),
+                        );
+                    }
+                    "pk_to_curve25519" => {
+                        return Ok(
+                            json!({"hex": hex_encode(&c32v::ed25519_pk_to_curve25519(bytes(0)?)?)}),
+                        );
+                    }
+                    "sign" => {
+                        return Ok(
+                            json!({"hex": hex_encode(&c32v::ed25519_sign(bytes(0)?, bytes(1)?)?)}),
+                        );
+                    }
+                    "sign_detached" => {
+                        return Ok(
+                            json!({"hex": hex_encode(&c32v::ed25519_sign_detached(bytes(0)?, bytes(1)?)?)}),
+                        );
+                    }
+                    "verify_detached" => {
+                        return Ok(json!(c32v::ed25519_verify_detached(
+                            bytes(0)?,
+                            bytes(1)?,
+                            bytes(2)?
+                        )?));
+                    }
+                    "sign_open" => {
+                        return Ok(
+                            json!({"hex": hex_encode(&c32v::ed25519_sign_open(bytes(0)?, bytes(1)?)?)}),
+                        );
+                    }
+                    "crypto_scalarmult_curve25519_ref10" => {
+                        return Ok(
+                            json!({"hex": hex_encode(&c32v::x25519_ref10(bytes(0)?, bytes(1)?)?)}),
+                        );
+                    }
+                    _ => {}
+                }
+            }
             let open_seed = match spec.get("open_seed").and_then(Json::as_str) {
                 Some(h) => Some(hex_decode(h).map_err(SodiumError::runtime)?),
                 None => None,
