@@ -35,6 +35,7 @@ pub(crate) mod media;
 pub(crate) mod media_ajax;
 mod media_enqueue;
 pub(crate) mod media_helpers;
+pub(crate) mod media_hooks_widgets;
 mod media_list;
 pub(crate) mod media_list_table;
 pub(crate) mod media_ops;

@@ -1836,6 +1836,174 @@ foreach ($input['calls'] as $case) {
             $GLOBALS['authordata'] = $old_authordata;
             break;
         }
+        case 'iew_thumbnails_separately': {
+            require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+            $seen = null;
+            $cb = static function ($v) use (&$seen) { $seen = (bool) $v; return $v; };
+            add_filter('image_edit_thumbnails_separately', $cb, 99, 1);
+            ob_start();
+            @wp_image_editor(2001);
+            ob_end_clean();
+            remove_filter('image_edit_thumbnails_separately', $cb, 99);
+            $val = $seen;
+            break;
+        }
+        case 'iew_save_image_file_hooks': {
+            require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor-gd.php';
+            $is_editor = !empty($cargs[0]);
+            $filename = $cargs[1] ?? '';
+            $mime = $cargs[2] ?? 'image/png';
+            $post_id = (int) ($cargs[3] ?? 0);
+            if ($is_editor) {
+                $ed = new WP_Image_Editor_GD($filename);
+                $ed->load();
+                $val = wp_save_image_file($filename, $ed, $mime, $post_id);
+            } else {
+                $gd = imagecreatetruecolor(2, 2);
+                $val = @wp_save_image_file($filename, $gd, $mime, $post_id);
+            }
+            break;
+        }
+        case 'iew_apply_changes_hooks': {
+            require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor-gd.php';
+            $is_editor = !empty($cargs[0]);
+            $changes = $cargs[1] ?? [];
+            if ($is_editor) {
+                $ed = new WP_Image_Editor_GD('');
+                $res = image_edit_apply_changes($ed, $changes);
+                $val = $res instanceof WP_Image_Editor;
+            } else {
+                $gd = imagecreatetruecolor(2, 2);
+                $res = @image_edit_apply_changes($gd, $changes);
+                $val = is_gd_image($res);
+            }
+            break;
+        }
+        case 'iew_editor_set_quality': {
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor-gd.php';
+            $mime = $cargs[0] ?? 'image/jpeg';
+            $def_q = (int) ($cargs[1] ?? 82);
+            $w = (int) ($cargs[2] ?? 3);
+            $h = (int) ($cargs[3] ?? 2);
+            $ed = new WP_Image_Editor_GD('');
+            $rm_mime = new ReflectionProperty($ed, 'mime_type');
+            $rm_mime->setValue($ed, $mime);
+            $rm_size = new ReflectionProperty($ed, 'size');
+            $rm_size->setValue($ed, ['width' => $w, 'height' => $h]);
+            $ed->set_quality(null, ['width' => $w, 'height' => $h]);
+            $val = $ed->get_quality();
+            break;
+        }
+        case 'iew_editor_default_mime_type': {
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor-gd.php';
+            $ed = new WP_Image_Editor_GD('');
+            $rm = new ReflectionMethod($ed, 'get_output_format');
+            $val = $rm->invoke($ed, null, null);
+            break;
+        }
+        case 'iew_editor_maybe_exif_rotate': {
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor-gd.php';
+            $ed = new WP_Image_Editor_GD($cargs[0] ?? '');
+            $ed->load();
+            $r = $ed->maybe_exif_rotate();
+            $val = true === $r;
+            break;
+        }
+        case 'iew_gd_save_hooks': {
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor-gd.php';
+            $src = $cargs[0] ?? '';
+            $mime = $cargs[1] ?? 'image/png';
+            $ed = new WP_Image_Editor_GD($src);
+            $ed->load();
+            $out_file = $src . '.out.png';
+            $saved = $ed->save($out_file, $mime);
+            @unlink($out_file);
+            $val = is_array($saved) ? ($saved['file'] ?? '') : '';
+            break;
+        }
+        case 'iew_media_upload_dispatch': {
+            $old_get = $_GET;
+            $_GET = [];
+            if ($cargs[0] !== null) { $_GET['type'] = $cargs[0]; }
+            if ($cargs[1] !== null) { $_GET['tab'] = $cargs[1]; }
+            $type = isset($_GET['type']) ? (string) $_GET['type'] : apply_filters('media_upload_default_type', 'file');
+            $tab = isset($_GET['tab']) ? (string) $_GET['tab'] : apply_filters('media_upload_default_tab', 'type');
+            ob_start();
+            if ('type' === $tab || 'type_url' === $tab || !array_key_exists($tab, media_upload_tabs())) {
+                do_action("media_upload_{$type}");
+            } else {
+                do_action("media_upload_{$tab}");
+            }
+            ob_end_clean();
+            $_GET = $old_get;
+            $val = ['type' => $type, 'tab' => $tab];
+            break;
+        }
+        case 'wm_get_instance_schema':
+        case 'wm_is_attachment_with_mime_type':
+        case 'wm_has_content':
+        case 'wm_widget':
+        case 'wm_display_media_state':
+        case 'wm_lifecycle': {
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-media.php';
+            if (!class_exists('Wprs_Test_Media_Widget')) {
+                class Wprs_Test_Media_Widget extends WP_Widget_Media {
+                    public $test_settings = [];
+                    public function __construct($id_base = 'media_test') {
+                        parent::__construct($id_base, 'Test Media');
+                    }
+                    public function render_media($instance) {
+                        echo '<div class="test-media">' . ($instance['url'] ?? '') . '</div>';
+                    }
+                    public function get_settings() {
+                        return $this->test_settings;
+                    }
+                }
+            }
+            if ($fn === 'wm_get_instance_schema') {
+                $w = new Wprs_Test_Media_Widget($cargs[0] ?? 'media_test');
+                $val = $w->get_instance_schema();
+            } elseif ($fn === 'wm_is_attachment_with_mime_type') {
+                $w = new Wprs_Test_Media_Widget();
+                $val = $w->is_attachment_with_mime_type($cargs[0] ?? 0, $cargs[1] ?? 'image');
+            } elseif ($fn === 'wm_has_content') {
+                $w = new Wprs_Test_Media_Widget();
+                $rm = new ReflectionMethod($w, 'has_content');
+                $val = (bool) $rm->invoke($w, $cargs[0] ?? []);
+            } elseif ($fn === 'wm_widget') {
+                $w = new Wprs_Test_Media_Widget($cargs[0] ?? 'media_test');
+                ob_start();
+                $w->widget($cargs[1] ?? [], $cargs[2] ?? []);
+                $val = ob_get_clean();
+            } elseif ($fn === 'wm_display_media_state') {
+                $w = new Wprs_Test_Media_Widget();
+                $w->test_settings = array_map(static fn($id) => ['attachment_id' => $id], $cargs[2] ?? []);
+                $val = $w->display_media_state($cargs[0] ?? [], get_post($cargs[1] ?? 0));
+            } elseif ($fn === 'wm_lifecycle') {
+                $w = new Wprs_Test_Media_Widget('media_test_lc');
+                $w->_register_one(1);
+                $has_filter = (bool) has_filter('display_media_states', [$w, 'display_media_state']);
+                $w->enqueue_preview_scripts();
+                $w->enqueue_admin_scripts();
+                $enq = did_action('wp_enqueue_media') > 0;
+                remove_filter('display_media_states', [$w, 'display_media_state'], 10);
+                $val = [
+                    'registered' => true,
+                    'has_display_state_filter' => $has_filter,
+                    'preview_ok' => true,
+                    'admin_enqueued' => $enq,
+                ];
+            }
+            break;
+        }
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();

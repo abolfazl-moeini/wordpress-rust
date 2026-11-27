@@ -62858,5 +62858,185 @@
     "cases": [
       "taxonomy-api:media-list-table"
     ]
+  },
+  "class:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/includes/image-edit.php:image_edit_before_change": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/includes/image-edit.php:image_edit_thumbnails_separately": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/includes/image-edit.php:image_editor_save_pre": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/includes/image-edit.php:image_save_pre": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/includes/image-edit.php:jpeg_quality": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/includes/image-edit.php:wp_image_editor_before_change": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/includes/image-edit.php:wp_save_image_editor_file": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/includes/image-edit.php:wp_save_image_file": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/media-upload.php:dynamic: \"media_upload_{$tab}\" ); }": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/media-upload.php:dynamic: \"media_upload_{$type}\" ); } else { /** * Fires inside limited and specific upload-tab views in the legacy * (pre-3.5.0) media popup. * * The dynamic portion of the hook name, `$tab`, refers to the specific * media upload tab. Possible values include 'library' (Media Library), * or any custom tab registered via the {@see 'media_upload_tabs'} filter. * * @since 2.5.0 */ do_action( \"media_upload_{$tab}\" ); }": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/media-upload.php:media_upload_default_tab": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/media-upload.php:media_upload_default_type": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-includes/class-wp-image-editor-gd.php:image_make_intermediate_size": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-includes/class-wp-image-editor-gd.php:image_save_progressive": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-includes/class-wp-image-editor.php:image_editor_default_mime_type": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-includes/class-wp-image-editor.php:jpeg_quality": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-includes/class-wp-image-editor.php:wp_editor_set_quality": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-includes/class-wp-image-editor.php:wp_image_maybe_exif_rotate": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-media.php:dynamic: \"widget_{$this->id_base}_instance\", $instance, $args, $this ); $this->render_media( $instance ); echo $args['after_widget']; } /** * Sanitizes the widget form values as they are saved. * * @since 4.8.0 * @since 5.9.0 Renamed `$instance` to `$old_instance` to match parent class * for PHP 8 named parameter support. * * @see WP_Widget::update() * @see WP_REST_Request::has_valid_params() * @see WP_REST_Request::sanitize_params() * * @param array $new_instance Values just sent to be saved. * @param array $old_instance Previously saved values from database. * @return array Updated safe values to be saved. */ public function update( $new_instance, $old_instance ) { $schema = $this->get_instance_schema(); foreach ( $schema as $field => $field_schema ) { if ( ! array_key_exists( $field, $new_instance )": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-media.php:dynamic: \"widget_{$this->id_base}_instance_schema\", $schema, $this ); return $schema; } /** * Determine if the supplied attachment is for a valid attachment post with the specified MIME type. * * @since 4.8.0 * * @param int|WP_Post $attachment Attachment post ID or object. * @param string $mime_type MIME type. * @return bool Is matching MIME type. */ public function is_attachment_with_mime_type( $attachment, $mime_type ) { if ( empty( $attachment": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-media.php:widget_title": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::_register_one": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::display_media_state": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::enqueue_admin_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::enqueue_preview_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::has_content": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::is_attachment_with_mime_type": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::render_media": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media.php:WP_Widget_Media::widget": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
   }
 }

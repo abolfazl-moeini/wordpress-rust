@@ -2029,6 +2029,49 @@ def media_list_table_calls():
     return calls
 
 
+def image_editor_widgets_calls(fixture):
+    calls = []
+    # wp-admin/includes/image-edit.php hooks (8)
+    calls.append({'fn': 'iew_thumbnails_separately', 'args': []})
+    calls.append({'fn': 'iew_thumbnails_separately', 'args': [], 'filters': {'image_edit_thumbnails_separately': True}})
+    if fixture is not None:
+        png_path = str(fixture / 'img.png')
+        jpg_out = str(fixture / 'out.jpg')
+        calls.append({'fn': 'iew_save_image_file_hooks', 'args': [True, png_path, 'image/png', 2002], 'filters': {'wp_save_image_editor_file': True}})
+        calls.append({'fn': 'iew_save_image_file_hooks', 'args': [False, jpg_out, 'image/jpeg', 2002], 'filters': {'wp_save_image_file': True}})
+        calls.append({'fn': 'iew_save_image_file_hooks', 'args': [False, jpg_out, 'image/jpeg', 2002], 'record_hooks': ['jpeg_quality']})
+        calls.append({'fn': 'iew_apply_changes_hooks', 'args': [True, []]})
+        calls.append({'fn': 'iew_apply_changes_hooks', 'args': [False, []]})
+        # wp-includes/class-wp-image-editor.php (4 hooks) + class-wp-image-editor-gd.php (2 hooks)
+        calls.append({'fn': 'iew_editor_set_quality', 'args': ['image/jpeg', 82, 3, 2], 'record_hooks': ['wp_editor_set_quality', 'jpeg_quality']})
+        calls.append({'fn': 'iew_editor_set_quality', 'args': ['image/jpeg', 82, 3, 2], 'filters': {'wp_editor_set_quality': 75}})
+        calls.append({'fn': 'iew_editor_default_mime_type', 'args': ['image/jpeg'], 'record_hooks': ['image_editor_default_mime_type']})
+        calls.append({'fn': 'iew_editor_default_mime_type', 'args': ['image/jpeg'], 'filters': {'image_editor_default_mime_type': 'image/png'}})
+        calls.append({'fn': 'iew_editor_maybe_exif_rotate', 'args': [png_path], 'record_hooks': ['wp_image_maybe_exif_rotate']})
+        calls.append({'fn': 'iew_gd_save_hooks', 'args': [png_path, 'image/png'], 'record_hooks': ['image_save_progressive', 'image_make_intermediate_size']})
+    # wp-admin/media-upload.php (4 hooks)
+    calls.append({'fn': 'iew_media_upload_dispatch', 'args': [None, None], 'filters': {'media_upload_default_type': 'custom'}, 'record_hooks': ['media_upload_default_type', 'media_upload_default_tab', 'media_upload_custom']})
+    calls.append({'fn': 'iew_media_upload_dispatch', 'args': ['image', 'library'], 'record_hooks': ['media_upload_library']})
+    # wp-includes/widgets/class-wp-widget-media.php (class + 8 methods + 3 hooks)
+    calls.append({'fn': 'wm_get_instance_schema', 'args': ['media_test'], 'filter_patch_array': {'widget_media_test_instance_schema': {'extra': {'type': 'string', 'default': ''}}}})
+    calls.append({'fn': 'wm_is_attachment_with_mime_type', 'args': [2001, 'image']})
+    calls.append({'fn': 'wm_is_attachment_with_mime_type', 'args': [2003, 'image']})
+    calls.append({'fn': 'wm_is_attachment_with_mime_type', 'args': [1001, 'image']})
+    calls.append({'fn': 'wm_is_attachment_with_mime_type', 'args': [0, 'image']})
+    calls.append({'fn': 'wm_has_content', 'args': [{'attachment_id': 2001, 'url': ''}]})
+    calls.append({'fn': 'wm_has_content', 'args': [{'attachment_id': 0, 'url': 'https://example.test/a.jpg'}]})
+    calls.append({'fn': 'wm_has_content', 'args': [{'attachment_id': 0, 'url': ''}]})
+    w_args = {'before_widget': '<section>', 'after_widget': '</section>', 'before_title': '<h2>', 'after_title': '</h2>'}
+    calls.append({'fn': 'wm_widget', 'args': ['media_test', w_args, {'attachment_id': 0, 'url': 'https://example.test/a.jpg', 'title': 'My Media'}], 'record_hooks': ['widget_title']})
+    calls.append({'fn': 'wm_widget', 'args': ['media_test', w_args, {'attachment_id': 0, 'url': 'https://example.test/a.jpg', 'title': 'T'}], 'filter_patch_array': {'widget_media_test_instance': {'url': 'https://example.test/b.jpg'}}})
+    calls.append({'fn': 'wm_widget', 'args': ['media_test', w_args, {'attachment_id': 0, 'url': '', 'title': 'Empty'}]})
+    calls.append({'fn': 'wm_display_media_state', 'args': [[], 2001, []]})
+    calls.append({'fn': 'wm_display_media_state', 'args': [[], 2001, [2001]]})
+    calls.append({'fn': 'wm_display_media_state', 'args': [['Logo'], 2001, [2001, 2001]]})
+    calls.append({'fn': 'wm_lifecycle', 'args': []})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -2428,7 +2471,7 @@ def make_file_fixture(local):
 
 
 def cases(native, root, local, binary, config, selected, fetch=None):
-    if selected is None or selected in ('taxonomy-api:file-helpers', 'taxonomy-api:image-walker-split'):
+    if selected is None or selected in ('taxonomy-api:file-helpers', 'taxonomy-api:image-walker-split', 'taxonomy-api:image-editor-widgets'):
         fixture = make_file_fixture(local)
         file_calls = file_helper_calls(fixture) if selected in (None, 'taxonomy-api:file-helpers') else []
     else:
@@ -2472,6 +2515,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:image-walker-split', native, root, local, binary, config, selected, image_walker_split_calls(fixture))
         + run_suite('taxonomy-api:terms-list-table', native, root, local, binary, config, selected, terms_list_table_calls())
         + run_suite('taxonomy-api:media-list-table', native, root, local, binary, config, selected, media_list_table_calls())
+        + run_suite('taxonomy-api:image-editor-widgets', native, root, local, binary, config, selected, image_editor_widgets_calls(fixture))
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

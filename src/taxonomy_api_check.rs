@@ -1866,6 +1866,87 @@ fn dispatch(
         "mlt_get_primary_column_aria_label" => text(
             &crate::admin::media_list_table::get_primary_column_aria_label(ctx, arg(0).to_int()),
         ),
+        "iew_thumbnails_separately" => {
+            crate::admin::media_hooks_widgets::image_edit_thumbnails_separately_check(ctx)
+        }
+        "iew_save_image_file_hooks" => crate::admin::media_hooks_widgets::wp_save_image_file_hooks(
+            ctx,
+            args.first().and_then(Json::as_bool).unwrap_or(true),
+            args.get(1).and_then(Json::as_str).unwrap_or(""),
+            args.get(2).and_then(Json::as_str).unwrap_or("image/png"),
+            args.get(3).and_then(Json::as_i64).unwrap_or(0),
+        ),
+        "iew_apply_changes_hooks" => {
+            crate::admin::media_hooks_widgets::image_edit_apply_changes_hooks(
+                ctx,
+                args.first().and_then(Json::as_bool).unwrap_or(true),
+                &arg(1),
+            )
+        }
+        "iew_editor_set_quality" => crate::admin::media_hooks_widgets::image_editor_set_quality(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or("image/jpeg"),
+            args.get(1).and_then(Json::as_i64).unwrap_or(82),
+            args.get(2).and_then(Json::as_i64).unwrap_or(3),
+            args.get(3).and_then(Json::as_i64).unwrap_or(2),
+        ),
+        "iew_editor_default_mime_type" => {
+            crate::admin::media_hooks_widgets::image_editor_default_mime_type(
+                ctx,
+                args.first().and_then(Json::as_str).unwrap_or("image/jpeg"),
+            )
+        }
+        "iew_editor_maybe_exif_rotate" => {
+            crate::admin::media_hooks_widgets::image_editor_maybe_exif_rotate(
+                ctx,
+                args.first().and_then(Json::as_str).unwrap_or(""),
+            )
+        }
+        "iew_gd_save_hooks" => crate::admin::media_hooks_widgets::image_editor_gd_save_hooks(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or(""),
+            args.get(1).and_then(Json::as_str).unwrap_or("image/png"),
+        ),
+        "iew_media_upload_dispatch" => crate::admin::media_hooks_widgets::media_upload_dispatch(
+            ctx,
+            args.first().and_then(Json::as_str),
+            args.get(1).and_then(Json::as_str),
+        ),
+        "wm_get_instance_schema" => {
+            crate::admin::media_hooks_widgets::widget_media_get_instance_schema(
+                ctx,
+                args.first().and_then(Json::as_str).unwrap_or("media_test"),
+            )
+        }
+        "wm_is_attachment_with_mime_type" => {
+            crate::admin::media_hooks_widgets::widget_media_is_attachment_with_mime_type(
+                ctx,
+                arg(0).to_int(),
+                args.get(1).and_then(Json::as_str).unwrap_or("image"),
+            )
+        }
+        "wm_has_content" => {
+            crate::admin::media_hooks_widgets::widget_media_has_content(ctx, &arg(0))
+        }
+        "wm_widget" => text(&crate::admin::media_hooks_widgets::widget_media_widget(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or("media_test"),
+            &arg(1),
+            &arg(2),
+        )),
+        "wm_display_media_state" => {
+            let ids: Vec<i64> = args
+                .get(2)
+                .and_then(Json::as_array)
+                .map(|a| a.iter().filter_map(Json::as_i64).collect())
+                .unwrap_or_default();
+            crate::admin::media_hooks_widgets::widget_media_display_media_state(
+                &arg(0),
+                arg(1).to_int(),
+                &ids,
+            )
+        }
+        "wm_lifecycle" => crate::admin::media_hooks_widgets::widget_media_lifecycle(ctx),
         "permastruct_rewrite_rules_hook" => {
             let rw = Rewrite::new("/%postname%/", "", "", 0, true);
             let rules = rw.rewrite_rules_with(&mut |hook, rs| {
