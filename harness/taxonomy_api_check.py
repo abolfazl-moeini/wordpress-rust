@@ -2563,7 +2563,7 @@ def make_file_fixture(local):
 
 
 def cases(native, root, local, binary, config, selected, fetch=None):
-    if selected is None or selected in ('taxonomy-api:file-helpers', 'taxonomy-api:image-walker-split', 'taxonomy-api:image-editor-widgets', 'taxonomy-api:custom-image-header', 'taxonomy-api:rest-attachments-controller'):
+    if selected is None or selected in ('taxonomy-api:file-helpers', 'taxonomy-api:image-walker-split', 'taxonomy-api:image-editor-widgets', 'taxonomy-api:custom-image-header', 'taxonomy-api:rest-attachments-controller', 'taxonomy-api:icons-and-pattern-cats'):
         fixture = make_file_fixture(local)
         file_calls = file_helper_calls(fixture) if selected in (None, 'taxonomy-api:file-helpers') else []
     else:
@@ -3640,6 +3640,16 @@ def link_post_template_hooks_calls():
     ]
 
 
+def icons_and_pattern_cats_calls(fixture=None):
+    fdir = str(fixture) if fixture is not None else '/tmp/wprs-icons-fixture'
+    return [
+        {'fn': 'icon_collections_registry', 'args': []},
+        {'fn': 'icons_registry_and_helpers', 'args': [fdir]},
+        {'fn': 'rest_icons_controllers', 'args': []},
+        {'fn': 'rest_block_pattern_categories_controller', 'args': []},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3690,6 +3700,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:meta-boxes-tax-media', native, root, local, binary, config, selected, meta_boxes_tax_media_calls())
         + run_suite('taxonomy-api:ajax-tax-media-hooks', native, root, local, binary, config, selected, ajax_tax_media_hooks_calls())
         + run_suite('taxonomy-api:link-post-template-hooks', native, root, local, binary, config, selected, link_post_template_hooks_calls())
+        + run_suite('taxonomy-api:icons-and-pattern-cats', native, root, local, binary, config, selected, icons_and_pattern_cats_calls(fixture))
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

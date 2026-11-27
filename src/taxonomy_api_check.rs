@@ -11542,6 +11542,709 @@ fn dispatch(
             out.insert(Key::from_bytes(b"pct_out".to_vec()), pct_out);
             Value::Array(out)
         }
+        "icon_collections_registry" => {
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+            use wprs_rest::icons_api::{
+                _wp_register_default_icon_collections, WpIconCollectionsRegistry, WpIconsRegistry,
+                wp_register_icon, wp_register_icon_collection, wp_unregister_icon_collection,
+            };
+
+            let diw: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+            let diw_cb = Arc::clone(&diw);
+            ctx.hooks.add(
+                "doing_it_wrong_run",
+                "wprs_diw_cap",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(move |_, cb_args| {
+                        let mut item = PhpArray::new();
+                        for (i, v) in cb_args.iter().take(3).enumerate() {
+                            item.insert(Key::Int(i as i64), v.clone());
+                        }
+                        diw_cb.lock().expect("diw").push(Value::Array(item));
+                        Value::Null
+                    }),
+                },
+            );
+
+            let mut col_slot: Option<WpIconCollectionsRegistry> = None;
+            let mut icon_slot: Option<WpIconsRegistry> = None;
+            let reg = WpIconCollectionsRegistry::get_instance(&mut col_slot);
+            let icons = WpIconsRegistry::get_instance(&mut icon_slot);
+            _wp_register_default_icon_collections(ctx, reg);
+
+            let initial_core = reg
+                .get_registered("core")
+                .cloned()
+                .map(Value::Array)
+                .unwrap_or(Value::Null);
+            let initial_has_core = reg.is_registered(Some("core"));
+            let initial_has_null = reg.is_registered(None);
+
+            let mk = |pairs: &[(&str, Value)]| {
+                let mut a = PhpArray::new();
+                for (k, v) in pairs {
+                    a.insert(Key::from_bytes(k.as_bytes().to_vec()), v.clone());
+                }
+                Value::Array(a)
+            };
+            let s = |v: &str| Value::String(v.as_bytes().to_vec());
+
+            let r_non_str = reg.register(ctx, &Value::Int(123), &mk(&[("label", s("Bad"))]));
+            let r_bad_slug_upper = reg.register(ctx, &s("BadSlug"), &mk(&[("label", s("Bad"))]));
+            let r_bad_slug_dash = reg.register(ctx, &s("-bad"), &mk(&[("label", s("Bad"))]));
+            let r_dup = reg.register(ctx, &s("core"), &mk(&[("label", s("Dup"))]));
+            let r_non_arr = reg.register(ctx, &s("my-col"), &s("not-array"));
+            let r_bad_key = reg.register(
+                ctx,
+                &s("my-col"),
+                &mk(&[("label", s("My")), ("bogus", Value::Int(1))]),
+            );
+            let r_no_label =
+                reg.register(ctx, &s("my-col"), &mk(&[("description", s("No label"))]));
+            let r_bad_desc = reg.register(
+                ctx,
+                &s("my-col"),
+                &mk(&[("label", s("My")), ("description", Value::Int(42))]),
+            );
+
+            let r_ok1 = wp_register_icon_collection(
+                ctx,
+                reg,
+                &s("my-col"),
+                &mk(&[("label", s("My Collection"))]),
+            );
+            let r_ok2 = reg.register(
+                ctx,
+                &s("alt_2"),
+                &mk(&[("label", s("Alt Two")), ("description", s("Custom desc"))]),
+            );
+            let got_my = reg
+                .get_registered("my-col")
+                .cloned()
+                .map(Value::Array)
+                .unwrap_or(Value::Null);
+            let got_alt = reg
+                .get_registered("alt_2")
+                .cloned()
+                .map(Value::Array)
+                .unwrap_or(Value::Null);
+            let got_missing = reg
+                .get_registered("nope")
+                .cloned()
+                .map(Value::Array)
+                .unwrap_or(Value::Null);
+            let mut all_slugs = PhpArray::new();
+            for (i, col) in reg.get_all_registered().iter().enumerate() {
+                let slug_v = col.get_bytes(b"slug").cloned().unwrap_or(Value::Null);
+                all_slugs.insert(Key::Int(i as i64), slug_v);
+            }
+
+            let mut star_props = PhpArray::new();
+            star_props.insert(Key::from_bytes(b"label".to_vec()), s("Star"));
+            star_props.insert(
+                Key::from_bytes(b"content".to_vec()),
+                s("<svg viewBox=\"0 0 24 24\"><path d=\"M0 0h24v24H0z\"/></svg>"),
+            );
+            let icon_reg_ok = wp_register_icon(ctx, icons, reg, &s("my-col/star"), &star_props);
+            let icon_before = icons.is_registered("my-col/star");
+            let unreg_missing = wp_unregister_icon_collection(ctx, reg, icons, "does-not-exist");
+            let unreg_my = wp_unregister_icon_collection(ctx, reg, icons, "my-col");
+            let icon_after = icons.is_registered("my-col/star");
+            let unreg_alt = reg.unregister(ctx, icons, "alt_2");
+
+            ctx.hooks.remove("doing_it_wrong_run", "wprs_diw_cap", 10);
+
+            let mut results = PhpArray::new();
+            for (i, b) in [
+                r_non_str,
+                r_bad_slug_upper,
+                r_bad_slug_dash,
+                r_dup,
+                r_non_arr,
+                r_bad_key,
+                r_no_label,
+                r_bad_desc,
+                r_ok1,
+                r_ok2,
+                icon_reg_ok,
+                icon_before,
+                unreg_missing,
+                unreg_my,
+                icon_after,
+                unreg_alt,
+            ]
+            .iter()
+            .enumerate()
+            {
+                results.insert(Key::Int(i as i64), Value::Bool(*b));
+            }
+            let mut diw_arr = PhpArray::new();
+            for (i, item) in diw.lock().expect("diw").iter().enumerate() {
+                diw_arr.insert(Key::Int(i as i64), item.clone());
+            }
+
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"initial_core".to_vec()), initial_core);
+            out.insert(
+                Key::from_bytes(b"initial_has_core".to_vec()),
+                Value::Bool(initial_has_core),
+            );
+            out.insert(
+                Key::from_bytes(b"initial_has_null".to_vec()),
+                Value::Bool(initial_has_null),
+            );
+            out.insert(Key::from_bytes(b"results".to_vec()), Value::Array(results));
+            out.insert(Key::from_bytes(b"got_my".to_vec()), got_my);
+            out.insert(Key::from_bytes(b"got_alt".to_vec()), got_alt);
+            out.insert(Key::from_bytes(b"got_missing".to_vec()), got_missing);
+            out.insert(
+                Key::from_bytes(b"all_slugs".to_vec()),
+                Value::Array(all_slugs),
+            );
+            out.insert(Key::from_bytes(b"diw".to_vec()), Value::Array(diw_arr));
+            Value::Array(out)
+        }
+        "icons_registry_and_helpers" => {
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+            use wprs_rest::icons_api::{
+                _wp_register_default_icon_collections, _wp_register_default_icons,
+                WpIconCollectionsRegistry, WpIconsRegistry, wp_get_icon, wp_register_icon,
+                wp_register_icon_collection, wp_unregister_icon, wp_unregister_icon_collection,
+            };
+
+            let fdir = args
+                .first()
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_owned();
+            let diw: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+            let diw_cb = Arc::clone(&diw);
+            ctx.hooks.add(
+                "doing_it_wrong_run",
+                "wprs_diw_cap",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(move |_, cb_args| {
+                        let mut item = PhpArray::new();
+                        for (i, v) in cb_args.iter().take(3).enumerate() {
+                            item.insert(Key::Int(i as i64), v.clone());
+                        }
+                        diw_cb.lock().expect("diw").push(Value::Array(item));
+                        Value::Null
+                    }),
+                },
+            );
+            let errs: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+            let errs_cb = Arc::clone(&errs);
+            ctx.hooks.add(
+                "wp_trigger_error_run",
+                "wprs_err_cap",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(move |_, cb_args| {
+                        let mut item = PhpArray::new();
+                        for (i, v) in cb_args.iter().take(3).enumerate() {
+                            item.insert(Key::Int(i as i64), v.clone());
+                        }
+                        errs_cb.lock().expect("errs").push(Value::Array(item));
+                        Value::Null
+                    }),
+                },
+            );
+
+            let s = |v: &str| Value::String(v.as_bytes().to_vec());
+            let mk_arr = |pairs: &[(&str, Value)]| {
+                let mut a = PhpArray::new();
+                for (k, v) in pairs {
+                    a.insert(Key::from_bytes(k.as_bytes().to_vec()), v.clone());
+                }
+                a
+            };
+
+            let mut collections = WpIconCollectionsRegistry::new();
+            let mut icons = WpIconsRegistry::new();
+            _wp_register_default_icon_collections(ctx, &mut collections);
+            _wp_register_default_icons(ctx, &mut icons, &collections);
+
+            wp_register_icon_collection(
+                ctx,
+                &mut collections,
+                &s("probe"),
+                &Value::Array(mk_arr(&[
+                    ("label", s("Probe")),
+                    ("description", s("Probe icons")),
+                ])),
+            );
+
+            let r_non_str = icons.register(
+                ctx,
+                &collections,
+                &Value::Int(99),
+                &mk_arr(&[("label", s("X")), ("content", s("<svg/>"))]),
+            );
+            let r_no_ns = icons.register(
+                ctx,
+                &collections,
+                &s("plain"),
+                &mk_arr(&[("label", s("X")), ("content", s("<svg/>"))]),
+            );
+            let r_upper = icons.register(
+                ctx,
+                &collections,
+                &s("probe/BadName"),
+                &mk_arr(&[("label", s("X")), ("content", s("<svg/>"))]),
+            );
+            let r_bad_chars = icons.register(
+                ctx,
+                &collections,
+                &s("probe/-bad-"),
+                &mk_arr(&[("label", s("X")), ("content", s("<svg/>"))]),
+            );
+            let r_bad_key = icons.register(
+                ctx,
+                &collections,
+                &s("probe/a"),
+                &mk_arr(&[
+                    ("label", s("A")),
+                    ("content", s("<svg/>")),
+                    ("extra", Value::Int(1)),
+                ]),
+            );
+            let r_no_col = icons.register(
+                ctx,
+                &collections,
+                &s("missing-col/a"),
+                &mk_arr(&[("label", s("A")), ("content", s("<svg/>"))]),
+            );
+            let r_no_label = icons.register(
+                ctx,
+                &collections,
+                &s("probe/a"),
+                &mk_arr(&[("content", s("<svg/>"))]),
+            );
+            let r_neither = icons.register(
+                ctx,
+                &collections,
+                &s("probe/a"),
+                &mk_arr(&[("label", s("A"))]),
+            );
+            let r_both = icons.register(
+                ctx,
+                &collections,
+                &s("probe/a"),
+                &mk_arr(&[
+                    ("label", s("A")),
+                    ("content", s("<svg/>")),
+                    ("file_path", s("/x.svg")),
+                ]),
+            );
+            let r_non_str_content = icons.register(
+                ctx,
+                &collections,
+                &s("probe/a"),
+                &mk_arr(&[("label", s("A")), ("content", Value::Int(123))]),
+            );
+            let r_empty_svg = icons.register(
+                ctx,
+                &collections,
+                &s("probe/a"),
+                &mk_arr(&[("label", s("A")), ("content", s("<script></script>"))]),
+            );
+
+            let r_inline = wp_register_icon(
+                ctx,
+                &mut icons,
+                &collections,
+                &s("probe/clean-star"),
+                &mk_arr(&[
+                    ("label", s("Clean Star")),
+                    (
+                        "content",
+                        s(
+                            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" onclick=\"evil()\"><script>x</script><path d=\"M1 2\" fill=\"none\" data-bad=\"1\"/><polygon points=\"0,0 1,1\" focusable=\"false\"/></svg>",
+                        ),
+                    ),
+                ]),
+            );
+            let r_dup = wp_register_icon(
+                ctx,
+                &mut icons,
+                &collections,
+                &s("probe/clean-star"),
+                &mk_arr(&[
+                    ("label", s("Dup")),
+                    ("content", s("<svg><path d=\"M0 0\"/></svg>")),
+                ]),
+            );
+
+            let good_svg = format!("{fdir}/good-icon.svg");
+            let bad_svg = format!("{fdir}/bad-icon.svg");
+            let not_svg = format!("{fdir}/not-icon.txt");
+            let _ = std::fs::write(
+                &good_svg,
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><path d=\"M2 2h12v12H2z\"/></svg>",
+            );
+            let _ = std::fs::write(&bad_svg, "<script></script>");
+            let _ = std::fs::write(&not_svg, "<svg><path d=\"M0 0\"/></svg>");
+
+            let r_file_ok = wp_register_icon(
+                ctx,
+                &mut icons,
+                &collections,
+                &s("probe/from-file"),
+                &mk_arr(&[("label", s("From File")), ("file_path", s(&good_svg))]),
+            );
+            let r_file_bad_svg = wp_register_icon(
+                ctx,
+                &mut icons,
+                &collections,
+                &s("probe/bad-svg-file"),
+                &mk_arr(&[("label", s("Bad SVG")), ("file_path", s(&bad_svg))]),
+            );
+            let r_file_not_svg = wp_register_icon(
+                ctx,
+                &mut icons,
+                &collections,
+                &s("probe/not-svg-file"),
+                &mk_arr(&[("label", s("Not SVG")), ("file_path", s(&not_svg))]),
+            );
+            let r_file_missing = wp_register_icon(
+                ctx,
+                &mut icons,
+                &collections,
+                &s("probe/missing-file"),
+                &mk_arr(&[
+                    ("label", s("Missing")),
+                    ("file_path", s(&format!("{fdir}/nope.svg"))),
+                ]),
+            );
+
+            let got_inline = icons
+                .get_registered_icon(ctx, "probe/clean-star")
+                .map(Value::Array)
+                .unwrap_or(Value::Null);
+            let got_file = icons.get_registered_icon(ctx, "probe/from-file");
+            let got_file_content = got_file
+                .as_ref()
+                .and_then(|i| i.get_bytes(b"content"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let extract_content =
+                |opt: Option<PhpArray>| match opt.as_ref().and_then(|i| i.get_bytes(b"content")) {
+                    Some(Value::Null) | None => s("ABSENT"),
+                    Some(v) => v.clone(),
+                };
+            let got_bad_svg_content =
+                extract_content(icons.get_registered_icon(ctx, "probe/bad-svg-file"));
+            let got_not_svg_content =
+                extract_content(icons.get_registered_icon(ctx, "probe/not-svg-file"));
+            let got_missing_file_content =
+                extract_content(icons.get_registered_icon(ctx, "probe/missing-file"));
+            let got_unreg = icons
+                .get_registered_icon(ctx, "probe/does-not-exist")
+                .map(Value::Array)
+                .unwrap_or(Value::Null);
+
+            let mut search_star = PhpArray::new();
+            for (i, icon) in icons
+                .get_registered_icons(ctx, "clean star")
+                .iter()
+                .enumerate()
+            {
+                search_star.insert(
+                    Key::Int(i as i64),
+                    icon.get_bytes(b"name").cloned().unwrap_or(Value::Null),
+                );
+            }
+            let search_zero_count = icons.get_registered_icons(ctx, "0").len();
+            let search_all_count = icons.get_registered_icons(ctx, "").len();
+            let core_arrow_exists = icons.is_registered("core/arrow-left");
+
+            let svg_default = wp_get_icon(ctx, &mut icons, "probe/clean-star", &PhpArray::new());
+            let svg_size32 = wp_get_icon(
+                ctx,
+                &mut icons,
+                "probe/clean-star",
+                &mk_arr(&[("size", Value::Int(32)), ("class", s("  foo   bar  "))]),
+            );
+            let svg_null_size = wp_get_icon(
+                ctx,
+                &mut icons,
+                "probe/clean-star",
+                &mk_arr(&[("size", Value::Null), ("label", s("Star Icon"))]),
+            );
+            let svg_missing = wp_get_icon(ctx, &mut icons, "probe/nonexistent", &PhpArray::new());
+            let svg_core = wp_get_icon(
+                ctx,
+                &mut icons,
+                "core/arrow-left",
+                &mk_arr(&[("size", Value::Int(20))]),
+            );
+
+            let unreg_bad = wp_unregister_icon(ctx, &mut icons, "probe/no-such-icon");
+            let unreg_ok = wp_unregister_icon(ctx, &mut icons, "probe/clean-star");
+            wp_unregister_icon_collection(ctx, &mut collections, &mut icons, "probe");
+
+            ctx.hooks.remove("doing_it_wrong_run", "wprs_diw_cap", 10);
+            ctx.hooks.remove("wp_trigger_error_run", "wprs_err_cap", 10);
+
+            let mut results = PhpArray::new();
+            for (i, b) in [
+                r_non_str,
+                r_no_ns,
+                r_upper,
+                r_bad_chars,
+                r_bad_key,
+                r_no_col,
+                r_no_label,
+                r_neither,
+                r_both,
+                r_non_str_content,
+                r_empty_svg,
+                r_inline,
+                r_dup,
+                r_file_ok,
+                r_file_bad_svg,
+                r_file_not_svg,
+                r_file_missing,
+                unreg_bad,
+                unreg_ok,
+            ]
+            .iter()
+            .enumerate()
+            {
+                results.insert(Key::Int(i as i64), Value::Bool(*b));
+            }
+            let mut diw_arr = PhpArray::new();
+            for (i, item) in diw.lock().expect("diw").iter().enumerate() {
+                diw_arr.insert(Key::Int(i as i64), item.clone());
+            }
+            let mut errs_arr = PhpArray::new();
+            for (i, item) in errs.lock().expect("errs").iter().enumerate() {
+                errs_arr.insert(Key::Int(i as i64), item.clone());
+            }
+
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"results".to_vec()), Value::Array(results));
+            out.insert(Key::from_bytes(b"got_inline".to_vec()), got_inline);
+            out.insert(
+                Key::from_bytes(b"got_file_content".to_vec()),
+                got_file_content,
+            );
+            out.insert(
+                Key::from_bytes(b"got_bad_svg_content".to_vec()),
+                got_bad_svg_content,
+            );
+            out.insert(
+                Key::from_bytes(b"got_not_svg_content".to_vec()),
+                got_not_svg_content,
+            );
+            out.insert(
+                Key::from_bytes(b"got_missing_file_content".to_vec()),
+                got_missing_file_content,
+            );
+            out.insert(Key::from_bytes(b"got_unreg".to_vec()), got_unreg);
+            out.insert(
+                Key::from_bytes(b"search_star".to_vec()),
+                Value::Array(search_star),
+            );
+            out.insert(
+                Key::from_bytes(b"search_zero_eq_all".to_vec()),
+                Value::Bool(search_zero_count == search_all_count),
+            );
+            out.insert(
+                Key::from_bytes(b"core_arrow_exists".to_vec()),
+                Value::Bool(core_arrow_exists),
+            );
+            out.insert(
+                Key::from_bytes(b"svg_default".to_vec()),
+                Value::String(svg_default),
+            );
+            out.insert(
+                Key::from_bytes(b"svg_size32".to_vec()),
+                Value::String(svg_size32),
+            );
+            out.insert(
+                Key::from_bytes(b"svg_null_size".to_vec()),
+                Value::String(svg_null_size),
+            );
+            out.insert(
+                Key::from_bytes(b"svg_missing".to_vec()),
+                Value::String(svg_missing),
+            );
+            out.insert(
+                Key::from_bytes(b"svg_core".to_vec()),
+                Value::String(svg_core),
+            );
+            out.insert(Key::from_bytes(b"diw".to_vec()), Value::Array(diw_arr));
+            let _ = errs_arr;
+            Value::Array(out)
+        }
+        "rest_icons_controllers" => {
+            use wprs_rest::icons_api::{
+                _wp_register_default_icon_collections, _wp_register_default_icons,
+                WpIconCollectionsRegistry, WpIconsRegistry, WpRestIconCollectionsController,
+                WpRestIconsController,
+            };
+
+            let s = |v: &str| Value::String(v.as_bytes().to_vec());
+            let mk_arr = |pairs: &[(&str, Value)]| {
+                let mut a = PhpArray::new();
+                for (k, v) in pairs {
+                    a.insert(Key::from_bytes(k.as_bytes().to_vec()), v.clone());
+                }
+                a
+            };
+
+            let mut collections = WpIconCollectionsRegistry::new();
+            let mut icons = WpIconsRegistry::new();
+            _wp_register_default_icon_collections(ctx, &mut collections);
+            _wp_register_default_icons(ctx, &mut icons, &collections);
+
+            let ic = WpRestIconsController::new();
+            let cc = WpRestIconCollectionsController::new();
+
+            let saved_user = ctx.current_user;
+            ctx.current_user = 0;
+            let ic_perm_anon = ic
+                .get_items_permissions_check(ctx)
+                .map_err(|_| QueryError::Unsupported("ic_perm_anon"))?;
+            let ic_item_perm_anon = ic
+                .get_item_permissions_check(ctx)
+                .map_err(|_| QueryError::Unsupported("ic_item_perm_anon"))?;
+            let cc_perm_anon = cc
+                .get_items_permissions_check(ctx)
+                .map_err(|_| QueryError::Unsupported("cc_perm_anon"))?;
+            let cc_item_perm_anon = cc
+                .get_item_permissions_check(ctx)
+                .map_err(|_| QueryError::Unsupported("cc_item_perm_anon"))?;
+
+            ctx.current_user = 1;
+            let ic_perm_admin = ic
+                .get_items_permissions_check(ctx)
+                .map_err(|_| QueryError::Unsupported("ic_perm_admin"))?;
+            let ic_item_perm_admin = ic
+                .get_item_permissions_check(ctx)
+                .map_err(|_| QueryError::Unsupported("ic_item_perm_admin"))?;
+            let cc_perm_admin = cc
+                .get_items_permissions_check(ctx)
+                .map_err(|_| QueryError::Unsupported("cc_perm_admin"))?;
+            let cc_item_perm_admin = cc
+                .get_item_permissions_check(ctx)
+                .map_err(|_| QueryError::Unsupported("cc_item_perm_admin"))?;
+            ctx.current_user = saved_user;
+
+            let ic_icon_ok = ic.get_icon(ctx, &mut icons, "core/arrow-left");
+            let ic_icon_ok_name = match &ic_icon_ok {
+                Value::Array(a) => a.get_bytes(b"name").cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            let ic_icon_404 = ic.get_icon(ctx, &mut icons, "core/no-such-icon");
+            let cc_col_ok = cc.get_icon_collection(&collections, "core");
+            let cc_col_404 = cc.get_icon_collection(&collections, "nope");
+
+            let ic_get_item_fields = ic.get_item(
+                ctx,
+                &mut icons,
+                &mk_arr(&[("name", s("core/arrow-left")), ("_fields", s("name,label"))]),
+            );
+            let ic_get_items_search = ic.get_items(
+                ctx,
+                &collections,
+                &mut icons,
+                &mk_arr(&[("collection", s("core")), ("search", s("arrow-left"))]),
+            );
+            let ic_get_items_404 = ic.get_items(
+                ctx,
+                &collections,
+                &mut icons,
+                &mk_arr(&[("collection", s("nope"))]),
+            );
+
+            let cc_get_items = cc.get_items(&collections, &PhpArray::new());
+            let cc_get_item_fields = cc.get_item(
+                &collections,
+                &mk_arr(&[("slug", s("core")), ("_fields", s("slug,label"))]),
+            );
+            let cc_get_item_404 = cc.get_item(&collections, &mk_arr(&[("slug", s("nope"))]));
+
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"ic_routes".to_vec()), ic.register_routes());
+            out.insert(Key::from_bytes(b"cc_routes".to_vec()), cc.register_routes());
+            out.insert(Key::from_bytes(b"ic_schema".to_vec()), ic.get_item_schema());
+            out.insert(Key::from_bytes(b"cc_schema".to_vec()), cc.get_item_schema());
+            out.insert(
+                Key::from_bytes(b"ic_params".to_vec()),
+                ic.get_collection_params(),
+            );
+            out.insert(
+                Key::from_bytes(b"cc_params".to_vec()),
+                cc.get_collection_params(),
+            );
+            out.insert(Key::from_bytes(b"ic_perm_anon".to_vec()), ic_perm_anon);
+            out.insert(
+                Key::from_bytes(b"ic_item_perm_anon".to_vec()),
+                ic_item_perm_anon,
+            );
+            out.insert(Key::from_bytes(b"cc_perm_anon".to_vec()), cc_perm_anon);
+            out.insert(
+                Key::from_bytes(b"cc_item_perm_anon".to_vec()),
+                cc_item_perm_anon,
+            );
+            out.insert(Key::from_bytes(b"ic_perm_admin".to_vec()), ic_perm_admin);
+            out.insert(
+                Key::from_bytes(b"ic_item_perm_admin".to_vec()),
+                ic_item_perm_admin,
+            );
+            out.insert(Key::from_bytes(b"cc_perm_admin".to_vec()), cc_perm_admin);
+            out.insert(
+                Key::from_bytes(b"cc_item_perm_admin".to_vec()),
+                cc_item_perm_admin,
+            );
+            out.insert(
+                Key::from_bytes(b"ic_icon_ok_name".to_vec()),
+                ic_icon_ok_name,
+            );
+            out.insert(Key::from_bytes(b"ic_icon_404".to_vec()), ic_icon_404);
+            out.insert(Key::from_bytes(b"cc_col_ok".to_vec()), cc_col_ok);
+            out.insert(Key::from_bytes(b"cc_col_404".to_vec()), cc_col_404);
+            out.insert(
+                Key::from_bytes(b"ic_get_item_fields".to_vec()),
+                ic_get_item_fields,
+            );
+            out.insert(
+                Key::from_bytes(b"ic_get_items_search".to_vec()),
+                ic_get_items_search,
+            );
+            out.insert(
+                Key::from_bytes(b"ic_get_items_404".to_vec()),
+                ic_get_items_404,
+            );
+            out.insert(Key::from_bytes(b"cc_get_items".to_vec()), cc_get_items);
+            out.insert(
+                Key::from_bytes(b"cc_get_item_fields".to_vec()),
+                cc_get_item_fields,
+            );
+            out.insert(
+                Key::from_bytes(b"cc_get_item_404".to_vec()),
+                cc_get_item_404,
+            );
+            Value::Array(out)
+        }
+        "rest_block_pattern_categories_controller" => {
+            use wprs_rest::registries::WpRestBlockPatternCategoriesController;
+            let bpc = WpRestBlockPatternCategoriesController::new();
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"routes".to_vec()), bpc.register_routes());
+            out.insert(Key::from_bytes(b"schema".to_vec()), bpc.get_item_schema());
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

@@ -6652,6 +6652,310 @@ foreach ($input['calls'] as $case) {
             ];
             break;
         }
+        case 'icon_collections_registry': {
+            $diw = [];
+            $cb_diw = static function ($func, $msg, $ver) use (&$diw) {
+                $diw[] = [$func, $msg, $ver];
+            };
+            add_action('doing_it_wrong_run', $cb_diw, 10, 3);
+            add_filter('doing_it_wrong_trigger_error', '__return_false');
+
+            $reg = WP_Icon_Collections_Registry::get_instance();
+            $initial_core = $reg->get_registered('core');
+            $initial_has_core = $reg->is_registered('core');
+            $initial_has_null = $reg->is_registered(null);
+
+            // Validation failures
+            $r_non_str = $reg->register(123, ['label' => 'Bad']);
+            $r_bad_slug_upper = $reg->register('BadSlug', ['label' => 'Bad']);
+            $r_bad_slug_dash = $reg->register('-bad', ['label' => 'Bad']);
+            $r_dup = $reg->register('core', ['label' => 'Dup']);
+            $r_non_arr = $reg->register('my-col', 'not-array');
+            $r_bad_key = $reg->register('my-col', ['label' => 'My', 'bogus' => 1]);
+            $r_no_label = $reg->register('my-col', ['description' => 'No label']);
+            $r_bad_desc = $reg->register('my-col', ['label' => 'My', 'description' => 42]);
+
+            // Valid registrations via helper & method
+            $r_ok1 = wp_register_icon_collection('my-col', ['label' => 'My Collection']);
+            $r_ok2 = $reg->register('alt_2', ['label' => 'Alt Two', 'description' => 'Custom desc']);
+            $got_my = $reg->get_registered('my-col');
+            $got_alt = $reg->get_registered('alt_2');
+            $got_missing = $reg->get_registered('nope');
+            $all_slugs = array_map(static fn($c) => $c['slug'], $reg->get_all_registered());
+
+            // Register an icon under my-col and verify unregister cascades
+            $icon_reg_ok = wp_register_icon('my-col/star', [
+                'label' => 'Star',
+                'content' => '<svg viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>',
+            ]);
+            $icon_before = WP_Icons_Registry::get_instance()->is_registered('my-col/star');
+            $unreg_missing = wp_unregister_icon_collection('does-not-exist');
+            $unreg_my = wp_unregister_icon_collection('my-col');
+            $icon_after = WP_Icons_Registry::get_instance()->is_registered('my-col/star');
+            $unreg_alt = $reg->unregister('alt_2');
+
+            remove_action('doing_it_wrong_run', $cb_diw, 10);
+            remove_filter('doing_it_wrong_trigger_error', '__return_false');
+
+            $val = [
+                'initial_core' => $initial_core,
+                'initial_has_core' => $initial_has_core,
+                'initial_has_null' => $initial_has_null,
+                'results' => [
+                    $r_non_str, $r_bad_slug_upper, $r_bad_slug_dash, $r_dup,
+                    $r_non_arr, $r_bad_key, $r_no_label, $r_bad_desc,
+                    $r_ok1, $r_ok2, $icon_reg_ok, $icon_before,
+                    $unreg_missing, $unreg_my, $icon_after, $unreg_alt,
+                ],
+                'got_my' => $got_my,
+                'got_alt' => $got_alt,
+                'got_missing' => $got_missing,
+                'all_slugs' => $all_slugs,
+                'diw' => $diw,
+            ];
+            break;
+        }
+        case 'icons_registry_and_helpers': {
+            $fdir = (string) ($cargs[0] ?? '');
+            $diw = [];
+            $cb_diw = static function ($func, $msg, $ver) use (&$diw) {
+                $diw[] = [$func, $msg, $ver];
+            };
+            $errs = [];
+            $cb_err = static function ($func, $msg, $lvl) use (&$errs) {
+                $errs[] = [$func, $msg, $lvl];
+            };
+            add_action('doing_it_wrong_run', $cb_diw, 10, 3);
+            add_filter('doing_it_wrong_trigger_error', '__return_false');
+            add_action('wp_trigger_error_run', $cb_err, 10, 3);
+            add_filter('wp_trigger_error_should_trigger', '__return_false');
+
+            wp_register_icon_collection('probe', ['label' => 'Probe', 'description' => 'Probe icons']);
+            $icons = WP_Icons_Registry::get_instance();
+
+            // Validation failures
+            $r_non_str = $icons->register(99, ['label' => 'X', 'content' => '<svg/>']);
+            $r_no_ns = $icons->register('plain', ['label' => 'X', 'content' => '<svg/>']);
+            $r_upper = $icons->register('probe/BadName', ['label' => 'X', 'content' => '<svg/>']);
+            $r_bad_chars = $icons->register('probe/-bad-', ['label' => 'X', 'content' => '<svg/>']);
+            $r_bad_key = $icons->register('probe/a', ['label' => 'A', 'content' => '<svg/>', 'extra' => 1]);
+            $r_no_col = $icons->register('missing-col/a', ['label' => 'A', 'content' => '<svg/>']);
+            $r_no_label = $icons->register('probe/a', ['content' => '<svg/>']);
+            $r_neither = $icons->register('probe/a', ['label' => 'A']);
+            $r_both = $icons->register('probe/a', ['label' => 'A', 'content' => '<svg/>', 'file_path' => '/x.svg']);
+            $r_non_str_content = $icons->register('probe/a', ['label' => 'A', 'content' => 123]);
+            $r_empty_svg = $icons->register('probe/a', ['label' => 'A', 'content' => '<script></script>']);
+
+            // Valid inline SVG with disallowed elements/attrs stripped by sanitize_icon_content
+            $r_inline = wp_register_icon('probe/clean-star', [
+                'label' => 'Clean Star',
+                'content' => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" onclick="evil()"><script>x</script><path d="M1 2" fill="none" data-bad="1"/><polygon points="0,0 1,1" focusable="false"/></svg>',
+            ]);
+            $r_dup = wp_register_icon('probe/clean-star', [
+                'label' => 'Dup',
+                'content' => '<svg><path d="M0 0"/></svg>',
+            ]);
+
+            // File-backed icons
+            $good_svg = $fdir . '/good-icon.svg';
+            $bad_svg = $fdir . '/bad-icon.svg';
+            $not_svg = $fdir . '/not-icon.txt';
+            file_put_contents($good_svg, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>');
+            file_put_contents($bad_svg, '<script></script>');
+            file_put_contents($not_svg, '<svg><path d="M0 0"/></svg>');
+
+            $r_file_ok = wp_register_icon('probe/from-file', ['label' => 'From File', 'file_path' => $good_svg]);
+            $r_file_bad_svg = wp_register_icon('probe/bad-svg-file', ['label' => 'Bad SVG', 'file_path' => $bad_svg]);
+            $r_file_not_svg = wp_register_icon('probe/not-svg-file', ['label' => 'Not SVG', 'file_path' => $not_svg]);
+            $r_file_missing = wp_register_icon('probe/missing-file', ['label' => 'Missing', 'file_path' => $fdir . '/nope.svg']);
+
+            $got_inline = $icons->get_registered_icon('probe/clean-star');
+            $got_file = $icons->get_registered_icon('probe/from-file');
+            $got_file_content = $got_file['content'] ?? null;
+            $got_bad_svg = $icons->get_registered_icon('probe/bad-svg-file');
+            $got_not_svg = $icons->get_registered_icon('probe/not-svg-file');
+            $got_missing_file = $icons->get_registered_icon('probe/missing-file');
+            $got_unreg = $icons->get_registered_icon('probe/does-not-exist');
+
+            // Search
+            $search_star = array_map(static fn($i) => $i['name'], $icons->get_registered_icons('clean star'));
+            $search_zero_count = count($icons->get_registered_icons('0'));
+            $search_all_count = count($icons->get_registered_icons(''));
+            $core_arrow_exists = $icons->is_registered('core/arrow-left');
+
+            // wp_get_icon
+            $svg_default = wp_get_icon('probe/clean-star');
+            $svg_size32 = wp_get_icon('probe/clean-star', ['size' => 32, 'class' => '  foo   bar  ']);
+            $svg_null_size = wp_get_icon('probe/clean-star', ['size' => null, 'label' => 'Star Icon']);
+            $svg_missing = wp_get_icon('probe/nonexistent');
+            $svg_core = wp_get_icon('core/arrow-left', ['size' => 20]);
+
+            // Unregister
+            $unreg_bad = wp_unregister_icon('probe/no-such-icon');
+            $unreg_ok = wp_unregister_icon('probe/clean-star');
+            wp_unregister_icon_collection('probe');
+
+            remove_action('doing_it_wrong_run', $cb_diw, 10);
+            remove_filter('doing_it_wrong_trigger_error', '__return_false');
+            remove_action('wp_trigger_error_run', $cb_err, 10);
+            remove_filter('wp_trigger_error_should_trigger', '__return_false');
+
+            $val = [
+                'results' => [
+                    $r_non_str, $r_no_ns, $r_upper, $r_bad_chars, $r_bad_key,
+                    $r_no_col, $r_no_label, $r_neither, $r_both, $r_non_str_content,
+                    $r_empty_svg, $r_inline, $r_dup, $r_file_ok, $r_file_bad_svg,
+                    $r_file_not_svg, $r_file_missing, $unreg_bad, $unreg_ok,
+                ],
+                'got_inline' => $got_inline,
+                'got_file_content' => $got_file_content,
+                'got_bad_svg_content' => $got_bad_svg['content'] ?? 'ABSENT',
+                'got_not_svg_content' => $got_not_svg['content'] ?? 'ABSENT',
+                'got_missing_file_content' => $got_missing_file['content'] ?? 'ABSENT',
+                'got_unreg' => $got_unreg,
+                'search_star' => $search_star,
+                'search_zero_eq_all' => $search_zero_count === $search_all_count,
+                'core_arrow_exists' => $core_arrow_exists,
+                'svg_default' => $svg_default,
+                'svg_size32' => $svg_size32,
+                'svg_null_size' => $svg_null_size,
+                'svg_missing' => $svg_missing,
+                'svg_core' => $svg_core,
+                'diw' => $diw,
+            ];
+            break;
+        }
+        case 'rest_icons_controllers': {
+            $orig_user = get_current_user_id();
+            $ic = new WP_REST_Icons_Controller();
+            $cc = new WP_REST_Icon_Collections_Controller();
+
+            $req = new WP_REST_Request('GET', '/wp/v2/icons');
+            wp_set_current_user(0);
+            $ic_perm_anon = $ic->get_items_permissions_check($req);
+            $ic_item_perm_anon = $ic->get_item_permissions_check($req);
+            $cc_perm_anon = $cc->get_items_permissions_check($req);
+            $cc_item_perm_anon = $cc->get_item_permissions_check($req);
+
+            wp_set_current_user(1);
+            $ic_perm_admin = $ic->get_items_permissions_check($req);
+            $ic_item_perm_admin = $ic->get_item_permissions_check($req);
+            $cc_perm_admin = $cc->get_items_permissions_check($req);
+            $cc_item_perm_admin = $cc->get_item_permissions_check($req);
+
+            $ic_icon_ok = $ic->get_icon('core/arrow-left');
+            $ic_icon_404 = $ic->get_icon('core/no-such-icon');
+            $cc_col_ok = $cc->get_icon_collection('core');
+            $cc_col_404 = $cc->get_icon_collection('nope');
+
+            $req_item = new WP_REST_Request('GET', '/wp/v2/icons/core/arrow-left');
+            $req_item->set_param('name', 'core/arrow-left');
+            $req_item->set_param('_fields', 'name,label');
+            $ic_get_item_fields = $ic->get_item($req_item)->get_data();
+
+            $req_items_search = new WP_REST_Request('GET', '/wp/v2/icons');
+            $req_items_search->set_param('collection', 'core');
+            $req_items_search->set_param('search', 'arrow-left');
+            $ic_get_items_search = $ic->get_items($req_items_search)->get_data();
+
+            $req_items_404 = new WP_REST_Request('GET', '/wp/v2/icons');
+            $req_items_404->set_param('collection', 'nope');
+            $ic_get_items_404 = $ic->get_items($req_items_404);
+
+            $req_cols = new WP_REST_Request('GET', '/wp/v2/icon-collections');
+            $cc_get_items = $cc->get_items($req_cols)->get_data();
+
+            $req_col_item = new WP_REST_Request('GET', '/wp/v2/icon-collections/core');
+            $req_col_item->set_param('slug', 'core');
+            $req_col_item->set_param('_fields', 'slug,label');
+            $cc_get_item_fields = $cc->get_item($req_col_item)->get_data();
+
+            $req_col_404 = new WP_REST_Request('GET', '/wp/v2/icon-collections/nope');
+            $req_col_404->set_param('slug', 'nope');
+            $cc_get_item_404 = $cc->get_item($req_col_404);
+
+            // Inspect registered routes via a fresh WP_REST_Server
+            global $wp_rest_server;
+            $saved_server = $wp_rest_server;
+            $wp_rest_server = new WP_REST_Server();
+            $ic->register_routes();
+            $cc->register_routes();
+            $ic_routes = [];
+            $cc_routes = [];
+            foreach ($wp_rest_server->get_routes('wp/v2') as $path => $handlers) {
+                if (str_starts_with($path, '/wp/v2/icons')) {
+                    $h = $handlers[0];
+                    $ic_routes[$path] = [
+                        'methods' => implode(',', array_keys($h['methods'])),
+                        'callback' => $h['callback'][1],
+                        'permission_callback' => $h['permission_callback'][1],
+                        'args' => $h['args'],
+                    ];
+                } elseif (str_starts_with($path, '/wp/v2/icon-collections')) {
+                    $h = $handlers[0];
+                    $cc_routes[$path] = [
+                        'methods' => implode(',', array_keys($h['methods'])),
+                        'callback' => $h['callback'][1],
+                        'permission_callback' => $h['permission_callback'][1],
+                        'args' => $h['args'],
+                    ];
+                }
+            }
+            $wp_rest_server = $saved_server;
+            wp_set_current_user($orig_user);
+
+            $val = [
+                'ic_routes' => $ic_routes,
+                'cc_routes' => $cc_routes,
+                'ic_schema' => $ic->get_item_schema(),
+                'cc_schema' => $cc->get_item_schema(),
+                'ic_params' => $ic->get_collection_params(),
+                'cc_params' => $cc->get_collection_params(),
+                'ic_perm_anon' => $ic_perm_anon,
+                'ic_item_perm_anon' => $ic_item_perm_anon,
+                'cc_perm_anon' => $cc_perm_anon,
+                'cc_item_perm_anon' => $cc_item_perm_anon,
+                'ic_perm_admin' => $ic_perm_admin,
+                'ic_item_perm_admin' => $ic_item_perm_admin,
+                'cc_perm_admin' => $cc_perm_admin,
+                'cc_item_perm_admin' => $cc_item_perm_admin,
+                'ic_icon_ok_name' => $ic_icon_ok['name'] ?? null,
+                'ic_icon_404' => $ic_icon_404,
+                'cc_col_ok' => $cc_col_ok,
+                'cc_col_404' => $cc_col_404,
+                'ic_get_item_fields' => $ic_get_item_fields,
+                'ic_get_items_search' => $ic_get_items_search,
+                'ic_get_items_404' => $ic_get_items_404,
+                'cc_get_items' => $cc_get_items,
+                'cc_get_item_fields' => $cc_get_item_fields,
+                'cc_get_item_404' => $cc_get_item_404,
+            ];
+            break;
+        }
+        case 'rest_block_pattern_categories_controller': {
+            $bpc = new WP_REST_Block_Pattern_Categories_Controller();
+            global $wp_rest_server;
+            $saved_server = $wp_rest_server;
+            $wp_rest_server = new WP_REST_Server();
+            $bpc->register_routes();
+            $routes = [];
+            foreach ($wp_rest_server->get_routes('wp/v2') as $path => $handlers) {
+                if (str_starts_with($path, '/wp/v2/block-patterns/categories')) {
+                    $h = $handlers[0];
+                    $routes[$path] = [
+                        'methods' => implode(',', array_keys($h['methods'])),
+                        'callback' => $h['callback'][1],
+                        'permission_callback' => $h['permission_callback'][1],
+                    ];
+                }
+            }
+            $wp_rest_server = $saved_server;
+            $val = [
+                'routes' => $routes,
+                'schema' => $bpc->get_item_schema(),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

@@ -46,6 +46,7 @@ mod gated;
 mod global_styles;
 mod handlers;
 mod icons;
+pub mod icons_api;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 mod index;
 pub use post_deletes::{
@@ -83,7 +84,7 @@ mod post_updates;
 mod post_writes;
 mod posts;
 pub mod query_api;
-mod registries;
+pub mod registries;
 mod revisions;
 pub mod routes;
 mod search;

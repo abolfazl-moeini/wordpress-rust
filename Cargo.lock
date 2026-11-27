@@ -2435,6 +2435,7 @@ dependencies = [
  "wprs-feeds",
  "wprs-formatting",
  "wprs-hooks",
+ "wprs-html",
  "wprs-http-client",
  "wprs-mail",
  "wprs-media",
