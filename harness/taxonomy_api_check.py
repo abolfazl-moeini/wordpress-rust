@@ -2072,6 +2072,35 @@ def image_editor_widgets_calls(fixture):
     return calls
 
 
+def media_widgets_sub_calls():
+    calls = []
+    # WP_Widget_Categories 4 hooks
+    calls.append({'fn': 'wc_hooks', 'args': [False, {'title': 'Topics'}], 'record_hooks': ['widget_title', 'navigation_widgets_format', 'widget_categories_args']})
+    calls.append({'fn': 'wc_hooks', 'args': [True, {'title': 'Pick'}], 'record_hooks': ['widget_categories_dropdown_args']})
+    # WP_Widget_Media_Audio / Video preview scripts + hooks
+    calls.append({'fn': 'wms_audio_preview_scripts', 'args': []})
+    calls.append({'fn': 'wms_audio_preview_scripts', 'args': [], 'filters': {'wp_audio_shortcode_library': 'custom'}})
+    calls.append({'fn': 'wms_video_preview_scripts', 'args': [], 'record_hooks': ['wp_video_shortcode_library']})
+    calls.append({'fn': 'wms_video_preview_scripts', 'args': [], 'filters': {'wp_video_shortcode_library': 'custom'}})
+    # enqueue_admin_scripts for all 4 subclasses (+ widget_media_gallery_instance_schema)
+    for kind in ('audio', 'gallery', 'image', 'video'):
+        c = {'fn': 'wms_enqueue_admin', 'args': [kind]}
+        if kind == 'gallery':
+            c['filter_patch_array'] = {'widget_media_gallery_instance_schema': {'x': {'type': 'string', 'default': ''}}}
+        calls.append(c)
+    # render_control_template_scripts for audio + video
+    calls.append({'fn': 'wms_templates', 'args': ['audio']})
+    calls.append({'fn': 'wms_templates', 'args': ['video']})
+    # render_media for audio, gallery, image, video
+    calls.append({'fn': 'wms_render', 'args': ['audio', {'url': ''}]})
+    calls.append({'fn': 'wms_render', 'args': ['audio', {'url': 'https://example.test/song.xyz'}]})
+    calls.append({'fn': 'wms_render', 'args': ['gallery', {'ids': [999999]}]})
+    calls.append({'fn': 'wms_render', 'args': ['image', {'url': 'https://example.test/pic.png', 'alt': 'Pic', 'width': 100, 'height': 50, 'link_type': 'custom', 'link_url': 'https://example.test', 'link_target_blank': True}]})
+    calls.append({'fn': 'wms_render', 'args': ['image', {'url': ''}]})
+    calls.append({'fn': 'wms_render', 'args': ['video', {'url': ''}]})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -2516,6 +2545,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:terms-list-table', native, root, local, binary, config, selected, terms_list_table_calls())
         + run_suite('taxonomy-api:media-list-table', native, root, local, binary, config, selected, media_list_table_calls())
         + run_suite('taxonomy-api:image-editor-widgets', native, root, local, binary, config, selected, image_editor_widgets_calls(fixture))
+        + run_suite('taxonomy-api:media-widgets-sub', native, root, local, binary, config, selected, media_widgets_sub_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

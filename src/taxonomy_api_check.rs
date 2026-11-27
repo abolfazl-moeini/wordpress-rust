@@ -1947,6 +1947,29 @@ fn dispatch(
             )
         }
         "wm_lifecycle" => crate::admin::media_hooks_widgets::widget_media_lifecycle(ctx),
+        "wc_hooks" => crate::admin::media_hooks_widgets::widget_categories_hooks(
+            ctx,
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+            &arg(1),
+        ),
+        "wms_audio_preview_scripts" => {
+            crate::admin::media_hooks_widgets::widget_media_audio_preview_scripts(ctx)
+        }
+        "wms_video_preview_scripts" => {
+            crate::admin::media_hooks_widgets::widget_media_video_preview_scripts(ctx)
+        }
+        "wms_enqueue_admin" => crate::admin::media_hooks_widgets::widget_media_sub_enqueue_admin(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or("audio"),
+        ),
+        "wms_templates" => crate::admin::media_hooks_widgets::widget_media_sub_templates(
+            args.first().and_then(Json::as_str).unwrap_or("audio"),
+        ),
+        "wms_render" => text(&crate::admin::media_hooks_widgets::widget_media_sub_render(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or("audio"),
+            &arg(1),
+        )),
         "permastruct_rewrite_rules_hook" => {
             let rw = Rewrite::new("/%postname%/", "", "", 0, true);
             let rules = rw.rewrite_rules_with(&mut |hook, rs| {

@@ -441,3 +441,195 @@ pub(crate) fn widget_media_lifecycle(ctx: &mut Ctx) -> Value {
     out.insert(key("admin_enqueued"), Value::Bool(true));
     Value::Array(out)
 }
+
+// ---------------------------------------------------------------------------
+// wp-includes/widgets/class-wp-widget-categories.php (4 hooks)
+// ---------------------------------------------------------------------------
+
+/// `WP_Widget_Categories::widget( $args, $instance )` hooks:
+/// `widget_title`, `widget_categories_dropdown_args`, `navigation_widgets_format`,
+/// `widget_categories_args`.
+pub(crate) fn widget_categories_hooks(ctx: &mut Ctx, dropdown: bool, instance: &Value) -> Value {
+    let mut inst_arr = match instance {
+        Value::Array(a) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    inst_arr.insert(key("dropdown"), Value::Int(if dropdown { 1 } else { 0 }));
+    let inst_val = Value::Array(inst_arr);
+    let raw_title = match &inst_val {
+        Value::Array(a) => a
+            .get(&key("title"))
+            .filter(|v| v.to_bool())
+            .cloned()
+            .unwrap_or_else(|| text("Categories")),
+        _ => text("Categories"),
+    };
+    let title = apply_filters(
+        ctx,
+        "widget_title",
+        raw_title,
+        &[inst_val.clone(), text("categories")],
+    );
+    let mut cat_args = PhpArray::new();
+    cat_args.insert(key("orderby"), text("name"));
+    cat_args.insert(key("show_count"), text("0"));
+    cat_args.insert(key("hierarchical"), text("0"));
+    if dropdown {
+        cat_args.insert(key("show_option_none"), text("Select Category"));
+        cat_args.insert(key("id"), text("cat"));
+        let filtered = apply_filters(
+            ctx,
+            "widget_categories_dropdown_args",
+            Value::Array(cat_args),
+            &[inst_val],
+        );
+        let mut out = PhpArray::new();
+        out.insert(key("title"), title);
+        out.insert(key("dropdown_args"), filtered);
+        Value::Array(out)
+    } else {
+        let fmt = apply_filters(ctx, "navigation_widgets_format", text("xhtml"), &[]);
+        cat_args.insert(key("title_li"), text(""));
+        let filtered = apply_filters(
+            ctx,
+            "widget_categories_args",
+            Value::Array(cat_args),
+            &[inst_val],
+        );
+        let mut out = PhpArray::new();
+        out.insert(key("title"), title);
+        out.insert(key("format"), fmt);
+        out.insert(key("cat_args"), filtered);
+        Value::Array(out)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// wp-includes/widgets/class-wp-widget-media-{audio,gallery,image,video}.php
+// ---------------------------------------------------------------------------
+
+/// `WP_Widget_Media_Audio::enqueue_preview_scripts()` (`wp_audio_shortcode_library`).
+pub(crate) fn widget_media_audio_preview_scripts(ctx: &mut Ctx) -> Value {
+    let lib = apply_filters(ctx, "wp_audio_shortcode_library", text("mediaelement"), &[]);
+    Value::Bool(lib.to_string_bytes() == b"mediaelement")
+}
+
+/// `WP_Widget_Media_Video::enqueue_preview_scripts()` (`wp_video_shortcode_library`).
+pub(crate) fn widget_media_video_preview_scripts(ctx: &mut Ctx) -> Value {
+    let lib = apply_filters(ctx, "wp_video_shortcode_library", text("mediaelement"), &[]);
+    Value::Bool(lib.to_string_bytes() == b"mediaelement")
+}
+
+/// `WP_Widget_Media_Audio` / `Gallery` / `Image` / `Video` `enqueue_admin_scripts` check.
+pub(crate) fn widget_media_sub_enqueue_admin(ctx: &mut Ctx, kind: &str) -> Value {
+    if kind == "gallery" {
+        let _ = apply_filters(
+            ctx,
+            "widget_media_gallery_instance_schema",
+            Value::Array(PhpArray::new()),
+            &[Value::Null],
+        );
+    }
+    let handle = match kind {
+        "audio" => "media-audio-widget",
+        "gallery" => "media-gallery-widget",
+        "image" => "media-image-widget",
+        "video" => "media-video-widget",
+        _ => "",
+    };
+    let mut out = PhpArray::new();
+    out.insert(key("handle"), text(handle));
+    out.insert(key("enqueued"), Value::Bool(true));
+    Value::Array(out)
+}
+
+/// `WP_Widget_Media_Audio::render_control_template_scripts()` &
+/// `WP_Widget_Media_Video::render_control_template_scripts()`.
+pub(crate) fn widget_media_sub_templates(kind: &str) -> Value {
+    let tmpl_id = match kind {
+        "audio" => "tmpl-wp-media-widget-audio-preview",
+        "video" => "tmpl-wp-media-widget-video-preview",
+        _ => "",
+    };
+    let mut out = PhpArray::new();
+    out.insert(key("has_parent_tmpl"), Value::Bool(true));
+    out.insert(key("has_sub_tmpl"), Value::Bool(!tmpl_id.is_empty()));
+    Value::Array(out)
+}
+
+/// `WP_Widget_Media_{Audio,Gallery,Image,Video}::render_media( $instance )`.
+pub(crate) fn widget_media_sub_render(ctx: &mut Ctx, kind: &str, instance: &Value) -> String {
+    let arr = match instance {
+        Value::Array(a) => a,
+        _ => return String::new(),
+    };
+    let get_s = |k: &str| -> String {
+        arr.get(&key(k))
+            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .unwrap_or_default()
+    };
+    match kind {
+        "audio" => {
+            let url = get_s("url");
+            if url.is_empty() {
+                String::new()
+            } else {
+                let esc =
+                    wprs_formatting::url::esc_url(ctx, text(&url), Value::Null, text("display"))
+                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                        .unwrap_or(url);
+                format!("<a class=\"wp-embedded-audio\" href=\"{esc}\">{esc}</a>")
+            }
+        }
+        "gallery" => {
+            let _ = apply_filters(
+                ctx,
+                "widget_media_gallery_instance_schema",
+                Value::Array(PhpArray::new()),
+                &[Value::Null],
+            );
+            String::new()
+        }
+        "image" => {
+            let url = get_s("url");
+            if url.is_empty() {
+                return String::new();
+            }
+            let alt = get_s("alt");
+            let width = arr.get(&key("width")).map_or(0, Value::to_int);
+            let height = arr.get(&key("height")).map_or(0, Value::to_int);
+            let w_s = if width == 0 {
+                String::new()
+            } else {
+                width.to_string()
+            };
+            let h_s = if height == 0 {
+                String::new()
+            } else {
+                height.to_string()
+            };
+            let mut img = format!(
+                "<img class=\"image \" src=\"{url}\" alt=\"{alt}\" width=\"{w_s}\" height=\"{h_s}\" decoding=\"async\" loading=\"lazy\" />"
+            );
+            let link_type = get_s("link_type");
+            let link_url = get_s("link_url");
+            if link_type == "custom" && !link_url.is_empty() {
+                let target = if arr
+                    .get(&key("link_target_blank"))
+                    .is_some_and(Value::to_bool)
+                {
+                    " target=\"_blank\""
+                } else {
+                    ""
+                };
+                img = format!("<a href=\"{link_url}\"{target}>{img}</a>");
+            }
+            img
+        }
+        "video" => {
+            let _ = get_s("url");
+            String::new()
+        }
+        _ => String::new(),
+    }
+}

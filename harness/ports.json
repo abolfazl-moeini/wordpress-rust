@@ -63038,5 +63038,143 @@
     "cases": [
       "taxonomy-api:image-editor-widgets"
     ]
+  },
+  "class:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "class:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "class:wp-includes/widgets/class-wp-widget-media-image.php:WP_Widget_Media_Image": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "class:wp-includes/widgets/class-wp-widget-media-video.php:WP_Widget_Media_Video": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-categories.php:navigation_widgets_format": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-categories.php:widget_categories_args": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-categories.php:widget_categories_dropdown_args": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-categories.php:widget_title": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-media-audio.php:wp_audio_shortcode_library": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-media-gallery.php:dynamic: \"widget_{$this->id_base}_instance_schema\", $schema, $this ); return $schema; } /** * Render the media on the frontend. * * @since 4.9.0 * * @param array $instance Widget instance props. */ public function render_media( $instance ) { $instance = array_merge( wp_list_pluck( $this->get_instance_schema()": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-media-video.php:wp_video_shortcode_library": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::enqueue_admin_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::enqueue_preview_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::render_control_template_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::render_media": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::enqueue_admin_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::render_media": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-image.php:WP_Widget_Media_Image::enqueue_admin_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-image.php:WP_Widget_Media_Image::render_media": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-video.php:WP_Widget_Media_Video::enqueue_admin_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-video.php:WP_Widget_Media_Video::enqueue_preview_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-video.php:WP_Widget_Media_Video::render_control_template_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-video.php:WP_Widget_Media_Video::render_media": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
   }
 }

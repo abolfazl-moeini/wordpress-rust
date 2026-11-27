@@ -2004,6 +2004,88 @@ foreach ($input['calls'] as $case) {
             }
             break;
         }
+        case 'wc_hooks': {
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-categories.php';
+            $w = new WP_Widget_Categories();
+            $dropdown = !empty($cargs[0]);
+            $inst = $cargs[1] ?? [];
+            $inst['dropdown'] = $dropdown ? 1 : 0;
+            $seen_title = null;
+            $seen_fmt = null;
+            $seen_args = null;
+            $seen_dd = null;
+            $cb_t = static function ($t) use (&$seen_title) { $seen_title = $t; return $t; };
+            $cb_f = static function ($f) use (&$seen_fmt) { $seen_fmt = $f; return $f; };
+            $cb_a = static function ($a) use (&$seen_args) { $seen_args = $a; return $a; };
+            $cb_d = static function ($a) use (&$seen_dd) { $seen_dd = $a; return $a; };
+            add_filter('widget_title', $cb_t, 99);
+            add_filter('navigation_widgets_format', $cb_f, 99);
+            add_filter('widget_categories_args', $cb_a, 99);
+            add_filter('widget_categories_dropdown_args', $cb_d, 99);
+            ob_start();
+            $w->widget(['before_widget' => '<div>', 'after_widget' => '</div>', 'before_title' => '<h2>', 'after_title' => '</h2>'], $inst);
+            ob_end_clean();
+            remove_filter('widget_title', $cb_t, 99);
+            remove_filter('navigation_widgets_format', $cb_f, 99);
+            remove_filter('widget_categories_args', $cb_a, 99);
+            remove_filter('widget_categories_dropdown_args', $cb_d, 99);
+            if ($dropdown) {
+                $val = ['title' => $seen_title, 'dropdown_args' => $seen_dd];
+            } else {
+                $val = ['title' => $seen_title, 'format' => $seen_fmt, 'cat_args' => $seen_args];
+            }
+            break;
+        }
+        case 'wms_audio_preview_scripts':
+        case 'wms_video_preview_scripts':
+        case 'wms_enqueue_admin':
+        case 'wms_templates':
+        case 'wms_render': {
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-media.php';
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-media-audio.php';
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-media-gallery.php';
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-media-image.php';
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-media-video.php';
+            $make_w = static function ($kind) {
+                return match ($kind) {
+                    'audio' => new WP_Widget_Media_Audio(),
+                    'gallery' => new WP_Widget_Media_Gallery(),
+                    'image' => new WP_Widget_Media_Image(),
+                    'video' => new WP_Widget_Media_Video(),
+                    default => new WP_Widget_Media_Audio(),
+                };
+            };
+            if ($fn === 'wms_audio_preview_scripts') {
+                wp_dequeue_script('wp-mediaelement');
+                $make_w('audio')->enqueue_preview_scripts();
+                $val = wp_script_is('wp-mediaelement', 'enqueued');
+            } elseif ($fn === 'wms_video_preview_scripts') {
+                wp_dequeue_script('wp-mediaelement');
+                $make_w('video')->enqueue_preview_scripts();
+                $val = wp_script_is('wp-mediaelement', 'enqueued');
+            } elseif ($fn === 'wms_enqueue_admin') {
+                $kind = $cargs[0] ?? 'audio';
+                $w = $make_w($kind);
+                $w->enqueue_admin_scripts();
+                $handle = "media-{$kind}-widget";
+                $val = ['handle' => $handle, 'enqueued' => did_action('wp_enqueue_media') > 0];
+            } elseif ($fn === 'wms_templates') {
+                $kind = $cargs[0] ?? 'audio';
+                ob_start();
+                $make_w($kind)->render_control_template_scripts();
+                $html = ob_get_clean();
+                $val = [
+                    'has_parent_tmpl' => str_contains($html, "tmpl-widget-media-media_{$kind}-control"),
+                    'has_sub_tmpl' => str_contains($html, "tmpl-wp-media-widget-{$kind}-preview"),
+                ];
+            } elseif ($fn === 'wms_render') {
+                $kind = $cargs[0] ?? 'audio';
+                ob_start();
+                $make_w($kind)->render_media($cargs[1] ?? []);
+                $val = ob_get_clean();
+            }
+            break;
+        }
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();
