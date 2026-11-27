@@ -127,13 +127,24 @@ EXTRA = {
         '__construct', 'get_data', 'set_data', 'delete_data']),
     'SimplePie\\Cache\\Psr16': ('wp-includes/SimplePie/src/Cache/Psr16.php', [
         '__construct', 'get_data', 'set_data', 'delete_data']),
+    'SimplePie\\Parse\\Date': ('wp-includes/SimplePie/src/Parse/Date.php', [
+        '__construct', 'get', 'parse', 'add_callback', 'date_w3cdtf', 'remove_rfc2822_comments',
+        'date_rfc2822', 'date_rfc850', 'date_asctime', 'date_strtotime']),
+    'SimplePie_Decode_HTML_Entities': ('wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php', [
+        '__construct', 'parse', 'consume', 'consume_range', 'unconsume', 'entity']),
+    'SimplePie\\HTTP\\FileClient': ('wp-includes/SimplePie/src/HTTP/FileClient.php', [
+        '__construct', 'request']),
+    'SimplePie\\HTTP\\Psr18Client': ('wp-includes/SimplePie/src/HTTP/Psr18Client.php', [
+        '__construct', 'getHttpClient', 'getRequestFactory', 'getUriFactory', 'request']),
+    'SimplePie\\Misc': ('wp-includes/SimplePie/src/Misc.php', [
+        'parse_date', 'entities_decode', 'get_element', 'silence_errors']),
     AI_NS + 'Events\\BeforeGenerateResultEvent': ('Events/BeforeGenerateResultEvent.php', [
         '__construct', 'getMessages', 'getModel', 'getCapability', '__clone']),
     AI_NS + 'Events\\AfterGenerateResultEvent': ('Events/AfterGenerateResultEvent.php', [
         '__construct', 'getMessages', 'getModel', 'getCapability', 'getResult', '__clone']),
 }
 
-SHORT = {full: full.rsplit('\\', 1)[1] for full in list(CLASSES) + list(EXTRA)}
+SHORT = {full: full.rsplit('\\', 1)[-1] for full in list(CLASSES) + list(EXTRA)}
 SHORT['SimplePie\\File'] = 'SpFile'
 SHORT['SimplePie\\Registry'] = 'SpRegistry'
 SHORT['SimplePie\\Sanitize'] = 'SpSanitize'
@@ -142,6 +153,11 @@ SHORT['SimplePie\\Cache\\File'] = 'SpCacheFile'
 SHORT['SimplePie\\Cache\\CallableNameFilter'] = 'SpCallableNameFilter'
 SHORT['SimplePie\\Cache\\BaseDataCache'] = 'SpBaseDataCache'
 SHORT['SimplePie\\Cache\\Psr16'] = 'SpPsr16'
+SHORT['SimplePie\\Parse\\Date'] = 'SpDate'
+SHORT['SimplePie_Decode_HTML_Entities'] = 'SpDecodeEntities'
+SHORT['SimplePie\\HTTP\\FileClient'] = 'SpFileClient'
+SHORT['SimplePie\\HTTP\\Psr18Client'] = 'SpPsr18Client'
+SHORT['SimplePie\\Misc'] = 'SpMisc'
 
 
 def program(rng, full_cls, method):
@@ -1912,6 +1928,191 @@ def sp_psr16_program(rng, method):
     return {'ai_http': 1, 'ops': ops}
 
 
+def sp_date_program(rng, method):
+    w3c_samples = [
+        '2024-01-15T12:34:56Z', '2024-01-15t12:34:56.789+02:30', '2024-01-15 12:34:56-05:00',
+        '2024-01-15', '2024-01', '2024', '20240115T123456Z', '2024-01-15T12Z',
+        '2024-01-15T12:34+0100', '2024-01-15\t08:09:10.5Z', '2024-01-15T12:34:56',
+        'not-a-date', '', '99-01-01',
+    ]
+    rfc2822_samples = [
+        'Mon, 15 Jan 2024 12:34:56 +0000', 'Wed, 02 Oct 2002 08:00:00 EST',
+        '15 Jan 2024 12:34:56 -0500', 'Fri, 1 Jan 99 00:00 GMT',
+        'Sun, 5 May 24 09:08:07 +0200 (CEST)', 'lundi, 15 janvier 2024 10:20:30 CET',
+        'Montag, 15 März 2024 10:20:30 MEZ', 'Thu, 19 Nov 1981 08:52:00 UTC',
+        'Mon, 15 Jan 2024 12:34:56 ZZZ', 'invalid date', '',
+    ]
+    rfc850_samples = [
+        'Sunday, 06-Nov-94 08:49:37 GMT', 'Monday, 15-Jan-24 12:34:56 EST',
+        'Friday, 1-May-50 00:00:00 UTC', 'Saturday, 31-Dec-49 23:59:59 PST',
+        'Sunday, 06-Nov-1994 08:49:37 GMT', 'bad', '',
+    ]
+    asctime_samples = [
+        'Sun Nov  6 08:49:37 1994', 'Mon Jan 15 12:34:56 2024',
+        'Fri May 1 00:00:00 2020\n', 'Wed Oct 21 07:28:00 2015',
+        'bad asctime', '',
+    ]
+    strtotime_samples = [
+        '2024-01-15 12:34:56', '2024-01-15', '2024/03/20', '15 January 2024',
+        'March 5, 2023', '@1700000000', 'Wed, 21 Oct 2015 07:28:00 GMT',
+        'not a valid date string', '',
+    ]
+    comment_samples = [
+        'Mon, 15 Jan 2024 (comment) 12:34:56 +0000',
+        'a (outer (nested) still) b',
+        'escaped \\(not comment\\) ok',
+        'unclosed (comment here',
+        'no comments at all',
+        '',
+    ]
+    if method == '__construct':
+        return {'ai_http': 1, 'ops': [['new', 'd', 'SpDate']]}
+    if method == 'get':
+        return {'ai_http': 1, 'ops': [['static', 'SpDate', 'get']]}
+    ops = [['new', 'd', 'SpDate']]
+    if method == 'add_callback':
+        cb = rng.choice([hx('WprsDateCb::fixed'), hx('WprsDateCb::miss'), seq([hx('WprsDateCb'), hx('fixed')]), hx('not_a_callable'), 123, None])
+        ops.append(['call', 'd', 'add_callback', cb])
+        ops.append(['call', 'd', 'parse', rng.choice([hx('2024-01-15T12:00:00Z'), hx('unparseable')])])
+    elif method == 'parse':
+        if rng.random() < .25:
+            ops.append(['call', 'd', 'add_callback', rng.choice([hx('WprsDateCb::fixed'), hx('WprsDateCb::miss')])])
+        sample = rng.choice(w3c_samples + rfc2822_samples + rfc850_samples + asctime_samples + strtotime_samples)
+        ops.append(['call', 'd', 'parse', hx(sample) if rng.random() < .92 else rng.choice([None, 123])])
+    elif method == 'date_w3cdtf':
+        sample = rng.choice(w3c_samples)
+        ops.append(['call', 'd', 'date_w3cdtf', hx(sample) if rng.random() < .92 else rng.choice([None, 42])])
+    elif method == 'remove_rfc2822_comments':
+        sample = rng.choice(comment_samples)
+        ops.append(['call', 'd', 'remove_rfc2822_comments', hx(sample) if rng.random() < .92 else rng.choice([None, 42])])
+    elif method == 'date_rfc2822':
+        sample = rng.choice(rfc2822_samples)
+        ops.append(['call', 'd', 'date_rfc2822', hx(sample) if rng.random() < .92 else rng.choice([None, 42])])
+    elif method == 'date_rfc850':
+        sample = rng.choice(rfc850_samples)
+        ops.append(['call', 'd', 'date_rfc850', hx(sample) if rng.random() < .92 else rng.choice([None, 42])])
+    elif method == 'date_asctime':
+        sample = rng.choice(asctime_samples)
+        ops.append(['call', 'd', 'date_asctime', hx(sample) if rng.random() < .92 else rng.choice([None, 42])])
+    elif method == 'date_strtotime':
+        sample = rng.choice(strtotime_samples)
+        ops.append(['call', 'd', 'date_strtotime', hx(sample) if rng.random() < .92 else rng.choice([None, 42])])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def sp_decode_entities_program(rng, method):
+    samples = [
+        'Hello &amp; World &lt;tag&gt; &quot;hi&quot; &apos;ok&apos;',
+        '&copy; &nbsp; &euro; &mdash; &hellip; &trade;',
+        '&#65; &#x41; &#X42; &#128; &#x80; &#x93; &#13; &#0; &#99999999999999999999;',
+        '&amp &lt &gt &copy &nbsp &unknown; & &; &#; &#x;',
+        'a&Aacute;b&eacute;c&uuml;d&ntilde;e&alpha;f&Omega;g',
+        'plain text without entities',
+        '',
+    ]
+    s = hx(rng.choice(samples))
+    if method == '__construct':
+        arg = s if rng.random() < .9 else rng.choice([None, 123, arr([])])
+        return {'ai_http': 1, 'ops': [['new', 'e', 'SpDecodeEntities', arg]]}
+    ops = [['new', 'e', 'SpDecodeEntities', s]]
+    if method == 'parse':
+        ops.append(['call', 'e', 'parse'])
+    elif method == 'consume':
+        for _ in range(rng.randint(1, 5)):
+            ops.append(['call', 'e', 'consume'])
+    elif method == 'consume_range':
+        ops.append(['call', 'e', 'consume_range', rng.choice([hx('Helo '), hx('0123456789'), hx('&amp;'), hx(''), None])])
+    elif method == 'unconsume':
+        ops.extend([['call', 'e', 'consume'], ['call', 'e', 'consume'], ['call', 'e', 'unconsume'], ['call', 'e', 'consume']])
+    elif method == 'entity':
+        ops.extend([['call', 'e', 'consume'], ['call', 'e', 'entity'], ['call', 'e', 'parse']])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def sp_file_client_program(rng, method):
+    files = {'feed.xml': hx('<rss version="2.0"><channel><title>Hi</title></channel></rss>'), 'empty.xml': hx('')}
+    ops = [['new', 'reg', 'SpRegistry']]
+    opts = rng.choice([arr([]), arr([('timeout', 5), ('redirects', 3), ('useragent', hx('CustomUA/1.0'))]), hx('bad')])
+    if method == '__construct':
+        reg_arg = {'ref': 'reg'} if rng.random() < .85 else rng.choice([None, hx('bad')])
+        ops.append(['new', 'fc', 'SpFileClient', reg_arg, opts])
+        return {'ai_http': 1, 'files': files, 'ops': ops}
+    ops.append(['new', 'fc', 'SpFileClient', {'ref': 'reg'}, arr([('useragent', hx('TestUA/1.0'))])])
+    m = rng.choice([hx('GET'), hx('GET'), hx('GET'), hx('POST'), hx('HEAD'), None])
+    url = rng.choice([{'tmp_path': 'feed.xml'}, {'tmp_path': 'empty.xml'}, {'tmp_path': 'missing.xml'}])
+    hdrs = rng.choice([arr([]), arr([('Accept', hx('application/xml'))]), hx('bad')])
+    ops.append(['call', 'fc', 'request', m, url, hdrs])
+    return {'ai_http': 1, 'files': files, 'ops': ops}
+
+
+def sp_psr18_client_program(rng, method):
+    files = {'local.xml': hx('<feed><title>Local</title></feed>')}
+    r200 = {'psr_response': [200, arr([('Content-Type', seq([hx('application/xml')]))]), hx('<rss/>')]}
+    r301 = {'psr_response': [301, arr([('Location', seq([hx('https://example.com/moved')]))]), hx('')]}
+    r302 = {'psr_response': [302, arr([('Location', seq([hx('https://example.com/temp')]))]), hx('')]}
+    r404 = {'psr_response': [404, arr([]), hx('not found')]}
+    scenario = rng.choice(['ok', '301', '302', 'loop', 'throw', 'local_ok', 'local_miss', 'bad_method'])
+    if scenario == 'ok':
+        resps, throw_msg, req_m, req_url = seq([r200]), None, hx('GET'), hx('https://example.com/feed')
+    elif scenario == '301':
+        resps, throw_msg, req_m, req_url = seq([r301, r200]), None, hx('GET'), hx('https://example.com/old')
+    elif scenario == '302':
+        resps, throw_msg, req_m, req_url = seq([r302, r200]), None, hx('GET'), hx('https://example.com/start')
+    elif scenario == 'loop':
+        resps, throw_msg, req_m, req_url = seq([r301, r301, r301, r301, r301, r301, r200]), None, hx('GET'), hx('https://example.com/loop')
+    elif scenario == 'throw':
+        resps, throw_msg, req_m, req_url = seq([]), hx('network down'), hx('GET'), hx('https://example.com/fail')
+    elif scenario == 'local_ok':
+        resps, throw_msg, req_m, req_url = seq([]), None, hx('GET'), {'tmp_path': 'local.xml'}
+    elif scenario == 'local_miss':
+        resps, throw_msg, req_m, req_url = seq([]), None, hx('GET'), {'tmp_path': 'nope.xml'}
+    else:
+        resps, throw_msg, req_m, req_url = seq([r200]), None, rng.choice([hx('POST'), hx('PUT'), None]), hx('https://example.com/feed')
+    ops = [
+        ['new', 'hc', 'DummyHttpClient', resps, throw_msg],
+        ['new', 'rf', 'DummyReqFactory'],
+        ['new', 'uf', 'DummyUriFactory'],
+    ]
+    if method == '__construct':
+        a0 = {'ref': 'hc'} if rng.random() < .85 else None
+        a1 = {'ref': 'rf'} if rng.random() < .85 else hx('bad')
+        a2 = {'ref': 'uf'} if rng.random() < .85 else 123
+        ops.append(['new', 'c', 'SpPsr18Client', a0, a1, a2])
+        return {'ai_http': 1, 'files': files, 'ops': ops}
+    ops.append(['new', 'c', 'SpPsr18Client', {'ref': 'hc'}, {'ref': 'rf'}, {'ref': 'uf'}])
+    if method in ('getHttpClient', 'getRequestFactory', 'getUriFactory'):
+        ops.append(['call', 'c', method])
+    elif method == 'request':
+        hdrs = rng.choice([arr([]), arr([('Accept', hx('application/xml'))]), hx('bad')]) if rng.random() < .9 else hx('bad')
+        ops.append(['call', 'c', 'request', req_m, req_url, hdrs])
+    return {'ai_http': 1, 'files': files, 'ops': ops}
+
+
+def sp_misc_program(rng, method):
+    if method == 'parse_date':
+        s = rng.choice(['2024-01-15T12:34:56Z', 'Mon, 15 Jan 2024 12:34:56 +0000',
+                        'Sunday, 06-Nov-94 08:49:37 GMT', 'Sun Nov  6 08:49:37 1994',
+                        '2024-03-01', 'invalid', ''])
+        return {'ai_http': 1, 'ops': [['static', 'SpMisc', 'parse_date', hx(s) if rng.random() < .9 else None]]}
+    if method == 'entities_decode':
+        s = rng.choice(['&amp;&lt;&gt;', '&#65;&#x42;&copy;', 'plain', '&unknown;', ''])
+        return {'ai_http': 1, 'ops': [['static', 'SpMisc', 'entities_decode', hx(s) if rng.random() < .9 else None]]}
+    if method == 'silence_errors':
+        return {'ai_http': 1, 'ops': [['static', 'SpMisc', 'silence_errors', rng.choice([2, 8, 1024, hx('bad')]), rng.choice([hx('msg'), hx(''), None])]]}
+    # get_element
+    tag = rng.choice(['link', 'a', 'img', 'meta', 'DIV', 'p'])
+    html = rng.choice([
+        '<link rel="alternate" type="application/rss+xml" href="https://example.com/feed?a=1&amp;b=2" />',
+        '<a href=\'https://a.test\' title="Hi &amp; Bye">Click</a><a href=plain>Two</a>',
+        '<IMG SRC="x.png" alt="pic"><img src="y.png" />',
+        '<div class="x" disabled>Hello\nWorld</div>',
+        '<meta name="generator" content="WP"><p>no close',
+        'no tags here',
+        '',
+    ])
+    return {'ai_http': 1, 'ops': [['static', 'SpMisc', 'get_element', hx(tag) if rng.random() < .92 else None, hx(html) if rng.random() < .92 else None]]}
+
+
 GENERATORS = {
     'HeadersCollection': hc_program,
     'RequestOptions': ro_program,
@@ -1951,6 +2152,11 @@ GENERATORS = {
     'SpCallableNameFilter': sp_name_filter_program,
     'SpBaseDataCache': sp_base_data_cache_program,
     'SpPsr16': sp_psr16_program,
+    'SpDate': sp_date_program,
+    'SpDecodeEntities': sp_decode_entities_program,
+    'SpFileClient': sp_file_client_program,
+    'SpPsr18Client': sp_psr18_client_program,
+    'SpMisc': sp_misc_program,
     'BeforeGenerateResultEvent': before_event_program,
     'AfterGenerateResultEvent': after_event_program,
 }

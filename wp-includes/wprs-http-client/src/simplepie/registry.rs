@@ -262,6 +262,9 @@ impl Registry {
             sanitize.registry = self.to_value();
             return Ok(sanitize.to_value());
         }
+        if name == "SimplePie\\File" {
+            return crate::simplepie::file::File::new(&values).map(|f| f.to_value());
+        }
         Err(Thrown {
             class: "RuntimeException",
             message: format!("Registry::create() for {name} is not ported"),

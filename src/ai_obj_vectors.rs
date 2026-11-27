@@ -25,10 +25,21 @@ use wprs_http_client::simplepie::cache::{
     cache_get_handler, cache_parse_url, cache_register, make_cache_instance, prep_dir,
     reset_cache_handlers, set_file_mtime,
 };
+use wprs_http_client::simplepie::date::{
+    CLASS as SP_DATE_CLASS, ParseDate, reset_singleton as reset_date_singleton,
+};
+use wprs_http_client::simplepie::decode_entities::{
+    CLASS as SP_DECODE_ENTITIES_CLASS, DecodeHtmlEntities,
+};
 use wprs_http_client::simplepie::file::{CLASS as SP_FILE_CLASS, File as SpFile};
+use wprs_http_client::simplepie::http_client::{
+    DummyHttpClient, FILE_CLIENT_CLASS, FileClient, PSR18_CLIENT_CLASS, Psr18Client,
+    make_dummy_req_factory, make_dummy_uri_factory,
+};
 use wprs_http_client::simplepie::http_response::{
     PSR7_CLASS, Psr7Response, RAW_CLASS, RawTextResponse,
 };
+use wprs_http_client::simplepie::misc as sp_misc;
 use wprs_http_client::simplepie::registry::{CLASS as SP_REGISTRY_CLASS, Registry as SpRegistry};
 use wprs_http_client::simplepie::sanitize::{CLASS as SP_SANITIZE_CLASS, Sanitize as SpSanitize};
 use wprs_php::{PhpArray, Value};
@@ -141,6 +152,13 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "SpBaseDataCache" => BaseDataCache::new(args).map(|o| o.to_value()),
         "SpPsr16" => Psr16Cache::new(args).map(|o| o.to_value()),
         "DummyPsr16" => DummyPsr16::new(args).map(|o| o.to_value()),
+        "SpDate" => Ok(ParseDate::new().to_value()),
+        "SpDecodeEntities" => DecodeHtmlEntities::new(args).map(|o| o.to_value()),
+        "SpFileClient" => FileClient::new(args).map(|o| o.to_value()),
+        "SpPsr18Client" => Psr18Client::new(args).map(|o| o.to_value()),
+        "DummyHttpClient" => DummyHttpClient::new(args).map(|o| o.to_value()),
+        "DummyReqFactory" => Ok(make_dummy_req_factory()),
+        "DummyUriFactory" => Ok(make_dummy_uri_factory()),
         "SpFile" => SpFile::new(args).map(|o| o.to_value()),
         "RawTextResponse" => RawTextResponse::new(args).map(|o| o.to_value()),
         "Psr7Response" => Psr7Response::new(args).map(|o| o.to_value()),
@@ -555,6 +573,60 @@ pub fn call_object(
                 _ => Err(bad()),
             }
         }
+        SP_DATE_CLASS => {
+            let mut o = ParseDate::from_value(obj)?;
+            let res = match method {
+                "parse" => o.parse(args),
+                "add_callback" => o.add_callback(args).map(|()| Value::Null),
+                "date_w3cdtf" => o.date_w3cdtf(args),
+                "remove_rfc2822_comments" => o.remove_rfc2822_comments(args).map(Value::String),
+                "date_rfc2822" => o.date_rfc2822(args),
+                "date_rfc850" => o.date_rfc850(args),
+                "date_asctime" => o.date_asctime(args),
+                "date_strtotime" => o.date_strtotime(args),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        SP_DECODE_ENTITIES_CLASS => {
+            let mut o = DecodeHtmlEntities::from_value(obj)?;
+            let res = match method {
+                "parse" => Ok(Value::String(o.parse())),
+                "consume" => Ok(o.consume()),
+                "consume_range" => o.consume_range(args),
+                "unconsume" => {
+                    o.unconsume();
+                    Ok(Value::Null)
+                }
+                "entity" => {
+                    o.entity();
+                    Ok(Value::Null)
+                }
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        FILE_CLIENT_CLASS => {
+            let o = FileClient::from_value(obj)?;
+            match method {
+                "request" => o.request(args),
+                _ => Err(bad()),
+            }
+        }
+        PSR18_CLIENT_CLASS => {
+            let mut o = Psr18Client::from_value(obj)?;
+            let res = match method {
+                "getHttpClient" => Ok(o.get_http_client()),
+                "getRequestFactory" => Ok(o.get_request_factory()),
+                "getUriFactory" => Ok(o.get_uri_factory()),
+                "request" => o.request(args),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
         _ => return None,
     })
 }
@@ -693,6 +765,12 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
         }
         ("DummyPsr16", "resetCacheHandlers") => Ok(Value::Bool(reset_cache_handlers())),
         ("DummyPsr16", "makeCache") => Ok(make_cache_instance()),
+        ("SpDate", "get") => Ok(ParseDate::get_singleton().to_value()),
+        ("DateCb", "reset") => Ok(Value::Bool(reset_date_singleton())),
+        ("SpMisc", "parse_date") => sp_misc::parse_date(&arg(0)),
+        ("SpMisc", "entities_decode") => sp_misc::entities_decode(&arg(0)).map(Value::String),
+        ("SpMisc", "get_element") => sp_misc::get_element(&arg(0), &arg(1)).map(arr),
+        ("SpMisc", "silence_errors") => sp_misc::silence_errors(&arg(0), &arg(1)).map(Value::Bool),
         (
             "RequiredOption"
             | "SupportedOption"

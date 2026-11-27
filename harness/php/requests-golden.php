@@ -1250,6 +1250,49 @@ function wprs_rq_ai_http_program(array $in) {
     if (!interface_exists('Psr\\Http\\Message\\ResponseInterface', false)) {
         eval('namespace Psr\\Http\\Message { interface ResponseInterface {} }');
     }
+    if (!interface_exists('Psr\\Http\\Client\\ClientInterface', false)) {
+        eval('namespace Psr\\Http\\Client { interface ClientInterface {} interface ClientExceptionInterface extends \\Throwable {} }');
+    }
+    if (!interface_exists('Psr\\Http\\Message\\RequestFactoryInterface', false)) {
+        eval('namespace Psr\\Http\\Message { interface RequestFactoryInterface {} interface UriFactoryInterface {} }');
+    }
+    if (!class_exists('WprsDummyPsr18HttpClient', false)) {
+        eval('class WprsDummyPsr18ClientException extends \\RuntimeException implements \\Psr\\Http\\Client\\ClientExceptionInterface {}
+        class WprsDummyPsr18Request {
+            public string $method;
+            public string $uri;
+            public array $headers = [];
+            public function __construct(string $method, string $uri) { $this->method = $method; $this->uri = $uri; }
+            public function withHeader(string $name, $value): self { $c = clone $this; $c->headers[$name] = $value; return $c; }
+            public function withUri(string $uri): self { $c = clone $this; $c->uri = $uri; return $c; }
+        }
+        class WprsDummyPsr18HttpClient implements \\Psr\\Http\\Client\\ClientInterface {
+            public array $responses;
+            public ?string $throwMessage;
+            public array $sentUrls = [];
+            public function __construct(array $responses = [], ?string $throwMessage = null) {
+                $this->responses = array_values($responses);
+                $this->throwMessage = $throwMessage;
+            }
+            public function sendRequest($request) {
+                $this->sentUrls[] = $request->uri;
+                if ($this->throwMessage !== null) { throw new WprsDummyPsr18ClientException($this->throwMessage); }
+                if (empty($this->responses)) { throw new WprsDummyPsr18ClientException("no queued response"); }
+                return array_shift($this->responses);
+            }
+        }
+        class WprsDummyPsr17ReqFactory implements \\Psr\\Http\\Message\\RequestFactoryInterface {
+            public function createRequest(string $method, $uri) { return new WprsDummyPsr18Request($method, (string) $uri); }
+        }
+        class WprsDummyPsr17UriFactory implements \\Psr\\Http\\Message\\UriFactoryInterface {
+            public function createUri(string $uri = "") { return $uri; }
+        }
+        class WprsDateCb {
+            public static function fixed(string $d) { return 1700000000; }
+            public static function miss(string $d) { return false; }
+            public static function reset(): bool { return true; }
+        }');
+    }
     if (!class_exists('WprsPsrResponseDouble', false)) {
         // Test double for the unscoped Psr\\Http\\Message\\ResponseInterface that SimplePie's Psr7Response is typed against.
         eval('class WprsPsrResponseDouble implements \\Psr\\Http\\Message\\ResponseInterface {
@@ -1323,6 +1366,15 @@ function wprs_rq_ai_http_program(array $in) {
         'SpBaseDataCache' => 'SimplePie\\Cache\\BaseDataCache',
         'SpPsr16' => 'SimplePie\\Cache\\Psr16',
         'DummyPsr16' => 'WprsDummyPsr16Cache',
+        'SpDate' => 'SimplePie\\Parse\\Date',
+        'SpDecodeEntities' => 'SimplePie_Decode_HTML_Entities',
+        'SpFileClient' => 'SimplePie\\HTTP\\FileClient',
+        'SpPsr18Client' => 'SimplePie\\HTTP\\Psr18Client',
+        'SpMisc' => 'SimplePie\\Misc',
+        'DummyHttpClient' => 'WprsDummyPsr18HttpClient',
+        'DummyReqFactory' => 'WprsDummyPsr17ReqFactory',
+        'DummyUriFactory' => 'WprsDummyPsr17UriFactory',
+        'DateCb' => 'WprsDateCb',
     ];
     $tmpDir = isset($in['files']) ? wprs_psr7_tmp_init($in['files']) : null;
     $objs = [];

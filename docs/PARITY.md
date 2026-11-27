@@ -646,7 +646,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | SimplePie_Copyright | wp-includes/SimplePie/library/SimplePie/Copyright.php | not started |  |
 | class | SimplePie_Core | wp-includes/SimplePie/library/SimplePie/Core.php | not started |  |
 | class | SimplePie_Credit | wp-includes/SimplePie/library/SimplePie/Credit.php | not started |  |
-| class | SimplePie_Decode_HTML_Entities | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | not started |  |
+| class | SimplePie_Decode_HTML_Entities | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | implemented | wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities; suite:SimplePie_Decode_HTML_Entities::__construct |
 | class | SimplePie_Enclosure | wp-includes/SimplePie/library/SimplePie/Enclosure.php | not started |  |
 | class | SimplePie_Exception | wp-includes/SimplePie/library/SimplePie/Exception.php | not started |  |
 | class | SimplePie_File | wp-includes/SimplePie/library/SimplePie/File.php | not started |  |
@@ -690,18 +690,18 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | SimplePie\Gzdecode | wp-includes/SimplePie/src/Gzdecode.php | verified | wprs_http_client::simplepie::gzdecode::Gzdecode; suite:SimplePie\Gzdecode::parse |
 | class | SimplePie\HTTP\Client | wp-includes/SimplePie/src/HTTP/Client.php | not started |  |
 | class | SimplePie\HTTP\ClientException | wp-includes/SimplePie/src/HTTP/ClientException.php | not started |  |
-| class | SimplePie\HTTP\FileClient | wp-includes/SimplePie/src/HTTP/FileClient.php | not started |  |
+| class | SimplePie\HTTP\FileClient | wp-includes/SimplePie/src/HTTP/FileClient.php | implemented | wprs_http_client::simplepie::http_client::FileClient; suite:SimplePie\HTTP\FileClient::__construct |
 | class | SimplePie\HTTP\Parser | wp-includes/SimplePie/src/HTTP/Parser.php | verified | wprs_http_client::simplepie::http_parser::Parser; suite:SimplePie\HTTP\Parser::parse |
-| class | SimplePie\HTTP\Psr18Client | wp-includes/SimplePie/src/HTTP/Psr18Client.php | not started |  |
+| class | SimplePie\HTTP\Psr18Client | wp-includes/SimplePie/src/HTTP/Psr18Client.php | implemented | wprs_http_client::simplepie::http_client::Psr18Client; suite:SimplePie\HTTP\Psr18Client::__construct |
 | class | SimplePie\HTTP\Psr7Response | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::__construct |
 | class | SimplePie\HTTP\RawTextResponse | wp-includes/SimplePie/src/HTTP/RawTextResponse.php | verified | wprs_http_client::simplepie::http_response::RawTextResponse; suite:SimplePie\HTTP\RawTextResponse::__construct |
 | class | SimplePie\HTTP\Response | wp-includes/SimplePie/src/HTTP/Response.php | verified | wprs_http_client::simplepie::http_response (interface; RawTextResponse and Psr7Response); suite:SimplePie\HTTP\RawTextResponse::__construct, suite:SimplePie\HTTP\Psr7Response::__construct |
 | class | SimplePie\IRI | wp-includes/SimplePie/src/IRI.php | not started |  |
 | class | SimplePie\Item | wp-includes/SimplePie/src/Item.php | not started |  |
 | class | SimplePie\Locator | wp-includes/SimplePie/src/Locator.php | not started |  |
-| class | SimplePie\Misc | wp-includes/SimplePie/src/Misc.php | not started |  |
+| class | SimplePie\Misc | wp-includes/SimplePie/src/Misc.php | implemented | wprs_http_client::simplepie::misc; suite:SimplePie\Misc::parse_date |
 | class | SimplePie\Net\IPv6 | wp-includes/SimplePie/src/Net/IPv6.php | verified | wprs_http_client::requests::ipv6::simplepie; suite:SimplePie\Net\IPv6::uncompress, suite:SimplePie\Net\IPv6::compress, suite:SimplePie\Net\IPv6::check_ipv6, suite:SimplePie\Net\IPv6::checkIPv6 |
-| class | SimplePie\Parse\Date | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
+| class | SimplePie\Parse\Date | wp-includes/SimplePie/src/Parse/Date.php | implemented | wprs_http_client::simplepie::date::ParseDate; suite:SimplePie\Parse\Date::__construct |
 | class | SimplePie\Parser | wp-includes/SimplePie/src/Parser.php | not started |  |
 | class | SimplePie\Rating | wp-includes/SimplePie/src/Rating.php | verified | wprs_http_client::simplepie::value_classes::Object; suite:SimplePie\Rating::__construct |
 | class | SimplePie\Registry | wp-includes/SimplePie/src/Registry.php | verified | wprs_http_client::simplepie::registry::Registry; suite:SimplePie\Registry::__construct |
@@ -10971,12 +10971,12 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | WpOrg\Requests\Utility\InputValidator::is_stringable_object | wp-includes/Requests/src/Utility/InputValidator.php | verified | wprs_http_client::requests::input_validator::is_stringable_object; suite:WpOrg\Requests\Utility\InputValidator::is_stringable_object |
 | method | SimplePie_Autoloader::__construct | wp-includes/SimplePie/autoloader.php | not started |  |
 | method | SimplePie_Autoloader::autoload | wp-includes/SimplePie/autoloader.php | not started |  |
-| method | SimplePie_Decode_HTML_Entities::__construct | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | not started |  |
-| method | SimplePie_Decode_HTML_Entities::consume | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | not started |  |
-| method | SimplePie_Decode_HTML_Entities::consume_range | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | not started |  |
-| method | SimplePie_Decode_HTML_Entities::entity | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | not started |  |
-| method | SimplePie_Decode_HTML_Entities::parse | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | not started |  |
-| method | SimplePie_Decode_HTML_Entities::unconsume | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | not started |  |
+| method | SimplePie_Decode_HTML_Entities::__construct | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | implemented | wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities; suite:SimplePie_Decode_HTML_Entities::__construct |
+| method | SimplePie_Decode_HTML_Entities::consume | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | implemented | wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities; suite:SimplePie_Decode_HTML_Entities::consume |
+| method | SimplePie_Decode_HTML_Entities::consume_range | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | implemented | wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities; suite:SimplePie_Decode_HTML_Entities::consume_range |
+| method | SimplePie_Decode_HTML_Entities::entity | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | implemented | wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities; suite:SimplePie_Decode_HTML_Entities::entity |
+| method | SimplePie_Decode_HTML_Entities::parse | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | implemented | wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities; suite:SimplePie_Decode_HTML_Entities::parse |
+| method | SimplePie_Decode_HTML_Entities::unconsume | wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php | implemented | wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities; suite:SimplePie_Decode_HTML_Entities::unconsume |
 | method | SimplePie\Author::__construct | wp-includes/SimplePie/src/Author.php | verified | wprs_http_client::simplepie::value_classes::Object::__construct; suite:SimplePie\Author::__construct |
 | method | SimplePie\Author::__toString | wp-includes/SimplePie/src/Author.php | verified | wprs_http_client::simplepie::value_classes::Object::__toString; suite:SimplePie\Author::__toString |
 | method | SimplePie\Author::get_email | wp-includes/SimplePie/src/Author.php | verified | wprs_http_client::simplepie::value_classes::Object::get_email; suite:SimplePie\Author::get_email |
@@ -11127,8 +11127,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | SimplePie\Gzdecode::__set | wp-includes/SimplePie/src/Gzdecode.php | verified | wprs_http_client::simplepie::gzdecode::Gzdecode::__set; suite:SimplePie\Gzdecode::__set |
 | method | SimplePie\Gzdecode::parse | wp-includes/SimplePie/src/Gzdecode.php | verified | wprs_http_client::simplepie::gzdecode::Gzdecode::parse; suite:SimplePie\Gzdecode::parse |
 | method | SimplePie\HTTP\Client::request | wp-includes/SimplePie/src/HTTP/Client.php | not started |  |
-| method | SimplePie\HTTP\FileClient::__construct | wp-includes/SimplePie/src/HTTP/FileClient.php | not started |  |
-| method | SimplePie\HTTP\FileClient::request | wp-includes/SimplePie/src/HTTP/FileClient.php | not started |  |
+| method | SimplePie\HTTP\FileClient::__construct | wp-includes/SimplePie/src/HTTP/FileClient.php | implemented | wprs_http_client::simplepie::http_client::FileClient; suite:SimplePie\HTTP\FileClient::__construct |
+| method | SimplePie\HTTP\FileClient::request | wp-includes/SimplePie/src/HTTP/FileClient.php | implemented | wprs_http_client::simplepie::http_client::FileClient; suite:SimplePie\HTTP\FileClient::request |
 | method | SimplePie\HTTP\Parser::__construct | wp-includes/SimplePie/src/HTTP/Parser.php | verified | wprs_http_client::simplepie::http_parser::Parser::__construct; suite:SimplePie\HTTP\Parser::__construct |
 | method | SimplePie\HTTP\Parser::add_header | wp-includes/SimplePie/src/HTTP/Parser.php | verified | wprs_http_client::simplepie::http_parser::Parser::add_header; suite:SimplePie\HTTP\Parser::add_header |
 | method | SimplePie\HTTP\Parser::body | wp-includes/SimplePie/src/HTTP/Parser.php | verified | wprs_http_client::simplepie::http_parser::Parser::body; suite:SimplePie\HTTP\Parser::body |
@@ -11149,13 +11149,13 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | SimplePie\HTTP\Parser::status | wp-includes/SimplePie/src/HTTP/Parser.php | verified | wprs_http_client::simplepie::http_parser::Parser::status; suite:SimplePie\HTTP\Parser::status |
 | method | SimplePie\HTTP\Parser::value | wp-includes/SimplePie/src/HTTP/Parser.php | verified | wprs_http_client::simplepie::http_parser::Parser::value; suite:SimplePie\HTTP\Parser::value |
 | method | SimplePie\HTTP\Parser::value_char | wp-includes/SimplePie/src/HTTP/Parser.php | verified | wprs_http_client::simplepie::http_parser::Parser::value_char; suite:SimplePie\HTTP\Parser::value_char |
-| method | SimplePie\HTTP\Psr18Client::__construct | wp-includes/SimplePie/src/HTTP/Psr18Client.php | not started |  |
-| method | SimplePie\HTTP\Psr18Client::getHttpClient | wp-includes/SimplePie/src/HTTP/Psr18Client.php | not started |  |
-| method | SimplePie\HTTP\Psr18Client::getRequestFactory | wp-includes/SimplePie/src/HTTP/Psr18Client.php | not started |  |
-| method | SimplePie\HTTP\Psr18Client::getUriFactory | wp-includes/SimplePie/src/HTTP/Psr18Client.php | not started |  |
-| method | SimplePie\HTTP\Psr18Client::request | wp-includes/SimplePie/src/HTTP/Psr18Client.php | not started |  |
-| method | SimplePie\HTTP\Psr18Client::requestLocalFile | wp-includes/SimplePie/src/HTTP/Psr18Client.php | not started |  |
-| method | SimplePie\HTTP\Psr18Client::requestUrl | wp-includes/SimplePie/src/HTTP/Psr18Client.php | not started |  |
+| method | SimplePie\HTTP\Psr18Client::__construct | wp-includes/SimplePie/src/HTTP/Psr18Client.php | implemented | wprs_http_client::simplepie::http_client::Psr18Client; suite:SimplePie\HTTP\Psr18Client::__construct |
+| method | SimplePie\HTTP\Psr18Client::getHttpClient | wp-includes/SimplePie/src/HTTP/Psr18Client.php | implemented | wprs_http_client::simplepie::http_client::Psr18Client; suite:SimplePie\HTTP\Psr18Client::getHttpClient |
+| method | SimplePie\HTTP\Psr18Client::getRequestFactory | wp-includes/SimplePie/src/HTTP/Psr18Client.php | implemented | wprs_http_client::simplepie::http_client::Psr18Client; suite:SimplePie\HTTP\Psr18Client::getRequestFactory |
+| method | SimplePie\HTTP\Psr18Client::getUriFactory | wp-includes/SimplePie/src/HTTP/Psr18Client.php | implemented | wprs_http_client::simplepie::http_client::Psr18Client; suite:SimplePie\HTTP\Psr18Client::getUriFactory |
+| method | SimplePie\HTTP\Psr18Client::request | wp-includes/SimplePie/src/HTTP/Psr18Client.php | implemented | wprs_http_client::simplepie::http_client::Psr18Client; suite:SimplePie\HTTP\Psr18Client::request |
+| method | SimplePie\HTTP\Psr18Client::requestLocalFile | wp-includes/SimplePie/src/HTTP/Psr18Client.php | implemented | wprs_http_client::simplepie::http_client::Psr18Client; suite:SimplePie\HTTP\Psr18Client::request |
+| method | SimplePie\HTTP\Psr18Client::requestUrl | wp-includes/SimplePie/src/HTTP/Psr18Client.php | implemented | wprs_http_client::simplepie::http_client::Psr18Client; suite:SimplePie\HTTP\Psr18Client::request |
 | method | SimplePie\HTTP\Psr7Response::__construct | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::__construct |
 | method | SimplePie\HTTP\Psr7Response::get_body_content | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::get_body_content |
 | method | SimplePie\HTTP\Psr7Response::get_final_requested_uri | wp-includes/SimplePie/src/HTTP/Psr7Response.php | verified | wprs_http_client::simplepie::http_response::Psr7Response; suite:SimplePie\HTTP\Psr7Response::get_final_requested_uri |
@@ -11276,23 +11276,23 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | SimplePie\Misc::debug | wp-includes/SimplePie/src/Misc.php | not started |  |
 | method | SimplePie\Misc::element_implode | wp-includes/SimplePie/src/Misc.php | verified | wprs_http_client::simplepie::misc::element_implode; suite:SimplePie\Misc::element_implode |
 | method | SimplePie\Misc::encoding | wp-includes/SimplePie/src/Misc.php | verified | wprs_http_client::simplepie::misc::encoding; suite:SimplePie\Misc::encoding |
-| method | SimplePie\Misc::entities_decode | wp-includes/SimplePie/src/Misc.php | not started |  |
+| method | SimplePie\Misc::entities_decode | wp-includes/SimplePie/src/Misc.php | implemented | wprs_http_client::simplepie::misc; suite:SimplePie\Misc::entities_decode |
 | method | SimplePie\Misc::error | wp-includes/SimplePie/src/Misc.php | not started |  |
 | method | SimplePie\Misc::fix_protocol | wp-includes/SimplePie/src/Misc.php | verified | wprs_http_client::simplepie::misc::fix_protocol; suite:SimplePie\Misc::fix_protocol |
 | method | SimplePie\Misc::get_build | wp-includes/SimplePie/src/Misc.php | not started |  |
 | method | SimplePie\Misc::get_curl_version | wp-includes/SimplePie/src/Misc.php | not started |  |
 | method | SimplePie\Misc::get_default_useragent | wp-includes/SimplePie/src/Misc.php | not started |  |
-| method | SimplePie\Misc::get_element | wp-includes/SimplePie/src/Misc.php | not started |  |
+| method | SimplePie\Misc::get_element | wp-includes/SimplePie/src/Misc.php | implemented | wprs_http_client::simplepie::misc; suite:SimplePie\Misc::get_element |
 | method | SimplePie\Misc::is_isegment_nz_nc | wp-includes/SimplePie/src/Misc.php | verified | wprs_http_client::simplepie::misc::is_isegment_nz_nc; suite:SimplePie\Misc::is_isegment_nz_nc |
 | method | SimplePie\Misc::is_remote_uri | wp-includes/SimplePie/src/Misc.php | verified | wprs_http_client::simplepie::misc::is_remote_uri; suite:SimplePie\Misc::is_remote_uri |
 | method | SimplePie\Misc::normalize_url | wp-includes/SimplePie/src/Misc.php | verified | wprs_http_client::simplepie::misc::normalize_url; suite:SimplePie\Misc::normalize_url |
 | method | SimplePie\Misc::output_javascript | wp-includes/SimplePie/src/Misc.php | not started |  |
-| method | SimplePie\Misc::parse_date | wp-includes/SimplePie/src/Misc.php | not started |  |
+| method | SimplePie\Misc::parse_date | wp-includes/SimplePie/src/Misc.php | implemented | wprs_http_client::simplepie::misc; suite:SimplePie\Misc::parse_date |
 | method | SimplePie\Misc::parse_mime | wp-includes/SimplePie/src/Misc.php | verified | wprs_http_client::simplepie::misc::parse_mime; suite:SimplePie\Misc::parse_mime |
 | method | SimplePie\Misc::parse_str | wp-includes/SimplePie/src/Misc.php | verified | wprs_http_client::simplepie::misc::parse_str; suite:SimplePie\Misc::parse_str |
 | method | SimplePie\Misc::parse_url | wp-includes/SimplePie/src/Misc.php | verified | wprs_http_client::simplepie::misc::parse_url; suite:SimplePie\Misc::parse_url |
 | method | SimplePie\Misc::percent_encoding_normalization | wp-includes/SimplePie/src/Misc.php | verified | wprs_http_client::simplepie::misc::percent_encoding_normalization; suite:SimplePie\Misc::percent_encoding_normalization |
-| method | SimplePie\Misc::silence_errors | wp-includes/SimplePie/src/Misc.php | not started |  |
+| method | SimplePie\Misc::silence_errors | wp-includes/SimplePie/src/Misc.php | implemented | wprs_http_client::simplepie::misc; suite:SimplePie\Misc::silence_errors |
 | method | SimplePie\Misc::space_separated_tokens | wp-includes/SimplePie/src/Misc.php | verified | wprs_http_client::simplepie::misc::space_separated_tokens; suite:SimplePie\Misc::space_separated_tokens |
 | method | SimplePie\Misc::strip_comments | wp-includes/SimplePie/src/Misc.php | verified | wprs_http_client::simplepie::misc::strip_comments; suite:SimplePie\Misc::strip_comments |
 | method | SimplePie\Misc::time_hms | wp-includes/SimplePie/src/Misc.php | verified | wprs_http_client::simplepie::misc::time_hms; suite:SimplePie\Misc::time_hms |
@@ -11305,16 +11305,16 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | SimplePie\Net\IPv6::compress | wp-includes/SimplePie/src/Net/IPv6.php | verified | wprs_http_client::requests::ipv6::simplepie::compress; suite:SimplePie\Net\IPv6::compress |
 | method | SimplePie\Net\IPv6::split_v6_v4 | wp-includes/SimplePie/src/Net/IPv6.php | verified | wprs_http_client::requests::ipv6::simplepie (split_v6_v4); suite:SimplePie\Net\IPv6::compress, suite:SimplePie\Net\IPv6::check_ipv6 |
 | method | SimplePie\Net\IPv6::uncompress | wp-includes/SimplePie/src/Net/IPv6.php | verified | wprs_http_client::requests::ipv6::simplepie::uncompress; suite:SimplePie\Net\IPv6::uncompress |
-| method | SimplePie\Parse\Date::__construct | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
-| method | SimplePie\Parse\Date::add_callback | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
-| method | SimplePie\Parse\Date::date_asctime | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
-| method | SimplePie\Parse\Date::date_rfc2822 | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
-| method | SimplePie\Parse\Date::date_rfc850 | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
-| method | SimplePie\Parse\Date::date_strtotime | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
-| method | SimplePie\Parse\Date::date_w3cdtf | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
-| method | SimplePie\Parse\Date::get | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
-| method | SimplePie\Parse\Date::parse | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
-| method | SimplePie\Parse\Date::remove_rfc2822_comments | wp-includes/SimplePie/src/Parse/Date.php | not started |  |
+| method | SimplePie\Parse\Date::__construct | wp-includes/SimplePie/src/Parse/Date.php | implemented | wprs_http_client::simplepie::date::ParseDate; suite:SimplePie\Parse\Date::__construct |
+| method | SimplePie\Parse\Date::add_callback | wp-includes/SimplePie/src/Parse/Date.php | implemented | wprs_http_client::simplepie::date::ParseDate; suite:SimplePie\Parse\Date::add_callback |
+| method | SimplePie\Parse\Date::date_asctime | wp-includes/SimplePie/src/Parse/Date.php | implemented | wprs_http_client::simplepie::date::ParseDate; suite:SimplePie\Parse\Date::date_asctime |
+| method | SimplePie\Parse\Date::date_rfc2822 | wp-includes/SimplePie/src/Parse/Date.php | implemented | wprs_http_client::simplepie::date::ParseDate; suite:SimplePie\Parse\Date::date_rfc2822 |
+| method | SimplePie\Parse\Date::date_rfc850 | wp-includes/SimplePie/src/Parse/Date.php | implemented | wprs_http_client::simplepie::date::ParseDate; suite:SimplePie\Parse\Date::date_rfc850 |
+| method | SimplePie\Parse\Date::date_strtotime | wp-includes/SimplePie/src/Parse/Date.php | implemented | wprs_http_client::simplepie::date::ParseDate; suite:SimplePie\Parse\Date::date_strtotime |
+| method | SimplePie\Parse\Date::date_w3cdtf | wp-includes/SimplePie/src/Parse/Date.php | implemented | wprs_http_client::simplepie::date::ParseDate; suite:SimplePie\Parse\Date::date_w3cdtf |
+| method | SimplePie\Parse\Date::get | wp-includes/SimplePie/src/Parse/Date.php | implemented | wprs_http_client::simplepie::date::ParseDate; suite:SimplePie\Parse\Date::get |
+| method | SimplePie\Parse\Date::parse | wp-includes/SimplePie/src/Parse/Date.php | implemented | wprs_http_client::simplepie::date::ParseDate; suite:SimplePie\Parse\Date::parse |
+| method | SimplePie\Parse\Date::remove_rfc2822_comments | wp-includes/SimplePie/src/Parse/Date.php | implemented | wprs_http_client::simplepie::date::ParseDate; suite:SimplePie\Parse\Date::remove_rfc2822_comments |
 | method | SimplePie\Parser::cdata | wp-includes/SimplePie/src/Parser.php | not started |  |
 | method | SimplePie\Parser::declare_html_entities | wp-includes/SimplePie/src/Parser.php | not started |  |
 | method | SimplePie\Parser::get_current_byte | wp-includes/SimplePie/src/Parser.php | not started |  |

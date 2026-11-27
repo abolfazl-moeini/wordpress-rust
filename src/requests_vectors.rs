@@ -4121,6 +4121,9 @@ fn ai_model_config_program(input: &Json) -> Result<Json, String> {
 fn ai_http_summary(v: &Value) -> Value {
     match v {
         Value::Object { class, properties } => {
+            if class == wprs_http_client::simplepie::http_response::PSR_DOUBLE_CLASS {
+                return Value::Array(properties.clone());
+            }
             let mut items: Vec<(Key, Value)> = properties
                 .iter()
                 .map(|(k, v)| (k.clone(), ai_http_summary(v)))
