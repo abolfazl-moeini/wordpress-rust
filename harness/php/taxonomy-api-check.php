@@ -1161,6 +1161,19 @@ foreach ($input['calls'] as $case) {
         case 'wp_get_image_editor_output_format':
             $val = wp_get_image_editor_output_format($cargs[0] ?? '', $cargs[1] ?? '');
             break;
+        case 'edit_form_image_editor': {
+            $p = new WP_Post($cargs[0]);
+            ob_start();
+            edit_form_image_editor($p);
+            $val = ob_get_clean();
+            break;
+        }
+        case 'get_media_item':
+            $val = get_media_item($cargs[0] ?? 0);
+            break;
+        case 'wp_get_attachment_image_src_icon':
+            $val = wp_get_attachment_image_src(0, 'thumbnail', true);
+            break;
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();

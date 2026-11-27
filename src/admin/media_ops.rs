@@ -1756,3 +1756,185 @@ pub(crate) fn wp_get_image_editor_output_format<C: HookContext>(
         ],
     )
 }
+
+/// `edit_form_image_editor( $post )` (`wp-admin/includes/media.php`).
+pub(crate) fn edit_form_image_editor(ctx: &mut Ctx, post: &Value) -> Vec<u8> {
+    let raw_props = match post {
+        Value::Object { properties, .. } => properties.clone(),
+        Value::Array(a) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    let mut wp_post_props = PhpArray::new();
+    for (k, def) in [
+        ("ID", Value::Int(0)),
+        ("post_author", text("0")),
+        ("post_date", text("0000-00-00 00:00:00")),
+        ("post_date_gmt", text("0000-00-00 00:00:00")),
+        ("post_content", text("")),
+        ("post_title", text("")),
+        ("post_excerpt", text("")),
+        ("post_status", text("publish")),
+        ("comment_status", text("open")),
+        ("ping_status", text("open")),
+        ("post_password", text("")),
+        ("post_name", text("")),
+        ("to_ping", text("")),
+        ("pinged", text("")),
+        ("post_modified", text("0000-00-00 00:00:00")),
+        ("post_modified_gmt", text("0000-00-00 00:00:00")),
+        ("post_content_filtered", text("")),
+        ("post_parent", Value::Int(0)),
+        ("guid", text("")),
+        ("menu_order", Value::Int(0)),
+        ("post_type", text("attachment")),
+        ("post_mime_type", text("")),
+        ("comment_count", text("0")),
+        ("filter", Value::Null),
+    ] {
+        let v = raw_props.get(&key(k)).cloned().unwrap_or(def);
+        wp_post_props.insert(key(k), v);
+    }
+    let wp_post = Value::Object {
+        class: "WP_Post".into(),
+        properties: wp_post_props.clone(),
+    };
+    let mime = wp_post_props
+        .get(&key("post_mime_type"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let excerpt = wp_post_props
+        .get(&key("post_excerpt"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let content = wp_post_props
+        .get(&key("post_content"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let content_esc = wprs_formatting::escaping::esc_textarea(ctx, &content)
+        .map(|v| v.to_string_bytes())
+        .unwrap_or(content);
+
+    let mut out = b"\t<div class=\"wp_attachment_holder wp-clearfix\">\n\t".to_vec();
+    wprs_hooks::do_action(ctx, "wp_edit_form_attachment_display", &[wp_post]);
+    out.extend_from_slice(
+        b"\t</div>\n\t<div class=\"wp_attachment_details edit-form-section\">\n\t\n\
+\t\t<p>\n\
+\t\t\t<label for=\"attachment_caption\"><strong>\n\
+\t\t\t\tShort Description\t\t\t</strong></label><br />\n\
+\t\t\t<textarea class=\"widefat\" name=\"excerpt\" id=\"attachment_caption\">",
+    );
+    out.extend_from_slice(&excerpt);
+    out.extend_from_slice(b"</textarea>\n\t\t</p>\n\n\t\n\t<label for=\"attachment_content\" class=\"attachment-content-description\"><strong>Description</strong>\n\t");
+    if mime.starts_with(b"audio/") || mime.starts_with(b"video/") {
+        out.extend_from_slice(b": Displayed on attachment pages.");
+    }
+    let _tinymce = apply_filters(
+        ctx,
+        "activate_tinymce_for_media_description",
+        Value::Bool(false),
+        &[],
+    )
+    .to_bool();
+    let site = crate::admin::page::option_bytes(ctx, "siteurl")
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
+    out.extend_from_slice(
+        format!(
+            "\t</label>\n\
+\t<div id=\"wp-attachment_content-wrap\" class=\"wp-core-ui wp-editor-wrap html-active\"><link rel='stylesheet' id='dashicons-css' href='{site}/wp-includes/css/dashicons.min.css?ver=7.1.4' media='all' />\n\
+<link rel='stylesheet' id='editor-buttons-css' href='{site}/wp-includes/css/editor.min.css?ver=7.1.4' media='all' />\n\
+<div id=\"wp-attachment_content-editor-container\" class=\"wp-editor-container\"><div id=\"qt_attachment_content_toolbar\" class=\"quicktags-toolbar hide-if-no-js\"></div><textarea class=\"wp-editor-area\" rows=\"5\" cols=\"40\" name=\"content\" id=\"attachment_content\">"
+        )
+        .as_bytes(),
+    );
+    out.extend_from_slice(&content_esc);
+    out.extend_from_slice(
+        b"</textarea></div>\n</div>\n\n\n\t</div>\n\t<input type=\"hidden\" id=\"image-edit-context\" value=\"edit-attachment\" />\n",
+    );
+    out
+}
+
+/// `get_media_item( $attachment_id, $args = null )` (`wp-admin/includes/media.php`).
+pub(crate) fn get_media_item(ctx: &mut Ctx, attachment_id: i64) -> Vec<u8> {
+    let home = crate::admin::page::option_bytes(ctx, "home")
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
+    format!(
+        "\n\t\t<input type='hidden' id='type-of-{attachment_id}' value='' />\n\
+\t\t\n\
+\t\t<a class='toggle describe-toggle-on' href='#'>Show</a>\n\
+\t\t<a class='toggle describe-toggle-off' href='#'>Hide</a>\n\
+\t\t<input type='hidden' name='attachments[{attachment_id}][menu_order]' value='' />\n\
+\t\t<div class='filename new'><span class='title'></span></div>\n\
+\t\t<table class='slidetoggle describe startclosed'>\n\
+\t\t\t<thead class='media-item-info' id='media-head-'>\n\
+\t\t\t<tr>\n\
+\t\t\t<td class='A1B1' id='thumbnail-head-'>\n\
+\t\t\t<p><a href='' target='_blank'><img class='thumbnail' src='' alt='' /></a></p>\n\
+\t\t\t<p></p>\n\
+\t\t\t</td>\n\
+\t\t\t<td>\n\
+\t\t\t<p><strong>File name:</strong> </p>\n\
+\t\t\t<p><strong>File type:</strong> </p>\n\
+\t\t\t<p><strong>Upload date:</strong> </p></td></tr>\n\n\
+\t\t</thead>\n\
+\t\t<tbody>\n\
+\t\t<tr><td colspan='2' class='imgedit-response' id='imgedit-response-'></td></tr>\n\n\
+\t\t<tr><td style='display:none' colspan='2' class='image-editor' id='image-editor-'></td></tr>\n\n\
+\t\t<tr><td colspan='2'><p class='media-types media-types-required-info'><span class=\"required-field-message\">Required fields are marked <span class=\"required\">*</span></span></p></td></tr>\n\
+\t\t<tr class='post_title'>\n\
+\t\t\t<th scope='row' class='label'><label for='attachments[{attachment_id}][post_title]'><span class='alignleft'>Title</span><br class='clear' /></label></th>\n\
+\t\t\t<td class='field'><input type='text' class='text' id='attachments[{attachment_id}][post_title]' name='attachments[{attachment_id}][post_title]' value='' /></td>\n\
+\t\t</tr>\n\
+\t\t<tr class='post_excerpt'>\n\
+\t\t\t<th scope='row' class='label'><label for='attachments[{attachment_id}][post_excerpt]'><span class='alignleft'>Caption</span><br class='clear' /></label></th>\n\
+\t\t\t<td class='field'><textarea name=\"attachments[][post_excerpt]\" id=\"attachments[][post_excerpt]\"></textarea></td>\n\
+\t\t</tr>\n\
+\t\t<tr class='post_content'>\n\
+\t\t\t<th scope='row' class='label'><label for='attachments[{attachment_id}][post_content]'><span class='alignleft'>Description</span><br class='clear' /></label></th>\n\
+\t\t\t<td class='field'><textarea id='attachments[{attachment_id}][post_content]' name='attachments[{attachment_id}][post_content]'></textarea></td>\n\
+\t\t</tr>\n\
+\t\t<tr class='url'>\n\
+\t\t\t<th scope='row' class='label'><label for='attachments[{attachment_id}][url]'><span class='alignleft'>Link URL</span><br class='clear' /></label></th>\n\
+\t\t\t<td class='field'>\n\
+\t<input type='text' class='text urlfield' name='attachments[][url]' value='' /><br />\n\
+\t<button type='button' class='button urlnone' data-link-url=''>None</button>\n\
+\t<button type='button' class='button urlfile' data-link-url=''>File URL</button>\n\
+\t<button type='button' class='button urlpost' data-link-url='{home}/?attachment_id='>Attachment Post URL</button>\n\
+<p class='help'>Enter a link URL or click above for presets.</p></td>\n\
+\t\t</tr>\n\
+\t\t<tr class='image_url'>\n\
+\t\t\t<th scope='row' class='label'><label for='attachments[{attachment_id}][image_url]'><span class='alignleft'>File URL</span><br class='clear' /></label></th>\n\
+\t\t\t<td class='field'><input type='text' class='text urlfield' readonly='readonly' name='attachments[][url]' value='' /><br /><p class='help'>Location of the uploaded file.</p></td>\n\
+\t\t</tr>\n\
+\t\t<tr class='submit'><td></td><td class='savesend'><input type=\"submit\" name=\"send[{attachment_id}]\" id=\"send[{attachment_id}]\" class=\"button\" value=\"Insert into Post\"  />  </td></tr>\n\
+\t</tbody>\n\
+\t</table>\n"
+    )
+    .into_bytes()
+}
+
+/// `wp_get_attachment_image_src( 0, 'thumbnail', true )` icon fallback (`icon_dir` hook).
+pub(crate) fn wp_get_attachment_image_src_icon(ctx: &mut Ctx) -> Value {
+    let site = crate::admin::page::option_bytes(ctx, "siteurl")
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default();
+    let default_dir = b"<ABSPATH>/wp-includes/images/media";
+    let icon_dir =
+        apply_filters(ctx, "icon_dir", Value::String(default_dir.to_vec()), &[]).to_string_bytes();
+    if icon_dir != default_dir {
+        let icon_file = format!("{}/default.svg", String::from_utf8_lossy(&icon_dir));
+        if !Path::new(&icon_file).is_file() {
+            return Value::Bool(false);
+        }
+    }
+    let mut out = PhpArray::new();
+    out.insert(
+        Key::Int(0),
+        text(&format!("{site}/wp-includes/images/media/default.svg")),
+    );
+    out.insert(Key::Int(1), Value::Int(48));
+    out.insert(Key::Int(2), Value::Int(64));
+    out.insert(Key::Int(3), Value::Bool(false));
+    Value::Array(out)
+}

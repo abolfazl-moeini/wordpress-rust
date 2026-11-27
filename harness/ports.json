@@ -59711,5 +59711,35 @@
     "cases": [
       "taxonomy-api:media-templates"
     ]
+  },
+  "function:wp-admin/includes/media.php:edit_form_image_editor": {
+    "rust": "src/admin/media_ops.rs::edit_form_image_editor",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
+  },
+  "hook:wp-admin/includes/media.php:wp_edit_form_attachment_display": {
+    "rust": "src/admin/media_ops.rs::edit_form_image_editor",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
+  },
+  "hook:wp-admin/includes/media.php:activate_tinymce_for_media_description": {
+    "rust": "src/admin/media_ops.rs::edit_form_image_editor",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
+  },
+  "function:wp-admin/includes/media.php:get_media_item": {
+    "rust": "src/admin/media_ops.rs::get_media_item",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
+  },
+  "hook:wp-includes/media.php:icon_dir": {
+    "rust": "src/admin/media_ops.rs::wp_get_attachment_image_src_icon",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
   }
 }

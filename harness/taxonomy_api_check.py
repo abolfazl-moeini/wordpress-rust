@@ -1722,6 +1722,13 @@ def media_templates_calls():
     calls.append({'fn': 'wp_get_image_editor_output_format', 'args': ['/tmp/a.heic', 'image/heic']})
     calls.append({'fn': 'wp_get_image_editor_output_format', 'args': ['/tmp/a.jpg', 'image/jpeg'], 'record_hooks': ['image_editor_output_format']})
     calls.append({'fn': 'wp_get_image_editor_output_format', 'args': ['/tmp/a.jpg', 'image/jpeg'], 'filters': {'image_editor_output_format': {'image/png': 'image/webp'}}})
+    # edit_form_image_editor + wp_edit_form_attachment_display + activate_tinymce_for_media_description
+    ed_post = {'__class': 'stdClass', 'ID': 0, 'post_mime_type': 'text/plain', 'post_excerpt': 'Cap', 'post_content': 'Body', 'post_type': 'attachment'}
+    calls.append({'fn': 'edit_form_image_editor', 'args': [ed_post], 'record_hooks': ['wp_edit_form_attachment_display', 'activate_tinymce_for_media_description']})
+    # get_media_item
+    calls.append({'fn': 'get_media_item', 'args': [0]})
+    # wp_get_attachment_image_src icon fallback + icon_dir hook
+    calls.append({'fn': 'wp_get_attachment_image_src_icon', 'args': [], 'filters': {'icon_dir': '/tmp'}})
     return calls
 
 

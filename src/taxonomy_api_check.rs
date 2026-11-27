@@ -1477,6 +1477,17 @@ fn dispatch(
                 &bytes_arg(args, 1, ""),
             )
         }
+        "edit_form_image_editor" => Value::String(crate::admin::media_ops::edit_form_image_editor(
+            ctx,
+            &arg(0),
+        )),
+        "get_media_item" => Value::String(crate::admin::media_ops::get_media_item(
+            ctx,
+            arg(0).to_int(),
+        )),
+        "wp_get_attachment_image_src_icon" => {
+            crate::admin::media_ops::wp_get_attachment_image_src_icon(ctx)
+        }
         "permastruct_rewrite_rules_hook" => {
             let rw = Rewrite::new("/%postname%/", "", "", 0, true);
             let rules = rw.rewrite_rules_with(&mut |hook, rs| {
