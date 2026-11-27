@@ -1613,6 +1613,229 @@ foreach ($input['calls'] as $case) {
             if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
             break;
         }
+        case 'mlt_construct':
+        case 'mlt_ajax_user_can':
+        case 'mlt_prepare_items':
+        case 'mlt_get_views':
+        case 'mlt_get_bulk_actions':
+        case 'mlt_extra_tablenav':
+        case 'mlt_current_action':
+        case 'mlt_has_items':
+        case 'mlt_no_items':
+        case 'mlt_views':
+        case 'mlt_get_columns':
+        case 'mlt_get_sortable_columns':
+        case 'mlt_column_cb':
+        case 'mlt_column_title':
+        case 'mlt_column_author':
+        case 'mlt_column_desc':
+        case 'mlt_column_date':
+        case 'mlt_column_parent':
+        case 'mlt_column_comments':
+        case 'mlt_column_default':
+        case 'mlt_display_rows':
+        case 'mlt_get_default_primary_column_name':
+        case 'mlt_get_row_actions':
+        case 'mlt_handle_row_actions':
+        case 'mlt_get_primary_column_aria_label': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-media-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/screen.php';
+            $make_mlt = static function ($detached = false, $is_trash = false) {
+                $screen = WP_Screen::get('upload');
+                $screen->post_type = 'attachment';
+                $screen->base = 'upload';
+                $_REQUEST['attachment-filter'] = $detached ? 'detached' : ($is_trash ? 'trash' : '');
+                $m = new WP_Media_List_Table(['screen' => $screen]);
+                $rp = new ReflectionProperty($m, 'is_trash');
+                $rp->setValue($m, $is_trash);
+                return $m;
+            };
+            $old_uid = get_current_user_id();
+            $old_req = $_REQUEST;
+            $old_get = $_GET;
+            $old_post = $GLOBALS['post'] ?? null;
+            $old_authordata = $GLOBALS['authordata'] ?? null;
+            if ($fn === 'mlt_construct') {
+                $_REQUEST = [];
+                if (!empty($cargs[0])) { $_REQUEST['attachment-filter'] = $cargs[0]; }
+                $screen = WP_Screen::get('upload');
+                $m = new WP_Media_List_Table(['screen' => $screen]);
+                $rp = new ReflectionProperty($m, 'detached');
+                $rm = new ReflectionProperty($m, 'modes');
+                $val = [
+                    'plural' => $m->_args['plural'],
+                    'detached' => $rp->getValue($m),
+                    'modes' => $rm->getValue($m),
+                ];
+            } elseif ($fn === 'mlt_ajax_user_can') {
+                wp_set_current_user(!empty($cargs[0]) ? 1 : 0);
+                $val = $make_mlt()->ajax_user_can();
+            } elseif ($fn === 'mlt_prepare_items') {
+                $_REQUEST = [];
+                if (!empty($cargs[0])) { $_REQUEST['mode'] = $cargs[0]; }
+                if (!empty($cargs[1])) { $_REQUEST['attachment-filter'] = $cargs[1]; }
+                $screen = WP_Screen::get('upload');
+                $m = new WP_Media_List_Table(['screen' => $screen]);
+                $m->prepare_items();
+                $rp = new ReflectionProperty($m, 'is_trash');
+                $val = [
+                    'mode' => $GLOBALS['mode'],
+                    'is_trash' => $rp->getValue($m),
+                    'total_items' => (int) $m->get_pagination_arg('total_items'),
+                    'total_pages' => (int) $m->get_pagination_arg('total_pages'),
+                    'per_page' => (int) $m->get_pagination_arg('per_page'),
+                ];
+            } elseif ($fn === 'mlt_get_views') {
+                $_GET = [];
+                if (!empty($cargs[0])) { $_GET['attachment-filter'] = $cargs[0]; }
+                $m = $make_mlt(!empty($cargs[1]), !empty($cargs[2]));
+                list($GLOBALS['post_mime_types'], $GLOBALS['avail_post_mime_types']) = wp_edit_attachments_query([]);
+                $rm = new ReflectionMethod($m, 'get_views');
+                $val = $rm->invoke($m);
+            } elseif ($fn === 'mlt_get_bulk_actions') {
+                $m = $make_mlt(!empty($cargs[0]), false);
+                $rm = new ReflectionMethod($m, 'get_bulk_actions');
+                $val = $rm->invoke($m);
+            } elseif ($fn === 'mlt_extra_tablenav') {
+                $m = $make_mlt(false, !empty($cargs[1]));
+                $rm = new ReflectionMethod($m, 'extra_tablenav');
+                ob_start();
+                $rm->invoke($m, $cargs[0] ?? 'bar');
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_current_action') {
+                $_REQUEST = [];
+                if (!empty($cargs[0])) { $_REQUEST['found_post_id'] = 1001; }
+                if (!empty($cargs[1])) { $_REQUEST['parent_post_id'] = 1001; }
+                if (!empty($cargs[2])) { $_REQUEST['media'] = [2001]; }
+                if (!empty($cargs[3])) { $_REQUEST['delete_all'] = '1'; }
+                if (!empty($cargs[4])) { $_REQUEST['action'] = $cargs[4]; }
+                $val = $make_mlt()->current_action();
+            } elseif ($fn === 'mlt_has_items') {
+                $old_q = $GLOBALS['wp_query'];
+                $GLOBALS['wp_query'] = new WP_Query();
+                if (!empty($cargs[0])) {
+                    $GLOBALS['wp_query']->posts = [get_post(2001)];
+                    $GLOBALS['wp_query']->post_count = 1;
+                }
+                $val = $make_mlt()->has_items();
+                $GLOBALS['wp_query'] = $old_q;
+            } elseif ($fn === 'mlt_no_items') {
+                $m = $make_mlt(false, !empty($cargs[0]));
+                ob_start();
+                $m->no_items();
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_views') {
+                $GLOBALS['mode'] = 'list';
+                $m = $make_mlt();
+                list($GLOBALS['post_mime_types'], $GLOBALS['avail_post_mime_types']) = wp_edit_attachments_query([]);
+                ob_start();
+                $m->views();
+                $html = ob_get_clean();
+                $val = [
+                    'has_wp_filter' => str_contains($html, 'class="wp-filter"'),
+                    'has_filter_links' => str_contains($html, 'class="filter-links"'),
+                ];
+            } elseif ($fn === 'mlt_get_columns') {
+                $val = $make_mlt(!empty($cargs[0]))->get_columns();
+            } elseif ($fn === 'mlt_get_sortable_columns') {
+                $m = $make_mlt();
+                $rm = new ReflectionMethod($m, 'get_sortable_columns');
+                $val = $rm->invoke($m);
+            } elseif ($fn === 'mlt_column_cb') {
+                wp_set_current_user(!empty($cargs[1]) ? 1 : 0);
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                $make_mlt()->column_cb($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_title') {
+                wp_set_current_user(!empty($cargs[1]) ? 1 : 0);
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                $make_mlt(false, !empty($cargs[2]))->column_title($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_author') {
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                $GLOBALS['authordata'] = get_userdata($p->post_author);
+                ob_start();
+                $make_mlt()->column_author($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_desc') {
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                @$make_mlt()->column_desc($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_date') {
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                $make_mlt()->column_date($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_parent') {
+                wp_set_current_user(!empty($cargs[1]) ? 1 : 0);
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                $make_mlt()->column_parent($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_comments') {
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                $make_mlt()->column_comments($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_default') {
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                $make_mlt()->column_default($p, $cargs[1] ?? '');
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_display_rows') {
+                $old_q = $GLOBALS['wp_query'];
+                $_REQUEST = [];
+                $m = $make_mlt(false, !empty($cargs[0]));
+                $m->prepare_items();
+                ob_start();
+                $m->display_rows();
+                $html = ob_get_clean();
+                $GLOBALS['wp_query'] = $old_q;
+                preg_match_all('/<tr id="post-(\d+)"/', $html, $matches);
+                $val = array_map('intval', $matches[1]);
+            } elseif ($fn === 'mlt_get_default_primary_column_name') {
+                $m = $make_mlt();
+                $rm = new ReflectionMethod($m, 'get_default_primary_column_name');
+                $val = $rm->invoke($m);
+            } elseif ($fn === 'mlt_get_row_actions') {
+                wp_set_current_user(!empty($cargs[4]) ? 1 : 0);
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                $m = $make_mlt(!empty($cargs[2]), !empty($cargs[3]));
+                $rm = new ReflectionMethod($m, '_get_row_actions');
+                $val = $rm->invoke($m, $p, $cargs[1] ?? '');
+            } elseif ($fn === 'mlt_handle_row_actions') {
+                wp_set_current_user(!empty($cargs[5]) ? 1 : 0);
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                $m = $make_mlt(!empty($cargs[3]), !empty($cargs[4]));
+                $rm = new ReflectionMethod($m, 'handle_row_actions');
+                $val = $rm->invoke($m, $p, $cargs[1] ?? 'title', $cargs[2] ?? 'title');
+            } elseif ($fn === 'mlt_get_primary_column_aria_label') {
+                $p = get_post($cargs[0]);
+                $m = $make_mlt();
+                $rm = new ReflectionMethod($m, 'get_primary_column_aria_label');
+                $val = $rm->invoke($m, $p);
+            }
+            wp_set_current_user($old_uid);
+            $_REQUEST = $old_req;
+            $_GET = $old_get;
+            $GLOBALS['post'] = $old_post;
+            $GLOBALS['authordata'] = $old_authordata;
+            break;
+        }
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();

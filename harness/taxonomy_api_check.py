@@ -1959,6 +1959,76 @@ def terms_list_table_calls():
     return calls
 
 
+def media_list_table_calls():
+    calls = []
+    # __construct
+    calls.append({'fn': 'mlt_construct', 'args': ['']})
+    calls.append({'fn': 'mlt_construct', 'args': ['detached']})
+    # ajax_user_can
+    calls.append({'fn': 'mlt_ajax_user_can', 'args': [True]})
+    calls.append({'fn': 'mlt_ajax_user_can', 'args': [False]})
+    # prepare_items
+    calls.append({'fn': 'mlt_prepare_items', 'args': ['', '']})
+    calls.append({'fn': 'mlt_prepare_items', 'args': ['grid', 'detached']})
+    calls.append({'fn': 'mlt_prepare_items', 'args': ['list', 'trash']})
+    # get_views
+    calls.append({'fn': 'mlt_get_views', 'args': ['', False, False]})
+    calls.append({'fn': 'mlt_get_views', 'args': ['detached', True, False]})
+    calls.append({'fn': 'mlt_get_views', 'args': ['trash', False, True]})
+    # get_bulk_actions
+    calls.append({'fn': 'mlt_get_bulk_actions', 'args': [False]})
+    calls.append({'fn': 'mlt_get_bulk_actions', 'args': [True]})
+    # extra_tablenav + restrict_manage_posts hook
+    calls.append({'fn': 'mlt_extra_tablenav', 'args': ['top', False]})
+    calls.append({'fn': 'mlt_extra_tablenav', 'args': ['bar', False], 'record_hooks': ['restrict_manage_posts']})
+    calls.append({'fn': 'mlt_extra_tablenav', 'args': ['bar', True]})
+    # current_action
+    calls.append({'fn': 'mlt_current_action', 'args': [True, False, True, False, '']})
+    calls.append({'fn': 'mlt_current_action', 'args': [False, True, True, False, '']})
+    calls.append({'fn': 'mlt_current_action', 'args': [False, False, False, True, '']})
+    calls.append({'fn': 'mlt_current_action', 'args': [False, False, False, False, 'delete']})
+    calls.append({'fn': 'mlt_current_action', 'args': [False, False, False, False, '']})
+    # has_items + no_items
+    calls.append({'fn': 'mlt_has_items', 'args': [True]})
+    calls.append({'fn': 'mlt_has_items', 'args': [False]})
+    calls.append({'fn': 'mlt_no_items', 'args': [False]})
+    calls.append({'fn': 'mlt_no_items', 'args': [True]})
+    # views + views_{$this->screen->id} hook
+    calls.append({'fn': 'mlt_views', 'args': ['upload'], 'record_hooks': ['views_upload']})
+    calls.append({'fn': 'mlt_views', 'args': ['upload'], 'filters': {'views_upload': {'custom': '<a href="#">Custom</a>'}}})
+    # get_columns + manage_taxonomies_for_attachment_columns + manage_media_columns
+    calls.append({'fn': 'mlt_get_columns', 'args': [False], 'record_hooks': ['manage_taxonomies_for_attachment_columns', 'manage_media_columns']})
+    calls.append({'fn': 'mlt_get_columns', 'args': [True], 'filters': {'manage_taxonomies_for_attachment_columns': ['category']}})
+    # get_sortable_columns
+    calls.append({'fn': 'mlt_get_sortable_columns', 'args': []})
+    # column_cb, column_title, column_author, column_desc, column_date (+ media_date_column_time), column_parent, column_comments, column_default (+ manage_media_custom_column)
+    calls.append({'fn': 'mlt_column_cb', 'args': [2001, True]})
+    calls.append({'fn': 'mlt_column_cb', 'args': [2001, False]})
+    calls.append({'fn': 'mlt_column_title', 'args': [2003, True, False]})
+    calls.append({'fn': 'mlt_column_title', 'args': [2003, False, True]})
+    calls.append({'fn': 'mlt_column_author', 'args': [2001]})
+    calls.append({'fn': 'mlt_column_desc', 'args': [2001]})
+    calls.append({'fn': 'mlt_column_date', 'args': [2001], 'filters': {'media_date_column_time': '2025/01/01-custom'}})
+    calls.append({'fn': 'mlt_column_date', 'args': [2001]})
+    calls.append({'fn': 'mlt_column_parent', 'args': [2001, True]})
+    calls.append({'fn': 'mlt_column_parent', 'args': [2002, True]})
+    calls.append({'fn': 'mlt_column_parent', 'args': [2002, False]})
+    calls.append({'fn': 'mlt_column_comments', 'args': [2001]})
+    calls.append({'fn': 'mlt_column_default', 'args': [2001, 'categories']})
+    calls.append({'fn': 'mlt_column_default', 'args': [2001, 'my_col'], 'record_hooks': ['manage_media_custom_column']})
+    # display_rows
+    calls.append({'fn': 'mlt_display_rows', 'args': [False]})
+    # get_default_primary_column_name + get_primary_column_aria_label
+    calls.append({'fn': 'mlt_get_default_primary_column_name', 'args': []})
+    calls.append({'fn': 'mlt_get_primary_column_aria_label', 'args': [2001]})
+    # _get_row_actions + media_row_actions + handle_row_actions
+    calls.append({'fn': 'mlt_get_row_actions', 'args': [2001, 'Att a', False, False, True], 'filters': {'media_row_actions': {'only': 'x'}}})
+    calls.append({'fn': 'mlt_get_row_actions', 'args': [2002, 'Att b', True, False, True]})
+    calls.append({'fn': 'mlt_handle_row_actions', 'args': [2001, 'author', 'title', False, False, True]})
+    calls.append({'fn': 'mlt_handle_row_actions', 'args': [2001, 'title', 'title', False, False, True]})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -2401,6 +2471,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:media-remaining', native, root, local, binary, config, selected, media_remaining_calls())
         + run_suite('taxonomy-api:image-walker-split', native, root, local, binary, config, selected, image_walker_split_calls(fixture))
         + run_suite('taxonomy-api:terms-list-table', native, root, local, binary, config, selected, terms_list_table_calls())
+        + run_suite('taxonomy-api:media-list-table', native, root, local, binary, config, selected, media_list_table_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

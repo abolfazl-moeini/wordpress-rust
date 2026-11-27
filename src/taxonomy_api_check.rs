@@ -1755,6 +1755,117 @@ fn dispatch(
                 .and_then(Json::as_str)
                 .unwrap_or("link_category"),
         ),
+        "mlt_construct" => crate::admin::media_list_table::construct(
+            args.first().and_then(Json::as_str).unwrap_or(""),
+        ),
+        "mlt_ajax_user_can" => crate::admin::media_list_table::ajax_user_can(
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "mlt_prepare_items" => crate::admin::media_list_table::prepare_items(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or(""),
+            args.get(1).and_then(Json::as_str).unwrap_or(""),
+        ),
+        "mlt_get_views" => crate::admin::media_list_table::get_views(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or(""),
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+            args.get(2).and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "mlt_get_bulk_actions" => crate::admin::media_list_table::get_bulk_actions(
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "mlt_extra_tablenav" => text(&crate::admin::media_list_table::extra_tablenav(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or("bar"),
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+        )),
+        "mlt_current_action" => crate::admin::media_list_table::current_action(
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+            args.get(2).and_then(Json::as_bool).unwrap_or(false),
+            args.get(3).and_then(Json::as_bool).unwrap_or(false),
+            args.get(4).and_then(Json::as_str).unwrap_or(""),
+        ),
+        "mlt_has_items" => crate::admin::media_list_table::has_items(
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "mlt_no_items" => text(crate::admin::media_list_table::no_items(
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+        )),
+        "mlt_views" => crate::admin::media_list_table::views_check(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or("upload"),
+        ),
+        "mlt_get_columns" => crate::admin::media_list_table::get_columns(
+            ctx,
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "mlt_get_sortable_columns" => crate::admin::media_list_table::get_sortable_columns(),
+        "mlt_column_cb" => text(&crate::admin::media_list_table::column_cb(
+            ctx,
+            arg(0).to_int(),
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+        )),
+        "mlt_column_title" => text(&crate::admin::media_list_table::column_title(
+            ctx,
+            arg(0).to_int(),
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+            args.get(2).and_then(Json::as_bool).unwrap_or(false),
+        )),
+        "mlt_column_author" => text(&crate::admin::media_list_table::column_author(
+            ctx,
+            arg(0).to_int(),
+        )),
+        "mlt_column_desc" => text(&crate::admin::media_list_table::column_desc(
+            ctx,
+            arg(0).to_int(),
+        )),
+        "mlt_column_date" => text(&crate::admin::media_list_table::column_date(
+            ctx,
+            arg(0).to_int(),
+        )),
+        "mlt_column_parent" => text(&crate::admin::media_list_table::column_parent(
+            ctx,
+            arg(0).to_int(),
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+        )),
+        "mlt_column_comments" => text(&crate::admin::media_list_table::column_comments(
+            ctx,
+            arg(0).to_int(),
+        )),
+        "mlt_column_default" => text(&crate::admin::media_list_table::column_default(
+            ctx,
+            arg(0).to_int(),
+            args.get(1).and_then(Json::as_str).unwrap_or(""),
+        )),
+        "mlt_display_rows" => crate::admin::media_list_table::display_rows_ids(
+            ctx,
+            args.first().and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "mlt_get_default_primary_column_name" => {
+            text(crate::admin::media_list_table::get_default_primary_column_name())
+        }
+        "mlt_get_row_actions" => crate::admin::media_list_table::get_row_actions(
+            ctx,
+            arg(0).to_int(),
+            args.get(1).and_then(Json::as_str).unwrap_or(""),
+            args.get(2).and_then(Json::as_bool).unwrap_or(false),
+            args.get(3).and_then(Json::as_bool).unwrap_or(false),
+            args.get(4).and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "mlt_handle_row_actions" => text(&crate::admin::media_list_table::handle_row_actions(
+            ctx,
+            arg(0).to_int(),
+            args.get(1).and_then(Json::as_str).unwrap_or("title"),
+            args.get(2).and_then(Json::as_str).unwrap_or("title"),
+            args.get(3).and_then(Json::as_bool).unwrap_or(false),
+            args.get(4).and_then(Json::as_bool).unwrap_or(false),
+            args.get(5).and_then(Json::as_bool).unwrap_or(false),
+        )),
+        "mlt_get_primary_column_aria_label" => text(
+            &crate::admin::media_list_table::get_primary_column_aria_label(ctx, arg(0).to_int()),
+        ),
         "permastruct_rewrite_rules_hook" => {
             let rw = Rewrite::new("/%postname%/", "", "", 0, true);
             let rules = rw.rewrite_rules_with(&mut |hook, rs| {
