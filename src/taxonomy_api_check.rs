@@ -1665,6 +1665,96 @@ fn dispatch(
         "_rotate_image_resource" | "_flip_image_resource" | "_crop_image_resource" => {
             crate::admin::media_ops::image_resource_op(name, args)
         }
+        "tlt_construct" => crate::admin::terms_list_table::construct(
+            args.first().and_then(Json::as_str).unwrap_or(""),
+            args.get(1).and_then(Json::as_str).unwrap_or(""),
+        ),
+        "tlt_ajax_user_can" => crate::admin::terms_list_table::ajax_user_can(
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "tlt_prepare_items" => crate::admin::terms_list_table::prepare_items(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or("category"),
+            args.get(1).and_then(Json::as_str).unwrap_or(""),
+            args.get(2).and_then(Json::as_str).unwrap_or(""),
+            args.get(3).and_then(Json::as_str).unwrap_or(""),
+            args.get(4).and_then(Json::as_i64).unwrap_or(1),
+        ),
+        "tlt_no_items" => text(crate::admin::terms_list_table::no_items(
+            args.first().and_then(Json::as_str).unwrap_or("category"),
+        )),
+        "tlt_get_bulk_actions" => crate::admin::terms_list_table::get_bulk_actions(
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "tlt_current_action" => crate::admin::terms_list_table::current_action(
+            args.first().and_then(Json::as_str).unwrap_or(""),
+            args.get(1).and_then(Json::as_str).unwrap_or(""),
+            args.get(2).and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "tlt_get_columns" => crate::admin::terms_list_table::get_columns(
+            args.first().and_then(Json::as_str).unwrap_or("category"),
+        ),
+        "tlt_get_sortable_columns" => crate::admin::terms_list_table::get_sortable_columns(
+            args.first().and_then(Json::as_str).unwrap_or("category"),
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+        ),
+        "tlt_display_rows_empty" => text(
+            &crate::admin::terms_list_table::display_rows_or_placeholder_empty(
+                args.first().and_then(Json::as_str).unwrap_or("category"),
+            ),
+        ),
+        "tlt_column_cb" => text(&crate::admin::terms_list_table::column_cb(
+            &arg(1),
+            args.get(2).and_then(Json::as_bool).unwrap_or(false),
+        )),
+        "tlt_column_name" => text(&crate::admin::terms_list_table::column_name(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or("category"),
+            args.get(1).and_then(Json::as_str).unwrap_or("post"),
+            &arg(2),
+            args.get(3).and_then(Json::as_i64).unwrap_or(0),
+            args.get(4).and_then(Json::as_bool).unwrap_or(false),
+            args.get(5).and_then(Json::as_str).unwrap_or(""),
+        )),
+        "tlt_get_default_primary_column_name" => {
+            text(crate::admin::terms_list_table::get_default_primary_column_name())
+        }
+        "tlt_get_primary_column_aria_label" => {
+            text(&crate::admin::terms_list_table::get_primary_column_aria_label(&arg(1)))
+        }
+        "tlt_handle_row_actions" => text(&crate::admin::terms_list_table::handle_row_actions(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or("category"),
+            args.get(1).and_then(Json::as_str).unwrap_or("post"),
+            &arg(2),
+            args.get(3).and_then(Json::as_str).unwrap_or("name"),
+            args.get(4).and_then(Json::as_str).unwrap_or("name"),
+            args.get(5).and_then(Json::as_bool).unwrap_or(false),
+            args.get(6).and_then(Json::as_str).unwrap_or(""),
+        )),
+        "tlt_column_description" => {
+            text(&crate::admin::terms_list_table::column_description(&arg(1)))
+        }
+        "tlt_column_slug" => crate::admin::terms_list_table::column_slug(ctx, &arg(1)),
+        "tlt_column_posts" => text(&crate::admin::terms_list_table::column_posts(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or("category"),
+            args.get(1).and_then(Json::as_str).unwrap_or("post"),
+            &arg(2),
+        )),
+        "tlt_column_links" => text(&crate::admin::terms_list_table::column_links(ctx, &arg(1))),
+        "tlt_column_default" => crate::admin::terms_list_table::column_default(
+            ctx,
+            args.first().and_then(Json::as_str).unwrap_or("category"),
+            &arg(1),
+            args.get(2).and_then(Json::as_str).unwrap_or(""),
+        ),
+        "tlt_inline_edit_custom_box" => crate::admin::terms_list_table::inline_edit_custom_box(
+            ctx,
+            args.first()
+                .and_then(Json::as_str)
+                .unwrap_or("link_category"),
+        ),
         "permastruct_rewrite_rules_hook" => {
             let rw = Rewrite::new("/%postname%/", "", "", 0, true);
             let rules = rw.rewrite_rules_with(&mut |hook, rs| {

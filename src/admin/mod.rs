@@ -64,6 +64,7 @@ mod site_editor;
 mod site_health;
 pub(crate) mod template_misc_api;
 mod terms;
+pub(crate) mod terms_list_table;
 mod text_diff;
 mod theme_editor;
 mod theme_install;

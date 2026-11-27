@@ -1885,6 +1885,80 @@ def image_walker_split_calls(fixture):
     return calls
 
 
+def terms_list_table_calls():
+    cat10 = {'__class': 'WP_Term', 'term_id': 10, 'name': 'News', 'slug': 'news', 'term_group': 0,
+             'term_taxonomy_id': 110, 'taxonomy': 'category', 'description': 'Top news', 'parent': 0, 'count': 2}
+    cat15 = {'__class': 'WP_Term', 'term_id': 15, 'name': 'EmptyCat', 'slug': 'empty-cat', 'term_group': 0,
+             'term_taxonomy_id': 115, 'taxonomy': 'category', 'description': '', 'parent': 0, 'count': 0}
+    tag20 = {'__class': 'WP_Term', 'term_id': 20, 'name': 'Rust', 'slug': 'rust', 'term_group': 0,
+             'term_taxonomy_id': 120, 'taxonomy': 'post_tag', 'description': 'Rust lang', 'parent': 0, 'count': 2}
+    link40 = {'__class': 'WP_Term', 'term_id': 40, 'name': 'Blogroll', 'slug': 'blogroll', 'term_group': 0,
+              'term_taxonomy_id': 140, 'taxonomy': 'link_category', 'description': 'Blogroll links', 'parent': 0, 'count': 1}
+    calls = []
+    # inline_edit quick_edit_custom_box hook (before get_column_headers caches edit-category)
+    calls.append({
+        'fn': 'tlt_inline_edit_custom_box',
+        'args': ['category'],
+        'filter_patch_array': {'manage_edit-category_columns': {'custom': 'Custom'}},
+        'record_hooks': ['quick_edit_custom_box'],
+    })
+    # __construct
+    calls.append({'fn': 'tlt_construct', 'args': ['category', 'post']})
+    calls.append({'fn': 'tlt_construct', 'args': ['', '']})
+    # ajax_user_can
+    calls.append({'fn': 'tlt_ajax_user_can', 'args': ['category', True]})
+    calls.append({'fn': 'tlt_ajax_user_can', 'args': ['category', False]})
+    # prepare_items + hooks edit_categories_per_page, edit_tags_per_page, tagsperpage
+    calls.append({'fn': 'tlt_prepare_items', 'args': ['category', '', '', '', 1], 'record_hooks': ['edit_categories_per_page']})
+    calls.append({'fn': 'tlt_prepare_items', 'args': ['post_tag', '', 'name', 'ASC', 1], 'record_hooks': ['edit_tags_per_page', 'tagsperpage']})
+    calls.append({'fn': 'tlt_prepare_items', 'args': ['category', 'News', '', '', 1], 'filters': {'edit_categories_per_page': 5}})
+    # no_items
+    for tax in ('category', 'post_tag', 'link_category'):
+        calls.append({'fn': 'tlt_no_items', 'args': [tax]})
+    # get_bulk_actions
+    calls.append({'fn': 'tlt_get_bulk_actions', 'args': ['category', True]})
+    calls.append({'fn': 'tlt_get_bulk_actions', 'args': ['category', False]})
+    # current_action
+    calls.append({'fn': 'tlt_current_action', 'args': ['delete', '', True]})
+    calls.append({'fn': 'tlt_current_action', 'args': ['delete', '', False]})
+    calls.append({'fn': 'tlt_current_action', 'args': ['-1', 'edit', False]})
+    calls.append({'fn': 'tlt_current_action', 'args': ['', '', False]})
+    # get_columns + get_sortable_columns
+    for tax in ('category', 'post_tag', 'link_category'):
+        calls.append({'fn': 'tlt_get_columns', 'args': [tax]})
+    calls.append({'fn': 'tlt_get_sortable_columns', 'args': ['category', False]})
+    calls.append({'fn': 'tlt_get_sortable_columns', 'args': ['category', True]})
+    calls.append({'fn': 'tlt_get_sortable_columns', 'args': ['post_tag', False]})
+    # display_rows_or_placeholder (empty)
+    calls.append({'fn': 'tlt_display_rows_empty', 'args': ['post_tag']})
+    calls.append({'fn': 'tlt_display_rows_empty', 'args': ['link_category']})
+    # column_cb
+    calls.append({'fn': 'tlt_column_cb', 'args': ['category', cat10, True]})
+    calls.append({'fn': 'tlt_column_cb', 'args': ['category', cat10, False]})
+    # column_name + term_name, quick_edit_enabled_for_taxonomy, editable_slug
+    calls.append({'fn': 'tlt_column_name', 'args': ['category', 'post', cat10, 0, True, '/wp-admin/edit-tags.php'], 'record_hooks': ['term_name', 'quick_edit_enabled_for_taxonomy', 'editable_slug']})
+    calls.append({'fn': 'tlt_column_name', 'args': ['category', 'post', cat10, 2, False, ''], 'filters': {'quick_edit_enabled_for_taxonomy': False}})
+    # get_default_primary_column_name + get_primary_column_aria_label
+    calls.append({'fn': 'tlt_get_default_primary_column_name', 'args': []})
+    calls.append({'fn': 'tlt_get_primary_column_aria_label', 'args': ['category', cat10]})
+    # handle_row_actions + tag_row_actions + {$taxonomy}_row_actions
+    calls.append({'fn': 'tlt_handle_row_actions', 'args': ['category', 'post', cat10, 'slug', 'name', True, '']})
+    calls.append({'fn': 'tlt_handle_row_actions', 'args': ['category', 'post', cat10, 'name', 'name', True, '/wp-admin/edit-tags.php'], 'record_hooks': ['tag_row_actions', 'category_row_actions']})
+    calls.append({'fn': 'tlt_handle_row_actions', 'args': ['post_tag', 'post', tag20, 'name', 'name', False, ''], 'record_hooks': ['post_tag_row_actions']})
+    # column_description + column_slug + column_posts + column_links + column_default
+    calls.append({'fn': 'tlt_column_description', 'args': ['category', cat10]})
+    calls.append({'fn': 'tlt_column_description', 'args': ['category', cat15]})
+    calls.append({'fn': 'tlt_column_slug', 'args': ['category', cat10], 'record_hooks': ['editable_slug']})
+    calls.append({'fn': 'tlt_column_posts', 'args': ['category', 'post', cat10]})
+    calls.append({'fn': 'tlt_column_posts', 'args': ['post_tag', 'page', tag20]})
+    calls.append({'fn': 'tlt_column_posts', 'args': ['category', 'attachment', cat10]})
+    calls.append({'fn': 'tlt_column_links', 'args': ['link_category', link40]})
+    calls.append({'fn': 'tlt_column_links', 'args': ['link_category', cat15]})
+    calls.append({'fn': 'tlt_column_default', 'args': ['category', cat10, 'my_col'], 'record_hooks': ['manage_category_custom_column']})
+    calls.append({'fn': 'tlt_column_default', 'args': ['post_tag', tag20, 'my_col'], 'filters': {'manage_post_tag_custom_column': 'CUSTOM'}})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -2326,6 +2400,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:media-templates', native, root, local, binary, config, selected, media_templates_calls())
         + run_suite('taxonomy-api:media-remaining', native, root, local, binary, config, selected, media_remaining_calls())
         + run_suite('taxonomy-api:image-walker-split', native, root, local, binary, config, selected, image_walker_split_calls(fixture))
+        + run_suite('taxonomy-api:terms-list-table', native, root, local, binary, config, selected, terms_list_table_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

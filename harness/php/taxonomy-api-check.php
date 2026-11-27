@@ -1467,6 +1467,152 @@ foreach ($input['calls'] as $case) {
             $val = ['w' => $ow, 'h' => $oh, 'pixels' => $pixels];
             break;
         }
+        case 'tlt_construct':
+        case 'tlt_ajax_user_can':
+        case 'tlt_prepare_items':
+        case 'tlt_no_items':
+        case 'tlt_get_bulk_actions':
+        case 'tlt_current_action':
+        case 'tlt_get_columns':
+        case 'tlt_get_sortable_columns':
+        case 'tlt_display_rows_empty':
+        case 'tlt_column_cb':
+        case 'tlt_column_name':
+        case 'tlt_get_default_primary_column_name':
+        case 'tlt_get_primary_column_aria_label':
+        case 'tlt_handle_row_actions':
+        case 'tlt_column_description':
+        case 'tlt_column_slug':
+        case 'tlt_column_posts':
+        case 'tlt_column_links':
+        case 'tlt_column_default':
+        case 'tlt_inline_edit_custom_box': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-terms-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/screen.php';
+            $make_tlt = static function ($tax, $pt = 'post') {
+                $screen = WP_Screen::get('edit-' . ($tax ?: 'post_tag'));
+                $screen->taxonomy = $tax;
+                $screen->post_type = $pt;
+                $screen->base = 'edit-tags';
+                return new WP_Terms_List_Table(['screen' => $screen]);
+            };
+            $old_uid = get_current_user_id();
+            $old_req = $_REQUEST;
+            $old_get = $_GET;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            if ($fn === 'tlt_construct') {
+                $tlt = $make_tlt($cargs[0] ?? '', $cargs[1] ?? '');
+                $val = [
+                    'plural' => $tlt->_args['plural'],
+                    'singular' => $tlt->_args['singular'],
+                    'taxonomy' => $GLOBALS['taxonomy'],
+                    'post_type' => $GLOBALS['post_type'],
+                ];
+            } elseif ($fn === 'tlt_ajax_user_can') {
+                wp_set_current_user(!empty($cargs[1]) ? 1 : 0);
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $val = $tlt->ajax_user_can();
+            } elseif ($fn === 'tlt_prepare_items') {
+                $_REQUEST = [];
+                if (!empty($cargs[1])) { $_REQUEST['s'] = $cargs[1]; }
+                if (!empty($cargs[2])) { $_REQUEST['orderby'] = $cargs[2]; }
+                if (!empty($cargs[3])) { $_REQUEST['order'] = $cargs[3]; }
+                if (!empty($cargs[4])) { $_REQUEST['paged'] = $cargs[4]; }
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $tlt->prepare_items();
+                $val = [
+                    'callback_args' => $tlt->callback_args,
+                    'total_items' => (int) $tlt->get_pagination_arg('total_items'),
+                    'per_page' => (int) $tlt->get_pagination_arg('per_page'),
+                ];
+            } elseif ($fn === 'tlt_no_items') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                ob_start();
+                $tlt->no_items();
+                $val = ob_get_clean();
+            } elseif ($fn === 'tlt_get_bulk_actions') {
+                wp_set_current_user(!empty($cargs[1]) ? 1 : 0);
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $rm = new ReflectionMethod($tlt, 'get_bulk_actions');
+                $val = $rm->invoke($tlt);
+            } elseif ($fn === 'tlt_current_action') {
+                $_REQUEST = [];
+                if (!empty($cargs[0])) { $_REQUEST['action'] = $cargs[0]; }
+                if (!empty($cargs[1])) { $_REQUEST['action2'] = $cargs[1]; }
+                if (!empty($cargs[2])) { $_REQUEST['delete_tags'] = [10]; }
+                $tlt = $make_tlt('category');
+                $val = $tlt->current_action();
+            } elseif ($fn === 'tlt_get_columns') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $val = $tlt->get_columns();
+            } elseif ($fn === 'tlt_get_sortable_columns') {
+                $_GET = !empty($cargs[1]) ? ['orderby' => 'name'] : [];
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $rm = new ReflectionMethod($tlt, 'get_sortable_columns');
+                $val = $rm->invoke($tlt);
+            } elseif ($fn === 'tlt_display_rows_empty') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $tlt->callback_args = ['number' => 20, 'offset' => 0];
+                $tlt->items = [];
+                ob_start();
+                $tlt->display_rows_or_placeholder();
+                $val = ob_get_clean();
+            } elseif ($fn === 'tlt_column_cb') {
+                wp_set_current_user(!empty($cargs[2]) ? 1 : 0);
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $val = $tlt->column_cb($cargs[1]);
+            } elseif ($fn === 'tlt_column_name') {
+                wp_set_current_user(!empty($cargs[4]) ? 1 : 0);
+                $_SERVER['REQUEST_URI'] = $cargs[5] ?? '';
+                $tlt = $make_tlt($cargs[0] ?? 'category', $cargs[1] ?? 'post');
+                $rp = new ReflectionProperty($tlt, 'level');
+                $rp->setValue($tlt, (int) ($cargs[3] ?? 0));
+                $val = $tlt->column_name($cargs[2]);
+            } elseif ($fn === 'tlt_get_default_primary_column_name') {
+                $tlt = $make_tlt('category');
+                $rm = new ReflectionMethod($tlt, 'get_default_primary_column_name');
+                $val = $rm->invoke($tlt);
+            } elseif ($fn === 'tlt_get_primary_column_aria_label') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $rm = new ReflectionMethod($tlt, 'get_primary_column_aria_label');
+                $val = $rm->invoke($tlt, $cargs[1]);
+            } elseif ($fn === 'tlt_handle_row_actions') {
+                wp_set_current_user(!empty($cargs[5]) ? 1 : 0);
+                $_SERVER['REQUEST_URI'] = $cargs[6] ?? '';
+                $tlt = $make_tlt($cargs[0] ?? 'category', $cargs[1] ?? 'post');
+                $rm = new ReflectionMethod($tlt, 'handle_row_actions');
+                $val = $rm->invoke($tlt, $cargs[2], $cargs[3] ?? 'name', $cargs[4] ?? 'name');
+            } elseif ($fn === 'tlt_column_description') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $val = $tlt->column_description($cargs[1]);
+            } elseif ($fn === 'tlt_column_slug') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $val = $tlt->column_slug($cargs[1]);
+            } elseif ($fn === 'tlt_column_posts') {
+                $tlt = $make_tlt($cargs[0] ?? 'category', $cargs[1] ?? 'post');
+                $val = $tlt->column_posts($cargs[2]);
+            } elseif ($fn === 'tlt_column_links') {
+                $tlt = $make_tlt($cargs[0] ?? 'link_category');
+                $val = $tlt->column_links($cargs[1]);
+            } elseif ($fn === 'tlt_column_default') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $val = $tlt->column_default($cargs[1], $cargs[2] ?? '');
+            } elseif ($fn === 'tlt_inline_edit_custom_box') {
+                wp_set_current_user(1);
+                $tlt = $make_tlt($cargs[0] ?? 'link_category');
+                unset($GLOBALS['_wp_column_headers'][$tlt->screen->id]);
+                ob_start();
+                $tlt->inline_edit();
+                ob_end_clean();
+                $val = null;
+            }
+            wp_set_current_user($old_uid);
+            $_REQUEST = $old_req;
+            $_GET = $old_get;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            break;
+        }
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();
