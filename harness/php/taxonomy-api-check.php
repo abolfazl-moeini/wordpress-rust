@@ -1174,6 +1174,24 @@ foreach ($input['calls'] as $case) {
         case 'wp_get_attachment_image_src_icon':
             $val = wp_get_attachment_image_src(0, 'thumbnail', true);
             break;
+        case 'media_upload_gallery_form': {
+            $old_req = $_REQUEST;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            $old_type = $GLOBALS['type'] ?? null;
+            $old_tab = $GLOBALS['tab'] ?? null;
+            if (isset($cargs[0])) { $_REQUEST['post_id'] = $cargs[0]; } else { unset($_REQUEST['post_id']); }
+            if (isset($cargs[1])) { $GLOBALS['type'] = $cargs[1]; } else { unset($GLOBALS['type']); }
+            if (isset($cargs[2])) { $GLOBALS['tab'] = $cargs[2]; } else { unset($GLOBALS['tab']); }
+            $_SERVER['REQUEST_URI'] = $cargs[3] ?? '';
+            ob_start();
+            media_upload_gallery_form([]);
+            $val = ob_get_clean();
+            $_REQUEST = $old_req;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            if (null === $old_type) { unset($GLOBALS['type']); } else { $GLOBALS['type'] = $old_type; }
+            if (null === $old_tab) { unset($GLOBALS['tab']); } else { $GLOBALS['tab'] = $old_tab; }
+            break;
+        }
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();

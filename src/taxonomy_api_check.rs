@@ -1488,6 +1488,15 @@ fn dispatch(
         "wp_get_attachment_image_src_icon" => {
             crate::admin::media_ops::wp_get_attachment_image_src_icon(ctx)
         }
+        "media_upload_gallery_form" => {
+            let post_id = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let mtype = args.get(1).and_then(Json::as_str).unwrap_or("");
+            let tab = args.get(2).and_then(Json::as_str).unwrap_or("");
+            let req_uri = args.get(3).and_then(Json::as_str).unwrap_or("");
+            Value::String(crate::admin::media_ops::media_upload_gallery_form(
+                ctx, post_id, mtype, tab, req_uri,
+            ))
+        }
         "permastruct_rewrite_rules_hook" => {
             let rw = Rewrite::new("/%postname%/", "", "", 0, true);
             let rules = rw.rewrite_rules_with(&mut |hook, rs| {

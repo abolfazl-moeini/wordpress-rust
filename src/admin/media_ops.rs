@@ -1938,3 +1938,156 @@ pub(crate) fn wp_get_attachment_image_src_icon(ctx: &mut Ctx) -> Value {
     out.insert(Key::Int(3), Value::Bool(false));
     Value::Array(out)
 }
+
+/// `media_upload_gallery_form( $errors )` (`wp-admin/includes/media.php`).
+pub(crate) fn media_upload_gallery_form(
+    ctx: &mut Ctx,
+    post_id: i64,
+    media_type: &str,
+    tab: &str,
+    request_uri: &str,
+) -> Vec<u8> {
+    let mut out = format!("<script>post_id = {post_id};</script><div id=\"media-upload-header\">")
+        .into_bytes();
+    out.extend_from_slice(&the_media_upload_tabs(ctx, None, None, request_uri));
+    out.extend_from_slice(b"</div>");
+
+    let default_url = crate::login::admin_url(
+        ctx,
+        &format!("media-upload.php?type={media_type}&tab=gallery&post_id={post_id}"),
+        "admin",
+    )
+    .unwrap_or_default();
+    let form_action_url = apply_filters(
+        ctx,
+        "media_upload_form_url",
+        Value::String(default_url),
+        &[text(media_type)],
+    )
+    .to_string_bytes();
+    let form_action_esc = wprs_formatting::url::esc_url(
+        ctx,
+        Value::String(form_action_url),
+        Value::Null,
+        text("display"),
+    )
+    .map(|v| v.to_string_bytes())
+    .unwrap_or_default();
+    let nonce = crate::admin::page::nonce(ctx, "media-form").unwrap_or_default();
+    let referer_esc = wprs_formatting::escaping::esc_attr(ctx, request_uri.as_bytes())
+        .map(|v| v.to_string_bytes())
+        .unwrap_or_else(|_| request_uri.as_bytes().to_vec());
+
+    out.extend_from_slice(
+        format!(
+            "\t<script>\n\
+\tjQuery(function($){{\n\
+\t\tvar preloaded = $(\".media-item.preloaded\");\n\
+\t\tif ( preloaded.length > 0 ) {{\n\
+\t\t\tpreloaded.each(function(){{prepareMediaItem({{id:this.id.replace(/[^0-9]/g, '')}},'');}});\n\
+\t\t\tupdateMediaForm();\n\
+\t\t}}\n\
+\t}});\n\
+\t</script>\n\
+\t<div id=\"sort-buttons\" class=\"hide-if-no-js\">\n\
+\t<span>\n\
+\t\tAll Tabs:\t<a href=\"#\" id=\"showall\">Show</a>\n\
+\t<a href=\"#\" id=\"hideall\" style=\"display:none;\">Hide</a>\n\
+\t</span>\n\
+\t\tSort Order:\t<a href=\"#\" id=\"asc\">Ascending</a> |\n\
+\t<a href=\"#\" id=\"desc\">Descending</a> |\n\
+\t<a href=\"#\" id=\"clear\">Clear</a>\n\
+\t</div>\n\
+\t<form enctype=\"multipart/form-data\" method=\"post\" action=\"{}\" class=\"media-upload-form validate\" id=\"gallery-form\">\n\
+\t\t<input type=\"hidden\" id=\"_wpnonce\" name=\"_wpnonce\" value=\"{nonce}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{}\" />\t<table class=\"widefat\">\n\
+\t<thead><tr>\n\
+\t<th>Media</th>\n\
+\t<th class=\"order-head\">Order</th>\n\
+\t<th class=\"actions-head\">Actions</th>\n\
+\t</tr></thead>\n\
+\t</table>\n\
+\t<div id=\"media-items\">\n\
+\t\t\t\t\t</div>\n\n\
+\t<p class=\"ml-submit\">\n\
+\t\t<input type=\"submit\" name=\"save\" id=\"save-all\" class=\"button savebutton\" value=\"Save all changes\" style=\"display: none;\"  />\t<input type=\"hidden\" name=\"post_id\" id=\"post_id\" value=\"{post_id}\" />\n\
+\t<input type=\"hidden\" name=\"type\" value=\"{media_type}\" />\n\
+\t<input type=\"hidden\" name=\"tab\" value=\"{tab}\" />\n\
+\t</p>\n\n\
+\t<div id=\"gallery-settings\" style=\"display:none;\">\n\
+\t<div class=\"title\">Gallery Settings</div>\n\
+\t<table id=\"basic\" class=\"describe\"><tbody>\n\
+\t\t<tr>\n\
+\t\t<th scope=\"row\" class=\"label\">\n\
+\t\t\t<label>\n\
+\t\t\t<span class=\"alignleft\">Link thumbnails to:</span>\n\
+\t\t\t</label>\n\
+\t\t</th>\n\
+\t\t<td class=\"field\">\n\
+\t\t\t<input type=\"radio\" name=\"linkto\" id=\"linkto-file\" value=\"file\" />\n\
+\t\t\t<label for=\"linkto-file\" class=\"radio\">Image File</label>\n\n\
+\t\t\t<input type=\"radio\" checked=\"checked\" name=\"linkto\" id=\"linkto-post\" value=\"post\" />\n\
+\t\t\t<label for=\"linkto-post\" class=\"radio\">Attachment Page</label>\n\
+\t\t</td>\n\
+\t\t</tr>\n\n\
+\t\t<tr>\n\
+\t\t<th scope=\"row\" class=\"label\">\n\
+\t\t\t<label>\n\
+\t\t\t<span class=\"alignleft\">Order images by:</span>\n\
+\t\t\t</label>\n\
+\t\t</th>\n\
+\t\t<td class=\"field\">\n\
+\t\t\t<select id=\"orderby\" name=\"orderby\">\n\
+\t\t\t\t<option value=\"menu_order\" selected=\"selected\">Menu order</option>\n\
+\t\t\t\t<option value=\"title\">Title</option>\n\
+\t\t\t\t<option value=\"post_date\">Date/Time</option>\n\
+\t\t\t\t<option value=\"rand\">Random</option>\n\
+\t\t\t</select>\n\
+\t\t</td>\n\
+\t\t</tr>\n\n\
+\t\t<tr>\n\
+\t\t<th scope=\"row\" class=\"label\">\n\
+\t\t\t<label>\n\
+\t\t\t<span class=\"alignleft\">Order:</span>\n\
+\t\t\t</label>\n\
+\t\t</th>\n\
+\t\t<td class=\"field\">\n\
+\t\t\t<input type=\"radio\" checked=\"checked\" name=\"order\" id=\"order-asc\" value=\"asc\" />\n\
+\t\t\t<label for=\"order-asc\" class=\"radio\">Ascending</label>\n\n\
+\t\t\t<input type=\"radio\" name=\"order\" id=\"order-desc\" value=\"desc\" />\n\
+\t\t\t<label for=\"order-desc\" class=\"radio\">Descending</label>\n\
+\t\t</td>\n\
+\t\t</tr>\n\n\
+\t\t<tr>\n\
+\t\t<th scope=\"row\" class=\"label\">\n\
+\t\t\t<label>\n\
+\t\t\t<span class=\"alignleft\">Gallery columns:</span>\n\
+\t\t\t</label>\n\
+\t\t</th>\n\
+\t\t<td class=\"field\">\n\
+\t\t\t<select id=\"columns\" name=\"columns\">\n\
+\t\t\t\t<option value=\"1\">1</option>\n\
+\t\t\t\t<option value=\"2\">2</option>\n\
+\t\t\t\t<option value=\"3\" selected=\"selected\">3</option>\n\
+\t\t\t\t<option value=\"4\">4</option>\n\
+\t\t\t\t<option value=\"5\">5</option>\n\
+\t\t\t\t<option value=\"6\">6</option>\n\
+\t\t\t\t<option value=\"7\">7</option>\n\
+\t\t\t\t<option value=\"8\">8</option>\n\
+\t\t\t\t<option value=\"9\">9</option>\n\
+\t\t\t</select>\n\
+\t\t</td>\n\
+\t\t</tr>\n\
+\t</tbody></table>\n\n\
+\t<p class=\"ml-submit\">\n\
+\t<input type=\"button\" class=\"button\" style=\"display:none;\" onMouseDown=\"wpgallery.update();\" name=\"insert-gallery\" id=\"insert-gallery\" value=\"Insert gallery\" />\n\
+\t<input type=\"button\" class=\"button\" style=\"display:none;\" onMouseDown=\"wpgallery.update();\" name=\"update-gallery\" id=\"update-gallery\" value=\"Update gallery settings\" />\n\
+\t</p>\n\
+\t</div>\n\
+\t</form>\n\t",
+            String::from_utf8_lossy(&form_action_esc),
+            String::from_utf8_lossy(&referer_esc),
+        )
+        .as_bytes(),
+    );
+    out
+}

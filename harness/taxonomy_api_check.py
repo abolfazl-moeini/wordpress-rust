@@ -1729,6 +1729,8 @@ def media_templates_calls():
     calls.append({'fn': 'get_media_item', 'args': [0]})
     # wp_get_attachment_image_src icon fallback + icon_dir hook
     calls.append({'fn': 'wp_get_attachment_image_src_icon', 'args': [], 'filters': {'icon_dir': '/tmp'}})
+    # media_upload_gallery_form
+    calls.append({'fn': 'media_upload_gallery_form', 'args': [0, '', '', '']})
     return calls
 
 

@@ -59741,5 +59741,11 @@
     "cases": [
       "taxonomy-api:media-templates"
     ]
+  },
+  "function:wp-admin/includes/media.php:media_upload_gallery_form": {
+    "rust": "src/admin/media_ops.rs::media_upload_gallery_form",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
   }
 }
