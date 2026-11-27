@@ -4124,7 +4124,9 @@ fn ai_http_summary(v: &Value) -> Value {
             if class == wprs_http_client::simplepie::http_response::PSR_DOUBLE_CLASS {
                 return Value::Array(properties.clone());
             }
-            if class == wprs_http_client::ai_client::prompt_builder::REGISTRY_CLASS {
+            if class == wprs_http_client::ai_client::prompt_builder::REGISTRY_CLASS
+                || class == wprs_http_client::simplepie::parser::PARSER_CLASS
+            {
                 let mut out = PhpArray::new();
                 out.insert(
                     Key::from_bytes(b"class".to_vec()),

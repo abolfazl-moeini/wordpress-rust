@@ -1179,8 +1179,11 @@ function wprs_ai_http_summary($v) {
         return ['statusCode' => $r->getStatusCode(), 'headers' => $r->getHeaders(), 'body' => (string) $r->getBody(),
             'protocol' => $r->getProtocolVersion(), 'reason' => $r->getReasonPhrase()];
     }
-    if ($v instanceof \WordPress\AiClient\Providers\ProviderRegistry) {
+    if ($v instanceof \WordPress\AiClient\Providers\ProviderRegistry || $v instanceof \SimplePie\Parser) {
         return ['class' => get_class($v), 'props' => []];
+    }
+    if ($v instanceof WprsDummySpItem) {
+        return ['class' => 'WprsDummySpItem', 'props' => ['base' => $v->base]];
     }
     if ($v instanceof \WordPress\AiClient\Common\AbstractEnum) {
         return ['class' => get_class($v), 'props' => ['name' => $v->name, 'value' => $v->value]];
@@ -1408,6 +1411,23 @@ function wprs_rq_ai_http_program(array $in) {
                 }
                 return true;
             }
+        }
+        class WprsDummySpItem extends \\SimplePie\\Item {
+            public string $base;
+            public function __construct(string $base = "https://example.com/feed/") {
+                $this->base = $base;
+            }
+            public function get_base($element = []) {
+                return (is_array($element) && isset($element["xml_base"])) ? (string)$element["xml_base"] : $this->base;
+            }
+            public function sanitize($data, $type, $base = "") {
+                if (($type & \\SimplePie\\SimplePie::CONSTRUCT_IRI) !== 0) {
+                    $b = $base !== "" ? $base : $this->base;
+                    $r = \\SimplePie\\Misc::absolutize_url($data, $b);
+                    return $r === false ? "" : $r;
+                }
+                return trim((string)$data);
+            }
         }');
     }
     if (!class_exists('WprsPsrResponseDouble', false)) {
@@ -1498,6 +1518,9 @@ function wprs_rq_ai_http_program(array $in) {
         'DummyAiCache' => 'WprsDummyAiCache',
         'CapableModel' => 'WprsCapableAiModel',
         'AiClientReset' => 'WprsAiClientReset',
+        'SpSource' => 'SimplePie\\Source',
+        'SpParser' => 'SimplePie\\Parser',
+        'DummySpItem' => 'WprsDummySpItem',
     ];
     $tmpDir = isset($in['files']) ? wprs_psr7_tmp_init($in['files']) : null;
     $objs = [];
@@ -1555,7 +1578,12 @@ function wprs_rq_ai_http_program(array $in) {
                 $method = $op[$o + 1];
                 $args = array_map($dec, array_slice($op, $o + 2));
                 if ($obj === null) { throw new Error('Call to a member function ' . $method . '() on null'); }
-                $r = (function () use ($method, $args) { return $this->$method(...$args); })->bindTo($obj, get_class($obj))();
+                if ($obj instanceof \SimplePie\Parser && $method === 'parse' && count($args) >= 1) {
+                    $a0 = $args[0];
+                    $r = $obj->parse($a0, ...array_slice($args, 1));
+                } else {
+                    $r = (function () use ($method, $args) { return $this->$method(...$args); })->bindTo($obj, get_class($obj))();
+                }
             } else {
                 $o = $kind === 'staticto' ? 2 : 1;
                 $dest = $kind === 'staticto' ? $op[1] : null;

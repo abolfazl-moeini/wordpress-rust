@@ -44,8 +44,10 @@ use wprs_http_client::simplepie::http_response::{
     PSR7_CLASS, Psr7Response, RAW_CLASS, RawTextResponse,
 };
 use wprs_http_client::simplepie::misc as sp_misc;
+use wprs_http_client::simplepie::parser::{PARSER_CLASS, Parser as SpParser};
 use wprs_http_client::simplepie::registry::{CLASS as SP_REGISTRY_CLASS, Registry as SpRegistry};
 use wprs_http_client::simplepie::sanitize::{CLASS as SP_SANITIZE_CLASS, Sanitize as SpSanitize};
+use wprs_http_client::simplepie::source::{SOURCE_CLASS, Source as SpSource, new_dummy_item};
 use wprs_php::{PhpArray, Value};
 
 fn undefined(class: &str, method: &str) -> Thrown {
@@ -164,6 +166,9 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "DummyReqFactory" => Ok(make_dummy_req_factory()),
         "DummyUriFactory" => Ok(make_dummy_uri_factory()),
         "SpFile" => SpFile::new(args).map(|o| o.to_value()),
+        "SpSource" => SpSource::new(args).map(|o| o.to_value()),
+        "SpParser" => Ok(SpParser::new().to_value()),
+        "DummySpItem" => Ok(new_dummy_item(args)),
         "RawTextResponse" => RawTextResponse::new(args).map(|o| o.to_value()),
         "Psr7Response" => Psr7Response::new(args).map(|o| o.to_value()),
         "ProviderRegistry" => Ok(ProviderRegistry::new().to_value()),
@@ -656,6 +661,56 @@ pub fn call_object(
                     .set_provider_request_authentication(args)
                     .map(|()| Value::Null),
                 "getProviderRequestAuthentication" => o.get_provider_request_authentication(args),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        SOURCE_CLASS => {
+            let mut o = SpSource::from_value(obj)?;
+            let res = match method {
+                "set_registry" => o.set_registry(args).map(|()| Value::Null),
+                "__toString" => Ok(Value::String(o.to_string_value())),
+                "get_source_tags" => o.get_source_tags(args),
+                "get_base" => o.get_base(args).map(Value::String),
+                "sanitize" => o.sanitize(args).map(Value::String),
+                "get_item" => Ok(o.get_item()),
+                "get_title" => Ok(o.get_title()),
+                "get_category" => o.get_category(args),
+                "get_categories" => Ok(o.get_categories()),
+                "get_author" => o.get_author(args),
+                "get_authors" => Ok(o.get_authors()),
+                "get_contributor" => o.get_contributor(args),
+                "get_contributors" => Ok(o.get_contributors()),
+                "get_link" => o.get_link(args),
+                "get_permalink" => Ok(o.get_permalink()),
+                "get_links" => o.get_links(args),
+                "get_description" => Ok(o.get_description()),
+                "get_copyright" => Ok(o.get_copyright()),
+                "get_language" => Ok(o.get_language()),
+                "get_latitude" => Ok(o.get_latitude()),
+                "get_longitude" => Ok(o.get_longitude()),
+                "get_image_url" => Ok(o.get_image_url()),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        PARSER_CLASS => {
+            let mut o = SpParser::from_value(obj)?;
+            let res = match method {
+                "set_registry" => o.set_registry(args).map(|()| Value::Null),
+                "parse" => o.parse(args).map(Value::Bool),
+                "get_error_code" => Ok(o.get_error_code()),
+                "get_error_string" => Ok(o.get_error_string()),
+                "get_current_line" => Ok(o.get_current_line()),
+                "get_current_column" => Ok(o.get_current_column()),
+                "get_current_byte" => Ok(o.get_current_byte()),
+                "get_data" => Ok(arr(o.get_data())),
+                "tag_open" => o.tag_open(args).map(|()| Value::Null),
+                "cdata" => o.cdata(args).map(|()| Value::Null),
+                "tag_close" => o.tag_close(args).map(|()| Value::Null),
+                "split_ns" => o.split_ns(args).map(arr),
                 _ => Err(bad()),
             };
             *obj = o.to_value();
