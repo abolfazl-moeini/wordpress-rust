@@ -1,0 +1,7 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport.php::WpOrg\\Requests\\Transport::test","function":"WpOrg\\Requests\\Transport::test",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Transport::test:0000","input":{"transport":"curl","capabilities":[]},"expected":{"implements":true,"ok":true}},
+{"id":"golden:WpOrg\\Requests\\Transport::test:0001","input":{"transport":"curl","capabilities":{"ssl":true}},"expected":{"implements":true,"ok":true}},
+{"id":"golden:WpOrg\\Requests\\Transport::test:0002","input":{"transport":"fsockopen","capabilities":[]},"expected":{"implements":true,"ok":true}},
+{"id":"golden:WpOrg\\Requests\\Transport::test:0003","input":{"transport":"fsockopen","capabilities":{"ssl":true}},"expected":{"implements":true,"ok":true}}
+]}

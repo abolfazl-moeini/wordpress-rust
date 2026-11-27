@@ -93,6 +93,7 @@ mod post_template;
 mod post_type_vectors;
 mod render_vectors;
 mod requests_ext_vectors;
+mod requests_transport_vectors;
 mod requests_vectors;
 mod rest_route_vectors;
 mod rest_schema_vectors;

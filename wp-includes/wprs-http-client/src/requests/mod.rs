@@ -12,6 +12,7 @@ pub mod iri;
 pub mod response;
 pub mod session;
 pub mod ssl;
+pub mod transport;
 
 use wprs_php::Value;
 

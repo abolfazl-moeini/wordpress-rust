@@ -139,6 +139,86 @@ const VECTORS: &[(&str, Replay)] = &[
     ("WpOrg\\Requests\\Session::put", requests_ext),
     ("WpOrg\\Requests\\Session::patch", requests_ext),
     ("WpOrg\\Requests\\Session::request_multiple", requests_ext),
+    // wp-includes/Requests/src/Transport*
+    ("WpOrg\\Requests\\Transport::test", requests_transport),
+    ("WpOrg\\Requests\\Transport::request", requests_transport),
+    (
+        "WpOrg\\Requests\\Transport::request_multiple",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::__construct",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::__destruct",
+        requests_transport,
+    ),
+    ("WpOrg\\Requests\\Transport\\Curl::test", requests_transport),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::format_get",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::get_expect_header",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::stream_headers",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::stream_body",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::process_response",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::setup_handle",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::get_subrequest_handle",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::request",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::request_multiple",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::test",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::accept_encoding",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::format_get",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::connect_error_handler",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::verify_certificate_from_context",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::request",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::request_multiple",
+        requests_transport,
+    ),
     // wp-includes/sodium_compat
     ("ParagonIE_Sodium_Core_Util::abs", sodium),
     ("ParagonIE_Sodium_Core_Util::andStrings", sodium),
@@ -7939,6 +8019,10 @@ fn ftp_ext(function: &str, input: Json) -> Result<Json> {
 
 fn requests_ext(function: &str, input: Json) -> Result<Json> {
     crate::requests_ext_vectors::replay(function, input)
+}
+
+fn requests_transport(function: &str, input: Json) -> Result<Json> {
+    crate::requests_transport_vectors::replay(function, input)
 }
 
 #[cfg(test)]
