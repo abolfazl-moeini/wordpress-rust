@@ -2799,6 +2799,601 @@ foreach ($input['calls'] as $case) {
             $val = $s->get_max_num_pages((string) ($cargs[0] ?? ''));
             break;
         }
+        case 'rest_att_register_routes': {
+            global $wp_rest_server;
+            $old_srv = $wp_rest_server ?? null;
+            $wp_rest_server = new WP_REST_Server();
+            $csmp = !empty($cargs[0]);
+            $cb = static function () use ($csmp) { return $csmp; };
+            add_filter('wp_client_side_media_processing_enabled', $cb, 100);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $c->register_routes();
+            remove_filter('wp_client_side_media_processing_enabled', $cb, 100);
+            $routes = array_values(array_filter(array_keys($wp_rest_server->get_routes()), static function ($r) {
+                return str_starts_with($r, '/wp/v2/media');
+            }));
+            $wp_rest_server = $old_srv;
+            $val = $routes;
+            break;
+        }
+        case 'rest_att_endpoint_args': {
+            $method = (string) ($cargs[0] ?? 'POST');
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $args_out = $c->get_endpoint_args_for_item_schema($method);
+            $picked = [];
+            foreach (['generate_sub_sizes', 'convert_format', 'url'] as $k) {
+                if (isset($args_out[$k])) {
+                    $e = $args_out[$k];
+                    unset($e['sanitize_callback'], $e['validate_callback']);
+                    $picked[$k] = $e;
+                }
+            }
+            $val = $picked;
+            break;
+        }
+        case 'rest_att_validate_url_arg': {
+            $url = (string) ($cargs[0] ?? '');
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $args_out = $c->get_endpoint_args_for_item_schema('POST');
+            $req = new WP_REST_Request('POST');
+            $req->set_param('url', $url);
+            $cb = $args_out['url']['validate_callback'];
+            $val = $cb($url, $req, 'url');
+            break;
+        }
+        case 'rest_att_media_types': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'get_media_types');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c);
+            break;
+        }
+        case 'rest_att_collection_params': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $p = $c->get_collection_params();
+            $picked = [];
+            foreach (['context', 'status', 'media_type', 'mime_type'] as $k) {
+                if (isset($p[$k])) {
+                    $e = $p[$k];
+                    unset($e['sanitize_callback'], $e['validate_callback']);
+                    if ($k === 'context') {
+                        $e = ['default' => $e['default']];
+                    }
+                    $picked[$k] = $e;
+                }
+            }
+            $val = $picked;
+            break;
+        }
+        case 'rest_att_item_schema': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $s = $c->get_item_schema();
+            $keys = [
+                'alt_text', 'caption', 'description', 'media_type', 'mime_type',
+                'media_details', 'post', 'source_url', 'missing_image_sizes',
+                'filename', 'filesize', 'exif_orientation', 'image_quality',
+                'image_output_format', 'image_save_progressive',
+            ];
+            $props = [];
+            foreach ($keys as $k) {
+                if (isset($s['properties'][$k])) {
+                    $p = $s['properties'][$k];
+                    unset($p['arg_options']);
+                    $props[$k] = $p;
+                }
+            }
+            $val = [
+                'title' => $s['title'],
+                'has_password' => isset($s['properties']['password']),
+                'properties' => $props,
+            ];
+            break;
+        }
+        case 'rest_att_filename_from_disp': {
+            $hdrs = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $val = WP_REST_Attachments_Controller::get_filename_from_disposition($hdrs);
+            break;
+        }
+        case 'rest_att_special_sizes': {
+            $rm = new ReflectionMethod(WP_REST_Attachments_Controller::class, 'get_special_image_sizes');
+            $rm->setAccessible(true);
+            $val = $rm->invoke(null);
+            break;
+        }
+        case 'rest_att_dim_exceeds': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'dimension_exceeds_max');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, (int) ($cargs[0] ?? 0), (int) ($cargs[1] ?? 0), (int) ($cargs[2] ?? 1));
+            break;
+        }
+        case 'rest_att_validate_size_names': {
+            $rm = new ReflectionMethod(WP_REST_Attachments_Controller::class, 'validate_image_size_names');
+            $rm->setAccessible(true);
+            $val = $rm->invoke(null, $cargs[0] ?? null, (string) ($cargs[1] ?? 'image_size'));
+            break;
+        }
+        case 'rest_att_validate_dims': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'validate_image_dimensions');
+            $rm->setAccessible(true);
+            $val = $rm->invoke(
+                $c,
+                (int) ($cargs[0] ?? 0),
+                (int) ($cargs[1] ?? 0),
+                (string) ($cargs[2] ?? ''),
+                (int) ($cargs[3] ?? 0)
+            );
+            break;
+        }
+        case 'rest_att_filter_unique_fn': {
+            $rm = new ReflectionMethod(WP_REST_Attachments_Controller::class, 'filter_wp_unique_filename');
+            $rm->setAccessible(true);
+            $val = $rm->invoke(
+                null,
+                (string) ($cargs[0] ?? ''),
+                (string) ($cargs[1] ?? ''),
+                $cargs[2] ?? '',
+                $cargs[3] ?? null
+            );
+            break;
+        }
+        case 'rest_att_upload_subdir': {
+            $base = (string) ($cargs[0] ?? '');
+            $attached = (string) ($cargs[1] ?? '');
+            $cb = static function ($u) use ($base) {
+                $u['basedir'] = $base;
+                return $u;
+            };
+            add_filter('upload_dir', $cb, 100);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'get_attachment_upload_subdir');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, $attached);
+            remove_filter('upload_dir', $cb, 100);
+            break;
+        }
+        case 'rest_att_sideloaded_names': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'get_sideloaded_file_names');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, (int) ($cargs[0] ?? 0), (bool) ($cargs[1] ?? true));
+            break;
+        }
+        case 'rest_att_validate_provenance': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'validate_sub_size_provenance');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, (int) ($cargs[0] ?? 0), is_array($cargs[1] ?? null) ? $cargs[1] : []);
+            break;
+        }
+        case 'rest_att_check_upload_size': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'check_upload_size');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, is_array($cargs[0] ?? null) ? $cargs[0] : []);
+            break;
+        }
+        case 'rest_att_remove_csmp_filters': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            add_filter('intermediate_image_sizes_advanced', '__return_empty_array', 100);
+            add_filter('fallback_intermediate_image_sizes', '__return_empty_array', 100);
+            add_filter('wp_image_maybe_exif_rotate', '__return_false', 100);
+            add_filter('image_editor_output_format', '__return_empty_array', 100);
+            add_filter('big_image_size_threshold', '__return_false', 100);
+            $rm = new ReflectionMethod($c, 'remove_client_side_media_processing_filters');
+            $rm->setAccessible(true);
+            $rm->invoke($c);
+            $val = [
+                'intermediate' => has_filter('intermediate_image_sizes_advanced', '__return_empty_array'),
+                'fallback' => has_filter('fallback_intermediate_image_sizes', '__return_empty_array'),
+                'exif' => has_filter('wp_image_maybe_exif_rotate', '__return_false'),
+                'format' => has_filter('image_editor_output_format', '__return_empty_array'),
+                'big' => has_filter('big_image_size_threshold', '__return_false'),
+            ];
+            break;
+        }
+        case 'rest_att_create_perm': {
+            $old_uid = get_current_user_id();
+            $uid = (int) ($cargs[0] ?? 0);
+            $params = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            $files = is_array($cargs[2] ?? null) ? $cargs[2] : [];
+            $csmp = !empty($cargs[3]);
+            wp_set_current_user($uid);
+            $cb = static function () use ($csmp) { return $csmp; };
+            add_filter('wp_client_side_media_processing_enabled', $cb, 100);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            if (!empty($files)) {
+                $req->set_file_params($files);
+            }
+            $val = $c->create_item_permissions_check($req);
+            remove_filter('wp_client_side_media_processing_enabled', $cb, 100);
+            wp_set_current_user($old_uid);
+            break;
+        }
+        case 'rest_att_sideload_perm': {
+            $old_uid = get_current_user_id();
+            $uid = (int) ($cargs[0] ?? 0);
+            $params = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            wp_set_current_user($uid);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $val = $c->sideload_item_permissions_check($req);
+            wp_set_current_user($old_uid);
+            break;
+        }
+        case 'rest_att_prepare_db': {
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $rm = new ReflectionMethod($c, 'prepare_item_for_database');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, $req);
+            break;
+        }
+        case 'rest_att_handle_featured_media': {
+            $fm = (int) ($cargs[0] ?? 0);
+            $pid = (int) ($cargs[1] ?? 0);
+            $support_att = !empty($cargs[2]);
+            $old_theme = current_theme_supports('post-thumbnails');
+            if ($support_att) {
+                add_theme_support('post-thumbnails', ['attachment']);
+                add_post_type_support('attachment', 'thumbnail');
+            } else {
+                remove_post_type_support('attachment', 'thumbnail');
+                remove_post_type_support('attachment:audio', 'thumbnail');
+                remove_post_type_support('attachment:video', 'thumbnail');
+            }
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'handle_featured_media');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, $fm, $pid);
+            if ($support_att) {
+                remove_post_type_support('attachment', 'thumbnail');
+            }
+            break;
+        }
+        case 'rest_att_upload_from_data': {
+            $body_file = $cargs[0] ?? '';
+            $data = is_string($body_file) && $body_file !== '' && file_exists($body_file)
+                ? file_get_contents($body_file)
+                : (string) $body_file;
+            $hdrs = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            $fixture_dir = (string) ($cargs[2] ?? '');
+            $up_dir = $fixture_dir . '/up_php';
+            @mkdir($up_dir, 0777, true);
+            $cb = static function ($u) use ($up_dir) {
+                $u['path'] = $up_dir;
+                $u['basedir'] = $up_dir;
+                $u['subdir'] = '';
+                $u['url'] = 'http://example.org/wp-content/uploads';
+                $u['baseurl'] = 'http://example.org/wp-content/uploads';
+                $u['error'] = false;
+                return $u;
+            };
+            add_filter('upload_dir', $cb, 100);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'upload_from_data');
+            $rm->setAccessible(true);
+            $res = $rm->invoke($c, $data, $hdrs);
+            remove_filter('upload_dir', $cb, 100);
+            if (is_array($res) && isset($res['file'])) {
+                $res['file'] = str_replace($up_dir, '<UPLOADS>', $res['file']);
+            }
+            $val = $res;
+            break;
+        }
+        case 'rest_att_upload_from_file': {
+            $src_file = (string) ($cargs[0] ?? '');
+            $orig_name = (string) ($cargs[1] ?? '');
+            $hdrs = is_array($cargs[2] ?? null) ? $cargs[2] : [];
+            $fixture_dir = (string) ($cargs[3] ?? '');
+            $up_dir = $fixture_dir . '/up_php';
+            @mkdir($up_dir, 0777, true);
+            $files = [];
+            if ($src_file !== '') {
+                $tmp_copy = $up_dir . '/tmp_' . basename($src_file) . '_' . mt_rand(1000, 9999);
+                if (file_exists($src_file)) {
+                    copy($src_file, $tmp_copy);
+                }
+                $files = [
+                    'file' => [
+                        'name' => $orig_name,
+                        'tmp_name' => $tmp_copy,
+                        'error' => 0,
+                        'size' => file_exists($tmp_copy) ? filesize($tmp_copy) : 0,
+                    ],
+                ];
+            }
+            $cb = static function ($u) use ($up_dir) {
+                $u['path'] = $up_dir;
+                $u['basedir'] = $up_dir;
+                $u['subdir'] = '';
+                $u['url'] = 'http://example.org/wp-content/uploads';
+                $u['baseurl'] = 'http://example.org/wp-content/uploads';
+                $u['error'] = false;
+                return $u;
+            };
+            add_filter('upload_dir', $cb, 100);
+            if (!defined('DIR_TESTDATA')) {
+                define('DIR_TESTDATA', $fixture_dir);
+            }
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'upload_from_file');
+            $rm->setAccessible(true);
+            $res = $rm->invoke($c, $files, $hdrs);
+            remove_filter('upload_dir', $cb, 100);
+            if (is_array($res) && isset($res['file'])) {
+                $res['file'] = str_replace($up_dir, '<UPLOADS>', $res['file']);
+            }
+            $val = $res;
+            break;
+        }
+        case 'rest_att_insert_attachment': {
+            $old_uid = get_current_user_id();
+            wp_set_current_user(1);
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $body_file = (string) ($cargs[1] ?? '');
+            $hdrs = is_array($cargs[2] ?? null) ? $cargs[2] : [];
+            $fixture_dir = (string) ($cargs[3] ?? '');
+            $up_dir = $fixture_dir . '/up_php';
+            @mkdir($up_dir, 0777, true);
+            $cb = static function ($u) use ($up_dir) {
+                $u['path'] = $up_dir;
+                $u['basedir'] = $up_dir;
+                $u['subdir'] = '';
+                $u['url'] = 'http://example.org/wp-content/uploads';
+                $u['baseurl'] = 'http://example.org/wp-content/uploads';
+                $u['error'] = false;
+                return $u;
+            };
+            add_filter('upload_dir', $cb, 100);
+            $before_act = did_action('rest_insert_attachment');
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            foreach ($hdrs as $hk => $hv) {
+                $req->set_header($hk, is_array($hv) ? ($hv[0] ?? '') : (string) $hv);
+            }
+            $req->set_body($body_file !== '' && file_exists($body_file) ? file_get_contents($body_file) : '');
+            $rm = new ReflectionMethod($c, 'insert_attachment');
+            $rm->setAccessible(true);
+            $res = $rm->invoke($c, $req);
+            remove_filter('upload_dir', $cb, 100);
+            wp_set_current_user($old_uid);
+            if (is_wp_error($res)) {
+                $val = $res;
+            } else {
+                $att = get_post($res['attachment_id']);
+                $val = [
+                    'inserted' => $res['attachment_id'] > 0,
+                    'file' => str_replace($up_dir, '<UPLOADS>', $res['file']),
+                    'post_title' => $att ? $att->post_title : null,
+                    'post_mime_type' => $att ? $att->post_mime_type : null,
+                    'post_parent' => $att ? (int) $att->post_parent : null,
+                    'fired_insert' => did_action('rest_insert_attachment') > $before_act,
+                ];
+            }
+            break;
+        }
+        case 'rest_att_create_from_url': {
+            $old_uid = get_current_user_id();
+            $uid = (int) ($cargs[0] ?? 1);
+            $url = (string) ($cargs[1] ?? '');
+            wp_set_current_user($uid);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            $req->set_param('url', $url);
+            $rm = new ReflectionMethod($c, 'create_item_from_url');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, $req);
+            wp_set_current_user($old_uid);
+            break;
+        }
+        case 'rest_att_create_item': {
+            $old_uid = get_current_user_id();
+            wp_set_current_user(1);
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $body_file = (string) ($cargs[1] ?? '');
+            $hdrs = is_array($cargs[2] ?? null) ? $cargs[2] : [];
+            $fixture_dir = (string) ($cargs[3] ?? '');
+            $up_dir = $fixture_dir . '/up_php';
+            @mkdir($up_dir, 0777, true);
+            $cb = static function ($u) use ($up_dir) {
+                $u['path'] = $up_dir;
+                $u['basedir'] = $up_dir;
+                $u['subdir'] = '';
+                $u['url'] = 'http://example.org/wp-content/uploads';
+                $u['baseurl'] = 'http://example.org/wp-content/uploads';
+                $u['error'] = false;
+                return $u;
+            };
+            add_filter('upload_dir', $cb, 100);
+            $before_after = did_action('rest_after_insert_attachment');
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            foreach ($hdrs as $hk => $hv) {
+                $req->set_header($hk, is_array($hv) ? ($hv[0] ?? '') : (string) $hv);
+            }
+            if ($body_file !== '' && file_exists($body_file)) {
+                $req->set_body(file_get_contents($body_file));
+            }
+            $res = $c->create_item($req);
+            remove_filter('upload_dir', $cb, 100);
+            wp_set_current_user($old_uid);
+            if (is_wp_error($res)) {
+                $val = $res;
+            } else {
+                $d = $res->get_data();
+                $val = [
+                    'status' => $res->get_status(),
+                    'has_location' => !empty($res->get_headers()['Location']),
+                    'alt_text' => $d['alt_text'] ?? null,
+                    'media_type' => $d['media_type'] ?? null,
+                    'mime_type' => $d['mime_type'] ?? null,
+                    'title_raw' => $d['title']['raw'] ?? null,
+                    'fired_after_insert' => did_action('rest_after_insert_attachment') > $before_after,
+                ];
+            }
+            break;
+        }
+        case 'rest_att_update_item': {
+            $old_uid = get_current_user_id();
+            wp_set_current_user(1);
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $before_after = did_action('rest_after_insert_attachment');
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $res = $c->update_item($req);
+            wp_set_current_user($old_uid);
+            if (is_wp_error($res)) {
+                $val = $res;
+            } else {
+                $d = $res->get_data();
+                $val = [
+                    'status' => $res->get_status(),
+                    'id' => $d['id'] ?? null,
+                    'alt_text' => $d['alt_text'] ?? null,
+                    'title_raw' => $d['title']['raw'] ?? null,
+                    'caption_raw' => $d['caption']['raw'] ?? null,
+                    'description_raw' => $d['description']['raw'] ?? null,
+                    'post' => $d['post'] ?? null,
+                    'fired_after_insert' => did_action('rest_after_insert_attachment') > $before_after,
+                ];
+            }
+            break;
+        }
+        case 'rest_att_prepare_response': {
+            $pid = (int) ($cargs[0] ?? 0);
+            $params = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            $test_hook = !empty($cargs[2]);
+            $hook_fired = false;
+            $cb = null;
+            if ($test_hook) {
+                $cb = static function ($resp) use (&$hook_fired) {
+                    $hook_fired = true;
+                    return $resp;
+                };
+                add_filter('rest_prepare_attachment', $cb, 10, 3);
+            }
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('GET');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $post = get_post($pid);
+            $res = $c->prepare_item_for_response($post, $req);
+            if ($cb !== null) {
+                remove_filter('rest_prepare_attachment', $cb, 10);
+            }
+            if (is_wp_error($res)) {
+                $val = $res;
+            } else {
+                $d = $res->get_data();
+                $val = [
+                    'id' => $d['id'] ?? null,
+                    'media_type' => $d['media_type'] ?? null,
+                    'mime_type' => $d['mime_type'] ?? null,
+                    'alt_text' => $d['alt_text'] ?? null,
+                    'description_rendered' => $d['description']['rendered'] ?? null,
+                    'caption_rendered' => $d['caption']['rendered'] ?? null,
+                    'missing_image_sizes' => $d['missing_image_sizes'] ?? null,
+                    'exif_orientation' => $d['exif_orientation'] ?? null,
+                    'image_output_format' => $d['image_output_format'] ?? null,
+                    'image_save_progressive' => $d['image_save_progressive'] ?? null,
+                    'image_quality_default' => $d['image_quality']['default'] ?? null,
+                ];
+                if ($test_hook) {
+                    $val['hook_fired'] = $hook_fired;
+                }
+            }
+            break;
+        }
+        case 'rest_att_edited_meta_hook': {
+            $meta = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $new_id = (int) ($cargs[1] ?? 0);
+            $old_id = (int) ($cargs[2] ?? 0);
+            $val = apply_filters('wp_edited_image_metadata', $meta, $new_id, $old_id);
+            break;
+        }
+        case 'rest_att_sideload_item': {
+            $old_uid = get_current_user_id();
+            wp_set_current_user(1);
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $body_file = (string) ($cargs[1] ?? '');
+            $hdrs = is_array($cargs[2] ?? null) ? $cargs[2] : [];
+            $fixture_dir = (string) ($cargs[3] ?? '');
+            $up_dir = $fixture_dir . '/up_php';
+            @mkdir($up_dir, 0777, true);
+            $cb = static function ($u) use ($up_dir) {
+                $u['path'] = $up_dir;
+                $u['basedir'] = $up_dir;
+                $u['subdir'] = '';
+                $u['url'] = 'http://example.org/wp-content/uploads';
+                $u['baseurl'] = 'http://example.org/wp-content/uploads';
+                $u['error'] = false;
+                return $u;
+            };
+            add_filter('upload_dir', $cb, 100);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            foreach ($hdrs as $hk => $hv) {
+                $req->set_header($hk, is_array($hv) ? ($hv[0] ?? '') : (string) $hv);
+            }
+            if ($body_file !== '' && file_exists($body_file)) {
+                $req->set_body(file_get_contents($body_file));
+            }
+            $res = $c->sideload_item($req);
+            remove_filter('upload_dir', $cb, 100);
+            wp_set_current_user($old_uid);
+            $val = is_wp_error($res) ? $res : $res->get_data();
+            break;
+        }
+        case 'rest_att_finalize_item': {
+            $old_uid = get_current_user_id();
+            wp_set_current_user(1);
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $res = $c->finalize_item($req);
+            wp_set_current_user($old_uid);
+            if (is_wp_error($res)) {
+                $val = $res;
+            } else {
+                $d = $res->get_data();
+                $val = [
+                    'status' => $res->get_status(),
+                    'id' => $d['id'] ?? null,
+                    'media_details' => $d['media_details'] ?? null,
+                    'remaining_provenance' => get_post_meta((int) ($params['id'] ?? 0), WP_REST_Attachments_Controller::META_KEY_SIDELOAD_FILE_NAME),
+                ];
+            }
+            break;
+        }
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();

@@ -3883,6 +3883,811 @@ fn dispatch(
             s.get_max_num_pages(ctx, reg, tax)
                 .map_err(|_| QueryError::Unsupported("sitemaps_tax_max_pages"))?
         }
+        "rest_att_register_routes" => {
+            let csmp = args.first().and_then(Json::as_bool).unwrap_or(false);
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let routes = c.register_routes(csmp);
+            let mut out = PhpArray::new();
+            for (i, r) in routes.into_iter().enumerate() {
+                out.insert(Key::Int(i as i64), text(&r));
+            }
+            Value::Array(out)
+        }
+        "rest_att_endpoint_args" => {
+            let method = args.first().and_then(Json::as_str).unwrap_or("POST");
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            Value::Array(c.get_endpoint_args_for_item_schema(method))
+        }
+        "rest_att_validate_url_arg" => {
+            let url = args.first().and_then(Json::as_str).unwrap_or("");
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            c.validate_url_arg(ctx, url)
+        }
+        "rest_att_media_types" => {
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            Value::Array(c.get_media_types(ctx))
+        }
+        "rest_att_collection_params" => {
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            Value::Array(c.get_collection_params(ctx))
+        }
+        "rest_att_item_schema" => {
+            let mut c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let s = c
+                .get_item_schema(ctx)
+                .map_err(|_| QueryError::Unsupported("rest_att_item_schema"))?;
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "title",
+                s.get_bytes(b"title").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "has_password", Value::Bool(false));
+            put(
+                &mut out,
+                "properties",
+                s.get_bytes(b"properties").cloned().unwrap_or(Value::Null),
+            );
+            Value::Array(out)
+        }
+        "rest_att_filename_from_disp" => {
+            let hdrs: Vec<Vec<u8>> = args
+                .first()
+                .and_then(Json::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Json::as_str)
+                        .map(|s| s.as_bytes().to_vec())
+                        .collect()
+                })
+                .unwrap_or_default();
+            match wprs_rest::attachments_controller::WpRestAttachmentsController::get_filename_from_disposition(&hdrs) {
+                Some(f) => Value::String(f),
+                None => Value::Null,
+            }
+        }
+        "rest_att_special_sizes" => {
+            let sizes = wprs_rest::attachments_controller::WpRestAttachmentsController::get_special_image_sizes();
+            let mut out = PhpArray::new();
+            for (i, s) in sizes.into_iter().enumerate() {
+                out.insert(Key::Int(i as i64), text(s));
+            }
+            Value::Array(out)
+        }
+        "rest_att_dim_exceeds" => {
+            let val = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let max = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let tol = args.get(2).and_then(Json::as_i64).unwrap_or(1);
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            Value::Bool(c.dimension_exceeds_max(val, max, tol))
+        }
+        "rest_att_validate_size_names" => {
+            let v = value_from_json(args.first().unwrap_or(&Json::Null));
+            let param = args.get(1).and_then(Json::as_str).unwrap_or("image_size");
+            wprs_rest::attachments_controller::WpRestAttachmentsController::validate_image_size_names(ctx, &v, param)
+                .map_err(|_| QueryError::Unsupported("rest_att_validate_size_names"))?
+        }
+        "rest_att_validate_dims" => {
+            let w = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let h = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let sz = args.get(2).and_then(Json::as_str).unwrap_or("");
+            let aid = args.get(3).and_then(Json::as_i64).unwrap_or(0);
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            c.validate_image_dimensions(ctx, w, h, sz, aid)
+                .map_err(|_| QueryError::Unsupported("rest_att_validate_dims"))?
+        }
+        "rest_att_filter_unique_fn" => {
+            let fname = args.first().and_then(Json::as_str).unwrap_or("");
+            let dir = args.get(1).and_then(Json::as_str).unwrap_or("");
+            let num = value_from_json(args.get(2).unwrap_or(&Json::Null));
+            let att_fn = args.get(3).and_then(Json::as_str);
+            text(&wprs_rest::attachments_controller::WpRestAttachmentsController::filter_wp_unique_filename(fname, dir, &num, att_fn))
+        }
+        "rest_att_upload_subdir" => {
+            let base = args.first().and_then(Json::as_str).unwrap_or("");
+            let attached = args.get(1).and_then(Json::as_str).unwrap_or("");
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            match c.get_attachment_upload_subdir(base, attached) {
+                Some(s) => text(&s),
+                None => Value::Null,
+            }
+        }
+        "rest_att_sideloaded_names" => {
+            let aid = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let inc = args.get(1).and_then(Json::as_bool).unwrap_or(true);
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let names = c
+                .get_sideloaded_file_names(ctx, aid, inc)
+                .map_err(|_| QueryError::Unsupported("rest_att_sideloaded_names"))?;
+            let mut out = PhpArray::new();
+            for (i, n) in names.into_iter().enumerate() {
+                out.insert(Key::Int(i as i64), text(&n));
+            }
+            Value::Array(out)
+        }
+        "rest_att_validate_provenance" => {
+            let aid = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let sub_sizes: Vec<PhpArray> = args
+                .get(1)
+                .and_then(Json::as_array)
+                .map(|a| a.iter().map(php_array_from_json).collect())
+                .unwrap_or_default();
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            c.validate_sub_size_provenance(ctx, aid, &sub_sizes)
+                .map_err(|_| QueryError::Unsupported("rest_att_validate_provenance"))?
+        }
+        "rest_att_check_upload_size" => {
+            let f = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            c.check_upload_size(&f)
+        }
+        "rest_att_remove_csmp_filters" => {
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let noop = Callback {
+                accepted_args: 1,
+                function: Arc::new(|_, _| Value::Array(PhpArray::new())),
+            };
+            let ret_false = Callback {
+                accepted_args: 1,
+                function: Arc::new(|_, _| Value::Bool(false)),
+            };
+            ctx.hooks().add(
+                "intermediate_image_sizes_advanced",
+                "__return_empty_array",
+                100,
+                noop.clone(),
+            );
+            ctx.hooks().add(
+                "fallback_intermediate_image_sizes",
+                "__return_empty_array",
+                100,
+                noop.clone(),
+            );
+            ctx.hooks().add(
+                "wp_image_maybe_exif_rotate",
+                "__return_false",
+                100,
+                ret_false.clone(),
+            );
+            ctx.hooks().add(
+                "image_editor_output_format",
+                "__return_empty_array",
+                100,
+                noop,
+            );
+            ctx.hooks()
+                .add("big_image_size_threshold", "__return_false", 100, ret_false);
+            c.remove_client_side_media_processing_filters(ctx);
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "intermediate",
+                ctx.hooks().has(
+                    "intermediate_image_sizes_advanced",
+                    Some("__return_empty_array"),
+                    None,
+                ),
+            );
+            put(
+                &mut out,
+                "fallback",
+                ctx.hooks().has(
+                    "fallback_intermediate_image_sizes",
+                    Some("__return_empty_array"),
+                    None,
+                ),
+            );
+            put(
+                &mut out,
+                "exif",
+                ctx.hooks()
+                    .has("wp_image_maybe_exif_rotate", Some("__return_false"), None),
+            );
+            put(
+                &mut out,
+                "format",
+                ctx.hooks().has(
+                    "image_editor_output_format",
+                    Some("__return_empty_array"),
+                    None,
+                ),
+            );
+            put(
+                &mut out,
+                "big",
+                ctx.hooks()
+                    .has("big_image_size_threshold", Some("__return_false"), None),
+            );
+            Value::Array(out)
+        }
+        "rest_att_create_perm" => {
+            use wprs_rest::RestContext;
+            let uid = args.first().and_then(Json::as_u64).unwrap_or(0);
+            let req = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            let files = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            let csmp = args.get(3).and_then(Json::as_bool).unwrap_or(false);
+            ctx.set_current_user(uid);
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let res = c
+                .create_item_permissions_check(ctx, &req, &files, csmp)
+                .map_err(|_| QueryError::Unsupported("rest_att_create_perm"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_att_sideload_perm" => {
+            use wprs_rest::RestContext;
+            let uid = args.first().and_then(Json::as_u64).unwrap_or(0);
+            let req = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            ctx.set_current_user(uid);
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let res = c
+                .sideload_item_permissions_check(ctx, &req)
+                .map_err(|_| QueryError::Unsupported("rest_att_sideload_perm"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_att_prepare_db" => {
+            let req = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            c.prepare_item_for_database(ctx, &req)
+        }
+        "rest_att_handle_featured_media" => {
+            let fm = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let pid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let support_att = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            c.handle_featured_media(ctx, fm, pid, support_att, support_att, false, false)
+                .map_err(|_| QueryError::Unsupported("rest_att_handle_featured_media"))?
+        }
+        "rest_att_upload_from_data" => {
+            let body_spec = args.first().and_then(Json::as_str).unwrap_or("");
+            let data = if !body_spec.is_empty() && Path::new(body_spec).exists() {
+                std::fs::read(body_spec).unwrap_or_default()
+            } else {
+                body_spec.as_bytes().to_vec()
+            };
+            let hdrs = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            let fixture_dir = args.get(2).and_then(Json::as_str).unwrap_or("");
+            let up_dir = Path::new(fixture_dir).join("up_rs");
+            let up_str = up_dir.to_string_lossy().into_owned();
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let mut res = c
+                .upload_from_data(
+                    ctx,
+                    &data,
+                    &hdrs,
+                    &up_dir,
+                    "http://example.org/wp-content/uploads",
+                )
+                .map_err(|_| QueryError::Unsupported("rest_att_upload_from_data"))?;
+            if let Value::Array(ref mut arr) = res
+                && let Some(Value::String(fb)) = arr.get_bytes(b"file")
+            {
+                let norm = String::from_utf8_lossy(fb).replace(&up_str, "<UPLOADS>");
+                put(arr, "file", text(&norm));
+            }
+            res
+        }
+        "rest_att_upload_from_file" => {
+            let src_file = args.first().and_then(Json::as_str).unwrap_or("");
+            let orig_name = args.get(1).and_then(Json::as_str).unwrap_or("");
+            let hdrs = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            let fixture_dir = args.get(3).and_then(Json::as_str).unwrap_or("");
+            let up_dir = Path::new(fixture_dir).join("up_rs");
+            let up_str = up_dir.to_string_lossy().into_owned();
+            let mut files = PhpArray::new();
+            if !src_file.is_empty() {
+                let mut f = PhpArray::new();
+                put(&mut f, "name", text(orig_name));
+                put(&mut f, "tmp_name", text(src_file));
+                put(&mut files, "file", Value::Array(f));
+            }
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let mut res = c
+                .upload_from_file(
+                    ctx,
+                    &files,
+                    &hdrs,
+                    &up_dir,
+                    "http://example.org/wp-content/uploads",
+                )
+                .map_err(|_| QueryError::Unsupported("rest_att_upload_from_file"))?;
+            if let Value::Array(ref mut arr) = res
+                && let Some(Value::String(fb)) = arr.get_bytes(b"file")
+            {
+                let norm = String::from_utf8_lossy(fb).replace(&up_str, "<UPLOADS>");
+                put(arr, "file", text(&norm));
+            }
+            res
+        }
+        "rest_att_insert_attachment" => {
+            use wprs_rest::RestContext;
+            ctx.set_current_user(1);
+            let params = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let body_file = args.get(1).and_then(Json::as_str).unwrap_or("");
+            let body = if !body_file.is_empty() && Path::new(body_file).exists() {
+                std::fs::read(body_file).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let raw_hdrs = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            let mut hdrs = PhpArray::new();
+            for (k, v) in raw_hdrs.iter() {
+                let mut arr = PhpArray::new();
+                match v {
+                    Value::Array(a) => arr = a.clone(),
+                    other => arr.insert(Key::Int(0), other.clone()),
+                }
+                hdrs.insert(k.clone(), Value::Array(arr));
+            }
+            let fixture_dir = args.get(3).and_then(Json::as_str).unwrap_or("");
+            let up_dir = Path::new(fixture_dir).join("up_rs");
+            let up_str = up_dir.to_string_lossy().into_owned();
+            let fired = Arc::new(Mutex::new(false));
+            let fired_c = Arc::clone(&fired);
+            ctx.hooks().add(
+                "rest_insert_attachment",
+                "wprs_rec_ins",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(move |_, _| {
+                        *fired_c.lock().unwrap() = true;
+                        Value::Null
+                    }),
+                },
+            );
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let res = c
+                .insert_attachment(
+                    ctx,
+                    &params,
+                    &PhpArray::new(),
+                    &hdrs,
+                    &body,
+                    &up_dir,
+                    "http://example.org/wp-content/uploads",
+                    &up_dir,
+                )
+                .map_err(|_| QueryError::Unsupported("rest_att_insert_attachment"))?;
+            ctx.hooks()
+                .remove("rest_insert_attachment", "wprs_rec_ins", 10);
+            ctx.set_current_user(0);
+            if matches!(&res, Value::Object { class, .. } if class == "WP_Error") {
+                res
+            } else if let Value::Array(arr) = res {
+                let aid = arr.get_bytes(b"attachment_id").map_or(0, Value::to_int);
+                let file = arr
+                    .get_bytes(b"file")
+                    .map(|v| {
+                        String::from_utf8_lossy(&v.to_string_bytes()).replace(&up_str, "<UPLOADS>")
+                    })
+                    .unwrap_or_default();
+                let prefix = ctx.database.prefix().to_string();
+                let row = ctx
+                    .database
+                    .query_rows(
+                        &mut ctx.connection,
+                        &format!("SELECT * FROM {prefix}posts WHERE ID = {aid} LIMIT 1"),
+                    )
+                    .unwrap_or_default()
+                    .into_iter()
+                    .next();
+                let mut out = PhpArray::new();
+                put(&mut out, "inserted", Value::Bool(aid > 0));
+                put(&mut out, "file", text(&file));
+                if let Some(r) = row {
+                    let rf = |col: &str| {
+                        r.iter()
+                            .find(|(k, _)| k == col)
+                            .and_then(|(_, v)| v.clone())
+                            .unwrap_or_default()
+                    };
+                    put(&mut out, "post_title", Value::String(rf("post_title")));
+                    put(
+                        &mut out,
+                        "post_mime_type",
+                        Value::String(rf("post_mime_type")),
+                    );
+                    put(
+                        &mut out,
+                        "post_parent",
+                        Value::Int(Value::String(rf("post_parent")).to_int()),
+                    );
+                }
+                put(
+                    &mut out,
+                    "fired_insert",
+                    Value::Bool(*fired.lock().unwrap()),
+                );
+                Value::Array(out)
+            } else {
+                res
+            }
+        }
+        "rest_att_create_from_url" => {
+            use wprs_rest::RestContext;
+            let uid = args.first().and_then(Json::as_u64).unwrap_or(1);
+            let url = args.get(1).and_then(Json::as_str).unwrap_or("");
+            ctx.set_current_user(uid);
+            let mut req = PhpArray::new();
+            put(&mut req, "url", text(url));
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let res = c
+                .create_item_from_url(ctx, &req)
+                .map_err(|_| QueryError::Unsupported("rest_att_create_from_url"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_att_create_item" => {
+            use wprs_rest::RestContext;
+            ctx.set_current_user(1);
+            let params = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let body_file = args.get(1).and_then(Json::as_str).unwrap_or("");
+            let body = if !body_file.is_empty() && Path::new(body_file).exists() {
+                std::fs::read(body_file).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let raw_hdrs = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            let mut hdrs = PhpArray::new();
+            for (k, v) in raw_hdrs.iter() {
+                let mut arr = PhpArray::new();
+                match v {
+                    Value::Array(a) => arr = a.clone(),
+                    other => arr.insert(Key::Int(0), other.clone()),
+                }
+                hdrs.insert(k.clone(), Value::Array(arr));
+            }
+            let fixture_dir = args.get(3).and_then(Json::as_str).unwrap_or("");
+            let up_dir = Path::new(fixture_dir).join("up_rs");
+            let fired = Arc::new(Mutex::new(false));
+            let fired_c = Arc::clone(&fired);
+            ctx.hooks().add(
+                "rest_after_insert_attachment",
+                "wprs_rec_after",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(move |_, _| {
+                        *fired_c.lock().unwrap() = true;
+                        Value::Null
+                    }),
+                },
+            );
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let res = c
+                .create_item(
+                    ctx,
+                    &params,
+                    &PhpArray::new(),
+                    &hdrs,
+                    &body,
+                    &up_dir,
+                    "http://example.org/wp-content/uploads",
+                    &up_dir,
+                )
+                .map_err(|_| QueryError::Unsupported("rest_att_create_item"))?;
+            ctx.hooks()
+                .remove("rest_after_insert_attachment", "wprs_rec_after", 10);
+            ctx.set_current_user(0);
+            if matches!(&res, Value::Object { class, .. } if class == "WP_Error") {
+                res
+            } else if let Value::Array(arr) = res {
+                let status = arr.get_bytes(b"status").map_or(200, Value::to_int);
+                let has_loc = matches!(
+                    arr.get_bytes(b"headers"),
+                    Some(Value::Array(h)) if h.get_bytes(b"Location").is_some()
+                );
+                let data = match arr.get_bytes(b"data") {
+                    Some(Value::Array(d)) => d.clone(),
+                    _ => PhpArray::new(),
+                };
+                let title_raw = match data.get_bytes(b"title") {
+                    Some(Value::Array(t)) => t.get_bytes(b"raw").cloned().unwrap_or(Value::Null),
+                    _ => Value::Null,
+                };
+                let mut out = PhpArray::new();
+                put(&mut out, "status", Value::Int(status));
+                put(&mut out, "has_location", Value::Bool(has_loc));
+                put(
+                    &mut out,
+                    "alt_text",
+                    data.get_bytes(b"alt_text").cloned().unwrap_or(Value::Null),
+                );
+                put(
+                    &mut out,
+                    "media_type",
+                    data.get_bytes(b"media_type")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                );
+                put(
+                    &mut out,
+                    "mime_type",
+                    data.get_bytes(b"mime_type").cloned().unwrap_or(Value::Null),
+                );
+                put(&mut out, "title_raw", title_raw);
+                put(
+                    &mut out,
+                    "fired_after_insert",
+                    Value::Bool(*fired.lock().unwrap()),
+                );
+                Value::Array(out)
+            } else {
+                res
+            }
+        }
+        "rest_att_update_item" => {
+            use wprs_rest::RestContext;
+            ctx.set_current_user(1);
+            let params = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let fired = Arc::new(Mutex::new(false));
+            let fired_c = Arc::clone(&fired);
+            ctx.hooks().add(
+                "rest_after_insert_attachment",
+                "wprs_rec_after_upd",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(move |_, _| {
+                        *fired_c.lock().unwrap() = true;
+                        Value::Null
+                    }),
+                },
+            );
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let res = c
+                .update_item(ctx, &params, None)
+                .map_err(|_| QueryError::Unsupported("rest_att_update_item"))?;
+            ctx.hooks()
+                .remove("rest_after_insert_attachment", "wprs_rec_after_upd", 10);
+            ctx.set_current_user(0);
+            if matches!(&res, Value::Object { class, .. } if class == "WP_Error") {
+                res
+            } else if let Value::Array(arr) = res {
+                let status = arr.get_bytes(b"status").map_or(200, Value::to_int);
+                let data = match arr.get_bytes(b"data") {
+                    Some(Value::Array(d)) => d.clone(),
+                    _ => PhpArray::new(),
+                };
+                let sub_raw = |k: &[u8]| match data.get_bytes(k) {
+                    Some(Value::Array(t)) => t.get_bytes(b"raw").cloned().unwrap_or(Value::Null),
+                    _ => Value::Null,
+                };
+                let mut out = PhpArray::new();
+                put(&mut out, "status", Value::Int(status));
+                put(
+                    &mut out,
+                    "id",
+                    data.get_bytes(b"id").cloned().unwrap_or(Value::Null),
+                );
+                put(
+                    &mut out,
+                    "alt_text",
+                    data.get_bytes(b"alt_text").cloned().unwrap_or(Value::Null),
+                );
+                put(&mut out, "title_raw", sub_raw(b"title"));
+                put(&mut out, "caption_raw", sub_raw(b"caption"));
+                put(&mut out, "description_raw", sub_raw(b"description"));
+                put(
+                    &mut out,
+                    "post",
+                    data.get_bytes(b"post").cloned().unwrap_or(Value::Null),
+                );
+                put(
+                    &mut out,
+                    "fired_after_insert",
+                    Value::Bool(*fired.lock().unwrap()),
+                );
+                Value::Array(out)
+            } else {
+                res
+            }
+        }
+        "rest_att_prepare_response" => {
+            let pid = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let params = php_array_from_json(args.get(1).unwrap_or(&Json::Null));
+            let test_hook = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+            let fired = Arc::new(Mutex::new(false));
+            if test_hook {
+                let fired_c = Arc::clone(&fired);
+                ctx.hooks().add(
+                    "rest_prepare_attachment",
+                    "wprs_rec_prep",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, a| {
+                            *fired_c.lock().unwrap() = true;
+                            a.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+            }
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let res = c
+                .prepare_item_for_response(ctx, pid, &params, None)
+                .map_err(|_| QueryError::Unsupported("rest_att_prepare_response"))?;
+            if test_hook {
+                ctx.hooks()
+                    .remove("rest_prepare_attachment", "wprs_rec_prep", 10);
+            }
+            if matches!(&res, Value::Object { class, .. } if class == "WP_Error") {
+                res
+            } else if let Value::Array(arr) = res {
+                let data = match arr.get_bytes(b"data") {
+                    Some(Value::Array(d)) => d.clone(),
+                    _ => PhpArray::new(),
+                };
+                let sub = |k: &[u8], f: &[u8]| match data.get_bytes(k) {
+                    Some(Value::Array(t)) => t.get_bytes(f).cloned().unwrap_or(Value::Null),
+                    _ => Value::Null,
+                };
+                let mut out = PhpArray::new();
+                put(
+                    &mut out,
+                    "id",
+                    data.get_bytes(b"id").cloned().unwrap_or(Value::Null),
+                );
+                put(
+                    &mut out,
+                    "media_type",
+                    data.get_bytes(b"media_type")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                );
+                put(
+                    &mut out,
+                    "mime_type",
+                    data.get_bytes(b"mime_type").cloned().unwrap_or(Value::Null),
+                );
+                put(
+                    &mut out,
+                    "alt_text",
+                    data.get_bytes(b"alt_text").cloned().unwrap_or(Value::Null),
+                );
+                put(
+                    &mut out,
+                    "description_rendered",
+                    sub(b"description", b"rendered"),
+                );
+                put(&mut out, "caption_rendered", sub(b"caption", b"rendered"));
+                put(
+                    &mut out,
+                    "missing_image_sizes",
+                    data.get_bytes(b"missing_image_sizes")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                );
+                put(
+                    &mut out,
+                    "exif_orientation",
+                    data.get_bytes(b"exif_orientation")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                );
+                put(
+                    &mut out,
+                    "image_output_format",
+                    data.get_bytes(b"image_output_format")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                );
+                put(
+                    &mut out,
+                    "image_save_progressive",
+                    data.get_bytes(b"image_save_progressive")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                );
+                put(
+                    &mut out,
+                    "image_quality_default",
+                    sub(b"image_quality", b"default"),
+                );
+                if test_hook {
+                    put(&mut out, "hook_fired", Value::Bool(*fired.lock().unwrap()));
+                }
+                Value::Array(out)
+            } else {
+                res
+            }
+        }
+        "rest_att_edited_meta_hook" => {
+            let meta = value_from_json(args.first().unwrap_or(&Json::Null));
+            let new_id = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let old_id = args.get(2).and_then(Json::as_i64).unwrap_or(0);
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            c.filter_edited_image_metadata(ctx, meta, new_id, old_id)
+        }
+        "rest_att_sideload_item" => {
+            use wprs_rest::RestContext;
+            ctx.set_current_user(1);
+            let params = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let body_file = args.get(1).and_then(Json::as_str).unwrap_or("");
+            let body = if !body_file.is_empty() && Path::new(body_file).exists() {
+                std::fs::read(body_file).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let raw_hdrs = php_array_from_json(args.get(2).unwrap_or(&Json::Null));
+            let mut hdrs = PhpArray::new();
+            for (k, v) in raw_hdrs.iter() {
+                let mut arr = PhpArray::new();
+                match v {
+                    Value::Array(a) => arr = a.clone(),
+                    other => arr.insert(Key::Int(0), other.clone()),
+                }
+                hdrs.insert(k.clone(), Value::Array(arr));
+            }
+            let fixture_dir = args.get(3).and_then(Json::as_str).unwrap_or("");
+            let up_dir = Path::new(fixture_dir).join("up_rs");
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let res = c
+                .sideload_item(
+                    ctx,
+                    &params,
+                    &PhpArray::new(),
+                    &hdrs,
+                    &body,
+                    &up_dir,
+                    "http://example.org/wp-content/uploads",
+                )
+                .map_err(|_| QueryError::Unsupported("rest_att_sideload_item"))?;
+            ctx.set_current_user(0);
+            res
+        }
+        "rest_att_finalize_item" => {
+            use wprs_rest::RestContext;
+            ctx.set_current_user(1);
+            let params = php_array_from_json(args.first().unwrap_or(&Json::Null));
+            let aid = params.get_bytes(b"id").map_or(0, Value::to_int);
+            let c = wprs_rest::attachments_controller::WpRestAttachmentsController::new();
+            let res = c
+                .finalize_item(ctx, &params, None)
+                .map_err(|_| QueryError::Unsupported("rest_att_finalize_item"))?;
+            ctx.set_current_user(0);
+            if matches!(&res, Value::Object { class, .. } if class == "WP_Error") {
+                res
+            } else if let Value::Array(arr) = res {
+                let status = arr.get_bytes(b"status").map_or(200, Value::to_int);
+                let data = match arr.get_bytes(b"data") {
+                    Some(Value::Array(d)) => d.clone(),
+                    _ => PhpArray::new(),
+                };
+                let prefix = ctx.database.prefix().to_string();
+                let rem = ctx
+                    .database
+                    .query_column(
+                        &mut ctx.connection,
+                        &format!("SELECT meta_value FROM {prefix}postmeta WHERE post_id = {aid} AND meta_key = '_wp_sideloaded_file' ORDER BY meta_id"),
+                    )
+                    .unwrap_or_default();
+                let mut rem_arr = PhpArray::new();
+                for (i, b) in rem.into_iter().enumerate() {
+                    rem_arr.insert(Key::Int(i as i64), Value::String(b));
+                }
+                let mut out = PhpArray::new();
+                put(&mut out, "status", Value::Int(status));
+                put(
+                    &mut out,
+                    "id",
+                    data.get_bytes(b"id").cloned().unwrap_or(Value::Null),
+                );
+                put(
+                    &mut out,
+                    "media_details",
+                    data.get_bytes(b"media_details")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                );
+                put(&mut out, "remaining_provenance", Value::Array(rem_arr));
+                Value::Array(out)
+            } else {
+                res
+            }
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

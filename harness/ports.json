@@ -65567,5 +65567,245 @@
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::check_upload_size": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::check_upload_size",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::create_item": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::create_item",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::create_item_from_url": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::create_item_from_url",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::create_item_permissions_check": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::create_item_permissions_check",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::dimension_exceeds_max": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::dimension_exceeds_max",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::filter_wp_unique_filename": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::filter_wp_unique_filename",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::finalize_item": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::finalize_item",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_attachment_upload_subdir": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_attachment_upload_subdir",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_collection_params": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_collection_params",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_endpoint_args_for_item_schema": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_endpoint_args_for_item_schema",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_filename_from_disposition": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_filename_from_disposition",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_item_schema": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_item_schema",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_media_types": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_media_types",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_sideloaded_file_names": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_sideloaded_file_names",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_special_image_sizes": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_special_image_sizes",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::handle_featured_media": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::handle_featured_media",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::insert_attachment": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::insert_attachment",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::prepare_item_for_database": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::prepare_item_for_database",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::register_routes": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::register_routes",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::remove_client_side_media_processing_filters": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::remove_client_side_media_processing_filters",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::sideload_item": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::sideload_item",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::sideload_item_permissions_check": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::sideload_item_permissions_check",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::update_item": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::update_item",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::upload_from_data": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::upload_from_data",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::upload_from_file": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::upload_from_file",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::validate_image_dimensions": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::validate_image_dimensions",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::validate_image_size_names": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::validate_image_size_names",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::validate_sub_size_provenance": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::validate_sub_size_provenance",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:fallback_intermediate_image_sizes": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::prepare_item_for_response (fallback_intermediate_image_sizes)",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:get_the_excerpt": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::prepare_item_for_response (get_the_excerpt)",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:image_editor_output_format": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::prepare_item_for_response (image_editor_output_format)",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:image_save_progressive": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::prepare_item_for_response (image_save_progressive)",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:rest_after_insert_attachment": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::create_item/update_item (rest_after_insert_attachment)",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:rest_insert_attachment": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::insert_attachment (rest_insert_attachment)",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:rest_prepare_attachment": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::prepare_item_for_response (rest_prepare_attachment)",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:the_content": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::prepare_item_for_response (the_content)",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:the_excerpt": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::prepare_item_for_response (the_excerpt)",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:wp_edited_image_metadata": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::filter_edited_image_metadata (wp_edited_image_metadata)",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:wp_generate_attachment_metadata": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::create_item/finalize_item (wp_generate_attachment_metadata)",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:wp_prevent_unsupported_mime_type_uploads": {
+    "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::create_item_permissions_check (wp_prevent_unsupported_mime_type_uploads)",
+    "cases": [
+      "taxonomy-api:rest-attachments-controller"
+    ]
   }
 }
