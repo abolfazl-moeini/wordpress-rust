@@ -1,0 +1,33 @@
+{
+    "function": "PclZip::privExtractFileAsString",
+    "cases": [
+        {
+            "id": "golden:PclZip::privExtractFileAsString:0000",
+            "input": {
+                "name": "str_stored.txt",
+                "content": "string stored",
+                "mtime": 1700000000,
+                "no_comp": true
+            },
+            "expected": {
+                "ret": 1,
+                "status": "ok",
+                "content": "string stored"
+            }
+        },
+        {
+            "id": "golden:PclZip::privExtractFileAsString:0001",
+            "input": {
+                "name": "str_deflated.txt",
+                "content": "string deflated payload string deflated payload string deflated payload string deflated payload ",
+                "mtime": 1700000000,
+                "no_comp": false
+            },
+            "expected": {
+                "ret": 1,
+                "status": "ok",
+                "content": "string deflated payload string deflated payload string deflated payload string deflated payload "
+            }
+        }
+    ]
+}

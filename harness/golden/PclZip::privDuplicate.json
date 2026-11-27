@@ -1,0 +1,53 @@
+{
+    "function": "PclZip::privDuplicate",
+    "cases": [
+        {
+            "id": "golden:PclZip::privDuplicate:0000",
+            "input": {
+                "src_exists": true,
+                "files": [
+                    {
+                        "name": "d.txt",
+                        "content": "dup content",
+                        "mtime": 1700000000
+                    }
+                ]
+            },
+            "expected": {
+                "ret": 1,
+                "dst_exists": true,
+                "props": {
+                    "comment": "dup",
+                    "nb": 1,
+                    "status": "ok"
+                },
+                "list": [
+                    {
+                        "filename": "d.txt",
+                        "stored_filename": "d.txt",
+                        "size": 11,
+                        "compressed_size": 11,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 0,
+                        "status": "ok",
+                        "crc": 4053161182
+                    }
+                ]
+            }
+        },
+        {
+            "id": "golden:PclZip::privDuplicate:0001",
+            "input": {
+                "src_exists": false
+            },
+            "expected": {
+                "ret": 1,
+                "dst_exists": false,
+                "props": null,
+                "list": null
+            }
+        }
+    ]
+}

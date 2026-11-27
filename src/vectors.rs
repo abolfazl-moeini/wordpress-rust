@@ -243,6 +243,27 @@ const VECTORS: &[(&str, Replay)] = &[
     ("PclZip::properties", pclzip_core),
     ("PclZip::privCreate", pclzip_core),
     ("PclZip::create", pclzip_core),
+    // wp-admin/includes/class-pclzip.php (add, extract, delete, merge, duplicate)
+    ("PclZip::privAddFileUsingTempFile", pclzip_ops),
+    ("PclZip::privAddFile", pclzip_ops),
+    ("PclZip::privAddFileList", pclzip_ops),
+    ("PclZip::privAddList", pclzip_ops),
+    ("PclZip::privAdd", pclzip_ops),
+    ("PclZip::add", pclzip_ops),
+    ("PclZip::privExtractFileUsingTempFile", pclzip_ops),
+    ("PclZip::privExtractFileInOutput", pclzip_ops),
+    ("PclZip::privExtractFileAsString", pclzip_ops),
+    ("PclZip::privExtractFile", pclzip_ops),
+    ("PclZip::privExtractByRule", pclzip_ops),
+    ("PclZip::extract", pclzip_ops),
+    ("PclZip::extractByIndex", pclzip_ops),
+    ("PclZip::privDeleteByRule", pclzip_ops),
+    ("PclZip::delete", pclzip_ops),
+    ("PclZip::deleteByIndex", pclzip_ops),
+    ("PclZip::privDuplicate", pclzip_ops),
+    ("PclZip::duplicate", pclzip_ops),
+    ("PclZip::privMerge", pclzip_ops),
+    ("PclZip::merge", pclzip_ops),
     // wp-includes/sodium_compat
     ("ParagonIE_Sodium_Core_Util::abs", sodium),
     ("ParagonIE_Sodium_Core_Util::andStrings", sodium),
@@ -8306,6 +8327,10 @@ fn requests_transport(function: &str, input: Json) -> Result<Json> {
 
 fn pclzip_core(function: &str, input: Json) -> Result<Json> {
     crate::pclzip_core_vectors::replay(function, input)
+}
+
+fn pclzip_ops(function: &str, input: Json) -> Result<Json> {
+    crate::pclzip_ops_vectors::replay(function, input)
 }
 
 #[cfg(test)]

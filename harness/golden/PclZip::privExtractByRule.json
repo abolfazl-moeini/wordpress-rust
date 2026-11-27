@@ -1,0 +1,399 @@
+{
+    "function": "PclZip::privExtractByRule",
+    "cases": [
+        {
+            "id": "golden:PclZip::privExtractByRule:0000",
+            "input": {
+                "files": [
+                    {
+                        "name": "a.txt",
+                        "content": "hello world",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/b.txt",
+                        "content": "second file content",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/c.log",
+                        "content": "third log entry",
+                        "mtime": 1700000000
+                    }
+                ],
+                "mode": "all"
+            },
+            "expected": {
+                "ret": 1,
+                "list": [
+                    {
+                        "filename": "<TMP>/out/a.txt",
+                        "stored_filename": "a.txt",
+                        "size": 11,
+                        "compressed_size": 11,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 0,
+                        "status": "ok",
+                        "crc": 222957957
+                    },
+                    {
+                        "filename": "<TMP>/out/sub/b.txt",
+                        "stored_filename": "sub/b.txt",
+                        "size": 19,
+                        "compressed_size": 19,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 1,
+                        "status": "ok",
+                        "crc": 3073473504
+                    },
+                    {
+                        "filename": "<TMP>/out/sub/c.log",
+                        "stored_filename": "sub/c.log",
+                        "size": 15,
+                        "compressed_size": 15,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 2,
+                        "status": "ok",
+                        "crc": 487774487
+                    }
+                ],
+                "output": "",
+                "files": {
+                    "a.txt": "hello world",
+                    "sub/b.txt": "second file content",
+                    "sub/c.log": "third log entry"
+                }
+            }
+        },
+        {
+            "id": "golden:PclZip::privExtractByRule:0001",
+            "input": {
+                "files": [
+                    {
+                        "name": "a.txt",
+                        "content": "hello world",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/b.txt",
+                        "content": "second file content",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/c.log",
+                        "content": "third log entry",
+                        "mtime": 1700000000
+                    }
+                ],
+                "mode": "by_name",
+                "names": [
+                    "a.txt"
+                ]
+            },
+            "expected": {
+                "ret": 1,
+                "list": [
+                    {
+                        "filename": "<TMP>/out/a.txt",
+                        "stored_filename": "a.txt",
+                        "size": 11,
+                        "compressed_size": 11,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 0,
+                        "status": "ok",
+                        "crc": 222957957
+                    }
+                ],
+                "output": "",
+                "files": {
+                    "a.txt": "hello world"
+                }
+            }
+        },
+        {
+            "id": "golden:PclZip::privExtractByRule:0002",
+            "input": {
+                "files": [
+                    {
+                        "name": "a.txt",
+                        "content": "hello world",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/b.txt",
+                        "content": "second file content",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/c.log",
+                        "content": "third log entry",
+                        "mtime": 1700000000
+                    }
+                ],
+                "mode": "by_name",
+                "names": [
+                    "sub/"
+                ]
+            },
+            "expected": {
+                "ret": 1,
+                "list": [
+                    {
+                        "filename": "<TMP>/out/sub/b.txt",
+                        "stored_filename": "sub/b.txt",
+                        "size": 19,
+                        "compressed_size": 19,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 1,
+                        "status": "ok",
+                        "crc": 3073473504
+                    },
+                    {
+                        "filename": "<TMP>/out/sub/c.log",
+                        "stored_filename": "sub/c.log",
+                        "size": 15,
+                        "compressed_size": 15,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 2,
+                        "status": "ok",
+                        "crc": 487774487
+                    }
+                ],
+                "output": "",
+                "files": {
+                    "sub/b.txt": "second file content",
+                    "sub/c.log": "third log entry"
+                }
+            }
+        },
+        {
+            "id": "golden:PclZip::privExtractByRule:0003",
+            "input": {
+                "files": [
+                    {
+                        "name": "a.txt",
+                        "content": "hello world",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/b.txt",
+                        "content": "second file content",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/c.log",
+                        "content": "third log entry",
+                        "mtime": 1700000000
+                    }
+                ],
+                "mode": "by_preg",
+                "preg": "/\\.log$/"
+            },
+            "expected": {
+                "ret": 1,
+                "list": [
+                    {
+                        "filename": "<TMP>/out/sub/c.log",
+                        "stored_filename": "sub/c.log",
+                        "size": 15,
+                        "compressed_size": 15,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 2,
+                        "status": "ok",
+                        "crc": 487774487
+                    }
+                ],
+                "output": "",
+                "files": {
+                    "sub/c.log": "third log entry"
+                }
+            }
+        },
+        {
+            "id": "golden:PclZip::privExtractByRule:0004",
+            "input": {
+                "files": [
+                    {
+                        "name": "a.txt",
+                        "content": "hello world",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/b.txt",
+                        "content": "second file content",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/c.log",
+                        "content": "third log entry",
+                        "mtime": 1700000000
+                    }
+                ],
+                "mode": "by_index",
+                "index": "0,2"
+            },
+            "expected": {
+                "ret": 1,
+                "list": [
+                    {
+                        "filename": "<TMP>/out/a.txt",
+                        "stored_filename": "a.txt",
+                        "size": 11,
+                        "compressed_size": 11,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 0,
+                        "status": "ok",
+                        "crc": 222957957
+                    },
+                    {
+                        "filename": "<TMP>/out/sub/c.log",
+                        "stored_filename": "sub/c.log",
+                        "size": 15,
+                        "compressed_size": 15,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 2,
+                        "status": "ok",
+                        "crc": 487774487
+                    }
+                ],
+                "output": "",
+                "files": {
+                    "a.txt": "hello world",
+                    "sub/c.log": "third log entry"
+                }
+            }
+        },
+        {
+            "id": "golden:PclZip::privExtractByRule:0005",
+            "input": {
+                "files": [
+                    {
+                        "name": "a.txt",
+                        "content": "hello world",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/b.txt",
+                        "content": "second file content",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/c.log",
+                        "content": "third log entry",
+                        "mtime": 1700000000
+                    }
+                ],
+                "mode": "as_string"
+            },
+            "expected": {
+                "ret": 1,
+                "list": [
+                    {
+                        "filename": "a.txt",
+                        "stored_filename": "a.txt",
+                        "size": 11,
+                        "compressed_size": 11,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 0,
+                        "status": "ok",
+                        "crc": 222957957,
+                        "content": "hello world"
+                    },
+                    {
+                        "filename": "sub/b.txt",
+                        "stored_filename": "sub/b.txt",
+                        "size": 19,
+                        "compressed_size": 19,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 1,
+                        "status": "ok",
+                        "crc": 3073473504,
+                        "content": "second file content"
+                    },
+                    {
+                        "filename": "sub/c.log",
+                        "stored_filename": "sub/c.log",
+                        "size": 15,
+                        "compressed_size": 15,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 2,
+                        "status": "ok",
+                        "crc": 487774487,
+                        "content": "third log entry"
+                    }
+                ],
+                "output": "",
+                "files": []
+            }
+        },
+        {
+            "id": "golden:PclZip::privExtractByRule:0006",
+            "input": {
+                "files": [
+                    {
+                        "name": "a.txt",
+                        "content": "hello world",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/b.txt",
+                        "content": "second file content",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "sub/c.log",
+                        "content": "third log entry",
+                        "mtime": 1700000000
+                    }
+                ],
+                "mode": "in_output",
+                "names": [
+                    "a.txt"
+                ]
+            },
+            "expected": {
+                "ret": 1,
+                "list": [
+                    {
+                        "filename": "a.txt",
+                        "stored_filename": "a.txt",
+                        "size": 11,
+                        "compressed_size": 11,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 0,
+                        "status": "ok",
+                        "crc": 222957957
+                    }
+                ],
+                "output": "hello world",
+                "files": []
+            }
+        }
+    ]
+}

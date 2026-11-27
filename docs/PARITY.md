@@ -476,7 +476,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | ftp_base | wp-admin/includes/class-ftp.php | implemented | wprs-admin::class_ftp::FtpBase; suite:ftp_base::__construct |
 | class | Language_Pack_Upgrader_Skin | wp-admin/includes/class-language-pack-upgrader-skin.php | not started |  |
 | class | Language_Pack_Upgrader | wp-admin/includes/class-language-pack-upgrader.php | not started |  |
-| class | PclZip | wp-admin/includes/class-pclzip.php | not started |  |
+| class | PclZip | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive; suite:PclZip::create, suite:PclZip::add, suite:PclZip::extract, suite:PclZip::delete, suite:PclZip::merge, suite:PclZip::duplicate |
 | class | Plugin_Installer_Skin | wp-admin/includes/class-plugin-installer-skin.php | not started |  |
 | class | Plugin_Upgrader_Skin | wp-admin/includes/class-plugin-upgrader-skin.php | not started |  |
 | class | Plugin_Upgrader | wp-admin/includes/class-plugin-upgrader.php | not started |  |
@@ -9352,44 +9352,44 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | Language_Pack_Upgrader::upgrade_strings | wp-admin/includes/class-language-pack-upgrader.php | not started |  |
 | method | PclZip::PclZip | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip::PclZip::construct; suite:PclZip::PclZip |
 | method | PclZip::__construct | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip::PclZip::new; suite:PclZip::__construct |
-| method | PclZip::add | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::add | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::add; suite:PclZip::add |
 | method | PclZip::create | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::create; suite:PclZip::create |
-| method | PclZip::delete | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::deleteByIndex | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::duplicate | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::delete | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::delete; suite:PclZip::delete |
+| method | PclZip::deleteByIndex | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::delete_by_index; suite:PclZip::deleteByIndex |
+| method | PclZip::duplicate | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::duplicate; suite:PclZip::duplicate |
 | method | PclZip::errorCode | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip::PclZip::error_code; suite:PclZip::errorCode |
 | method | PclZip::errorInfo | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip::PclZip::error_info; suite:PclZip::errorInfo |
 | method | PclZip::errorName | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip::PclZip::error_name; suite:PclZip::errorName |
-| method | PclZip::extract | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::extractByIndex | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::extract | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::extract; suite:PclZip::extract |
+| method | PclZip::extractByIndex | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::extract_by_index; suite:PclZip::extractByIndex |
 | method | PclZip::listContent | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::list_content; suite:PclZip::listContent |
-| method | PclZip::merge | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privAdd | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privAddFile | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privAddFileList | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privAddFileUsingTempFile | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privAddList | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::merge | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::merge; suite:PclZip::merge |
+| method | PclZip::privAdd | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_add; suite:PclZip::privAdd |
+| method | PclZip::privAddFile | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_add_file; suite:PclZip::privAddFile |
+| method | PclZip::privAddFileList | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_add_file_list; suite:PclZip::privAddFileList |
+| method | PclZip::privAddFileUsingTempFile | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_add_file_using_temp_file; suite:PclZip::privAddFileUsingTempFile |
+| method | PclZip::privAddList | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_add_list; suite:PclZip::privAddList |
 | method | PclZip::privCalculateStoredFilename | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip::PclZip::calculate_stored_filename; suite:PclZip::privCalculateStoredFilename |
 | method | PclZip::privCheckFileHeaders | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_check_file_headers; suite:PclZip::privCheckFileHeaders |
 | method | PclZip::privCheckFormat | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_check_format; suite:PclZip::privCheckFormat |
 | method | PclZip::privCloseFd | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_close_fd; suite:PclZip::privCloseFd |
 | method | PclZip::privConvertHeader2FileInfo | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip::PclZip::convert_header2file_info; suite:PclZip::privConvertHeader2FileInfo |
 | method | PclZip::privCreate | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_create; suite:PclZip::privCreate |
-| method | PclZip::privDeleteByRule | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::privDeleteByRule | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_delete_by_rule; suite:PclZip::privDeleteByRule |
 | method | PclZip::privDirCheck | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_dir_check; suite:PclZip::privDirCheck |
 | method | PclZip::privDisableMagicQuotes | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_disable_magic_quotes; suite:PclZip::privDisableMagicQuotes |
-| method | PclZip::privDuplicate | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::privDuplicate | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_duplicate; suite:PclZip::privDuplicate |
 | method | PclZip::privErrorLog | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip::PclZip::error_log; suite:PclZip::privErrorLog |
 | method | PclZip::privErrorReset | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip::PclZip::error_reset; suite:PclZip::privErrorReset |
-| method | PclZip::privExtractByRule | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privExtractFile | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privExtractFileAsString | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privExtractFileInOutput | wp-admin/includes/class-pclzip.php | not started |  |
-| method | PclZip::privExtractFileUsingTempFile | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::privExtractByRule | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_extract_by_rule; suite:PclZip::privExtractByRule |
+| method | PclZip::privExtractFile | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_extract_file; suite:PclZip::privExtractFile |
+| method | PclZip::privExtractFileAsString | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_extract_file_as_string; suite:PclZip::privExtractFileAsString |
+| method | PclZip::privExtractFileInOutput | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_extract_file_in_output; suite:PclZip::privExtractFileInOutput |
+| method | PclZip::privExtractFileUsingTempFile | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_extract_file_using_temp_file; suite:PclZip::privExtractFileUsingTempFile |
 | method | PclZip::privFileDescrExpand | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_file_descr_expand; suite:PclZip::privFileDescrExpand |
 | method | PclZip::privFileDescrParseAtt | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_file_descr_parse_att; suite:PclZip::privFileDescrParseAtt |
 | method | PclZip::privList | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_list; suite:PclZip::privList |
-| method | PclZip::privMerge | wp-admin/includes/class-pclzip.php | not started |  |
+| method | PclZip::privMerge | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_merge; suite:PclZip::privMerge |
 | method | PclZip::privOpenFd | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_open_fd; suite:PclZip::privOpenFd |
 | method | PclZip::privOptionDefaultThreshold | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip::PclZip::option_default_threshold; suite:PclZip::privOptionDefaultThreshold |
 | method | PclZip::privParseOptions | wp-admin/includes/class-pclzip.php | implemented | wprs_media::pclzip_archive::PclZipArchive::priv_parse_options; suite:PclZip::privParseOptions |

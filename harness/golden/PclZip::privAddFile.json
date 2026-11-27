@@ -1,0 +1,106 @@
+{
+    "function": "PclZip::privAddFile",
+    "cases": [
+        {
+            "id": "golden:PclZip::privAddFile:0000",
+            "input": {
+                "type": "virtual_file",
+                "name": "v.txt",
+                "stored": "v.txt",
+                "content": "virtual data",
+                "mtime": 1700000000,
+                "no_comp": true
+            },
+            "expected": {
+                "ret": 1,
+                "code": 1,
+                "err": "",
+                "status": "ok",
+                "stored_filename": "v.txt",
+                "size": 12,
+                "compression": 0,
+                "crc": 1073322309
+            }
+        },
+        {
+            "id": "golden:PclZip::privAddFile:0001",
+            "input": {
+                "type": "file",
+                "name": "real.txt",
+                "stored": "real.txt",
+                "content": "real file data",
+                "mtime": 1700000000,
+                "no_comp": true
+            },
+            "expected": {
+                "ret": 1,
+                "code": 1,
+                "err": "",
+                "status": "ok",
+                "stored_filename": "real.txt",
+                "size": 14,
+                "compression": 0,
+                "crc": 3599153303
+            }
+        },
+        {
+            "id": "golden:PclZip::privAddFile:0002",
+            "input": {
+                "type": "file",
+                "name": "tf.txt",
+                "stored": "tf.txt",
+                "content": "temp file compressed",
+                "mtime": 1700000000,
+                "temp_on": true
+            },
+            "expected": {
+                "ret": 1,
+                "code": 1,
+                "err": "",
+                "status": "ok",
+                "stored_filename": "tf.txt",
+                "size": 20,
+                "compression": 8,
+                "crc": 681622437
+            }
+        },
+        {
+            "id": "golden:PclZip::privAddFile:0003",
+            "input": {
+                "type": "folder",
+                "name": "mydir",
+                "stored": "mydir",
+                "mtime": 1700000000
+            },
+            "expected": {
+                "ret": 1,
+                "code": 1,
+                "err": "",
+                "status": "ok",
+                "stored_filename": "mydir/",
+                "size": 0,
+                "compression": 0,
+                "crc": 0
+            }
+        },
+        {
+            "id": "golden:PclZip::privAddFile:0004",
+            "input": {
+                "type": "virtual_file",
+                "name": "",
+                "stored": "",
+                "content": ""
+            },
+            "expected": {
+                "ret": -3,
+                "code": -3,
+                "err": "Invalid file list parameter (invalid or empty list)",
+                "status": null,
+                "stored_filename": null,
+                "size": null,
+                "compression": null,
+                "crc": null
+            }
+        }
+    ]
+}

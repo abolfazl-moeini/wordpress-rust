@@ -1,0 +1,58 @@
+{
+    "function": "PclZip::privAddList",
+    "cases": [
+        {
+            "id": "golden:PclZip::privAddList:0000",
+            "input": {
+                "files": [
+                    {
+                        "name": "p1.txt",
+                        "content": "one",
+                        "mtime": 1700000000
+                    },
+                    {
+                        "name": "p2.txt",
+                        "content": "two",
+                        "mtime": 1700000000
+                    }
+                ],
+                "comment": "addlist",
+                "no_comp": true
+            },
+            "expected": {
+                "ret": 1,
+                "props": {
+                    "comment": "addlist",
+                    "nb": 2,
+                    "status": "ok"
+                },
+                "list": [
+                    {
+                        "filename": "p1.txt",
+                        "stored_filename": "p1.txt",
+                        "size": 3,
+                        "compressed_size": 3,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 0,
+                        "status": "ok",
+                        "crc": 2053932785
+                    },
+                    {
+                        "filename": "p2.txt",
+                        "stored_filename": "p2.txt",
+                        "size": 3,
+                        "compressed_size": 3,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 1,
+                        "status": "ok",
+                        "crc": 298486374
+                    }
+                ]
+            }
+        }
+    ]
+}
