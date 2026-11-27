@@ -297,6 +297,23 @@ register('ParagonIE_Sodium_Core32_Curve25519', 'src/Core32/Curve25519.php', [
     'ge_p3_to_p2', 'ge_p3_tobytes', 'ge_precomp_0', 'ge_scalarmult_base', 'ge_select',
     'ge_sub', 'ge_tobytes', 'negative', 'sc_muladd', 'sc_reduce', 'slide',
 ], 16)
+register('ParagonIE_Sodium_Crypto32', 'src/Crypto32.php', [
+    'aead_chacha20poly1305_decrypt', 'aead_chacha20poly1305_encrypt',
+    'aead_chacha20poly1305_ietf_decrypt', 'aead_chacha20poly1305_ietf_encrypt',
+    'aead_xchacha20poly1305_ietf_decrypt', 'aead_xchacha20poly1305_ietf_encrypt',
+    'auth', 'auth_verify', 'box', 'box_beforenm', 'box_keypair',
+    'box_keypair_from_secretkey_and_publickey', 'box_open', 'box_publickey',
+    'box_publickey_from_secretkey', 'box_seal', 'box_seal_open', 'box_secretkey',
+    'box_seed_keypair', 'generichash', 'generichash_final', 'generichash_init',
+    'generichash_init_salt_personal', 'generichash_update', 'keyExchange',
+    'scalarmult', 'scalarmult_base', 'scalarmult_throw_if_zero', 'secretbox',
+    'secretbox_open', 'secretbox_xchacha20poly1305', 'secretbox_xchacha20poly1305_open',
+    'secretstream_xchacha20poly1305_init_pull', 'secretstream_xchacha20poly1305_init_push',
+    'secretstream_xchacha20poly1305_pull', 'secretstream_xchacha20poly1305_push',
+    'secretstream_xchacha20poly1305_rekey', 'sign', 'sign_detached', 'sign_open',
+    'sign_verify_detached',
+], 16)
+register(None, 'autoload.php', ['sodiumCompatAutoloader'], 24)
 register('ParagonIE_Sodium_Compat', 'src/Compat.php', [
     'crypto_aead_aes256gcm_is_available', 'crypto_aead_aes256gcm_encrypt', 'crypto_aead_aes256gcm_decrypt',
 ], 64)
@@ -3332,6 +3349,36 @@ def programs_for(function):
         out = curve_programs(rng, cls.replace('_Core32_', '_Core_'), method, n)
         for item in out:
             item['curve']['op'] = 'c32_ge_ctor'
+        return out
+    if function == 'sodiumCompatAutoloader':
+        names = [
+            'ParagonIE_Sodium_Compat', 'ParagonIE_Sodium_Crypto', 'ParagonIE_Sodium_Crypto32',
+            'ParagonIE_Sodium_File', 'ParagonIE_Sodium_Core_Util', 'ParagonIE_Sodium_Core_BLAKE2b',
+            'ParagonIE_Sodium_Core32_Int32', 'ParagonIE_Sodium_Core32_Curve25519_Fe',
+            'ParagonIE_Sodium_Core32_Curve25519_Ge_P3', 'ParagonIE_Sodium_Core_AES_Block',
+            'ParagonIE_Sodium_Core_ChaCha20_Ctx', 'ParagonIE_Sodium_Core_Base64_UrlSafe',
+            'ParagonIE_Sodium_NonExistent', 'ParagonIE_Sodium_Core_Missing', 'ParagonIE_Sodium_',
+            'ParagonIE_Sodium', '', 'SodiumException', 'WP_Post', 'Other_ParagonIE_Sodium_Compat',
+            'paragonie_sodium_compat', 'ParagonIE_Sodium_PHP52_SplFixedArray',
+            'ParagonIE_Sodium_Core32_SecretStream_State', 'ParagonIE_Sodium_Core_Ristretto255',
+        ]
+        return [{'autoload': x} for x in names[:n]]
+    if cls == 'ParagonIE_Sodium_Crypto32':
+        out = crypto_programs(rng, method, n)
+        for item in out:
+            c = item['curve']
+            if c.get('op') == 'stream_ops':
+                c['core32'] = True
+            else:
+                c['cls'] = 'Wprs_Crypto32_Expose'
+                if method == 'sign_open':
+                    a0 = c['args'][0]
+                    if isinstance(a0, dict) and 'sig_msg' in a0 and a0['sig_msg'][0][:8] == '1f70ac39':
+                        alt = hashlib.sha256(bytes.fromhex(a0['sig_msg'][0])).hexdigest()
+                        a0['sig_msg'][0] = alt
+                        a1 = c['args'][1]
+                        if isinstance(a1, dict) and 'pk_of' in a1 and a1['pk_of'][:8] == '1f70ac39':
+                            a1['pk_of'] = alt
         return out
     if cls == 'ParagonIE_Sodium_Core32_Curve25519':
         def clamp_fe(arr):

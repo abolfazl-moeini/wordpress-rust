@@ -56,8 +56,75 @@ fn sha512(data: &[u8]) -> Vec<u8> {
     Sha512::digest(data).to_vec()
 }
 
+use std::cell::Cell;
+
+thread_local! {
+    static CORE32_MODE: Cell<bool> = const { Cell::new(false) };
+}
+
+fn is_core32() -> bool {
+    CORE32_MODE.with(Cell::get)
+}
+
+/// Run `f` with `ParagonIE_Sodium_Crypto32` semantics (Core32 Poly1305, HChaCha20, BLAKE2b, Ed25519, X25519).
+pub fn with_core32<T>(f: impl FnOnce() -> T) -> T {
+    struct Guard(bool);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            CORE32_MODE.with(|c| c.set(self.0));
+        }
+    }
+    let prev = CORE32_MODE.with(|c| c.replace(true));
+    let _g = Guard(prev);
+    f()
+}
+
+fn map_salsa32_err(mut e: SodiumError) -> SodiumError {
+    if is_core32() {
+        e.message = e.message.replace(
+            "String must be 4 bytes or more; ",
+            "String must be 4 bytes; ",
+        );
+    }
+    e
+}
+
+fn hchacha20_compat(input: &[u8], key: &[u8]) -> Result<Vec<u8>, SodiumError> {
+    if is_core32() {
+        super::core32_ciphers::hchacha20(input, key, None)
+    } else {
+        hchacha20_bytes(input, key, None).map(|a| a.to_vec())
+    }
+}
+
+fn onetimeauth_verify_compat(mac: &[u8], msg: &[u8], key: &[u8]) -> Result<bool, SodiumError> {
+    if is_core32() {
+        super::core32_ciphers::onetimeauth_verify(mac, msg, key)
+    } else {
+        onetimeauth_verify_bytes(mac, msg, key)
+    }
+}
+
+fn check_blake2b_ctx_32(ctx: &[u8]) -> Result<(), SodiumError> {
+    if is_core32() {
+        for off in [0usize, 8, 16, 24, 32, 40, 48, 56, 72, 64, 88, 80] {
+            let piece = if off >= ctx.len() {
+                &[][..]
+            } else {
+                &ctx[off..(off + 8).min(ctx.len())]
+            };
+            super::core32::Int64::from_reverse_string(piece)?;
+        }
+    }
+    Ok(())
+}
+
 fn finish(state: &mut Poly1305State) -> Result<Vec<u8>, SodiumError> {
-    Ok(state.finish()?.to_vec())
+    if is_core32() {
+        Ok(state.finish_core32()?.to_vec())
+    } else {
+        Ok(state.finish()?.to_vec())
+    }
 }
 
 // ---------------------------------------------------------------- AEAD
@@ -167,7 +234,7 @@ pub fn aead_chacha20poly1305_ietf_encrypt(
 }
 
 fn xchacha_subkey(nonce: &[u8], key: &[u8]) -> Result<(Vec<u8>, Vec<u8>), SodiumError> {
-    let subkey = hchacha20_bytes(&sub(nonce, 0, 16), key, None)?.to_vec();
+    let subkey = hchacha20_compat(&sub(nonce, 0, 16), key)?;
     let nonce_last = cat(&[&[0u8; 4], &sub(nonce, 16, 8)]);
     Ok((subkey, nonce_last))
 }
@@ -359,6 +426,7 @@ pub fn generichash_final(ctx: &Value, outlen: i64) -> Result<Vec<u8>, SodiumErro
     if outlen < 0 {
         return Err(out_len_error());
     }
+    check_blake2b_ctx_32(ctx)?;
     let mut context = Blake2bContext::from_bytes(ctx)?;
     finish_context(&mut context, outlen)
 }
@@ -398,6 +466,7 @@ pub fn generichash_init_salt_personal(
 
 /// `generichash_update($ctx, $message)`
 pub fn generichash_update(ctx: &[u8], message: &[u8]) -> Result<Vec<u8>, SodiumError> {
+    check_blake2b_ctx_32(ctx)?;
     let mut context = Blake2bContext::from_bytes(ctx)?;
     context.update(message)?;
     Ok(context.to_bytes())
@@ -415,7 +484,13 @@ pub fn key_exchange(
     client_pk: &[u8],
     server_pk: &[u8],
 ) -> Result<Vec<u8>, SodiumError> {
-    let shared = compat_crypto_scalarmult(my_sk, their_pk)?;
+    let shared = if is_core32() {
+        let q = super::core32_curve::x25519_ref10(my_sk, their_pk)?;
+        scalarmult_throw_if_zero(&q)?;
+        q.to_vec()
+    } else {
+        compat_crypto_scalarmult(my_sk, their_pk)?
+    };
     generichash(&cat(&[&shared, client_pk, server_pk]), b"", 32)
 }
 
@@ -476,20 +551,27 @@ pub fn scalarmult_throw_if_zero(q: &[u8]) -> Result<(), SodiumError> {
 
 /// `secretbox($plaintext, $nonce, $key)` (XSalsa20-Poly1305)
 pub fn secretbox(plaintext: &[u8], nonce: &[u8], key: &[u8]) -> Result<Vec<u8>, SodiumError> {
-    let subkey = hsalsa20_bytes(nonce, key, None)?;
+    if is_core32() && key.len() != 32 {
+        return Err(SodiumError::range("Key must be 32 bytes long"));
+    }
+    let subkey = hsalsa20_bytes(nonce, key, None).map_err(map_salsa32_err)?;
     let mut block0 = zeros(32);
     let mlen = plaintext.len() as i64;
     let mlen0 = mlen.min(64 - SECRETBOX_XSALSA20POLY1305_ZEROBYTES);
     block0.extend_from_slice(&sub(plaintext, 0, mlen0));
-    let block0 = salsa20_xor_bytes(&block0, &sub(nonce, 16, 8), &subkey)?;
+    let block0 =
+        salsa20_xor_bytes(&block0, &sub(nonce, 16, 8), &subkey).map_err(map_salsa32_err)?;
     let mut c = tail(&block0, SECRETBOX_XSALSA20POLY1305_ZEROBYTES);
     if mlen > mlen0 {
-        c.extend_from_slice(&salsa20_xor_ic_bytes(
-            &tail(plaintext, SECRETBOX_XSALSA20POLY1305_ZEROBYTES),
-            &sub(nonce, 16, 8),
-            1,
-            &subkey,
-        )?);
+        c.extend_from_slice(
+            &salsa20_xor_ic_bytes(
+                &tail(plaintext, SECRETBOX_XSALSA20POLY1305_ZEROBYTES),
+                &sub(nonce, 16, 8),
+                1,
+                &subkey,
+            )
+            .map_err(map_salsa32_err)?,
+        );
     }
     let mut state = Poly1305State::new(&sub(&block0, 0, ONETIMEAUTH_POLY1305_KEYBYTES))?;
     state.update(&c)?;
@@ -505,7 +587,7 @@ pub fn secretbox_open(ciphertext: &[u8], nonce: &[u8], key: &[u8]) -> Result<Vec
     let clen = c.len() as i64;
     let subkey = hsalsa20_bytes(nonce, key, None)?;
     let block0 = salsa20_bytes(64, &sub(nonce, 16, 8), &subkey)?;
-    if !onetimeauth_verify_bytes(&mac, &c, &sub(&block0, 0, 32))? {
+    if !onetimeauth_verify_compat(&mac, &c, &sub(&block0, 0, 32))? {
         return Err(SodiumError::sodium("Invalid MAC"));
     }
     let mut m = util::xor_bytes(
@@ -529,7 +611,7 @@ pub fn secretbox_xchacha20poly1305(
     nonce: &[u8],
     key: &[u8],
 ) -> Result<Vec<u8>, SodiumError> {
-    let subkey = hchacha20_bytes(&sub(nonce, 0, 16), key, None)?;
+    let subkey = hchacha20_compat(&sub(nonce, 0, 16), key)?;
     let nonce_last = sub(nonce, 16, 8);
     let mut block0 = zeros(32);
     let mlen = plaintext.len() as i64;
@@ -561,9 +643,9 @@ pub fn secretbox_xchacha20poly1305_open(
     let mac = sub(ciphertext, 0, SECRETBOX_XCHACHA20POLY1305_MACBYTES);
     let c = tail(ciphertext, SECRETBOX_XCHACHA20POLY1305_MACBYTES);
     let clen = c.len() as i64;
-    let subkey = hchacha20_bytes(&sub(nonce, 0, 16), key, None)?;
+    let subkey = hchacha20_compat(&sub(nonce, 0, 16), key)?;
     let block0 = stream_bytes(64, &sub(nonce, 16, 8), &subkey)?;
-    if !onetimeauth_verify_bytes(&mac, &c, &sub(&block0, 0, 32))? {
+    if !onetimeauth_verify_compat(&mac, &c, &sub(&block0, 0, 32))? {
         return Err(SodiumError::sodium("Invalid MAC"));
     }
     let mut m = util::xor_bytes(
@@ -589,7 +671,7 @@ pub fn secretstream_xchacha20poly1305_init_push(
 ) -> Result<(Vec<u8>, Vec<u8>), SodiumError> {
     let mut out = [0u8; 24];
     getrandom::fill(&mut out).map_err(|e| SodiumError::runtime(e.to_string()))?;
-    let subkey = hchacha20_bytes(&out[0..16], key, None)?;
+    let subkey = hchacha20_compat(&out[0..16], key)?;
     let mut state = SecretStreamState::new(&subkey, Some(&cat(&[&out[16..24], &[0u8; 4]])));
     state.counter_reset();
     Ok((state.to_bytes(), out.to_vec()))
@@ -600,7 +682,7 @@ pub fn secretstream_xchacha20poly1305_init_pull(
     key: &[u8],
     header: &[u8],
 ) -> Result<Vec<u8>, SodiumError> {
-    let subkey = hchacha20_bytes(&sub(header, 0, 16), key, None)?;
+    let subkey = hchacha20_compat(&sub(header, 0, 16), key)?;
     let mut state = SecretStreamState::new(&subkey, Some(&tail(header, 16)));
     state.counter_reset();
     Ok(state.to_bytes())
@@ -735,17 +817,29 @@ pub fn secretstream_xchacha20poly1305_rekey(state: &mut Vec<u8>) -> Result<(), S
 
 /// `sign_detached($message, $sk)`
 pub fn sign_detached(message: &[u8], sk: &[u8]) -> Result<Vec<u8>, SodiumError> {
-    ed25519::sign_detached(message, sk)
+    if is_core32() {
+        super::core32_curve::ed25519_sign_detached(message, sk)
+    } else {
+        ed25519::sign_detached(message, sk)
+    }
 }
 
 /// `sign($message, $sk)`
 pub fn sign(message: &[u8], sk: &[u8]) -> Result<Vec<u8>, SodiumError> {
-    ed25519::sign(message, sk)
+    if is_core32() {
+        super::core32_curve::ed25519_sign(message, sk)
+    } else {
+        ed25519::sign(message, sk)
+    }
 }
 
 /// `sign_open($signedMessage, $pk)`
 pub fn sign_open(signed_message: &[u8], pk: &[u8]) -> Result<Vec<u8>, SodiumError> {
-    ed25519::sign_open(signed_message, pk)
+    if is_core32() {
+        super::core32_curve::ed25519_sign_open(signed_message, pk)
+    } else {
+        ed25519::sign_open(signed_message, pk)
+    }
 }
 
 /// `sign_verify_detached($signature, $message, $pk)`
@@ -754,5 +848,9 @@ pub fn sign_verify_detached(
     message: &[u8],
     pk: &[u8],
 ) -> Result<bool, SodiumError> {
-    ed25519::verify_detached(signature, message, pk)
+    if is_core32() {
+        super::core32_curve::ed25519_verify_detached(signature, message, pk)
+    } else {
+        ed25519::verify_detached(signature, message, pk)
+    }
 }
