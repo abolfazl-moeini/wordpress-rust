@@ -1,0 +1,114 @@
+{
+    "reference_version": "7.1.4",
+    "function": "PclZip::privExtractFile",
+    "reference": "wp-admin/includes/class-pclzip.php::PclZip::privExtractFile",
+    "cases": [
+        {
+            "id": "golden:PclZip::privExtractFile:0000",
+            "input": {
+                "name": "sub/doc.txt",
+                "content": "extracted body",
+                "mtime": 1700000000,
+                "no_comp": true
+            },
+            "expected": {
+                "ret": 1,
+                "status": "ok",
+                "filename": "<TMP>/out/sub/doc.txt",
+                "files": {
+                    "sub/doc.txt": "extracted body"
+                }
+            }
+        },
+        {
+            "id": "golden:PclZip::privExtractFile:0001",
+            "input": {
+                "name": "sub/doc.txt",
+                "content": "deflated body deflated body deflated body deflated body ",
+                "mtime": 1700000000,
+                "no_comp": false,
+                "remove_all": true
+            },
+            "expected": {
+                "ret": 1,
+                "status": "ok",
+                "filename": "<TMP>/out/doc.txt",
+                "files": {
+                    "doc.txt": "deflated body deflated body deflated body deflated body "
+                }
+            }
+        },
+        {
+            "id": "golden:PclZip::privExtractFile:0002",
+            "input": {
+                "name": "sub/doc.txt",
+                "content": "strip prefix",
+                "mtime": 1700000000,
+                "no_comp": true,
+                "remove_path": "sub/"
+            },
+            "expected": {
+                "ret": 1,
+                "status": "ok",
+                "filename": "<TMP>/out/doc.txt",
+                "files": {
+                    "doc.txt": "strip prefix"
+                }
+            }
+        },
+        {
+            "id": "golden:PclZip::privExtractFile:0003",
+            "input": {
+                "name": "sub/doc.txt",
+                "content": "newer test",
+                "mtime": 1700000000,
+                "no_comp": true,
+                "pre_existing_newer": true,
+                "replace_newer": false
+            },
+            "expected": {
+                "ret": 1,
+                "status": "newer_exist",
+                "filename": "<TMP>/out/sub/doc.txt",
+                "files": {
+                    "sub/doc.txt": "EXISTING NEWER"
+                }
+            }
+        },
+        {
+            "id": "golden:PclZip::privExtractFile:0004",
+            "input": {
+                "name": "sub/doc.txt",
+                "content": "newer replace",
+                "mtime": 1700000000,
+                "no_comp": true,
+                "pre_existing_newer": true,
+                "replace_newer": true
+            },
+            "expected": {
+                "ret": 1,
+                "status": "ok",
+                "filename": "<TMP>/out/sub/doc.txt",
+                "files": {
+                    "sub/doc.txt": "newer replace"
+                }
+            }
+        },
+        {
+            "id": "golden:PclZip::privExtractFile:0005",
+            "input": {
+                "name": "sub/doc.txt",
+                "content": "dir conflict",
+                "mtime": 1700000000,
+                "no_comp": true,
+                "pre_existing_dir": true
+            },
+            "expected": {
+                "ret": 1,
+                "status": "already_a_directory",
+                "filename": "<TMP>/out/sub/doc.txt",
+                "files": []
+            }
+        }
+    ]
+}

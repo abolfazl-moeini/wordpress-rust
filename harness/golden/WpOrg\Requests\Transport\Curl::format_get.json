@@ -1,0 +1,8 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Curl.php::WpOrg\\Requests\\Transport\\Curl::format_get","function":"WpOrg\\Requests\\Transport\\Curl::format_get",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Transport\\Curl::format_get:0000","input":{"url":"http://example.com/path","data":[]},"expected":{"url":"http://example.com/path"}},
+{"id":"golden:WpOrg\\Requests\\Transport\\Curl::format_get:0001","input":{"url":"http://example.com/path","data":{"a":"1","b":"hello world"}},"expected":{"url":"http://example.com/path?a=1&b=hello+world"}},
+{"id":"golden:WpOrg\\Requests\\Transport\\Curl::format_get:0002","input":{"url":"http://example.com/path?x=0","data":{"a":"1","b":"2"}},"expected":{"url":"http://example.com/path?x=0&a=1&b=2"}},
+{"id":"golden:WpOrg\\Requests\\Transport\\Curl::format_get:0003","input":{"url":"http://example.com/path?x=0#frag","data":{"y":"z"}},"expected":{"url":"http://example.com/path?x=0&y=z#frag"}},
+{"id":"golden:WpOrg\\Requests\\Transport\\Curl::format_get:0004","input":{"url":"http://example.com/path","data":{"arr":["one","two"]}},"expected":{"url":"http://example.com/path?arr%5B0%5D=one&arr%5B1%5D=two"}}
+]}

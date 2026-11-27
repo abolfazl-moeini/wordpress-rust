@@ -1,0 +1,5 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::privList","function":"PclZip::privList",
+"cases":[
+{"id":"golden:PclZip::privList:0000","input":{"files":[{"name":"a.txt","content":"hello","mtime":1700000000},{"name":"sub/b.txt","content":"world!","mtime":1700000000}]},"expected":{"ret":1,"list":[{"filename":"a.txt","stored_filename":"a.txt","size":5,"compressed_size":5,"mtime":1700000000,"comment":"","folder":false,"index":0,"status":"ok","crc":907060870},{"filename":"sub/b.txt","stored_filename":"sub/b.txt","size":6,"compressed_size":6,"mtime":1700000000,"comment":"","folder":false,"index":1,"status":"ok","crc":1904515304}],"code":1,"err":""}},
+{"id":"golden:PclZip::privList:0001","input":{"missing":true},"expected":{"ret":-2,"list":[],"code":-2,"err":"Unable to open archive '<TMP>/list.zip' in binary read mode"}}
+]}

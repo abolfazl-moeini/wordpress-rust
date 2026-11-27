@@ -1,0 +1,17 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::privParseOptions","function":"PclZip::privParseOptions",
+"cases":[
+{"id":"golden:PclZip::privParseOptions:0000","input":{"args":[77001,"/out/dir",77007],"req":{"77001":"optional","77007":"optional"}},"expected":{"ret":1,"result":{"77001":"/out/dir","77007":true},"code":1,"err":""}},
+{"id":"golden:PclZip::privParseOptions:0001","input":{"args":[77002,"prefix",77003,"strip"],"req":{"77002":"optional","77003":"optional"}},"expected":{"ret":1,"result":{"77002":"prefix","77003":"strip"},"code":1,"err":""}},
+{"id":"golden:PclZip::privParseOptions:0002","input":{"args":[77008,"a.txt"],"req":{"77008":"optional"}},"expected":{"ret":1,"result":{"77008":["a.txt"]},"code":1,"err":""}},
+{"id":"golden:PclZip::privParseOptions:0003","input":{"args":[77008,["a.txt","b.txt"]],"req":{"77008":"optional"}},"expected":{"ret":1,"result":{"77008":["a.txt","b.txt"]},"code":1,"err":""}},
+{"id":"golden:PclZip::privParseOptions:0004","input":{"args":[77009,"0, 2-4"],"req":{"77009":"optional"}},"expected":{"ret":1,"result":{"77009":[{"start":"0","end":"0"},{"start":" 2","end":"4"}]},"code":1,"err":""}},
+{"id":"golden:PclZip::privParseOptions:0005","input":{"args":[77009,3],"req":{"77009":"optional"}},"expected":{"ret":1,"result":{"77009":[{"start":"3","end":"3"}]},"code":1,"err":""}},
+{"id":"golden:PclZip::privParseOptions:0006","input":{"args":[77009,"5, 1"],"req":{"77009":"optional"}},"expected":{"ret":-16,"result":{"77009":[{"start":"5","end":"5"},{"start":" 1","end":" 1"}]},"code":-16,"err":"Invalid order of index range for option 'PCLZIP_OPT_BY_INDEX'"}},
+{"id":"golden:PclZip::privParseOptions:0007","input":{"args":[77012,"my comment"],"req":{"77012":"optional"}},"expected":{"ret":1,"result":{"77012":"my comment"},"code":1,"err":""}},
+{"id":"golden:PclZip::privParseOptions:0008","input":{"args":[77020,2],"req":{"77020":"optional","77022":"optional"}},"expected":{"ret":1,"result":{"77020":2097152},"code":1,"err":""}},
+{"id":"golden:PclZip::privParseOptions:0009","input":{"args":[77021,77022],"req":{"77021":"optional","77022":"optional"}},"expected":{"ret":-3,"result":{"77021":true},"code":-3,"err":"Option 'PCLZIP_OPT_TEMP_FILE_OFF' can not be used with option 'PCLZIP_OPT_TEMP_FILE_ON'"}},
+{"id":"golden:PclZip::privParseOptions:0010","input":{"args":[77001],"req":{"77001":"optional"}},"expected":{"ret":-15,"result":[],"code":-15,"err":"Missing parameter value for option 'PCLZIP_OPT_PATH'"}},
+{"id":"golden:PclZip::privParseOptions:0011","input":{"args":[77001,"/x"],"req":{"77007":"optional"}},"expected":{"ret":-3,"result":[],"code":-3,"err":"Invalid optional parameter '77001' for this method"}},
+{"id":"golden:PclZip::privParseOptions:0012","input":{"args":[],"req":{"77001":"mandatory"}},"expected":{"ret":-3,"result":[],"code":-3,"err":"Missing mandatory parameter PCLZIP_OPT_PATH(77001)"}},
+{"id":"golden:PclZip::privParseOptions:0013","input":{"args":[78003,"nonexistent_fn_xyz"],"req":{"78003":"optional"}},"expected":{"ret":-16,"result":[],"code":-16,"err":"Function 'nonexistent_fn_xyz()' is not an existing function for option 'PCLZIP_CB_PRE_ADD'"}}
+]}

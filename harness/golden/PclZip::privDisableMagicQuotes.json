@@ -1,0 +1,4 @@
+{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::privDisableMagicQuotes","function":"PclZip::privDisableMagicQuotes",
+"cases":[
+{"id":"golden:PclZip::privDisableMagicQuotes:0000","input":{"op":"disable"},"expected":{"ret":1}}
+]}

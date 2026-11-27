@@ -83,6 +83,187 @@ const VECTORS: &[(&str, Replay)] = &[
     ("ftp_sockets::_data_write_block", ftp_ext),
     ("ftp_sockets::_data_close", ftp_ext),
     ("ftp_sockets::_quit", ftp_ext),
+    // wp-includes/Requests (core, interfaces, Session)
+    ("WpOrg\\Requests\\Capability", requests_ext),
+    ("WpOrg\\Requests\\Auth::register", requests_ext),
+    ("WpOrg\\Requests\\Proxy::register", requests_ext),
+    ("WpOrg\\Requests\\HookManager::register", requests_ext),
+    ("WpOrg\\Requests\\HookManager::dispatch", requests_ext),
+    (
+        "WpOrg\\Requests\\Auth\\Basic::curl_before_send",
+        requests_ext,
+    ),
+    (
+        "WpOrg\\Requests\\Proxy\\Http::curl_before_send",
+        requests_ext,
+    ),
+    ("WpOrg\\Requests\\Autoload::register", requests_ext),
+    ("WpOrg\\Requests\\Autoload::load", requests_ext),
+    ("WpOrg\\Requests\\Requests::__construct", requests_ext),
+    ("WpOrg\\Requests\\Requests::add_transport", requests_ext),
+    (
+        "WpOrg\\Requests\\Requests::get_transport_class",
+        requests_ext,
+    ),
+    ("WpOrg\\Requests\\Requests::get_transport", requests_ext),
+    ("WpOrg\\Requests\\Requests::has_capabilities", requests_ext),
+    (
+        "WpOrg\\Requests\\Requests::get_certificate_path",
+        requests_ext,
+    ),
+    (
+        "WpOrg\\Requests\\Requests::set_certificate_path",
+        requests_ext,
+    ),
+    (
+        "WpOrg\\Requests\\Requests::get_default_options",
+        requests_ext,
+    ),
+    ("WpOrg\\Requests\\Requests::set_defaults", requests_ext),
+    ("WpOrg\\Requests\\Requests::request", requests_ext),
+    ("WpOrg\\Requests\\Requests::get", requests_ext),
+    ("WpOrg\\Requests\\Requests::head", requests_ext),
+    ("WpOrg\\Requests\\Requests::delete", requests_ext),
+    ("WpOrg\\Requests\\Requests::trace", requests_ext),
+    ("WpOrg\\Requests\\Requests::post", requests_ext),
+    ("WpOrg\\Requests\\Requests::put", requests_ext),
+    ("WpOrg\\Requests\\Requests::options", requests_ext),
+    ("WpOrg\\Requests\\Requests::patch", requests_ext),
+    ("WpOrg\\Requests\\Requests::parse_multiple", requests_ext),
+    ("WpOrg\\Requests\\Requests::request_multiple", requests_ext),
+    ("WpOrg\\Requests\\Session::request", requests_ext),
+    ("WpOrg\\Requests\\Session::get", requests_ext),
+    ("WpOrg\\Requests\\Session::head", requests_ext),
+    ("WpOrg\\Requests\\Session::delete", requests_ext),
+    ("WpOrg\\Requests\\Session::post", requests_ext),
+    ("WpOrg\\Requests\\Session::put", requests_ext),
+    ("WpOrg\\Requests\\Session::patch", requests_ext),
+    ("WpOrg\\Requests\\Session::request_multiple", requests_ext),
+    // wp-includes/Requests/src/Transport*
+    ("WpOrg\\Requests\\Transport::test", requests_transport),
+    ("WpOrg\\Requests\\Transport::request", requests_transport),
+    (
+        "WpOrg\\Requests\\Transport::request_multiple",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::__construct",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::__destruct",
+        requests_transport,
+    ),
+    ("WpOrg\\Requests\\Transport\\Curl::test", requests_transport),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::format_get",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::get_expect_header",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::stream_headers",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::stream_body",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::process_response",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::setup_handle",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::get_subrequest_handle",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::request",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Curl::request_multiple",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::test",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::accept_encoding",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::format_get",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::connect_error_handler",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::verify_certificate_from_context",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::request",
+        requests_transport,
+    ),
+    (
+        "WpOrg\\Requests\\Transport\\Fsockopen::request_multiple",
+        requests_transport,
+    ),
+    // wp-admin/includes/class-pclzip.php (core archive)
+    ("PclZipUtilCopyBlock", pclzip_core),
+    ("PclZipUtilRename", pclzip_core),
+    ("PclZip::privDisableMagicQuotes", pclzip_core),
+    ("PclZip::privSwapBackMagicQuotes", pclzip_core),
+    ("PclZip::privOpenFd", pclzip_core),
+    ("PclZip::privCloseFd", pclzip_core),
+    ("PclZip::privDirCheck", pclzip_core),
+    ("PclZip::privParseOptions", pclzip_core),
+    ("PclZip::privFileDescrParseAtt", pclzip_core),
+    ("PclZip::privFileDescrExpand", pclzip_core),
+    ("PclZip::privWriteFileHeader", pclzip_core),
+    ("PclZip::privWriteCentralFileHeader", pclzip_core),
+    ("PclZip::privWriteCentralHeader", pclzip_core),
+    ("PclZip::privReadFileHeader", pclzip_core),
+    ("PclZip::privReadCentralFileHeader", pclzip_core),
+    ("PclZip::privReadEndCentralDir", pclzip_core),
+    ("PclZip::privCheckFormat", pclzip_core),
+    ("PclZip::privCheckFileHeaders", pclzip_core),
+    ("PclZip::privList", pclzip_core),
+    ("PclZip::listContent", pclzip_core),
+    ("PclZip::properties", pclzip_core),
+    ("PclZip::privCreate", pclzip_core),
+    ("PclZip::create", pclzip_core),
+    // wp-admin/includes/class-pclzip.php (add, extract, delete, merge, duplicate)
+    ("PclZip::privAddFileUsingTempFile", pclzip_ops),
+    ("PclZip::privAddFile", pclzip_ops),
+    ("PclZip::privAddFileList", pclzip_ops),
+    ("PclZip::privAddList", pclzip_ops),
+    ("PclZip::privAdd", pclzip_ops),
+    ("PclZip::add", pclzip_ops),
+    ("PclZip::privExtractFileUsingTempFile", pclzip_ops),
+    ("PclZip::privExtractFileInOutput", pclzip_ops),
+    ("PclZip::privExtractFileAsString", pclzip_ops),
+    ("PclZip::privExtractFile", pclzip_ops),
+    ("PclZip::privExtractByRule", pclzip_ops),
+    ("PclZip::extract", pclzip_ops),
+    ("PclZip::extractByIndex", pclzip_ops),
+    ("PclZip::privDeleteByRule", pclzip_ops),
+    ("PclZip::delete", pclzip_ops),
+    ("PclZip::deleteByIndex", pclzip_ops),
+    ("PclZip::privDuplicate", pclzip_ops),
+    ("PclZip::duplicate", pclzip_ops),
+    ("PclZip::privMerge", pclzip_ops),
+    ("PclZip::merge", pclzip_ops),
     // wp-includes/sodium_compat
     ("ParagonIE_Sodium_Core_Util::abs", sodium),
     ("ParagonIE_Sodium_Core_Util::andStrings", sodium),
@@ -8351,6 +8532,22 @@ fn ftp(function: &str, input: Json) -> Result<Json> {
 
 fn ftp_ext(function: &str, input: Json) -> Result<Json> {
     Ok(crate::ftp_ext_vectors::replay(function, input))
+}
+
+fn requests_ext(function: &str, input: Json) -> Result<Json> {
+    crate::requests_ext_vectors::replay(function, input)
+}
+
+fn requests_transport(function: &str, input: Json) -> Result<Json> {
+    crate::requests_transport_vectors::replay(function, input)
+}
+
+fn pclzip_core(function: &str, input: Json) -> Result<Json> {
+    crate::pclzip_core_vectors::replay(function, input)
+}
+
+fn pclzip_ops(function: &str, input: Json) -> Result<Json> {
+    crate::pclzip_ops_vectors::replay(function, input)
 }
 
 #[cfg(test)]

@@ -22,6 +22,8 @@ pub mod id3;
 pub mod image;
 pub mod mime;
 pub mod pclzip;
+pub mod pclzip_archive;
+pub mod pclzip_ops;
 pub mod srcset;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
