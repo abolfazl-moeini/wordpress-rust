@@ -181,6 +181,9 @@ GETID3_MODULES = {
     'getid3_riff': ('module.audio-video.riff.php', ['waveSNDMtagLookup', 'wFormatTagLookup', 'fourccLookup', 'parseWAVEFORMATex', 'ParseBITMAPINFOHEADER', 'ParseDIVXTAG', 'parseComments']),
     'getid3_asf': ('module.audio-video.asf.php', ['codecListObjectTypeLookup', 'KnownGUIDs', 'GUIDname', 'ASFIndexObjectIndexTypeLookup', 'GUIDtoBytestring', 'BytestringToGUID',
                                                   'FILETIMEtoUNIXtime', 'WMpictureTypeLookup', 'metadataLibraryObjectDataTypeLookup', 'TrimTerm']),
+    'getid3_quicktime': ('module.audio-video.quicktime.php', ['QuicktimeLanguageLookup', 'QuicktimeVideoCodecLookup', 'QuicktimeAudioCodecLookup', 'QuicktimeDCOMLookup', 'QuicktimeColorNameLookup',
+                                                              'QuicktimeSTIKLookup', 'QuicktimeIODSaudioProfileName', 'QuicktimeIODSvideoProfileName', 'QuicktimeContentRatingLookup',
+                                                              'QuicktimeStoreAccountTypeLookup', 'QuicktimeStoreFrontCodeLookup']),
     'getID3': ('getid3.php', ['GetFileFormatArray', 'GetFileFormat']),
     'getid3_id3v1': ('module.tag.id3v1.php', ['cutfield', 'ArrayOfGenres', 'LookupGenreName', 'LookupGenreID', 'StandardiseID3v1GenreName', 'GenerateID3v1Tag']),
 }
@@ -2163,6 +2166,13 @@ def getid3_module_program2(rng, function):
         return {'args': [rng.choice([10, 20, 30, 40, 50, 60, 70, 0, 1, 2, 3, 4, 100, -1, hx('A_AAC'), hx('A_AC3'), hx('V_MPEG4/ISO/AVC'), hx('V_VP9'), hx('S_TEXT/UTF8'), hx('x'), hx(''), hx('10'), 1.5, None, True,
                                   hx('A_MPEG/L3'), hx('A_PCM/INT/LIT')])]}
 
+    if cls == 'getid3_quicktime':
+        if name == 'QuicktimeLanguageLookup':
+            return {'gid3': True, 'args': [rng.choice([0, 1, 5, 10, 32, 138, 139, 140, 1000, 5000, 10000, 15000, 20000, 32766, 32767, 32768, -1, 0x6e65, 0x15c7, 0x4a2a, 0x2b6a, hx('5'), hx('x'), 1.5, None, True, rng.randrange(0, 33000)])]}
+        if name in ('QuicktimeVideoCodecLookup', 'QuicktimeAudioCodecLookup', 'QuicktimeDCOMLookup'):
+            codes = ['avc1', 'mp4v', 'jpeg', 'zlib', 'adec', 'mp4a', 'aac ', 'alac', '.mp3', 'ima4', 'nope', '', 'WRLE', 'yuv2', 'SVQ3', 'rpza', 'twos', 'sowt']
+            return {'gid3': True, 'args': [hx(rng.choice(codes)) if rng.random() < .94 else rng.choice([None, 5, True])]}
+        return {'gid3': True, 'args': [rng.choice([0, 1, 2, 4, 5, 6, 8, 9, 10, 11, 14, 16, 21, 24, 32, 33, 34, 36, 40, 143460, 143445, 143441, 143555, 0x0F, 0x20, 0x40, 0xFF, 0xFE, 100, -1, hx('2'), hx(''), 1.5, None, True])]}
     if cls == 'getid3_asf':
         if name in ('KnownGUIDs',):
             return {'args': []}
@@ -3904,7 +3914,7 @@ def programs_for(function):
         return [pclzip_program(rng, function) for _ in range(COUNTS[function])]
     if function.startswith('getID3::'):
         return [getid3_format_program(rng, function) for _ in range(COUNTS[function])]
-    if function.split('::')[0] in ('getid3_id3v2', 'getid3_mp3', 'getid3_matroska', 'getid3_riff', 'getid3_asf'):
+    if function.split('::')[0] in ('getid3_id3v2', 'getid3_mp3', 'getid3_matroska', 'getid3_riff', 'getid3_asf', 'getid3_quicktime'):
         return [getid3_module_program2(rng, function) for _ in range(COUNTS[function])]
     if function.split('::')[0] in GETID3_MODULES:
         return [getid3_module_program(rng, function) for _ in range(COUNTS[function])]
