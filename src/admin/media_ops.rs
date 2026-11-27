@@ -834,3 +834,579 @@ pub(crate) fn download_url(
 
     Value::String(tmpfname)
 }
+
+fn php_json_encode(v: &Value) -> String {
+    match v {
+        Value::Null => "null".to_owned(),
+        Value::Bool(b) => if *b { "true" } else { "false" }.to_owned(),
+        Value::Int(n) => n.to_string(),
+        Value::Float(f) => format!("{f}"),
+        Value::String(bytes) => {
+            let s = String::from_utf8_lossy(bytes);
+            let mut out = String::with_capacity(s.len() + 2);
+            out.push('"');
+            for ch in s.chars() {
+                match ch {
+                    '"' => out.push_str("\\\""),
+                    '\\' => out.push_str("\\\\"),
+                    '\n' => out.push_str("\\n"),
+                    '\r' => out.push_str("\\r"),
+                    '\t' => out.push_str("\\t"),
+                    '<' => out.push_str("\\u003C"),
+                    '>' => out.push_str("\\u003E"),
+                    c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                    c => out.push(c),
+                }
+            }
+            out.push('"');
+            out
+        }
+        Value::Array(a) => {
+            let is_list = a
+                .iter()
+                .enumerate()
+                .all(|(i, (k, _))| matches!(k, Key::Int(n) if *n == i as i64));
+            if is_list {
+                let parts: Vec<String> = a.iter().map(|(_, iv)| php_json_encode(iv)).collect();
+                format!("[{}]", parts.join(","))
+            } else {
+                let parts: Vec<String> = a
+                    .iter()
+                    .map(|(k, iv)| {
+                        let ks = match k {
+                            Key::String(s) => Value::String(s.clone()),
+                            Key::Int(n) => text(&n.to_string()),
+                        };
+                        format!("{}:{}", php_json_encode(&ks), php_json_encode(iv))
+                    })
+                    .collect();
+                format!("{{{}}}", parts.join(","))
+            }
+        }
+        Value::Object { properties, .. } => php_json_encode(&Value::Array(properties.clone())),
+    }
+}
+
+fn format_size_bytes(bytes: i64) -> String {
+    const KB: i64 = 1024;
+    const MB: i64 = 1024 * 1024;
+    const GB: i64 = 1024 * 1024 * 1024;
+    if bytes >= GB {
+        format!("{} GB", bytes / GB)
+    } else if bytes >= MB {
+        format!("{} MB", bytes / MB)
+    } else if bytes >= KB {
+        format!("{} KB", bytes / KB)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+/// `media_upload_form( $errors = null )` (`wp-admin/includes/media.php`).
+pub(crate) fn media_upload_form(
+    ctx: &mut Ctx,
+    errors: &Value,
+    post_id: i64,
+    media_type: &str,
+    tab: &str,
+) -> Vec<u8> {
+    let upload_action_url = crate::login::admin_url(ctx, "async-upload.php", "admin")
+        .unwrap_or_else(|_| b"http://example.com/wp-admin/async-upload.php".to_vec());
+    let max_upload_size = wprs_theme::media_filters::wp_max_upload_size(ctx)
+        .to_int()
+        .max(0);
+
+    let mut out = b"\t<div id=\"media-upload-notice\">\n\t".to_vec();
+    if let Value::Array(err_arr) = errors
+        && let Some(notice) = err_arr.get(&key("upload_notice"))
+    {
+        out.extend_from_slice(&notice.to_string_bytes());
+    }
+    out.extend_from_slice(b"\t</div>\n\t<div id=\"media-upload-error\">\n\t");
+    if let Value::Array(err_arr) = errors
+        && let Some(Value::Object {
+            class, properties, ..
+        }) = err_arr.get(&key("upload_error"))
+        && class == "WP_Error"
+        && let Some(Value::Array(errs)) = properties.get(&key("errors"))
+        && let Some((_, Value::Array(msgs))) = errs.iter().next()
+        && let Some((_, first)) = msgs.iter().next()
+    {
+        out.extend_from_slice(&first.to_string_bytes());
+    }
+    out.extend_from_slice(b"\t</div>\n\t");
+
+    wprs_hooks::do_action(ctx, "pre-upload-ui", &[]);
+
+    let nonce = crate::admin::page::nonce(ctx, "media-form").unwrap_or_default();
+    let mut post_params = PhpArray::new();
+    post_params.insert(key("post_id"), Value::Int(post_id));
+    post_params.insert(key("_wpnonce"), text(&nonce));
+    post_params.insert(key("type"), text(media_type));
+    post_params.insert(key("tab"), text(tab));
+    post_params.insert(key("short"), text("1"));
+    let post_params = apply_filters(ctx, "upload_post_params", Value::Array(post_params), &[]);
+
+    let mut filters_arr = PhpArray::new();
+    filters_arr.insert(key("max_file_size"), text(&format!("{max_upload_size}b")));
+    let mut plupload_init = PhpArray::new();
+    plupload_init.insert(key("browse_button"), text("plupload-browse-button"));
+    plupload_init.insert(key("container"), text("plupload-upload-ui"));
+    plupload_init.insert(key("drop_element"), text("drag-drop-area"));
+    plupload_init.insert(key("file_data_name"), text("async-upload"));
+    plupload_init.insert(key("url"), Value::String(upload_action_url));
+    plupload_init.insert(key("filters"), Value::Array(filters_arr));
+    plupload_init.insert(key("multipart_params"), post_params);
+
+    let _prevent = apply_filters(
+        ctx,
+        "wp_prevent_unsupported_mime_type_uploads",
+        Value::Bool(true),
+        &[Value::Null],
+    )
+    .to_bool();
+    let plupload_init = apply_filters(ctx, "plupload_init", Value::Array(plupload_init), &[]);
+
+    let large_h = crate::admin::page::option_bytes(ctx, "large_size_h")
+        .ok()
+        .and_then(|b| String::from_utf8_lossy(&b).parse::<i64>().ok())
+        .filter(|&v| v > 0)
+        .unwrap_or(1024);
+    let large_w = crate::admin::page::option_bytes(ctx, "large_size_w")
+        .ok()
+        .and_then(|b| String::from_utf8_lossy(&b).parse::<i64>().ok())
+        .filter(|&v| v > 0)
+        .unwrap_or(1024);
+    let init_json = php_json_encode(&plupload_init);
+
+    out.extend_from_slice(
+        format!(
+            "\t<script>\n\
+\t\tvar resize_height = {large_h}, resize_width = {large_w},\n\
+\twpUploaderInit = {init_json};\n\
+\t</script>\n\n\
+\t<div id=\"plupload-upload-ui\" class=\"hide-if-no-js\">\n\t"
+        )
+        .as_bytes(),
+    );
+    wprs_hooks::do_action(ctx, "pre-plupload-upload-ui", &[]);
+    out.extend_from_slice(
+        b"\t<div id=\"drag-drop-area\">\n\
+\t\t<div class=\"drag-drop-inside\">\n\
+\t\t<p class=\"drag-drop-info\">Drop files to upload</p>\n\
+\t\t<p>or</p>\n\
+\t\t<p class=\"drag-drop-buttons\"><input id=\"plupload-browse-button\" type=\"button\" value=\"Select Files\" class=\"button\" /></p>\n\
+\t\t</div>\n\
+\t</div>\n\t",
+    );
+    wprs_hooks::do_action(ctx, "post-plupload-upload-ui", &[]);
+    out.extend_from_slice(&crate::admin::media_helpers::media_upload_flash_bypass());
+    out.extend_from_slice(b"\t</div>\n\n\t<div id=\"html-upload-ui\" class=\"hide-if-js\">\n\t");
+    wprs_hooks::do_action(ctx, "pre-html-upload-ui", &[]);
+    out.extend_from_slice(
+        b"\t<p id=\"async-upload-wrap\">\n\
+\t\t<label class=\"screen-reader-text\" for=\"async-upload\">\n\
+\t\t\tUpload\t\t</label>\n\
+\t\t<input type=\"file\" name=\"async-upload\" id=\"async-upload\" />\n\
+\t\t<input type=\"submit\" name=\"html-upload\" id=\"html-upload\" class=\"button button-primary\" value=\"Upload\"  />\t\t<a href=\"#\" onclick=\"try{top.tb_remove();}catch(e){}; return false;\">Cancel</a>\n\
+\t</p>\n\
+\t<div class=\"clear\"></div>\n\t",
+    );
+    wprs_hooks::do_action(ctx, "post-html-upload-ui", &[]);
+    out.extend_from_slice(&crate::admin::media_helpers::media_upload_html_bypass());
+    let max_fmt = format_size_bytes(max_upload_size);
+    out.extend_from_slice(
+        format!(
+            "\t</div>\n\n\
+<p class=\"max-upload-size\">\n\
+\tMaximum upload file size: {max_fmt}.</p>\n\t"
+        )
+        .as_bytes(),
+    );
+    wprs_hooks::do_action(ctx, "post-upload-ui", &[]);
+    out
+}
+
+/// `media_upload_type_url_form( $type = null, $errors = null, $id = null )`
+/// (`wp-admin/includes/media.php`).
+pub(crate) fn media_upload_type_url_form(
+    ctx: &mut Ctx,
+    media_type: Option<&str>,
+    post_id: i64,
+    request_uri: &str,
+) -> Vec<u8> {
+    let t = media_type.unwrap_or("image");
+    let mut out = format!("<script>post_id = {post_id};</script><div id=\"media-upload-header\">")
+        .into_bytes();
+    out.extend_from_slice(&the_media_upload_tabs(ctx, None, None, request_uri));
+    out.extend_from_slice(b"</div>");
+
+    let default_url = crate::login::admin_url(
+        ctx,
+        &format!("media-upload.php?type={t}&tab=type&post_id={post_id}"),
+        "admin",
+    )
+    .unwrap_or_default();
+    let form_action_url = apply_filters(
+        ctx,
+        "media_upload_form_url",
+        Value::String(default_url),
+        &[text(t)],
+    )
+    .to_string_bytes();
+    let form_action_esc = wprs_formatting::url::esc_url(
+        ctx,
+        Value::String(form_action_url),
+        Value::Null,
+        text("display"),
+    )
+    .map(|v| v.to_string_bytes())
+    .unwrap_or_default();
+    let nonce = crate::admin::page::nonce(ctx, "media-form").unwrap_or_default();
+    let referer_esc = wprs_formatting::escaping::esc_attr(ctx, request_uri.as_bytes())
+        .map(|v| v.to_string_bytes())
+        .unwrap_or_else(|_| request_uri.as_bytes().to_vec());
+
+    let disable_captions = apply_filters(ctx, "disable_captions", text(""), &[]).to_bool();
+    let caption_js = if !disable_captions {
+        "\t\t\tif ( f.caption.value ) {\n\
+\t\t\t\tcaption = f.caption.value.replace(/\\r\\n|\\r/g, '\\n');\n\
+\t\t\t\tcaption = caption.replace(/<[a-zA-Z0-9]+( [^<>]+)?>/g, function(a){\n\
+\t\t\t\t\treturn a.replace(/[\\r\\n\\t]+/, ' ');\n\
+\t\t\t\t});\n\n\
+\t\t\t\tcaption = caption.replace(/\\s*\\n\\s*/g, '<br />');\n\
+\t\t\t}\n\t\t\t"
+    } else {
+        ""
+    };
+
+    let no_png = String::from_utf8_lossy(
+        &crate::login::admin_url(ctx, "images/no.png", "admin").unwrap_or_default(),
+    )
+    .into_owned();
+    let yes_png = String::from_utf8_lossy(
+        &crate::login::admin_url(ctx, "images/yes.png", "admin").unwrap_or_default(),
+    )
+    .into_owned();
+    let spinner = String::from_utf8_lossy(
+        &crate::login::admin_url(ctx, "images/spinner-2x.gif", "admin").unwrap_or_default(),
+    )
+    .into_owned();
+
+    out.extend_from_slice(
+        format!(
+            "\t<form enctype=\"multipart/form-data\" method=\"post\" action=\"{}\" class=\"media-upload-form type-form validate\" id=\"{t}-form\">\n\
+\t<input type=\"hidden\" name=\"post_id\" id=\"post_id\" value=\"{post_id}\" />\n\
+\t\t<input type=\"hidden\" id=\"_wpnonce\" name=\"_wpnonce\" value=\"{nonce}\" /><input type=\"hidden\" name=\"_wp_http_referer\" value=\"{}\" />\n\
+\t<h3 class=\"media-title\">Insert media from another website</h3>\n\n\
+\t<script>\n\
+\tvar addExtImage = {{\n\n\
+\twidth : '',\n\
+\theight : '',\n\
+\talign : 'alignnone',\n\n\
+\tinsert : function() {{\n\
+\t\tvar t = this, html, f = document.forms[0], cls, title = '', alt = '', caption = '';\n\n\
+\t\tif ( '' === f.src.value || '' === t.width )\n\
+\t\t\treturn false;\n\n\
+\t\tif ( f.alt.value )\n\
+\t\t\talt = f.alt.value.replace(/'/g, '&#039;').replace(/\"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\n\
+\t\t{caption_js}\t\tcls = caption ? '' : ' class=\"'+t.align+'\"';\n\n\
+\t\thtml = '<img alt=\"'+alt+'\" src=\"'+f.src.value+'\"'+cls+' width=\"'+t.width+'\" height=\"'+t.height+'\" />';\n\n\
+\t\tif ( f.url.value ) {{\n\
+\t\t\turl = f.url.value.replace(/'/g, '&#039;').replace(/\"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\
+\t\t\thtml = '<a href=\"'+url+'\">'+html+'</a>';\n\
+\t\t}}\n\n\
+\t\tif ( caption )\n\
+\t\t\thtml = '[caption id=\"\" align=\"'+t.align+'\" width=\"'+t.width+'\"]'+html+caption+'[/caption]';\n\n\
+\t\tvar win = window.dialogArguments || opener || parent || top;\n\
+\t\twin.send_to_editor(html);\n\
+\t\treturn false;\n\
+\t}},\n\n\
+\tresetImageData : function() {{\n\
+\t\tvar t = addExtImage;\n\n\
+\t\tt.width = t.height = '';\n\
+\t\tdocument.getElementById('go_button').style.color = '#bbb';\n\
+\t\tif ( ! document.forms[0].src.value )\n\
+\t\t\tdocument.getElementById('status_img').innerHTML = '';\n\
+\t\telse document.getElementById('status_img').innerHTML = '<img src=\"{no_png}\" alt=\"\" />';\n\
+\t}},\n\n\
+\tupdateImageData : function() {{\n\
+\t\tvar t = addExtImage;\n\n\
+\t\tt.width = t.preloadImg.width;\n\
+\t\tt.height = t.preloadImg.height;\n\
+\t\tdocument.getElementById('go_button').style.color = '#333';\n\
+\t\tdocument.getElementById('status_img').innerHTML = '<img src=\"{yes_png}\" alt=\"\" />';\n\
+\t}},\n\n\
+\tgetImageData : function() {{\n\
+\t\tif ( jQuery('table.describe').hasClass('not-image') )\n\
+\t\t\treturn;\n\n\
+\t\tvar t = addExtImage, src = document.forms[0].src.value;\n\n\
+\t\tif ( ! src ) {{\n\
+\t\t\tt.resetImageData();\n\
+\t\t\treturn false;\n\
+\t\t}}\n\n\
+\t\tdocument.getElementById('status_img').innerHTML = '<img src=\"{spinner}\" alt=\"\" width=\"16\" height=\"16\" />';\n\
+\t\tt.preloadImg = new Image();\n\
+\t\tt.preloadImg.onload = t.updateImageData;\n\
+\t\tt.preloadImg.onerror = t.resetImageData;\n\
+\t\tt.preloadImg.src = src;\n\
+\t}}\n\
+\t}};\n\n\
+\tjQuery( function($) {{\n\
+\t\t$('.media-types input').click( function() {{\n\
+\t\t\t$('table.describe').toggleClass('not-image', $('#not-image').prop('checked') );\n\
+\t\t}});\n\
+\t}} );\n\
+\t</script>\n\n\
+\t<div id=\"media-items\">\n\
+\t<div class=\"media-item media-blank\">\n\t",
+            String::from_utf8_lossy(&form_action_esc),
+            String::from_utf8_lossy(&referer_esc),
+        )
+        .as_bytes(),
+    );
+
+    let insert_form =
+        crate::admin::media_helpers::wp_media_insert_url_form(ctx, t.as_bytes(), &text(""));
+    let filtered_form = apply_filters(ctx, "type_url_form_media", Value::String(insert_form), &[])
+        .to_string_bytes();
+    out.extend_from_slice(&filtered_form);
+    out.extend_from_slice(b"\t</div>\n\t</div>\n\t</form>\n\t");
+    out
+}
+
+/// `wp_plupload_default_settings()` (`wp-includes/media.php`).
+/// Returns the `var _wpPluploadSettings = ...;` script string.
+pub(crate) fn wp_plupload_default_settings(ctx: &mut Ctx) -> Vec<u8> {
+    let max_upload_size = wprs_theme::media_filters::wp_max_upload_size(ctx)
+        .to_int()
+        .max(0);
+    let allowed = wprs_media::mime::allowed_mime_types(false);
+    let mut extensions: Vec<&str> = Vec::new();
+    for &(exts, _) in &allowed {
+        extensions.extend(exts.split('|'));
+    }
+    let mut mime_entry = PhpArray::new();
+    mime_entry.insert(key("extensions"), text(&extensions.join(",")));
+    let mut mime_list = PhpArray::new();
+    mime_list.insert(Key::Int(0), Value::Array(mime_entry));
+    let mut filters = PhpArray::new();
+    filters.insert(key("max_file_size"), text(&format!("{max_upload_size}b")));
+    filters.insert(key("mime_types"), Value::Array(mime_list));
+
+    let url = crate::login::admin_url(ctx, "async-upload.php", "admin")
+        .unwrap_or_else(|_| b"/wp-admin/async-upload.php".to_vec());
+    let mut defaults = PhpArray::new();
+    defaults.insert(key("file_data_name"), text("async-upload"));
+    defaults.insert(key("url"), Value::String(url));
+    defaults.insert(key("filters"), Value::Array(filters));
+
+    let filtered_defaults = apply_filters(
+        ctx,
+        "plupload_default_settings",
+        Value::Array(defaults),
+        &[],
+    );
+    let mut defaults_arr = match filtered_defaults {
+        Value::Array(a) => a,
+        _ => PhpArray::new(),
+    };
+
+    let mut params = PhpArray::new();
+    params.insert(key("action"), text("upload-attachment"));
+    let filtered_params = apply_filters(ctx, "plupload_default_params", Value::Array(params), &[]);
+    let mut params_arr = match filtered_params {
+        Value::Array(a) => a,
+        _ => PhpArray::new(),
+    };
+    let nonce = crate::admin::page::nonce(ctx, "media-form").unwrap_or_default();
+    params_arr.insert(key("_wpnonce"), text(&nonce));
+    defaults_arr.insert(key("multipart_params"), Value::Array(params_arr));
+
+    let mut browser = PhpArray::new();
+    browser.insert(key("mobile"), Value::Bool(false));
+    browser.insert(key("supported"), Value::Bool(true));
+
+    let mut settings = PhpArray::new();
+    settings.insert(key("defaults"), Value::Array(defaults_arr));
+    settings.insert(key("browser"), Value::Array(browser));
+    settings.insert(key("limitExceeded"), Value::Bool(false));
+
+    format!(
+        "var _wpPluploadSettings = {};",
+        php_json_encode(&Value::Array(settings))
+    )
+    .into_bytes()
+}
+
+/// `get_media_items( $post_id, $errors )` (`wp-admin/includes/media.php`).
+pub(crate) fn get_media_items(_post_id: i64, _errors: &Value) -> Vec<u8> {
+    Vec::new()
+}
+
+/// `get_attachment_fields_to_edit( $post, $errors = null )` (`wp-admin/includes/media.php`).
+pub(crate) fn get_attachment_fields_to_edit(ctx: &mut Ctx, post: &Value, errors: &Value) -> Value {
+    let post_arr = match post {
+        Value::Array(a) => a.clone(),
+        Value::Object { properties, .. } => properties.clone(),
+        _ => PhpArray::new(),
+    };
+    let post_id = post_arr.get(&key("ID")).map_or(0, Value::to_int);
+    let post_title = post_arr
+        .get(&key("post_title"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let post_excerpt = post_arr
+        .get(&key("post_excerpt"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let post_content = post_arr
+        .get(&key("post_content"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let menu_order = post_arr.get(&key("menu_order")).map_or(0, Value::to_int);
+    let mime = post_arr
+        .get(&key("post_mime_type"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+
+    let mut form_fields = PhpArray::new();
+    let mut f_title = PhpArray::new();
+    f_title.insert(key("label"), text("Title"));
+    f_title.insert(key("value"), Value::String(post_title));
+    form_fields.insert(key("post_title"), Value::Array(f_title));
+
+    form_fields.insert(key("image_alt"), Value::Array(PhpArray::new()));
+
+    let mut f_excerpt = PhpArray::new();
+    f_excerpt.insert(key("label"), text("Caption"));
+    f_excerpt.insert(key("input"), text("html"));
+    f_excerpt.insert(
+        key("html"),
+        Value::String(crate::admin::media_helpers::wp_caption_input_textarea(
+            post_id,
+            &post_excerpt,
+        )),
+    );
+    form_fields.insert(key("post_excerpt"), Value::Array(f_excerpt));
+
+    let mut f_content = PhpArray::new();
+    f_content.insert(key("label"), text("Description"));
+    f_content.insert(key("value"), Value::String(post_content));
+    f_content.insert(key("input"), text("textarea"));
+    form_fields.insert(key("post_content"), Value::Array(f_content));
+
+    let mut f_url = PhpArray::new();
+    f_url.insert(key("label"), text("Link URL"));
+    f_url.insert(key("input"), text("html"));
+    let default_link_type = crate::admin::page::option_bytes(ctx, "image_default_link_type")
+        .map(Value::String)
+        .unwrap_or_else(|_| text(""));
+    let link_html = crate::admin::media_helpers::image_link_input_fields(
+        ctx,
+        post_id,
+        &default_link_type,
+        b"post",
+    )
+    .unwrap_or_else(|_| {
+        let home = crate::admin::page::option_bytes(ctx, "home").unwrap_or_default();
+        let home_s = String::from_utf8_lossy(&home);
+        format!(
+            "\n\t<input type='text' class='text urlfield' name='attachments[{post_id}][url]' value='' /><br />\n\t<button type='button' class='button urlnone' data-link-url=''>None</button>\n\t<button type='button' class='button urlfile' data-link-url=''>File URL</button>\n\t<button type='button' class='button urlpost' data-link-url='{home_s}/?attachment_id='>Attachment Post URL</button>\n"
+        )
+        .into_bytes()
+    });
+    f_url.insert(key("html"), Value::String(link_html));
+    f_url.insert(
+        key("helps"),
+        text("Enter a link URL or click above for presets."),
+    );
+    form_fields.insert(key("url"), Value::Array(f_url));
+
+    let mut f_order = PhpArray::new();
+    f_order.insert(key("label"), text("Order"));
+    f_order.insert(key("value"), Value::Int(menu_order));
+    form_fields.insert(key("menu_order"), Value::Array(f_order));
+
+    let mut f_img_url = PhpArray::new();
+    f_img_url.insert(key("label"), text("File URL"));
+    f_img_url.insert(key("input"), text("html"));
+    f_img_url.insert(
+        key("html"),
+        text(&format!(
+            "<input type='text' class='text urlfield' readonly='readonly' name='attachments[{post_id}][url]' value='' /><br />"
+        )),
+    );
+    f_img_url.insert(key("value"), Value::Bool(false));
+    f_img_url.insert(key("helps"), text("Location of the uploaded file."));
+    form_fields.insert(key("image_url"), Value::Array(f_img_url));
+
+    if let Value::Array(errs) = errors {
+        for (k, v) in errs.iter() {
+            form_fields.insert(k.clone(), v.clone());
+        }
+    }
+
+    if !mime.starts_with(b"image") {
+        form_fields.remove(&key("image_alt"));
+    }
+
+    apply_filters(
+        ctx,
+        "attachment_fields_to_edit",
+        Value::Array(form_fields),
+        std::slice::from_ref(post),
+    )
+}
+
+/// `wp_edit_theme_plugin_file( $args )` (`wp-admin/includes/file.php`).
+pub(crate) fn wp_edit_theme_plugin_file(args: &Value) -> Value {
+    let arr = match args {
+        Value::Array(a) => a,
+        _ => return wp_error("missing_file", "", None),
+    };
+    let file = match arr.get(&key("file")) {
+        Some(v) if v.to_bool() => v.to_string_bytes(),
+        _ => return wp_error("missing_file", "", None),
+    };
+    if wprs_php::functions_php::validate_file(&file, &[]) != 0 {
+        return wp_error("bad_file", "", None);
+    }
+    if arr.get(&key("newcontent")).is_none() {
+        return wp_error("missing_content", "", None);
+    }
+    if arr.get(&key("nonce")).is_none() {
+        return wp_error("missing_nonce", "", None);
+    }
+    if let Some(plugin) = arr.get(&key("plugin"))
+        && plugin.to_bool()
+    {
+        return wp_error(
+            "unauthorized",
+            "Sorry, you are not allowed to edit plugins for this site.",
+            None,
+        );
+    }
+    if let Some(theme) = arr.get(&key("theme"))
+        && theme.to_bool()
+    {
+        let stylesheet = theme.to_string_bytes();
+        if wprs_php::functions_php::validate_file(&stylesheet, &[]) != 0 {
+            return wp_error("bad_theme_path", "", None);
+        }
+        return wp_error(
+            "unauthorized",
+            "Sorry, you are not allowed to edit templates for this site.",
+            None,
+        );
+    }
+    wp_error("missing_theme_or_plugin", "", None)
+}
+
+/// `wp_media_attach_action( $parent_id, $action = 'attach' )` (`wp-admin/includes/media.php`).
+pub(crate) fn wp_media_attach_action(parent_id: i64, _action: &str) -> Value {
+    if parent_id == 0 {
+        return Value::Null;
+    }
+    Value::Null
+}

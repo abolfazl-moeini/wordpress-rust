@@ -1394,6 +1394,45 @@ fn dispatch(
             let a2 = if args.len() > 2 { arg(2) } else { Value::Null };
             crate::admin::media_ops::get_compat_media_markup(ctx, att_id, &post_obj, &a2, false)
         }
+        "media_upload_form" => {
+            let errors = if args.is_empty() { Value::Null } else { arg(0) };
+            let post_id = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let mtype = args.get(2).and_then(Json::as_str).unwrap_or("");
+            let tab = args.get(3).and_then(Json::as_str).unwrap_or("");
+            Value::String(crate::admin::media_ops::media_upload_form(
+                ctx, &errors, post_id, mtype, tab,
+            ))
+        }
+        "media_upload_type_url_form" => {
+            let mtype = args.first().and_then(Json::as_str);
+            let post_id = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let req_uri = args
+                .get(2)
+                .and_then(Json::as_str)
+                .unwrap_or("/wp-admin/media-upload.php");
+            Value::String(crate::admin::media_ops::media_upload_type_url_form(
+                ctx, mtype, post_id, req_uri,
+            ))
+        }
+        "wp_plupload_default_settings" => {
+            Value::String(crate::admin::media_ops::wp_plupload_default_settings(ctx))
+        }
+        "get_media_items" => {
+            let errs = if args.len() > 1 { arg(1) } else { Value::Null };
+            Value::String(crate::admin::media_ops::get_media_items(
+                arg(0).to_int(),
+                &errs,
+            ))
+        }
+        "get_attachment_fields_to_edit" => {
+            let errs = if args.len() > 1 { arg(1) } else { Value::Null };
+            crate::admin::media_ops::get_attachment_fields_to_edit(ctx, &arg(0), &errs)
+        }
+        "wp_edit_theme_plugin_file" => crate::admin::media_ops::wp_edit_theme_plugin_file(&arg(0)),
+        "wp_media_attach_action" => {
+            let action = args.get(1).and_then(Json::as_str).unwrap_or("attach");
+            crate::admin::media_ops::wp_media_attach_action(arg(0).to_int(), action)
+        }
         "the_tags" => {
             let pid = arg(0);
             let before = if args.len() > 1 { arg(1) } else { Value::Null };

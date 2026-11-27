@@ -1051,6 +1051,52 @@ foreach ($input['calls'] as $case) {
             $val = get_compat_media_markup($cargs[0], $cargs[2] ?? null);
             break;
         }
+        case 'media_upload_form': {
+            $old_req = $_REQUEST;
+            $old_type = $GLOBALS['type'] ?? null;
+            $old_tab = $GLOBALS['tab'] ?? null;
+            if (isset($cargs[1])) { $_REQUEST['post_id'] = $cargs[1]; } else { unset($_REQUEST['post_id']); }
+            if (isset($cargs[2])) { $GLOBALS['type'] = $cargs[2]; } else { unset($GLOBALS['type']); }
+            if (isset($cargs[3])) { $GLOBALS['tab'] = $cargs[3]; } else { unset($GLOBALS['tab']); }
+            ob_start();
+            media_upload_form($cargs[0] ?? null);
+            $val = ob_get_clean();
+            $_REQUEST = $old_req;
+            if (null === $old_type) { unset($GLOBALS['type']); } else { $GLOBALS['type'] = $old_type; }
+            if (null === $old_tab) { unset($GLOBALS['tab']); } else { $GLOBALS['tab'] = $old_tab; }
+            break;
+        }
+        case 'media_upload_type_url_form': {
+            $old_req = $_REQUEST;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            if (isset($cargs[1])) { $_REQUEST['post_id'] = $cargs[1]; } else { unset($_REQUEST['post_id']); }
+            $_SERVER['REQUEST_URI'] = $cargs[2] ?? '/wp-admin/media-upload.php';
+            ob_start();
+            media_upload_type_url_form($cargs[0] ?? null);
+            $val = ob_get_clean();
+            $_REQUEST = $old_req;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            break;
+        }
+        case 'wp_plupload_default_settings': {
+            $wp_scripts = wp_scripts();
+            $wp_scripts->add_data('wp-plupload', 'data', '');
+            wp_plupload_default_settings();
+            $val = (string) $wp_scripts->get_data('wp-plupload', 'data');
+            break;
+        }
+        case 'get_media_items':
+            $val = get_media_items($cargs[0] ?? 0, $cargs[1] ?? []);
+            break;
+        case 'get_attachment_fields_to_edit':
+            $val = get_attachment_fields_to_edit($cargs[0], $cargs[1] ?? null);
+            break;
+        case 'wp_edit_theme_plugin_file':
+            $val = wp_edit_theme_plugin_file($cargs[0] ?? []);
+            break;
+        case 'wp_media_attach_action':
+            $val = wp_media_attach_action($cargs[0] ?? 0, $cargs[1] ?? 'attach');
+            break;
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();

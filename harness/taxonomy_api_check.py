@@ -1618,6 +1618,51 @@ def media_ops_calls():
     return calls
 
 
+def media_upload_hook_calls():
+    calls = []
+    # media_upload_form + 9 hooks
+    calls.append({'fn': 'media_upload_form', 'args': [None, 0, '', '']})
+    calls.append({'fn': 'media_upload_form', 'args': [{'upload_notice': '<p>Notice</p>'}, 5, 'image', 'type']})
+    calls.append({'fn': 'media_upload_form', 'args': [None, 0, '', ''], 'record_hooks': [
+        'pre-upload-ui', 'upload_post_params', 'wp_prevent_unsupported_mime_type_uploads',
+        'plupload_init', 'pre-plupload-upload-ui', 'post-plupload-upload-ui',
+        'pre-html-upload-ui', 'post-html-upload-ui', 'post-upload-ui',
+    ]})
+    calls.append({'fn': 'media_upload_form', 'args': [None, 0, '', ''], 'filters': {'upload_post_params': {'short': '2'}}})
+    calls.append({'fn': 'media_upload_form', 'args': [None, 0, '', ''], 'filters': {'plupload_init': {'custom': True}}})
+    # media_upload_type_url_form + media_upload_form_url + type_url_form_media + disable_captions
+    calls.append({'fn': 'media_upload_type_url_form', 'args': [None, 0, '/wp-admin/media-upload.php']})
+    calls.append({'fn': 'media_upload_type_url_form', 'args': ['audio', 7, '/wp-admin/media-upload.php']})
+    calls.append({'fn': 'media_upload_type_url_form', 'args': ['image', 0, '/wp-admin/media-upload.php'], 'record_hooks': [
+        'media_upload_form_url', 'disable_captions', 'type_url_form_media',
+    ]})
+    calls.append({'fn': 'media_upload_type_url_form', 'args': ['image', 0, '/wp-admin/media-upload.php'], 'filters': {
+        'media_upload_form_url': 'http://example.com/custom', 'disable_captions': True, 'type_url_form_media': '<form/>',
+    }})
+    # wp_plupload_default_settings + plupload_default_settings + plupload_default_params
+    calls.append({'fn': 'wp_plupload_default_settings', 'args': []})
+    calls.append({'fn': 'wp_plupload_default_settings', 'args': [], 'record_hooks': ['plupload_default_settings', 'plupload_default_params']})
+    calls.append({'fn': 'wp_plupload_default_settings', 'args': [], 'filters': {'plupload_default_params': {'action': 'custom'}}})
+    # get_media_items
+    calls.append({'fn': 'get_media_items', 'args': [0, []]})
+    calls.append({'fn': 'get_media_items', 'args': [1002, []]})
+    # get_attachment_fields_to_edit
+    att_post = {'ID': 0, 'post_title': 'My File', 'post_excerpt': 'Cap', 'post_content': 'Desc', 'menu_order': 2, 'post_mime_type': 'text/plain'}
+    calls.append({'fn': 'get_attachment_fields_to_edit', 'args': [att_post, None]})
+    # wp_edit_theme_plugin_file
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': '../etc/passwd'}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': 'style.css'}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': 'style.css', 'newcontent': 'x'}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': 'style.css', 'newcontent': 'x', 'nonce': 'n'}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': 'p.php', 'newcontent': 'x', 'nonce': 'n', 'plugin': 'p/p.php'}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': 'style.css', 'newcontent': 'x', 'nonce': 'n', 'theme': '../bad'}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': 'style.css', 'newcontent': 'x', 'nonce': 'n', 'theme': 'twentytwentyone'}]})
+    # wp_media_attach_action
+    calls.append({'fn': 'wp_media_attach_action', 'args': [0, 'attach']})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -2054,6 +2099,7 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:fs-direct', native, root, local, binary, config, selected, fs_direct_calls())
         + run_suite('taxonomy-api:file-media-ops', native, root, local, binary, config, selected, file_media_ops_calls())
         + run_suite('taxonomy-api:media-ops', native, root, local, binary, config, selected, media_ops_calls())
+        + run_suite('taxonomy-api:media-upload-hooks', native, root, local, binary, config, selected, media_upload_hook_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
