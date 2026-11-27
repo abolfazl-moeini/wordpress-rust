@@ -2357,6 +2357,8 @@ name = "wprs-media"
 version = "0.1.0"
 dependencies = [
  "image",
+ "md-5",
+ "sha1",
  "wprs-php",
 ]
 
