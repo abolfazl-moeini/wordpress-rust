@@ -1,6 +1,7 @@
 //! Shared admin request state and the page frame: admin-header.php,
 //! WP_Screen::render_screen_meta, menu-header.php and admin-footer.php.
 use super::menu::Menu;
+pub(crate) use super::screen::Screen;
 use super::{Result, require_unhooked, text, unsupported};
 use crate::{Ctx, login};
 use std::collections::HashMap;
@@ -58,6 +59,14 @@ pub(crate) fn esc_js(ctx: &mut Ctx, value: &str) -> Result<String> {
 /// sanitize_html_class( $class, $fallback ).
 pub(crate) fn sanitize_html_class(ctx: &mut Ctx, class: &[u8], fallback: &str) -> Result<String> {
     require_unhooked(ctx, "sanitize_html_class")?;
+    let sanitized = sanitize_html_class_bytes(class);
+    if sanitized.is_empty() && !fallback.is_empty() {
+        return sanitize_html_class(ctx, fallback.as_bytes(), "");
+    }
+    Ok(lossy(&sanitized))
+}
+
+pub(super) fn sanitize_html_class_bytes(class: &[u8]) -> Vec<u8> {
     let mut stripped = Vec::new();
     let mut i = 0;
     while i < class.len() {
@@ -71,14 +80,10 @@ pub(crate) fn sanitize_html_class(ctx: &mut Ctx, class: &[u8], fallback: &str) -
         stripped.push(class[i]);
         i += 1;
     }
-    let sanitized: Vec<u8> = stripped
+    stripped
         .into_iter()
         .filter(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
-        .collect();
-    if sanitized.is_empty() && !fallback.is_empty() {
-        return sanitize_html_class(ctx, fallback.as_bytes(), "");
-    }
-    Ok(lossy(&sanitized))
+        .collect()
 }
 
 /// get_user_option( $option, $user_id ): the blog-prefixed meta key first,
@@ -165,20 +170,6 @@ pub(crate) fn nonce(ctx: &mut Ctx, action: &str) -> Result<String> {
         .map_err(|e| e.to_string())
 }
 
-/// Screen help tabs and sidebar (WP_Screen::add_help_tab / set_help_sidebar).
-#[derive(Default)]
-pub(crate) struct Screen {
-    /// WP_Screen::$id and $base.
-    pub id: String,
-    pub base: String,
-    pub post_type: String,
-    pub taxonomy: String,
-    pub help_tabs: Vec<(String, String, String)>,
-    pub help_sidebar: String,
-    /// The screen options form contents (show_screen_options()).
-    pub options: Option<String>,
-}
-
 /// One authenticated admin request: the globals admin.php and its includes
 /// share ($pagenow, $menu, $submenu, $title, $parent_file, the dependency
 /// registries, the current screen).
@@ -220,8 +211,6 @@ pub(crate) struct Admin {
     pub settings_errors: Vec<(String, String, String)>,
     /// `$_GET['settings-updated']` is set and truthy (get_settings_errors()).
     pub settings_updated: bool,
-    /// WP_Screen::is_block_editor().
-    pub block_editor: bool,
     /// _WP_Editors::enqueue_default_editor() ran (print_default_editor_scripts).
     pub default_editor: bool,
     /// wp_enqueue_media() ran (wp_print_media_templates on admin_footer).
@@ -268,7 +257,7 @@ impl Admin {
             parent_file: String::new(),
             submenu_file: None,
             menu: Menu::default(),
-            screen: Screen::default(),
+            screen: Screen::site_admin(),
             scripts,
             styles,
             modules: Default::default(),
@@ -285,7 +274,6 @@ impl Admin {
             footer_scripts: String::new(),
             settings_errors: Vec::new(),
             settings_updated: false,
-            block_editor: false,
             default_editor: false,
             media_templates: false,
             widgets_screen: false,
@@ -1112,7 +1100,7 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
         class.push_str(" mobile");
     }
     class.push_str(" no-customize-support svg");
-    if admin.block_editor {
+    if admin.screen.is_block_editor() {
         class.push_str(" block-editor-page wp-embed-responsive");
     }
     let template = option_bytes(ctx, "template")?;
@@ -1146,9 +1134,10 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     out.push_str("\t\t");
     out.push_str(&lossy(&bar));
     out.push_str("\n\t\t\n<div id=\"wpbody\" role=\"main\">\n\n<div id=\"wpbody-content\">\n");
+    admin.screen.set_parentage(&admin.parent_file);
     out.push_str(&screen_meta(ctx, admin)?);
     admin_notices(ctx, admin)?;
-    if admin.parent_file == "options-general.php" {
+    if admin.screen.parent_file == "options-general.php" {
         out.push_str(&options_head(ctx, admin)?);
     }
     Ok(out.into_bytes())
@@ -1493,7 +1482,7 @@ fn admin_enqueue_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     }
     // wp_common_block_scripts_and_styles: on the block editor screen,
     // wp-block-library and the enqueue_block_assets callbacks.
-    if admin.block_editor {
+    if admin.screen.is_block_editor() {
         admin.enqueue_style("wp-block-library")?;
         // current_theme_supports( 'wp-block-styles' ); separate core block
         // assets never load in the admin.
@@ -1685,13 +1674,22 @@ pub(crate) fn parse_user_settings(settings: &str) -> HashMap<String, String> {
 /// WP_Screen::render_screen_meta() for screens without screen options.
 fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     let mut out = String::new();
-    let help_class = if admin.screen.help_sidebar.is_empty() {
+    let sidebar = admin.screen.get_help_sidebar();
+    let help_class = if sidebar.is_empty() || sidebar == "0" {
         "hidden no-sidebar"
     } else {
         "hidden"
     };
     out.push_str(&format!("\t\t<div id=\"screen-meta\" class=\"metabox-prefs\">\n\n\t\t\t<div id=\"contextual-help-wrap\" class=\"{help_class}\" tabindex=\"-1\" aria-label=\"Contextual Help Tab\">\n\t\t\t\t<div id=\"contextual-help-back\"></div>\n\t\t\t\t<div id=\"contextual-help-columns\">\n\t\t\t\t\t<div class=\"contextual-help-tabs\">\n\t\t\t\t\t\t<ul>\n\t\t\t\t\t\t"));
-    let tabs = admin.screen.help_tabs.clone();
+    let tabs: Vec<_> = admin
+        .screen
+        .get_help_tabs()
+        .into_iter()
+        .map(|tab| {
+            let value = |key: &[u8]| lossy(&tab.get_bytes(key).unwrap().to_string_bytes());
+            (value(b"id"), value(b"title"), value(b"content"))
+        })
+        .collect();
     for (i, (id, title, _)) in tabs.iter().enumerate() {
         let class = if i == 0 { " class=\"active\"" } else { "" };
         let link_id = esc_attr(ctx, format!("tab-link-{id}").as_bytes())?;
@@ -1701,10 +1699,10 @@ fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         out.push_str(&format!("\n\t\t\t\t\t\t\t<li id=\"{link_id}\"{class}>\n\t\t\t\t\t\t\t\t<a href=\"{href}\" aria-controls=\"{panel}\">\n\t\t\t\t\t\t\t\t\t{title}\t\t\t\t\t\t\t\t</a>\n\t\t\t\t\t\t\t</li>\n\t\t\t\t\t\t\t"));
     }
     out.push_str("\t\t\t\t\t\t</ul>\n\t\t\t\t\t</div>\n\n\t\t\t\t\t");
-    if !admin.screen.help_sidebar.is_empty() {
+    if !sidebar.is_empty() && sidebar != "0" {
         out.push_str(&format!(
             "\t\t\t\t\t<div class=\"contextual-help-sidebar\">\n\t\t\t\t\t\t{}\t\t\t\t\t</div>\n\t\t\t\t\t",
-            admin.screen.help_sidebar
+            sidebar
         ));
     }
     out.push_str("\n\t\t\t\t\t<div class=\"contextual-help-tabs-wrap\">\n\t\t\t\t\t\t");

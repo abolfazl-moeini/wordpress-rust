@@ -5856,6 +5856,51 @@ const VECTORS: &[(&str, Replay)] = &[
         scripts_wrappers,
     ),
     // Checklist walkers.
+    ("WP_Screen::in_admin", crate::screen_vectors::evaluate),
+    ("WP_Screen::get_option", crate::screen_vectors::evaluate),
+    ("WP_Screen::add_help_tab", crate::screen_vectors::evaluate),
+    (
+        "WP_Screen::render_screen_reader_content",
+        crate::screen_vectors::evaluate,
+    ),
+    ("add_menu_page", crate::plugin_api_vectors::evaluate),
+    ("get_admin_page_parent", crate::plugin_api_vectors::evaluate),
+    ("add_allowed_options", crate::plugin_api_vectors::evaluate),
+    ("get_plugin_data", crate::plugin_api_vectors::evaluate),
+    ("add_meta_box", crate::template_misc_vectors::evaluate),
+    (
+        "add_settings_section",
+        crate::template_misc_vectors::evaluate,
+    ),
+    ("get_submit_button", crate::template_misc_vectors::evaluate),
+    (
+        "extract_from_markers",
+        crate::template_misc_vectors::evaluate,
+    ),
+    (
+        "wp_make_theme_file_tree",
+        crate::template_misc_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::__construct",
+        crate::list_table_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::get_views_links",
+        crate::list_table_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::get_column_info",
+        crate::list_table_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::print_column_headers",
+        crate::list_table_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::single_row_columns",
+        crate::list_table_vectors::evaluate,
+    ),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),
