@@ -138,6 +138,15 @@ EXTRA = {
         '__construct', 'getHttpClient', 'getRequestFactory', 'getUriFactory', 'request']),
     'SimplePie\\Misc': ('wp-includes/SimplePie/src/Misc.php', [
         'parse_date', 'entities_decode', 'get_element', 'silence_errors']),
+    AI_NS + 'Providers\\ProviderRegistry': ('Providers/ProviderRegistry.php', [
+        'registerProvider', 'getRegisteredProviderIds', 'hasProvider', 'getProviderClassName',
+        'getProviderId', 'isProviderConfigured', 'findModelsMetadataForSupport',
+        'findProviderModelsMetadataForSupport', 'getProviderModel', 'bindModelDependencies',
+        'setHttpTransporter', 'setProviderRequestAuthentication', 'getProviderRequestAuthentication']),
+    AI_NS + 'AiClient': ('AiClient.php', [
+        'defaultRegistry', 'setEventDispatcher', 'getEventDispatcher', 'setCache', 'getCache',
+        'isConfigured', 'prompt', 'message', 'generateResult', 'generateTextResult',
+        'generateImageResult', 'convertTextToSpeechResult', 'generateSpeechResult', 'generateVideoResult']),
     AI_NS + 'Events\\BeforeGenerateResultEvent': ('Events/BeforeGenerateResultEvent.php', [
         '__construct', 'getMessages', 'getModel', 'getCapability', '__clone']),
     AI_NS + 'Events\\AfterGenerateResultEvent': ('Events/AfterGenerateResultEvent.php', [
@@ -2113,6 +2122,163 @@ def sp_misc_program(rng, method):
     return {'ai_http': 1, 'ops': [['static', 'SpMisc', 'get_element', hx(tag) if rng.random() < .92 else None, hx(html) if rng.random() < .92 else None]]}
 
 
+def provider_registry_program(rng, method):
+    ops = [['new', 'r', 'ProviderRegistry']]
+    reg_a = rng.random() < .75
+    reg_b = rng.random() < .5
+    if method != 'registerProvider':
+        if reg_a:
+            ops.append(['call', 'r', 'registerProvider', hx('WprsTestProviderA')])
+        if reg_b:
+            ops.append(['call', 'r', 'registerProvider', hx('WprsTestProviderB')])
+
+    prov_arg = lambda: rng.choice([
+        hx('test-a'), hx('test-b'), hx('WprsTestProviderA'), hx('WprsTestProviderB'),
+        hx('unknown'), hx(''), 123, None,
+    ])
+
+    if method == 'registerProvider':
+        cls = rng.choice([
+            hx('WprsTestProviderA'), hx('WprsTestProviderB'),
+            hx('stdClass'), hx('NonExistentProviderClass'), hx(''), 123, None,
+        ])
+        ops.append(['call', 'r', 'registerProvider', cls])
+        if rng.random() < .4:
+            ops.append(['call', 'r', 'registerProvider', cls])
+        ops.append(['call', 'r', 'getRegisteredProviderIds'])
+    elif method == 'getRegisteredProviderIds':
+        ops.append(['call', 'r', 'getRegisteredProviderIds'])
+    elif method in ('hasProvider', 'getProviderClassName', 'getProviderId', 'isProviderConfigured'):
+        ops.append(['call', 'r', method, prov_arg()])
+    elif method in ('findModelsMetadataForSupport', 'findProviderModelsMetadataForSupport'):
+        cap = rng.choice([None, 'text_generation', 'image_generation', 'video_generation'])
+        caps = seq([{'ai_enum': ['WordPress\\AiClient\\Providers\\Models\\Enums\\CapabilityEnum', cap]}]) if cap else seq([])
+        ropts = []
+        if rng.random() < .4:
+            opt_name = rng.choice(['temperature', 'maxTokens'])
+            ops.append(['new', 'ro', 'RequiredOption', {'ai_enum': ['WordPress\\AiClient\\Providers\\Models\\Enums\\OptionEnum', opt_name]}, 0.5])
+            ropts = [{'ref': 'ro'}]
+        ops.append(['new', 'mr', 'ModelRequirements', caps, seq(ropts)])
+        mr_arg = {'ref': 'mr'} if rng.random() < .9 else rng.choice([None, hx('bad')])
+        if method == 'findModelsMetadataForSupport':
+            ops.append(['call', 'r', 'findModelsMetadataForSupport', mr_arg])
+        else:
+            ops.append(['call', 'r', 'findProviderModelsMetadataForSupport', prov_arg(), mr_arg])
+    elif method == 'getProviderModel':
+        mid = rng.choice([hx('m-text'), hx('m-img'), hx('missing'), 123, None])
+        if rng.random() < .4:
+            ops.append(['new', 'mc', 'ModelConfig'])
+            ops.append(['call', 'r', 'getProviderModel', prov_arg(), mid, {'ref': 'mc'}])
+        elif rng.random() < .15:
+            ops.append(['call', 'r', 'getProviderModel', prov_arg(), mid, hx('bad')])
+        else:
+            ops.append(['call', 'r', 'getProviderModel', prov_arg(), mid])
+    elif method == 'bindModelDependencies':
+        kind = rng.choice(['capable', 'dummy', 'bad'])
+        if kind == 'capable':
+            ops.append(['new', 'm', 'CapableModel', hx('m-text'), hx('test-a')])
+            ops.append(['call', 'r', 'bindModelDependencies', {'ref': 'm'}])
+        elif kind == 'dummy':
+            ops.append(['new', 'm', 'DummyModel', hx('m-1')])
+            ops.append(['call', 'r', 'bindModelDependencies', {'ref': 'm'}])
+        else:
+            ops.append(['call', 'r', 'bindModelDependencies', rng.choice([None, hx('bad')])])
+    elif method == 'setHttpTransporter':
+        if rng.random() < .8:
+            ops.append(['new', 't', 'DummyTransporter'])
+            ops.append(['call', 'r', 'setHttpTransporter', {'ref': 't'}])
+        else:
+            ops.append(['call', 'r', 'setHttpTransporter', rng.choice([None, hx('bad'), 42])])
+    elif method == 'setProviderRequestAuthentication':
+        ops.append(['new', 'auth', 'ApiKeyRequestAuthentication', hx('secret-key')])
+        auth_arg = {'ref': 'auth'} if rng.random() < .85 else rng.choice([None, hx('bad')])
+        ops.append(['call', 'r', 'setProviderRequestAuthentication', prov_arg(), auth_arg])
+        ops.append(['call', 'r', 'getProviderRequestAuthentication', hx('test-a')])
+    elif method == 'getProviderRequestAuthentication':
+        if rng.random() < .45:
+            ops.append(['new', 'auth', 'ApiKeyRequestAuthentication', hx('k-123')])
+            ops.append(['call', 'r', 'setProviderRequestAuthentication', hx('test-a'), {'ref': 'auth'}])
+        ops.append(['call', 'r', 'getProviderRequestAuthentication', prov_arg()])
+    return {'ai_http': 1, 'ops': ops}
+
+
+def ai_client_program(rng, method):
+    ops = [['static', 'AiClientReset', 'reset']]
+    if method == 'defaultRegistry':
+        ops.append(['static', 'AiClient', 'defaultRegistry'])
+        if rng.random() < .5:
+            ops.append(['static', 'AiClient', 'defaultRegistry'])
+    elif method in ('setEventDispatcher', 'getEventDispatcher'):
+        if rng.random() < .6:
+            ops.append(['new', 'd', 'DummyDispatcher'])
+            arg = {'ref': 'd'} if rng.random() < .75 else rng.choice([None, hx('bad'), 123])
+            ops.append(['static', 'AiClient', 'setEventDispatcher', arg])
+        ops.append(['static', 'AiClient', 'getEventDispatcher'])
+    elif method in ('setCache', 'getCache'):
+        if rng.random() < .6:
+            ops.append(['new', 'c', 'DummyAiCache'])
+            arg = {'ref': 'c'} if rng.random() < .75 else rng.choice([None, hx('bad'), 123])
+            ops.append(['static', 'AiClient', 'setCache', arg])
+        ops.append(['static', 'AiClient', 'getCache'])
+    elif method == 'isConfigured':
+        kind = rng.choice(['avail_true', 'avail_false', 'str_unknown', 'bad_obj', 'bad_int', 'bad_null'])
+        if kind == 'avail_true':
+            ops.append(['new', 'a', 'DummyAvailability', True])
+            ops.append(['static', 'AiClient', 'isConfigured', {'ref': 'a'}])
+        elif kind == 'avail_false':
+            ops.append(['new', 'a', 'DummyAvailability', False])
+            ops.append(['static', 'AiClient', 'isConfigured', {'ref': 'a'}])
+        elif kind == 'str_unknown':
+            ops.append(['static', 'AiClient', 'isConfigured', rng.choice([hx('test-a'), hx('unknown'), hx('')])])
+        elif kind == 'bad_obj':
+            ops.append(['new', 'd', 'DummyDispatcher'])
+            ops.append(['static', 'AiClient', 'isConfigured', {'ref': 'd'}])
+        elif kind == 'bad_int':
+            ops.append(['static', 'AiClient', 'isConfigured', 42])
+        else:
+            ops.append(['static', 'AiClient', 'isConfigured', None])
+    elif method == 'prompt':
+        if rng.random() < .4:
+            ops.append(['new', 'd', 'DummyDispatcher'])
+            ops.append(['static', 'AiClient', 'setEventDispatcher', {'ref': 'd'}])
+        p = rng.choice([hx('Hello'), None, hx(''), 123])
+        if rng.random() < .4:
+            ops.append(['new', 'r', 'ProviderRegistry'])
+            ops.append(['static', 'AiClient', 'prompt', p, {'ref': 'r'}])
+        elif rng.random() < .15:
+            ops.append(['static', 'AiClient', 'prompt', p, hx('bad')])
+        else:
+            ops.append(['static', 'AiClient', 'prompt', p])
+    elif method == 'message':
+        ops.append(['static', 'AiClient', 'message', rng.choice([hx('hi'), None, hx(''), 123, seq([])])])
+    else:
+        # generateResult, generateTextResult, generateImageResult,
+        # convertTextToSpeechResult, generateSpeechResult, generateVideoResult
+        p = rng.choice([hx('Hello world'), hx(''), None])
+        mk = rng.choice(['capable', 'dummy', 'config', 'null', 'bad'])
+        if mk == 'capable':
+            ops.append(['new', 'm', 'CapableModel', hx('m-1'), hx('test-a')])
+            m_arg = {'ref': 'm'}
+        elif mk == 'dummy':
+            ops.append(['new', 'm', 'DummyModel', hx('m-dummy')])
+            m_arg = {'ref': 'm'}
+        elif mk == 'config':
+            ops.append(['new', 'mc', 'ModelConfig'])
+            m_arg = {'ref': 'mc'}
+        elif mk == 'null':
+            m_arg = None
+        else:
+            m_arg = rng.choice([hx('bad'), 42])
+        if rng.random() < .35:
+            ops.append(['new', 'r', 'ProviderRegistry'])
+            ops.append(['static', 'AiClient', method, p, m_arg, {'ref': 'r'}])
+        elif rng.random() < .15:
+            ops.append(['static', 'AiClient', method, p, m_arg, hx('bad')])
+        else:
+            ops.append(['static', 'AiClient', method, p, m_arg])
+    return {'ai_http': 1, 'ops': ops}
+
+
 GENERATORS = {
     'HeadersCollection': hc_program,
     'RequestOptions': ro_program,
@@ -2157,6 +2323,8 @@ GENERATORS = {
     'SpFileClient': sp_file_client_program,
     'SpPsr18Client': sp_psr18_client_program,
     'SpMisc': sp_misc_program,
+    'ProviderRegistry': provider_registry_program,
+    'AiClient': ai_client_program,
     'BeforeGenerateResultEvent': before_event_program,
     'AfterGenerateResultEvent': after_event_program,
 }

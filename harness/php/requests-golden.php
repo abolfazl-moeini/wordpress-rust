@@ -1293,6 +1293,123 @@ function wprs_rq_ai_http_program(array $in) {
             public static function reset(): bool { return true; }
         }');
     }
+    if (!class_exists('WprsDummyHttpTransporter', false)) {
+        eval('
+        class WprsDummyHttpTransporter implements \\WordPress\\AiClient\\Providers\\Http\\Contracts\\HttpTransporterInterface {
+            public function send(\\WordPress\\AiClient\\Providers\\Http\\DTO\\Request $request, ?\\WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions $options = null): \\WordPress\\AiClient\\Providers\\Http\\DTO\\Response {
+                return new \\WordPress\\AiClient\\Providers\\Http\\DTO\\Response(200, [], "");
+            }
+        }
+        class WprsDummyAvailability implements \\WordPress\\AiClient\\Providers\\Contracts\\ProviderAvailabilityInterface {
+            public bool $configured;
+            public function __construct(bool $configured = true) { $this->configured = $configured; }
+            public function isConfigured(): bool { return $this->configured; }
+        }
+        class WprsDummyAiCache implements \\WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface {
+            public function get($key, $default = null) { return $default; }
+            public function set($key, $value, $ttl = null) { return true; }
+            public function delete($key) { return true; }
+            public function clear() { return true; }
+            public function getMultiple($keys, $default = null) { return []; }
+            public function setMultiple($values, $ttl = null) { return true; }
+            public function deleteMultiple($keys) { return true; }
+            public function has($key) { return false; }
+        }
+        class WprsCapableAiModel implements
+            \\WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface,
+            \\WordPress\\AiClient\\Providers\\Models\\TextGeneration\\Contracts\\TextGenerationModelInterface,
+            \\WordPress\\AiClient\\Providers\\Models\\ImageGeneration\\Contracts\\ImageGenerationModelInterface,
+            \\WordPress\\AiClient\\Providers\\Models\\TextToSpeechConversion\\Contracts\\TextToSpeechConversionModelInterface,
+            \\WordPress\\AiClient\\Providers\\Models\\SpeechGeneration\\Contracts\\SpeechGenerationModelInterface,
+            \\WordPress\\AiClient\\Providers\\Models\\VideoGeneration\\Contracts\\VideoGenerationModelInterface
+        {
+            public string $id;
+            public string $providerId;
+            public function __construct(string $id = "m-capable", string $providerId = "test-a") { $this->id = $id; $this->providerId = $providerId; }
+            public function metadata(): \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata {
+                return new \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata($this->id, $this->id, [], []);
+            }
+            public function providerMetadata(): \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata {
+                return new \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata($this->providerId, $this->providerId, \\WordPress\\AiClient\\Providers\\Enums\\ProviderTypeEnum::cloud());
+            }
+            public function setConfig(\\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig $config): void {}
+            public function getConfig(): \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig { return new \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig(); }
+            private function mkResult(\\WordPress\\AiClient\\Messages\\DTO\\MessagePart $part): \\WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult {
+                $msg = new \\WordPress\\AiClient\\Messages\\DTO\\ModelMessage([$part]);
+                $cand = new \\WordPress\\AiClient\\Results\\DTO\\Candidate($msg, \\WordPress\\AiClient\\Results\\Enums\\FinishReasonEnum::stop());
+                return new \\WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult("res-1", [$cand], new \\WordPress\\AiClient\\Results\\DTO\\TokenUsage(1, 2, 3), $this->providerMetadata(), $this->metadata());
+            }
+            public function generateTextResult(array $prompt): \\WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult {
+                return $this->mkResult(new \\WordPress\\AiClient\\Messages\\DTO\\MessagePart("ok-text"));
+            }
+            public function streamGenerateTextResult(array $prompt): \\Generator { yield $this->generateTextResult($prompt); }
+            public function generateImageResult(array $prompt): \\WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult {
+                return $this->mkResult(new \\WordPress\\AiClient\\Messages\\DTO\\MessagePart(new \\WordPress\\AiClient\\Files\\DTO\\File("https://example.com/img.png", "image/png")));
+            }
+            public function convertTextToSpeechResult(array $prompt): \\WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult {
+                return $this->mkResult(new \\WordPress\\AiClient\\Messages\\DTO\\MessagePart(new \\WordPress\\AiClient\\Files\\DTO\\File("https://example.com/audio.mp3", "audio/mpeg")));
+            }
+            public function generateSpeechResult(array $prompt): \\WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult {
+                return $this->mkResult(new \\WordPress\\AiClient\\Messages\\DTO\\MessagePart(new \\WordPress\\AiClient\\Files\\DTO\\File("https://example.com/audio.mp3", "audio/mpeg")));
+            }
+            public function generateVideoResult(array $prompt): \\WordPress\\AiClient\\Results\\DTO\\GenerativeAiResult {
+                return $this->mkResult(new \\WordPress\\AiClient\\Messages\\DTO\\MessagePart(new \\WordPress\\AiClient\\Files\\DTO\\File("https://example.com/video.mp4", "video/mp4")));
+            }
+        }
+        class WprsTestDirA implements \\WordPress\\AiClient\\Providers\\Contracts\\ModelMetadataDirectoryInterface {
+            public function listModelMetadata(): array {
+                return [
+                    new \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata("m-text", "Text Model", [\\WordPress\\AiClient\\Providers\\Models\\Enums\\CapabilityEnum::textGeneration()], [new \\WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption(\\WordPress\\AiClient\\Providers\\Models\\Enums\\OptionEnum::temperature())]),
+                    new \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata("m-img", "Image Model", [\\WordPress\\AiClient\\Providers\\Models\\Enums\\CapabilityEnum::imageGeneration()], []),
+                ];
+            }
+            public function hasModelMetadata(string $modelId): bool { return in_array($modelId, ["m-text", "m-img"], true); }
+            public function getModelMetadata(string $modelId): \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata {
+                foreach ($this->listModelMetadata() as $m) { if ($m->getId() === $modelId) return $m; }
+                throw new \\WordPress\\AiClient\\Common\\Exception\\InvalidArgumentException("Model not found: $modelId");
+            }
+        }
+        class WprsTestDirB implements \\WordPress\\AiClient\\Providers\\Contracts\\ModelMetadataDirectoryInterface {
+            public function listModelMetadata(): array { return []; }
+            public function hasModelMetadata(string $modelId): bool { return false; }
+            public function getModelMetadata(string $modelId): \\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelMetadata {
+                throw new \\WordPress\\AiClient\\Common\\Exception\\InvalidArgumentException("Model not found: $modelId");
+            }
+        }
+        class WprsTestProviderA implements \\WordPress\\AiClient\\Providers\\Contracts\\ProviderInterface {
+            public static function metadata(): \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata {
+                return new \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata("test-a", "Test Provider A", \\WordPress\\AiClient\\Providers\\Enums\\ProviderTypeEnum::cloud(), null, \\WordPress\\AiClient\\Providers\\Http\\Enums\\RequestAuthenticationMethod::apiKey());
+            }
+            public static function model(string $modelId, ?\\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig $modelConfig = null): \\WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface {
+                if (!in_array($modelId, ["m-text", "m-img"], true)) {
+                    throw new \\WordPress\\AiClient\\Common\\Exception\\InvalidArgumentException("Model not found: $modelId");
+                }
+                return new WprsCapableAiModel($modelId, "test-a");
+            }
+            public static function availability(): \\WordPress\\AiClient\\Providers\\Contracts\\ProviderAvailabilityInterface { return new WprsDummyAvailability(true); }
+            public static function modelMetadataDirectory(): \\WordPress\\AiClient\\Providers\\Contracts\\ModelMetadataDirectoryInterface { return new WprsTestDirA(); }
+        }
+        class WprsTestProviderB implements \\WordPress\\AiClient\\Providers\\Contracts\\ProviderInterface {
+            public static function metadata(): \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata {
+                return new \\WordPress\\AiClient\\Providers\\DTO\\ProviderMetadata("test-b", "Test Provider B", \\WordPress\\AiClient\\Providers\\Enums\\ProviderTypeEnum::server(), null, null);
+            }
+            public static function model(string $modelId, ?\\WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig $modelConfig = null): \\WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface {
+                throw new \\WordPress\\AiClient\\Common\\Exception\\InvalidArgumentException("Model not found: $modelId");
+            }
+            public static function availability(): \\WordPress\\AiClient\\Providers\\Contracts\\ProviderAvailabilityInterface { return new WprsDummyAvailability(false); }
+            public static function modelMetadataDirectory(): \\WordPress\\AiClient\\Providers\\Contracts\\ModelMetadataDirectoryInterface { return new WprsTestDirB(); }
+        }
+        class WprsAiClientReset {
+            public static function reset(): bool {
+                foreach (["defaultRegistry", "eventDispatcher", "cache"] as $prop) {
+                    $p = new \\ReflectionProperty(\\WordPress\\AiClient\\AiClient::class, $prop);
+                    $p->setAccessible(true);
+                    $p->setValue(null, null);
+                }
+                return true;
+            }
+        }');
+    }
     if (!class_exists('WprsPsrResponseDouble', false)) {
         // Test double for the unscoped Psr\\Http\\Message\\ResponseInterface that SimplePie's Psr7Response is typed against.
         eval('class WprsPsrResponseDouble implements \\Psr\\Http\\Message\\ResponseInterface {
@@ -1375,6 +1492,12 @@ function wprs_rq_ai_http_program(array $in) {
         'DummyReqFactory' => 'WprsDummyPsr17ReqFactory',
         'DummyUriFactory' => 'WprsDummyPsr17UriFactory',
         'DateCb' => 'WprsDateCb',
+        'AiClient' => 'WordPress\\AiClient\\AiClient',
+        'DummyTransporter' => 'WprsDummyHttpTransporter',
+        'DummyAvailability' => 'WprsDummyAvailability',
+        'DummyAiCache' => 'WprsDummyAiCache',
+        'CapableModel' => 'WprsCapableAiModel',
+        'AiClientReset' => 'WprsAiClientReset',
     ];
     $tmpDir = isset($in['files']) ? wprs_psr7_tmp_init($in['files']) : null;
     $objs = [];

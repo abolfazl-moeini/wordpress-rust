@@ -4124,6 +4124,18 @@ fn ai_http_summary(v: &Value) -> Value {
             if class == wprs_http_client::simplepie::http_response::PSR_DOUBLE_CLASS {
                 return Value::Array(properties.clone());
             }
+            if class == wprs_http_client::ai_client::prompt_builder::REGISTRY_CLASS {
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"class".to_vec()),
+                    Value::String(class.as_bytes().to_vec()),
+                );
+                out.insert(
+                    Key::from_bytes(b"props".to_vec()),
+                    Value::Array(PhpArray::new()),
+                );
+                return Value::Array(out);
+            }
             let mut items: Vec<(Key, Value)> = properties
                 .iter()
                 .map(|(k, v)| (k.clone(), ai_http_summary(v)))

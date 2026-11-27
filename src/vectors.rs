@@ -2928,6 +2928,93 @@ const VECTORS: &[(&str, Replay)] = &[
         "WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::__clone",
         requests,
     ),
+    (
+        "WordPress\\AiClient\\Providers\\ProviderRegistry::registerProvider",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\ProviderRegistry::getRegisteredProviderIds",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\ProviderRegistry::hasProvider",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderClassName",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderId",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\ProviderRegistry::isProviderConfigured",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\ProviderRegistry::findModelsMetadataForSupport",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\ProviderRegistry::findProviderModelsMetadataForSupport",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderModel",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\ProviderRegistry::bindModelDependencies",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\ProviderRegistry::setHttpTransporter",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\ProviderRegistry::setProviderRequestAuthentication",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderRequestAuthentication",
+        requests,
+    ),
+    ("WordPress\\AiClient\\AiClient::defaultRegistry", requests),
+    (
+        "WordPress\\AiClient\\AiClient::setEventDispatcher",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\AiClient::getEventDispatcher",
+        requests,
+    ),
+    ("WordPress\\AiClient\\AiClient::setCache", requests),
+    ("WordPress\\AiClient\\AiClient::getCache", requests),
+    ("WordPress\\AiClient\\AiClient::isConfigured", requests),
+    ("WordPress\\AiClient\\AiClient::prompt", requests),
+    ("WordPress\\AiClient\\AiClient::message", requests),
+    ("WordPress\\AiClient\\AiClient::generateResult", requests),
+    (
+        "WordPress\\AiClient\\AiClient::generateTextResult",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\AiClient::generateImageResult",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\AiClient::convertTextToSpeechResult",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\AiClient::generateSpeechResult",
+        requests,
+    ),
+    (
+        "WordPress\\AiClient\\AiClient::generateVideoResult",
+        requests,
+    ),
     ("SimplePie\\Parse\\Date::__construct", requests),
     ("SimplePie\\Parse\\Date::get", requests),
     ("SimplePie\\Parse\\Date::parse", requests),

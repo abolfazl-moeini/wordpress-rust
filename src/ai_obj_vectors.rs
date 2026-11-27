@@ -6,6 +6,10 @@ use wprs_http_client::ai_client::model_config::ModelConfig;
 use wprs_http_client::ai_client::prompt_builder::{
     DISPATCHER_CLASS, PromptBuilder, REGISTRY_CLASS,
 };
+use wprs_http_client::ai_client::provider_registry::{
+    AiClient, ProviderRegistry, new_capable_model, new_dummy_availability, new_dummy_cache,
+    new_dummy_transporter, reset_ai_client,
+};
 use wprs_http_client::ai_client::providers::{
     ModelMetadata, ProviderMetadata, ProviderModelsMetadata, RequiredOption, SupportedOption,
     TokenUsage,
@@ -162,8 +166,12 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "SpFile" => SpFile::new(args).map(|o| o.to_value()),
         "RawTextResponse" => RawTextResponse::new(args).map(|o| o.to_value()),
         "Psr7Response" => Psr7Response::new(args).map(|o| o.to_value()),
-        "ProviderRegistry" => Ok(plain_object(REGISTRY_CLASS)),
+        "ProviderRegistry" => Ok(ProviderRegistry::new().to_value()),
         "DummyDispatcher" => Ok(plain_object(DISPATCHER_CLASS)),
+        "DummyTransporter" => Ok(new_dummy_transporter()),
+        "DummyAvailability" => Ok(new_dummy_availability(args)),
+        "DummyAiCache" => Ok(new_dummy_cache()),
+        "CapableModel" => Ok(new_capable_model(args)),
         "PromptBuilder" => PromptBuilder::new(args).map(|o| o.to_value()),
         _ => return None,
     })
@@ -627,6 +635,32 @@ pub fn call_object(
             *obj = o.to_value();
             res
         }
+        REGISTRY_CLASS => {
+            let mut o = ProviderRegistry::from_value(obj)?;
+            let res = match method {
+                "registerProvider" => o.register_provider(args).map(|()| Value::Null),
+                "getRegisteredProviderIds" => Ok(arr(o.get_registered_provider_ids())),
+                "hasProvider" => o.has_provider(args).map(Value::Bool),
+                "getProviderClassName" => o.get_provider_class_name(args).map(Value::String),
+                "getProviderId" => o.get_provider_id(args).map(Value::String),
+                "isProviderConfigured" => o.is_provider_configured(args).map(Value::Bool),
+                "findModelsMetadataForSupport" => o.find_models_metadata_for_support(args).map(arr),
+                "findProviderModelsMetadataForSupport" => {
+                    o.find_provider_models_metadata_for_support(args).map(arr)
+                }
+                "getProviderModel" => o.get_provider_model(args),
+                "bindModelDependencies" => o.bind_model_dependencies(args).map(|()| Value::Null),
+                "setHttpTransporter" => o.set_http_transporter(args).map(|()| Value::Null),
+                "getHttpTransporter" => o.get_http_transporter(),
+                "setProviderRequestAuthentication" => o
+                    .set_provider_request_authentication(args)
+                    .map(|()| Value::Null),
+                "getProviderRequestAuthentication" => o.get_provider_request_authentication(args),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
         _ => return None,
     })
 }
@@ -771,6 +805,35 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
         ("SpMisc", "entities_decode") => sp_misc::entities_decode(&arg(0)).map(Value::String),
         ("SpMisc", "get_element") => sp_misc::get_element(&arg(0), &arg(1)).map(arr),
         ("SpMisc", "silence_errors") => sp_misc::silence_errors(&arg(0), &arg(1)).map(Value::Bool),
+        ("AiClientReset", "reset") => Ok(Value::Bool(reset_ai_client())),
+        ("AiClient", "defaultRegistry") => Ok(AiClient::default_registry().to_value()),
+        ("AiClient", "setEventDispatcher") => {
+            AiClient::set_event_dispatcher(args).map(|()| Value::Null)
+        }
+        ("AiClient", "getEventDispatcher") => Ok(AiClient::get_event_dispatcher()),
+        ("AiClient", "setCache") => AiClient::set_cache(args).map(|()| Value::Null),
+        ("AiClient", "getCache") => Ok(AiClient::get_cache()),
+        ("AiClient", "isConfigured") => AiClient::is_configured(args).map(Value::Bool),
+        ("AiClient", "prompt") => AiClient::prompt(args),
+        ("AiClient", "message") => AiClient::message(args),
+        ("AiClient", "generateResult") => AiClient::generate_for("generateResult", None, args),
+        ("AiClient", "generateTextResult") => {
+            AiClient::generate_for("generateTextResult", Some("text_generation"), args)
+        }
+        ("AiClient", "generateImageResult") => {
+            AiClient::generate_for("generateImageResult", Some("image_generation"), args)
+        }
+        ("AiClient", "convertTextToSpeechResult") => AiClient::generate_for(
+            "convertTextToSpeechResult",
+            Some("text_to_speech_conversion"),
+            args,
+        ),
+        ("AiClient", "generateSpeechResult") => {
+            AiClient::generate_for("generateSpeechResult", Some("speech_generation"), args)
+        }
+        ("AiClient", "generateVideoResult") => {
+            AiClient::generate_for("generateVideoResult", Some("video_generation"), args)
+        }
         (
             "RequiredOption"
             | "SupportedOption"
