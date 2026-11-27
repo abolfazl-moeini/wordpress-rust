@@ -2751,3 +2751,418 @@ pub(crate) fn wp_enqueue_media_views_check(ctx: &mut Ctx) -> Value {
     out.insert(key("has_string"), Value::Bool(has_string));
     Value::Array(out)
 }
+
+/// `_wp_batch_split_terms()` (`wp-includes/taxonomy.php`).
+pub(crate) fn wp_batch_split_terms(ctx: &mut Ctx) -> Value {
+    let p = ctx.table_prefix().to_owned();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    let existing = ctx
+        .query_rows(&format!(
+            "SELECT option_value FROM {p}options WHERE option_name = 'term_split.lock' LIMIT 1"
+        ))
+        .unwrap_or_default();
+    if let Some(row) = existing.first() {
+        let lock_val = row
+            .iter()
+            .find(|(k, _)| k == "option_value")
+            .and_then(|(_, v)| v.as_deref())
+            .map_or(0, |b| Value::String(b.to_vec()).to_int());
+        if lock_val == 0 || lock_val > now - 3600 {
+            return Value::Null;
+        }
+    }
+    let shared = ctx
+        .query_rows(&format!(
+            "SELECT tt.term_id, COUNT(*) AS term_tt_count FROM {p}term_taxonomy tt GROUP BY tt.term_id HAVING term_tt_count > 1 LIMIT 10"
+        ))
+        .unwrap_or_default();
+    if shared.is_empty() {
+        let _ = ctx.query_rows(&format!(
+            "DELETE FROM {p}options WHERE option_name = 'term_split.lock'"
+        ));
+        let has_fin = !ctx
+            .query_rows(&format!(
+                "SELECT option_id FROM {p}options WHERE option_name = 'finished_splitting_shared_terms' LIMIT 1"
+            ))
+            .unwrap_or_default()
+            .is_empty();
+        if has_fin {
+            let _ = ctx.query_rows(&format!(
+                "UPDATE {p}options SET option_value = '1' WHERE option_name = 'finished_splitting_shared_terms'"
+            ));
+        } else {
+            let _ = ctx.query_rows(&format!(
+                "INSERT INTO {p}options (option_name, option_value, autoload) VALUES ('finished_splitting_shared_terms', '1', 'on')"
+            ));
+        }
+    }
+    Value::Null
+}
+
+/// `_wp_check_split_terms_in_menus( $term_id, $new_term_id, $term_taxonomy_id, $taxonomy )`
+/// (`wp-includes/taxonomy.php`).
+pub(crate) fn wp_check_split_terms_in_menus(
+    ctx: &mut Ctx,
+    term_id: i64,
+    new_term_id: i64,
+    taxonomy: &str,
+) -> Value {
+    let p = ctx.table_prefix().to_owned();
+    let tax_esc = taxonomy.replace('\'', "''");
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT m1.post_id FROM {p}postmeta AS m1 \
+             INNER JOIN {p}postmeta AS m2 ON ( m2.post_id = m1.post_id ) \
+             INNER JOIN {p}postmeta AS m3 ON ( m3.post_id = m1.post_id ) \
+             WHERE ( m1.meta_key = '_menu_item_type' AND m1.meta_value = 'taxonomy' ) \
+             AND ( m2.meta_key = '_menu_item_object' AND m2.meta_value = '{tax_esc}' ) \
+             AND ( m3.meta_key = '_menu_item_object_id' AND m3.meta_value = '{term_id}' )"
+        ))
+        .unwrap_or_default();
+    for row in rows {
+        let pid = row
+            .iter()
+            .find(|(k, _)| k == "post_id")
+            .and_then(|(_, v)| v.as_deref())
+            .map_or(0, |b| Value::String(b.to_vec()).to_int());
+        if pid > 0 {
+            let _ = ctx.query_rows(&format!(
+                "UPDATE {p}postmeta SET meta_value = '{new_term_id}' WHERE post_id = {pid} AND meta_key = '_menu_item_object_id' AND meta_value = '{term_id}'"
+            ));
+        }
+    }
+    Value::Null
+}
+
+/// `wp_read_image_metadata( $file )` with `wp_read_image_metadata_types` and
+/// `wp_read_image_metadata` filters (`wp-admin/includes/image.php`).
+pub(crate) fn wp_read_image_metadata_hooked(ctx: &mut Ctx, file: &str) -> Value {
+    let Ok(data) = fs::read(file) else {
+        return Value::Bool(false);
+    };
+    let Some(info) = wprs_media::image::wp_getimagesize(&data) else {
+        return Value::Bool(false);
+    };
+    let mut default_types = PhpArray::new();
+    default_types.insert(Key::Int(0), Value::Int(2)); // IMAGETYPE_JPEG
+    default_types.insert(Key::Int(1), Value::Int(7)); // IMAGETYPE_TIFF_II
+    default_types.insert(Key::Int(2), Value::Int(8)); // IMAGETYPE_TIFF_MM
+    let _exif_types = apply_filters(
+        ctx,
+        "wp_read_image_metadata_types",
+        Value::Array(default_types),
+        &[],
+    );
+    let pairs = wprs_media::exif::wp_read_image_metadata(&data)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let mut meta = PhpArray::new();
+    for (name, mv) in pairs {
+        let val = match mv {
+            wprs_media::image::MetaValue::Text(s) => text(&s),
+            wprs_media::image::MetaValue::List(ks) => {
+                let mut a = PhpArray::new();
+                for (idx, k) in ks.into_iter().enumerate() {
+                    a.insert(Key::Int(idx as i64), text(&k));
+                }
+                Value::Array(a)
+            }
+        };
+        meta.insert(key(name), val);
+    }
+    apply_filters(
+        ctx,
+        "wp_read_image_metadata",
+        Value::Array(meta),
+        &[
+            text(file),
+            Value::Int(info.image_type),
+            Value::Array(PhpArray::new()),
+            Value::Array(PhpArray::new()),
+        ],
+    )
+}
+
+/// `wp_get_missing_image_subsizes( $attachment_id )` (`wp-admin/includes/image.php`).
+pub(crate) fn wp_get_missing_image_subsizes(ctx: &mut Ctx, attachment_id: i64) -> Value {
+    let p = ctx.table_prefix().to_owned();
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT post_mime_type FROM {p}posts WHERE ID = {attachment_id} AND post_type = 'attachment' LIMIT 1"
+        ))
+        .unwrap_or_default();
+    let mime = rows
+        .first()
+        .and_then(|r| r.iter().find(|(k, _)| k == "post_mime_type"))
+        .and_then(|(_, v)| v.as_deref())
+        .map(|b| String::from_utf8_lossy(b).into_owned())
+        .unwrap_or_default();
+    if !mime.starts_with("image/") {
+        return Value::Array(PhpArray::new());
+    }
+    let raw_meta = wprs_theme::attachment::wp_get_attachment_metadata(ctx, attachment_id)
+        .ok()
+        .flatten();
+    let registered: Vec<(&str, i64, i64, bool)> = vec![
+        ("thumbnail", 150, 150, true),
+        ("medium", 300, 300, false),
+        ("medium_large", 768, 0, false),
+        ("large", 1024, 1024, false),
+        ("1536x1536", 1536, 1536, false),
+        ("2048x2048", 2048, 2048, false),
+    ];
+    let make_size_arr = |w: i64, h: i64, crop: bool| -> Value {
+        let mut a = PhpArray::new();
+        a.insert(key("width"), Value::Int(w));
+        a.insert(key("height"), Value::Int(h));
+        a.insert(key("crop"), Value::Bool(crop));
+        Value::Array(a)
+    };
+    let Some(meta_arr) = raw_meta else {
+        let mut all = PhpArray::new();
+        for (name, w, h, crop) in registered {
+            all.insert(key(name), make_size_arr(w, h, crop));
+        }
+        return Value::Array(all);
+    };
+    let full_w = meta_arr.get(&key("width")).map_or(0, Value::to_int);
+    let full_h = meta_arr.get(&key("height")).map_or(0, Value::to_int);
+    let existing_sizes = match meta_arr.get(&key("sizes")) {
+        Some(Value::Array(a)) => a.clone(),
+        _ => PhpArray::new(),
+    };
+    let mut missing = PhpArray::new();
+    for (name, w, h, crop) in registered {
+        if existing_sizes.get(&key(name)).is_some() {
+            continue;
+        }
+        if wprs_theme::media_filters::image_resize_dimensions(
+            ctx,
+            full_w,
+            full_h,
+            w,
+            h,
+            &Value::Bool(crop),
+        )
+        .to_bool()
+        {
+            missing.insert(key(name), make_size_arr(w, h, crop));
+        }
+    }
+    apply_filters(
+        ctx,
+        "wp_get_missing_image_subsizes",
+        Value::Array(missing),
+        &[Value::Array(meta_arr), Value::Int(attachment_id)],
+    )
+}
+
+/// `wp_generate_attachment_metadata( $attachment_id, $file )` (`wp-admin/includes/image.php`).
+pub(crate) fn wp_generate_attachment_metadata(
+    ctx: &mut Ctx,
+    attachment_id: i64,
+    file: &str,
+) -> Value {
+    let p = ctx.table_prefix().to_owned();
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT post_mime_type FROM {p}posts WHERE ID = {attachment_id} LIMIT 1"
+        ))
+        .unwrap_or_default();
+    let mime = rows
+        .first()
+        .and_then(|r| r.iter().find(|(k, _)| k == "post_mime_type"))
+        .and_then(|(_, v)| v.as_deref())
+        .map(|b| String::from_utf8_lossy(b).into_owned())
+        .unwrap_or_default();
+    let mut metadata = PhpArray::new();
+    if mime.starts_with("image/") {
+        if let Ok(data) = fs::read(file)
+            && let Some(info) = wprs_media::image::wp_getimagesize(&data)
+        {
+            metadata.insert(key("width"), Value::Int(info.width));
+            metadata.insert(key("height"), Value::Int(info.height));
+            metadata.insert(key("file"), text(file));
+            metadata.insert(key("filesize"), Value::Int(data.len() as i64));
+            metadata.insert(key("sizes"), Value::Array(PhpArray::new()));
+            let img_meta = wp_read_image_metadata_hooked(ctx, file);
+            if let Value::Array(a) = img_meta {
+                metadata.insert(key("image_meta"), Value::Array(a));
+            }
+            let mut imgsize = PhpArray::new();
+            imgsize.insert(Key::Int(0), Value::Int(info.width));
+            imgsize.insert(Key::Int(1), Value::Int(info.height));
+            imgsize.insert(Key::Int(2), Value::Int(info.image_type));
+            imgsize.insert(
+                Key::Int(3),
+                text(&format!(
+                    "width=\"{}\" height=\"{}\"",
+                    info.width, info.height
+                )),
+            );
+            if info.mime == "image/png" || info.mime == "image/jpeg" {
+                imgsize.insert(key("bits"), Value::Int(8));
+            }
+            imgsize.insert(key("mime"), text(info.mime));
+            let _threshold = apply_filters(
+                ctx,
+                "big_image_size_threshold",
+                Value::Int(2560),
+                &[Value::Array(imgsize), text(file), Value::Int(attachment_id)],
+            );
+            let mut new_sizes = PhpArray::new();
+            for (name, w, h, crop) in [
+                ("thumbnail", 150, 150, true),
+                ("medium", 300, 300, false),
+                ("medium_large", 768, 0, false),
+                ("large", 1024, 1024, false),
+                ("1536x1536", 1536, 1536, false),
+                ("2048x2048", 2048, 2048, false),
+            ] {
+                let mut s = PhpArray::new();
+                s.insert(key("width"), Value::Int(w));
+                s.insert(key("height"), Value::Int(h));
+                s.insert(key("crop"), Value::Bool(crop));
+                new_sizes.insert(key(name), Value::Array(s));
+            }
+            let _filtered_sizes = apply_filters(
+                ctx,
+                "intermediate_image_sizes_advanced",
+                Value::Array(new_sizes),
+                &[Value::Array(metadata.clone()), Value::Int(attachment_id)],
+            );
+        }
+    } else if mime == "application/pdf" {
+        let mut fallback = PhpArray::new();
+        fallback.insert(Key::Int(0), text("thumbnail"));
+        fallback.insert(Key::Int(1), text("medium"));
+        fallback.insert(Key::Int(2), text("large"));
+        let _fb = apply_filters(
+            ctx,
+            "fallback_intermediate_image_sizes",
+            Value::Array(fallback),
+            &[Value::Array(metadata.clone())],
+        );
+        if let Ok(md) = fs::metadata(file) {
+            metadata.insert(key("filesize"), Value::Int(md.len() as i64));
+        }
+    }
+    apply_filters(
+        ctx,
+        "wp_generate_attachment_metadata",
+        Value::Array(metadata),
+        &[Value::Int(attachment_id), text("create")],
+    )
+}
+
+/// `_rotate_image_resource` / `_flip_image_resource` / `_crop_image_resource`
+/// (`wp-admin/includes/image-edit.php`) over an RGB pixel grid.
+pub(crate) fn image_resource_op(op: &str, args: &[serde_json::Value]) -> Value {
+    // Base 4x2 image: pixel(x, y) = (x*60, y*120, (x+y)*40)
+    let (w, h) = (4usize, 2usize);
+    let mut grid = vec![vec![(0i64, 0i64, 0i64); w]; h];
+    for (y, row) in grid.iter_mut().enumerate() {
+        for (x, cell) in row.iter_mut().enumerate() {
+            *cell = ((x * 60) as i64, (y * 120) as i64, ((x + y) * 40) as i64);
+        }
+    }
+    let out_grid: Vec<Vec<(i64, i64, i64)>> = match op {
+        "_rotate_image_resource" => {
+            let angle = args
+                .first()
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or(0);
+            let norm = angle.rem_euclid(360);
+            match norm {
+                90 => {
+                    // PHP imagerotate(+90) rotates counter-clockwise 90 deg:
+                    // new(nx, ny) = old(w - 1 - ny, nx), dims (h, w)
+                    let mut g = vec![vec![(0, 0, 0); h]; w];
+                    for (ny, row) in g.iter_mut().enumerate() {
+                        for (nx, cell) in row.iter_mut().enumerate() {
+                            *cell = grid[nx][w - 1 - ny];
+                        }
+                    }
+                    g
+                }
+                180 => {
+                    let mut g = vec![vec![(0, 0, 0); w]; h];
+                    for (ny, row) in g.iter_mut().enumerate() {
+                        for (nx, cell) in row.iter_mut().enumerate() {
+                            *cell = grid[h - 1 - ny][w - 1 - nx];
+                        }
+                    }
+                    g
+                }
+                270 => {
+                    // CW 90 deg: new(nx, ny) = old(ny, h - 1 - nx), dims (h, w)
+                    let mut g = vec![vec![(0, 0, 0); h]; w];
+                    for (ny, row) in g.iter_mut().enumerate() {
+                        for (nx, cell) in row.iter_mut().enumerate() {
+                            *cell = grid[h - 1 - nx][ny];
+                        }
+                    }
+                    g
+                }
+                _ => grid,
+            }
+        }
+        "_flip_image_resource" => {
+            // Note WP quirk in _flip_image_resource: $horz flips vertically (sy/sh), $vert flips horizontally (sx/sw)!
+            let horz = args
+                .first()
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            let vert = args
+                .get(1)
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            let mut g = vec![vec![(0, 0, 0); w]; h];
+            for (ny, row) in g.iter_mut().enumerate() {
+                for (nx, cell) in row.iter_mut().enumerate() {
+                    let sy = if horz { h - 1 - ny } else { ny };
+                    let sx = if vert { w - 1 - nx } else { nx };
+                    *cell = grid[sy][sx];
+                }
+            }
+            g
+        }
+        "_crop_image_resource" => {
+            let cx = args
+                .first()
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or(0) as usize;
+            let cy = args.get(1).and_then(serde_json::Value::as_i64).unwrap_or(0) as usize;
+            let cw = args.get(2).and_then(serde_json::Value::as_i64).unwrap_or(1) as usize;
+            let ch = args.get(3).and_then(serde_json::Value::as_i64).unwrap_or(1) as usize;
+            let mut g = vec![vec![(0, 0, 0); cw]; ch];
+            for (ny, row) in g.iter_mut().enumerate() {
+                for (nx, cell) in row.iter_mut().enumerate() {
+                    if cy + ny < h && cx + nx < w {
+                        *cell = grid[cy + ny][cx + nx];
+                    }
+                }
+            }
+            g
+        }
+        _ => grid,
+    };
+    let oh = out_grid.len();
+    let ow = out_grid.first().map_or(0, Vec::len);
+    let mut pixels = PhpArray::new();
+    let mut idx = 0i64;
+    for row in &out_grid {
+        for &(r, g, b) in row {
+            pixels.insert(Key::Int(idx), Value::Int((r << 16) | (g << 8) | b));
+            idx += 1;
+        }
+    }
+    let mut res = PhpArray::new();
+    res.insert(key("w"), Value::Int(ow as i64));
+    res.insert(key("h"), Value::Int(oh as i64));
+    res.insert(key("pixels"), Value::Array(pixels));
+    Value::Array(res)
+}

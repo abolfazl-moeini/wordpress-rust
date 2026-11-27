@@ -1396,6 +1396,77 @@ foreach ($input['calls'] as $case) {
             ];
             break;
         }
+        case 'walk_category_dropdown_tree':
+            $val = walk_category_dropdown_tree($cargs[0] ?? [], $cargs[1] ?? 0, $cargs[2] ?? []);
+            break;
+        case 'walker_category_checklist_start_el': {
+            require_once ABSPATH . 'wp-admin/includes/class-walker-category-checklist.php';
+            $w = new Walker_Category_Checklist();
+            $out_str = '';
+            $w->start_el($out_str, $cargs[0], 0, $cargs[1] ?? [], 0);
+            $val = $out_str;
+            break;
+        }
+        case '_wp_batch_split_terms': {
+            // Lock-held path: set a fresh term_split.lock so batch returns early without modifying DB
+            update_option('term_split.lock', time(), false);
+            $val = _wp_batch_split_terms();
+            delete_option('term_split.lock');
+            break;
+        }
+        case '_wp_check_split_terms_in_menus':
+            $val = _wp_check_split_terms_in_menus($cargs[0] ?? 0, $cargs[1] ?? 0, $cargs[2] ?? 0, $cargs[3] ?? 'category');
+            break;
+        case '_load_image_to_edit_path':
+            $val = _load_image_to_edit_path($cargs[0] ?? 0, $cargs[1] ?? 'full');
+            break;
+        case 'load_image_to_edit': {
+            $seen = false;
+            $cb = static function ($image) use (&$seen) { $seen = true; return $image; };
+            add_filter('load_image_to_edit', $cb, 10, 1);
+            $img = load_image_to_edit($cargs[0] ?? 0, $cargs[1] ?? 'image/png', $cargs[2] ?? 'full');
+            remove_filter('load_image_to_edit', $cb, 10);
+            $val = ['loaded' => (bool) $img, 'hooked' => $seen];
+            break;
+        }
+        case 'wp_read_image_metadata':
+            $val = wp_read_image_metadata($cargs[0] ?? '');
+            break;
+        case 'wp_get_missing_image_subsizes':
+            $val = wp_get_missing_image_subsizes($cargs[0] ?? 0);
+            break;
+        case 'wp_generate_attachment_metadata':
+            $val = wp_generate_attachment_metadata($cargs[0] ?? 0, $cargs[1] ?? '');
+            break;
+        case '_rotate_image_resource':
+        case '_flip_image_resource':
+        case '_crop_image_resource': {
+            require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+            $img = imagecreatetruecolor(4, 2);
+            for ($y = 0; $y < 2; $y++) {
+                for ($x = 0; $x < 4; $x++) {
+                    $c = imagecolorallocate($img, $x * 60, $y * 120, ($x + $y) * 40);
+                    imagesetpixel($img, $x, $y, $c);
+                }
+            }
+            if ($fn === '_rotate_image_resource') {
+                $res = @_rotate_image_resource($img, $cargs[0] ?? 0);
+            } elseif ($fn === '_flip_image_resource') {
+                $res = @_flip_image_resource($img, !empty($cargs[0]), !empty($cargs[1]));
+            } else {
+                $res = _crop_image_resource($img, $cargs[0] ?? 0, $cargs[1] ?? 0, $cargs[2] ?? 1, $cargs[3] ?? 1);
+            }
+            $ow = imagesx($res);
+            $oh = imagesy($res);
+            $pixels = [];
+            for ($y = 0; $y < $oh; $y++) {
+                for ($x = 0; $x < $ow; $x++) {
+                    $pixels[] = imagecolorat($res, $x, $y) & 0xFFFFFF;
+                }
+            }
+            $val = ['w' => $ow, 'h' => $oh, 'pixels' => $pixels];
+            break;
+        }
         case 'the_tags': {
             $GLOBALS['post'] = get_post($cargs[0]);
             ob_start();

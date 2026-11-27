@@ -1839,6 +1839,52 @@ def media_remaining_calls():
     return calls
 
 
+def image_walker_split_calls(fixture):
+    def cat(term_id, name, parent, count, desc='', slug=None):
+        return {'__class': 'stdClass', 'term_id': term_id, 'name': name, 'slug': slug or name.lower().replace(' ', '-'), 'parent': parent,
+                'count': count, 'description': desc, 'term_taxonomy_id': term_id + 100, 'taxonomy': 'category', 'term_group': 0}
+    cats = [cat(10, 'News', 0, 2, 'Top news'), cat(11, 'World', 10, 1, 'World news')]
+    calls = []
+    # Walker_Category hooks: category_description, category_list_link_attributes, category_css_class, list_cats
+    calls.append({'fn': 'walk_category_tree', 'args': [cats, 0, {'style': 'list', 'use_desc_for_title': 1}], 'record_hooks': ['category_description', 'category_list_link_attributes', 'category_css_class', 'list_cats']})
+    calls.append({'fn': 'walk_category_tree', 'args': [cats, 0, {'style': 'list', 'use_desc_for_title': 1}], 'filters': {'category_description': 'DESC', 'category_css_class': ['custom-cls']}, 'filter_patch_array': {'category_list_link_attributes': {'data-x': '1'}}})
+    # Walker_CategoryDropdown hook: list_cats
+    calls.append({'fn': 'walk_category_dropdown_tree', 'args': [cats, 0, {'value_field': 'term_id', 'selected': 0, 'show_count': 0}], 'record_hooks': ['list_cats']})
+    calls.append({'fn': 'walk_category_dropdown_tree', 'args': [cats, 0, {'value_field': 'term_id', 'selected': 0, 'show_count': 0}], 'filters': {'list_cats': 'OPT'}})
+    # Walker_Category_Checklist hook: the_category
+    calls.append({'fn': 'walker_category_checklist_start_el', 'args': [cats[0], {'taxonomy': 'category', 'list_only': True}], 'record_hooks': ['the_category']})
+    calls.append({'fn': 'walker_category_checklist_start_el', 'args': [cats[0], {'taxonomy': 'category', 'list_only': True}], 'filters': {'the_category': 'CHECKED'}})
+    # wp-includes/taxonomy.php: _wp_batch_split_terms, _wp_check_split_terms_in_menus
+    calls.append({'fn': '_wp_batch_split_terms', 'args': []})
+    calls.append({'fn': '_wp_check_split_terms_in_menus', 'args': [30, 99, 130, 'category']})
+    # wp-admin/includes/image.php: _load_image_to_edit_path + load_image_to_edit hooks
+    calls.append({'fn': '_load_image_to_edit_path', 'args': [2001, 'full'], 'record_hooks': ['load_image_to_edit_attachmenturl', 'load_image_to_edit_path']})
+    calls.append({'fn': '_load_image_to_edit_path', 'args': [2001, 'full'], 'filters': {'load_image_to_edit_path': '/custom/img.jpg'}})
+    if fixture is not None:
+        png_path = str(fixture / 'img.png')
+        calls.append({'fn': '_load_image_to_edit_path', 'args': [2001, 'thumbnail'], 'filters': {'get_attached_file': png_path}, 'record_hooks': ['load_image_to_edit_filesystempath']})
+        calls.append({'fn': 'load_image_to_edit', 'args': [2002, 'image/png', 'full'], 'filters': {'load_image_to_edit_path': png_path}})
+        # wp_read_image_metadata + wp_read_image_metadata_types + wp_read_image_metadata
+        calls.append({'fn': 'wp_read_image_metadata', 'args': [png_path], 'record_hooks': ['wp_read_image_metadata_types', 'wp_read_image_metadata']})
+        calls.append({'fn': 'wp_read_image_metadata', 'args': [png_path], 'filters': {'wp_read_image_metadata': {'title': 'Custom'}}})
+        # wp_generate_attachment_metadata on image: big_image_size_threshold + intermediate_image_sizes_advanced
+        calls.append({'fn': 'wp_generate_attachment_metadata', 'args': [2002, png_path], 'record_hooks': ['big_image_size_threshold', 'intermediate_image_sizes_advanced', 'wp_generate_attachment_metadata']})
+    # wp_get_missing_image_subsizes + hook
+    calls.append({'fn': 'wp_get_missing_image_subsizes', 'args': [2001], 'record_hooks': ['wp_get_missing_image_subsizes']})
+    calls.append({'fn': 'wp_get_missing_image_subsizes', 'args': [2002], 'filters': {'wp_get_missing_image_subsizes': {'extra': {'width': 50, 'height': 50, 'crop': False}}}})
+    calls.append({'fn': 'wp_get_missing_image_subsizes', 'args': [2003]})
+    # wp_generate_attachment_metadata: PDF (fallback_intermediate_image_sizes + wp_generate_attachment_metadata)
+    calls.append({'fn': 'wp_generate_attachment_metadata', 'args': [2003, '/nonexistent-wprs.pdf'], 'record_hooks': ['fallback_intermediate_image_sizes', 'wp_generate_attachment_metadata']})
+    # wp-admin/includes/image-edit.php: _rotate_image_resource, _flip_image_resource, _crop_image_resource
+    for angle in (0, 90, 180, 270):
+        calls.append({'fn': '_rotate_image_resource', 'args': [angle]})
+    for h, v in ((False, False), (True, False), (False, True), (True, True)):
+        calls.append({'fn': '_flip_image_resource', 'args': [h, v]})
+    calls.append({'fn': '_crop_image_resource', 'args': [1, 0, 2, 2]})
+    calls.append({'fn': '_crop_image_resource', 'args': [0, 1, 3, 1]})
+    return calls
+
+
 def media_filter_calls():
     calls = []
     for fn, hook in (('wp_get_audio_extensions', 'wp_audio_extensions'), ('wp_get_video_extensions', 'wp_video_extensions')):
@@ -2238,20 +2284,20 @@ def make_file_fixture(local):
 
 
 def cases(native, root, local, binary, config, selected, fetch=None):
-    if selected is None or selected == 'taxonomy-api:file-helpers':
+    if selected is None or selected in ('taxonomy-api:file-helpers', 'taxonomy-api:image-walker-split'):
         fixture = make_file_fixture(local)
-        file_calls = file_helper_calls(fixture)
+        file_calls = file_helper_calls(fixture) if selected in (None, 'taxonomy-api:file-helpers') else []
     else:
         fixture, file_calls = None, []
     try:
-        return _cases(native, root, local, binary, config, selected, file_calls)
+        return _cases(native, root, local, binary, config, selected, file_calls, fixture)
     finally:
         if fixture is not None:
             import shutil
             shutil.rmtree(fixture, ignore_errors=True)
 
 
-def _cases(native, root, local, binary, config, selected, file_calls):
+def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
         + run_suite('taxonomy-api:taxonomy-class', native, root, local, binary, config, selected, taxonomy_class_calls())
@@ -2279,6 +2325,7 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:media-more', native, root, local, binary, config, selected, media_more_calls())
         + run_suite('taxonomy-api:media-templates', native, root, local, binary, config, selected, media_templates_calls())
         + run_suite('taxonomy-api:media-remaining', native, root, local, binary, config, selected, media_remaining_calls())
+        + run_suite('taxonomy-api:image-walker-split', native, root, local, binary, config, selected, image_walker_split_calls(fixture))
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

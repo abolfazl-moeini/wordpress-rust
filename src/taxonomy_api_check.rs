@@ -1597,6 +1597,74 @@ fn dispatch(
         "wp_enqueue_media_views_check" => {
             crate::admin::media_ops::wp_enqueue_media_views_check(ctx)
         }
+        "walk_category_dropdown_tree" => {
+            match crate::category_template::walk_category_dropdown_tree(
+                ctx,
+                &[arg(0), arg(1), arg(2)],
+            ) {
+                Ok(b) => Value::String(b),
+                Err(e) => error_entry(&e),
+            }
+        }
+        "walker_category_checklist_start_el" => {
+            let mut out = Vec::new();
+            let mut counters = std::collections::HashMap::new();
+            crate::checklist_walkers::WalkerCategoryChecklist::start_el(
+                ctx,
+                &mut out,
+                &arg(0),
+                &arg(1),
+                &mut counters,
+            );
+            Value::String(out)
+        }
+        "_wp_batch_split_terms" => crate::admin::media_ops::wp_batch_split_terms(ctx),
+        "_wp_check_split_terms_in_menus" => crate::admin::media_ops::wp_check_split_terms_in_menus(
+            ctx,
+            arg(0).to_int(),
+            arg(1).to_int(),
+            args.get(3).and_then(Json::as_str).unwrap_or("category"),
+        ),
+        "_load_image_to_edit_path" => {
+            let att_id = arg(0).to_int();
+            let size = if args.len() > 1 { arg(1) } else { text("full") };
+            match crate::admin::image_edit::_load_image_to_edit_path(ctx, att_id, &size) {
+                Ok(Some(s)) => text(&s),
+                Ok(None) => Value::Bool(false),
+                Err(e) => error_entry(&e),
+            }
+        }
+        "load_image_to_edit" => {
+            let att_id = arg(0).to_int();
+            let mime = args.get(1).and_then(Json::as_str).unwrap_or("image/png");
+            let size = if args.len() > 2 { arg(2) } else { text("full") };
+            let before = ctx.hooks.did_filter("load_image_to_edit");
+            let loaded =
+                match crate::admin::image_edit::load_image_to_edit(ctx, att_id, mime, &size) {
+                    Ok(Some(_)) => true,
+                    Ok(None) => false,
+                    Err(e) => return Ok(error_entry(&e)),
+                };
+            let hooked = ctx.hooks.did_filter("load_image_to_edit") > before;
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"loaded".to_vec()), Value::Bool(loaded));
+            out.insert(Key::from_bytes(b"hooked".to_vec()), Value::Bool(hooked));
+            Value::Array(out)
+        }
+        "wp_read_image_metadata" => {
+            let f = args.first().and_then(Json::as_str).unwrap_or("");
+            crate::admin::media_ops::wp_read_image_metadata_hooked(ctx, f)
+        }
+        "wp_get_missing_image_subsizes" => {
+            crate::admin::media_ops::wp_get_missing_image_subsizes(ctx, arg(0).to_int())
+        }
+        "wp_generate_attachment_metadata" => {
+            let f = args.get(1).and_then(Json::as_str).unwrap_or("");
+            crate::admin::media_ops::wp_generate_attachment_metadata(ctx, arg(0).to_int(), f)
+        }
+        "_rotate_image_resource" | "_flip_image_resource" | "_crop_image_resource" => {
+            crate::admin::media_ops::image_resource_op(name, args)
+        }
         "permastruct_rewrite_rules_hook" => {
             let rw = Rewrite::new("/%postname%/", "", "", 0, true);
             let rules = rw.rewrite_rules_with(&mut |hook, rs| {
