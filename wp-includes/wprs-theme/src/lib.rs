@@ -85,7 +85,7 @@ mod terms;
 pub mod theme_features;
 pub mod theme_info;
 pub mod theme_json;
-mod typography;
+pub mod typography;
 pub mod variations;
 mod video;
 mod widget_group;

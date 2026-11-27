@@ -1039,6 +1039,552 @@ fn dispatch(
             })
             .map_err(|_| QueryError::Unsupported("fs_direct temp dir"))?
         }
+        "file_ops" => {
+            use crate::admin::filesystem_direct as fsd;
+            let fs_direct = fsd::FsDirect {
+                chmod_file: 0o644,
+                chmod_dir: 0o755,
+            };
+            fsd::run_script(&arg(0), &mut |op, step_args| {
+                let b = |i: usize| {
+                    step_args
+                        .get(i)
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default()
+                };
+                match op {
+                    "copy_dir" => {
+                        let skip: Vec<Vec<u8>> = match step_args.get(2) {
+                            Some(Value::Array(a)) => {
+                                a.iter().map(|(_, v)| v.to_string_bytes()).collect()
+                            }
+                            _ => Vec::new(),
+                        };
+                        fsd::copy_dir(ctx, &fs_direct, &b(0), &b(1), &skip)
+                    }
+                    "move_dir" => fsd::move_dir(
+                        ctx,
+                        &fs_direct,
+                        &b(0),
+                        &b(1),
+                        step_args.get(2).is_some_and(Value::to_bool),
+                    ),
+                    "wp_opcache_invalidate" => Value::Bool(fsd::wp_opcache_invalidate(
+                        ctx,
+                        &b(0),
+                        step_args.get(1).is_some_and(Value::to_bool),
+                    )),
+                    "wp_opcache_invalidate_directory" => {
+                        fsd::wp_opcache_invalidate_directory(ctx, &fs_direct, &b(0));
+                        Value::Null
+                    }
+                    "get_filesystem_method" => {
+                        let a0 = step_args
+                            .first()
+                            .cloned()
+                            .unwrap_or_else(|| Value::Array(PhpArray::new()));
+                        let cdir = b(1);
+                        let allow = step_args.get(2).is_some_and(Value::to_bool);
+                        fsd::get_filesystem_method(ctx, &a0, &cdir, allow, b"<T>")
+                    }
+                    "WP_Filesystem" => {
+                        let a0 = step_args.first().cloned().unwrap_or(Value::Bool(false));
+                        let cdir = b(1);
+                        let allow = step_args.get(2).is_some_and(Value::to_bool);
+                        fsd::wp_filesystem(ctx, &a0, &cdir, allow, b"<ABSPATH>/", b"<T>")
+                    }
+                    "wp_zip_file_is_valid" => fsd::wp_zip_file_is_valid(ctx, &b(0)),
+                    "wp_tempnam" => {
+                        let fname = b(0);
+                        let dir = b(1);
+                        let default_dir = b(2);
+                        let path =
+                            crate::admin::file_ops::wp_tempnam(ctx, &fname, &dir, &default_dir);
+                        let path_s = String::from_utf8_lossy(&path).into_owned();
+                        let exists = std::path::Path::new(&path_s).is_file();
+                        let size = std::fs::metadata(&path_s).map_or(-1, |m| m.len() as i64);
+                        let base = path_s.rsplit('/').next().unwrap_or("");
+                        let len_ok = base.len() <= 252;
+                        let ends_tmp = base.ends_with(".tmp");
+                        // Strip the 6-char random suffix `-XXXXXX.tmp` for deterministic comparison.
+                        let prefix = if base.len() >= 11
+                            && base.ends_with(".tmp")
+                            && base.as_bytes()[base.len() - 11] == b'-'
+                        {
+                            &base[..base.len() - 11]
+                        } else {
+                            base
+                        };
+                        let mut out = PhpArray::new();
+                        put(&mut out, "exists", Value::Bool(exists));
+                        put(&mut out, "size", Value::Int(size));
+                        put(&mut out, "len_ok", Value::Bool(len_ok));
+                        put(&mut out, "ends_tmp", Value::Bool(ends_tmp));
+                        put(&mut out, "prefix_len", Value::Int(prefix.len() as i64));
+                        if !fname.is_empty() && fname != b"." && fname != b"/" && fname != b"\\" {
+                            put(&mut out, "prefix", text(prefix));
+                        }
+                        Value::Array(out)
+                    }
+                    "wp_handle_upload_error" => {
+                        let file = step_args.first().cloned().unwrap_or(Value::Null);
+                        let msg = step_args.get(1).cloned().unwrap_or_else(|| text(""));
+                        crate::admin::file_ops::wp_handle_upload_error(&file, msg)
+                    }
+                    "wp_handle_upload" => {
+                        let file = step_args.first().cloned().unwrap_or(Value::Null);
+                        let ov = step_args.get(1).cloned().unwrap_or(Value::Bool(false));
+                        let post_act = step_args.get(2).and_then(|v| match v {
+                            Value::Null => None,
+                            other => {
+                                Some(String::from_utf8_lossy(&other.to_string_bytes()).into_owned())
+                            }
+                        });
+                        let up_dir = b(3);
+                        crate::admin::file_ops::wp_handle_upload(
+                            ctx,
+                            &file,
+                            &ov,
+                            post_act.as_deref(),
+                            &up_dir,
+                            b"http://example.com/uploads",
+                            b"<ABSPATH>/",
+                        )
+                    }
+                    "wp_handle_sideload" => {
+                        let file = step_args.first().cloned().unwrap_or(Value::Null);
+                        let ov = step_args.get(1).cloned().unwrap_or(Value::Bool(false));
+                        let post_act = step_args.get(2).and_then(|v| match v {
+                            Value::Null => None,
+                            other => {
+                                Some(String::from_utf8_lossy(&other.to_string_bytes()).into_owned())
+                            }
+                        });
+                        let up_dir = b(3);
+                        crate::admin::file_ops::wp_handle_sideload(
+                            ctx,
+                            &file,
+                            &ov,
+                            post_act.as_deref(),
+                            &up_dir,
+                            b"http://example.com/uploads",
+                            b"<ABSPATH>/",
+                        )
+                    }
+                    "unzip_file" => {
+                        crate::admin::file_ops::unzip_file(ctx, Some(&fs_direct), &b(0), &b(1))
+                    }
+                    "unzip_no_fs" => crate::admin::file_ops::unzip_file(ctx, None, &b(0), &b(1)),
+                    "_unzip_file_ziparchive" => crate::admin::file_ops::_unzip_file_ziparchive(
+                        ctx,
+                        &fs_direct,
+                        &b(0),
+                        &b(1),
+                        Vec::new(),
+                    ),
+                    "_unzip_file_pclzip" => crate::admin::file_ops::_unzip_file_pclzip(
+                        ctx,
+                        &fs_direct,
+                        &b(0),
+                        &b(1),
+                        Vec::new(),
+                    ),
+                    "wp_read_audio_metadata" => {
+                        crate::admin::media_ops::wp_read_audio_metadata(ctx, &b(0))
+                    }
+                    "verify_file_signature" => {
+                        let sigs = step_args.get(1).cloned().unwrap_or(Value::Bool(false));
+                        let fname_err = step_args.get(2).and_then(|v| match v {
+                            Value::Bool(false) | Value::Null => None,
+                            other => Some(other.to_string_bytes()),
+                        });
+                        crate::admin::media_ops::verify_file_signature(
+                            ctx,
+                            &b(0),
+                            &sigs,
+                            fname_err.as_deref(),
+                        )
+                    }
+                    "download_url" => {
+                        let timeout = step_args.get(1).map_or(300, Value::to_int);
+                        let sig_ver = step_args.get(2).is_some_and(Value::to_bool);
+                        let tmp_dir = b(3);
+                        let mut r = crate::admin::media_ops::download_url(
+                            ctx,
+                            &b(0),
+                            timeout,
+                            sig_ver,
+                            &tmp_dir,
+                        );
+                        if let Value::String(ref path) = r {
+                            let s = String::from_utf8_lossy(path);
+                            let ok = std::path::Path::new(s.as_ref()).is_file();
+                            let _ = std::fs::remove_file(s.as_ref());
+                            Value::Bool(ok)
+                        } else {
+                            if let Value::Object {
+                                ref class,
+                                ref mut properties,
+                            } = r
+                                && class == "WP_Error"
+                                && let Some(Value::Array(ed)) =
+                                    properties.get_mut(&Key::from_bytes(b"error_data".to_vec()))
+                                && let Some(sf_val) =
+                                    ed.get(&Key::from_bytes(b"softfail-filename".to_vec()))
+                            {
+                                let sf =
+                                    String::from_utf8_lossy(&sf_val.to_string_bytes()).into_owned();
+                                let ok = std::path::Path::new(&sf).is_file();
+                                if ok {
+                                    let _ = std::fs::remove_file(&sf);
+                                }
+                                ed.insert(
+                                    Key::from_bytes(b"softfail-filename".to_vec()),
+                                    text(if ok { "<SOFTFAIL_FILE>" } else { "<MISSING>" }),
+                                );
+                            }
+                            r
+                        }
+                    }
+                    "write_bytes" => {
+                        // Hex-encoded raw bytes (e.g. minimal valid zip or corrupt zip).
+                        let hex = String::from_utf8_lossy(&b(1)).into_owned();
+                        let raw: Vec<u8> = (0..hex.len())
+                            .step_by(2)
+                            .filter_map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
+                            .collect();
+                        Value::Bool(
+                            std::fs::write(String::from_utf8_lossy(&b(0)).as_ref(), raw).is_ok(),
+                        )
+                    }
+                    other => fsd::call(&fs_direct, other, step_args, 0),
+                }
+            })
+            .map_err(|_| QueryError::Unsupported("file_ops temp dir"))?
+        }
+        "request_filesystem_credentials" => {
+            let form_post = bytes_arg(args, 0, "");
+            let fs_type = bytes_arg(args, 1, "");
+            let error = if args.len() > 2 {
+                arg(2)
+            } else {
+                Value::Bool(false)
+            };
+            let context = bytes_arg(args, 3, "");
+            let extra = if args.len() > 4 { arg(4) } else { Value::Null };
+            let allow = args.get(5).and_then(Json::as_bool).unwrap_or(false);
+            let pagenow = args.get(6).and_then(Json::as_str).unwrap_or("");
+            let (ret, echoed) = crate::admin::file_ops::request_filesystem_credentials(
+                ctx, &form_post, &fs_type, &error, &context, &extra, allow, pagenow,
+            );
+            let mut res = PhpArray::new();
+            put(&mut res, "return", ret);
+            put(&mut res, "echo", Value::String(echoed));
+            Value::Array(res)
+        }
+        "wp_print_request_filesystem_credentials_modal" => {
+            let pagenow = args.first().and_then(Json::as_str).unwrap_or("");
+            Value::String(
+                crate::admin::file_ops::wp_print_request_filesystem_credentials_modal(ctx, pagenow),
+            )
+        }
+        "wp_underscore_audio_template" => {
+            Value::String(crate::admin::file_ops::wp_underscore_audio_template(ctx))
+        }
+        "wp_underscore_video_template" => {
+            Value::String(crate::admin::file_ops::wp_underscore_video_template(ctx))
+        }
+        "is_gd_image" => Value::Bool(crate::admin::media_ops::is_gd_image(&arg(0))),
+        "wp_imagecreatetruecolor" => {
+            let img =
+                crate::admin::media_ops::wp_imagecreatetruecolor(arg(0).to_int(), arg(1).to_int());
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "is_gd",
+                Value::Bool(crate::admin::media_ops::is_gd_image(&img)),
+            );
+            if let Value::Object { properties, .. } = &img {
+                put(
+                    &mut out,
+                    "width",
+                    properties
+                        .get(&Key::from_bytes(b"width".to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Int(0)),
+                );
+                put(
+                    &mut out,
+                    "height",
+                    properties
+                        .get(&Key::from_bytes(b"height".to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Int(0)),
+                );
+            }
+            Value::Array(out)
+        }
+        "wp_is_client_side_media_processing_enabled" => Value::Bool(
+            crate::admin::media_ops::wp_is_client_side_media_processing_enabled(
+                ctx,
+                args.first().and_then(Json::as_bool).unwrap_or(false),
+                args.get(1).and_then(Json::as_str).unwrap_or(""),
+            ),
+        ),
+        "_wp_image_editor_choose" => {
+            let a0 = if args.is_empty() {
+                Value::Array(PhpArray::new())
+            } else {
+                arg(0)
+            };
+            crate::admin::media_ops::wp_image_editor_choose(ctx, &a0)
+        }
+        "media_upload_tabs" => crate::admin::media_ops::media_upload_tabs(ctx),
+        "the_media_upload_tabs" => {
+            let redir = args.first().and_then(Json::as_str);
+            let get_tab = args.get(1).and_then(Json::as_str);
+            let req_uri = args
+                .get(2)
+                .and_then(Json::as_str)
+                .unwrap_or("/wp-admin/media-upload.php");
+            Value::String(crate::admin::media_ops::the_media_upload_tabs(
+                ctx, redir, get_tab, req_uri,
+            ))
+        }
+        "get_image_send_to_editor" => {
+            let rel = if args.len() > 5 {
+                arg(5)
+            } else {
+                Value::Bool(false)
+            };
+            let size = if args.len() > 6 {
+                arg(6)
+            } else {
+                text("medium")
+            };
+            crate::admin::media_ops::get_image_send_to_editor(
+                ctx,
+                arg(0).to_int(),
+                &bytes_arg(args, 1, ""),
+                &bytes_arg(args, 2, ""),
+                &bytes_arg(args, 3, ""),
+                &bytes_arg(args, 4, ""),
+                &rel,
+                &size,
+                &bytes_arg(args, 7, ""),
+            )
+        }
+        "media_sideload_image" => {
+            let desc = if args.len() > 2 { arg(2) } else { Value::Null };
+            let ret_type = bytes_arg(args, 3, "html");
+            crate::admin::media_ops::media_sideload_image(
+                ctx,
+                &bytes_arg(args, 0, ""),
+                arg(1).to_int(),
+                &desc,
+                &ret_type,
+            )
+        }
+        "multisite_over_quota_message" => {
+            Value::String(crate::admin::media_ops::multisite_over_quota_message(100))
+        }
+        "get_compat_media_markup" => {
+            let att_id = arg(0).to_int();
+            let post_obj = arg(1);
+            let a2 = if args.len() > 2 { arg(2) } else { Value::Null };
+            crate::admin::media_ops::get_compat_media_markup(ctx, att_id, &post_obj, &a2, false)
+        }
+        "media_upload_form" => {
+            let errors = if args.is_empty() { Value::Null } else { arg(0) };
+            let post_id = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let mtype = args.get(2).and_then(Json::as_str).unwrap_or("");
+            let tab = args.get(3).and_then(Json::as_str).unwrap_or("");
+            Value::String(crate::admin::media_ops::media_upload_form(
+                ctx, &errors, post_id, mtype, tab,
+            ))
+        }
+        "media_upload_type_url_form" => {
+            let mtype = args.first().and_then(Json::as_str);
+            let post_id = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+            let req_uri = args
+                .get(2)
+                .and_then(Json::as_str)
+                .unwrap_or("/wp-admin/media-upload.php");
+            Value::String(crate::admin::media_ops::media_upload_type_url_form(
+                ctx, mtype, post_id, req_uri,
+            ))
+        }
+        "wp_plupload_default_settings" => {
+            Value::String(crate::admin::media_ops::wp_plupload_default_settings(ctx))
+        }
+        "get_media_items" => {
+            let errs = if args.len() > 1 { arg(1) } else { Value::Null };
+            Value::String(crate::admin::media_ops::get_media_items(
+                arg(0).to_int(),
+                &errs,
+            ))
+        }
+        "get_attachment_fields_to_edit" => {
+            let errs = if args.len() > 1 { arg(1) } else { Value::Null };
+            crate::admin::media_ops::get_attachment_fields_to_edit(ctx, &arg(0), &errs)
+        }
+        "wp_edit_theme_plugin_file" => crate::admin::media_ops::wp_edit_theme_plugin_file(&arg(0)),
+        "wp_media_attach_action" => {
+            let action = args.get(1).and_then(Json::as_str).unwrap_or("attach");
+            crate::admin::media_ops::wp_media_attach_action(arg(0).to_int(), action)
+        }
+        "media_buttons" => {
+            let ed = bytes_arg(args, 0, "content");
+            let inst = args.get(1).and_then(Json::as_i64).unwrap_or(1);
+            let enq = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+            Value::String(crate::admin::media_ops::media_buttons(ctx, &ed, inst, enq))
+        }
+        "attachment_submitbox_metadata" => Value::String(
+            crate::admin::media_ops::attachment_submitbox_metadata(ctx, &arg(0)),
+        ),
+        "media_handle_sideload" => {
+            crate::admin::media_ops::media_handle_sideload(ctx, &arg(0), b"/tmp")
+        }
+        "media_upload_form_handler" => crate::admin::media_ops::media_upload_form_handler(),
+        "_wp_check_for_scheduled_split_terms" => {
+            crate::admin::media_ops::wp_check_for_scheduled_split_terms(true)
+        }
+        "_wp_check_split_nav_menu_terms" => {
+            crate::admin::media_ops::wp_check_split_nav_menu_terms(&bytes_arg(args, 3, ""))
+        }
+        "post_format_rewrite_slug" => crate::admin::media_ops::post_format_rewrite_slug(ctx),
+        "wp_print_media_templates" => {
+            Value::String(crate::admin::media_ops::wp_print_media_templates(ctx))
+        }
+        "wp_get_image_encode_quality" => {
+            let size = if args.len() > 1 {
+                arg(1)
+            } else {
+                Value::Array(PhpArray::new())
+            };
+            let def_q = args.get(2).and_then(Json::as_i64);
+            Value::Int(crate::admin::media_ops::wp_get_image_encode_quality(
+                ctx,
+                &bytes_arg(args, 0, "image/jpeg"),
+                &size,
+                def_q,
+            ))
+        }
+        "wp_get_image_editor_output_format" => {
+            crate::admin::media_ops::wp_get_image_editor_output_format(
+                ctx,
+                &bytes_arg(args, 0, ""),
+                &bytes_arg(args, 1, ""),
+            )
+        }
+        "edit_form_image_editor" => Value::String(crate::admin::media_ops::edit_form_image_editor(
+            ctx,
+            &arg(0),
+        )),
+        "get_media_item" => Value::String(crate::admin::media_ops::get_media_item(
+            ctx,
+            arg(0).to_int(),
+        )),
+        "wp_get_attachment_image_src_icon" => {
+            crate::admin::media_ops::wp_get_attachment_image_src_icon(ctx)
+        }
+        "media_upload_gallery_form" => {
+            let post_id = args.first().and_then(Json::as_i64).unwrap_or(0);
+            let mtype = args.get(1).and_then(Json::as_str).unwrap_or("");
+            let tab = args.get(2).and_then(Json::as_str).unwrap_or("");
+            let req_uri = args.get(3).and_then(Json::as_str).unwrap_or("");
+            Value::String(crate::admin::media_ops::media_upload_gallery_form(
+                ctx, post_id, mtype, tab, req_uri,
+            ))
+        }
+        "permastruct_rewrite_rules_hook" => {
+            let rw = Rewrite::new("/%postname%/", "", "", 0, true);
+            let rules = rw.rewrite_rules_with(&mut |hook, rs| {
+                let mut arr = PhpArray::new();
+                for (k, v) in rs.0 {
+                    arr.insert(Key::from_bytes(k.into_bytes()), text(&v));
+                }
+                let filtered = wprs_hooks::apply_filters(ctx, hook, Value::Array(arr), &[]);
+                let mut out = Vec::new();
+                if let Value::Array(a) = filtered {
+                    for (k, v) in a.iter() {
+                        let ks = match k {
+                            Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                            Key::Int(n) => n.to_string(),
+                        };
+                        out.push((
+                            ks,
+                            String::from_utf8_lossy(&v.to_string_bytes()).into_owned(),
+                        ));
+                    }
+                }
+                Ok::<_, ()>(wprs_query::rewrite::Rules(out))
+            });
+            let found = rules.is_ok_and(|r| r.0.iter().any(|(k, _)| k == "custom-cat/?$"));
+            Value::Bool(found)
+        }
+        "the_tags" => {
+            let pid = arg(0);
+            let before = if args.len() > 1 { arg(1) } else { Value::Null };
+            let sep = if args.len() > 2 { arg(2) } else { text(", ") };
+            let after = if args.len() > 3 { arg(3) } else { text("") };
+            match crate::category_template::the_tags(ctx, &pid, &before, &sep, &after) {
+                Ok(out) => Value::String(out),
+                Err(e) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_error", text(&e));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_tag_cloud" => {
+            let a0 = if args.is_empty() { text("") } else { arg(0) };
+            match crate::category_template::wp_tag_cloud(ctx, reg, &a0) {
+                Ok((ret, echoed)) => {
+                    let mut out = PhpArray::new();
+                    put(&mut out, "return", ret);
+                    put(&mut out, "echo", Value::String(echoed));
+                    Value::Array(out)
+                }
+                Err(e) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_error", text(&e));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_list_categories" => {
+            let a0 = if args.is_empty() { text("") } else { arg(0) };
+            match crate::category_template::wp_list_categories(ctx, reg, &a0) {
+                Ok((ret, echoed)) => {
+                    let mut out = PhpArray::new();
+                    put(&mut out, "return", ret);
+                    put(&mut out, "echo", Value::String(echoed));
+                    Value::Array(out)
+                }
+                Err(e) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_error", text(&e));
+                    Value::Array(entry)
+                }
+            }
+        }
+        "wp_dropdown_categories" => {
+            let a0 = if args.is_empty() { text("") } else { arg(0) };
+            match crate::category_template::wp_dropdown_categories(ctx, reg, &a0) {
+                Ok((ret, echoed)) => {
+                    let mut out = PhpArray::new();
+                    put(&mut out, "return", ret);
+                    put(&mut out, "echo", Value::String(echoed));
+                    Value::Array(out)
+                }
+                Err(e) => {
+                    let mut entry = PhpArray::new();
+                    put(&mut entry, "wprs_error", text(&e));
+                    Value::Array(entry)
+                }
+            }
+        }
         "fs_base" => {
             use crate::admin::filesystem_direct as fsd;
             let fs_direct = fsd::FsDirect {
@@ -1068,6 +1614,13 @@ fn dispatch(
                     "wp_content_dir" => base.wp_content_dir(),
                     "wp_plugins_dir" => base.wp_plugins_dir(),
                     "wp_lang_dir" => base.wp_lang_dir(),
+                    "wp_themes_dir" => base.wp_themes_dir(None),
+                    "find_base_dir" => {
+                        base.find_base_dir(&bytes(0), step_args.get(1).is_some_and(Value::to_bool))
+                    }
+                    "get_base_dir" => {
+                        base.get_base_dir(&bytes(0), step_args.get(1).is_some_and(Value::to_bool))
+                    }
                     "find_folder" => base.find_folder(&bytes(0)),
                     "search_for_folder" => base.search_for_folder(
                         &bytes(0),
