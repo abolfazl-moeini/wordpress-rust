@@ -293,11 +293,148 @@ pub struct WpOEmbed {
     pub providers: Vec<ProviderEntry>,
 }
 
+#[derive(Default)]
+struct EarlyProviders {
+    add: Vec<ProviderEntry>,
+    remove: Vec<String>,
+}
+
+thread_local! {
+    static EARLY_PROVIDERS: std::cell::RefCell<EarlyProviders> =
+        std::cell::RefCell::new(EarlyProviders::default());
+}
+
+fn request_args_from_php(val: &Value, mut base: RequestArgs) -> RequestArgs {
+    if let Value::Array(arr) = val {
+        if let Some(v) = arr.get(&Key::from_bytes(b"timeout".to_vec())) {
+            let t = v.to_float();
+            if t > 0.0 {
+                base.timeout = Some(t);
+            }
+        }
+        if let Some(v) = arr.get(&Key::from_bytes(b"redirection".to_vec())) {
+            base.redirection = Some(v.to_int() as i32);
+        }
+        if let Some(v) = arr.get(&Key::from_bytes(b"limit_response_size".to_vec())) {
+            let n = v.to_int();
+            if n >= 0 {
+                base.limit_response_size = Some(n as usize);
+            }
+        }
+        if let Some(v) = arr.get(&Key::from_bytes(b"user-agent".to_vec())) {
+            base.user_agent = Some(String::from_utf8_lossy(&v.to_string_bytes()).into_owned());
+        }
+    }
+    base
+}
+
+/// Convert `OEmbedData` JSON map to a PHP associative array (`Value::Array`).
+pub fn oembed_data_to_php(data: &OEmbedData) -> Value {
+    fn json_to_val(v: &Json) -> Value {
+        match v {
+            Json::Null => Value::Null,
+            Json::Bool(b) => Value::Bool(*b),
+            Json::Number(n) => {
+                if let Some(i) = n.as_i64() {
+                    Value::Int(i)
+                } else if let Some(f) = n.as_f64() {
+                    Value::Float(f)
+                } else {
+                    Value::String(n.to_string().into_bytes())
+                }
+            }
+            Json::String(s) => Value::String(s.as_bytes().to_vec()),
+            Json::Array(items) => {
+                let mut arr = PhpArray::new();
+                for (i, item) in items.iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), json_to_val(item));
+                }
+                Value::Array(arr)
+            }
+            Json::Object(map) => {
+                let mut arr = PhpArray::new();
+                for (k, val) in map {
+                    arr.insert(Key::String(k.as_bytes().to_vec()), json_to_val(val));
+                }
+                Value::Array(arr)
+            }
+        }
+    }
+    let mut arr = PhpArray::new();
+    for (k, v) in data {
+        arr.insert(Key::String(k.as_bytes().to_vec()), json_to_val(v));
+    }
+    Value::Array(arr)
+}
+
 impl WpOEmbed {
-    /// Construct `WP_oEmbed` with the default sanctioned provider list and `oembed_providers` filter.
+    /// `WP_oEmbed::_add_provider_early( $format, $provider, $regex = false )`.
+    pub fn add_provider_early(format: &str, provider: &str, regex: bool) {
+        EARLY_PROVIDERS.with(|cell| {
+            let mut early = cell.borrow_mut();
+            if let Some(existing) = early.add.iter_mut().find(|p| p.match_mask == format) {
+                existing.endpoint = provider.to_string();
+                existing.is_regex = regex;
+            } else {
+                early.add.push(ProviderEntry {
+                    match_mask: format.to_string(),
+                    endpoint: provider.to_string(),
+                    is_regex: regex,
+                });
+            }
+        });
+    }
+
+    /// `WP_oEmbed::_remove_provider_early( $format )`.
+    pub fn remove_provider_early(format: &str) {
+        EARLY_PROVIDERS.with(|cell| {
+            cell.borrow_mut().remove.push(format.to_string());
+        });
+    }
+
+    /// `WP_oEmbed::sanitize_provider( $match_mask, $data )`.
+    pub fn sanitize_provider(match_mask: &Key, data: &Value) -> Option<ProviderEntry> {
+        let Key::String(mask_bytes) = match_mask else {
+            return None;
+        };
+        if mask_bytes.is_empty() {
+            return None;
+        }
+        let Value::Array(pair) = data else {
+            return None;
+        };
+        let Some(Value::String(ep_bytes)) = pair.get(&Key::Int(0)) else {
+            return None;
+        };
+        if ep_bytes.is_empty() {
+            return None;
+        }
+        let is_regex = pair.get(&Key::Int(1)).map(Value::to_bool).unwrap_or(false);
+        Some(ProviderEntry {
+            match_mask: String::from_utf8_lossy(mask_bytes).into_owned(),
+            endpoint: String::from_utf8_lossy(ep_bytes).into_owned(),
+            is_regex,
+        })
+    }
+
+    /// Construct `WP_oEmbed` with the default sanctioned provider list, early providers, and `oembed_providers` filter.
     pub fn new<C: HttpContext>(ctx: &mut C) -> Self {
         let home = ctx.home_url();
-        let initial = default_providers(&home);
+        let mut initial = default_providers(&home);
+        EARLY_PROVIDERS.with(|cell| {
+            let early = std::mem::take(&mut *cell.borrow_mut());
+            for p in early.add {
+                if let Some(existing) = initial.iter_mut().find(|e| e.match_mask == p.match_mask) {
+                    existing.endpoint = p.endpoint;
+                    existing.is_regex = p.is_regex;
+                } else {
+                    initial.push(p);
+                }
+            }
+            for rm in early.remove {
+                initial.retain(|p| p.match_mask != rm);
+            }
+        });
         let mut arr = PhpArray::new();
         for p in &initial {
             let mut pair = PhpArray::new();
@@ -312,27 +449,77 @@ impl WpOEmbed {
         let providers = if let Value::Array(map) = filtered {
             let mut out = Vec::new();
             for (k, v) in map.iter() {
-                let Key::String(mask_bytes) = k else {
-                    continue;
-                };
-                let Value::Array(pair) = v else {
-                    continue;
-                };
-                let Some(Value::String(ep_bytes)) = pair.get(&Key::Int(0)) else {
-                    continue;
-                };
-                let is_regex = pair.get(&Key::Int(1)).map(|b| b.to_bool()).unwrap_or(false);
-                out.push(ProviderEntry {
-                    match_mask: String::from_utf8_lossy(mask_bytes).into_owned(),
-                    endpoint: String::from_utf8_lossy(ep_bytes).into_owned(),
-                    is_regex,
-                });
+                if let Some(entry) = Self::sanitize_provider(k, v) {
+                    out.push(entry);
+                }
             }
             out
         } else {
             initial
         };
         Self { providers }
+    }
+
+    /// `WP_oEmbed::__call( $name, $arguments )`: exposes backward-compatibility private methods.
+    pub fn call_compat<C: HttpContext>(
+        &self,
+        ctx: &mut C,
+        name: &str,
+        arguments: &[Value],
+    ) -> Value {
+        match name {
+            "_fetch_with_format" => {
+                let url = arguments
+                    .first()
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default();
+                let format = arguments
+                    .get(1)
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default();
+                match self.fetch_with_format(ctx, &url, &format) {
+                    Ok(Some(data)) => oembed_data_to_php(&data),
+                    Ok(None) => Value::Bool(false),
+                    Err(code) => {
+                        let mut errors = PhpArray::new();
+                        let mut msgs = PhpArray::new();
+                        msgs.insert(Key::Int(0), Value::String(Vec::new()));
+                        errors.insert(Key::String(code.as_bytes().to_vec()), Value::Array(msgs));
+                        let mut props = PhpArray::new();
+                        props.insert(Key::from_bytes(b"errors".to_vec()), Value::Array(errors));
+                        props.insert(
+                            Key::from_bytes(b"error_data".to_vec()),
+                            Value::Array(PhpArray::new()),
+                        );
+                        Value::Object {
+                            class: "WP_Error".to_string(),
+                            properties: props,
+                        }
+                    }
+                }
+            }
+            "_parse_json" => {
+                let body = arguments
+                    .first()
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default();
+                match parse_json_oembed(&body) {
+                    Some(data) => oembed_data_to_php(&data),
+                    None => Value::Bool(false),
+                }
+            }
+            "_parse_xml" | "_parse_xml_body" => {
+                let body = arguments
+                    .first()
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default();
+                match parse_xml_oembed(&body) {
+                    Some(data) => oembed_data_to_php(&data),
+                    None => Value::Bool(false),
+                }
+            }
+            _ => Value::Bool(false),
+        }
     }
 
     /// Add a provider entry (`wp_oembed_add_provider`).
@@ -390,10 +577,24 @@ impl WpOEmbed {
 
     /// `WP_oEmbed::discover( $url )`: inspect `<link>` tags in the target URL's `<head>`.
     pub fn discover<C: HttpContext>(&self, ctx: &mut C, url: &str) -> Option<String> {
-        let args = RequestArgs {
-            limit_response_size: Some(153_600),
-            ..Default::default()
-        };
+        let mut php_args = PhpArray::new();
+        php_args.insert(
+            Key::from_bytes(b"limit_response_size".to_vec()),
+            Value::Int(153_600),
+        );
+        let filtered_args = apply_filters(
+            ctx,
+            "oembed_remote_get_args",
+            Value::Array(php_args),
+            &[Value::String(url.as_bytes().to_vec())],
+        );
+        let args = request_args_from_php(
+            &filtered_args,
+            RequestArgs {
+                limit_response_size: Some(153_600),
+                ..Default::default()
+            },
+        );
         let resp = wp_safe_remote_get(ctx, url, args).ok()?;
         let body = wp_remote_retrieve_body(&resp);
         if body.is_empty() {
@@ -405,13 +606,36 @@ impl WpOEmbed {
             _ => html_str.as_ref(),
         };
 
-        let linktypes = [
-            ("application/json+oembed", "json"),
-            ("text/xml+oembed", "xml"),
-            ("application/xml+oembed", "xml"),
-        ];
+        let mut default_lt = PhpArray::new();
+        default_lt.insert(
+            Key::from_bytes(b"application/json+oembed".to_vec()),
+            Value::String(b"json".to_vec()),
+        );
+        default_lt.insert(
+            Key::from_bytes(b"text/xml+oembed".to_vec()),
+            Value::String(b"xml".to_vec()),
+        );
+        default_lt.insert(
+            Key::from_bytes(b"application/xml+oembed".to_vec()),
+            Value::String(b"xml".to_vec()),
+        );
+        let filtered_lt = apply_filters(ctx, "oembed_linktypes", Value::Array(default_lt), &[]);
+        let mut linktypes: Vec<(String, String)> = Vec::new();
+        if let Value::Array(arr) = filtered_lt {
+            for (k, v) in arr.iter() {
+                if let Key::String(kb) = k {
+                    let fmt = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+                    if !fmt.is_empty() {
+                        linktypes.push((String::from_utf8_lossy(kb).into_owned(), fmt));
+                    }
+                }
+            }
+        }
         let head_lower = head.to_ascii_lowercase();
-        if !linktypes.iter().any(|(lt, _)| head_lower.contains(lt)) {
+        if !linktypes
+            .iter()
+            .any(|(lt, _)| head_lower.contains(&lt.to_ascii_lowercase()))
+        {
             return None;
         }
 
@@ -425,7 +649,7 @@ impl WpOEmbed {
             };
             let Some((_, fmt)) = linktypes
                 .iter()
-                .find(|(lt, _)| lt.eq_ignore_ascii_case(link_type))
+                .find(|(lt, _)| lt.as_str() == link_type.as_str())
             else {
                 continue;
             };
@@ -434,15 +658,59 @@ impl WpOEmbed {
             };
             let decoded =
                 String::from_utf8_lossy(&html_entity_decode_compat(href.as_bytes())).into_owned();
-            if *fmt == "json" {
+            if fmt == "json" {
                 json_provider = Some(decoded);
                 break;
-            } else if *fmt == "xml" && xml_provider.is_none() {
+            } else if fmt == "xml" && xml_provider.is_none() {
                 xml_provider = Some(decoded);
             }
         }
 
         json_provider.or(xml_provider)
+    }
+
+    /// `WP_oEmbed::_fetch_with_format( $provider_url_with_args, $format )`.
+    pub fn fetch_with_format<C: HttpContext>(
+        &self,
+        ctx: &mut C,
+        provider_url_with_args: &str,
+        format: &str,
+    ) -> Result<Option<OEmbedData>, &'static str> {
+        let Ok(full_url) = add_query_arg(
+            ctx,
+            &[(
+                b"format".to_vec(),
+                Value::String(format.as_bytes().to_vec()),
+            )],
+            provider_url_with_args.as_bytes(),
+        ) else {
+            return Ok(None);
+        };
+        let filtered_args = apply_filters(
+            ctx,
+            "oembed_remote_get_args",
+            Value::Array(PhpArray::new()),
+            &[Value::String(full_url.clone())],
+        );
+        let req_args = request_args_from_php(&filtered_args, RequestArgs::default());
+        let full_url_str = String::from_utf8_lossy(&full_url).into_owned();
+        let resp = match wp_safe_remote_get(ctx, &full_url_str, req_args) {
+            Ok(r) => r,
+            Err(_) => return Ok(None),
+        };
+        if wp_remote_retrieve_response_code(&resp) == 501 {
+            return Err("not-implemented");
+        }
+        let body = wp_remote_retrieve_body(&resp);
+        if body.is_empty() {
+            return Ok(None);
+        }
+        let body_str = String::from_utf8_lossy(body);
+        Ok(match format {
+            "json" => parse_json_oembed(&body_str),
+            "xml" => parse_xml_oembed(&body_str),
+            _ => None,
+        })
     }
 
     /// `WP_oEmbed::fetch( $provider, $url, $args )`.
@@ -487,35 +755,14 @@ impl WpOEmbed {
         let Value::String(prov_bytes) = filtered else {
             return None;
         };
+        let prov_str = String::from_utf8_lossy(&prov_bytes).into_owned();
 
         for format in ["json", "xml"] {
-            let full_url = add_query_arg(
-                ctx,
-                &[(
-                    b"format".to_vec(),
-                    Value::String(format.as_bytes().to_vec()),
-                )],
-                &prov_bytes,
-            )
-            .ok()?;
-            let full_url_str = String::from_utf8_lossy(&full_url).into_owned();
-            let resp = match wp_safe_remote_get(ctx, &full_url_str, RequestArgs::default()) {
-                Ok(r) => r,
+            match self.fetch_with_format(ctx, &prov_str, format) {
+                Err("not-implemented") => continue,
+                Ok(data) => return data,
                 Err(_) => return None,
-            };
-            if wp_remote_retrieve_response_code(&resp) == 501 {
-                continue;
             }
-            let body = wp_remote_retrieve_body(&resp);
-            if body.is_empty() {
-                return None;
-            }
-            let body_str = String::from_utf8_lossy(body);
-            return if format == "json" {
-                parse_json_oembed(&body_str)
-            } else {
-                parse_xml_oembed(&body_str)
-            };
         }
         None
     }

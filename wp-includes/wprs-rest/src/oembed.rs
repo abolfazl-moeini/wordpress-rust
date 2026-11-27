@@ -239,7 +239,6 @@ fn oembed_response_data<C: RestContext + 'static>(
     width: i64,
 ) -> Result<Option<RestResponse>, RestError> {
     for hook in [
-        "oembed_request_post_id",
         "oembed_min_max_width",
         "oembed_response_data",
         "is_post_embeddable",
@@ -252,6 +251,13 @@ fn oembed_response_data<C: RestContext + 'static>(
         require_unhooked(ctx, hook)?;
     }
     let post_id = url_to_postid(ctx, url)?;
+    let post_id = wprs_hooks::apply_filters(
+        ctx,
+        "oembed_request_post_id",
+        Value::Int(post_id),
+        &[Value::String(url.to_vec())],
+    )
+    .to_int();
     if post_id == 0 {
         return Ok(None);
     }
@@ -353,12 +359,6 @@ fn embed_response<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray) -> Out
 /// WP_oEmbed_Controller::get_proxy_item.
 fn proxy_response<C: RestContext + 'static>(ctx: &mut C, args: &PhpArray) -> Outcome {
     for hook in [
-        "pre_oembed_result",
-        "oembed_providers",
-        "oembed_fetch_url",
-        "oembed_remote_get_args",
-        "oembed_result",
-        "rest_oembed_ttl",
         "embed_handler_html",
         "wp_embed_handler_audio",
         "wp_embed_handler_video",
@@ -479,9 +479,6 @@ fn proxy_remote<C: RestContext + 'static>(
     url: &[u8],
     width: i64,
 ) -> Outcome {
-    for hook in ["oembed_result", "rest_oembed_ttl"] {
-        require_unhooked(ctx, hook)?;
-    }
     let url_str = String::from_utf8_lossy(url).into_owned();
     let maxheight = get(args, "maxheight").map(|v| wprs_php::absint(v).to_int());
     let discover = get(args, "discover").map(|v| v.to_bool()).unwrap_or(true);
@@ -498,9 +495,25 @@ fn proxy_remote<C: RestContext + 'static>(
             status: 404,
         }));
     };
-    let html_val = match client.data2html(ctx, &data, &url_str) {
-        Some(h) => serde_json::Value::String(h),
-        None => serde_json::Value::Bool(false),
+    let html_raw = match client.data2html(ctx, &data, &url_str) {
+        Some(h) => Value::String(h.into_bytes()),
+        None => Value::Bool(false),
+    };
+    let mut filter_args = args.clone();
+    filter_args.remove(&Key::from_bytes(b"url".to_vec()));
+    let html_filtered = wprs_hooks::apply_filters(
+        ctx,
+        "oembed_result",
+        html_raw,
+        &[
+            Value::String(url.to_vec()),
+            Value::Array(filter_args.clone()),
+        ],
+    );
+    let html_val = match html_filtered {
+        Value::String(s) => serde_json::Value::String(String::from_utf8_lossy(&s).into_owned()),
+        Value::Bool(b) => serde_json::Value::Bool(b),
+        _ => serde_json::Value::Bool(false),
     };
     data.insert("html".to_string(), html_val);
 
@@ -514,14 +527,151 @@ fn proxy_remote<C: RestContext + 'static>(
     let serialized = wprs_php::php_serialize(&Value::Array(cache_args))
         .map_err(|e| RestError::Unsupported(e.to_string()))?;
     let cache_key = format!("oembed_{}", wprs_php::functions::md5_hex(&serialized));
-    wprs_options::transients::set(
+    let ttl = wprs_hooks::apply_filters(
         ctx,
-        &cache_key,
-        Value::Array(out.clone()),
-        &Value::Int(86_400),
-    )?;
+        "rest_oembed_ttl",
+        Value::Int(86_400),
+        &[Value::String(url.to_vec()), Value::Array(filter_args)],
+    )
+    .to_int();
+    wprs_options::transients::set(ctx, &cache_key, Value::Array(out.clone()), &Value::Int(ttl))?;
 
     Ok(Ok(RestResponse::new(Value::Array(out))))
+}
+
+/// `WP_oEmbed_Controller` (`wp-includes/class-wp-oembed-controller.php`).
+#[derive(Debug, Default, Clone, Copy)]
+pub struct WpOEmbedController;
+
+impl WpOEmbedController {
+    pub fn new() -> Self {
+        Self
+    }
+
+    /// `WP_oEmbed_Controller::register_routes()`: returns route definitions for `/oembed/1.0/embed` and `/oembed/1.0/proxy`.
+    pub fn register_routes<C: RestContext>(&self, ctx: &mut C) -> PhpArray {
+        let maxwidth =
+            wprs_hooks::apply_filters(ctx, "oembed_default_width", Value::Int(600), &[]).to_int();
+        let mut embed_args = PhpArray::new();
+        embed_args.insert(
+            Key::from_bytes(b"url".to_vec()),
+            assoc(vec![
+                ("required", Value::Bool(true)),
+                ("type", text(b"string")),
+                ("format", text(b"uri")),
+            ]),
+        );
+        embed_args.insert(
+            Key::from_bytes(b"format".to_vec()),
+            assoc(vec![
+                ("default", text(b"json")),
+                ("sanitize_callback", text(b"wp_oembed_ensure_format")),
+            ]),
+        );
+        embed_args.insert(
+            Key::from_bytes(b"maxwidth".to_vec()),
+            assoc(vec![
+                ("default", Value::Int(maxwidth)),
+                ("sanitize_callback", text(b"absint")),
+            ]),
+        );
+
+        let mut proxy_enum = PhpArray::new();
+        proxy_enum.insert(Key::Int(0), text(b"json"));
+        proxy_enum.insert(Key::Int(1), text(b"xml"));
+
+        let mut proxy_args = PhpArray::new();
+        proxy_args.insert(
+            Key::from_bytes(b"url".to_vec()),
+            assoc(vec![
+                ("required", Value::Bool(true)),
+                ("type", text(b"string")),
+                ("format", text(b"uri")),
+            ]),
+        );
+        proxy_args.insert(
+            Key::from_bytes(b"format".to_vec()),
+            assoc(vec![
+                ("type", text(b"string")),
+                ("default", text(b"json")),
+                ("enum", Value::Array(proxy_enum)),
+            ]),
+        );
+        proxy_args.insert(
+            Key::from_bytes(b"maxwidth".to_vec()),
+            assoc(vec![
+                ("type", text(b"integer")),
+                ("default", Value::Int(maxwidth)),
+                ("sanitize_callback", text(b"absint")),
+            ]),
+        );
+        proxy_args.insert(
+            Key::from_bytes(b"maxheight".to_vec()),
+            assoc(vec![
+                ("type", text(b"integer")),
+                ("sanitize_callback", text(b"absint")),
+            ]),
+        );
+        proxy_args.insert(
+            Key::from_bytes(b"discover".to_vec()),
+            assoc(vec![
+                ("type", text(b"boolean")),
+                ("default", Value::Bool(true)),
+            ]),
+        );
+
+        let mut routes = PhpArray::new();
+        routes.insert(
+            Key::from_bytes(EMBED.as_bytes().to_vec()),
+            assoc(vec![
+                ("methods", text(b"GET")),
+                ("args", Value::Array(embed_args)),
+            ]),
+        );
+        routes.insert(
+            Key::from_bytes(PROXY.as_bytes().to_vec()),
+            assoc(vec![
+                ("methods", text(b"GET")),
+                ("args", Value::Array(proxy_args)),
+            ]),
+        );
+        routes
+    }
+
+    /// `WP_oEmbed_Controller::get_item( $request )`.
+    pub fn get_item<C: RestContext + 'static>(
+        &self,
+        ctx: &mut C,
+        request: &PhpArray,
+    ) -> Result<Result<Value, (&'static str, u16)>, RestError> {
+        match embed_response(ctx, request)? {
+            Ok(resp) => Ok(Ok(resp.data)),
+            Err(e) => Ok(Err((e.code, e.status))),
+        }
+    }
+
+    /// `WP_oEmbed_Controller::get_proxy_item_permissions_check()`.
+    pub fn get_proxy_item_permissions_check<C: RestContext>(
+        &self,
+        ctx: &mut C,
+    ) -> Result<Result<(), (&'static str, u16)>, RestError> {
+        if crate::can(ctx, b"edit_posts", &[])? {
+            return Ok(Ok(()));
+        }
+        Ok(Err(("rest_forbidden", crate::auth_required_code(ctx))))
+    }
+
+    /// `WP_oEmbed_Controller::get_proxy_item( $request )`.
+    pub fn get_proxy_item<C: RestContext + 'static>(
+        &self,
+        ctx: &mut C,
+        request: &PhpArray,
+    ) -> Result<Result<Value, (&'static str, u16)>, RestError> {
+        match proxy_response(ctx, request)? {
+            Ok(resp) => Ok(Ok(resp.data)),
+            Err(e) => Ok(Err((e.code, e.status))),
+        }
+    }
 }
 
 /// esc_html() and then SimpleXMLElement::addChild()'s text: the escaped
