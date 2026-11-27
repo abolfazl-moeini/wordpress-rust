@@ -22,17 +22,17 @@ pub(crate) fn reading_prepare(
     admin.parent_file = "options-general.php".into();
     // options_reading_add_js() on admin_head.
     admin.admin_head.push_str("<script>\n\tjQuery( function($) {\n\t\tvar section = $('#front-static-pages'),\n\t\t\tstaticPage = section.find('input:radio[value=\"page\"]'),\n\t\t\tselects = section.find('select'),\n\t\t\tcheck_disabled = function(){\n\t\t\t\tselects.prop( 'disabled', ! staticPage.prop('checked') );\n\t\t\t};\n\t\tcheck_disabled();\n\t\tsection.find( 'input:radio' ).on( 'change', check_disabled );\n\t} );\n</script>\n\t");
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "overview".into(),
         "Overview".into(),
         "<p>This screen contains the settings that affect the display of your content.</p><p>You can choose what&#8217;s displayed on the homepage of your site. It can be posts in reverse chronological order (classic blog), or a fixed/static page. To set a static homepage, you first need to create two <a href=\"post-new.php?post_type=page\">Pages</a>. One will become the homepage, and the other will be where your posts are displayed.</p><p>You can also control the display of your content in RSS feeds, including the maximum number of posts to display and whether to show full text or an excerpt. <a href=\"https://developer.wordpress.org/advanced-administration/wordpress/feeds/\">Learn more about feeds</a>.</p><p>You must click the Save Changes button at the bottom of the screen for new settings to take effect.</p>".into(),
     ));
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "site-visibility".into(),
         "Search engine visibility".into(),
         "<p>You can choose whether or not your site will be crawled by robots, ping services, and spiders. If you want those services to ignore your site, click the checkbox next to &#8220;Discourage search engines from indexing this site&#8221; and click the Save Changes button at the bottom of the screen.</p><p>Note that even when set to discourage search engines, your site is still visible on the web and not all search engines adhere to this directive.</p><p>When this setting is in effect, a reminder is shown in the At a Glance box of the Dashboard that says, &#8220;Search engines discouraged&#8221;, to remind you that you have directed search engines to not crawl your site.</p>".into(),
     ));
-    admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/settings-reading-screen/\">Documentation on Reading Settings</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+    admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/settings-reading-screen/\">Documentation on Reading Settings</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
     Ok(Ok(()))
 }
 
@@ -181,9 +181,9 @@ fn settings_screen(
     }
     admin.title = title.into();
     admin.parent_file = "options-general.php".into();
-    admin.screen.help_sidebar = format!(
+    admin.screen.set_help_sidebar(format!(
         "<p><strong>For more information:</strong></p><p>{docs}</p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>"
-    );
+    ));
     Ok(Ok(()))
 }
 
@@ -227,7 +227,7 @@ pub(crate) fn discussion_prepare(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "overview".into(),
         "Overview".into(),
         "<p>This screen provides many options for controlling the management and display of comments and links to your posts/pages. So many, in fact, they will not all fit here! :) Use the documentation links to get information on what each discussion setting does.</p><p>You must click the Save Changes button at the bottom of the screen for new settings to take effect.</p>".into(),
@@ -422,8 +422,7 @@ pub(crate) fn media_prepare(
     );
     admin
         .screen
-        .help_tabs
-        .push(("overview".into(), "Overview".into(), help));
+        .add_help(("overview".into(), "Overview".into(), help));
     Ok(Ok(()))
 }
 
@@ -475,17 +474,17 @@ pub(crate) fn writing_prepare(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "overview".into(),
         "Overview".into(),
         "<p>You can submit content in several different ways; this screen holds the settings for all of them. The top section controls the editor within the dashboard, while the rest control external publishing methods. For more information on any of these methods, use the documentation links.</p><p>You must click the Save Changes button at the bottom of the screen for new settings to take effect.</p>".into(),
     ));
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "options-postemail".into(),
         "Post Via Email".into(),
         "<p>Post via email settings allow you to send your WordPress installation an email with the content of your post. You must set up a secret email account with POP3 access to use this, and any mail received at this address will be posted, so it&#8217;s a good idea to keep this address very secret.</p>".into(),
     ));
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "options-services".into(),
         "Update Services".into(),
         "<p>If desired, WordPress will automatically alert various services of your new posts.</p>"

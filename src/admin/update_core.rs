@@ -343,8 +343,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     }
     admin.title = "WordPress Updates".into();
     admin.parent_file = "index.php".into();
-    admin.screen.help_tabs.push(("overview".into(), "Overview".into(), "<p>On this screen, you can update to the latest version of WordPress, as well as update your themes, plugins, and translations.</p><p>If an update is available, you&#8127;ll see a notification appear in the Toolbar and navigation menu. Keeping your site updated is important for security. It also makes the internet a safer place for you and your readers.</p>".into()));
-    admin.screen.help_tabs.push(("how-to-update".into(), "How to Update".into(), "<p><strong>WordPress</strong> &mdash; Updating your WordPress installation is a simple one-click procedure: just <strong>click on the &#8220;Update now&#8221; button</strong> when you are notified that a new version is available. In most cases, WordPress will automatically apply maintenance and security updates in the background for you.</p><p><strong>Themes and Plugins</strong> &mdash; To update individual themes or plugins from this screen, use the checkboxes to make your selection, then <strong>click on the appropriate &#8220;Update&#8221; button</strong>. To update all of your themes or plugins at once, you can check the box at the top of the section to select all before clicking the update button.</p>".into()));
+    admin.screen.add_help(("overview".into(), "Overview".into(), "<p>On this screen, you can update to the latest version of WordPress, as well as update your themes, plugins, and translations.</p><p>If an update is available, you&#8127;ll see a notification appear in the Toolbar and navigation menu. Keeping your site updated is important for security. It also makes the internet a safer place for you and your readers.</p>".into()));
+    admin.screen.add_help(("how-to-update".into(), "How to Update".into(), "<p><strong>WordPress</strong> &mdash; Updating your WordPress installation is a simple one-click procedure: just <strong>click on the &#8220;Update now&#8221; button</strong> when you are notified that a new version is available. In most cases, WordPress will automatically apply maintenance and security updates in the background for you.</p><p><strong>Themes and Plugins</strong> &mdash; To update individual themes or plugins from this screen, use the checkboxes to make your selection, then <strong>click on the appropriate &#8220;Update&#8221; button</strong>. To update all of your themes or plugins at once, you can check the box at the top of the section to select all before clicking the update button.</p>".into()));
     // wp_is_auto_update_enabled_for_type(): the updater is disabled.
     for hook in [
         "themes_auto_update_enabled",
@@ -355,10 +355,10 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     }
     let mut sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/dashboard-updates-screen/\">Documentation on Updating WordPress</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".to_string();
     if update_themes || update_plugins {
-        admin.screen.help_tabs.push(("rollback-plugins-themes".into(), "Restore Plugin or Theme".into(), "<p>This feature will create a temporary backup of a plugin or theme before it is upgraded. This backup is used to restore the plugin or theme back to its previous state if there is an error during the update process.</p><p>On systems with fewer resources, this may lead to server timeouts or resource limits being reached. If you encounter an issue during the update process, please create a support forum topic and reference <strong>Rollback</strong> in the issue title.</p>".into()));
+        admin.screen.add_help(("rollback-plugins-themes".into(), "Restore Plugin or Theme".into(), "<p>This feature will create a temporary backup of a plugin or theme before it is upgraded. This backup is used to restore the plugin or theme back to its previous state if there is an error during the update process.</p><p>On systems with fewer resources, this may lead to server timeouts or resource limits being reached. If you encounter an issue during the update process, please create a support forum topic and reference <strong>Rollback</strong> in the issue title.</p>".into()));
         sidebar.push_str("<p><a href=\"https://developer.wordpress.org/advanced-administration/wordpress/common-errors/\">Common Errors</a></p>");
     }
-    admin.screen.help_sidebar = sidebar;
+    admin.screen.set_help_sidebar(sidebar);
     match action.as_str() {
         "upgrade-core" => {}
         "do-core-upgrade" | "do-core-reinstall" => {

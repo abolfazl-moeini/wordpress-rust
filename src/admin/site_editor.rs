@@ -182,7 +182,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     }
     admin.title = "Editor".into();
     admin.parent_file = "themes.php".into();
-    admin.block_editor = true;
+    admin.screen.set_block_editor(true);
     admin.admin_body_class.push_str(" is-fullscreen-mode");
     let content = prepare(ctx, &mut admin, &request)?;
     let content = match content {

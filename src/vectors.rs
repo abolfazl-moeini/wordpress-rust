@@ -5911,6 +5911,9 @@ const VECTORS: &[(&str, Replay)] = &[
     ),
     ("print_embed_sharing_button", embed_template),
     ("_search_terms_tidy", deprecated_pure),
+    ("wp_register_alignment_support", block_supports_helpers),
+    ("wp_normalize_state_preset_vars", block_states_editor),
+    ("styles_for_block_core_search", core_block_helpers),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),
@@ -5946,6 +5949,51 @@ const VECTORS: &[(&str, Replay)] = &[
         scripts_wrappers,
     ),
     // Checklist walkers.
+    ("WP_Screen::in_admin", crate::screen_vectors::evaluate),
+    ("WP_Screen::get_option", crate::screen_vectors::evaluate),
+    ("WP_Screen::add_help_tab", crate::screen_vectors::evaluate),
+    (
+        "WP_Screen::render_screen_reader_content",
+        crate::screen_vectors::evaluate,
+    ),
+    ("add_menu_page", crate::plugin_api_vectors::evaluate),
+    ("get_admin_page_parent", crate::plugin_api_vectors::evaluate),
+    ("add_allowed_options", crate::plugin_api_vectors::evaluate),
+    ("get_plugin_data", crate::plugin_api_vectors::evaluate),
+    ("add_meta_box", crate::template_misc_vectors::evaluate),
+    (
+        "add_settings_section",
+        crate::template_misc_vectors::evaluate,
+    ),
+    ("get_submit_button", crate::template_misc_vectors::evaluate),
+    (
+        "extract_from_markers",
+        crate::template_misc_vectors::evaluate,
+    ),
+    (
+        "wp_make_theme_file_tree",
+        crate::template_misc_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::__construct",
+        crate::list_table_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::get_views_links",
+        crate::list_table_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::get_column_info",
+        crate::list_table_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::print_column_headers",
+        crate::list_table_vectors::evaluate,
+    ),
+    (
+        "WP_List_Table::single_row_columns",
+        crate::list_table_vectors::evaluate,
+    ),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),
@@ -6109,6 +6157,18 @@ fn embed_helpers(function: &str, input: Json) -> Result<Json> {
 
 fn deprecated_pure(function: &str, input: Json) -> Result<Json> {
     crate::deprecated_pure_vectors::evaluate(function, &input)
+}
+
+fn block_supports_helpers(function: &str, input: Json) -> Result<Json> {
+    crate::block_supports_helpers_vectors::evaluate(function, &input)
+}
+
+fn block_states_editor(function: &str, input: Json) -> Result<Json> {
+    crate::block_states_editor_vectors::evaluate(function, &input)
+}
+
+fn core_block_helpers(function: &str, input: Json) -> Result<Json> {
+    crate::core_block_helpers_vectors::evaluate(function, &input)
 }
 
 fn embed_template(function: &str, input: Json) -> Result<Json> {

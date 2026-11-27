@@ -189,22 +189,22 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     }
     admin.title = "Permalink Settings".into();
     admin.parent_file = "options-general.php".into();
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "overview".into(),
         "Overview".into(),
         "<p>Permalinks are the permanent URLs to your individual pages and blog posts, as well as your category and tag archives. A permalink is the web address used to link to your content. The URL to each post should be permanent, and never change &#8212; hence the name permalink.</p><p>This screen allows you to choose your permalink structure. You can choose from common settings or create custom URL structures.</p><p>You must click the Save Changes button at the bottom of the screen for new settings to take effect.</p>".into(),
     ));
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "permalink-settings".into(),
         "Permalink Settings".into(),
         "<p>Permalinks can contain useful information, such as the post date, title, or other elements. You can choose from any of the suggested permalink formats, or you can craft your own if you select Custom Structure.</p><p>If you pick an option other than Plain, your general URL path with structure tags (terms surrounded by <code>%</code>) will also appear in the custom structure field and your path can be further modified there.</p><p>When you assign multiple categories or tags to a post, only one can show up in the permalink: the lowest numbered category. This applies if your custom structure includes <code>%category%</code> or <code>%tag%</code>.</p><p>You must click the Save Changes button at the bottom of the screen for new settings to take effect.</p>".into(),
     ));
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "custom-structures".into(),
         "Custom Structures".into(),
         "<p>The Optional fields let you customize the &#8220;category&#8221; and &#8220;tag&#8221; base names that will appear in archive URLs. For example, the page listing all posts in the &#8220;Uncategorized&#8221; category could be <code>/topics/uncategorized</code> instead of <code>/category/uncategorized</code>.</p><p>You must click the Save Changes button at the bottom of the screen for new settings to take effect.</p>".into(),
     ));
-    admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/settings-permalinks-screen/\">Documentation on Permalinks Settings</a></p><p><a href=\"https://wordpress.org/documentation/article/customize-permalinks/\">Documentation on Using Permalinks</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+    admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/settings-permalinks-screen/\">Documentation on Permalinks Settings</a></p><p><a href=\"https://wordpress.org/documentation/article/customize-permalinks/\">Documentation on Using Permalinks</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
     if !writable() {
         return unsupported("options-permalink.php with a non-writable .htaccess");
     }
