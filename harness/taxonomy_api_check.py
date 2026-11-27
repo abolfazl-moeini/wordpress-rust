@@ -1362,7 +1362,8 @@ def fs_direct_calls():
     calls.append({'fn': 'fs_base', 'args': ['direct', [['stub', m] for m in stubs]]})
     calls.append({'fn': 'fs_base', 'args': ['direct', [['is_binary', t] for t in ('plain', '', 'tab\there', 'new\nline', '\x7f', 'caf\u00e9', '~ok ~')]]})
     calls.append({'fn': 'fs_base', 'args': ['direct', [['find_folder', '/a/b'], ['find_folder', 'C:\\win\\dir'], ['find_folder', ''], ['find_folder', '<T>/x/'],
-                                                       ['abspath'], ['wp_content_dir'], ['wp_plugins_dir'], ['wp_lang_dir']]]})
+                                                       ['abspath'], ['wp_content_dir'], ['wp_plugins_dir'], ['wp_lang_dir'],
+                                                       ['wp_themes_dir'], ['find_base_dir'], ['get_base_dir']]]})
     probe = [['mkdir', '<T>/a'], ['mkdir', '<T>/a/b'], ['mkdir', '<T>/a/b/c'], ['put_contents', '<T>/a/file', 'x'],
              ['find_folder', '<T>/a/b'], ['find_folder', '<T>/a/b/'], ['find_folder', '<T>/a/none'], ['find_folder', '<T>/a/file'],
              ['find_folder', 'a/b/c'], ['find_folder', 'b'], ['find_folder', 'nope/deeper'], ['find_folder', 'C:<T>/a'],
@@ -1371,7 +1372,365 @@ def fs_direct_calls():
              ['search_for_folder', 'x/y/z', '/'], ['find_folder', 'b']]
     for method in ('test', 'ssh2'):
         calls.append({'fn': 'fs_base', 'args': [method, probe]})
-    calls.append({'fn': 'fs_base', 'args': ['direct', probe + [['abspath'], ['wp_content_dir'], ['wp_plugins_dir'], ['wp_lang_dir']]]})
+    calls.append({'fn': 'fs_base', 'args': ['direct', probe + [['abspath'], ['wp_content_dir'], ['wp_plugins_dir'], ['wp_lang_dir'], ['wp_themes_dir'], ['find_base_dir'], ['get_base_dir']]]})
+    # file.php: copy_dir, move_dir, wp_opcache_invalidate/_directory, get_filesystem_method, WP_Filesystem, wp_zip_file_is_valid
+    # Minimal valid ZIP containing 1 file 'a.txt' with 'hi' (stored, uncompressed)
+    valid_zip_hex = (
+        '504b030414000000000000002100d8932806020000000200000005000000612e7478746869'
+        '504b0102140014000000000000002100d89328060200000002000000050000000000000000000000000000000000612e747874'
+        '504b0506000000000100010033000000250000000000'
+    )
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['mkdir', '<T>/src'], ['mkdir', '<T>/src/sub'], ['put_contents', '<T>/src/a.txt', 'hello'],
+        ['put_contents', '<T>/src/skip.txt', 'no'], ['put_contents', '<T>/src/sub/b.php', '<?php'],
+        ['copy_dir', '<T>/src', '<T>/dst', ['skip.txt']],
+        ['get_contents', '<T>/dst/a.txt'], ['exists', '<T>/dst/skip.txt'], ['get_contents', '<T>/dst/sub/b.php'],
+        ['copy_dir', '<T>/missing', '<T>/dst2'],
+        ['move_dir', '<T>/dst', '<T>/dst'],
+        ['mkdir', '<T>/existing'],
+        ['move_dir', '<T>/dst', '<T>/existing', False],
+        ['move_dir', '<T>/dst', '<T>/existing', True],
+        ['exists', '<T>/dst'], ['get_contents', '<T>/existing/a.txt'],
+        ['wp_opcache_invalidate', '<T>/existing/a.txt'],
+        ['wp_opcache_invalidate', '<T>/existing/sub/b.php'],
+        ['wp_opcache_invalidate_directory', '<T>/existing'],
+        ['wp_opcache_invalidate_directory', ''],
+        ['get_filesystem_method', [], '<T>', False],
+        ['WP_Filesystem', False, '<T>', False],
+        ['write_bytes', '<T>/good.zip', valid_zip_hex],
+        ['write_bytes', '<T>/bad.zip', '6e6f742061207a6970'],
+        ['wp_zip_file_is_valid', '<T>/good.zip'],
+        ['wp_zip_file_is_valid', '<T>/bad.zip'],
+        ['wp_zip_file_is_valid', '<T>/missing.zip'],
+    ]]})
+    calls.append({'fn': 'file_ops', 'args': [[['wp_opcache_invalidate', '/tmp/wprs-opcache-test.php']]], 'record_hooks': ['wp_opcache_invalidate_file']})
+    calls.append({'fn': 'file_ops', 'args': [[['wp_opcache_invalidate', '/tmp/wprs-opcache-test.php']]], 'filters': {'wp_opcache_invalidate_file': False}})
+    calls.append({'fn': 'file_ops', 'args': [[['get_filesystem_method', [], '/tmp', False]]], 'record_hooks': ['filesystem_method']})
+    calls.append({'fn': 'file_ops', 'args': [[['get_filesystem_method', [], '/tmp', False]]], 'filters': {'filesystem_method': 'custom'}})
+    calls.append({'fn': 'file_ops', 'args': [[['WP_Filesystem', False, '<T>', False]]], 'filters': {'filesystem_method': 'nonexistent_xyz'}})
+    calls.append({'fn': 'file_ops', 'args': [[['WP_Filesystem', False, '<T>', False]]], 'record_hooks': ['filesystem_method_file'], 'filters': {'filesystem_method': 'nonexistent_xyz'}})
+    calls.append({'fn': 'file_ops', 'args': [[['write_bytes', '<T>/good.zip', valid_zip_hex], ['wp_zip_file_is_valid', '<T>/good.zip']]], 'record_hooks': ['unzip_file_use_ziparchive']})
+    calls.append({'fn': 'file_ops', 'args': [[['write_bytes', '<T>/good.zip', valid_zip_hex], ['wp_zip_file_is_valid', '<T>/good.zip']]], 'filters': {'unzip_file_use_ziparchive': False}})
+    # category-template.php: the_tags, wp_tag_cloud, wp_list_categories, wp_dropdown_categories + hooks
+    calls.append({'fn': 'the_tags', 'args': [1002]})
+    calls.append({'fn': 'the_tags', 'args': [1002, 'Before: ', ' | ', ' :After']})
+    calls.append({'fn': 'the_tags', 'args': [99999]})
+    calls.append({'fn': 'wp_tag_cloud', 'args': [{'echo': False, 'taxonomy': 'category'}]})
+    calls.append({'fn': 'wp_tag_cloud', 'args': [{'echo': True, 'taxonomy': 'category'}]})
+    calls.append({'fn': 'wp_tag_cloud', 'args': [{'echo': False, 'taxonomy': 'category'}], 'record_hooks': ['wp_tag_cloud']})
+    calls.append({'fn': 'wp_tag_cloud', 'args': [{'echo': False, 'taxonomy': 'category'}], 'filters': {'wp_tag_cloud': '<cloud/>'}})
+    calls.append({'fn': 'wp_list_categories', 'args': [{'echo': False}]})
+    calls.append({'fn': 'wp_list_categories', 'args': [{'echo': True, 'title_li': ''}]})
+    calls.append({'fn': 'wp_list_categories', 'args': [{'echo': False, 'taxonomy': 'bogus_tax'}]})
+    calls.append({'fn': 'wp_list_categories', 'args': [{'echo': False}], 'record_hooks': ['wp_list_categories']})
+    calls.append({'fn': 'wp_list_categories', 'args': [{'echo': False}], 'filters': {'wp_list_categories': '<cats/>'}})
+    calls.append({'fn': 'wp_dropdown_categories', 'args': [{'echo': False}]})
+    calls.append({'fn': 'wp_dropdown_categories', 'args': [{'echo': True, 'show_option_all': 'All', 'show_option_none': 'None'}]})
+    calls.append({'fn': 'wp_dropdown_categories', 'args': [{'echo': False}], 'record_hooks': ['wp_dropdown_cats']})
+    calls.append({'fn': 'wp_dropdown_categories', 'args': [{'echo': False}], 'filters': {'wp_dropdown_cats': '<sel/>'}})
+    return calls
+
+
+def file_media_ops_calls():
+    calls = []
+    # Minimal valid ZIP containing 'a.txt' ('hi') (stored, method 0).
+    valid_zip_hex = (
+        '504b030414000000000000002100d8932806020000000200000005000000612e7478746869'
+        '504b0102140014000000000000002100d89328060200000002000000050000000000000000000000000000000000612e747874'
+        '504b0506000000000100010033000000250000000000'
+    )
+    # Empty ZIP (0 entries, valid EOCD).
+    empty_zip_hex = '504b0506000000000000000000000000000000000000'
+    # wp_tempnam
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['wp_tempnam', 'hello.txt', '<T>/', '<T>/'],
+        ['wp_tempnam', 'dir/sub/report.tar.gz', '<T>/', '<T>/'],
+        ['wp_tempnam', '', '<T>/', '<T>/'],
+        ['wp_tempnam', '.', '<T>/', '<T>/'],
+        ['wp_tempnam', 'a' * 260 + '.txt', '<T>/', '<T>/'],
+    ]]})
+    # wp_handle_upload_error, wp_handle_upload, wp_handle_sideload + hooks
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['wp_handle_upload_error', {'name': 'a.txt'}, 'Custom error'],
+        ['wp_handle_upload', {'name': 'a.txt', 'tmp_name': '<T>/in.txt', 'size': 5, 'error': 0}, False, None, '<T>/uploads'],
+        ['wp_handle_upload', {'name': 'a.txt', 'tmp_name': '<T>/in.txt', 'size': 5, 'error': 1}, {'test_form': False}, None, '<T>/uploads'],
+        ['wp_handle_upload', {'name': 'a.txt', 'tmp_name': '<T>/in.txt', 'size': 5, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+        ['wp_handle_upload', {'name': 'a.txt', 'error': 'Prefilter error'}, {'test_form': False}, None, '<T>/uploads'],
+        ['put_contents', '<T>/empty.txt', ''],
+        ['wp_handle_sideload', {'name': 'empty.txt', 'tmp_name': '<T>/empty.txt', 'size': 0, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+        ['put_contents', '<T>/bad.exe', 'MZ'],
+        ['wp_handle_sideload', {'name': 'bad.exe', 'tmp_name': '<T>/bad.exe', 'size': 2, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+        ['put_contents', '<T>/ok.txt', 'hello world'],
+        ['mkdir', '<T>/uploads'],
+        ['wp_handle_sideload', {'name': 'ok.txt', 'tmp_name': '<T>/ok.txt', 'size': 11, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+        ['get_contents', '<T>/uploads/ok.txt'],
+        ['exists', '<T>/ok.txt'],
+    ]]})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['mkdir', '<T>/uploads'],
+        ['put_contents', '<T>/h.txt', 'abc'],
+        ['wp_handle_sideload', {'name': 'h.txt', 'tmp_name': '<T>/h.txt', 'size': 3, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+    ]], 'filters': {'wp_handle_sideload_prefilter': {'name': 'h.txt', 'error': 'blocked by prefilter'}}})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['mkdir', '<T>/uploads'],
+        ['put_contents', '<T>/o.txt', 'abc'],
+        ['wp_handle_sideload', {'name': 'o.txt', 'tmp_name': '<T>/o.txt', 'size': 3, 'error': 0}, {'test_form': True}, None, '<T>/uploads'],
+    ]], 'filters': {'wp_handle_sideload_overrides': {'test_form': False}}})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['mkdir', '<T>/uploads'],
+        ['put_contents', '<T>/p.txt', 'abc'],
+        ['wp_handle_sideload', {'name': 'p.txt', 'tmp_name': '<T>/p.txt', 'size': 3, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+    ]], 'filters': {'pre_move_uploaded_file': True}})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['mkdir', '<T>/uploads'],
+        ['put_contents', '<T>/w.txt', 'abc'],
+        ['wp_handle_sideload', {'name': 'w.txt', 'tmp_name': '<T>/w.txt', 'size': 3, 'error': 0}, {'test_form': False}, None, '<T>/uploads'],
+    ]], 'filters': {'wp_handle_upload': {'file': 'filtered', 'url': 'u', 'type': 't'}}})
+    # unzip_file, _unzip_file_ziparchive, _unzip_file_pclzip + pre_unzip_file, unzip_file hooks
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['write_bytes', '<T>/good.zip', valid_zip_hex],
+        ['write_bytes', '<T>/empty.zip', empty_zip_hex],
+        ['write_bytes', '<T>/bad.zip', '6e6f74207a6970'],
+        ['unzip_no_fs', '<T>/good.zip', '<T>/out0'],
+        ['unzip_file', '<T>/good.zip', '<T>/out1'],
+        ['get_contents', '<T>/out1/a.txt'],
+        ['_unzip_file_ziparchive', '<T>/good.zip', '<T>/out2/'],
+        ['get_contents', '<T>/out2/a.txt'],
+        ['_unzip_file_pclzip', '<T>/good.zip', '<T>/out3/'],
+        ['get_contents', '<T>/out3/a.txt'],
+        ['_unzip_file_pclzip', '<T>/empty.zip', '<T>/out4/'],
+    ]]})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['write_bytes', '<T>/good.zip', valid_zip_hex],
+        ['unzip_file', '<T>/good.zip', '<T>/out_pre'],
+    ]], 'filters': {'pre_unzip_file': True}})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['write_bytes', '<T>/good.zip', valid_zip_hex],
+        ['unzip_file', '<T>/good.zip', '<T>/out_post'],
+    ]], 'filters': {'unzip_file': False}})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['write_bytes', '<T>/good.zip', valid_zip_hex],
+        ['unzip_file', '<T>/good.zip', '<T>/out_pcl'],
+        ['get_contents', '<T>/out_pcl/a.txt'],
+    ]], 'filters': {'unzip_file_use_ziparchive': False}})
+    # request_filesystem_credentials + wp_print_request_filesystem_credentials_modal + hooks
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/update.php', 'direct']})
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/update.php', 'ftpext', False, '', None, False, 'update.php']})
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/plugins.php', 'ftpext', True, '', None, False, 'plugins.php']})
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/update.php', 'ftpext'], 'filters': {'request_filesystem_credentials': True}})
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/update.php', 'ftpext'], 'record_hooks': ['request_filesystem_credentials']})
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/update.php', 'ftpext'], 'filters': {'fs_ftp_connection_types': {'ftp': 'FTP', 'ssh': 'SSH2'}}})
+    calls.append({'fn': 'request_filesystem_credentials', 'args': ['http://example.com/wp-admin/update.php', 'ftpext'], 'record_hooks': ['fs_ftp_connection_types']})
+    calls.append({'fn': 'wp_print_request_filesystem_credentials_modal', 'args': ['update.php']})
+    calls.append({'fn': 'wp_print_request_filesystem_credentials_modal', 'args': ['plugins.php'], 'filters': {'filesystem_method': 'ftpext'}})
+    # media-template.php: wp_underscore_audio_template, wp_underscore_video_template
+    calls.append({'fn': 'wp_underscore_audio_template', 'args': []})
+    calls.append({'fn': 'wp_underscore_audio_template', 'args': [], 'filters': {'wp_audio_extensions': ['mp3', 'ogg']}})
+    calls.append({'fn': 'wp_underscore_video_template', 'args': []})
+    calls.append({'fn': 'wp_underscore_video_template', 'args': [], 'filters': {'wp_video_extensions': ['mp4', 'webm']}})
+    return calls
+
+
+def media_ops_calls():
+    calls = []
+    # is_gd_image + wp_imagecreatetruecolor
+    for v in (None, False, True, 0, 42, 'gd', [], {'__class': 'stdClass'}):
+        calls.append({'fn': 'is_gd_image', 'args': [v]})
+    calls.append({'fn': 'wp_imagecreatetruecolor', 'args': [10, 8]})
+    # wp_is_client_side_media_processing_enabled + hook
+    calls.append({'fn': 'wp_is_client_side_media_processing_enabled', 'args': [False, 'example.com']})
+    calls.append({'fn': 'wp_is_client_side_media_processing_enabled', 'args': [True, 'example.com']})
+    calls.append({'fn': 'wp_is_client_side_media_processing_enabled', 'args': [False, 'localhost:8080']})
+    calls.append({'fn': 'wp_is_client_side_media_processing_enabled', 'args': [False, 'sub.localhost']})
+    calls.append({'fn': 'wp_is_client_side_media_processing_enabled', 'args': [False, 'example.com'], 'record_hooks': ['wp_client_side_media_processing_enabled']})
+    calls.append({'fn': 'wp_is_client_side_media_processing_enabled', 'args': [False, 'example.com'], 'filters': {'wp_client_side_media_processing_enabled': True}})
+    # _wp_image_editor_choose + wp_image_editors hook
+    calls.append({'fn': '_wp_image_editor_choose', 'args': [{}]})
+    calls.append({'fn': '_wp_image_editor_choose', 'args': [{'mime_type': 'image/png'}]})
+    calls.append({'fn': '_wp_image_editor_choose', 'args': [{'mime_type': 'application/pdf'}]})
+    calls.append({'fn': '_wp_image_editor_choose', 'args': [{}], 'record_hooks': ['wp_image_editors']})
+    calls.append({'fn': '_wp_image_editor_choose', 'args': [{}], 'filters': {'wp_image_editors': ['WP_Image_Editor_GD']}})
+    calls.append({'fn': '_wp_image_editor_choose', 'args': [{}], 'filters': {'wp_image_editors': []}})
+    # media_upload_tabs + the_media_upload_tabs + hooks
+    calls.append({'fn': 'media_upload_tabs', 'args': []})
+    calls.append({'fn': 'media_upload_tabs', 'args': [], 'record_hooks': ['media_upload_tabs']})
+    calls.append({'fn': 'media_upload_tabs', 'args': [], 'filters': {'media_upload_tabs': {'custom': 'Custom'}}})
+    calls.append({'fn': 'the_media_upload_tabs', 'args': [None, None, '/wp-admin/media-upload.php']})
+    calls.append({'fn': 'the_media_upload_tabs', 'args': ['gallery', None, '/wp-admin/media-upload.php']})
+    calls.append({'fn': 'the_media_upload_tabs', 'args': [None, 'library', '/wp-admin/media-upload.php']})
+    calls.append({'fn': 'the_media_upload_tabs', 'args': [None, None, '/wp-admin/media-upload.php'], 'record_hooks': ['media_upload_default_tab']})
+    calls.append({'fn': 'the_media_upload_tabs', 'args': [None, None, '/wp-admin/media-upload.php'], 'filters': {'media_upload_default_tab': 'library'}})
+    # get_image_send_to_editor + image_send_to_editor hook
+    calls.append({'fn': 'get_image_send_to_editor', 'args': [0, 'cap', 'title', 'none', 'https://example.com/a.jpg', True, 'medium', 'alt']})
+    calls.append({'fn': 'get_image_send_to_editor', 'args': [0, '', '', 'left', 'https://example.com/a.jpg', 'custom-rel', 'thumbnail', '']})
+    calls.append({'fn': 'get_image_send_to_editor', 'args': [0, 'cap', 't', 'none', 'https://example.com/a.jpg', False, 'medium', ''], 'record_hooks': ['image_send_to_editor']})
+    calls.append({'fn': 'get_image_send_to_editor', 'args': [0, '', '', 'none', '', False, 'medium', ''], 'filters': {'image_send_to_editor': '<img/>'}})
+    # media_sideload_image + image_sideload_extensions hook
+    calls.append({'fn': 'media_sideload_image', 'args': ['']})
+    calls.append({'fn': 'media_sideload_image', 'args': ['https://example.com/doc.pdf']})
+    calls.append({'fn': 'media_sideload_image', 'args': ['https://example.com/doc.pdf'], 'record_hooks': ['image_sideload_extensions']})
+    calls.append({'fn': 'media_sideload_image', 'args': ['https://example.com/photo.jpg'], 'filters': {'image_sideload_extensions': ['bmp']}})
+    # multisite_over_quota_message
+    calls.append({'fn': 'multisite_over_quota_message', 'args': []})
+    # get_compat_media_markup + get_media_item_args + attachment_fields_to_edit + media_meta hooks
+    post_stub = None
+    calls.append({'fn': 'get_compat_media_markup', 'args': [0, post_stub, None]})
+    calls.append({'fn': 'get_compat_media_markup', 'args': [0, post_stub, None], 'record_hooks': ['get_media_item_args', 'media_meta']})
+    calls.append({'fn': 'get_compat_media_markup', 'args': [0, post_stub, None], 'filters': {'media_meta': '<span>meta</span>'}})
+    calls.append({'fn': 'get_compat_media_markup', 'args': [0, post_stub, None], 'filters': {
+        'attachment_fields_to_edit': {
+            'custom_txt': {'label': 'Custom', 'value': 'v1', 'helps': 'Help text'},
+            'custom_ta': {'label': 'Bio', 'input': 'textarea', 'value': 'hello', 'required': True},
+            'custom_hid': {'label': 'H', 'input': 'hidden', 'value': 'sec'},
+            'post_title': {'label': 'Ignored', 'value': 'x'},
+            '_final': '<b>Done</b>',
+        },
+    }})
+    # wp_read_audio_metadata hook (minimal 48-byte PCM WAV: 8kHz mono 8-bit, 4 bytes silence)
+    wav_hex = (
+        '524946462800000057415645666d74201000000001000100401f0000401f000001000800646174610400000080808080'
+    )
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['write_bytes', '<T>/tone.wav', wav_hex],
+        ['wp_read_audio_metadata', '<T>/tone.wav'],
+    ]], 'filters': {'wp_read_audio_metadata': {'dataformat': 'wav', 'custom': True}}})
+    # verify_file_signature + download_url + hooks
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['put_contents', '<T>/pkg.zip', 'hello'],
+        ['verify_file_signature', '<T>/pkg.zip', False, False],
+        ['verify_file_signature', '<T>/pkg.zip', [], 'custom.zip'],
+        ['download_url', '', 300, False, '<T>/'],
+    ]]})
+    fake_404 = {'response': {'code': 404, 'message': 'Not Found'}, 'body': 'err', 'headers': {}}
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['download_url', 'https://example.com/missing.zip', 30, False, '<T>/'],
+    ]], 'filters': {'pre_http_request': fake_404}, 'record_hooks': ['download_url_error_max_body_size']})
+    fake_200 = {'response': {'code': 200, 'message': 'OK'}, 'body': 'ok', 'headers': {}}
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['download_url', 'https://downloads.wordpress.org/pkg.zip', 30, True, '<T>/'],
+    ]], 'filters': {'pre_http_request': fake_200, 'wp_signature_hosts': []}, 'record_hooks': ['wp_signature_hosts']})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['download_url', 'https://downloads.wordpress.org/pkg.zip', 30, True, '<T>/'],
+    ]], 'filters': {'pre_http_request': fake_200, 'wp_signature_url': False}, 'record_hooks': ['wp_signature_url', 'wp_signature_softfail']})
+    calls.append({'fn': 'file_ops', 'args': [[
+        ['download_url', 'https://downloads.wordpress.org/pkg.zip', 30, True, '<T>/'],
+    ]], 'filters': {'pre_http_request': fake_200, 'wp_signature_url': False, 'wp_signature_softfail': False}})
+    return calls
+
+
+def media_upload_hook_calls():
+    calls = []
+    # media_upload_form + 9 hooks
+    calls.append({'fn': 'media_upload_form', 'args': [None, 0, '', '']})
+    calls.append({'fn': 'media_upload_form', 'args': [{'upload_notice': '<p>Notice</p>'}, 5, 'image', 'type']})
+    calls.append({'fn': 'media_upload_form', 'args': [None, 0, '', ''], 'record_hooks': [
+        'pre-upload-ui', 'upload_post_params', 'wp_prevent_unsupported_mime_type_uploads',
+        'plupload_init', 'pre-plupload-upload-ui', 'post-plupload-upload-ui',
+        'pre-html-upload-ui', 'post-html-upload-ui', 'post-upload-ui',
+    ]})
+    calls.append({'fn': 'media_upload_form', 'args': [None, 0, '', ''], 'filters': {'upload_post_params': {'short': '2'}}})
+    calls.append({'fn': 'media_upload_form', 'args': [None, 0, '', ''], 'filters': {'plupload_init': {'custom': True}}})
+    # media_upload_type_url_form + media_upload_form_url + type_url_form_media + disable_captions
+    calls.append({'fn': 'media_upload_type_url_form', 'args': [None, 0, '/wp-admin/media-upload.php']})
+    calls.append({'fn': 'media_upload_type_url_form', 'args': ['audio', 7, '/wp-admin/media-upload.php']})
+    calls.append({'fn': 'media_upload_type_url_form', 'args': ['image', 0, '/wp-admin/media-upload.php'], 'record_hooks': [
+        'media_upload_form_url', 'disable_captions', 'type_url_form_media',
+    ]})
+    calls.append({'fn': 'media_upload_type_url_form', 'args': ['image', 0, '/wp-admin/media-upload.php'], 'filters': {
+        'media_upload_form_url': 'http://example.com/custom', 'disable_captions': True, 'type_url_form_media': '<form/>',
+    }})
+    # wp_plupload_default_settings + plupload_default_settings + plupload_default_params
+    calls.append({'fn': 'wp_plupload_default_settings', 'args': []})
+    calls.append({'fn': 'wp_plupload_default_settings', 'args': [], 'record_hooks': ['plupload_default_settings', 'plupload_default_params']})
+    calls.append({'fn': 'wp_plupload_default_settings', 'args': [], 'filters': {'plupload_default_params': {'action': 'custom'}}})
+    # get_media_items
+    calls.append({'fn': 'get_media_items', 'args': [0, []]})
+    calls.append({'fn': 'get_media_items', 'args': [1002, []]})
+    # get_attachment_fields_to_edit
+    att_post = {'ID': 0, 'post_title': 'My File', 'post_excerpt': 'Cap', 'post_content': 'Desc', 'menu_order': 2, 'post_mime_type': 'text/plain'}
+    calls.append({'fn': 'get_attachment_fields_to_edit', 'args': [att_post, None]})
+    # wp_edit_theme_plugin_file
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': '../etc/passwd'}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': 'style.css'}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': 'style.css', 'newcontent': 'x'}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': 'style.css', 'newcontent': 'x', 'nonce': 'n'}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': 'p.php', 'newcontent': 'x', 'nonce': 'n', 'plugin': 'p/p.php'}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': 'style.css', 'newcontent': 'x', 'nonce': 'n', 'theme': '../bad'}]})
+    calls.append({'fn': 'wp_edit_theme_plugin_file', 'args': [{'file': 'style.css', 'newcontent': 'x', 'nonce': 'n', 'theme': 'twentytwentyone'}]})
+    # wp_media_attach_action
+    calls.append({'fn': 'wp_media_attach_action', 'args': [0, 'attach']})
+    return calls
+
+
+def media_more_calls():
+    calls = []
+    # media_buttons + wp_enqueue_media hooks (first call runs wp_enqueue_media!)
+    calls.append({'fn': 'media_buttons', 'args': ['content', 1, True], 'record_hooks': [
+        'media_library_show_audio_playlist',
+        'media_library_show_video_playlist',
+        'media_library_months_with_files',
+        'media_library_infinite_scrolling',
+        'wp_enqueue_media',
+        'media_buttons_context',
+    ]})
+    calls.append({'fn': 'media_buttons', 'args': ['bio', 2, False], 'filters': {'media_buttons_context': '<span>extra</span>'}})
+    calls.append({'fn': 'media_buttons', 'args': ['x', 3, False], 'filters': {'media_buttons_context': '</a>broken'}})
+    # attachment_submitbox_metadata + media_submitbox_misc_sections + audio_submitbox_misc_sections
+    aud_post = {'__class': 'stdClass', 'ID': 0, 'post_author': 0, 'post_parent': 0, 'post_mime_type': 'audio/mpeg'}
+    img_post = {'__class': 'stdClass', 'ID': 0, 'post_author': 0, 'post_parent': 0, 'post_mime_type': 'image/jpeg'}
+    calls.append({'fn': 'attachment_submitbox_metadata', 'args': [img_post]})
+    calls.append({'fn': 'attachment_submitbox_metadata', 'args': [aud_post], 'record_hooks': [
+        'media_submitbox_misc_sections', 'audio_submitbox_misc_sections',
+    ]})
+    calls.append({'fn': 'attachment_submitbox_metadata', 'args': [img_post], 'filters': {'media_meta': '100x200'}})
+    # media_handle_sideload (error path)
+    calls.append({'fn': 'media_handle_sideload', 'args': [{'name': 'missing.txt', 'tmp_name': '/nonexistent-wprs-file', 'size': 0, 'error': 0}, 0]})
+    calls.append({'fn': 'media_handle_sideload', 'args': [{'name': 'err.txt', 'tmp_name': '', 'size': 0, 'error': 1}, 0]})
+    # media_upload_form_handler
+    calls.append({'fn': 'media_upload_form_handler', 'args': []})
+    # taxonomy.php split helpers + post_format_rewrite_base hook
+    calls.append({'fn': '_wp_check_for_scheduled_split_terms', 'args': []})
+    calls.append({'fn': '_wp_check_split_nav_menu_terms', 'args': [10, 20, 30, 'category']})
+    calls.append({'fn': 'post_format_rewrite_slug', 'args': [], 'record_hooks': ['post_format_rewrite_base']})
+    calls.append({'fn': 'post_format_rewrite_slug', 'args': [], 'filters': {'post_format_rewrite_base': 'format'}})
+    calls.append({'fn': 'post_format_rewrite_slug', 'args': [], 'filters': {'post_format_rewrite_base': False}})
+    # class-wp-rewrite.php dynamic {$permastructname}_rewrite_rules hook
+    calls.append({'fn': 'permastruct_rewrite_rules_hook', 'args': [], 'filters': {'category_rewrite_rules': {'custom-cat/?$': 'index.php?category_name=x'}}})
+    return calls
+
+
+def media_templates_calls():
+    calls = []
+    # wp_print_media_templates + 7 hooks in wp-includes/media-template.php
+    calls.append({'fn': 'wp_print_media_templates', 'args': [], 'record_hooks': [
+        'pre-upload-ui', 'pre-plupload-upload-ui', 'post-plupload-upload-ui',
+        'post-upload-ui', 'image_size_names_choose', 'disable_captions',
+        'print_media_templates',
+    ]})
+    # wp_get_image_encode_quality + wp_editor_set_quality + jpeg_quality
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {'width': 800, 'height': 600}, None]})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/webp', {}, None]})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/png', {}, 90]})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {'width': 100}, None], 'record_hooks': ['wp_editor_set_quality', 'jpeg_quality']})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {}, None], 'filters': {'wp_editor_set_quality': 75}})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {}, None], 'filters': {'jpeg_quality': 60}})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {}, None], 'filters': {'jpeg_quality': 0}})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {}, None], 'filters': {'jpeg_quality': 150}})
+    calls.append({'fn': 'wp_get_image_encode_quality', 'args': ['image/jpeg', {}, None], 'filters': {'jpeg_quality': 'bad'}})
+    # wp_get_image_editor_output_format + image_editor_output_format
+    calls.append({'fn': 'wp_get_image_editor_output_format', 'args': ['/tmp/a.heic', 'image/heic']})
+    calls.append({'fn': 'wp_get_image_editor_output_format', 'args': ['/tmp/a.jpg', 'image/jpeg'], 'record_hooks': ['image_editor_output_format']})
+    calls.append({'fn': 'wp_get_image_editor_output_format', 'args': ['/tmp/a.jpg', 'image/jpeg'], 'filters': {'image_editor_output_format': {'image/png': 'image/webp'}}})
+    # edit_form_image_editor + wp_edit_form_attachment_display + activate_tinymce_for_media_description
+    ed_post = {'__class': 'stdClass', 'ID': 0, 'post_mime_type': 'text/plain', 'post_excerpt': 'Cap', 'post_content': 'Body', 'post_type': 'attachment'}
+    calls.append({'fn': 'edit_form_image_editor', 'args': [ed_post], 'record_hooks': ['wp_edit_form_attachment_display', 'activate_tinymce_for_media_description']})
+    # get_media_item
+    calls.append({'fn': 'get_media_item', 'args': [0]})
+    # wp_get_attachment_image_src icon fallback + icon_dir hook
+    calls.append({'fn': 'wp_get_attachment_image_src_icon', 'args': [], 'filters': {'icon_dir': '/tmp'}})
+    # media_upload_gallery_form
+    calls.append({'fn': 'media_upload_gallery_form', 'args': [0, '', '', '']})
     return calls
 
 
@@ -1809,6 +2168,11 @@ def _cases(native, root, local, binary, config, selected, file_calls):
         + run_suite('taxonomy-api:adjacent-image', native, root, local, binary, config, selected, adjacent_image_calls())
         + run_suite('taxonomy-api:insert-url-form', native, root, local, binary, config, selected, insert_url_form_calls())
         + run_suite('taxonomy-api:fs-direct', native, root, local, binary, config, selected, fs_direct_calls())
+        + run_suite('taxonomy-api:file-media-ops', native, root, local, binary, config, selected, file_media_ops_calls())
+        + run_suite('taxonomy-api:media-ops', native, root, local, binary, config, selected, media_ops_calls())
+        + run_suite('taxonomy-api:media-upload-hooks', native, root, local, binary, config, selected, media_upload_hook_calls())
+        + run_suite('taxonomy-api:media-more', native, root, local, binary, config, selected, media_more_calls())
+        + run_suite('taxonomy-api:media-templates', native, root, local, binary, config, selected, media_templates_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
