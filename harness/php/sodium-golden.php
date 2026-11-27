@@ -691,6 +691,10 @@ class Wprs_Crypto_Expose extends ParagonIE_Sodium_Crypto {
     public static function scalarmult_throw_if_zero($q) { return parent::scalarmult_throw_if_zero($q); }
 }
 
+class Wprs_Crypto32_Expose extends ParagonIE_Sodium_Crypto32 {
+    public static function scalarmult_throw_if_zero($q) { return parent::scalarmult_throw_if_zero($q); }
+}
+
 class Wprs_Compat_Expose extends ParagonIE_Sodium_Compat {
     public static function use_fallback($sodium_func_name = '') { return parent::use_fallback($sodium_func_name); }
     public static function useNewSodiumAPI() { return parent::useNewSodiumAPI(); }
@@ -827,7 +831,7 @@ function wprs_curve_arg($v, bool $core32 = false) {
         $s[$idx] = chr(ord($s[$idx]) ^ 1);
         return $s;
     };
-    $K = 'ParagonIE_Sodium_Crypto';
+    $K = $core32 ? 'ParagonIE_Sodium_Crypto32' : 'ParagonIE_Sodium_Crypto';
     $flip = static function (string $s, $idx): string {
         if ($idx === null || $s === '') { return $s; }
         $idx %= strlen($s);
@@ -987,7 +991,7 @@ function wprs_sodium_curve(array $spec): array {
             'fe_fn' => (static function () use ($spec) {
                 $cls = $spec['cls'] ?? 'ParagonIE_Sodium_Core_Curve25519';
                 $fn = $spec['fn'];
-                $core32 = str_contains($cls, '_Core32_');
+                $core32 = str_contains($cls, '32');
                 $args = array_map(static fn($a) => wprs_curve_arg($a, $core32), $spec['args']);
                 if ($fn === 'fe_cswap') {
                     [$f, $g, $b] = $args;
@@ -1062,7 +1066,7 @@ function wprs_sodium_curve(array $spec): array {
                 return $out;
             })(),
             'stream_ops' => (static function () use ($spec) {
-                $K = 'ParagonIE_Sodium_Crypto';
+                $K = !empty($spec['core32']) ? 'ParagonIE_Sodium_Crypto32' : 'ParagonIE_Sodium_Crypto';
                 $key = hex2bin($spec['key']);
                 $header = hex2bin($spec['header']);
                 $push = $K::secretstream_xchacha20poly1305_init_pull($key, $header);
@@ -1387,6 +1391,16 @@ foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
     if (isset($in['c32'])) {
         $value = wprs_sodium_c32($in['c32']);
+    } elseif (isset($in['autoload'])) {
+        $cls_name = $in['autoload'];
+        $ns = 'ParagonIE_Sodium_';
+        if (strncmp($ns, $cls_name, strlen($ns)) !== 0) {
+            $value = ['ok' => false];
+        } else {
+            $rel = substr($cls_name, strlen($ns));
+            $file = ABSPATH . WPINC . '/sodium_compat/src/' . str_replace('_', '/', $rel) . '.php';
+            $value = ['ok' => file_exists($file)];
+        }
     } elseif (isset($in['smtp'])) {
         $value = ['ok' => wprs_smtp_program($in['smtp'])];
     } elseif (isset($in['spl'])) {
@@ -1442,13 +1456,16 @@ foreach ($inputs['cases'] as $case) {
 
 $libfile = $inputs['cases'][0]['input']['curve']['file'] ?? null;
 $is_spl = isset($inputs['cases'][0]['input']['spl']);
-$source = $is_spl
+$is_autoload = isset($inputs['cases'][0]['input']['autoload']);
+$source = $is_autoload
+    ? ABSPATH . WPINC . '/sodium_compat/autoload.php'
+    : ($is_spl
     ? ABSPATH . WPINC . '/sodium_compat/src/PHP52/SplFixedArray.php'
     : ($libfile !== null
         ? ABSPATH . WPINC . '/sodium_compat/lib/' . $libfile
         : ($is_method
             ? (new ReflectionMethod($class, $method))->getFileName()
-            : (new ReflectionFunction($method))->getFileName()));
+            : (new ReflectionFunction($method))->getFileName())));
 wprs_write_golden($args[1], [
     'reference_version' => get_bloginfo('version'),
     'function' => $function,
