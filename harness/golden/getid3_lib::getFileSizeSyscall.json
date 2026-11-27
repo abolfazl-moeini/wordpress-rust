@@ -1,0 +1,11 @@
+{"reference_version":"7.1.4","function":"getid3_lib::getFileSizeSyscall","reference":"wp-includes/ID3/getid3.lib.php::getid3_lib::getFileSizeSyscall",
+"cases":[
+{"id":"golden:getid3_lib::getFileSizeSyscall:0000","input":{"id3_lib":{"fn":"getFileSizeSyscall","files":{"a.txt":"hello world"},"args":["<TMP>/a.txt"]}},"expected":{"ok":{"result":{"ok":11.0},"extra":[]}}},
+{"id":"golden:getid3_lib::getFileSizeSyscall:0001","input":{"id3_lib":{"fn":"getFileSizeSyscall","files":{"empty.txt":""},"args":["<TMP>/empty.txt"]}},"expected":{"ok":{"result":{"ok":0.0},"extra":[]}}},
+{"id":"golden:getid3_lib::getFileSizeSyscall:0002","input":{"id3_lib":{"fn":"getFileSizeSyscall","files":[],"args":["<TMP>/nonexistent.txt"]}},"expected":{"ok":{"result":{"ok":false},"extra":[]}}},
+{"id":"golden:getid3_lib::getFileSizeSyscall:0003","input":{"id3_lib":{"fn":"getFileSizeSyscall","files":{"a.txt":"hello world"},"args":["<TMP>/a.txt"]}},"expected":{"ok":{"result":{"ok":11.0},"extra":[]}}},
+{"id":"golden:getid3_lib::getFileSizeSyscall:0004","input":{"id3_lib":{"fn":"getFileSizeSyscall","files":{"a.txt":"hello world"},"args":["<TMP>/a.txt"]}},"expected":{"ok":{"result":{"ok":11.0},"extra":[]}}},
+{"id":"golden:getid3_lib::getFileSizeSyscall:0005","input":{"id3_lib":{"fn":"getFileSizeSyscall","files":{"a.txt":"hello world"},"args":["<TMP>/a.txt"]}},"expected":{"ok":{"result":{"ok":11.0},"extra":[]}}},
+{"id":"golden:getid3_lib::getFileSizeSyscall:0006","input":{"id3_lib":{"fn":"getFileSizeSyscall","files":{"a.txt":"hello world"},"args":["<TMP>/a.txt"]}},"expected":{"ok":{"result":{"ok":11.0},"extra":[]}}},
+{"id":"golden:getid3_lib::getFileSizeSyscall:0007","input":{"id3_lib":{"fn":"getFileSizeSyscall","files":{"a.txt":"hello world"},"args":["<TMP>/a.txt"]}},"expected":{"ok":{"result":{"ok":11.0},"extra":[]}}}
+]}

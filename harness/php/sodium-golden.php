@@ -7,6 +7,8 @@ require_once ABSPATH . WPINC . '/PHPMailer/OAuth.php';
 require_once ABSPATH . WPINC . '/PHPMailer/POP3.php';
 require_once ABSPATH . WPINC . '/PHPMailer/SMTP.php';
 require_once ABSPATH . WPINC . '/PHPMailer/PHPMailer.php';
+require_once ABSPATH . WPINC . '/ID3/getid3.php';
+require_once ABSPATH . WPINC . '/ID3/getid3.lib.php';
 
 // Always test the pinned pure-PHP sodium_compat implementation, not ext-sodium.
 ParagonIE_Sodium_Compat::$disableFallbackForUnitTests = true;
@@ -881,6 +883,157 @@ function wprs_ensure_oauth_stubs(): void {
             }
         ');
     }
+}
+
+class Wprs_Test_ID3_Handler extends getid3_handler {
+    public function Analyze() {
+        $this->getid3->info['analyzed_end'] = $this->getid3->info['avdataend'];
+        return true;
+    }
+    public function expose_call(string $m, array $a) {
+        $r = new ReflectionMethod($this, $m);
+        $r->setAccessible(true);
+        return $r->invokeArgs($this, $a);
+    }
+}
+
+function wprs_id3_make_tmp(array $files): string {
+    $dir = sys_get_temp_dir() . '/wprs-id3-' . getmypid() . '-' . uniqid('', true);
+    mkdir($dir, 0777, true);
+    foreach ($files as $name => $content) {
+        $bytes = is_array($content) && isset($content['hex']) ? hex2bin($content['hex']) : (string) $content;
+        file_put_contents($dir . '/' . $name, $bytes);
+    }
+    return $dir;
+}
+
+function wprs_id3_rm_tmp(string $dir): void {
+    if (!is_dir($dir)) { return; }
+    foreach (scandir($dir) as $f) {
+        if ($f === '.' || $f === '..') { continue; }
+        $p = $dir . '/' . $f;
+        if (is_dir($p)) { wprs_id3_rm_tmp($p); } else { @unlink($p); }
+    }
+    @rmdir($dir);
+}
+
+function wprs_id3_sub_tmp($val, string $dir) {
+    if (is_string($val)) { return str_replace('<TMP>', $dir, $val); }
+    if (is_array($val)) {
+        if (isset($val['hex'])) { return hex2bin($val['hex']); }
+        if (isset($val['array'])) {
+            $out = [];
+            foreach ($val['array'] as $pair) {
+                $out[$pair[0]] = wprs_id3_sub_tmp($pair[1], $dir);
+            }
+            return $out;
+        }
+        return array_map(static fn($x) => wprs_id3_sub_tmp($x, $dir), $val);
+    }
+    return $val;
+}
+
+function wprs_id3_norm_tmp($val, string $dir, string $real) {
+    if (is_string($val)) {
+        $v = str_replace([$real, $dir], ['<TMP>', '<TMP>'], $val);
+        return $v;
+    }
+    if (is_array($val)) {
+        foreach ($val as $k => $v) {
+            $val[$k] = wprs_id3_norm_tmp($v, $dir, $real);
+        }
+    }
+    return $val;
+}
+
+function wprs_id3_lib_program(array $spec): array {
+    $dir = wprs_id3_make_tmp($spec['files'] ?? []);
+    $real = realpath($dir) ?: $dir;
+    $fn = $spec['fn'];
+    $args = array_map(static fn($x) => wprs_id3_sub_tmp($x, $dir), $spec['args'] ?? []);
+    $extra = [];
+    try {
+        if ($fn === 'CopyTagsToComments') {
+            $info = $args[0];
+            $opt = $args[1] ?? true;
+            $ret = wprs_sodium_run(static function () use (&$info, $opt) {
+                return getid3_lib::CopyTagsToComments($info, $opt);
+            });
+            $extra['info'] = wprs_curve_out($info);
+        } elseif ($fn === 'IncludeDependency') {
+            $GLOBALS['GETID3_ERRORARRAY'] = [];
+            $ret = wprs_sodium_run(static fn() => getid3_lib::IncludeDependency(...$args));
+            $extra['errors'] = wprs_curve_out(wprs_id3_norm_tmp($GLOBALS['GETID3_ERRORARRAY'], $dir, $real));
+        } elseif ($fn === 'SimpleXMLelement2array' && !empty($spec['from_xml'])) {
+            $xml = simplexml_load_string($args[0], 'SimpleXMLElement', LIBXML_NOENT | LIBXML_NOCDATA);
+            $ret = wprs_sodium_run(static fn() => getid3_lib::SimpleXMLelement2array($xml));
+        } else {
+            $ret = wprs_sodium_run(static fn() => getid3_lib::$fn(...$args));
+            if ($fn === 'CopyFileParts' && isset($ret['ok']) && $ret['ok'] === true && isset($args[1]) && is_file($args[1])) {
+                $extra['dest'] = bin2hex(file_get_contents($args[1]));
+            }
+        }
+    } finally {
+        wprs_id3_rm_tmp($dir);
+    }
+    if (isset($ret['ok'])) {
+        // Normalize <TMP> in hex-encoded string returns
+        if (is_array($ret['ok']) && isset($ret['ok']['hex'])) {
+            $raw = hex2bin($ret['ok']['hex']);
+            $ret['ok']['hex'] = bin2hex(str_replace([$real, $dir], ['<TMP>', '<TMP>'], $raw));
+        }
+    } elseif (isset($ret['thrown'])) {
+        $ret['thrown'][1] = str_replace([$real, $dir], ['<TMP>', '<TMP>'], $ret['thrown'][1]);
+    }
+    return ['result' => $ret, 'extra' => $extra];
+}
+
+function wprs_id3_handler_program(array $spec): array {
+    $dir = wprs_id3_make_tmp($spec['files'] ?? []);
+    $real = realpath($dir) ?: $dir;
+    $g = new getID3();
+    $g->info = ['avdataoffset' => 0, 'avdataend' => 0];
+    if (isset($spec['memory_limit'])) { $g->memory_limit = $spec['memory_limit']; }
+    if (array_key_exists('save_attachments', $spec)) {
+        $sa = $spec['save_attachments'];
+        $g->option_save_attachments = is_string($sa) ? str_replace('<TMP>', $dir, $sa) : $sa;
+    }
+    if (isset($spec['open_file'])) {
+        $p = str_replace('<TMP>', $dir, $spec['open_file']);
+        $g->fp = fopen($p, 'rb');
+        $sz = filesize($p);
+        $g->info['filesize'] = $sz;
+        $g->info['avdataoffset'] = 0;
+        $g->info['avdataend'] = $sz;
+    }
+    $h = new Wprs_Test_ID3_Handler($g, $spec['call_module'] ?? null);
+    $results = [];
+    try {
+        foreach ($spec['ops'] as $step) {
+            $m = $step[0];
+            $args = array_map(static fn($x) => wprs_id3_sub_tmp($x, $dir), array_slice($step, 1));
+            $res = wprs_sodium_run(static function () use ($h, $m, $args) {
+                return $h->expose_call($m, $args);
+            });
+            if (isset($res['ok']) && is_array($res['ok']) && isset($res['ok']['hex'])) {
+                $raw = hex2bin($res['ok']['hex']);
+                $res['ok']['hex'] = bin2hex(str_replace([$real, $dir], ['<TMP>', '<TMP>'], $raw));
+            } elseif (isset($res['thrown'])) {
+                $res['thrown'][1] = str_replace([$real, $dir], ['<TMP>', '<TMP>'], $res['thrown'][1]);
+            }
+            $results[] = $res;
+        }
+        $saved_files = [];
+        if (!empty($spec['check_file'])) {
+            $cp = str_replace('<TMP>', $dir, $spec['check_file']);
+            $saved_files[$spec['check_file']] = is_file($cp) ? bin2hex(file_get_contents($cp)) : null;
+        }
+    } finally {
+        if (is_resource($g->fp)) { fclose($g->fp); }
+        wprs_id3_rm_tmp($dir);
+    }
+    $info_norm = wprs_id3_norm_tmp($g->info, $dir, $real);
+    return ['results' => $results, 'info' => wprs_curve_out($info_norm), 'saved' => $saved_files];
 }
 
 function wprs_ensure_mailer_stubs(): void {
@@ -1761,6 +1914,10 @@ foreach ($inputs['cases'] as $case) {
             $file = ABSPATH . WPINC . '/sodium_compat/src/' . str_replace('_', '/', $rel) . '.php';
             $value = ['ok' => file_exists($file)];
         }
+    } elseif (isset($in['id3_lib'])) {
+        $value = ['ok' => wprs_id3_lib_program($in['id3_lib'])];
+    } elseif (isset($in['id3_handler'])) {
+        $value = ['ok' => wprs_id3_handler_program($in['id3_handler'])];
     } elseif (isset($in['mailer_send'])) {
         $value = ['ok' => wprs_mailer_send_program($in['mailer_send'])];
     } elseif (isset($in['oauth'])) {

@@ -14,6 +14,15 @@ pub struct Thrown {
     pub message: String,
 }
 
+impl Thrown {
+    pub fn new(class: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            class,
+            message: message.into(),
+        }
+    }
+}
+
 type R<T> = Result<T, Thrown>;
 
 fn type_error(builtin: &str, position: usize, name: &str, expected: &str, got: &str) -> Thrown {

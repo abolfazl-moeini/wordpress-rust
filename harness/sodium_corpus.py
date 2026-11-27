@@ -245,6 +245,25 @@ for _m in MAILER_SEND_METHODS:
     COUNTS['PHPMailer\\PHPMailer\\PHPMailer::' + _m] = 8
     SOURCES['PHPMailer\\PHPMailer\\PHPMailer::' + _m] = 'wp-includes/PHPMailer/PHPMailer.php'
 
+# Slice 38: getid3_lib remaining (10 + class) + getid3_handler (14 + class) + getid3_exception (class) = 27 symbols
+ID3_LIB_EXTRA_METHODS = [
+    'XML2array', 'SimpleXMLelement2array', 'hash_data', 'CopyFileParts',
+    'iconv_fallback', 'GetDataImageSize', 'CopyTagsToComments',
+    'IncludeDependency', 'getFileSizeSyscall', 'truepath',
+]
+for _m in ID3_LIB_EXTRA_METHODS:
+    COUNTS['getid3_lib::' + _m] = 8
+    SOURCES['getid3_lib::' + _m] = 'wp-includes/ID3/getid3.lib.php'
+
+ID3_HANDLER_METHODS = [
+    '__construct', 'Analyze', 'AnalyzeString', 'setStringMode',
+    'ftell', 'fread', 'fseek', 'fgets', 'feof',
+    'isDependencyFor', 'error', 'warning', 'notice', 'saveAttachment',
+]
+for _m in ID3_HANDLER_METHODS:
+    COUNTS['getid3_handler::' + _m] = 8
+    SOURCES['getid3_handler::' + _m] = 'wp-includes/ID3/getid3.php'
+
 
 # Slice 18: ParagonIE_Sodium_File (21 methods)
 register('ParagonIE_Sodium_File', 'src/File.php', [
@@ -3914,10 +3933,180 @@ def mailer_send_programs(rng, method, n):
     return out[:n]
 
 
+# 1x1 PNG, 2x3 GIF89a, 1x1 JPEG (minimal valid headers)
+TEST_PNG_HEX = (
+    '89504e470d0a1a0a0000000d4948445200000004000000050802000000'
+    '000000000000000049454e44ae426082'
+)
+TEST_GIF_HEX = '47494638396102000300800000000000ffffff21f90401000000002c00000000020003000002024c01003b'
+TEST_JPG_HEX = 'ffd8ffe000104a46494600010100000100010000ffc0000b080007000603011100021101031101ffd9'
+
+
+def id3_lib_extra_programs(rng, method, n):
+    out = []
+    if method == 'XML2array':
+        xmls = [
+            '<root><a>1</a><b>two</b></root>',
+            '<root><item>x</item><item>y</item></root>',
+            '<root id="7"><child k="v">hi</child></root>',
+            '<?xml version="1.0"?><doc><empty/></doc>',
+            '<doc><c><![CDATA[a & b < c]]></c></doc>',
+            '<root>plain</root>',
+            'not xml at all',
+            '<unclosed><a>1</b>',
+        ]
+        for x in xmls:
+            out.append({'id3_lib': {'fn': 'XML2array', 'args': [x]}})
+    elif method == 'SimpleXMLelement2array':
+        out = [
+            {'id3_lib': {'fn': 'SimpleXMLelement2array', 'args': ['plain']}},
+            {'id3_lib': {'fn': 'SimpleXMLelement2array', 'args': [42]}},
+            {'id3_lib': {'fn': 'SimpleXMLelement2array', 'args': [True]}},
+            {'id3_lib': {'fn': 'SimpleXMLelement2array', 'args': [{'array': [['a', 1], ['b', {'array': [['c', 'hi']]}]]}]}},
+            {'id3_lib': {'fn': 'SimpleXMLelement2array', 'from_xml': True, 'args': ['<r><x>1</x><y>2</y></r>']}},
+            {'id3_lib': {'fn': 'SimpleXMLelement2array', 'from_xml': True, 'args': ['<r><i a="1">v</i><i>w</i></r>']}},
+        ]
+    elif method == 'hash_data':
+        out = [
+            {'id3_lib': {'fn': 'hash_data', 'files': {'a.bin': 'hello world'}, 'args': ['<TMP>/a.bin', 0, 11, 'md5']}},
+            {'id3_lib': {'fn': 'hash_data', 'files': {'a.bin': 'hello world'}, 'args': ['<TMP>/a.bin', 0, 11, 'sha1']}},
+            {'id3_lib': {'fn': 'hash_data', 'files': {'a.bin': 'hello world'}, 'args': ['<TMP>/a.bin', 6, 11, 'md5']}},
+            {'id3_lib': {'fn': 'hash_data', 'files': {'a.bin': 'hello world'}, 'args': ['<TMP>/a.bin', 0, 0, 'sha1']}},
+            {'id3_lib': {'fn': 'hash_data', 'files': {'a.bin': 'hello world'}, 'args': ['<TMP>/a.bin', 0, 5, 'sha256']}},
+            {'id3_lib': {'fn': 'hash_data', 'files': {'big.bin': 'x' * 40000}, 'args': ['<TMP>/big.bin', 100, 39000, 'md5']}},
+        ]
+    elif method == 'CopyFileParts':
+        out = [
+            {'id3_lib': {'fn': 'CopyFileParts', 'files': {'src.bin': '0123456789abcdef'}, 'args': ['<TMP>/src.bin', '<TMP>/dst.bin', 4, 6]}},
+            {'id3_lib': {'fn': 'CopyFileParts', 'files': {'src.bin': 'hello'}, 'args': ['<TMP>/src.bin', '<TMP>/dst.bin', 0, 5]}},
+            {'id3_lib': {'fn': 'CopyFileParts', 'files': {'src.bin': 'hello'}, 'args': ['<TMP>/src.bin', '<TMP>/dst.bin', 2, 0]}},
+            {'id3_lib': {'fn': 'CopyFileParts', 'files': {}, 'args': ['<TMP>/missing.bin', '<TMP>/dst.bin', 0, 5]}},
+        ]
+    elif method == 'iconv_fallback':
+        out = [
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-8', 'UTF-8', 'hello']}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['ISO-8859-1', 'UTF-8', {'hex': '636166e9'}]}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-8', 'ISO-8859-1', 'café']}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-16LE', 'UTF-8', {'hex': '68006900'}]}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-16BE', 'UTF-8', {'hex': '00680069'}]}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-16', 'UTF-8', {'hex': 'fffe'}]}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-16', 'UTF-8', {'hex': 'feff00610062'}]}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-8', 'ASCII', 'hello']}},
+        ]
+    elif method == 'GetDataImageSize':
+        out = [
+            {'id3_lib': {'fn': 'GetDataImageSize', 'args': [{'hex': TEST_PNG_HEX}]}},
+            {'id3_lib': {'fn': 'GetDataImageSize', 'args': [{'hex': TEST_GIF_HEX}]}},
+            {'id3_lib': {'fn': 'GetDataImageSize', 'args': [{'hex': TEST_JPG_HEX}]}},
+            {'id3_lib': {'fn': 'GetDataImageSize', 'args': ['not an image']}},
+            {'id3_lib': {'fn': 'GetDataImageSize', 'args': ['']}},
+        ]
+    elif method == 'CopyTagsToComments':
+        info1 = {'array': [
+            ['encoding', 'UTF-8'],
+            ['tags', {'array': [
+                ['id3v2', {'array': [['title', {'array': [[0, '  My Song  ']]}], ['tracknumber', {'array': [[0, '3']]}]]}],
+                ['id3v1', {'array': [['title', {'array': [[0, 'My Song']]}], ['artist', {'array': [[0, 'Band']]}]]}],
+            ]}],
+            ['id3v1', {'array': [['encoding', 'ISO-8859-1']]}],
+        ]}
+        info2 = {'array': [
+            ['encoding', 'UTF-8'],
+            ['tags', {'array': [
+                ['vorbiscomment', {'array': [['title', {'array': [[0, 'Caf&é']]}], ['picture', {'array': [[0, {'array': [['data', 'raw']]}]]}]]}],
+            ]}],
+        ]}
+        out = [
+            {'id3_lib': {'fn': 'CopyTagsToComments', 'args': [info1, True]}},
+            {'id3_lib': {'fn': 'CopyTagsToComments', 'args': [info1, False]}},
+            {'id3_lib': {'fn': 'CopyTagsToComments', 'args': [info2, True]}},
+            {'id3_lib': {'fn': 'CopyTagsToComments', 'args': [{'array': []}, True]}},
+        ]
+    elif method == 'IncludeDependency':
+        out = [
+            {'id3_lib': {'fn': 'IncludeDependency', 'files': {'dep.php': '<?php return 1;'}, 'args': ['<TMP>/dep.php', '/a/b/caller.php', False]}},
+            {'id3_lib': {'fn': 'IncludeDependency', 'files': {}, 'args': ['<TMP>/nope.php', '/a/b/caller.php', False]}},
+            {'id3_lib': {'fn': 'IncludeDependency', 'files': {}, 'args': ['<TMP>/nope.php', '/a/b/caller.php', True]}},
+        ]
+    elif method == 'getFileSizeSyscall':
+        out = [
+            {'id3_lib': {'fn': 'getFileSizeSyscall', 'files': {'a.txt': 'hello world'}, 'args': ['<TMP>/a.txt']}},
+            {'id3_lib': {'fn': 'getFileSizeSyscall', 'files': {'empty.txt': ''}, 'args': ['<TMP>/empty.txt']}},
+            {'id3_lib': {'fn': 'getFileSizeSyscall', 'files': {}, 'args': ['<TMP>/nonexistent.txt']}},
+        ]
+    else:  # truepath
+        out = [
+            {'id3_lib': {'fn': 'truepath', 'files': {'a.txt': 'x'}, 'args': ['<TMP>/a.txt']}},
+            {'id3_lib': {'fn': 'truepath', 'files': {'a.txt': 'x'}, 'args': ['<TMP>/./a.txt']}},
+            {'id3_lib': {'fn': 'truepath', 'files': {}, 'args': ['<TMP>/missing.txt']}},
+            {'id3_lib': {'fn': 'truepath', 'files': {}, 'args': ['//server/share/a/../b/./c']}},
+            {'id3_lib': {'fn': 'truepath', 'files': {}, 'args': ['\\\\server\\share\\a\\..\\b']}},
+        ]
+    while len(out) < n:
+        out.append(out[len(out) % len(out)])
+    return out[:n]
+
+
+def id3_handler_programs(rng, method, n):
+    out = []
+    if method in ('__construct', 'isDependencyFor'):
+        out = [
+            {'id3_handler': {'call_module': None, 'ops': [['isDependencyFor', 'mp3'], ['isDependencyFor', '']]}},
+            {'id3_handler': {'call_module': 'getid3_mp3', 'ops': [['isDependencyFor', 'mp3'], ['isDependencyFor', 'ogg']]}},
+            {'id3_handler': {'call_module': 'flac', 'ops': [['isDependencyFor', 'flac'], ['isDependencyFor', 'mp3']]}},
+        ]
+    elif method in ('Analyze', 'AnalyzeString', 'setStringMode'):
+        out = [
+            {'id3_handler': {'ops': [['AnalyzeString', 'abcdef'], ['ftell'], ['feof']]}},
+            {'id3_handler': {'files': {'a.bin': '0123456789'}, 'open_file': '<TMP>/a.bin',
+                             'ops': [['Analyze'], ['AnalyzeString', 'xyz']]}},
+            {'id3_handler': {'ops': [['setStringMode', 'hello world'], ['ftell'], ['fread', 5], ['ftell'], ['feof']]}},
+        ]
+    elif method in ('ftell', 'fread', 'fseek', 'feof'):
+        out = [
+            {'id3_handler': {'ops': [['setStringMode', '0123456789'], ['ftell'], ['fread', 4], ['ftell'], ['fseek', 2, 1], ['fread', 3], ['fseek', -2, 2], ['fread', 5], ['feof']]}},
+            {'id3_handler': {'files': {'f.bin': 'abcdefghij'}, 'open_file': '<TMP>/f.bin',
+                             'ops': [['ftell'], ['fread', 0], ['fread', 4], ['ftell'], ['fseek', 2, 1], ['fread', 2], ['fseek', -3, 2], ['fread', 10], ['feof']]}},
+            {'id3_handler': {'files': {'f.bin': 'abc'}, 'open_file': '<TMP>/f.bin', 'ops': [['fread', -1]]}},
+            {'id3_handler': {'files': {'f.bin': 'abc'}, 'open_file': '<TMP>/f.bin', 'memory_limit': 100, 'ops': [['fread', 100]]}},
+            {'id3_handler': {'files': {'f.bin': 'abc'}, 'open_file': '<TMP>/f.bin', 'ops': [['fseek', -5, 0]]}},
+        ]
+    elif method == 'fgets':
+        out = [
+            {'id3_handler': {'ops': [['setStringMode', 'a\nb\r\nc\rd'], ['fgets'], ['fgets'], ['fgets'], ['fgets'], ['feof']]}},
+            {'id3_handler': {'files': {'l.txt': 'line1\nline2\r\nline3\rline4'}, 'open_file': '<TMP>/l.txt',
+                             'ops': [['fgets'], ['fgets'], ['fgets'], ['fgets'], ['feof']]}},
+        ]
+    elif method in ('error', 'warning', 'notice'):
+        out = [
+            {'id3_handler': {'ops': [['error', 'bad header'], ['warning', 'minor issue'], ['notice', 'fyi']]}},
+            {'id3_handler': {'ops': [['warning', 'w1'], ['warning', 'w2'], ['error', 'e1']]}},
+        ]
+    else:  # saveAttachment
+        out = [
+            {'id3_handler': {'save_attachments': False, 'ops': [['setStringMode', '0123456789'], ['saveAttachment', 'pic', 2, 4, 'image/png'], ['ftell']]}},
+            {'id3_handler': {'save_attachments': True, 'ops': [['setStringMode', '0123456789'], ['saveAttachment', 'pic', 2, 4, 'image/png'], ['ftell']]}},
+            {'id3_handler': {'save_attachments': True, 'ops': [['setStringMode', '0123'], ['saveAttachment', 'pic', 2, 10, None], ['ftell']]}},
+            {'id3_handler': {'save_attachments': '<TMP>', 'check_file': '<TMP>/cover.jpg',
+                             'ops': [['setStringMode', '0123456789'], ['saveAttachment', 'cover', 2, 5, 'image/jpeg'], ['ftell']]}},
+            {'id3_handler': {'save_attachments': '<TMP>/no_such_dir',
+                             'ops': [['setStringMode', '0123456789'], ['saveAttachment', 'cover', 2, 5, 'image/jpeg'], ['ftell']]}},
+            {'id3_handler': {'save_attachments': '<TMP>', 'files': {'f.bin': 'hello_attachment_data'}, 'open_file': '<TMP>/f.bin', 'check_file': '<TMP>/att.png',
+                             'ops': [['saveAttachment', 'att', 6, 10, 'image/png'], ['ftell']]}},
+        ]
+    while len(out) < n:
+        out.append(out[len(out) % len(out)])
+    return out[:n]
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
     cls, method = function.split('::', 1) if '::' in function else ('', function)
+    if cls == 'getid3_lib':
+        return id3_lib_extra_programs(rng, method, n)
+    if cls == 'getid3_handler':
+        return id3_handler_programs(rng, method, n)
     if cls == 'PHPMailer\\PHPMailer\\PHPMailer':
         return mailer_send_programs(rng, method, n)
     if cls in ('PHPMailer\\PHPMailer\\OAuth', 'PHPMailer\\PHPMailer\\OAuthTokenProvider'):

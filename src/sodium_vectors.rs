@@ -2672,6 +2672,286 @@ fn smtp_arg_in(v: &Json) -> Result<Value, String> {
     }
 }
 
+fn id3_make_tmp(
+    files: Option<&serde_json::Map<String, Json>>,
+) -> Result<std::path::PathBuf, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("wprs-id3-rs-{}-{id}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    if let Some(map) = files {
+        for (name, content) in map {
+            let bytes = if let Some(hx) = content.get("hex").and_then(Json::as_str) {
+                hex_decode(hx)?
+            } else {
+                content.as_str().unwrap_or("").as_bytes().to_vec()
+            };
+            std::fs::write(dir.join(name), bytes).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(dir)
+}
+
+fn id3_sub_tmp(v: &Json, dir: &str) -> Result<Value, String> {
+    match v {
+        Json::String(s) => Ok(Value::String(s.replace("<TMP>", dir).into_bytes())),
+        Json::Object(map) if map.contains_key("hex") => value_in(v),
+        Json::Object(map) if map.contains_key("array") => {
+            let mut arr = PhpArray::new();
+            for pair in map["array"].as_array().ok_or("array pairs")? {
+                let pair = pair.as_array().ok_or("pair")?;
+                let k = match &pair[0] {
+                    Json::Number(n) => Key::Int(n.as_i64().ok_or("int key")?),
+                    Json::String(s) => Key::from_bytes(s.replace("<TMP>", dir).into_bytes()),
+                    other => Key::from_bytes(id3_sub_tmp(other, dir)?.to_string_bytes()),
+                };
+                arr.insert(k, id3_sub_tmp(&pair[1], dir)?);
+            }
+            Ok(Value::Array(arr))
+        }
+        other => value_in(other),
+    }
+}
+
+fn id3_norm_str(s: &str, dir: &str, real: &str) -> String {
+    s.replace(real, "<TMP>").replace(dir, "<TMP>")
+}
+
+fn id3_norm_val(v: Value, dir: &str, real: &str) -> Value {
+    match v {
+        Value::String(b) => {
+            if let Ok(s) = std::str::from_utf8(&b) {
+                Value::String(id3_norm_str(s, dir, real).into_bytes())
+            } else {
+                Value::String(b)
+            }
+        }
+        Value::Array(a) => {
+            let mut out = PhpArray::new();
+            for (k, val) in a.iter() {
+                out.insert(k.clone(), id3_norm_val(val.clone(), dir, real));
+            }
+            Value::Array(out)
+        }
+        other => other,
+    }
+}
+
+fn replay_id3_lib(spec: &Json) -> Result<Json, String> {
+    use wprs_media::getid3_extra as ge;
+    use wprs_media::getid3_lib::Thrown;
+
+    let dir_path = id3_make_tmp(spec.get("files").and_then(Json::as_object))?;
+    let dir = dir_path.to_string_lossy().into_owned();
+    let real = std::fs::canonicalize(&dir_path)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| dir.clone());
+    let fn_name = spec["fn"].as_str().ok_or("id3_lib fn")?;
+    let mut args = Vec::new();
+    if let Some(arr) = spec.get("args").and_then(Json::as_array) {
+        for x in arr {
+            args.push(id3_sub_tmp(x, &dir)?);
+        }
+    }
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let mut extra = serde_json::Map::new();
+
+    let res: Result<Value, Thrown> = (|| match fn_name {
+        "XML2array" => Ok(ge::xml2array(&arg(0).to_string_bytes())),
+        "SimpleXMLelement2array" => {
+            if spec
+                .get("from_xml")
+                .and_then(Json::as_bool)
+                .unwrap_or(false)
+            {
+                Ok(ge::xml2array(&arg(0).to_string_bytes()))
+            } else {
+                Ok(ge::simple_xml_element2array(&arg(0)))
+            }
+        }
+        "hash_data" => ge::hash_data(
+            &arg(0).to_string_bytes(),
+            arg(1).to_int(),
+            arg(2).to_int(),
+            &arg(3).to_string_bytes(),
+        ),
+        "CopyFileParts" => {
+            let ok = ge::copy_file_parts(
+                &arg(0).to_string_bytes(),
+                &arg(1).to_string_bytes(),
+                arg(2).to_int(),
+                arg(3).to_int(),
+            )?;
+            if ok
+                && let Ok(bytes) =
+                    std::fs::read(String::from_utf8_lossy(&arg(1).to_string_bytes()).as_ref())
+            {
+                extra.insert("dest".into(), Json::String(hex_encode(&bytes)));
+            }
+            Ok(Value::Bool(ok))
+        }
+        "iconv_fallback" => Ok(Value::String(ge::iconv_fallback(
+            &arg(0).to_string_bytes(),
+            &arg(1).to_string_bytes(),
+            &arg(2).to_string_bytes(),
+        ))),
+        "GetDataImageSize" => Ok(ge::get_data_image_size(&arg(0).to_string_bytes())),
+        "CopyTagsToComments" => {
+            let mut info = match arg(0) {
+                Value::Array(a) => a,
+                _ => PhpArray::new(),
+            };
+            let opt = args.get(1).is_none_or(Value::to_bool);
+            let ok = ge::copy_tags_to_comments(&mut info, opt)?;
+            extra.insert("info".into(), smtp_value_json(&Value::Array(info)));
+            Ok(Value::Bool(ok))
+        }
+        "IncludeDependency" => {
+            let die = args.get(2).is_some_and(Value::to_bool);
+            let mut errs = Vec::new();
+            let r = ge::include_dependency(
+                &arg(0).to_string_bytes(),
+                &arg(1).to_string_bytes(),
+                die,
+                &mut errs,
+            );
+            let mut err_arr = PhpArray::new();
+            for (i, e) in errs.into_iter().enumerate() {
+                let s = id3_norm_str(&String::from_utf8_lossy(&e), &dir, &real);
+                err_arr.insert(Key::Int(i as i64), Value::String(s.into_bytes()));
+            }
+            extra.insert("errors".into(), smtp_value_json(&Value::Array(err_arr)));
+            r.map(Value::Bool)
+        }
+        "getFileSizeSyscall" => Ok(ge::get_file_size_syscall(&arg(0).to_string_bytes())),
+        "truepath" => Ok(ge::truepath(&arg(0).to_string_bytes())),
+        other => Err(Thrown::new("Error", format!("unknown id3_lib fn {other}"))),
+    })();
+    let _ = std::fs::remove_dir_all(&dir_path);
+
+    let ret_json = match res {
+        Ok(v) => json!({"ok": value_out(&id3_norm_val(v, &dir, &real))}),
+        Err(e) => json!({"thrown": [e.class, id3_norm_str(&e.message, &dir, &real)]}),
+    };
+    let extra_json = if extra.is_empty() {
+        json!([])
+    } else {
+        Json::Object(extra)
+    };
+    Ok(json!({"ok": {"result": ret_json, "extra": extra_json}}))
+}
+
+fn replay_id3_handler(spec: &Json) -> Result<Json, String> {
+    use wprs_media::getid3_handler::{AttachmentMode, GetId3Handler, HandlerHost, SEEK_SET};
+    use wprs_media::getid3_lib::Thrown;
+
+    let dir_path = id3_make_tmp(spec.get("files").and_then(Json::as_object))?;
+    let dir = dir_path.to_string_lossy().into_owned();
+    let real = std::fs::canonicalize(&dir_path)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| dir.clone());
+
+    let mut host = HandlerHost::new();
+    if let Some(ml) = spec.get("memory_limit").and_then(Json::as_i64) {
+        host.memory_limit = ml;
+    }
+    if let Some(sa) = spec.get("save_attachments") {
+        host.option_save_attachments = match sa {
+            Json::Bool(false) => AttachmentMode::None,
+            Json::Bool(true) => AttachmentMode::Inline,
+            Json::String(s) => AttachmentMode::Directory(s.replace("<TMP>", &dir)),
+            _ => AttachmentMode::Inline,
+        };
+    }
+    if let Some(of) = spec.get("open_file").and_then(Json::as_str) {
+        let p = of.replace("<TMP>", &dir);
+        host.open_file(&p).map_err(|e| e.to_string())?;
+    }
+    let call_mod = spec
+        .get("call_module")
+        .and_then(Json::as_str)
+        .map(str::as_bytes);
+    let mut h = GetId3Handler::new(host, call_mod);
+
+    let mut results = Vec::new();
+    for step in spec["ops"].as_array().ok_or("id3_handler ops")? {
+        let a = step.as_array().ok_or("step")?;
+        let m = a[0].as_str().unwrap_or("");
+        let mut args = Vec::new();
+        for x in a.iter().skip(1) {
+            args.push(id3_sub_tmp(x, &dir)?);
+        }
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        let res: Result<Value, Thrown> = match m {
+            "Analyze" => h.analyze().map(Value::Bool),
+            "AnalyzeString" => h
+                .analyze_string(&arg(0).to_string_bytes())
+                .map(|()| Value::Null),
+            "setStringMode" => {
+                h.set_string_mode(&arg(0).to_string_bytes());
+                Ok(Value::Null)
+            }
+            "ftell" => h.ftell().map(Value::Int),
+            "fread" => h.fread(arg(0).to_int()).map(Value::String),
+            "fseek" => h
+                .fseek(arg(0).to_int(), args.get(1).map_or(SEEK_SET, Value::to_int))
+                .map(Value::Int),
+            "fgets" => h.fgets().map(Value::String),
+            "feof" => h.feof().map(Value::Bool),
+            "isDependencyFor" => Ok(Value::Bool(h.is_dependency_for(&arg(0).to_string_bytes()))),
+            "error" => Ok(Value::Bool(h.error(&arg(0).to_string_bytes()))),
+            "warning" => Ok(Value::Bool(h.warning(&arg(0).to_string_bytes()))),
+            "notice" => {
+                h.notice(&arg(0).to_string_bytes());
+                Ok(Value::Null)
+            }
+            "saveAttachment" => {
+                let mime = match args.get(3) {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(v.to_string_bytes()),
+                };
+                h.save_attachment(
+                    &arg(0).to_string_bytes(),
+                    arg(1).to_int(),
+                    arg(2).to_int(),
+                    mime.as_deref(),
+                )
+            }
+            other => return Err(format!("unknown id3_handler method {other}")),
+        };
+        results.push(match res {
+            Ok(v) => json!({"ok": value_out(&id3_norm_val(v, &dir, &real))}),
+            Err(e) => json!({"thrown": [e.class, id3_norm_str(&e.message, &dir, &real)]}),
+        });
+    }
+
+    let mut saved = serde_json::Map::new();
+    if let Some(cf) = spec.get("check_file").and_then(Json::as_str) {
+        let cp = cf.replace("<TMP>", &dir);
+        let val = match std::fs::read(&cp) {
+            Ok(b) => Json::String(hex_encode(&b)),
+            Err(_) => Json::Null,
+        };
+        saved.insert(cf.to_string(), val);
+    }
+    let info_norm = id3_norm_val(Value::Array(h.host.info), &dir, &real);
+    let _ = std::fs::remove_dir_all(&dir_path);
+
+    let saved_json = if saved.is_empty() {
+        json!([])
+    } else {
+        Json::Object(saved)
+    };
+    Ok(json!({
+        "ok": {
+            "results": results,
+            "info": smtp_value_json(&info_norm),
+            "saved": saved_json,
+        }
+    }))
+}
+
 fn replay_mailer_send(spec: &Json) -> Result<Json, String> {
     use wprs_mail::mailer_send::MailerSession;
     use wprs_mail::oauth::StaticOAuthProvider;
@@ -3759,6 +4039,12 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     };
     if let Some(spec) = input.get("file") {
         return replay_file(spec);
+    }
+    if let Some(spec) = input.get("id3_lib") {
+        return replay_id3_lib(spec);
+    }
+    if let Some(spec) = input.get("id3_handler") {
+        return replay_id3_handler(spec);
     }
     if let Some(spec) = input.get("mailer_send") {
         return replay_mailer_send(spec);

@@ -10,11 +10,11 @@ This inventory records source symbols and runtime registrations. Verification is
 | admin-entry | 135 | 87 |
 | ajax-callback | 96 | 73 |
 | block | 115 | 108 |
-| class | 824 | 461 |
+| class | 824 | 464 |
 | cli-command | 415 | 221 |
 | function | 4383 | 2980 |
 | hook | 3110 | 891 |
-| method | 7528 | 4287 |
+| method | 7528 | 4311 |
 | rest-route | 257 | 255 |
 | xmlrpc-method | 77 | 0 |
 
@@ -527,10 +527,10 @@ This inventory records source symbols and runtime registrations. Verification is
 | class | WP_Privacy_Data_Export_Requests_Table | wp-admin/includes/deprecated.php | not started |  |
 | class | WP_Privacy_Data_Removal_Requests_Table | wp-admin/includes/deprecated.php | not started |  |
 | class | WP_User_Search | wp-admin/includes/deprecated.php | not started |  |
-| class | getid3_lib | wp-includes/ID3/getid3.lib.php | not started |  |
+| class | getid3_lib | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_extra; suite:getid3_lib::XML2array, suite:getid3_lib::SimpleXMLelement2array, suite:getid3_lib::hash_data, suite:getid3_lib::CopyFileParts, suite:getid3_lib::iconv_fallback, suite:getid3_lib::GetDataImageSize, suite:getid3_lib::CopyTagsToComments, suite:getid3_lib::IncludeDependency, suite:getid3_lib::getFileSizeSyscall, suite:getid3_lib::truepath |
 | class | getID3 | wp-includes/ID3/getid3.php | not started |  |
-| class | getid3_exception | wp-includes/ID3/getid3.php | not started |  |
-| class | getid3_handler | wp-includes/ID3/getid3.php | not started |  |
+| class | getid3_exception | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_lib::Thrown (getid3_exception); suite:getid3_lib::hash_data, suite:getid3_handler::fread, suite:getid3_handler::fseek |
+| class | getid3_handler | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler; suite:getid3_handler::__construct, suite:getid3_handler::Analyze, suite:getid3_handler::AnalyzeString, suite:getid3_handler::setStringMode, suite:getid3_handler::ftell, suite:getid3_handler::fread, suite:getid3_handler::fseek, suite:getid3_handler::fgets, suite:getid3_handler::feof, suite:getid3_handler::isDependencyFor, suite:getid3_handler::error, suite:getid3_handler::warning, suite:getid3_handler::notice, suite:getid3_handler::saveAttachment |
 | class | getid3_asf | wp-includes/ID3/module.audio-video.asf.php | not started |  |
 | class | AMFReader | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv; suite:AMFReader::__construct, suite:AMFReader::readData, suite:AMFReader::readDouble, suite:AMFReader::readBoolean, suite:AMFReader::readString, suite:AMFReader::readObject, suite:AMFReader::readMixedArray, suite:AMFReader::readArray, suite:AMFReader::readDate, suite:AMFReader::readLongString, suite:AMFReader::readXML, suite:AMFReader::readTypedObject |
 | class | AMFStream | wp-includes/ID3/module.audio-video.flv.php | verified | wprs_media::getid3_flv; suite:AMFStream::__construct, suite:AMFStream::readByte, suite:AMFStream::readInt, suite:AMFStream::readLong, suite:AMFStream::readDouble, suite:AMFStream::readUTF, suite:AMFStream::readLongUTF, suite:AMFStream::read, suite:AMFStream::peekByte, suite:AMFStream::peekInt, suite:AMFStream::peekLong, suite:AMFStream::peekDouble, suite:AMFStream::peekUTF, suite:AMFStream::peekLongUTF |
@@ -10197,8 +10197,8 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_lib::Bin2Dec | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::bin2dec; suite:getid3_lib::Bin2Dec |
 | method | getid3_lib::Bin2String | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::bin2string; suite:getid3_lib::Bin2String |
 | method | getid3_lib::CastAsInt | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::cast_as_int; suite:getid3_lib::CastAsInt |
-| method | getid3_lib::CopyFileParts | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::CopyTagsToComments | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::CopyFileParts | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_extra (CopyFileParts); suite:getid3_lib::CopyFileParts |
+| method | getid3_lib::CopyTagsToComments | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_extra (CopyTagsToComments); suite:getid3_lib::CopyTagsToComments |
 | method | getid3_lib::CreateDeepArray | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::create_deep_array; suite:getid3_lib::CreateDeepArray |
 | method | getid3_lib::DateMac2Unix | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::date_mac2unix; suite:getid3_lib::DateMac2Unix |
 | method | getid3_lib::Dec2Bin | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::dec2bin; suite:getid3_lib::Dec2Bin |
@@ -10210,9 +10210,9 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_lib::FixedPoint8_8 | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::fixed_point8_8; suite:getid3_lib::FixedPoint8_8 |
 | method | getid3_lib::Float2BinaryDecimal | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::float2binary_decimal; suite:getid3_lib::Float2BinaryDecimal |
 | method | getid3_lib::Float2String | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::float2string; suite:getid3_lib::Float2String |
-| method | getid3_lib::GetDataImageSize | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::GetDataImageSize | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_extra (GetDataImageSize); suite:getid3_lib::GetDataImageSize |
 | method | getid3_lib::ImageExtFromMime | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::image_ext_from_mime; suite:getid3_lib::ImageExtFromMime |
-| method | getid3_lib::IncludeDependency | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::IncludeDependency | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_extra (IncludeDependency); suite:getid3_lib::IncludeDependency |
 | method | getid3_lib::LittleEndian2Bin | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::little_endian2bin; suite:getid3_lib::LittleEndian2Bin |
 | method | getid3_lib::LittleEndian2Float | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::little_endian2float; suite:getid3_lib::LittleEndian2Float |
 | method | getid3_lib::LittleEndian2Int | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::little_endian2int; suite:getid3_lib::LittleEndian2Int |
@@ -10227,17 +10227,17 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_lib::RGADnameLookup | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::rgad_name_lookup; suite:getid3_lib::RGADnameLookup |
 | method | getid3_lib::RGADoriginatorLookup | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::rgad_originator_lookup; suite:getid3_lib::RGADoriginatorLookup |
 | method | getid3_lib::SafeDiv | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::safe_div; suite:getid3_lib::SafeDiv |
-| method | getid3_lib::SimpleXMLelement2array | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::XML2array | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::SimpleXMLelement2array | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_extra (SimpleXMLelement2array); suite:getid3_lib::SimpleXMLelement2array |
+| method | getid3_lib::XML2array | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_extra (XML2array); suite:getid3_lib::XML2array |
 | method | getid3_lib::array_max | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::array_max; suite:getid3_lib::array_max |
 | method | getid3_lib::array_merge_clobber | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::array_merge_clobber; suite:getid3_lib::array_merge_clobber |
 | method | getid3_lib::array_merge_noclobber | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::array_merge_noclobber; suite:getid3_lib::array_merge_noclobber |
 | method | getid3_lib::array_min | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::array_min; suite:getid3_lib::array_min |
 | method | getid3_lib::fileextension | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::fileextension; suite:getid3_lib::fileextension |
 | method | getid3_lib::flipped_array_merge_noclobber | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::flipped_array_merge_noclobber; suite:getid3_lib::flipped_array_merge_noclobber |
-| method | getid3_lib::getFileSizeSyscall | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::hash_data | wp-includes/ID3/getid3.lib.php | not started |  |
-| method | getid3_lib::iconv_fallback | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::getFileSizeSyscall | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_extra (getFileSizeSyscall); suite:getid3_lib::getFileSizeSyscall |
+| method | getid3_lib::hash_data | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_extra (hash_data); suite:getid3_lib::hash_data |
+| method | getid3_lib::iconv_fallback | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_extra (iconv_fallback); suite:getid3_lib::iconv_fallback |
 | method | getid3_lib::iconv_fallback_int_utf8 | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::iconv_fallback_int_utf8; suite:getid3_lib::iconv_fallback_int_utf8 |
 | method | getid3_lib::iconv_fallback_iso88591_utf16 | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::iconv_fallback_iso88591_utf16; suite:getid3_lib::iconv_fallback_iso88591_utf16 |
 | method | getid3_lib::iconv_fallback_iso88591_utf16be | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::iconv_fallback_iso88591_utf16be; suite:getid3_lib::iconv_fallback_iso88591_utf16be |
@@ -10259,7 +10259,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getid3_lib::recursiveMultiByteCharString2HTML | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::recursive_multi_byte_char_string2html; suite:getid3_lib::recursiveMultiByteCharString2HTML |
 | method | getid3_lib::safe_inc | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_modules::safe_inc; suite:getid3_lib::safe_inc |
 | method | getid3_lib::trimNullByte | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::trim_null_byte; suite:getid3_lib::trimNullByte |
-| method | getid3_lib::truepath | wp-includes/ID3/getid3.lib.php | not started |  |
+| method | getid3_lib::truepath | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_extra (truepath); suite:getid3_lib::truepath |
 | method | getid3_lib::trunc | wp-includes/ID3/getid3.lib.php | verified | wprs_media::getid3_lib::trunc; suite:getid3_lib::trunc |
 | method | getID3::CalculateCompressionRatioAudio | wp-includes/ID3/getid3.php | not started |  |
 | method | getID3::CalculateCompressionRatioVideo | wp-includes/ID3/getid3.php | not started |  |
@@ -10284,20 +10284,20 @@ This inventory records source symbols and runtime registrations. Verification is
 | method | getID3::setOption | wp-includes/ID3/getid3.php | not started |  |
 | method | getID3::version | wp-includes/ID3/getid3.php | not started |  |
 | method | getID3::warning | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::Analyze | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::AnalyzeString | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::__construct | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::error | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::feof | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::fgets | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::fread | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::fseek | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::ftell | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::isDependencyFor | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::notice | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::saveAttachment | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::setStringMode | wp-includes/ID3/getid3.php | not started |  |
-| method | getid3_handler::warning | wp-includes/ID3/getid3.php | not started |  |
+| method | getid3_handler::Analyze | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (Analyze); suite:getid3_handler::Analyze |
+| method | getid3_handler::AnalyzeString | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (AnalyzeString); suite:getid3_handler::AnalyzeString |
+| method | getid3_handler::__construct | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (__construct); suite:getid3_handler::__construct |
+| method | getid3_handler::error | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (error); suite:getid3_handler::error |
+| method | getid3_handler::feof | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (feof); suite:getid3_handler::feof |
+| method | getid3_handler::fgets | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (fgets); suite:getid3_handler::fgets |
+| method | getid3_handler::fread | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (fread); suite:getid3_handler::fread |
+| method | getid3_handler::fseek | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (fseek); suite:getid3_handler::fseek |
+| method | getid3_handler::ftell | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (ftell); suite:getid3_handler::ftell |
+| method | getid3_handler::isDependencyFor | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (isDependencyFor); suite:getid3_handler::isDependencyFor |
+| method | getid3_handler::notice | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (notice); suite:getid3_handler::notice |
+| method | getid3_handler::saveAttachment | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (saveAttachment); suite:getid3_handler::saveAttachment |
+| method | getid3_handler::setStringMode | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (setStringMode); suite:getid3_handler::setStringMode |
+| method | getid3_handler::warning | wp-includes/ID3/getid3.php | verified | wprs_media::getid3_handler::GetId3Handler (warning); suite:getid3_handler::warning |
 | method | getid3_asf::ASFIndexObjectIndexTypeLookup | wp-includes/ID3/module.audio-video.asf.php | verified | wprs_media::getid3_modules::asf_index_object_index_type_lookup; suite:getid3_asf::ASFIndexObjectIndexTypeLookup |
 | method | getid3_asf::ASF_WMpicture | wp-includes/ID3/module.audio-video.asf.php | not started |  |
 | method | getid3_asf::Analyze | wp-includes/ID3/module.audio-video.asf.php | not started |  |
