@@ -2576,6 +2576,111 @@ def cases(native, root, local, binary, config, selected, fetch=None):
             shutil.rmtree(fixture, ignore_errors=True)
 
 
+def rest_taxonomies_terms_calls():
+    calls = []
+
+    def add(fn, args=(), **extra):
+        calls.append({'fn': fn, 'args': list(args), **extra})
+
+    # 1. WP_REST_Term_Meta_Fields
+    for tax in ('category', 'post_tag', 'nav_menu'):
+        add('rest_term_meta_fields', [tax])
+
+    # 2. WP_REST_Taxonomies_Controller
+    add('rest_tax_construct')
+    add('rest_tax_register_routes')
+    add('rest_tax_collection_params')
+    add('rest_tax_item_schema')
+    add('rest_tax_get_items_perm', [0, {'context': 'view'}])
+    add('rest_tax_get_items_perm', [0, {'context': 'edit'}])
+    add('rest_tax_get_items_perm', [1, {'context': 'edit'}])
+    add('rest_tax_get_items_perm', [1, {'context': 'edit', 'type': 'post'}])
+    add('rest_tax_get_items_perm', [1, {'context': 'edit', 'type': 'nonexistent'}])
+    add('rest_tax_get_items', [0, {'context': 'view'}, 'GET'])
+    add('rest_tax_get_items', [0, {'context': 'view', 'type': 'post'}, 'GET'])
+    add('rest_tax_get_items', [1, {'context': 'edit'}, 'GET'])
+    add('rest_tax_get_items', [0, {'context': 'view'}, 'HEAD'])
+    add('rest_tax_get_item_perm', [0, {'taxonomy': 'category', 'context': 'view'}])
+    add('rest_tax_get_item_perm', [0, {'taxonomy': 'link_category', 'context': 'view'}])
+    add('rest_tax_get_item_perm', [0, {'taxonomy': 'category', 'context': 'edit'}])
+    add('rest_tax_get_item_perm', [1, {'taxonomy': 'category', 'context': 'edit'}])
+    add('rest_tax_get_item_perm', [0, {'taxonomy': 'nonexistent', 'context': 'view'}])
+    add('rest_tax_get_item', [0, {'taxonomy': 'category', 'context': 'view'}, 'GET'])
+    add('rest_tax_get_item', [0, {'taxonomy': 'category', 'context': 'view'}, 'GET'], filters={'rest_prepare_taxonomy': {'__class': 'WP_Error', 'errors': {'filtered_tax': ['ok']}, 'error_data': []}})
+    add('rest_tax_get_item', [0, {'taxonomy': 'post_tag', 'context': 'embed'}, 'GET'])
+    add('rest_tax_get_item', [1, {'taxonomy': 'category', 'context': 'edit'}, 'GET'])
+    add('rest_tax_get_item', [0, {'taxonomy': 'nonexistent', 'context': 'view'}, 'GET'])
+    add('rest_tax_get_item', [0, {'taxonomy': 'category', 'context': 'view'}, 'HEAD'], filters={'rest_prepare_taxonomy': {'__class': 'WP_Error', 'errors': {'filtered_head': ['ok']}, 'error_data': []}})
+    add('rest_tax_prepare_links', ['category'])
+    add('rest_tax_prepare_links', ['post_tag'])
+
+    # 3. WP_REST_Terms_Controller
+    for tax in ('category', 'post_tag'):
+        add('rest_terms_construct', [tax])
+        add('rest_terms_register_routes', [tax])
+        add('rest_terms_item_schema', [tax])
+    for tax in ('category', 'post_tag', 'link_category', 'bogus'):
+        add('rest_terms_allowed', [tax])
+    add('rest_terms_collection_params', ['category'], filter_patch_array={'rest_category_collection_params': {'custom_param': {'type': 'string'}}})
+    add('rest_terms_collection_params', ['post_tag'], filter_patch_array={'rest_post_tag_collection_params': {'custom_tag_param': {'type': 'boolean'}}})
+    add('rest_terms_get_term', ['category', 10])
+    add('rest_terms_get_term', ['category', 20])
+    add('rest_terms_get_term', ['category', 0])
+    add('rest_terms_get_term', ['category', 99999])
+    add('rest_terms_get_item_perm', ['category', 0, {'id': 10, 'context': 'view'}])
+    add('rest_terms_get_item_perm', ['category', 0, {'id': 10, 'context': 'edit'}])
+    add('rest_terms_get_item_perm', ['category', 1, {'id': 10, 'context': 'edit'}])
+    add('rest_terms_get_item_perm', ['category', 0, {'id': 99999, 'context': 'view'}])
+    add('rest_terms_get_item', ['category', 0, {'id': 10, 'context': 'view'}, 'GET'], record_hooks=['rest_prepare_category'])
+    add('rest_terms_get_item', ['category', 0, {'id': 11, 'context': 'view'}, 'GET'])
+    add('rest_terms_get_item', ['category', 0, {'id': 10, 'context': 'embed'}, 'GET'])
+    add('rest_terms_get_item', ['category', 0, {'id': 10, 'context': 'view'}, 'HEAD'], record_hooks=['rest_prepare_category'])
+    add('rest_terms_get_items', ['category', 0, {'per_page': 5, 'page': 1}, 'GET'], record_hooks=['rest_category_query'])
+    add('rest_terms_get_items', ['category', 0, {'per_page': 5, 'page': 1}, 'HEAD'])
+    add('rest_terms_prepare_db', ['category', {'name': 'Prep', 'slug': 'prep', 'description': 'd', 'parent': 10}], record_hooks=['rest_pre_insert_category'])
+    add('rest_terms_create_perm', ['category', 0])
+    add('rest_terms_create_perm', ['category', 1])
+    add('rest_terms_create_perm', ['post_tag', 1])
+    add('rest_terms_create_perm', ['link_category', 1])
+    add('rest_terms_create', ['post_tag', 1, {'name': 'Bad Parent', 'parent': 10}])
+    add('rest_terms_create', ['category', 1, {'name': 'Missing Parent', 'parent': 99999}])
+    add('rest_terms_create', ['category', 1, {'name': 'News'}])
+    add('rest_terms_create', ['category', 1, {'name': 'REST Created Cat', 'description': 'via rest'}], snapshot=True, record_hooks=['rest_pre_insert_category', 'rest_insert_category', 'rest_after_insert_category'])
+    add('rest_terms_update_perm', ['category', 0, {'id': 10}])
+    add('rest_terms_update_perm', ['category', 1, {'id': 10}])
+    add('rest_terms_update_perm', ['category', 1, {'id': 99999}])
+    add('rest_terms_update', ['post_tag', 1, {'id': 20, 'parent': 10}])
+    add('rest_terms_update', ['category', 1, {'id': 10, 'parent': 99999}])
+    add('rest_terms_update', ['category', 1, {'id': 15, 'name': 'REST Updated Cat', 'description': 'updated'}], snapshot=True, record_hooks=['rest_pre_insert_category', 'rest_insert_category', 'rest_after_insert_category'])
+    add('rest_terms_delete_perm', ['category', 0, {'id': 15}])
+    add('rest_terms_delete_perm', ['category', 1, {'id': 15}])
+    add('rest_terms_delete_perm', ['category', 1, {'id': 99999}])
+    add('rest_terms_delete', ['category', 1, {'id': 15, 'force': False}])
+    add('rest_terms_delete', ['category', 1, {'id': 15, 'force': True}], snapshot=True, record_hooks=['rest_delete_category'])
+
+    # 4. WP_REST_Term_Search_Handler
+    add('rest_term_search_construct')
+    add('rest_term_search_items', [{'subtype': ['any'], 'search': 'News', 'page': 1, 'per_page': 10}], record_hooks=['rest_term_search_query'])
+    add('rest_term_search_items', [{'subtype': ['post_tag'], 'page': 1, 'per_page': 10}])
+    add('rest_term_search_prepare_item', [10, ['id', 'title', 'url', 'type']])
+    add('rest_term_search_prepare_item', [20, ['id', 'title']])
+    add('rest_term_search_prepare_links', [10])
+    add('rest_term_search_prepare_links', [20])
+
+    # 5. WP_Sitemaps_Taxonomies
+    add('sitemaps_tax_construct')
+    add('sitemaps_tax_subtypes', [])
+    add('sitemaps_tax_subtypes', [], filters={'wp_sitemaps_taxonomies': {'category': True}})
+    add('sitemaps_tax_query_args', ['category'], record_hooks=['wp_sitemaps_taxonomies_query_args'])
+    add('sitemaps_tax_url_list', [1, 'category'], record_hooks=['wp_sitemaps_taxonomies_pre_url_list', 'wp_sitemaps_taxonomies_entry', 'wp_sitemaps_taxonomies_query_args'])
+    add('sitemaps_tax_url_list', [1, 'link_category'])
+    add('sitemaps_tax_url_list', [1, 'category'], filters={'wp_sitemaps_taxonomies_pre_url_list': [{'loc': 'http://example.org/custom'}]})
+    add('sitemaps_tax_max_pages', [''])
+    add('sitemaps_tax_max_pages', ['category'], record_hooks=['wp_sitemaps_taxonomies_pre_max_num_pages', 'wp_sitemaps_taxonomies_query_args'])
+    add('sitemaps_tax_max_pages', ['category'], filters={'wp_sitemaps_taxonomies_pre_max_num_pages': 7})
+    return calls
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -2610,6 +2715,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:image-editor-widgets', native, root, local, binary, config, selected, image_editor_widgets_calls(fixture))
         + run_suite('taxonomy-api:media-widgets-sub', native, root, local, binary, config, selected, media_widgets_sub_calls())
         + run_suite('taxonomy-api:custom-image-header', native, root, local, binary, config, selected, custom_image_header_calls(fixture))
+        + run_suite('taxonomy-api:rest-taxonomies-terms', native, root, local, binary, config, selected, rest_taxonomies_terms_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

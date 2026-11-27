@@ -110,6 +110,7 @@ pub use term_writes::{
     wp_update_term,
 };
 mod block_directory;
+pub mod taxonomy_controllers;
 mod terms;
 mod themes;
 mod type_objects;
