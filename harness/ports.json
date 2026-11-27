@@ -59406,5 +59406,185 @@
     "cases": [
       "golden:get_plugin_data:0001"
     ]
+  },
+  "function:wp-admin/includes/template.php:convert_to_screen": {
+    "rust": "src/admin/template_misc_api.rs::convert_to_screen",
+    "cases": [
+      "golden:add_meta_box:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:add_meta_box": {
+    "rust": "src/admin/template_misc_api.rs::add_meta_box",
+    "cases": [
+      "golden:add_meta_box:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:remove_meta_box": {
+    "rust": "src/admin/template_misc_api.rs::remove_meta_box",
+    "cases": [
+      "golden:add_meta_box:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:add_settings_section": {
+    "rust": "src/admin/template_misc_api.rs::add_settings_section",
+    "cases": [
+      "golden:add_settings_section:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:add_settings_field": {
+    "rust": "src/admin/template_misc_api.rs::add_settings_field",
+    "cases": [
+      "golden:add_settings_section:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:add_settings_error": {
+    "rust": "src/admin/template_misc_api.rs::add_settings_error",
+    "cases": [
+      "golden:add_settings_section:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:get_settings_errors": {
+    "rust": "src/admin/template_misc_api.rs::get_settings_errors",
+    "cases": [
+      "golden:add_settings_section:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:settings_errors": {
+    "rust": "src/admin/template_misc_api.rs::settings_errors",
+    "cases": [
+      "golden:add_settings_section:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:get_submit_button": {
+    "rust": "src/admin/template_misc_api.rs::get_submit_button",
+    "cases": [
+      "golden:get_submit_button:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:submit_button": {
+    "rust": "src/admin/template_misc_api.rs::submit_button",
+    "cases": [
+      "golden:get_submit_button:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:wp_star_rating": {
+    "rust": "src/admin/template_misc_api.rs::wp_star_rating",
+    "cases": [
+      "golden:get_submit_button:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:_local_storage_notice": {
+    "rust": "src/admin/template_misc_api.rs::local_storage_notice",
+    "cases": [
+      "golden:get_submit_button:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:_wp_posts_page_notice": {
+    "rust": "src/admin/template_misc_api.rs::wp_posts_page_notice",
+    "cases": [
+      "golden:get_submit_button:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:_admin_search_query": {
+    "rust": "src/admin/template_misc_api.rs::admin_search_query",
+    "cases": [
+      "golden:get_submit_button:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:wp_comment_trashnotice": {
+    "rust": "src/admin/template_misc_api.rs::wp_comment_trashnotice",
+    "cases": [
+      "golden:get_submit_button:0000"
+    ]
+  },
+  "function:wp-admin/includes/template.php:the_post_password": {
+    "rust": "src/admin/template_misc_api.rs::the_post_password",
+    "cases": [
+      "golden:get_submit_button:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:extract_from_markers": {
+    "rust": "src/admin/template_misc_api.rs::extract_from_markers",
+    "cases": [
+      "golden:extract_from_markers:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:insert_with_markers": {
+    "rust": "src/admin/template_misc_api.rs::insert_with_markers",
+    "cases": [
+      "golden:extract_from_markers:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:wp_make_theme_file_tree": {
+    "rust": "src/admin/template_misc_api.rs::wp_make_theme_file_tree",
+    "cases": [
+      "golden:wp_make_theme_file_tree:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:wp_make_plugin_file_tree": {
+    "rust": "src/admin/template_misc_api.rs::wp_make_plugin_file_tree",
+    "cases": [
+      "golden:wp_make_theme_file_tree:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:wp_print_plugin_file_tree": {
+    "rust": "src/admin/template_misc_api.rs::wp_print_plugin_file_tree",
+    "cases": [
+      "golden:wp_make_theme_file_tree:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:wp_reset_vars": {
+    "rust": "src/admin/template_misc_api.rs::wp_reset_vars",
+    "cases": [
+      "golden:wp_make_theme_file_tree:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:show_message": {
+    "rust": "src/admin/template_misc_api.rs::show_message",
+    "cases": [
+      "golden:wp_make_theme_file_tree:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:wp_admin_viewport_meta": {
+    "rust": "src/admin/template_misc_api.rs::wp_admin_viewport_meta",
+    "cases": [
+      "golden:wp_make_theme_file_tree:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:wp_page_reload_on_back_button_js": {
+    "rust": "src/admin/template_misc_api.rs::wp_page_reload_on_back_button_js",
+    "cases": [
+      "golden:wp_make_theme_file_tree:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:wp_heartbeat_set_suspension": {
+    "rust": "src/admin/template_misc_api.rs::wp_heartbeat_set_suspension",
+    "cases": [
+      "golden:wp_make_theme_file_tree:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:_wp_privacy_settings_filter_draft_page_titles": {
+    "rust": "src/admin/template_misc_api.rs::wp_privacy_settings_filter_draft_page_titles",
+    "cases": [
+      "golden:wp_make_theme_file_tree:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:got_mod_rewrite": {
+    "rust": "src/admin/template_misc_api.rs::got_mod_rewrite",
+    "cases": [
+      "golden:wp_make_theme_file_tree:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:got_url_rewrite": {
+    "rust": "src/admin/template_misc_api.rs::got_url_rewrite",
+    "cases": [
+      "golden:wp_make_theme_file_tree:0000"
+    ]
+  },
+  "function:wp-admin/includes/misc.php:wp_doc_link_parse": {
+    "rust": "src/admin/template_misc_api.rs::wp_doc_link_parse",
+    "cases": [
+      "golden:wp_make_theme_file_tree:0000"
+    ]
   }
 }

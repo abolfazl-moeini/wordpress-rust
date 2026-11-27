@@ -59,6 +59,7 @@ mod screens;
 mod settings;
 mod site_editor;
 mod site_health;
+pub(crate) mod template_misc_api;
 mod terms;
 mod text_diff;
 mod theme_editor;

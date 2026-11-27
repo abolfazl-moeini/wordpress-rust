@@ -111,6 +111,7 @@ mod strings_vectors;
 mod tag_vectors;
 mod taxonomy_api_check;
 mod taxonomy_api_vectors;
+mod template_misc_vectors;
 mod template_vectors;
 mod texturize_vectors;
 mod theme_api_check;

@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verification is
 | block | 115 | 0 |
 | class | 824 | 0 |
 | cli-command | 415 | 0 |
-| function | 4383 | 34 |
+| function | 4383 | 64 |
 | hook | 3110 | 3 |
 | method | 7528 | 20 |
 | rest-route | 257 | 0 |
@@ -2087,41 +2087,41 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | register_and_do_post_meta_boxes | wp-admin/includes/meta-boxes.php | not started |  |
 | function | xfn_check | wp-admin/includes/meta-boxes.php | implemented | admin::links::form::xfn (checked relationships and none selections); admin:core-writes |
 | function | _customizer_mobile_viewport_meta | wp-admin/includes/misc.php | implemented | src/admin/customize.rs (serve); admin:core |
-| function | _wp_privacy_settings_filter_draft_page_titles | wp-admin/includes/misc.php | not started |  |
+| function | _wp_privacy_settings_filter_draft_page_titles | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::wp_privacy_settings_filter_draft_page_titles; golden:wp_make_theme_file_tree:0000 |
 | function | admin_color_scheme_picker | wp-admin/includes/misc.php | implemented | src/admin/profile.rs::color_scheme_picker; admin:users, admin:user-writes |
-| function | extract_from_markers | wp-admin/includes/misc.php | not started |  |
-| function | got_mod_rewrite | wp-admin/includes/misc.php | not started |  |
-| function | got_url_rewrite | wp-admin/includes/misc.php | not started |  |
+| function | extract_from_markers | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::extract_from_markers; golden:extract_from_markers:0000 |
+| function | got_mod_rewrite | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::got_mod_rewrite; golden:wp_make_theme_file_tree:0000 |
+| function | got_url_rewrite | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::got_url_rewrite; golden:wp_make_theme_file_tree:0000 |
 | function | heartbeat_autosave | wp-admin/includes/misc.php | not started |  |
 | function | iis7_add_rewrite_rule | wp-admin/includes/misc.php | not started |  |
 | function | iis7_delete_rewrite_rule | wp-admin/includes/misc.php | not started |  |
 | function | iis7_rewrite_rule_exists | wp-admin/includes/misc.php | not started |  |
 | function | iis7_save_url_rewrite_rules | wp-admin/includes/misc.php | not started |  |
-| function | insert_with_markers | wp-admin/includes/misc.php | not started |  |
+| function | insert_with_markers | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::insert_with_markers; golden:extract_from_markers:0000 |
 | function | saveDomDocument | wp-admin/includes/misc.php | not started |  |
 | function | save_mod_rewrite_rules | wp-admin/includes/misc.php | not started |  |
 | function | set_screen_options | wp-admin/includes/misc.php | not started |  |
-| function | show_message | wp-admin/includes/misc.php | not started |  |
+| function | show_message | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::show_message; golden:wp_make_theme_file_tree:0000 |
 | function | update_home_siteurl | wp-admin/includes/misc.php | not started |  |
 | function | update_option_new_admin_email | wp-admin/includes/misc.php | implemented | src/admin/options.rs (update_option_new_admin_email); admin:settings-writes |
 | function | update_recently_edited | wp-admin/includes/misc.php | not started |  |
 | function | wp_admin_canonical_url | wp-admin/includes/misc.php | not started |  |
-| function | wp_admin_viewport_meta | wp-admin/includes/misc.php | not started |  |
+| function | wp_admin_viewport_meta | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::wp_admin_viewport_meta; golden:wp_make_theme_file_tree:0000 |
 | function | wp_check_locked_posts | wp-admin/includes/misc.php | implemented | src/admin/ajax.rs::check_locked_posts; site-editor:administrator:heartbeat-post-lock, site-editor:anonymous:heartbeat |
 | function | wp_check_php_version | wp-admin/includes/misc.php | not started |  |
 | function | wp_color_scheme_settings | wp-admin/includes/misc.php | not started |  |
-| function | wp_doc_link_parse | wp-admin/includes/misc.php | not started |  |
-| function | wp_heartbeat_set_suspension | wp-admin/includes/misc.php | not started |  |
-| function | wp_make_plugin_file_tree | wp-admin/includes/misc.php | not started |  |
-| function | wp_make_theme_file_tree | wp-admin/includes/misc.php | not started |  |
-| function | wp_page_reload_on_back_button_js | wp-admin/includes/misc.php | not started |  |
-| function | wp_print_plugin_file_tree | wp-admin/includes/misc.php | not started |  |
+| function | wp_doc_link_parse | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::wp_doc_link_parse; golden:wp_make_theme_file_tree:0000 |
+| function | wp_heartbeat_set_suspension | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::wp_heartbeat_set_suspension; golden:wp_make_theme_file_tree:0000 |
+| function | wp_make_plugin_file_tree | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::wp_make_plugin_file_tree; golden:wp_make_theme_file_tree:0000 |
+| function | wp_make_theme_file_tree | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::wp_make_theme_file_tree; golden:wp_make_theme_file_tree:0000 |
+| function | wp_page_reload_on_back_button_js | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::wp_page_reload_on_back_button_js; golden:wp_make_theme_file_tree:0000 |
+| function | wp_print_plugin_file_tree | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::wp_print_plugin_file_tree; golden:wp_make_theme_file_tree:0000 |
 | function | wp_print_theme_file_tree | wp-admin/includes/misc.php | not started |  |
 | function | wp_refresh_heartbeat_nonces | wp-admin/includes/misc.php | not started |  |
 | function | wp_refresh_metabox_loader_nonces | wp-admin/includes/misc.php | implemented | src/admin/ajax.rs::refresh_metabox_loader_nonces; site-editor:administrator:heartbeat-post-lock, site-editor:anonymous:heartbeat |
 | function | wp_refresh_post_lock | wp-admin/includes/misc.php | implemented | src/admin/ajax.rs::refresh_post_lock; site-editor:administrator:heartbeat-post-lock, site-editor:anonymous:heartbeat |
 | function | wp_refresh_post_nonces | wp-admin/includes/misc.php | implemented | src/admin/ajax.rs::refresh_post_nonces; site-editor:administrator:heartbeat-post-lock, site-editor:anonymous:heartbeat |
-| function | wp_reset_vars | wp-admin/includes/misc.php | not started |  |
+| function | wp_reset_vars | wp-admin/includes/misc.php | verified | src/admin/template_misc_api.rs::wp_reset_vars; golden:wp_make_theme_file_tree:0000 |
 | function | activate_sitewide_plugin | wp-admin/includes/ms-deprecated.php | not started |  |
 | function | deactivate_sitewide_plugin | wp-admin/includes/ms-deprecated.php | not started |  |
 | function | get_site_allowed_themes | wp-admin/includes/ms-deprecated.php | not started |  |
@@ -2349,22 +2349,22 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | wp_create_term | wp-admin/includes/taxonomy.php | implemented | wprs-query::term_admin::wp_create_term; taxonomy-api:admin-taxonomy |
 | function | wp_insert_category | wp-admin/includes/taxonomy.php | implemented | wprs-query::term_admin::wp_insert_category; taxonomy-api:admin-taxonomy |
 | function | wp_update_category | wp-admin/includes/taxonomy.php | implemented | wprs-query::term_admin::wp_update_category; taxonomy-api:admin-taxonomy |
-| function | _admin_search_query | wp-admin/includes/template.php | not started |  |
+| function | _admin_search_query | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::admin_search_query; golden:get_submit_button:0000 |
 | function | _draft_or_post_title | wp-admin/includes/template.php | implemented | src/admin/comments_list.rs::draft_or_post_title; admin:edit-comments, admin:comment-moderation |
 | function | _get_plugin_from_callback | wp-admin/includes/template.php | not started |  |
 | function | _list_meta_row | wp-admin/includes/template.php | implemented | src/admin/post_ajax.rs::list_meta_row; admin:core-writes |
-| function | _local_storage_notice | wp-admin/includes/template.php | not started |  |
+| function | _local_storage_notice | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::local_storage_notice; golden:get_submit_button:0000 |
 | function | _media_states | wp-admin/includes/template.php | not started |  |
 | function | _post_states | wp-admin/includes/template.php | not started |  |
 | function | _wp_admin_html_begin | wp-admin/includes/template.php | not started |  |
 | function | _wp_block_editor_posts_page_notice | wp-admin/includes/template.php | not started |  |
-| function | _wp_posts_page_notice | wp-admin/includes/template.php | not started |  |
-| function | add_meta_box | wp-admin/includes/template.php | not started |  |
-| function | add_settings_error | wp-admin/includes/template.php | not started |  |
-| function | add_settings_field | wp-admin/includes/template.php | not started |  |
-| function | add_settings_section | wp-admin/includes/template.php | not started |  |
+| function | _wp_posts_page_notice | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::wp_posts_page_notice; golden:get_submit_button:0000 |
+| function | add_meta_box | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::add_meta_box; golden:add_meta_box:0000 |
+| function | add_settings_error | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::add_settings_error; golden:add_settings_section:0000 |
+| function | add_settings_field | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::add_settings_field; golden:add_settings_section:0000 |
+| function | add_settings_section | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::add_settings_section; golden:add_settings_section:0000 |
 | function | compression_test | wp-admin/includes/template.php | not started |  |
-| function | convert_to_screen | wp-admin/includes/template.php | not started |  |
+| function | convert_to_screen | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::convert_to_screen; golden:add_meta_box:0000 |
 | function | do_accordion_sections | wp-admin/includes/template.php | not started |  |
 | function | do_block_editor_incompatible_meta_box | wp-admin/includes/template.php | not started |  |
 | function | do_meta_boxes | wp-admin/includes/template.php | implemented | src/admin/dashboard.rs::sorted_boxes; admin:core, admin:core-writes |
@@ -2374,27 +2374,27 @@ This inventory records source symbols and runtime registrations. Verification is
 | function | get_inline_data | wp-admin/includes/template.php | not started |  |
 | function | get_media_states | wp-admin/includes/template.php | not started |  |
 | function | get_post_states | wp-admin/includes/template.php | implemented | src/admin/nav_menus.rs::post_states; admin:nav-menus:create-menu, admin:nav-menus:save-existing-menu |
-| function | get_settings_errors | wp-admin/includes/template.php | not started |  |
-| function | get_submit_button | wp-admin/includes/template.php | not started |  |
+| function | get_settings_errors | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::get_settings_errors; golden:add_settings_section:0000 |
+| function | get_submit_button | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::get_submit_button; golden:get_submit_button:0000 |
 | function | iframe_footer | wp-admin/includes/template.php | implemented | src/admin/page.rs::iframe_footer; admin:core, admin:settings |
 | function | iframe_header | wp-admin/includes/template.php | implemented | src/admin/page.rs::iframe_header; admin:core, admin:settings |
 | function | list_meta | wp-admin/includes/template.php | not started |  |
 | function | meta_form | wp-admin/includes/template.php | not started |  |
 | function | page_template_dropdown | wp-admin/includes/template.php | implemented | src/admin/edit.rs::page_templates; admin:screen:administrator:/wp-admin/edit.php |
 | function | parent_dropdown | wp-admin/includes/template.php | not started |  |
-| function | remove_meta_box | wp-admin/includes/template.php | not started |  |
-| function | settings_errors | wp-admin/includes/template.php | not started |  |
-| function | submit_button | wp-admin/includes/template.php | not started |  |
-| function | the_post_password | wp-admin/includes/template.php | not started |  |
+| function | remove_meta_box | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::remove_meta_box; golden:add_meta_box:0000 |
+| function | settings_errors | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::settings_errors; golden:add_settings_section:0000 |
+| function | submit_button | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::submit_button; golden:get_submit_button:0000 |
+| function | the_post_password | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::the_post_password; golden:get_submit_button:0000 |
 | function | touch_time | wp-admin/includes/template.php | not started |  |
 | function | wp_category_checklist | wp-admin/includes/template.php | not started |  |
 | function | wp_comment_reply | wp-admin/includes/template.php | implemented | src/admin/comments_list.rs::comment_reply; admin:edit-comments, admin:comment-moderation |
-| function | wp_comment_trashnotice | wp-admin/includes/template.php | not started |  |
+| function | wp_comment_trashnotice | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::wp_comment_trashnotice; golden:get_submit_button:0000 |
 | function | wp_dropdown_roles | wp-admin/includes/template.php | implemented | src/admin/users.rs::dropdown_roles; admin:users, admin:user-writes |
 | function | wp_import_upload_form | wp-admin/includes/template.php | not started |  |
 | function | wp_link_category_checklist | wp-admin/includes/template.php | implemented | admin::links::form::categories (all link categories and stored or default selection); admin:core-writes |
 | function | wp_popular_terms_checklist | wp-admin/includes/template.php | implemented | admin::links::form::categories (Most Used link categories); admin:core-writes |
-| function | wp_star_rating | wp-admin/includes/template.php | not started |  |
+| function | wp_star_rating | wp-admin/includes/template.php | verified | src/admin/template_misc_api.rs::wp_star_rating; golden:get_submit_button:0000 |
 | function | wp_terms_checklist | wp-admin/includes/template.php | not started |  |
 | function | display_theme | wp-admin/includes/theme-install.php | not started |  |
 | function | display_themes | wp-admin/includes/theme-install.php | not started |  |
