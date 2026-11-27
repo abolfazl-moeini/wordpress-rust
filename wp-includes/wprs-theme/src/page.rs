@@ -1651,45 +1651,87 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     .concat())
 }
 
+/// `get_oembed_endpoint_url( $permalink = '', $format = 'json' )`.
+pub fn get_oembed_endpoint_url<C: ThemeContext>(
+    ctx: &mut C,
+    permalink: &[u8],
+    format: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let mut url = rest_url(ctx, "/oembed/1.0/embed")?;
+    if !permalink.is_empty() {
+        let encoded = wprs_formatting::query_arg::urlencode(permalink);
+        let mut args = vec![(b"url".to_vec(), Value::String(encoded))];
+        if format != b"json" {
+            args.push((b"format".to_vec(), Value::String(format.to_vec())));
+        }
+        url = wprs_formatting::query_arg::add_query_arg(ctx, &args, &url)
+            .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
+    }
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "oembed_endpoint_url",
+        Value::String(url),
+        &[
+            Value::String(permalink.to_vec()),
+            Value::String(format.to_vec()),
+        ],
+    )
+    .to_string_bytes())
+}
+
+/// `wp_oembed_add_discovery_links()` with explicit singular/post inputs.
+pub fn wp_oembed_add_discovery_links<C: ThemeContext>(
+    ctx: &mut C,
+    is_singular: bool,
+    post: Option<&wprs_query::Row>,
+) -> Result<Vec<u8>, ThemeError> {
+    let mut output = Vec::new();
+    if is_singular && let Some(post) = post {
+        require_unhooked(ctx, "is_post_embeddable")?;
+        let post_type = content::field(post, "post_type");
+        if matches!(post_type.as_slice(), b"post" | b"page" | b"attachment") {
+            let permalink = content::get_permalink(ctx, post)?;
+            for (title, kind, format) in [
+                (
+                    "oEmbed (JSON)",
+                    "application/json+oembed",
+                    b"json".as_slice(),
+                ),
+                ("oEmbed (XML)", "text/xml+oembed", b"xml".as_slice()),
+            ] {
+                let url = get_oembed_endpoint_url(ctx, &permalink, format)?;
+                let href = esc_url(ctx, &url)?;
+                output.extend(
+                    [
+                        format!(
+                            "<link rel=\"alternate\" title=\"{title}\" type=\"{kind}\" href=\""
+                        )
+                        .as_bytes(),
+                        &href,
+                        b"\" />\n",
+                    ]
+                    .concat(),
+                );
+            }
+        }
+    }
+    Ok(
+        wprs_hooks::apply_filters(ctx, "oembed_discovery_links", Value::String(output), &[])
+            .to_string_bytes(),
+    )
+}
+
 /// wp_oembed_add_discovery_links().
 pub(crate) fn oembed_discovery_links<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     queried: &Option<QueriedObject>,
 ) -> Result<Vec<u8>, ThemeError> {
-    let mut head = Vec::new();
-    if main.flags.is_singular
-        && let Some(QueriedObject::Post(post)) = queried
-    {
-        require_unhooked(ctx, "oembed_discovery_links")?;
-        require_unhooked(ctx, "is_post_embeddable")?;
-        let permalink = content::get_permalink(ctx, post)?;
-        let encoded = wprs_formatting::query_arg::urlencode(&permalink);
-        let endpoint = rest_url(ctx, "/oembed/1.0/embed")?;
-        for (title, kind, format) in [
-            ("oEmbed (JSON)", "application/json+oembed", ""),
-            ("oEmbed (XML)", "text/xml+oembed", "&format=xml"),
-        ] {
-            let url = wprs_formatting::query_arg::add_query_arg(
-                ctx,
-                &[(b"url".to_vec(), Value::String(encoded.clone()))],
-                &endpoint,
-            )
-            .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
-            let url = [url.as_slice(), format.as_bytes()].concat();
-            let href = esc_url(ctx, &url)?;
-            head.extend(
-                [
-                    format!("<link rel=\"alternate\" title=\"{title}\" type=\"{kind}\" href=\"")
-                        .as_bytes(),
-                    &href,
-                    b"\" />\n",
-                ]
-                .concat(),
-            );
-        }
-    }
-    Ok(head)
+    let post = match queried {
+        Some(QueriedObject::Post(p)) => Some(p),
+        _ => None,
+    };
+    wp_oembed_add_discovery_links(ctx, main.flags.is_singular, post)
 }
 
 /// rest_output_link_wp_head().
@@ -2403,6 +2445,121 @@ pub fn render_embed<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<
     .concat())
 }
 
+/// `wp-embed-template.min.css` contents for `wp_enqueue_embed_styles()`.
+pub fn embed_template_css() -> &'static str {
+    EMBED_TEMPLATE_CSS
+}
+
+/// `print_embed_scripts()`: returns the inline script tag for `wp-embed-template.min.js`.
+pub fn print_embed_scripts<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let site = site_url(ctx, "")?;
+    let template_js = format!(
+        "{}\n//# sourceURL={}/wp-includes/js/wp-embed-template.min.js",
+        EMBED_TEMPLATE_JS.trim(),
+        String::from_utf8_lossy(&site)
+    );
+    wprs_scripts::wp_get_inline_script_tag(ctx, &template_js, Vec::new())
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))
+}
+
+/// `get_post_embed_url( $post )`.
+pub fn get_post_embed_url<C: ThemeContext>(
+    ctx: &mut C,
+    post: &wprs_query::Row,
+) -> Result<Vec<u8>, ThemeError> {
+    let permalink = content::get_permalink(ctx, post)?;
+    let structure = option(ctx, "permalink_structure")?;
+    let mut embed_url = if structure.is_empty() {
+        wprs_formatting::query_arg::add_query_arg(
+            ctx,
+            &[(b"embed".to_vec(), Value::String(b"true".to_vec()))],
+            &permalink,
+        )
+        .map_err(|e| ThemeError::Unsupported(e.0.into()))?
+    } else {
+        let mut base = permalink.clone();
+        while base.ends_with(b"/") {
+            base.pop();
+        }
+        base.push(b'/');
+        base.extend_from_slice(b"embed");
+        if structure.ends_with(b"/") {
+            base.push(b'/');
+        }
+        // Check path conflict: whether a public post/page exists with post_name = 'embed' at that path.
+        let home = option(ctx, "home")?;
+        let home_str = String::from_utf8_lossy(&home);
+        let rel = String::from_utf8_lossy(&base)
+            .replacen(home_str.as_ref(), "", 1)
+            .trim_matches('/')
+            .to_string();
+        let conflict = if !rel.is_empty() {
+            let parts: Vec<&str> = rel.split('/').filter(|s| !s.is_empty()).collect();
+            if let Some(&leaf) = parts.last() {
+                let prefix = ctx.table_prefix();
+                let esc_leaf =
+                    String::from_utf8_lossy(&wprs_db::esc_sql(leaf.as_bytes())).into_owned();
+                let rows = ctx.query_rows(&format!(
+                    "SELECT ID, post_name, post_parent FROM {prefix}posts WHERE post_name = '{esc_leaf}' AND post_type IN ('post','page','attachment')"
+                ))?;
+                // Simple match: if leaf is 'embed' and parent chain matches `parts[..len-1]`.
+                let mut found = false;
+                for row in &rows {
+                    let mut parent = Value::String(content::field(row, "post_parent")).to_int();
+                    let mut matched = true;
+                    for &seg in parts[..parts.len() - 1].iter().rev() {
+                        if parent == 0 {
+                            matched = false;
+                            break;
+                        }
+                        let prows = ctx.query_rows(&format!(
+                            "SELECT post_name, post_parent FROM {prefix}posts WHERE ID = {parent} LIMIT 1"
+                        ))?;
+                        let Some(prow) = prows.first() else {
+                            matched = false;
+                            break;
+                        };
+                        if content::field(prow, "post_name") != seg.as_bytes() {
+                            matched = false;
+                            break;
+                        }
+                        parent = Value::String(content::field(prow, "post_parent")).to_int();
+                    }
+                    if matched && parent == 0 {
+                        found = true;
+                        break;
+                    }
+                }
+                found
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if conflict {
+            wprs_formatting::query_arg::add_query_arg(
+                ctx,
+                &[(b"embed".to_vec(), Value::String(b"true".to_vec()))],
+                &permalink,
+            )
+            .map_err(|e| ThemeError::Unsupported(e.0.into()))?
+        } else {
+            base
+        }
+    };
+    embed_url = wprs_hooks::apply_filters(
+        ctx,
+        "post_embed_url",
+        Value::String(embed_url),
+        &[Value::Null],
+    )
+    .to_string_bytes();
+    let sanitized = wprs_formatting::url::sanitize_url(ctx, Value::String(embed_url), Value::Null)
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
+    Ok(sanitized.to_string_bytes())
+}
+
 /// get_post_embed_html( $width, $height, $post ) for the oEmbed endpoint.
 pub fn post_embed_html_for<C: ThemeContext>(
     ctx: &mut C,
@@ -2412,7 +2569,8 @@ pub fn post_embed_html_for<C: ThemeContext>(
 ) -> Result<Vec<u8>, ThemeError> {
     let permalink = content::get_permalink(ctx, post)?;
     let title = content::get_the_title(ctx, post)?;
-    post_embed_html(ctx, &permalink, &title, width, height)
+    let embed_url = get_post_embed_url(ctx, post)?;
+    post_embed_html_with_url(ctx, &permalink, &embed_url, &title, width, height)
 }
 
 /// get_post_embed_html( $width, $height, $post ) with plain permalinks.
@@ -2433,8 +2591,29 @@ fn post_embed_html<C: ThemeContext>(
         permalink,
     )
     .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
+    let embed_url = wprs_hooks::apply_filters(
+        ctx,
+        "post_embed_url",
+        Value::String(embed_url),
+        &[Value::Null],
+    )
+    .to_string_bytes();
+    let embed_url = wprs_formatting::url::sanitize_url(ctx, Value::String(embed_url), Value::Null)
+        .map_err(|e| ThemeError::Unsupported(e.to_string()))?
+        .to_string_bytes();
+    post_embed_html_with_url(ctx, permalink, &embed_url, title, width, height)
+}
+
+fn post_embed_html_with_url<C: ThemeContext>(
+    ctx: &mut C,
+    permalink: &[u8],
+    embed_url: &[u8],
+    title: &[u8],
+    width: i64,
+    height: i64,
+) -> Result<Vec<u8>, ThemeError> {
     let secret = random_password(10);
-    let src = [embed_url.as_slice(), b"#?secret=", secret.as_bytes()].concat();
+    let src = [embed_url, b"#?secret=", secret.as_bytes()].concat();
     let blogname = option(ctx, "blogname")?;
     let iframe_title = [b"&#8220;".as_slice(), title, b"&#8221; &#8212; ", &blogname].concat();
     let href = esc_url(ctx, permalink)?;
@@ -2466,7 +2645,13 @@ fn post_embed_html<C: ThemeContext>(
         wprs_scripts::wp_get_inline_script_tag(ctx, &js, Vec::new())
             .map_err(|e| ThemeError::Unsupported(e.to_string()))?,
     );
-    Ok(out)
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "embed_html",
+        Value::String(out),
+        &[Value::Null, Value::Int(width), Value::Int(height)],
+    )
+    .to_string_bytes())
 }
 
 /// wp_rand(): a per-request random number (masked in parity runs).

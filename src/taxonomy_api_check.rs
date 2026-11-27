@@ -6769,6 +6769,833 @@ fn dispatch(
                 _ => text("unknown_mode"),
             }
         }
+        "embed_object_and_route" => {
+            let has_youtube = crate::embed_helpers::with_oembed_object(ctx, |o| {
+                o.providers
+                    .iter()
+                    .any(|p| p.match_mask == "#https?://((m|www)\\.)?youtube\\.com/watch.*#i")
+            });
+            // Mutate singleton and verify second call observes the mutation (same instance).
+            crate::embed_helpers::with_oembed_object(ctx, |o| {
+                o.add_provider(
+                    "https://singleton-probe.example/*",
+                    "https://singleton-probe.example/oembed",
+                    false,
+                );
+            });
+            let same_instance = crate::embed_helpers::with_oembed_object(ctx, |o| {
+                o.remove_provider("https://singleton-probe.example/*")
+            });
+            let routes = crate::embed_helpers::wp_oembed_register_route(ctx);
+            let extract_arg_keys = |route: &str| -> Value {
+                let mut keys = PhpArray::new();
+                if let Some(Value::Array(r)) =
+                    routes.get(&Key::from_bytes(route.as_bytes().to_vec()))
+                    && let Some(Value::Array(args)) = r.get(&Key::from_bytes(b"args".to_vec()))
+                {
+                    for (i, (k, _)) in args.iter().enumerate() {
+                        if let Key::String(s) = k {
+                            keys.insert(Key::Int(i as i64), Value::String(s.clone()));
+                        }
+                    }
+                }
+                Value::Array(keys)
+            };
+            let mut out = PhpArray::new();
+            put(&mut out, "same_instance", Value::Bool(same_instance));
+            put(&mut out, "has_youtube", Value::Bool(has_youtube));
+            put(
+                &mut out,
+                "embed_args",
+                extract_arg_keys("/oembed/1.0/embed"),
+            );
+            put(
+                &mut out,
+                "proxy_args",
+                extract_arg_keys("/oembed/1.0/proxy"),
+            );
+            Value::Array(out)
+        }
+        "embed_maybe_load_and_youtube" => {
+            use crate::embed_helpers::{HandlerCallback, WpEmbed};
+            // 1. load_default_embeds = false
+            let mut e1 = WpEmbed::new();
+            ctx.hooks().add(
+                "load_default_embeds",
+                "test_disable_default_embeds",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_, _| Value::Bool(false)),
+                },
+            );
+            crate::embed_helpers::wp_maybe_load_embeds(ctx, &mut e1);
+            ctx.hooks()
+                .remove("load_default_embeds", "test_disable_default_embeds", 10);
+            let mut disabled = PhpArray::new();
+            for (i, prio) in e1.handlers.keys().enumerate() {
+                disabled.insert(Key::Int(i as i64), Value::Int(*prio));
+            }
+
+            // 2. load_default_embeds = true + audio/video handler filters
+            let mut e2 = WpEmbed::new();
+            ctx.hooks().add(
+                "wp_audio_embed_handler",
+                "test_audio_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_, _| text("custom_audio_cb")),
+                },
+            );
+            ctx.hooks().add(
+                "wp_video_embed_handler",
+                "test_video_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_, _| text("custom_video_cb")),
+                },
+            );
+            crate::embed_helpers::wp_maybe_load_embeds(ctx, &mut e2);
+            ctx.hooks()
+                .remove("wp_audio_embed_handler", "test_audio_cb", 10);
+            ctx.hooks()
+                .remove("wp_video_embed_handler", "test_video_cb", 10);
+            let yt_h = e2
+                .handlers
+                .get(&10)
+                .and_then(|v| v.iter().find(|h| h.id == b"youtube_embed_url"));
+            let au_h = e2
+                .handlers
+                .get(&9999)
+                .and_then(|v| v.iter().find(|h| h.id == b"audio"));
+            let vi_h = e2
+                .handlers
+                .get(&9999)
+                .and_then(|v| v.iter().find(|h| h.id == b"video"));
+            let cb_name = |cb: Option<&HandlerCallback>| -> Value {
+                match cb {
+                    Some(HandlerCallback::Audio) => text("wp_embed_handler_audio"),
+                    Some(HandlerCallback::Video) => text("wp_embed_handler_video"),
+                    Some(HandlerCallback::YouTube) => text("wp_embed_handler_youtube"),
+                    Some(HandlerCallback::Named(b)) => Value::String(b.clone()),
+                    _ => Value::Null,
+                }
+            };
+            let mut loaded = PhpArray::new();
+            put(&mut loaded, "has_youtube_10", Value::Bool(yt_h.is_some()));
+            put(
+                &mut loaded,
+                "youtube_regex",
+                yt_h.map_or(Value::Null, |h| Value::String(h.regex.clone())),
+            );
+            put(&mut loaded, "audio_cb", cb_name(au_h.map(|h| &h.callback)));
+            put(&mut loaded, "video_cb", cb_name(vi_h.map(|h| &h.callback)));
+            put(
+                &mut loaded,
+                "audio_regex",
+                au_h.map_or(Value::Null, |h| Value::String(h.regex.clone())),
+            );
+            put(
+                &mut loaded,
+                "video_regex",
+                vi_h.map_or(Value::Null, |h| Value::String(h.regex.clone())),
+            );
+
+            // 3. wp_embed_handler_youtube + wp_embed_handler_youtube filter
+            let mut e3 = WpEmbed::new();
+            e3.usecache = false;
+            ctx.hooks().add(
+                "pre_http_request",
+                "test_yt_oembed",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: std::sync::Arc::new(|_, args: &[Value]| {
+                        let url = args
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if url.contains("youtube.com/oembed") {
+                            let body = r#"{"type":"video","version":"1.0","title":"YT Video","html":"<iframe src=\"https://www.youtube.com/embed/abc123\"></iframe>","width":480,"height":270}"#;
+                            let mut resp_meta = PhpArray::new();
+                            resp_meta.insert(Key::from_bytes(b"code".to_vec()), Value::Int(200));
+                            resp_meta.insert(Key::from_bytes(b"message".to_vec()), text("OK"));
+                            let mut res = PhpArray::new();
+                            res.insert(
+                                Key::from_bytes(b"headers".to_vec()),
+                                Value::Array(PhpArray::new()),
+                            );
+                            res.insert(Key::from_bytes(b"body".to_vec()), text(body));
+                            res.insert(
+                                Key::from_bytes(b"response".to_vec()),
+                                Value::Array(resp_meta),
+                            );
+                            return Value::Array(res);
+                        }
+                        args.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                },
+            );
+            let yt_matches = vec![
+                b"https://www.youtube.com/embed/abc123".to_vec(),
+                b"www.".to_vec(),
+                b"abc123".to_vec(),
+            ];
+            let empty_arr = Value::Array(PhpArray::new());
+            let yt_default = crate::embed_helpers::wp_embed_handler_youtube(
+                ctx,
+                &mut e3,
+                &yt_matches,
+                &empty_arr,
+                b"https://www.youtube.com/embed/abc123",
+                &empty_arr,
+                &Value::Null,
+            );
+            ctx.hooks().add(
+                "wp_embed_handler_youtube",
+                "test_yt_wrap",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 4,
+                    function: std::sync::Arc::new(|_, args: &[Value]| {
+                        let embed = args
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        text(&format!("<div class=\"yt-wrap\">{embed}</div>"))
+                    }),
+                },
+            );
+            let yt_filtered = crate::embed_helpers::wp_embed_handler_youtube(
+                ctx,
+                &mut e3,
+                &yt_matches,
+                &empty_arr,
+                b"https://www.youtube.com/embed/abc123",
+                &empty_arr,
+                &Value::Null,
+            );
+            ctx.hooks()
+                .remove("wp_embed_handler_youtube", "test_yt_wrap", 10);
+            ctx.hooks().remove("pre_http_request", "test_yt_oembed", 10);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "disabled_handlers", Value::Array(disabled));
+            put(&mut out, "loaded", Value::Array(loaded));
+            put(&mut out, "yt_default", yt_default);
+            put(&mut out, "yt_filtered", yt_filtered);
+            Value::Array(out)
+        }
+        "embed_urls_and_discovery" => {
+            let saved_ps = wprs_options::get(ctx, "permalink_structure", None)
+                .unwrap_or(Value::String(Vec::new()));
+            let post_1001 = wprs_theme::comments::get_post(ctx, 1001).ok().flatten();
+
+            let _ = wprs_options::update(ctx, "permalink_structure", text(""), &Value::Null);
+            let url_missing = match wprs_theme::comments::get_post(ctx, 999999).ok().flatten() {
+                Some(p) => wprs_theme::page::get_post_embed_url(ctx, &p)
+                    .map(Value::String)
+                    .unwrap_or(Value::Bool(false)),
+                None => Value::Bool(false),
+            };
+            let url_plain = post_1001
+                .as_ref()
+                .and_then(|p| wprs_theme::page::get_post_embed_url(ctx, p).ok())
+                .map_or(Value::Bool(false), Value::String);
+
+            let _ = wprs_options::update(
+                ctx,
+                "permalink_structure",
+                text("/%postname%/"),
+                &Value::Null,
+            );
+            let url_pretty = post_1001
+                .as_ref()
+                .and_then(|p| wprs_theme::page::get_post_embed_url(ctx, p).ok())
+                .map_or(Value::Bool(false), Value::String);
+
+            ctx.hooks().add(
+                "post_embed_url",
+                "test_post_embed_url",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_, args: &[Value]| {
+                        let u = args
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        text(&format!("{u}?custom=1"))
+                    }),
+                },
+            );
+            let url_filtered = post_1001
+                .as_ref()
+                .and_then(|p| wprs_theme::page::get_post_embed_url(ctx, p).ok())
+                .map_or(Value::Bool(false), Value::String);
+            ctx.hooks()
+                .remove("post_embed_url", "test_post_embed_url", 10);
+
+            let _ = wprs_options::update(ctx, "permalink_structure", text(""), &Value::Null);
+            let ep_empty = wprs_theme::page::get_oembed_endpoint_url(ctx, b"", b"json")
+                .map(Value::String)
+                .unwrap_or_else(|_| text(""));
+            let ep_json =
+                wprs_theme::page::get_oembed_endpoint_url(ctx, b"http://example.com/?p=1", b"json")
+                    .map(Value::String)
+                    .unwrap_or_else(|_| text(""));
+            let ep_xml =
+                wprs_theme::page::get_oembed_endpoint_url(ctx, b"http://example.com/?p=1", b"xml")
+                    .map(Value::String)
+                    .unwrap_or_else(|_| text(""));
+            ctx.hooks().add(
+                "oembed_endpoint_url",
+                "test_ep_url",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: std::sync::Arc::new(|_, args: &[Value]| {
+                        let u = args
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let fmt = args
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        text(&format!("{u}&tag={fmt}"))
+                    }),
+                },
+            );
+            let ep_filtered =
+                wprs_theme::page::get_oembed_endpoint_url(ctx, b"http://example.com/?p=1", b"xml")
+                    .map(Value::String)
+                    .unwrap_or_else(|_| text(""));
+            ctx.hooks().remove("oembed_endpoint_url", "test_ep_url", 10);
+
+            let disc_non_singular =
+                wprs_theme::page::wp_oembed_add_discovery_links(ctx, false, post_1001.as_ref())
+                    .map(Value::String)
+                    .unwrap_or_else(|_| text(""));
+            let disc_singular =
+                wprs_theme::page::wp_oembed_add_discovery_links(ctx, true, post_1001.as_ref())
+                    .map(Value::String)
+                    .unwrap_or_else(|_| text(""));
+            ctx.hooks().add(
+                "oembed_discovery_links",
+                "test_disc_links",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_, args: &[Value]| {
+                        let s = args
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        text(&format!("<!-- custom -->\n{s}"))
+                    }),
+                },
+            );
+            let disc_filtered =
+                wprs_theme::page::wp_oembed_add_discovery_links(ctx, true, post_1001.as_ref())
+                    .map(Value::String)
+                    .unwrap_or_else(|_| text(""));
+            ctx.hooks()
+                .remove("oembed_discovery_links", "test_disc_links", 10);
+
+            let _ = wprs_options::update(ctx, "permalink_structure", saved_ps, &Value::Null);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "url_missing", url_missing);
+            put(&mut out, "url_plain", url_plain);
+            put(&mut out, "url_pretty", url_pretty);
+            put(&mut out, "url_filtered", url_filtered);
+            put(&mut out, "ep_empty", ep_empty);
+            put(&mut out, "ep_json", ep_json);
+            put(&mut out, "ep_xml", ep_xml);
+            put(&mut out, "ep_filtered", ep_filtered);
+            put(&mut out, "disc_non_singular", disc_non_singular);
+            put(&mut out, "disc_singular", disc_singular);
+            put(&mut out, "disc_filtered", disc_filtered);
+            Value::Array(out)
+        }
+        "embed_html_and_response_data" => {
+            let mask_secret = |html: &str| -> String {
+                let s1 = wprs_php::pcre::preg_replace(
+                    b"/secret=[A-Za-z0-9]{10}/",
+                    b"secret=SECRET",
+                    html.as_bytes(),
+                    None,
+                )
+                .map(|(v, _)| v)
+                .unwrap_or_else(|_| html.as_bytes().to_vec());
+                let s2 = wprs_php::pcre::preg_replace(
+                    b"/data-secret=\"[A-Za-z0-9]{10}\"/",
+                    b"data-secret=\"SECRET\"",
+                    &s1,
+                    None,
+                )
+                .map(|(v, _)| v)
+                .unwrap_or(s1);
+                String::from_utf8_lossy(&s2).into_owned()
+            };
+            let mask_arr_html = |mut a: PhpArray| -> Value {
+                if let Some(Value::String(h)) = a.get(&Key::from_bytes(b"html".to_vec())).cloned() {
+                    a.insert(
+                        Key::from_bytes(b"html".to_vec()),
+                        text(&mask_secret(&String::from_utf8_lossy(&h))),
+                    );
+                }
+                Value::Array(a)
+            };
+
+            let saved_ps = wprs_options::get(ctx, "permalink_structure", None)
+                .unwrap_or(Value::String(Vec::new()));
+            let _ = wprs_options::update(ctx, "permalink_structure", text(""), &Value::Null);
+            let post_1001 = wprs_theme::comments::get_post(ctx, 1001).ok().flatten();
+            let post_2001 = wprs_theme::comments::get_post(ctx, 2001).ok().flatten();
+
+            let html_default = post_1001
+                .as_ref()
+                .and_then(|p| wprs_theme::page::post_embed_html_for(ctx, p, 600, 400).ok())
+                .map(|b: Vec<u8>| text(&mask_secret(&String::from_utf8_lossy(&b))))
+                .unwrap_or(Value::Bool(false));
+
+            ctx.hooks().add(
+                "embed_html",
+                "test_embed_html",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 4,
+                    function: std::sync::Arc::new(|_, args: &[Value]| {
+                        let out = args
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let w = args.get(2).map_or(0, Value::to_int);
+                        let h = args.get(3).map_or(0, Value::to_int);
+                        text(&format!("<!-- {w}x{h} -->{out}"))
+                    }),
+                },
+            );
+            let html_filtered = post_1001
+                .as_ref()
+                .and_then(|p| wprs_theme::page::post_embed_html_for(ctx, p, 500, 300).ok())
+                .map(|b: Vec<u8>| text(&mask_secret(&String::from_utf8_lossy(&b))))
+                .unwrap_or(Value::Bool(false));
+            ctx.hooks().remove("embed_html", "test_embed_html", 10);
+
+            let resp_missing = wprs_rest::oembed::get_oembed_response_data(ctx, 999999, 600)
+                .ok()
+                .flatten()
+                .map_or(Value::Bool(false), mask_arr_html);
+            let resp_draft = wprs_rest::oembed::get_oembed_response_data(ctx, 1005, 600)
+                .ok()
+                .flatten()
+                .map_or(Value::Bool(false), mask_arr_html);
+            let resp_low = wprs_rest::oembed::get_oembed_response_data(ctx, 1001, 100)
+                .ok()
+                .flatten()
+                .map_or(Value::Bool(false), mask_arr_html);
+            let resp_high = wprs_rest::oembed::get_oembed_response_data(ctx, 1001, 900)
+                .ok()
+                .flatten()
+                .map_or(Value::Bool(false), mask_arr_html);
+
+            ctx.hooks().add(
+                "oembed_min_max_width",
+                "test_mm_width",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_, _| {
+                        let mut a = PhpArray::new();
+                        a.insert(Key::from_bytes(b"min".to_vec()), Value::Int(300));
+                        a.insert(Key::from_bytes(b"max".to_vec()), Value::Int(400));
+                        Value::Array(a)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "oembed_response_data",
+                "test_resp_data",
+                20,
+                wprs_hooks::Callback {
+                    accepted_args: 4,
+                    function: std::sync::Arc::new(|_, args: &[Value]| {
+                        let mut data = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let w = args.get(2).map_or(0, Value::to_int);
+                        let h = args.get(3).map_or(0, Value::to_int);
+                        data.insert(
+                            Key::from_bytes(b"custom_dim".to_vec()),
+                            text(&format!("{w}x{h}")),
+                        );
+                        Value::Array(data)
+                    }),
+                },
+            );
+            let resp_filtered = wprs_rest::oembed::get_oembed_response_data(ctx, 1001, 100)
+                .ok()
+                .flatten()
+                .map_or(Value::Bool(false), mask_arr_html);
+            ctx.hooks()
+                .remove("oembed_min_max_width", "test_mm_width", 10);
+            ctx.hooks()
+                .remove("oembed_response_data", "test_resp_data", 20);
+
+            let mut base_att = PhpArray::new();
+            base_att.insert(Key::from_bytes(b"version".to_vec()), text("1.0"));
+            let rich_att = post_2001
+                .as_ref()
+                .and_then(|p| {
+                    wprs_rest::oembed::get_oembed_response_data_rich(ctx, base_att, p, 300, 200)
+                        .ok()
+                })
+                .map_or(Value::Bool(false), mask_arr_html);
+
+            let local_url = post_1001
+                .as_ref()
+                .and_then(|p| wprs_feeds::content::get_permalink(ctx, p).ok())
+                .unwrap_or_default();
+            let for_url_local =
+                wprs_rest::oembed::get_oembed_response_data_for_url(ctx, &local_url, 400)
+                    .ok()
+                    .flatten()
+                    .map_or(Value::Bool(false), mask_arr_html);
+            let for_url_missing = wprs_rest::oembed::get_oembed_response_data_for_url(
+                ctx,
+                b"https://external.example.com/nope",
+                400,
+            )
+            .ok()
+            .flatten()
+            .map_or(Value::Bool(false), mask_arr_html);
+            ctx.hooks().add(
+                "oembed_request_post_id",
+                "test_oembed_pid",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_, _| Value::Int(1001)),
+                },
+            );
+            let for_url_override = wprs_rest::oembed::get_oembed_response_data_for_url(
+                ctx,
+                b"https://external.example.com/override",
+                400,
+            )
+            .ok()
+            .flatten()
+            .map_or(Value::Bool(false), mask_arr_html);
+            ctx.hooks()
+                .remove("oembed_request_post_id", "test_oembed_pid", 10);
+
+            let oargs = wprs_http_client::oembed::OEmbedArgs {
+                width: Some(400),
+                height: None,
+                discover: true,
+            };
+            let pre_ext = wprs_rest::oembed::filter_pre_oembed_result(
+                ctx,
+                Some("keep-me".to_string()),
+                "https://external.example.com/nope",
+                &oargs,
+            )
+            .ok()
+            .flatten()
+            .map_or(Value::Null, |s| text(&s));
+            let local_url_str = String::from_utf8_lossy(&local_url).into_owned();
+            let pre_local =
+                wprs_rest::oembed::filter_pre_oembed_result(ctx, None, &local_url_str, &oargs)
+                    .ok()
+                    .flatten()
+                    .map_or(Value::Null, |s| text(&mask_secret(&s)));
+
+            let _ = wprs_options::update(ctx, "permalink_structure", saved_ps, &Value::Null);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "html_default", html_default);
+            put(&mut out, "html_filtered", html_filtered);
+            put(&mut out, "resp_missing", resp_missing);
+            put(&mut out, "resp_draft", resp_draft);
+            put(&mut out, "resp_low", resp_low);
+            put(&mut out, "resp_high", resp_high);
+            put(&mut out, "resp_filtered", resp_filtered);
+            put(&mut out, "rich_att", rich_att);
+            put(&mut out, "for_url_local", for_url_local);
+            put(&mut out, "for_url_missing", for_url_missing);
+            put(&mut out, "for_url_override", for_url_override);
+            put(&mut out, "pre_ext", pre_ext);
+            put(&mut out, "pre_local", pre_local);
+            Value::Array(out)
+        }
+        "embed_xml_and_serve" => {
+            let xml_empty =
+                wprs_rest::oembed::oembed_create_xml(ctx, &Value::Array(PhpArray::new()))
+                    .ok()
+                    .flatten()
+                    .map_or(Value::Bool(false), Value::String);
+            let mut flat = PhpArray::new();
+            put(&mut flat, "title", text("A & <B> \"C\""));
+            put(&mut flat, "width", Value::Int(600));
+            let xml_flat = wprs_rest::oembed::oembed_create_xml(ctx, &Value::Array(flat))
+                .ok()
+                .flatten()
+                .map_or(Value::Bool(false), Value::String);
+            let mut items = PhpArray::new();
+            items.insert(Key::Int(0), text("first"));
+            items.insert(Key::Int(1), text("second"));
+            let mut nested = PhpArray::new();
+            put(&mut nested, "items", Value::Array(items));
+            put(&mut nested, "flag", Value::Bool(true));
+            let xml_nested = wprs_rest::oembed::oembed_create_xml(ctx, &Value::Array(nested))
+                .ok()
+                .flatten()
+                .map_or(Value::Bool(false), Value::String);
+
+            let mut resp_data = PhpArray::new();
+            put(&mut resp_data, "title", text("Hello & World"));
+            put(&mut resp_data, "width", Value::Int(400));
+            let resp_val = Value::Array(resp_data);
+
+            let s_wrong_route = wprs_rest::oembed::rest_pre_serve_request(
+                ctx,
+                false,
+                &resp_val,
+                "/wp/v2/posts",
+                "GET",
+                Some("xml"),
+            )
+            .map(|r| r.served)
+            .unwrap_or(false);
+            let s_wrong_method = wprs_rest::oembed::rest_pre_serve_request(
+                ctx,
+                false,
+                &resp_val,
+                "/oembed/1.0/embed",
+                "POST",
+                Some("xml"),
+            )
+            .map(|r| r.served)
+            .unwrap_or(false);
+            let s_json = wprs_rest::oembed::rest_pre_serve_request(
+                ctx,
+                false,
+                &resp_val,
+                "/oembed/1.0/embed",
+                "GET",
+                Some("json"),
+            )
+            .map(|r| r.served)
+            .unwrap_or(false);
+            let xml_res = wprs_rest::oembed::rest_pre_serve_request(
+                ctx,
+                false,
+                &resp_val,
+                "/oembed/1.0/embed",
+                "GET",
+                Some("xml"),
+            )
+            .ok();
+            let s_xml = xml_res.as_ref().is_some_and(|r| r.served);
+            let xml_body = xml_res.and_then(|r| r.body);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "xml_empty", xml_empty);
+            put(&mut out, "xml_flat", xml_flat);
+            put(&mut out, "xml_nested", xml_nested);
+            put(&mut out, "s_wrong_route", Value::Bool(s_wrong_route));
+            put(&mut out, "s_wrong_method", Value::Bool(s_wrong_method));
+            put(&mut out, "s_json", Value::Bool(s_json));
+            put(&mut out, "s_xml", Value::Bool(s_xml));
+            put(
+                &mut out,
+                "xml_out",
+                xml_body.map_or_else(|| text(""), Value::String),
+            );
+            Value::Array(out)
+        }
+        "embed_iframe_title_filter" => {
+            let mut data = wprs_http_client::oembed::OEmbedData::new();
+            data.insert("type".to_string(), serde_json::json!("rich"));
+            data.insert("title".to_string(), serde_json::json!("Data Title"));
+            let html_no_title = "<iframe src=\"https://example.com/embed\"></iframe>";
+            let html_with_title =
+                "<iframe title=\"Attr Title\" src=\"https://example.com/embed\"></iframe>";
+            let r_default = wprs_http_client::oembed::wp_filter_oembed_iframe_title_attribute(
+                ctx,
+                html_no_title,
+                &data,
+                "https://example.com/1",
+            );
+            let r_attr = wprs_http_client::oembed::wp_filter_oembed_iframe_title_attribute(
+                ctx,
+                html_with_title,
+                &data,
+                "https://example.com/1",
+            );
+            ctx.hooks().add(
+                "oembed_iframe_title_attribute",
+                "test_iframe_title",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 4,
+                    function: std::sync::Arc::new(|_, args: &[Value]| {
+                        let t = args
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        text(&format!("Filtered: {t}"))
+                    }),
+                },
+            );
+            let r_filtered = wprs_http_client::oembed::wp_filter_oembed_iframe_title_attribute(
+                ctx,
+                html_no_title,
+                &data,
+                "https://example.com/1",
+            );
+            ctx.hooks()
+                .remove("oembed_iframe_title_attribute", "test_iframe_title", 10);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "default", text(&r_default));
+            put(&mut out, "attr", text(&r_attr));
+            put(&mut out, "filtered", text(&r_filtered));
+            Value::Array(out)
+        }
+        "embed_template_remaining" => {
+            use wprs_feeds::FeedContext;
+            let saved_ps = wprs_options::get(ctx, "permalink_structure", None)
+                .unwrap_or(Value::String(Vec::new()));
+            let _ = wprs_options::update(ctx, "permalink_structure", text(""), &Value::Null);
+
+            // wp_embed_excerpt_attachment
+            let ex_not_att =
+                crate::embed_template::wp_embed_excerpt_attachment(ctx, false, b"plain excerpt");
+            let prev_post = ctx.feed_state().post.clone();
+            ctx.feed_state().post = wprs_theme::comments::get_post(ctx, 2001).ok().flatten();
+            let ex_att =
+                crate::embed_template::wp_embed_excerpt_attachment(ctx, true, b"plain excerpt");
+            ctx.feed_state().post = prev_post;
+
+            // wp_enqueue_embed_styles
+            let mut assets = wprs_scripts::functions::AssetsGlobals::default();
+            ctx.hooks().remove("embed_head", "print_embed_styles", 10);
+            let enqueued_without_action =
+                crate::embed_template::wp_enqueue_embed_styles(ctx, &mut assets);
+
+            ctx.hooks().add(
+                "embed_head",
+                "print_embed_styles",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 0,
+                    function: std::sync::Arc::new(|_, _| Value::Null),
+                },
+            );
+            let enqueued_with_action =
+                crate::embed_template::wp_enqueue_embed_styles(ctx, &mut assets);
+            let action_removed = ctx
+                .hooks()
+                .has("embed_head", Some("print_embed_styles"), None)
+                == Value::Bool(false);
+            let has_inline_css = assets
+                .wp_styles
+                .as_ref()
+                .and_then(|s| {
+                    s.registered
+                        .iter()
+                        .find(|d| d.handle == "wp-embed-template")
+                })
+                .and_then(|item| item.extra.get(&Key::from_bytes(b"after".to_vec())))
+                .is_some_and(|v| match v {
+                    Value::Array(a) => a
+                        .get(&Key::Int(0))
+                        .is_some_and(|s| s.to_string_bytes().len() > 100),
+                    _ => false,
+                });
+
+            // print_embed_scripts
+            let scripts_html = wprs_theme::page::print_embed_scripts(ctx).unwrap_or_default();
+
+            // print_embed_sharing_dialog
+            let dialog_404 = crate::embed_template::print_embed_sharing_dialog(
+                ctx,
+                crate::embed_template::EmbedPage {
+                    is_404: true,
+                    is_embed: true,
+                },
+                b"",
+                b"",
+                "1001-SUFFIX",
+            );
+            let post_1001 = wprs_theme::comments::get_post(ctx, 1001).ok().flatten();
+            let permalink = post_1001
+                .as_ref()
+                .and_then(|p| wprs_feeds::content::get_permalink(ctx, p).ok())
+                .unwrap_or_default();
+            let raw_embed_html = post_1001
+                .as_ref()
+                .and_then(|p| wprs_theme::page::post_embed_html_for(ctx, p, 600, 400).ok())
+                .unwrap_or_default();
+            let mask_secret = |b: &[u8]| -> Vec<u8> {
+                let s1 = wprs_php::pcre::preg_replace(
+                    b"/secret=[A-Za-z0-9]{10}/",
+                    b"secret=SECRET",
+                    b,
+                    None,
+                )
+                .map(|(v, _)| v)
+                .unwrap_or_else(|_| b.to_vec());
+                wprs_php::pcre::preg_replace(
+                    b"/data-secret=\"[A-Za-z0-9]{10}\"/",
+                    b"data-secret=\"SECRET\"",
+                    &s1,
+                    None,
+                )
+                .map(|(v, _)| v)
+                .unwrap_or(s1)
+            };
+            let masked_embed_html = mask_secret(&raw_embed_html);
+            let dialog_post = crate::embed_template::print_embed_sharing_dialog(
+                ctx,
+                crate::embed_template::EmbedPage {
+                    is_404: false,
+                    is_embed: true,
+                },
+                &permalink,
+                &masked_embed_html,
+                "1001-SUFFIX",
+            );
+
+            let _ = wprs_options::update(ctx, "permalink_structure", saved_ps, &Value::Null);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ex_not_att", Value::String(ex_not_att));
+            put(&mut out, "ex_att", Value::String(ex_att));
+            put(
+                &mut out,
+                "enqueued_without_action",
+                Value::Bool(enqueued_without_action),
+            );
+            put(
+                &mut out,
+                "enqueued_with_action",
+                Value::Bool(enqueued_with_action),
+            );
+            put(&mut out, "action_removed", Value::Bool(action_removed));
+            put(&mut out, "has_inline_css", Value::Bool(has_inline_css));
+            put(&mut out, "scripts_html", Value::String(scripts_html));
+            put(&mut out, "dialog_404", Value::String(dialog_404));
+            put(&mut out, "dialog_post", Value::String(dialog_post));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

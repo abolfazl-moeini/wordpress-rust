@@ -174,6 +174,10 @@ pub enum HandlerCallback {
     Audio,
     /// `wp_embed_handler_video`
     Video,
+    /// `wp_embed_handler_youtube`
+    YouTube,
+    /// A custom named callback (e.g. returned by `wp_audio_embed_handler` / `wp_video_embed_handler`).
+    Named(Vec<u8>),
     /// A closure returning `false`.
     ReturnFalse,
     /// A closure returning a fixed string.
@@ -182,6 +186,134 @@ pub enum HandlerCallback {
     ReturnMatch(usize),
     /// A string that is not callable.
     NotCallable,
+}
+
+/// Request-scoped singleton holding the initialized `WP_oEmbed` object for `_wp_oembed_get_object()`.
+#[derive(Debug, Default)]
+pub struct OEmbedSingleton {
+    pub instance: Option<wprs_http_client::oembed::WpOEmbed>,
+}
+
+/// `_wp_oembed_get_object()`: initializes once per request and invokes `f` on the singleton `WP_oEmbed`.
+pub fn with_oembed_object<R>(
+    ctx: &mut crate::Ctx,
+    f: impl FnOnce(&mut wprs_http_client::oembed::WpOEmbed) -> R,
+) -> R {
+    use wprs_theme::ThemeContext;
+    let initialized = ctx
+        .theme_state()
+        .features
+        .get_mut::<OEmbedSingleton>()
+        .instance
+        .is_some();
+    if !initialized {
+        let obj = wprs_http_client::oembed::WpOEmbed::new(ctx);
+        ctx.theme_state()
+            .features
+            .get_mut::<OEmbedSingleton>()
+            .instance = Some(obj);
+    }
+    let slot = ctx.theme_state().features.get_mut::<OEmbedSingleton>();
+    f(slot
+        .instance
+        .as_mut()
+        .expect("oEmbed singleton initialized"))
+}
+
+/// `wp_oembed_register_route()`: registers the oEmbed REST routes via `WP_oEmbed_Controller`.
+pub fn wp_oembed_register_route(ctx: &mut crate::Ctx) -> PhpArray {
+    let controller = wprs_rest::oembed::WpOEmbedController::new();
+    controller.register_routes(ctx)
+}
+
+/// `wp_maybe_load_embeds()`: registers default YouTube, audio, and video embed handlers
+/// unless `load_default_embeds` returns falsey.
+pub fn wp_maybe_load_embeds(ctx: &mut crate::Ctx, embed: &mut WpEmbed) {
+    if !apply_filters(ctx, "load_default_embeds", Value::Bool(true), &[]).to_bool() {
+        return;
+    }
+    embed.register_handler(
+        b"youtube_embed_url",
+        br"#https?://(www\.)?youtube\.com/(?:v|embed)/([^/]+)#i",
+        HandlerCallback::YouTube,
+        10,
+    );
+
+    let audio_exts = match wprs_theme::media_filters::wp_get_audio_extensions(ctx) {
+        Value::Array(a) => a
+            .iter()
+            .map(|(_, v)| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .collect::<Vec<_>>()
+            .join("|"),
+        _ => String::new(),
+    };
+    let audio_cb_val = apply_filters(
+        ctx,
+        "wp_audio_embed_handler",
+        Value::String(b"wp_embed_handler_audio".to_vec()),
+        &[],
+    );
+    let audio_cb_bytes = audio_cb_val.to_string_bytes();
+    let audio_cb = if audio_cb_bytes == b"wp_embed_handler_audio" {
+        HandlerCallback::Audio
+    } else {
+        HandlerCallback::Named(audio_cb_bytes)
+    };
+    embed.register_handler(
+        b"audio",
+        format!("#^https?://.+?\\.({audio_exts})$#i").as_bytes(),
+        audio_cb,
+        9999,
+    );
+
+    let video_exts = match wprs_theme::media_filters::wp_get_video_extensions(ctx) {
+        Value::Array(a) => a
+            .iter()
+            .map(|(_, v)| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .collect::<Vec<_>>()
+            .join("|"),
+        _ => String::new(),
+    };
+    let video_cb_val = apply_filters(
+        ctx,
+        "wp_video_embed_handler",
+        Value::String(b"wp_embed_handler_video".to_vec()),
+        &[],
+    );
+    let video_cb_bytes = video_cb_val.to_string_bytes();
+    let video_cb = if video_cb_bytes == b"wp_embed_handler_video" {
+        HandlerCallback::Video
+    } else {
+        HandlerCallback::Named(video_cb_bytes)
+    };
+    embed.register_handler(
+        b"video",
+        format!("#^https?://.+?\\.({video_exts})$#i").as_bytes(),
+        video_cb,
+        9999,
+    );
+}
+
+/// `wp_embed_handler_youtube( $matches, $attr, $url, $rawattr )`.
+pub fn wp_embed_handler_youtube(
+    ctx: &mut crate::Ctx,
+    embed: &mut WpEmbed,
+    matches: &[Vec<u8>],
+    attr: &Value,
+    url: &[u8],
+    rawattr: &Value,
+    content_width: &Value,
+) -> Value {
+    let id = matches.get(2).map_or(&[][..], Vec::as_slice);
+    let encoded = String::from_utf8_lossy(&wprs_formatting::query_arg::urlencode(id)).into_owned();
+    let watch_url = format!("https://youtube.com/watch?v={encoded}");
+    let html = embed.autoembed(ctx, &watch_url, content_width);
+    apply_filters(
+        ctx,
+        "wp_embed_handler_youtube",
+        Value::String(html.into_bytes()),
+        &[attr.clone(), s(url), rawattr.clone()],
+    )
 }
 
 #[derive(Debug, Clone)]
@@ -790,6 +922,7 @@ impl WpEmbed {
                     HandlerCallback::NotCallable => continue,
                     HandlerCallback::Audio => wp_embed_handler_audio(ctx, &merged, url, &rawattr),
                     HandlerCallback::Video => wp_embed_handler_video(ctx, &merged, url, &rawattr),
+                    HandlerCallback::YouTube | HandlerCallback::Named(_) => continue,
                     HandlerCallback::ReturnFalse => Value::Bool(false),
                     HandlerCallback::ReturnHtml(h) => Value::String(h.clone()),
                     HandlerCallback::ReturnMatch(n) => {

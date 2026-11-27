@@ -4641,6 +4641,406 @@ foreach ($input['calls'] as $case) {
             }
             break;
         }
+        case 'embed_object_and_route': {
+            $obj1 = _wp_oembed_get_object();
+            $obj2 = _wp_oembed_get_object();
+            $same_instance = ($obj1 === $obj2);
+            $has_youtube = isset($obj1->providers['#https?://((m|www)\.)?youtube\.com/watch.*#i']);
+
+            $prev_server = $GLOBALS['wp_rest_server'] ?? null;
+            $GLOBALS['wp_rest_server'] = new WP_REST_Server();
+            wp_oembed_register_route();
+            $routes = $GLOBALS['wp_rest_server']->get_routes('oembed/1.0');
+            $GLOBALS['wp_rest_server'] = $prev_server;
+            $embed_route = $routes['/oembed/1.0/embed'][0] ?? [];
+            $proxy_route = $routes['/oembed/1.0/proxy'][0] ?? [];
+
+            $val = [
+                'same_instance' => $same_instance,
+                'has_youtube' => $has_youtube,
+                'embed_args' => array_keys($embed_route['args'] ?? []),
+                'proxy_args' => array_keys($proxy_route['args'] ?? []),
+            ];
+            break;
+        }
+        case 'embed_maybe_load_and_youtube': {
+            global $wp_embed;
+            $saved_embed = $wp_embed;
+
+            // 1. load_default_embeds = false
+            $wp_embed = new WP_Embed();
+            $cb_false = static function () {
+                return false;
+            };
+            add_filter('load_default_embeds', $cb_false);
+            wp_maybe_load_embeds();
+            remove_filter('load_default_embeds', $cb_false);
+            $disabled_handlers = array_keys($wp_embed->handlers);
+
+            // 2. load_default_embeds = true + audio/video handler filters
+            $wp_embed = new WP_Embed();
+            $cb_audio = static function ($h) {
+                return 'custom_audio_cb';
+            };
+            $cb_video = static function ($h) {
+                return 'custom_video_cb';
+            };
+            add_filter('wp_audio_embed_handler', $cb_audio);
+            add_filter('wp_video_embed_handler', $cb_video);
+            wp_maybe_load_embeds();
+            remove_filter('wp_audio_embed_handler', $cb_audio);
+            remove_filter('wp_video_embed_handler', $cb_video);
+            $loaded = [
+                'has_youtube_10' => isset($wp_embed->handlers[10]['youtube_embed_url']),
+                'youtube_regex' => $wp_embed->handlers[10]['youtube_embed_url']['regex'] ?? null,
+                'audio_cb' => $wp_embed->handlers[9999]['audio']['callback'] ?? null,
+                'video_cb' => $wp_embed->handlers[9999]['video']['callback'] ?? null,
+                'audio_regex' => $wp_embed->handlers[9999]['audio']['regex'] ?? null,
+                'video_regex' => $wp_embed->handlers[9999]['video']['regex'] ?? null,
+            ];
+
+            // 3. wp_embed_handler_youtube + wp_embed_handler_youtube filter
+            $wp_embed = new WP_Embed();
+            $wp_embed->usecache = false;
+            $pre_http = static function ($pre, $parsed_args, $url) {
+                if (strpos($url, 'youtube.com/oembed') !== false) {
+                    return [
+                        'headers' => [],
+                        'body' => json_encode([
+                            'type' => 'video',
+                            'version' => '1.0',
+                            'title' => 'YT Video',
+                            'html' => '<iframe src="https://www.youtube.com/embed/abc123"></iframe>',
+                            'width' => 480,
+                            'height' => 270,
+                        ]),
+                        'response' => ['code' => 200, 'message' => 'OK'],
+                        'cookies' => [],
+                        'filename' => null,
+                    ];
+                }
+                return $pre;
+            };
+            add_filter('pre_http_request', $pre_http, 10, 3);
+            $yt_matches = ['https://www.youtube.com/embed/abc123', 'www.', 'abc123'];
+            $yt_default = wp_embed_handler_youtube($yt_matches, [], 'https://www.youtube.com/embed/abc123', []);
+            $cb_yt = static function ($embed, $attr, $url, $rawattr) {
+                return '<div class="yt-wrap">' . $embed . '</div>';
+            };
+            add_filter('wp_embed_handler_youtube', $cb_yt, 10, 4);
+            $yt_filtered = wp_embed_handler_youtube($yt_matches, [], 'https://www.youtube.com/embed/abc123', []);
+            remove_filter('wp_embed_handler_youtube', $cb_yt, 10);
+            remove_filter('pre_http_request', $pre_http, 10);
+
+            $wp_embed = $saved_embed;
+            $val = [
+                'disabled_handlers' => $disabled_handlers,
+                'loaded' => $loaded,
+                'yt_default' => $yt_default,
+                'yt_filtered' => $yt_filtered,
+            ];
+            break;
+        }
+        case 'embed_urls_and_discovery': {
+            global $wp_query, $post, $wp_rewrite;
+            $saved_ps = get_option('permalink_structure');
+            $saved_post = $post;
+            $saved_singular = $wp_query->is_singular;
+
+            // get_post_embed_url
+            $wp_rewrite->set_permalink_structure('');
+            $url_missing = get_post_embed_url(999999);
+            $url_plain = get_post_embed_url(1001);
+
+            $wp_rewrite->set_permalink_structure('/%postname%/');
+            $url_pretty = get_post_embed_url(1001);
+
+            $cb_post_url = static function ($embed_url, $p) {
+                return $embed_url . '?custom=1';
+            };
+            add_filter('post_embed_url', $cb_post_url, 10, 2);
+            $url_filtered = get_post_embed_url(1001);
+            remove_filter('post_embed_url', $cb_post_url, 10);
+
+            $wp_rewrite->set_permalink_structure('');
+            // get_oembed_endpoint_url
+            $ep_empty = get_oembed_endpoint_url();
+            $ep_json = get_oembed_endpoint_url('http://example.com/?p=1', 'json');
+            $ep_xml = get_oembed_endpoint_url('http://example.com/?p=1', 'xml');
+            $cb_ep = static function ($url, $permalink, $format) {
+                return $url . '&tag=' . $format;
+            };
+            add_filter('oembed_endpoint_url', $cb_ep, 10, 3);
+            $ep_filtered = get_oembed_endpoint_url('http://example.com/?p=1', 'xml');
+            remove_filter('oembed_endpoint_url', $cb_ep, 10);
+
+            // wp_oembed_add_discovery_links
+            $wp_query->is_singular = false;
+            ob_start();
+            wp_oembed_add_discovery_links();
+            $disc_non_singular = ob_get_clean();
+
+            $wp_query->is_singular = true;
+            $post = get_post(1001);
+            setup_postdata($post);
+            ob_start();
+            wp_oembed_add_discovery_links();
+            $disc_singular = ob_get_clean();
+
+            $cb_disc = static function ($out) {
+                return "<!-- custom -->\n" . $out;
+            };
+            add_filter('oembed_discovery_links', $cb_disc);
+            ob_start();
+            wp_oembed_add_discovery_links();
+            $disc_filtered = ob_get_clean();
+            remove_filter('oembed_discovery_links', $cb_disc);
+
+            $wp_rewrite->set_permalink_structure($saved_ps);
+            $wp_query->is_singular = $saved_singular;
+            $post = $saved_post;
+
+            $val = [
+                'url_missing' => $url_missing,
+                'url_plain' => $url_plain,
+                'url_pretty' => $url_pretty,
+                'url_filtered' => $url_filtered,
+                'ep_empty' => $ep_empty,
+                'ep_json' => $ep_json,
+                'ep_xml' => $ep_xml,
+                'ep_filtered' => $ep_filtered,
+                'disc_non_singular' => $disc_non_singular,
+                'disc_singular' => $disc_singular,
+                'disc_filtered' => $disc_filtered,
+            ];
+            break;
+        }
+        case 'embed_html_and_response_data': {
+            $mask_secret = static function ($html) {
+                if (!is_string($html)) {
+                    return $html;
+                }
+                $html = preg_replace('/secret=[A-Za-z0-9]{10}/', 'secret=SECRET', $html);
+                $html = preg_replace('/data-secret="[A-Za-z0-9]{10}"/', 'data-secret="SECRET"', $html);
+                return $html;
+            };
+            $saved_ps = get_option('permalink_structure');
+            update_option('permalink_structure', '');
+
+            // get_post_embed_html + embed_html filter
+            $html_default = $mask_secret(get_post_embed_html(600, 400, 1001));
+            $cb_eh = static function ($out, $p, $w, $h) {
+                return "<!-- {$w}x{$h} -->" . $out;
+            };
+            add_filter('embed_html', $cb_eh, 10, 4);
+            $html_filtered = $mask_secret(get_post_embed_html(500, 300, 1001));
+            remove_filter('embed_html', $cb_eh, 10);
+
+            // get_oembed_response_data
+            $resp_missing = get_oembed_response_data(999999, 600);
+            $resp_draft = get_oembed_response_data(1005, 600);
+            $resp_low = get_oembed_response_data(1001, 100);
+            $resp_high = get_oembed_response_data(1001, 900);
+            if (is_array($resp_low) && isset($resp_low['html'])) {
+                $resp_low['html'] = $mask_secret($resp_low['html']);
+            }
+            if (is_array($resp_high) && isset($resp_high['html'])) {
+                $resp_high['html'] = $mask_secret($resp_high['html']);
+            }
+
+            $cb_mm = static function () {
+                return ['min' => 300, 'max' => 400];
+            };
+            $cb_rd = static function ($data, $p, $w, $h) {
+                $data['custom_dim'] = "{$w}x{$h}";
+                return $data;
+            };
+            add_filter('oembed_min_max_width', $cb_mm);
+            add_filter('oembed_response_data', $cb_rd, 20, 4);
+            $resp_filtered = get_oembed_response_data(1001, 100);
+            remove_filter('oembed_min_max_width', $cb_mm);
+            remove_filter('oembed_response_data', $cb_rd, 20);
+            if (is_array($resp_filtered) && isset($resp_filtered['html'])) {
+                $resp_filtered['html'] = $mask_secret($resp_filtered['html']);
+            }
+
+            // get_oembed_response_data_rich directly on image attachment 2001
+            $rich_att = get_oembed_response_data_rich(['version' => '1.0'], get_post(2001), 300, 200);
+            if (is_array($rich_att) && isset($rich_att['html'])) {
+                $rich_att['html'] = $mask_secret($rich_att['html']);
+            }
+
+            // get_oembed_response_data_for_url + oembed_request_post_id
+            $local_url = get_permalink(1001);
+            $for_url_local = get_oembed_response_data_for_url($local_url, ['width' => 400]);
+            $for_url_local_arr = is_object($for_url_local) ? (array) $for_url_local : $for_url_local;
+            if (is_array($for_url_local_arr) && isset($for_url_local_arr['html'])) {
+                $for_url_local_arr['html'] = $mask_secret($for_url_local_arr['html']);
+            }
+            $for_url_missing = get_oembed_response_data_for_url('https://external.example.com/nope', ['width' => 400]);
+            $cb_pid = static function ($pid, $u) {
+                return 1001;
+            };
+            add_filter('oembed_request_post_id', $cb_pid, 10, 2);
+            $for_url_override = get_oembed_response_data_for_url('https://external.example.com/override', ['width' => 400]);
+            remove_filter('oembed_request_post_id', $cb_pid, 10);
+            $for_url_override_arr = is_object($for_url_override) ? (array) $for_url_override : $for_url_override;
+            if (is_array($for_url_override_arr) && isset($for_url_override_arr['html'])) {
+                $for_url_override_arr['html'] = $mask_secret($for_url_override_arr['html']);
+            }
+
+            // wp_filter_pre_oembed_result
+            $pre_ext = wp_filter_pre_oembed_result('keep-me', 'https://external.example.com/nope', ['width' => 400]);
+            $pre_local = $mask_secret(wp_filter_pre_oembed_result(null, $local_url, ['width' => 400]));
+
+            update_option('permalink_structure', $saved_ps);
+            $val = [
+                'html_default' => $html_default,
+                'html_filtered' => $html_filtered,
+                'resp_missing' => $resp_missing,
+                'resp_draft' => $resp_draft,
+                'resp_low' => $resp_low,
+                'resp_high' => $resp_high,
+                'resp_filtered' => $resp_filtered,
+                'rich_att' => $rich_att,
+                'for_url_local' => $for_url_local_arr,
+                'for_url_missing' => $for_url_missing,
+                'for_url_override' => $for_url_override_arr,
+                'pre_ext' => $pre_ext,
+                'pre_local' => $pre_local,
+            ];
+            break;
+        }
+        case 'embed_xml_and_serve': {
+            $xml_empty = _oembed_create_xml([]);
+            $xml_flat = _oembed_create_xml(['title' => 'A & <B> "C"', 'width' => 600]);
+            $xml_nested = _oembed_create_xml(['items' => ['first', 'second'], 'flag' => true]);
+
+            $server = new WP_REST_Server();
+            $resp = new WP_REST_Response(['title' => 'Hello & World', 'width' => 400]);
+
+            $req_wrong_route = new WP_REST_Request('GET', '/wp/v2/posts');
+            $req_wrong_route->set_param('format', 'xml');
+            $s_wrong_route = _oembed_rest_pre_serve_request(false, $resp, $req_wrong_route, $server);
+
+            $req_wrong_method = new WP_REST_Request('POST', '/oembed/1.0/embed');
+            $req_wrong_method->set_param('format', 'xml');
+            $s_wrong_method = _oembed_rest_pre_serve_request(false, $resp, $req_wrong_method, $server);
+
+            $req_json = new WP_REST_Request('GET', '/oembed/1.0/embed');
+            $req_json->set_param('format', 'json');
+            $s_json = _oembed_rest_pre_serve_request(false, $resp, $req_json, $server);
+
+            $req_xml = new WP_REST_Request('GET', '/oembed/1.0/embed');
+            $req_xml->set_param('format', 'xml');
+            ob_start();
+            $s_xml = _oembed_rest_pre_serve_request(false, $resp, $req_xml, $server);
+            $xml_out = ob_get_clean();
+
+            $val = [
+                'xml_empty' => $xml_empty,
+                'xml_flat' => $xml_flat,
+                'xml_nested' => $xml_nested,
+                's_wrong_route' => $s_wrong_route,
+                's_wrong_method' => $s_wrong_method,
+                's_json' => $s_json,
+                's_xml' => $s_xml,
+                'xml_out' => $xml_out,
+            ];
+            break;
+        }
+        case 'embed_iframe_title_filter': {
+            $data = (object) ['type' => 'rich', 'title' => 'Data Title'];
+            $html_no_title = '<iframe src="https://example.com/embed"></iframe>';
+            $html_with_title = '<iframe title="Attr Title" src="https://example.com/embed"></iframe>';
+            $r_default = wp_filter_oembed_iframe_title_attribute($html_no_title, $data, 'https://example.com/1');
+            $r_attr = wp_filter_oembed_iframe_title_attribute($html_with_title, $data, 'https://example.com/1');
+            $cb_title = static function ($title, $result, $d, $u) {
+                return 'Filtered: ' . $title;
+            };
+            add_filter('oembed_iframe_title_attribute', $cb_title, 10, 4);
+            $r_filtered = wp_filter_oembed_iframe_title_attribute($html_no_title, $data, 'https://example.com/1');
+            remove_filter('oembed_iframe_title_attribute', $cb_title, 10);
+            $val = [
+                'default' => $r_default,
+                'attr' => $r_attr,
+                'filtered' => $r_filtered,
+            ];
+            break;
+        }
+        case 'embed_template_remaining': {
+            global $wp_query, $post;
+            $saved_att = $wp_query->is_attachment;
+            $saved_404 = $wp_query->is_404;
+            $saved_post = $post;
+            $saved_ps = get_option('permalink_structure');
+            update_option('permalink_structure', '');
+
+            // wp_embed_excerpt_attachment
+            $wp_query->is_attachment = false;
+            $ex_not_att = wp_embed_excerpt_attachment('plain excerpt');
+            $wp_query->is_attachment = true;
+            $post = get_post(2001);
+            setup_postdata($post);
+            $ex_att = wp_embed_excerpt_attachment('plain excerpt');
+            $wp_query->is_attachment = $saved_att;
+
+            // wp_enqueue_embed_styles
+            $had_print = has_action('embed_head', 'print_embed_styles');
+            remove_action('embed_head', 'print_embed_styles');
+            wp_dequeue_style('wp-embed-template');
+            wp_deregister_style('wp-embed-template');
+            wp_enqueue_embed_styles();
+            $enqueued_without_action = wp_style_is('wp-embed-template', 'enqueued');
+
+            add_action('embed_head', 'print_embed_styles');
+            wp_enqueue_embed_styles();
+            $enqueued_with_action = wp_style_is('wp-embed-template', 'enqueued');
+            $action_removed = !has_action('embed_head', 'print_embed_styles');
+            $inline_after = wp_styles()->get_data('wp-embed-template', 'after');
+            $has_inline_css = is_array($inline_after) && count($inline_after) > 0 && strlen($inline_after[0]) > 100;
+            if ($had_print) {
+                add_action('embed_head', 'print_embed_styles', is_int($had_print) ? $had_print : 10);
+            }
+
+            // print_embed_scripts
+            ob_start();
+            print_embed_scripts();
+            $scripts_html = ob_get_clean();
+
+            // print_embed_sharing_dialog
+            $wp_query->is_404 = true;
+            ob_start();
+            print_embed_sharing_dialog();
+            $dialog_404 = ob_get_clean();
+
+            $wp_query->is_404 = false;
+            $post = get_post(1001);
+            setup_postdata($post);
+            ob_start();
+            print_embed_sharing_dialog();
+            $dialog_post = ob_get_clean();
+            $dialog_post = preg_replace('/1001-\d+/', '1001-SUFFIX', $dialog_post);
+            $dialog_post = preg_replace('/secret=[A-Za-z0-9]{10}/', 'secret=SECRET', $dialog_post);
+            $dialog_post = preg_replace('/data-secret=&quot;[A-Za-z0-9]{10}&quot;/', 'data-secret=&quot;SECRET&quot;', $dialog_post);
+
+            update_option('permalink_structure', $saved_ps);
+            $wp_query->is_404 = $saved_404;
+            $post = $saved_post;
+
+            $val = [
+                'ex_not_att' => $ex_not_att,
+                'ex_att' => $ex_att,
+                'enqueued_without_action' => $enqueued_without_action,
+                'enqueued_with_action' => $enqueued_with_action,
+                'action_removed' => $action_removed,
+                'has_inline_css' => $has_inline_css,
+                'scripts_html' => $scripts_html,
+                'dialog_404' => $dialog_404,
+                'dialog_post' => $dialog_post,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

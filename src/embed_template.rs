@@ -171,3 +171,79 @@ pub fn wp_maybe_enqueue_oembed_host_js(html: &[u8], has_host_action: bool) -> (V
 pub fn enqueue_embed_scripts<C: HookContext>(ctx: &mut C) {
     do_action(ctx, "enqueue_embed_scripts", &[]);
 }
+
+/// `wp_embed_excerpt_attachment( $content )`: returns `prepend_attachment( '' )` on attachment queries,
+/// otherwise returns `$content` unchanged.
+pub fn wp_embed_excerpt_attachment(
+    ctx: &mut crate::Ctx,
+    is_attachment: bool,
+    content: &[u8],
+) -> Vec<u8> {
+    if is_attachment {
+        return wprs_theme::classic::post_template::prepend_attachment(ctx, b"")
+            .unwrap_or_default();
+    }
+    content.to_vec()
+}
+
+/// `wp_enqueue_embed_styles()`: enqueues `wp-embed-template` inline CSS if `print_embed_styles`
+/// is hooked to `embed_head`, removing that action first. Returns `true` if enqueued.
+pub fn wp_enqueue_embed_styles(
+    ctx: &mut crate::Ctx,
+    globals: &mut wprs_scripts::functions::AssetsGlobals,
+) -> bool {
+    let has = ctx
+        .hooks()
+        .has("embed_head", Some("print_embed_styles"), None)
+        != Value::Bool(false);
+    if !has {
+        return false;
+    }
+    ctx.hooks().remove("embed_head", "print_embed_styles", 10);
+    let css = wprs_theme::page::embed_template_css();
+    let handle = "wp-embed-template";
+    wprs_scripts::functions::wp_register_style(
+        ctx,
+        globals,
+        handle,
+        Value::Bool(false),
+        Value::Array(wprs_php::PhpArray::new()),
+        Value::Bool(false),
+        Value::String(b"all".to_vec()),
+    );
+    wprs_scripts::functions::wp_add_inline_style(ctx, globals, handle, css.as_bytes());
+    wprs_scripts::functions::wp_enqueue_style(
+        ctx,
+        globals,
+        handle,
+        Value::String(Vec::new()),
+        Value::Array(wprs_php::PhpArray::new()),
+        Value::Bool(false),
+        Value::String(b"all".to_vec()),
+    );
+    true
+}
+
+/// `print_embed_sharing_dialog()` with an explicit `unique_suffix` (in PHP: `get_the_ID() . '-' . wp_rand()`).
+pub fn print_embed_sharing_dialog<C: UrlContext + EscapeContext>(
+    ctx: &mut C,
+    page: EmbedPage,
+    permalink: &[u8],
+    embed_html: &[u8],
+    unique_suffix: &str,
+) -> Vec<u8> {
+    if page.is_404 {
+        return Vec::new();
+    }
+    let link = String::from_utf8_lossy(&url_display(ctx, permalink)).into_owned();
+    let escaped_embed = String::from_utf8_lossy(embed_html)
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#039;");
+    format!(
+        "\t<div class=\"wp-embed-share-dialog hidden\" role=\"dialog\" aria-label=\"Sharing options\">\n\t\t<div class=\"wp-embed-share-dialog-content\">\n\t\t\t<div class=\"wp-embed-share-dialog-text\">\n\t\t\t\t<ul class=\"wp-embed-share-tabs\" role=\"tablist\">\n\t\t\t\t\t<li class=\"wp-embed-share-tab-button wp-embed-share-tab-button-wordpress\" role=\"presentation\">\n\t\t\t\t\t\t<button type=\"button\" role=\"tab\" aria-controls=\"wp-embed-share-tab-wordpress-{unique_suffix}\" aria-selected=\"true\" tabindex=\"0\">WordPress Embed</button>\n\t\t\t\t\t</li>\n\t\t\t\t\t<li class=\"wp-embed-share-tab-button wp-embed-share-tab-button-html\" role=\"presentation\">\n\t\t\t\t\t\t<button type=\"button\" role=\"tab\" aria-controls=\"wp-embed-share-tab-html-{unique_suffix}\" aria-selected=\"false\" tabindex=\"-1\">HTML Embed</button>\n\t\t\t\t\t</li>\n\t\t\t\t</ul>\n\t\t\t\t<div id=\"wp-embed-share-tab-wordpress-{unique_suffix}\" class=\"wp-embed-share-tab\" role=\"tabpanel\" aria-hidden=\"false\">\n\t\t\t\t\t<input type=\"text\" value=\"{link}\" class=\"wp-embed-share-input\" aria-label=\"URL\" aria-describedby=\"wp-embed-share-description-wordpress-{unique_suffix}\" tabindex=\"0\" readonly/>\n\n\t\t\t\t\t<p class=\"wp-embed-share-description\" id=\"wp-embed-share-description-wordpress-{unique_suffix}\">\n\t\t\t\t\t\tCopy and paste this URL into your WordPress site to embed\t\t\t\t\t</p>\n\t\t\t\t</div>\n\t\t\t\t<div id=\"wp-embed-share-tab-html-{unique_suffix}\" class=\"wp-embed-share-tab\" role=\"tabpanel\" aria-hidden=\"true\">\n\t\t\t\t\t<textarea class=\"wp-embed-share-input\" aria-label=\"HTML\" aria-describedby=\"wp-embed-share-description-html-{unique_suffix}\" tabindex=\"0\" readonly>{escaped_embed}</textarea>\n\n\t\t\t\t\t<p class=\"wp-embed-share-description\" id=\"wp-embed-share-description-html-{unique_suffix}\">\n\t\t\t\t\t\tCopy and paste this code into your site to embed\t\t\t\t\t</p>\n\t\t\t\t</div>\n\t\t\t</div>\n\n\t\t\t<button type=\"button\" class=\"wp-embed-share-dialog-close\" aria-label=\"Close sharing dialog\">\n\t\t\t\t<span class=\"dashicons dashicons-no\"></span>\n\t\t\t</button>\n\t\t</div>\n\t</div>\n\t"
+    )
+    .into_bytes()
+}

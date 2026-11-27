@@ -2999,6 +2999,34 @@ def oembed_classes_calls():
     return calls
 
 
+def embed_functions_calls():
+    calls = []
+
+    def add(fn, args):
+        calls.append({'fn': fn, 'args': args})
+
+    # _wp_oembed_get_object, wp_oembed_register_route
+    add('embed_object_and_route', [])
+    # wp_maybe_load_embeds, load_default_embeds, wp_audio_embed_handler, wp_video_embed_handler,
+    # wp_embed_handler_youtube + hook wp_embed_handler_youtube
+    add('embed_maybe_load_and_youtube', [])
+    # get_post_embed_url + post_embed_url, get_oembed_endpoint_url + oembed_endpoint_url,
+    # wp_oembed_add_discovery_links + oembed_discovery_links
+    add('embed_urls_and_discovery', [])
+    # get_post_embed_html + embed_html, get_oembed_response_data + oembed_min_max_width + oembed_response_data,
+    # get_oembed_response_data_rich, get_oembed_response_data_for_url + oembed_request_post_id,
+    # wp_filter_pre_oembed_result
+    add('embed_html_and_response_data', [])
+    # _oembed_create_xml, _oembed_rest_pre_serve_request
+    add('embed_xml_and_serve', [])
+    # wp_filter_oembed_iframe_title_attribute + oembed_iframe_title_attribute
+    add('embed_iframe_title_filter', [])
+    # wp_embed_excerpt_attachment, wp_enqueue_embed_styles, print_embed_scripts, print_embed_sharing_dialog
+    add('embed_template_remaining', [])
+
+    return calls
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3038,6 +3066,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:ability-categories-upgrader', native, root, local, binary, config, selected, ability_categories_upgrader_calls(fixture))
         + run_suite('taxonomy-api:imagick-customize-image', native, root, local, binary, config, selected, imagick_customize_image_calls(fixture))
         + run_suite('taxonomy-api:oembed-classes', native, root, local, binary, config, selected, oembed_classes_calls())
+        + run_suite('taxonomy-api:embed-functions', native, root, local, binary, config, selected, embed_functions_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

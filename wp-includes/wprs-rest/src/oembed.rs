@@ -176,11 +176,20 @@ pub fn wp_filter_pre_oembed_result<C: RestContext + wprs_http_client::HttpContex
     url: &str,
     args: &OEmbedArgs,
 ) -> Result<Option<String>, RestError> {
-    let Some(response) = oembed_response_data(ctx, url.as_bytes(), args.width.unwrap_or(0))? else {
-        return Ok(None);
-    };
-    let Value::Array(fields) = response.data else {
-        return Ok(None);
+    filter_pre_oembed_result(ctx, None, url, args)
+}
+
+/// `wp_filter_pre_oembed_result( $result, $url, $args )` preserving `$result` when `$url` is not local.
+pub fn filter_pre_oembed_result<C: RestContext + wprs_http_client::HttpContext + 'static>(
+    ctx: &mut C,
+    result: Option<String>,
+    url: &str,
+    args: &OEmbedArgs,
+) -> Result<Option<String>, RestError> {
+    let Some(fields) =
+        get_oembed_response_data_for_url(ctx, url.as_bytes(), args.width.unwrap_or(0))?
+    else {
+        return Ok(result);
     };
     let mut data = wprs_http_client::oembed::OEmbedData::new();
     for (k, v) in fields.iter() {
@@ -231,40 +240,84 @@ fn not_found() -> RestErrorResponse {
     }
 }
 
-/// get_oembed_response_data_for_url / get_oembed_response_data with the
-/// default get_oembed_response_data_rich filter.
-fn oembed_response_data<C: RestContext + 'static>(
+/// `get_oembed_response_data_rich( $data, $post, $width, $height )`.
+pub fn get_oembed_response_data_rich<C: RestContext + 'static>(
     ctx: &mut C,
-    url: &[u8],
+    mut data: PhpArray,
+    post: &Row,
     width: i64,
-) -> Result<Option<RestResponse>, RestError> {
+    height: i64,
+) -> Result<PhpArray, RestError> {
+    let post_id = wprs_query::wp_query::post_id(post);
+    let post_type = content::field(post, "post_type");
+    let html = wprs_theme::page::post_embed_html_for(ctx, post, width, height)
+        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+    data.insert(Key::from_bytes(b"width".to_vec()), Value::Int(width.abs()));
+    data.insert(
+        Key::from_bytes(b"height".to_vec()),
+        Value::Int(height.abs()),
+    );
+    data.insert(Key::from_bytes(b"type".to_vec()), text(b"rich"));
+    data.insert(Key::from_bytes(b"html".to_vec()), text(&html));
+
+    let meta_thumb = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        post_id,
+        b"_thumbnail_id",
+    )?
+    .map_or(0, |v| Value::String(v).to_int());
+    let mut thumbnail_id = (meta_thumb != 0).then_some(meta_thumb);
+    if post_type == b"attachment" {
+        if wprs_theme::attachment::wp_attachment_is_image(ctx, post_id)
+            .map_err(|e| RestError::Unsupported(e.to_string()))?
+        {
+            thumbnail_id = Some(post_id);
+        } else if is_video_attachment(ctx, post, post_id)? {
+            thumbnail_id = (meta_thumb != 0).then_some(meta_thumb);
+            data.insert(Key::from_bytes(b"type".to_vec()), text(b"video"));
+        }
+    }
+    if let Some(thumb_id) = thumbnail_id.filter(|&id| id != 0)
+        && let Some((src, tw, th)) = wprs_theme::attachment::wp_get_attachment_image_src_dims(
+            ctx,
+            thumb_id,
+            (width, 0),
+            None,
+        )
+        .map_err(|e| RestError::Unsupported(e.to_string()))?
+    {
+        data.insert(Key::from_bytes(b"thumbnail_url".to_vec()), text(&src));
+        data.insert(Key::from_bytes(b"thumbnail_width".to_vec()), Value::Int(tw));
+        data.insert(
+            Key::from_bytes(b"thumbnail_height".to_vec()),
+            Value::Int(th),
+        );
+    }
+    Ok(data)
+}
+
+/// `get_oembed_response_data( $post, $width )` including the default `get_oembed_response_data_rich`
+/// filter and `oembed_min_max_width` / `oembed_response_data` filters.
+pub fn get_oembed_response_data<C: RestContext + 'static>(
+    ctx: &mut C,
+    post_id: i64,
+    width: i64,
+) -> Result<Option<PhpArray>, RestError> {
     for hook in [
-        "oembed_min_max_width",
-        "oembed_response_data",
         "is_post_embeddable",
-        "embed_html",
-        "post_embed_url",
         "rest_pre_serve_request",
         "has_post_thumbnail",
         "post_thumbnail_id",
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let post_id = url_to_postid(ctx, url)?;
-    let post_id = wprs_hooks::apply_filters(
-        ctx,
-        "oembed_request_post_id",
-        Value::Int(post_id),
-        &[Value::String(url.to_vec())],
-    )
-    .to_int();
-    if post_id == 0 {
+    if post_id <= 0 {
         return Ok(None);
     }
     let Some(post) = crate::posts::get_post(ctx, post_id)? else {
         return Ok(None);
     };
-    // is_post_publicly_viewable() and is_post_embeddable().
     let post_type = content::field(&post, "post_type");
     if !matches!(post_type.as_slice(), b"post" | b"page" | b"attachment") {
         return Ok(None);
@@ -272,14 +325,22 @@ fn oembed_response_data<C: RestContext + 'static>(
     if wprs_query::wp_query::get_post_status(ctx, &post)? != b"publish" {
         return Ok(None);
     }
-    let width = width.abs().clamp(200, 600);
+    let default_mm = assoc(vec![("min", Value::Int(200)), ("max", Value::Int(600))]);
+    let mm = wprs_hooks::apply_filters(ctx, "oembed_min_max_width", default_mm, &[]);
+    let (min_w, max_w) = match mm {
+        Value::Array(ref a) => (
+            get(a, "min").map_or(200, Value::to_int),
+            get(a, "max").map_or(600, Value::to_int),
+        ),
+        _ => (200, 600),
+    };
+    let width = width.abs().clamp(min_w, max_w);
     let height = ((width as f64 / 16.0 * 9.0).ceil() as i64).max(200);
     let prefix = ctx.table_prefix();
     let blogname = crate::string_of(wprs_options::get(ctx, "blogname", None)?, "blogname")?;
     let home = crate::string_of(wprs_options::get(ctx, "home", None)?, "home")?;
     let title = content::get_the_title(ctx, &post)?;
     let author_id = Value::String(content::field(&post, "post_author")).to_int();
-    // get_userdata( $post->post_author ).
     let users = ctx.query_rows(&format!(
         "SELECT display_name, user_nicename FROM {prefix}users WHERE ID = {author_id}"
     ))?;
@@ -291,53 +352,62 @@ fn oembed_response_data<C: RestContext + 'static>(
         }
         None => (blogname.clone(), home.clone()),
     };
-    let html = wprs_theme::page::post_embed_html_for(ctx, &post, width, height)
-        .map_err(|e| RestError::Unsupported(e.to_string()))?;
-    let meta_thumb = wprs_query::cache::get_meta_single(
-        ctx,
-        wprs_query::cache::MetaGroup::Post,
-        post_id,
-        b"_thumbnail_id",
-    )?
-    .map_or(0, |v| Value::String(v).to_int());
-    let mut thumbnail_id = (meta_thumb != 0).then_some(meta_thumb);
-    let mut embed_type = b"rich".as_slice();
-    if post_type == b"attachment" {
-        if wprs_theme::attachment::wp_attachment_is_image(ctx, post_id)
-            .map_err(|e| RestError::Unsupported(e.to_string()))?
-        {
-            thumbnail_id = Some(post_id);
-        } else if is_video_attachment(ctx, &post, post_id)? {
-            thumbnail_id = (meta_thumb != 0).then_some(meta_thumb);
-            embed_type = b"video";
-        }
-    }
-    let mut fields = vec![
+    let mut base = PhpArray::new();
+    for (k, v) in [
         ("version", text(b"1.0")),
         ("provider_name", text(&blogname)),
         ("provider_url", text(&home)),
         ("author_name", text(&author_name)),
         ("author_url", text(&author_url)),
         ("title", text(&title)),
-        ("type", text(embed_type)),
-        ("width", Value::Int(width)),
-        ("height", Value::Int(height)),
-        ("html", text(&html)),
-    ];
-    if let Some(thumb_id) = thumbnail_id.filter(|&id| id != 0)
-        && let Some((src, tw, th)) = wprs_theme::attachment::wp_get_attachment_image_src_dims(
-            ctx,
-            thumb_id,
-            (width, 0),
-            None,
-        )
-        .map_err(|e| RestError::Unsupported(e.to_string()))?
-    {
-        fields.push(("thumbnail_url", text(&src)));
-        fields.push(("thumbnail_width", Value::Int(tw)));
-        fields.push(("thumbnail_height", Value::Int(th)));
+        ("type", text(b"link")),
+    ] {
+        base.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
     }
-    Ok(Some(RestResponse::new(assoc(fields))))
+    let rich = get_oembed_response_data_rich(ctx, base, &post, width, height)?;
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "oembed_response_data",
+        Value::Array(rich.clone()),
+        &[Value::Null, Value::Int(width), Value::Int(height)],
+    );
+    match filtered {
+        Value::Array(a) => Ok(Some(a)),
+        _ => Ok(Some(rich)),
+    }
+}
+
+/// `get_oembed_response_data_for_url( $url, $args )`.
+pub fn get_oembed_response_data_for_url<C: RestContext + 'static>(
+    ctx: &mut C,
+    url: &[u8],
+    width: i64,
+) -> Result<Option<PhpArray>, RestError> {
+    let post_id = url_to_postid(ctx, url)?;
+    let post_id = wprs_hooks::apply_filters(
+        ctx,
+        "oembed_request_post_id",
+        Value::Int(post_id),
+        &[Value::String(url.to_vec())],
+    )
+    .to_int();
+    if post_id == 0 {
+        return Ok(None);
+    }
+    get_oembed_response_data(ctx, post_id, width)
+}
+
+/// get_oembed_response_data_for_url / get_oembed_response_data with the
+/// default get_oembed_response_data_rich filter.
+fn oembed_response_data<C: RestContext + 'static>(
+    ctx: &mut C,
+    url: &[u8],
+    width: i64,
+) -> Result<Option<RestResponse>, RestError> {
+    match get_oembed_response_data_for_url(ctx, url, width)? {
+        Some(arr) => Ok(Some(RestResponse::new(Value::Array(arr)))),
+        None => Ok(None),
+    }
 }
 
 /// WP_oEmbed_Controller::get_item.
@@ -790,6 +860,70 @@ pub(crate) fn create_xml<C: RestContext>(ctx: &mut C, data: &Value) -> Result<Ve
     xml_children(ctx, data, &mut out)?;
     out.extend(b"</oembed>\n");
     Ok(out)
+}
+
+/// `_oembed_create_xml( $data )` returning `None` (PHP `false`) for non-array or empty input.
+pub fn oembed_create_xml<C: RestContext>(
+    ctx: &mut C,
+    data: &Value,
+) -> Result<Option<Vec<u8>>, RestError> {
+    let Value::Array(arr) = data else {
+        return Ok(None);
+    };
+    if arr.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(create_xml(ctx, data)?))
+}
+
+/// Result of `_oembed_rest_pre_serve_request()`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OEmbedPreServe {
+    pub served: bool,
+    pub content_type: Option<String>,
+    pub body: Option<Vec<u8>>,
+}
+
+/// `_oembed_rest_pre_serve_request( $served, $result, $request, $server )`.
+pub fn rest_pre_serve_request<C: RestContext>(
+    ctx: &mut C,
+    served: bool,
+    data: &Value,
+    route: &str,
+    method: &str,
+    format: Option<&str>,
+) -> Result<OEmbedPreServe, RestError> {
+    if route != EMBED || method != "GET" {
+        return Ok(OEmbedPreServe {
+            served,
+            content_type: None,
+            body: None,
+        });
+    }
+    if format != Some("xml") {
+        return Ok(OEmbedPreServe {
+            served,
+            content_type: None,
+            body: None,
+        });
+    }
+    let Some(xml) = oembed_create_xml(ctx, data)? else {
+        return Ok(OEmbedPreServe {
+            served: false,
+            content_type: None,
+            body: None,
+        });
+    };
+    let charset = crate::string_of(
+        wprs_options::get(ctx, "blog_charset", None)?,
+        "blog_charset",
+    )?;
+    let content_type = format!("text/xml; charset={}", String::from_utf8_lossy(&charset));
+    Ok(OEmbedPreServe {
+        served: true,
+        content_type: Some(content_type),
+        body: Some(xml),
+    })
 }
 
 /// This module's REST handlers (see `crate::handlers`).
