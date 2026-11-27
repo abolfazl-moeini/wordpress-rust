@@ -5580,6 +5580,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("_search_terms_tidy", deprecated_pure),
     ("wp_register_alignment_support", block_supports_helpers),
     ("wp_normalize_state_preset_vars", block_states_editor),
+    ("styles_for_block_core_search", core_block_helpers),
     // TinyMCE scripts.
     ("wp_register_tinymce_scripts", tinymce),
     ("wp_register_development_scripts", tinymce),
@@ -5786,6 +5787,10 @@ fn block_supports_helpers(function: &str, input: Json) -> Result<Json> {
 
 fn block_states_editor(function: &str, input: Json) -> Result<Json> {
     crate::block_states_editor_vectors::evaluate(function, &input)
+}
+
+fn core_block_helpers(function: &str, input: Json) -> Result<Json> {
+    crate::core_block_helpers_vectors::evaluate(function, &input)
 }
 
 fn embed_template(function: &str, input: Json) -> Result<Json> {

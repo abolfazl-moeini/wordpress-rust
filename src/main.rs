@@ -35,6 +35,8 @@ mod comment_pings;
 mod comment_post;
 mod comment_query_vectors;
 pub mod config;
+mod core_block_helpers;
+mod core_block_helpers_vectors;
 mod core_widgets_vectors;
 mod cron;
 mod cron_api;
