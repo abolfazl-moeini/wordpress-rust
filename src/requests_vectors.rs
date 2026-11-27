@@ -1467,6 +1467,27 @@ fn getid3_module(name: &str, args: &[Value]) -> Result<Json, String> {
         "getid3_id3v2::LookupCurrencyUnits" => m::id3v2_lookup_currency_units(&arg(0)),
         "getid3_id3v2::LookupCurrencyCountry" => m::id3v2_lookup_currency_country(&arg(0)),
         "getid3_flac::parseSTREAMINFOdata" => m::flac_parse_streaminfo_data(&arg(0)),
+        "getid3_quicktime::QuicktimeLanguageLookup" => m::quicktime_language_lookup(&arg(0)),
+        "getid3_quicktime::QuicktimeVideoCodecLookup" => m::quicktime_video_codec_lookup(&arg(0)),
+        "getid3_quicktime::QuicktimeAudioCodecLookup" => m::quicktime_audio_codec_lookup(&arg(0)),
+        "getid3_quicktime::QuicktimeDCOMLookup" => m::quicktime_dcom_lookup(&arg(0)),
+        "getid3_quicktime::QuicktimeColorNameLookup" => m::quicktime_color_name_lookup(&arg(0)),
+        "getid3_quicktime::QuicktimeSTIKLookup" => m::quicktime_stik_lookup(&arg(0)),
+        "getid3_quicktime::QuicktimeIODSaudioProfileName" => {
+            m::quicktime_iods_audio_profile_name(&arg(0))
+        }
+        "getid3_quicktime::QuicktimeIODSvideoProfileName" => {
+            m::quicktime_iods_video_profile_name(&arg(0))
+        }
+        "getid3_quicktime::QuicktimeContentRatingLookup" => {
+            m::quicktime_content_rating_lookup(&arg(0))
+        }
+        "getid3_quicktime::QuicktimeStoreAccountTypeLookup" => {
+            m::quicktime_store_account_type_lookup(&arg(0))
+        }
+        "getid3_quicktime::QuicktimeStoreFrontCodeLookup" => {
+            m::quicktime_store_front_code_lookup(&arg(0))
+        }
         "getid3_id3v1::cutfield" => m::id3v1_cutfield(&arg(0)).map(Value::String),
         "getid3_id3v1::ArrayOfGenres" => Ok(m::id3v1_array_of_genres(&or(0, Value::Bool(false)))),
         "getid3_id3v1::LookupGenreName" => {
