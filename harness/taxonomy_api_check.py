@@ -3591,6 +3591,23 @@ def edit_tags_hooks_calls():
     ]
 
 
+def custom_background_calls():
+    return [
+        {'fn': 'custom_background_lifecycle'},
+        {'fn': 'custom_background_take_action'},
+        {'fn': 'custom_background_admin_page'},
+        {'fn': 'custom_background_upload_and_ajax'},
+    ]
+
+
+def term_data_embed_hooks_calls():
+    return [
+        {'fn': 'block_bindings_term_data'},
+        {'fn': 'embed_theme_compat_hooks'},
+        {'fn': 'media_upload_misc_hooks'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3634,6 +3651,8 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:embed-functions', native, root, local, binary, config, selected, embed_functions_calls())
         + run_suite('taxonomy-api:misc-rewrite', native, root, local, binary, config, selected, misc_rewrite_calls())
         + run_suite('taxonomy-api:edit-tags-hooks', native, root, local, binary, config, selected, edit_tags_hooks_calls())
+        + run_suite('taxonomy-api:custom-background', native, root, local, binary, config, selected, custom_background_calls())
+        + run_suite('taxonomy-api:term-data-embed-hooks', native, root, local, binary, config, selected, term_data_embed_hooks_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

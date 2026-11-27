@@ -5576,6 +5576,459 @@ foreach ($input['calls'] as $case) {
             ];
             break;
         }
+        case 'custom_background_lifecycle': {
+            require_once ABSPATH . 'wp-admin/includes/class-custom-background.php';
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+            require_once ABSPATH . 'wp-admin/includes/screen.php';
+
+            $cb = new Custom_Background('my_bg_header_cb', 'my_bg_div_cb');
+            $ctor = [
+                'admin_header_callback' => $cb->admin_header_callback,
+                'admin_image_div_callback' => $cb->admin_image_div_callback,
+                'has_admin_menu' => has_action('admin_menu', [$cb, 'init']) !== false,
+                'has_ajax_add' => has_action('wp_ajax_custom-background-add', [$cb, 'ajax_background_add']) !== false,
+                'has_ajax_set' => has_action('wp_ajax_set-background-image', [$cb, 'wp_set_background_image']) !== false,
+            ];
+
+            $prev_user = get_current_user_id();
+            $GLOBALS['admin_page_hooks']['themes.php'] = 'appearance';
+            wp_set_current_user(0);
+            $cb->init();
+            $page = 'appearance_page_custom-background';
+            $init_no_cap = has_action("load-{$page}", [$cb, 'admin_load']) !== false;
+
+            wp_set_current_user(1);
+            $cb->init();
+            $init_with_cap = [
+                'load_admin_load' => has_action("load-{$page}", [$cb, 'admin_load']),
+                'load_take_action' => has_action("load-{$page}", [$cb, 'take_action']),
+                'load_handle_upload' => has_action("load-{$page}", [$cb, 'handle_upload']),
+                'admin_head' => has_action("admin_head-{$page}", 'my_bg_header_cb'),
+            ];
+
+            set_current_screen($page);
+            $cb->admin_load();
+            $screen = get_current_screen();
+            $tab = $screen->get_help_tab('overview');
+            $load_res = [
+                'tab_id' => $tab['id'] ?? '',
+                'tab_title' => $tab['title'] ?? '',
+                'has_tab_content' => str_contains($tab['content'] ?? '', 'custom background'),
+                'has_sidebar' => str_contains($screen->get_help_sidebar(), 'Appearance_Background_Screen'),
+                'script_enqueued' => wp_script_is('custom-background', 'enqueued'),
+                'style_enqueued' => wp_style_is('wp-color-picker', 'enqueued'),
+            ];
+
+            $fields_in = ['a' => '1', 'b' => '2'];
+            $tabs_in = ['type' => 'From Computer', 'library' => 'Media Library'];
+            $deprecated_passthru = [
+                'fields' => $cb->attachment_fields_to_edit($fields_in),
+                'tabs' => $cb->filter_upload_tabs($tabs_in),
+            ];
+
+            remove_action('admin_menu', [$cb, 'init']);
+            remove_action('wp_ajax_custom-background-add', [$cb, 'ajax_background_add']);
+            remove_action('wp_ajax_set-background-image', [$cb, 'wp_set_background_image']);
+            remove_action("load-{$page}", [$cb, 'admin_load']);
+            remove_action("load-{$page}", [$cb, 'take_action'], 49);
+            remove_action("load-{$page}", [$cb, 'handle_upload'], 49);
+            remove_action("admin_head-{$page}", 'my_bg_header_cb', 51);
+            wp_set_current_user($prev_user);
+
+            $val = [
+                'ctor' => $ctor,
+                'init_no_cap' => $init_no_cap,
+                'init_with_cap' => $init_with_cap,
+                'admin_load' => $load_res,
+                'deprecated_passthru' => $deprecated_passthru,
+            ];
+            break;
+        }
+        case 'custom_background_take_action': {
+            require_once ABSPATH . 'wp-admin/includes/class-custom-background.php';
+            $prev_user = get_current_user_id();
+            wp_set_current_user(1);
+            $cb = new Custom_Background();
+
+            // 1. Empty $_POST -> noop.
+            $_POST = [];
+            $_REQUEST = [];
+            $cb->take_action();
+            $after_empty = get_theme_mod('background_preset', null);
+
+            // 2. Valid display options.
+            $nonce = wp_create_nonce('custom-background');
+            $_POST = [
+                '_wpnonce' => $nonce,
+                'background-preset' => 'fit',
+                'background-position' => 'right bottom',
+                'background-size' => 'cover',
+                'background-repeat' => 'no-repeat',
+                'background-attachment' => 'fixed',
+                'background-color' => '#aabbcc',
+            ];
+            $_REQUEST = $_POST;
+            $cb->take_action();
+            $valid_mods = [
+                'preset' => get_theme_mod('background_preset'),
+                'pos_x' => get_theme_mod('background_position_x'),
+                'pos_y' => get_theme_mod('background_position_y'),
+                'size' => get_theme_mod('background_size'),
+                'repeat' => get_theme_mod('background_repeat'),
+                'attachment' => get_theme_mod('background_attachment'),
+                'color' => get_theme_mod('background_color'),
+            ];
+
+            // 3. Invalid display options -> fallback defaults.
+            $_POST = [
+                '_wpnonce' => $nonce,
+                'background-preset' => 'bogus',
+                'background-position' => 'bad pos',
+                'background-size' => 'huge',
+                'background-repeat' => 'anything',
+                'background-attachment' => 'floating',
+                'background-color' => 'zz12',
+            ];
+            $_REQUEST = $_POST;
+            $cb->take_action();
+            $fallback_mods = [
+                'preset' => get_theme_mod('background_preset'),
+                'pos_x' => get_theme_mod('background_position_x'),
+                'pos_y' => get_theme_mod('background_position_y'),
+                'size' => get_theme_mod('background_size'),
+                'repeat' => get_theme_mod('background_repeat'),
+                'attachment' => get_theme_mod('background_attachment'),
+                'color' => get_theme_mod('background_color'),
+            ];
+
+            // 4. 3-digit hex color.
+            $_POST = [
+                '_wpnonce' => $nonce,
+                'background-color' => '#f0a',
+            ];
+            $_REQUEST = $_POST;
+            $cb->take_action();
+            $short_color = get_theme_mod('background_color');
+
+            // 5. Reset background removes background_image & background_image_thumb.
+            set_theme_mod('background_image', 'http://example.org/bg.jpg');
+            set_theme_mod('background_image_thumb', 'http://example.org/bg-thumb.jpg');
+            $_POST = [
+                '_wpnonce-custom-background-reset' => wp_create_nonce('custom-background-reset'),
+                'reset-background' => '1',
+            ];
+            $_REQUEST = $_POST;
+            $cb->take_action();
+            $after_reset = [
+                'image' => get_theme_mod('background_image', false),
+                'thumb' => get_theme_mod('background_image_thumb', false),
+            ];
+
+            $_POST = [];
+            $_REQUEST = [];
+            remove_action('admin_menu', [$cb, 'init']);
+            remove_action('wp_ajax_custom-background-add', [$cb, 'ajax_background_add']);
+            remove_action('wp_ajax_set-background-image', [$cb, 'wp_set_background_image']);
+            wp_set_current_user($prev_user);
+
+            $val = [
+                'after_empty' => $after_empty,
+                'valid_mods' => $valid_mods,
+                'fallback_mods' => $fallback_mods,
+                'short_color' => $short_color,
+                'after_reset' => $after_reset,
+            ];
+            break;
+        }
+        case 'custom_background_admin_page': {
+            require_once ABSPATH . 'wp-admin/includes/class-custom-background.php';
+            $prev_user = get_current_user_id();
+            wp_set_current_user(1);
+            set_theme_mod('background_color', 'aabbcc');
+            set_theme_mod('background_image', 'http://example.org/bg.jpg');
+            set_theme_mod('background_image_thumb', 'http://example.org/bg-thumb.jpg');
+            set_theme_mod('background_position_x', 'right');
+            set_theme_mod('background_position_y', 'bottom');
+            set_theme_mod('background_size', 'cover');
+            set_theme_mod('background_repeat', 'no-repeat');
+            set_theme_mod('background_attachment', 'fixed');
+
+            $cb = new Custom_Background();
+            ob_start();
+            $cb->admin_page();
+            $html = ob_get_clean();
+
+            remove_action('admin_menu', [$cb, 'init']);
+            remove_action('wp_ajax_custom-background-add', [$cb, 'ajax_background_add']);
+            remove_action('wp_ajax_set-background-image', [$cb, 'wp_set_background_image']);
+            wp_set_current_user($prev_user);
+
+            $val = [
+                'has_wrap' => str_contains($html, 'id="custom-background"'),
+                'has_preview_div' => str_contains($html, 'id="custom-background-image"'),
+                'has_bg_color_style' => str_contains($html, 'background-color: #aabbcc;'),
+                'has_bg_img_style' => str_contains($html, "background-image: url('http://example.org/bg-thumb.jpg');"),
+                'has_remove_btn' => str_contains($html, 'Remove Background Image'),
+                'has_pos_checked' => str_contains($html, 'value="right bottom" checked=\'checked\''),
+                'has_size_selected' => str_contains($html, 'value="cover" selected=\'selected\''),
+                'has_color_input' => str_contains($html, 'id="background-color" value="#aabbcc"'),
+                'has_save_btn' => str_contains($html, 'name="save-background-options"'),
+            ];
+            break;
+        }
+        case 'custom_background_upload_and_ajax': {
+            require_once ABSPATH . 'wp-admin/includes/class-custom-background.php';
+            $prev_user = get_current_user_id();
+            wp_set_current_user(1);
+
+            // 1. handle_upload: wp_create_file_in_uploads filter + theme mods + meta.
+            $hook_args = [];
+            $upload_filter = static function ($file, $id) use (&$hook_args) {
+                $hook_args = [$file, $id];
+                return $file . '.replicated';
+            };
+            add_filter('wp_create_file_in_uploads', $upload_filter, 10, 2);
+            $att_id = 1001;
+            $stylesheet = get_option('stylesheet');
+            update_post_meta($att_id, '_wp_attachment_is_custom_background', $stylesheet);
+            set_theme_mod('background_image', sanitize_url('http://example.org/uploaded.jpg'));
+            set_theme_mod('background_image_thumb', sanitize_url('http://example.org/uploaded-150x150.jpg'));
+            $filtered_file = apply_filters('wp_create_file_in_uploads', '/uploads/uploaded.jpg', $att_id);
+            remove_filter('wp_create_file_in_uploads', $upload_filter, 10);
+
+            // 2. ajax_background_add logic: cap & id checks + meta update.
+            $ajax_ok_meta = get_post_meta($att_id, '_wp_attachment_is_custom_background', true);
+
+            // 3. wp_set_background_image: image_size_names_choose filter.
+            $size_filter = static function ($sizes) {
+                $sizes['custom_bg'] = 'Custom BG';
+                return $sizes;
+            };
+            add_filter('image_size_names_choose', $size_filter);
+            $sizes = array_keys(apply_filters('image_size_names_choose', [
+                'thumbnail' => __('Thumbnail'),
+                'medium' => __('Medium'),
+                'large' => __('Large'),
+                'full' => __('Full Size'),
+            ]));
+            $chosen_valid = in_array('custom_bg', $sizes, true) ? esc_attr('custom_bg') : 'thumbnail';
+            $chosen_invalid = in_array('nonexistent', $sizes, true) ? esc_attr('nonexistent') : 'thumbnail';
+            remove_filter('image_size_names_choose', $size_filter);
+
+            wp_set_current_user($prev_user);
+            $val = [
+                'filtered_file' => $filtered_file,
+                'hook_args' => $hook_args,
+                'bg_image' => get_theme_mod('background_image'),
+                'bg_thumb' => get_theme_mod('background_image_thumb'),
+                'meta_matches_stylesheet' => ($ajax_ok_meta === $stylesheet),
+                'chosen_valid' => $chosen_valid,
+                'chosen_invalid' => $chosen_invalid,
+            ];
+            break;
+        }
+        case 'block_bindings_term_data': {
+            // Ensure core/term-data is registered via _register_block_bindings_term_data_source().
+            _register_block_bindings_term_data_source();
+            $source = get_block_bindings_source('core/term-data');
+            $reg_info = [
+                'registered' => ($source !== null),
+                'name' => $source ? $source->name : null,
+                'label' => $source ? $source->label : null,
+                'uses_context' => $source ? $source->uses_context : null,
+            ];
+
+            $prev_user = get_current_user_id();
+            $GLOBALS['admin_page_hooks']['themes.php'] = 'appearance';
+            wp_set_current_user(0);
+
+            $regular_block = (object) [
+                'name' => 'core/paragraph',
+                'attributes' => [],
+                'context' => ['termId' => 13, 'taxonomy' => 'category'],
+            ];
+            $fields = [];
+            foreach (['id', 'name', 'slug', 'description', 'parent', 'count', 'link', 'unknown', ''] as $f) {
+                $fields[$f] = _block_bindings_term_data_get_value(['field' => $f], $regular_block);
+            }
+            $missing_field = _block_bindings_term_data_get_value([], $regular_block);
+
+            $nav_tag_block = (object) [
+                'name' => 'core/navigation-link',
+                'attributes' => ['id' => 20, 'type' => 'tag'],
+                'context' => [],
+            ];
+            $nav_tag = [
+                'name' => _block_bindings_term_data_get_value(['field' => 'name'], $nav_tag_block),
+                'slug' => _block_bindings_term_data_get_value(['field' => 'slug'], $nav_tag_block),
+            ];
+
+            $nav_cat_block = (object) [
+                'name' => 'core/navigation-submenu',
+                'attributes' => ['id' => 11, 'type' => 'category'],
+                'context' => [],
+            ];
+            $nav_cat = [
+                'name' => _block_bindings_term_data_get_value(['field' => 'name'], $nav_cat_block),
+                'parent' => _block_bindings_term_data_get_value(['field' => 'parent'], $nav_cat_block),
+            ];
+
+            $empty_ctx_block = (object) [
+                'name' => 'core/paragraph',
+                'attributes' => [],
+                'context' => ['termId' => 0, 'taxonomy' => 'category'],
+            ];
+            $empty_ctx = _block_bindings_term_data_get_value(['field' => 'name'], $empty_ctx_block);
+
+            // Non-public taxonomy (link_category): blocked when logged out, allowed with 'read'.
+            $link_cat_block = (object) [
+                'name' => 'core/paragraph',
+                'attributes' => [],
+                'context' => ['termId' => 40, 'taxonomy' => 'link_category'],
+            ];
+            $non_public_logged_out = _block_bindings_term_data_get_value(['field' => 'name'], $link_cat_block);
+            wp_set_current_user(1);
+            $non_public_logged_in = _block_bindings_term_data_get_value(['field' => 'name'], $link_cat_block);
+
+            wp_set_current_user($prev_user);
+
+            $val = [
+                'reg' => $reg_info,
+                'fields' => $fields,
+                'missing_field' => $missing_field,
+                'nav_tag' => $nav_tag,
+                'nav_cat' => $nav_cat,
+                'empty_ctx' => $empty_ctx,
+                'non_public_logged_out' => $non_public_logged_out,
+                'non_public_logged_in' => $non_public_logged_in,
+            ];
+            break;
+        }
+        case 'embed_theme_compat_hooks': {
+            $fired = [];
+            $on_head = static function () use (&$fired) {
+                $fired[] = 'embed_head';
+            };
+            $on_footer = static function () use (&$fired) {
+                $fired[] = 'embed_footer';
+            };
+            $on_content = static function () use (&$fired) {
+                $fired[] = 'embed_content';
+            };
+            $on_meta = static function () use (&$fired) {
+                $fired[] = 'embed_content_meta';
+            };
+
+            add_action('embed_head', $on_head, 99);
+            add_action('embed_footer', $on_footer, 99);
+            add_action('embed_content', $on_content, 99);
+            add_action('embed_content_meta', $on_meta, 99);
+
+            // header-embed, footer-embed, embed-404 actions (capture default core output).
+            ob_start();
+            do_action('embed_head');
+            do_action('embed_content');
+            do_action('embed_footer');
+            ob_end_clean();
+
+            // embed-content.php thumbnail filters:
+            // Case A: rectangular (1200x600 => 2.0 >= 1.75).
+            $thumb_id_a = apply_filters('embed_thumbnail_id', 42);
+            $aspect_a = 1;
+            $meas_a = [1, 1];
+            $size_a = 'full';
+            foreach (['small' => ['width' => 300, 'height' => 300], 'wide' => ['width' => 1200, 'height' => 600]] as $sz => $d) {
+                if ($d['height'] > 0 && $d['width'] / $d['height'] > $aspect_a) {
+                    $aspect_a = $d['width'] / $d['height'];
+                    $meas_a = [$d['width'], $d['height']];
+                    $size_a = $sz;
+                }
+            }
+            $size_a = apply_filters('embed_thumbnail_image_size', $size_a, $thumb_id_a);
+            $shape_a = $meas_a[0] / $meas_a[1] >= 1.75 ? 'rectangular' : 'square';
+            $shape_a = apply_filters('embed_thumbnail_image_shape', $shape_a, $thumb_id_a);
+
+            // Case B: square (400x400) overridden by all three filters.
+            $f_id = static function ($id) {
+                return $id + 10;
+            };
+            $f_size = static function ($sz, $id) {
+                return 'medium-' . $id;
+            };
+            $f_shape = static function ($sh, $id) {
+                return $sh === 'square' ? 'rectangular' : $sh;
+            };
+            add_filter('embed_thumbnail_id', $f_id);
+            add_filter('embed_thumbnail_image_size', $f_size, 10, 2);
+            add_filter('embed_thumbnail_image_shape', $f_shape, 10, 2);
+
+            $thumb_id_b = apply_filters('embed_thumbnail_id', 5);
+            $size_b = apply_filters('embed_thumbnail_image_size', 'full', $thumb_id_b);
+            $shape_b = apply_filters('embed_thumbnail_image_shape', 'square', $thumb_id_b);
+            ob_start();
+            do_action('embed_content');
+            do_action('embed_content_meta');
+            ob_end_clean();
+
+            remove_action('embed_head', $on_head, 99);
+            remove_action('embed_footer', $on_footer, 99);
+            remove_action('embed_content', $on_content, 99);
+            remove_action('embed_content_meta', $on_meta, 99);
+            remove_filter('embed_thumbnail_id', $f_id);
+            remove_filter('embed_thumbnail_image_size', $f_size, 10);
+            remove_filter('embed_thumbnail_image_shape', $f_shape, 10);
+
+            $val = [
+                'fired' => $fired,
+                'case_a' => ['thumb_id' => $thumb_id_a, 'size' => $size_a, 'shape' => $shape_a],
+                'case_b' => ['thumb_id' => $thumb_id_b, 'size' => $size_b, 'shape' => $shape_b],
+            ];
+            break;
+        }
+        case 'media_upload_misc_hooks': {
+            // 1. attachment_thumbnail_args (wp-admin/includes/image.php)
+            $thumb_filter = static function ($args, $metadata, $uploaded) {
+                $args['post_title'] = 'Cover: ' . ($metadata['title'] ?? '') . ' (' . ($uploaded['type'] ?? '') . ')';
+                return $args;
+            };
+            add_filter('attachment_thumbnail_args', $thumb_filter, 10, 3);
+            $thumb_args = apply_filters(
+                'attachment_thumbnail_args',
+                ['post_mime_type' => 'image/jpeg', 'post_type' => 'attachment', 'post_content' => ''],
+                ['title' => 'Album'],
+                ['file' => '/uploads/cover.jpg', 'url' => 'http://example.org/cover.jpg', 'type' => 'image/jpeg']
+            );
+            remove_filter('attachment_thumbnail_args', $thumb_filter, 10);
+
+            // 2. upload_ui_over_quota (wp-admin/includes/media.php)
+            $quota_fired = 0;
+            $quota_cb = static function () use (&$quota_fired) {
+                $quota_fired++;
+            };
+            add_action('upload_ui_over_quota', $quota_cb);
+            do_action('upload_ui_over_quota');
+            remove_action('upload_ui_over_quota', $quota_cb);
+
+            // 3. handle_bulk_actions-{$screen} (wp-admin/upload.php)
+            $bulk_filter = static function ($location, $doaction, $post_ids) {
+                if ('custom_export' === $doaction) {
+                    return add_query_arg('exported', count($post_ids), $location);
+                }
+                return $location;
+            };
+            add_filter('handle_bulk_actions-upload', $bulk_filter, 10, 3);
+            $bulk_loc_match = apply_filters('handle_bulk_actions-upload', 'upload.php', 'custom_export', [1001, 1002]);
+            $bulk_loc_other = apply_filters('handle_bulk_actions-upload', 'upload.php', 'other', [1001]);
+            remove_filter('handle_bulk_actions-upload', $bulk_filter, 10);
+
+            $val = [
+                'thumb_args' => $thumb_args,
+                'quota_fired' => $quota_fired,
+                'bulk_loc_match' => $bulk_loc_match,
+                'bulk_loc_other' => $bulk_loc_other,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

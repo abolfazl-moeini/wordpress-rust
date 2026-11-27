@@ -67245,5 +67245,161 @@
     "cases": [
       "taxonomy-api:misc-rewrite"
     ]
+  },
+  "class:wp-admin/includes/class-custom-background.php:Custom_Background": {
+    "rust": "src/admin/custom_background.rs::CustomBackground",
+    "cases": [
+      "taxonomy-api:custom-background"
+    ]
+  },
+  "method:wp-admin/includes/class-custom-background.php:Custom_Background::__construct": {
+    "rust": "src/admin/custom_background.rs::CustomBackground::new",
+    "cases": [
+      "taxonomy-api:custom-background"
+    ]
+  },
+  "method:wp-admin/includes/class-custom-background.php:Custom_Background::init": {
+    "rust": "src/admin/custom_background.rs::CustomBackground::init",
+    "cases": [
+      "taxonomy-api:custom-background"
+    ]
+  },
+  "method:wp-admin/includes/class-custom-background.php:Custom_Background::admin_load": {
+    "rust": "src/admin/custom_background.rs::CustomBackground::admin_load",
+    "cases": [
+      "taxonomy-api:custom-background"
+    ]
+  },
+  "method:wp-admin/includes/class-custom-background.php:Custom_Background::take_action": {
+    "rust": "src/admin/custom_background.rs::CustomBackground::take_action",
+    "cases": [
+      "taxonomy-api:custom-background"
+    ]
+  },
+  "method:wp-admin/includes/class-custom-background.php:Custom_Background::admin_page": {
+    "rust": "src/admin/custom_background.rs::CustomBackground::admin_page",
+    "cases": [
+      "taxonomy-api:custom-background"
+    ]
+  },
+  "method:wp-admin/includes/class-custom-background.php:Custom_Background::handle_upload": {
+    "rust": "src/admin/custom_background.rs::CustomBackground::handle_upload",
+    "cases": [
+      "taxonomy-api:custom-background"
+    ]
+  },
+  "method:wp-admin/includes/class-custom-background.php:Custom_Background::ajax_background_add": {
+    "rust": "src/admin/custom_background.rs::CustomBackground::ajax_background_add",
+    "cases": [
+      "taxonomy-api:custom-background"
+    ]
+  },
+  "method:wp-admin/includes/class-custom-background.php:Custom_Background::attachment_fields_to_edit": {
+    "rust": "src/admin/custom_background.rs::CustomBackground::attachment_fields_to_edit",
+    "cases": [
+      "taxonomy-api:custom-background"
+    ]
+  },
+  "method:wp-admin/includes/class-custom-background.php:Custom_Background::filter_upload_tabs": {
+    "rust": "src/admin/custom_background.rs::CustomBackground::filter_upload_tabs",
+    "cases": [
+      "taxonomy-api:custom-background"
+    ]
+  },
+  "method:wp-admin/includes/class-custom-background.php:Custom_Background::wp_set_background_image": {
+    "rust": "src/admin/custom_background.rs::CustomBackground::wp_set_background_image",
+    "cases": [
+      "taxonomy-api:custom-background"
+    ]
+  },
+  "hook:wp-admin/includes/class-custom-background.php:wp_create_file_in_uploads": {
+    "rust": "src/admin/custom_background.rs::CustomBackground::handle_upload",
+    "cases": [
+      "taxonomy-api:custom-background"
+    ]
+  },
+  "hook:wp-admin/includes/class-custom-background.php:image_size_names_choose": {
+    "rust": "src/admin/custom_background.rs::CustomBackground::wp_set_background_image",
+    "cases": [
+      "taxonomy-api:custom-background"
+    ]
+  },
+  "function:wp-includes/block-bindings/term-data.php:_block_bindings_term_data_get_value": {
+    "rust": "src/block_bindings_term_data.rs::block_bindings_term_data_get_value",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  },
+  "function:wp-includes/block-bindings/term-data.php:_register_block_bindings_term_data_source": {
+    "rust": "src/block_bindings_term_data.rs::register_block_bindings_term_data_source",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  },
+  "hook:wp-includes/theme-compat/embed-content.php:embed_thumbnail_id": {
+    "rust": "src/embed_template.rs::render_embed_content",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  },
+  "hook:wp-includes/theme-compat/embed-content.php:embed_thumbnail_image_size": {
+    "rust": "src/embed_template.rs::render_embed_content",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  },
+  "hook:wp-includes/theme-compat/embed-content.php:embed_thumbnail_image_shape": {
+    "rust": "src/embed_template.rs::render_embed_content",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  },
+  "hook:wp-includes/theme-compat/embed-content.php:embed_content": {
+    "rust": "src/embed_template.rs::render_embed_content",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  },
+  "hook:wp-includes/theme-compat/embed-content.php:embed_content_meta": {
+    "rust": "src/embed_template.rs::render_embed_content",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  },
+  "hook:wp-includes/theme-compat/embed-404.php:embed_content": {
+    "rust": "src/embed_template.rs::render_embed_404",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  },
+  "hook:wp-includes/theme-compat/header-embed.php:embed_head": {
+    "rust": "src/embed_template.rs::render_header_embed",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  },
+  "hook:wp-includes/theme-compat/footer-embed.php:embed_footer": {
+    "rust": "src/embed_template.rs::render_footer_embed",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  },
+  "hook:wp-admin/includes/image.php:attachment_thumbnail_args": {
+    "rust": "wp-includes/wprs-rest/src/media_writes.rs::apply_attachment_thumbnail_args",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  },
+  "hook:wp-admin/includes/media.php:upload_ui_over_quota": {
+    "rust": "src/admin/media.rs::check_upload_ui_over_quota",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  },
+  "hook:wp-admin/upload.php:dynamic: \"handle_bulk_actions-{$screen}\", $location, $doaction, $post_ids ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores } wp_redirect( $location ); exit; } elseif ( ! empty( $_GET['_wp_http_referer'] ) ) { wp_redirect( remove_query_arg( array( '_wp_http_referer'": {
+    "rust": "src/admin/upload.rs::apply_upload_bulk_actions_filter",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
   }
 }

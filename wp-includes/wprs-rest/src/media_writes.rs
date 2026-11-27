@@ -1716,6 +1716,22 @@ fn php_value(value: wprs_media::id3::AudioValue) -> Value {
     }
 }
 
+/// Applies `wp-admin/includes/image.php`'s `attachment_thumbnail_args` filter
+/// to the cover-image attachment arguments before `wp_insert_attachment()`.
+pub fn apply_attachment_thumbnail_args<C: RestContext>(
+    ctx: &mut C,
+    image_attachment: PhpArray,
+    metadata: PhpArray,
+    uploaded: PhpArray,
+) -> Value {
+    wprs_hooks::apply_filters(
+        ctx,
+        "attachment_thumbnail_args",
+        Value::Array(image_attachment),
+        &[Value::Array(metadata), Value::Array(uploaded)],
+    )
+}
+
 /// wp_generate_attachment_metadata()'s cover for audio with an embedded
 /// picture: the attachment already made for the same picture (`_cover_hash`),
 /// or a new image attachment `<file>-image.<ext>` next to the uploads of
@@ -1728,9 +1744,7 @@ fn attach_cover<C: RestContext>(
     basedir: &Path,
     generate_sub_sizes: bool,
 ) -> Result<(), RestError> {
-    for hook in ["attachment_thumbnail_args", "wp_unique_filename"] {
-        require_unhooked(ctx, hook)?;
-    }
+    require_unhooked(ctx, "wp_unique_filename")?;
     for hook in UPLOAD_HOOKS {
         require_unhooked(ctx, hook)?;
     }
@@ -1787,14 +1801,57 @@ fn attach_cover<C: RestContext>(
             & 0o666;
         let _ = std::fs::set_permissions(&new_file, std::fs::Permissions::from_mode(mode));
     }
-    let sub_id = insert_attachment_post(
-        ctx,
-        &AttachmentFields::default(),
-        cover.mime,
-        b"",
-        &new_file,
-        &dir.basedir,
-    )?;
+    let mut image_attachment = PhpArray::new();
+    image_attachment.insert(
+        Key::from_bytes(b"post_mime_type".to_vec()),
+        Value::String(cover.mime.as_bytes().to_vec()),
+    );
+    image_attachment.insert(
+        Key::from_bytes(b"post_type".to_vec()),
+        Value::String(b"attachment".to_vec()),
+    );
+    image_attachment.insert(
+        Key::from_bytes(b"post_content".to_vec()),
+        Value::String(Vec::new()),
+    );
+    let mut uploaded = PhpArray::new();
+    uploaded.insert(
+        Key::from_bytes(b"file".to_vec()),
+        Value::String(new_file.to_string_lossy().as_bytes().to_vec()),
+    );
+    uploaded.insert(
+        Key::from_bytes(b"url".to_vec()),
+        Value::String(
+            format!("{}/{filename_text}", String::from_utf8_lossy(&dir.url)).into_bytes(),
+        ),
+    );
+    uploaded.insert(
+        Key::from_bytes(b"type".to_vec()),
+        Value::String(cover.mime.as_bytes().to_vec()),
+    );
+    let filtered_args =
+        apply_attachment_thumbnail_args(ctx, image_attachment, PhpArray::new(), uploaded);
+    let mut fields = AttachmentFields::default();
+    let mut effective_mime = cover.mime.to_string();
+    if let Value::Array(arr) = filtered_args {
+        if let Some(v) = arr.get(&Key::from_bytes(b"post_title".to_vec())) {
+            fields.title = Some(v.to_string_bytes());
+        }
+        if let Some(v) = arr.get(&Key::from_bytes(b"post_content".to_vec())) {
+            let b = v.to_string_bytes();
+            if !b.is_empty() {
+                fields.content = Some(b);
+            }
+        }
+        if let Some(v) = arr.get(&Key::from_bytes(b"post_mime_type".to_vec())) {
+            let b = v.to_string_bytes();
+            if !b.is_empty() {
+                effective_mime = String::from_utf8_lossy(&b).into_owned();
+            }
+        }
+    }
+    let sub_id =
+        insert_attachment_post(ctx, &fields, &effective_mime, b"", &new_file, &dir.basedir)?;
     // wp_insert_post: an empty guid becomes the permalink.
     let Some(row) = wprs_feeds::permalinks::post_row(ctx, sub_id)? else {
         return unsupported("cover attachments that vanish after insert");

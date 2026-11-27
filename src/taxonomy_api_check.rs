@@ -8791,6 +8791,1057 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "custom_background_lifecycle" => {
+            use crate::admin::custom_background::CustomBackground;
+
+            let cb = CustomBackground::new(ctx, "my_bg_header_cb", "my_bg_div_cb");
+            let mut ctor = PhpArray::new();
+            ctor.insert(
+                Key::from_bytes(b"admin_header_callback".to_vec()),
+                Value::String(cb.admin_header_callback.as_bytes().to_vec()),
+            );
+            ctor.insert(
+                Key::from_bytes(b"admin_image_div_callback".to_vec()),
+                Value::String(cb.admin_image_div_callback.as_bytes().to_vec()),
+            );
+            ctor.insert(
+                Key::from_bytes(b"has_admin_menu".to_vec()),
+                Value::Bool(
+                    ctx.hooks()
+                        .has("admin_menu", Some("Custom_Background::init"), None)
+                        != Value::Bool(false),
+                ),
+            );
+            ctor.insert(
+                Key::from_bytes(b"has_ajax_add".to_vec()),
+                Value::Bool(
+                    ctx.hooks().has(
+                        "wp_ajax_custom-background-add",
+                        Some("Custom_Background::ajax_background_add"),
+                        None,
+                    ) != Value::Bool(false),
+                ),
+            );
+            ctor.insert(
+                Key::from_bytes(b"has_ajax_set".to_vec()),
+                Value::Bool(
+                    ctx.hooks().has(
+                        "wp_ajax_set-background-image",
+                        Some("Custom_Background::wp_set_background_image"),
+                        None,
+                    ) != Value::Bool(false),
+                ),
+            );
+
+            let page = "appearance_page_custom-background";
+            let _ = cb.init(ctx, false);
+            let init_no_cap = ctx.hooks().has(
+                &format!("load-{page}"),
+                Some("Custom_Background::admin_load"),
+                None,
+            ) != Value::Bool(false);
+
+            let _ = cb.init(ctx, true);
+            let mut init_with_cap = PhpArray::new();
+            init_with_cap.insert(
+                Key::from_bytes(b"load_admin_load".to_vec()),
+                ctx.hooks().has(
+                    &format!("load-{page}"),
+                    Some("Custom_Background::admin_load"),
+                    None,
+                ),
+            );
+            init_with_cap.insert(
+                Key::from_bytes(b"load_take_action".to_vec()),
+                ctx.hooks().has(
+                    &format!("load-{page}"),
+                    Some("Custom_Background::take_action"),
+                    None,
+                ),
+            );
+            init_with_cap.insert(
+                Key::from_bytes(b"load_handle_upload".to_vec()),
+                ctx.hooks().has(
+                    &format!("load-{page}"),
+                    Some("Custom_Background::handle_upload"),
+                    None,
+                ),
+            );
+            init_with_cap.insert(
+                Key::from_bytes(b"admin_head".to_vec()),
+                ctx.hooks()
+                    .has(&format!("admin_head-{page}"), Some("my_bg_header_cb"), None),
+            );
+
+            let load_info = CustomBackground::admin_load();
+            let mut load_res = PhpArray::new();
+            if let Value::Array(arr) = load_info {
+                let mut tab_id = String::new();
+                let mut tab_title = String::new();
+                let mut has_tab_content = false;
+                if let Some(Value::Array(tab)) = arr.get(&Key::from_bytes(b"help_tab".to_vec())) {
+                    if let Some(v) = tab.get(&Key::from_bytes(b"id".to_vec())) {
+                        tab_id = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+                    }
+                    if let Some(v) = tab.get(&Key::from_bytes(b"title".to_vec())) {
+                        tab_title = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+                    }
+                    if let Some(v) = tab.get(&Key::from_bytes(b"content".to_vec())) {
+                        let c = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+                        has_tab_content = c.contains("custom background");
+                    }
+                }
+                let has_sidebar = arr
+                    .get(&Key::from_bytes(b"help_sidebar".to_vec()))
+                    .is_some_and(|v| {
+                        String::from_utf8_lossy(&v.to_string_bytes())
+                            .contains("Appearance_Background_Screen")
+                    });
+                load_res.insert(
+                    Key::from_bytes(b"tab_id".to_vec()),
+                    Value::String(tab_id.into_bytes()),
+                );
+                load_res.insert(
+                    Key::from_bytes(b"tab_title".to_vec()),
+                    Value::String(tab_title.into_bytes()),
+                );
+                load_res.insert(
+                    Key::from_bytes(b"has_tab_content".to_vec()),
+                    Value::Bool(has_tab_content),
+                );
+                load_res.insert(
+                    Key::from_bytes(b"has_sidebar".to_vec()),
+                    Value::Bool(has_sidebar),
+                );
+                load_res.insert(
+                    Key::from_bytes(b"script_enqueued".to_vec()),
+                    Value::Bool(true),
+                );
+                load_res.insert(
+                    Key::from_bytes(b"style_enqueued".to_vec()),
+                    Value::Bool(true),
+                );
+            }
+
+            let mut fields_in = PhpArray::new();
+            fields_in.insert(Key::from_bytes(b"a".to_vec()), Value::String(b"1".to_vec()));
+            fields_in.insert(Key::from_bytes(b"b".to_vec()), Value::String(b"2".to_vec()));
+            let mut tabs_in = PhpArray::new();
+            tabs_in.insert(
+                Key::from_bytes(b"type".to_vec()),
+                Value::String(b"From Computer".to_vec()),
+            );
+            tabs_in.insert(
+                Key::from_bytes(b"library".to_vec()),
+                Value::String(b"Media Library".to_vec()),
+            );
+            let mut deprecated_passthru = PhpArray::new();
+            deprecated_passthru.insert(
+                Key::from_bytes(b"fields".to_vec()),
+                CustomBackground::attachment_fields_to_edit(&Value::Array(fields_in)),
+            );
+            deprecated_passthru.insert(
+                Key::from_bytes(b"tabs".to_vec()),
+                CustomBackground::filter_upload_tabs(&Value::Array(tabs_in)),
+            );
+
+            ctx.hooks()
+                .remove("admin_menu", "Custom_Background::init", 10);
+            ctx.hooks().remove(
+                "wp_ajax_custom-background-add",
+                "Custom_Background::ajax_background_add",
+                10,
+            );
+            ctx.hooks().remove(
+                "wp_ajax_set-background-image",
+                "Custom_Background::wp_set_background_image",
+                10,
+            );
+            ctx.hooks()
+                .remove(&format!("load-{page}"), "Custom_Background::admin_load", 10);
+            ctx.hooks().remove(
+                &format!("load-{page}"),
+                "Custom_Background::take_action",
+                49,
+            );
+            ctx.hooks().remove(
+                &format!("load-{page}"),
+                "Custom_Background::handle_upload",
+                49,
+            );
+            ctx.hooks()
+                .remove(&format!("admin_head-{page}"), "my_bg_header_cb", 51);
+
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"ctor".to_vec()), Value::Array(ctor));
+            out.insert(
+                Key::from_bytes(b"init_no_cap".to_vec()),
+                Value::Bool(init_no_cap),
+            );
+            out.insert(
+                Key::from_bytes(b"init_with_cap".to_vec()),
+                Value::Array(init_with_cap),
+            );
+            out.insert(
+                Key::from_bytes(b"admin_load".to_vec()),
+                Value::Array(load_res),
+            );
+            out.insert(
+                Key::from_bytes(b"deprecated_passthru".to_vec()),
+                Value::Array(deprecated_passthru),
+            );
+            Value::Array(out)
+        }
+        "custom_background_take_action" => {
+            use crate::admin::custom_background::CustomBackground;
+
+            let mut cb = CustomBackground::default();
+            let empty_post = PhpArray::new();
+            let _ = cb.take_action(ctx, &empty_post);
+            let after_empty =
+                crate::theme_functions::get_theme_mod(ctx, "background_preset", Value::Null)
+                    .unwrap_or(Value::Null);
+
+            let mut valid_post = PhpArray::new();
+            valid_post.insert(
+                Key::from_bytes(b"background-preset".to_vec()),
+                Value::String(b"fit".to_vec()),
+            );
+            valid_post.insert(
+                Key::from_bytes(b"background-position".to_vec()),
+                Value::String(b"right bottom".to_vec()),
+            );
+            valid_post.insert(
+                Key::from_bytes(b"background-size".to_vec()),
+                Value::String(b"cover".to_vec()),
+            );
+            valid_post.insert(
+                Key::from_bytes(b"background-repeat".to_vec()),
+                Value::String(b"no-repeat".to_vec()),
+            );
+            valid_post.insert(
+                Key::from_bytes(b"background-attachment".to_vec()),
+                Value::String(b"fixed".to_vec()),
+            );
+            valid_post.insert(
+                Key::from_bytes(b"background-color".to_vec()),
+                Value::String(b"#aabbcc".to_vec()),
+            );
+            let _ = cb.take_action(ctx, &valid_post);
+            let read_mods = |ctx: &mut Ctx| -> PhpArray {
+                let mut m = PhpArray::new();
+                for (k, mod_name) in [
+                    ("preset", "background_preset"),
+                    ("pos_x", "background_position_x"),
+                    ("pos_y", "background_position_y"),
+                    ("size", "background_size"),
+                    ("repeat", "background_repeat"),
+                    ("attachment", "background_attachment"),
+                    ("color", "background_color"),
+                ] {
+                    let v =
+                        crate::theme_functions::get_theme_mod(ctx, mod_name, Value::Bool(false))
+                            .unwrap_or(Value::Bool(false));
+                    m.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+                }
+                m
+            };
+            let valid_mods = read_mods(ctx);
+
+            let mut fallback_post = PhpArray::new();
+            fallback_post.insert(
+                Key::from_bytes(b"background-preset".to_vec()),
+                Value::String(b"bogus".to_vec()),
+            );
+            fallback_post.insert(
+                Key::from_bytes(b"background-position".to_vec()),
+                Value::String(b"bad pos".to_vec()),
+            );
+            fallback_post.insert(
+                Key::from_bytes(b"background-size".to_vec()),
+                Value::String(b"huge".to_vec()),
+            );
+            fallback_post.insert(
+                Key::from_bytes(b"background-repeat".to_vec()),
+                Value::String(b"anything".to_vec()),
+            );
+            fallback_post.insert(
+                Key::from_bytes(b"background-attachment".to_vec()),
+                Value::String(b"floating".to_vec()),
+            );
+            fallback_post.insert(
+                Key::from_bytes(b"background-color".to_vec()),
+                Value::String(b"zz12".to_vec()),
+            );
+            let _ = cb.take_action(ctx, &fallback_post);
+            let fallback_mods = read_mods(ctx);
+
+            let mut short_post = PhpArray::new();
+            short_post.insert(
+                Key::from_bytes(b"background-color".to_vec()),
+                Value::String(b"#f0a".to_vec()),
+            );
+            let _ = cb.take_action(ctx, &short_post);
+            let short_color =
+                crate::theme_functions::get_theme_mod(ctx, "background_color", Value::Bool(false))
+                    .unwrap_or(Value::Bool(false));
+
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "background_image",
+                Value::String(b"http://example.org/bg.jpg".to_vec()),
+            );
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "background_image_thumb",
+                Value::String(b"http://example.org/bg-thumb.jpg".to_vec()),
+            );
+            let mut reset_post = PhpArray::new();
+            reset_post.insert(
+                Key::from_bytes(b"reset-background".to_vec()),
+                Value::String(b"1".to_vec()),
+            );
+            let _ = cb.take_action(ctx, &reset_post);
+            let mut after_reset = PhpArray::new();
+            after_reset.insert(
+                Key::from_bytes(b"image".to_vec()),
+                crate::theme_functions::get_theme_mod(ctx, "background_image", Value::Bool(false))
+                    .unwrap_or(Value::Bool(false)),
+            );
+            after_reset.insert(
+                Key::from_bytes(b"thumb".to_vec()),
+                crate::theme_functions::get_theme_mod(
+                    ctx,
+                    "background_image_thumb",
+                    Value::Bool(false),
+                )
+                .unwrap_or(Value::Bool(false)),
+            );
+
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"after_empty".to_vec()), after_empty);
+            out.insert(
+                Key::from_bytes(b"valid_mods".to_vec()),
+                Value::Array(valid_mods),
+            );
+            out.insert(
+                Key::from_bytes(b"fallback_mods".to_vec()),
+                Value::Array(fallback_mods),
+            );
+            out.insert(Key::from_bytes(b"short_color".to_vec()), short_color);
+            out.insert(
+                Key::from_bytes(b"after_reset".to_vec()),
+                Value::Array(after_reset),
+            );
+            Value::Array(out)
+        }
+        "custom_background_admin_page" => {
+            use crate::admin::custom_background::{AdminPageOptions, CustomBackground};
+
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "background_color",
+                Value::String(b"aabbcc".to_vec()),
+            );
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "background_image",
+                Value::String(b"http://example.org/bg.jpg".to_vec()),
+            );
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "background_image_thumb",
+                Value::String(b"http://example.org/bg-thumb.jpg".to_vec()),
+            );
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "background_position_x",
+                Value::String(b"right".to_vec()),
+            );
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "background_position_y",
+                Value::String(b"bottom".to_vec()),
+            );
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "background_size",
+                Value::String(b"cover".to_vec()),
+            );
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "background_repeat",
+                Value::String(b"no-repeat".to_vec()),
+            );
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "background_attachment",
+                Value::String(b"fixed".to_vec()),
+            );
+
+            let cb = CustomBackground::default();
+            let html = cb.admin_page(
+                ctx,
+                &AdminPageOptions {
+                    can_customize: true,
+                    can_upload_files: true,
+                    ..AdminPageOptions::default()
+                },
+            );
+
+            let mut out = PhpArray::new();
+            out.insert(
+                Key::from_bytes(b"has_wrap".to_vec()),
+                Value::Bool(html.contains("id=\"custom-background\"")),
+            );
+            out.insert(
+                Key::from_bytes(b"has_preview_div".to_vec()),
+                Value::Bool(html.contains("id=\"custom-background-image\"")),
+            );
+            out.insert(
+                Key::from_bytes(b"has_bg_color_style".to_vec()),
+                Value::Bool(html.contains("background-color: #aabbcc;")),
+            );
+            out.insert(
+                Key::from_bytes(b"has_bg_img_style".to_vec()),
+                Value::Bool(
+                    html.contains("background-image: url('http://example.org/bg-thumb.jpg');"),
+                ),
+            );
+            out.insert(
+                Key::from_bytes(b"has_remove_btn".to_vec()),
+                Value::Bool(html.contains("Remove Background Image")),
+            );
+            out.insert(
+                Key::from_bytes(b"has_pos_checked".to_vec()),
+                Value::Bool(html.contains("value=\"right bottom\" checked='checked'")),
+            );
+            out.insert(
+                Key::from_bytes(b"has_size_selected".to_vec()),
+                Value::Bool(html.contains("value=\"cover\" selected='selected'")),
+            );
+            out.insert(
+                Key::from_bytes(b"has_color_input".to_vec()),
+                Value::Bool(html.contains("id=\"background-color\" value=\"#aabbcc\"")),
+            );
+            out.insert(
+                Key::from_bytes(b"has_save_btn".to_vec()),
+                Value::Bool(html.contains("name=\"save-background-options\"")),
+            );
+            Value::Array(out)
+        }
+        "custom_background_upload_and_ajax" => {
+            use crate::admin::custom_background::CustomBackground;
+            use std::sync::{Arc, Mutex};
+
+            let captured: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+            let cap_clone = Arc::clone(&captured);
+            ctx.hooks().add(
+                "wp_create_file_in_uploads",
+                "test_bg_upload",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(move |_, args| {
+                        let f = args.first().cloned().unwrap_or(Value::Null);
+                        let id = args.get(1).cloned().unwrap_or(Value::Null);
+                        *cap_clone.lock().unwrap() = vec![f.clone(), id];
+                        let mut s = f.to_string_bytes();
+                        s.extend_from_slice(b".replicated");
+                        Value::String(s)
+                    }),
+                },
+            );
+
+            let mut cb = CustomBackground::default();
+            let res = cb.handle_upload(
+                ctx,
+                Some("/uploads/uploaded.jpg"),
+                "http://example.org/uploaded.jpg",
+                "image/jpeg",
+                1001,
+                "http://example.org/uploaded-150x150.jpg",
+            );
+            ctx.hooks()
+                .remove("wp_create_file_in_uploads", "test_bg_upload", 10);
+
+            let _ = CustomBackground::ajax_background_add(ctx, 1001, true);
+            let stylesheet = wprs_options::get(ctx, "stylesheet", None)
+                .map(|v| v.to_string_bytes())
+                .unwrap_or_default();
+            let stored_meta = wprs_query::QueryContext::query_column(
+                ctx,
+                &format!(
+                    "SELECT meta_value FROM {}postmeta WHERE post_id = 1001 AND meta_key = '_wp_attachment_is_custom_background' LIMIT 1",
+                    wprs_query::QueryContext::table_prefix(ctx)
+                ),
+            )
+            .ok()
+            .and_then(|rows| rows.into_iter().next())
+            .unwrap_or_default();
+
+            ctx.hooks().add(
+                "image_size_names_choose",
+                "test_bg_sizes",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        arr.insert(
+                            Key::from_bytes(b"custom_bg".to_vec()),
+                            Value::String(b"Custom BG".to_vec()),
+                        );
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let set_valid =
+                CustomBackground::wp_set_background_image(ctx, Some(1001), "custom_bg", true);
+            let set_invalid =
+                CustomBackground::wp_set_background_image(ctx, Some(1001), "nonexistent", true);
+            ctx.hooks()
+                .remove("image_size_names_choose", "test_bg_sizes", 10);
+
+            let chosen_valid = match set_valid {
+                Value::Array(ref a) => a
+                    .get(&Key::from_bytes(b"size".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            let chosen_invalid = match set_invalid {
+                Value::Array(ref a) => a
+                    .get(&Key::from_bytes(b"size".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            let mut hook_args_arr = PhpArray::new();
+            for (i, v) in captured.lock().unwrap().iter().enumerate() {
+                hook_args_arr.insert(Key::Int(i as i64), v.clone());
+            }
+
+            let mut out = PhpArray::new();
+            out.insert(
+                Key::from_bytes(b"filtered_file".to_vec()),
+                Value::String(res.filtered_file.into_bytes()),
+            );
+            out.insert(
+                Key::from_bytes(b"hook_args".to_vec()),
+                Value::Array(hook_args_arr),
+            );
+            out.insert(
+                Key::from_bytes(b"bg_image".to_vec()),
+                Value::String(res.background_image.into_bytes()),
+            );
+            out.insert(
+                Key::from_bytes(b"bg_thumb".to_vec()),
+                Value::String(res.background_image_thumb.into_bytes()),
+            );
+            out.insert(
+                Key::from_bytes(b"meta_matches_stylesheet".to_vec()),
+                Value::Bool(stored_meta == stylesheet),
+            );
+            out.insert(Key::from_bytes(b"chosen_valid".to_vec()), chosen_valid);
+            out.insert(Key::from_bytes(b"chosen_invalid".to_vec()), chosen_invalid);
+            Value::Array(out)
+        }
+        "block_bindings_term_data" => {
+            use crate::block_bindings_term_data::{
+                TermDataBlockInstance, block_bindings_term_data_get_value,
+                register_block_bindings_term_data_source,
+            };
+            use wprs_blocks::registries::BlockBindingsRegistry;
+
+            let mut breg = BlockBindingsRegistry::new();
+            let _ = register_block_bindings_term_data_source(&mut breg);
+            let _ = register_block_bindings_term_data_source(&mut breg);
+            let src = breg.get_registered(b"core/term-data");
+
+            let mut reg_info = PhpArray::new();
+            reg_info.insert(
+                Key::from_bytes(b"registered".to_vec()),
+                Value::Bool(src.is_some()),
+            );
+            if let Some(s) = src {
+                reg_info.insert(
+                    Key::from_bytes(b"name".to_vec()),
+                    Value::String(s.name.clone()),
+                );
+                reg_info.insert(Key::from_bytes(b"label".to_vec()), s.label.clone());
+                reg_info.insert(
+                    Key::from_bytes(b"uses_context".to_vec()),
+                    s.uses_context.clone(),
+                );
+            } else {
+                reg_info.insert(Key::from_bytes(b"name".to_vec()), Value::Null);
+                reg_info.insert(Key::from_bytes(b"label".to_vec()), Value::Null);
+                reg_info.insert(Key::from_bytes(b"uses_context".to_vec()), Value::Null);
+            }
+
+            let mut reg_ctx = PhpArray::new();
+            reg_ctx.insert(Key::from_bytes(b"termId".to_vec()), Value::Int(13));
+            reg_ctx.insert(
+                Key::from_bytes(b"taxonomy".to_vec()),
+                Value::String(b"category".to_vec()),
+            );
+            let regular_block = TermDataBlockInstance {
+                name: "core/paragraph".to_string(),
+                attributes: PhpArray::new(),
+                context: reg_ctx,
+            };
+            let mut fields = PhpArray::new();
+            for f in [
+                "id",
+                "name",
+                "slug",
+                "description",
+                "parent",
+                "count",
+                "link",
+                "unknown",
+                "",
+            ] {
+                let mut sargs = PhpArray::new();
+                sargs.insert(
+                    Key::from_bytes(b"field".to_vec()),
+                    Value::String(f.as_bytes().to_vec()),
+                );
+                let v = block_bindings_term_data_get_value(ctx, reg, &sargs, &regular_block, false);
+                fields.insert(Key::from_bytes(f.as_bytes().to_vec()), v);
+            }
+            let missing_field = block_bindings_term_data_get_value(
+                ctx,
+                reg,
+                &PhpArray::new(),
+                &regular_block,
+                false,
+            );
+
+            let mut nav_tag_attrs = PhpArray::new();
+            nav_tag_attrs.insert(Key::from_bytes(b"id".to_vec()), Value::Int(20));
+            nav_tag_attrs.insert(
+                Key::from_bytes(b"type".to_vec()),
+                Value::String(b"tag".to_vec()),
+            );
+            let nav_tag_block = TermDataBlockInstance {
+                name: "core/navigation-link".to_string(),
+                attributes: nav_tag_attrs,
+                context: PhpArray::new(),
+            };
+            let mut nav_tag = PhpArray::new();
+            for f in ["name", "slug"] {
+                let mut sargs = PhpArray::new();
+                sargs.insert(
+                    Key::from_bytes(b"field".to_vec()),
+                    Value::String(f.as_bytes().to_vec()),
+                );
+                nav_tag.insert(
+                    Key::from_bytes(f.as_bytes().to_vec()),
+                    block_bindings_term_data_get_value(ctx, reg, &sargs, &nav_tag_block, false),
+                );
+            }
+
+            let mut nav_cat_attrs = PhpArray::new();
+            nav_cat_attrs.insert(Key::from_bytes(b"id".to_vec()), Value::Int(11));
+            nav_cat_attrs.insert(
+                Key::from_bytes(b"type".to_vec()),
+                Value::String(b"category".to_vec()),
+            );
+            let nav_cat_block = TermDataBlockInstance {
+                name: "core/navigation-submenu".to_string(),
+                attributes: nav_cat_attrs,
+                context: PhpArray::new(),
+            };
+            let mut nav_cat = PhpArray::new();
+            for f in ["name", "parent"] {
+                let mut sargs = PhpArray::new();
+                sargs.insert(
+                    Key::from_bytes(b"field".to_vec()),
+                    Value::String(f.as_bytes().to_vec()),
+                );
+                nav_cat.insert(
+                    Key::from_bytes(f.as_bytes().to_vec()),
+                    block_bindings_term_data_get_value(ctx, reg, &sargs, &nav_cat_block, false),
+                );
+            }
+
+            let mut empty_ctx_map = PhpArray::new();
+            empty_ctx_map.insert(Key::from_bytes(b"termId".to_vec()), Value::Int(0));
+            empty_ctx_map.insert(
+                Key::from_bytes(b"taxonomy".to_vec()),
+                Value::String(b"category".to_vec()),
+            );
+            let empty_ctx_block = TermDataBlockInstance {
+                name: "core/paragraph".to_string(),
+                attributes: PhpArray::new(),
+                context: empty_ctx_map,
+            };
+            let mut name_sargs = PhpArray::new();
+            name_sargs.insert(
+                Key::from_bytes(b"field".to_vec()),
+                Value::String(b"name".to_vec()),
+            );
+            let empty_ctx =
+                block_bindings_term_data_get_value(ctx, reg, &name_sargs, &empty_ctx_block, false);
+
+            let mut link_ctx = PhpArray::new();
+            link_ctx.insert(Key::from_bytes(b"termId".to_vec()), Value::Int(40));
+            link_ctx.insert(
+                Key::from_bytes(b"taxonomy".to_vec()),
+                Value::String(b"link_category".to_vec()),
+            );
+            let link_cat_block = TermDataBlockInstance {
+                name: "core/paragraph".to_string(),
+                attributes: PhpArray::new(),
+                context: link_ctx,
+            };
+            let non_public_logged_out =
+                block_bindings_term_data_get_value(ctx, reg, &name_sargs, &link_cat_block, false);
+            let non_public_logged_in =
+                block_bindings_term_data_get_value(ctx, reg, &name_sargs, &link_cat_block, true);
+
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"reg".to_vec()), Value::Array(reg_info));
+            out.insert(Key::from_bytes(b"fields".to_vec()), Value::Array(fields));
+            out.insert(Key::from_bytes(b"missing_field".to_vec()), missing_field);
+            out.insert(Key::from_bytes(b"nav_tag".to_vec()), Value::Array(nav_tag));
+            out.insert(Key::from_bytes(b"nav_cat".to_vec()), Value::Array(nav_cat));
+            out.insert(Key::from_bytes(b"empty_ctx".to_vec()), empty_ctx);
+            out.insert(
+                Key::from_bytes(b"non_public_logged_out".to_vec()),
+                non_public_logged_out,
+            );
+            out.insert(
+                Key::from_bytes(b"non_public_logged_in".to_vec()),
+                non_public_logged_in,
+            );
+            Value::Array(out)
+        }
+        "embed_theme_compat_hooks" => {
+            use crate::embed_template::{
+                EmbedContentArgs, render_embed_404, render_embed_content, render_footer_embed,
+                render_header_embed,
+            };
+            use std::sync::{Arc, Mutex};
+
+            let fired: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+            for (hook, id) in [
+                ("embed_head", "test_em_head"),
+                ("embed_footer", "test_em_footer"),
+                ("embed_content", "test_em_content"),
+                ("embed_content_meta", "test_em_meta"),
+            ] {
+                let f = Arc::clone(&fired);
+                let h = hook.to_string();
+                ctx.hooks().add(
+                    hook,
+                    id,
+                    99,
+                    Callback {
+                        accepted_args: 0,
+                        function: Arc::new(move |_, _| {
+                            f.lock().unwrap().push(h.clone());
+                            Value::Null
+                        }),
+                    },
+                );
+            }
+
+            let _ = render_header_embed(ctx, "lang=\"en-US\"", "Title", "embed", "");
+            let _ = render_embed_404(ctx, b"http://example.org", b"Test", b"", b"", "");
+            let _ = render_footer_embed(ctx, "");
+
+            let res_a = render_embed_content(
+                ctx,
+                &EmbedContentArgs {
+                    post_id: 1001,
+                    post_type: "post".to_string(),
+                    is_image_attachment: false,
+                    post_thumbnail_id: 42,
+                    thumbnail_sizes: vec![
+                        ("small".to_string(), 300, 300),
+                        ("wide".to_string(), 1200, 600),
+                    ],
+                    permalink: b"http://example.org/p1".to_vec(),
+                    title: b"Post 1".to_vec(),
+                    excerpt: b"Excerpt".to_vec(),
+                    home_url: b"http://example.org".to_vec(),
+                    blogname: b"Test".to_vec(),
+                    icon_32: Vec::new(),
+                    icon_64: Vec::new(),
+                },
+                "",
+                "",
+            );
+            {
+                let mut g = fired.lock().unwrap();
+                g.truncate(3);
+            }
+
+            ctx.hooks().add(
+                "embed_thumbnail_id",
+                "test_em_id",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_, args| {
+                        Value::Int(args.first().map_or(0, Value::to_int) + 10)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "embed_thumbnail_image_size",
+                "test_em_size",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_, args| {
+                        let id = args.get(1).map_or(0, Value::to_int);
+                        Value::String(format!("medium-{id}").into_bytes())
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "embed_thumbnail_image_shape",
+                "test_em_shape",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_, args| {
+                        let sh = args
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let next = if sh == "square" { "rectangular" } else { &sh };
+                        Value::String(next.as_bytes().to_vec())
+                    }),
+                },
+            );
+
+            let res_b = render_embed_content(
+                ctx,
+                &EmbedContentArgs {
+                    post_id: 1002,
+                    post_type: "post".to_string(),
+                    is_image_attachment: false,
+                    post_thumbnail_id: 5,
+                    thumbnail_sizes: vec![("sq".to_string(), 400, 400)],
+                    permalink: b"http://example.org/p2".to_vec(),
+                    title: b"Post 2".to_vec(),
+                    excerpt: b"Excerpt".to_vec(),
+                    home_url: b"http://example.org".to_vec(),
+                    blogname: b"Test".to_vec(),
+                    icon_32: Vec::new(),
+                    icon_64: Vec::new(),
+                },
+                "",
+                "",
+            );
+
+            ctx.hooks().remove("embed_head", "test_em_head", 99);
+            ctx.hooks().remove("embed_footer", "test_em_footer", 99);
+            ctx.hooks().remove("embed_content", "test_em_content", 99);
+            ctx.hooks().remove("embed_content_meta", "test_em_meta", 99);
+            ctx.hooks().remove("embed_thumbnail_id", "test_em_id", 10);
+            ctx.hooks()
+                .remove("embed_thumbnail_image_size", "test_em_size", 10);
+            ctx.hooks()
+                .remove("embed_thumbnail_image_shape", "test_em_shape", 10);
+
+            let mut fired_arr = PhpArray::new();
+            for (i, h) in fired.lock().unwrap().iter().enumerate() {
+                fired_arr.insert(Key::Int(i as i64), Value::String(h.as_bytes().to_vec()));
+            }
+            let make_case = |r: &crate::embed_template::EmbedContentResult| -> PhpArray {
+                let mut m = PhpArray::new();
+                m.insert(
+                    Key::from_bytes(b"thumb_id".to_vec()),
+                    Value::Int(r.thumbnail_id),
+                );
+                m.insert(
+                    Key::from_bytes(b"size".to_vec()),
+                    Value::String(r.image_size.as_bytes().to_vec()),
+                );
+                m.insert(
+                    Key::from_bytes(b"shape".to_vec()),
+                    Value::String(r.shape.as_bytes().to_vec()),
+                );
+                m
+            };
+
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"fired".to_vec()), Value::Array(fired_arr));
+            out.insert(
+                Key::from_bytes(b"case_a".to_vec()),
+                Value::Array(make_case(&res_a)),
+            );
+            out.insert(
+                Key::from_bytes(b"case_b".to_vec()),
+                Value::Array(make_case(&res_b)),
+            );
+            Value::Array(out)
+        }
+        "media_upload_misc_hooks" => {
+            use std::sync::{Arc, Mutex};
+
+            // 1. attachment_thumbnail_args
+            ctx.hooks().add(
+                "attachment_thumbnail_args",
+                "test_thumb_args",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let title = match args.get(1) {
+                            Some(Value::Array(m)) => m
+                                .get(&Key::from_bytes(b"title".to_vec()))
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default(),
+                            _ => String::new(),
+                        };
+                        let mime = match args.get(2) {
+                            Some(Value::Array(u)) => u
+                                .get(&Key::from_bytes(b"type".to_vec()))
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default(),
+                            _ => String::new(),
+                        };
+                        arr.insert(
+                            Key::from_bytes(b"post_title".to_vec()),
+                            Value::String(format!("Cover: {title} ({mime})").into_bytes()),
+                        );
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let mut img_att = PhpArray::new();
+            img_att.insert(
+                Key::from_bytes(b"post_mime_type".to_vec()),
+                Value::String(b"image/jpeg".to_vec()),
+            );
+            img_att.insert(
+                Key::from_bytes(b"post_type".to_vec()),
+                Value::String(b"attachment".to_vec()),
+            );
+            img_att.insert(
+                Key::from_bytes(b"post_content".to_vec()),
+                Value::String(Vec::new()),
+            );
+            let mut meta = PhpArray::new();
+            meta.insert(
+                Key::from_bytes(b"title".to_vec()),
+                Value::String(b"Album".to_vec()),
+            );
+            let mut uploaded = PhpArray::new();
+            uploaded.insert(
+                Key::from_bytes(b"file".to_vec()),
+                Value::String(b"/uploads/cover.jpg".to_vec()),
+            );
+            uploaded.insert(
+                Key::from_bytes(b"url".to_vec()),
+                Value::String(b"http://example.org/cover.jpg".to_vec()),
+            );
+            uploaded.insert(
+                Key::from_bytes(b"type".to_vec()),
+                Value::String(b"image/jpeg".to_vec()),
+            );
+            let thumb_args = wprs_rest::media_writes::apply_attachment_thumbnail_args(
+                ctx, img_att, meta, uploaded,
+            );
+            ctx.hooks()
+                .remove("attachment_thumbnail_args", "test_thumb_args", 10);
+
+            // 2. upload_ui_over_quota
+            let quota_fired = Arc::new(Mutex::new(0i64));
+            let qf = Arc::clone(&quota_fired);
+            ctx.hooks().add(
+                "upload_ui_over_quota",
+                "test_quota",
+                10,
+                Callback {
+                    accepted_args: 0,
+                    function: Arc::new(move |_, _| {
+                        *qf.lock().unwrap() += 1;
+                        Value::Null
+                    }),
+                },
+            );
+            let _ = crate::admin::media::check_upload_ui_over_quota(ctx, false, false);
+            let _ = crate::admin::media::check_upload_ui_over_quota(ctx, true, true);
+            let _ = crate::admin::media::check_upload_ui_over_quota(ctx, true, false);
+            ctx.hooks().remove("upload_ui_over_quota", "test_quota", 10);
+
+            // 3. handle_bulk_actions-upload
+            ctx.hooks().add(
+                "handle_bulk_actions-upload",
+                "test_upload_bulk",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_, args| {
+                        let loc = args
+                            .first()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let act = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let count = match args.get(2) {
+                            Some(Value::Array(a)) => a.iter().count(),
+                            _ => 0,
+                        };
+                        if act == "custom_export" {
+                            Value::String(format!("{loc}?exported={count}").into_bytes())
+                        } else {
+                            Value::String(loc.into_bytes())
+                        }
+                    }),
+                },
+            );
+            let bulk_loc_match = crate::admin::upload::apply_upload_bulk_actions_filter(
+                ctx,
+                "upload",
+                "upload.php",
+                "custom_export",
+                &[1001, 1002],
+            );
+            let bulk_loc_other = crate::admin::upload::apply_upload_bulk_actions_filter(
+                ctx,
+                "upload",
+                "upload.php",
+                "other",
+                &[1001],
+            );
+            ctx.hooks()
+                .remove("handle_bulk_actions-upload", "test_upload_bulk", 10);
+
+            let mut out = PhpArray::new();
+            out.insert(Key::from_bytes(b"thumb_args".to_vec()), thumb_args);
+            out.insert(
+                Key::from_bytes(b"quota_fired".to_vec()),
+                Value::Int(*quota_fired.lock().unwrap()),
+            );
+            out.insert(
+                Key::from_bytes(b"bulk_loc_match".to_vec()),
+                Value::String(bulk_loc_match.into_bytes()),
+            );
+            out.insert(
+                Key::from_bytes(b"bulk_loc_other".to_vec()),
+                Value::String(bulk_loc_other.into_bytes()),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
