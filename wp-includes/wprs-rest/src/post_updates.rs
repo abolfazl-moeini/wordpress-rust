@@ -106,6 +106,16 @@ pub(crate) fn save_revision<C: RestContext>(
     ] {
         set(&mut revision, name, field(post, original));
     }
+    let mut data_arr = wprs_php::PhpArray::new();
+    for (name, value) in &revision {
+        if let Some(bytes) = value {
+            data_arr.insert(
+                wprs_php::Key::from_bytes(name.as_bytes().to_vec()),
+                Value::String(bytes.clone()),
+            );
+        }
+    }
+    wprs_hooks::do_action(ctx, "pre_post_insert", &[Value::Array(data_arr)]);
     let revision_id = ctx
         .insert_row("posts", &row_fields(&revision))
         .map_err(model_error)? as i64;
@@ -118,6 +128,43 @@ pub(crate) fn save_revision<C: RestContext>(
         &[("ID", Field::Int(revision_id))],
     )
     .map_err(model_error)?;
+    wprs_query::cache::clean_post_cache(ctx, &[revision_id]);
+    let rev_val = crate::posts::get_post(ctx, revision_id)?
+        .map(|row| wprs_query::post_functions::wp_post_value(&row))
+        .unwrap_or(Value::Null);
+    wprs_hooks::do_action(
+        ctx,
+        "transition_post_status",
+        &[
+            Value::String(b"inherit".to_vec()),
+            Value::String(b"new".to_vec()),
+            rev_val.clone(),
+        ],
+    );
+    wprs_hooks::do_action(ctx, "new_to_inherit", std::slice::from_ref(&rev_val));
+    wprs_hooks::do_action(
+        ctx,
+        "inherit_revision",
+        &[
+            Value::Int(revision_id),
+            rev_val.clone(),
+            Value::String(b"new".to_vec()),
+        ],
+    );
+    let three = [Value::Int(revision_id), rev_val.clone(), Value::Bool(false)];
+    wprs_hooks::do_action(ctx, "save_post_revision", &three);
+    wprs_hooks::do_action(ctx, "save_post", &three);
+    wprs_hooks::do_action(ctx, "wp_insert_post", &three);
+    wprs_hooks::do_action(
+        ctx,
+        "wp_after_insert_post",
+        &[
+            Value::Int(revision_id),
+            rev_val,
+            Value::Bool(false),
+            Value::Null,
+        ],
+    );
     // _wp_put_post_revision: wp_save_revisioned_meta_fields copies each
     // revisioned key's values (_wp_copy_post_meta through add_metadata).
     for key in meta_keys {
