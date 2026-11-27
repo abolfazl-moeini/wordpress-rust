@@ -2563,7 +2563,7 @@ def make_file_fixture(local):
 
 
 def cases(native, root, local, binary, config, selected, fetch=None):
-    if selected is None or selected in ('taxonomy-api:file-helpers', 'taxonomy-api:image-walker-split', 'taxonomy-api:image-editor-widgets', 'taxonomy-api:custom-image-header'):
+    if selected is None or selected in ('taxonomy-api:file-helpers', 'taxonomy-api:image-walker-split', 'taxonomy-api:image-editor-widgets', 'taxonomy-api:custom-image-header', 'taxonomy-api:rest-attachments-controller'):
         fixture = make_file_fixture(local)
         file_calls = file_helper_calls(fixture) if selected in (None, 'taxonomy-api:file-helpers') else []
     else:
@@ -2681,6 +2681,166 @@ def rest_taxonomies_terms_calls():
     return calls
 
 
+def rest_attachments_controller_calls(fixture):
+    calls = []
+    fdir = str(fixture) if fixture is not None else ''
+    img_png = f'{fdir}/img.png'
+    txt_file = f'{fdir}/hello.txt'
+    bad_png = f'{fdir}/text.png'
+
+    def add(fn, args=(), **extra):
+        calls.append({'fn': fn, 'args': list(args), **extra})
+
+    # 1. register_routes (client-side media processing off vs on)
+    add('rest_att_register_routes', [False])
+    add('rest_att_register_routes', [True])
+
+    # 2. get_endpoint_args_for_item_schema & url validate_callback
+    add('rest_att_endpoint_args', ['POST'])
+    add('rest_att_endpoint_args', ['PUT'])
+    add('rest_att_validate_url_arg', ['http://127.0.0.1/image.png'])
+    add('rest_att_validate_url_arg', ['ftp://example.com/image.png'])
+
+    # 3. get_media_types, get_collection_params, get_item_schema
+    add('rest_att_media_types')
+    add('rest_att_collection_params')
+    add('rest_att_item_schema')
+
+    # 4. get_filename_from_disposition
+    add('rest_att_filename_from_disp', [['attachment; filename="photo.png"']])
+    add('rest_att_filename_from_disp', [['attachment; filename=plain.jpg']])
+    add('rest_att_filename_from_disp', [['inline']])
+    add('rest_att_filename_from_disp', [['attachment; filename=""']])
+    add('rest_att_filename_from_disp', [['attachment; filename="first.png"', 'attachment; filename="second.jpg"']])
+
+    # 5. get_special_image_sizes & dimension_exceeds_max
+    add('rest_att_special_sizes')
+    add('rest_att_dim_exceeds', [150, 150, 1])
+    add('rest_att_dim_exceeds', [151, 150, 1])
+    add('rest_att_dim_exceeds', [152, 150, 1])
+    add('rest_att_dim_exceeds', [500, 0, 1])
+
+    # 6. validate_image_size_names
+    add('rest_att_validate_size_names', ['thumbnail', 'image_size'])
+    add('rest_att_validate_size_names', ['scaled', 'image_size'])
+    add('rest_att_validate_size_names', ['source_original', 'image_size'])
+    add('rest_att_validate_size_names', ['bogus_size', 'image_size'])
+    add('rest_att_validate_size_names', [['thumbnail', 'medium'], 'image_size'])
+    add('rest_att_validate_size_names', [['thumbnail', 'scaled'], 'image_size'])
+    add('rest_att_validate_size_names', [123, 'image_size'])
+
+    # 7. validate_image_dimensions
+    add('rest_att_validate_dims', [0, 100, 'thumbnail', 2001])
+    add('rest_att_validate_dims', [1000, 800, 'original', 2001])
+    add('rest_att_validate_dims', [800, 1000, 'original', 2001])
+    add('rest_att_validate_dims', [500, 500, 'original', 2001])
+    add('rest_att_validate_dims', [500, 500, 'scaled', 2001])
+    add('rest_att_validate_dims', [500, 500, 'full', 2001])
+    add('rest_att_validate_dims', [500, 500, 'animated_video_poster', 2001])
+    add('rest_att_validate_dims', [150, 150, 'thumbnail', 2001])
+    add('rest_att_validate_dims', [200, 150, 'thumbnail', 2001])
+    add('rest_att_validate_dims', [150, 200, 'thumbnail', 2001])
+    add('rest_att_validate_dims', [100, 100, 'no_such_size', 2001])
+
+    # 8. filter_wp_unique_filename
+    add('rest_att_filter_unique_fn', ['photo-150x150-1.jpg', fdir, 1, 'photo.jpg'])
+    add('rest_att_filter_unique_fn', ['photo-scaled-2.jpg', fdir, 2, 'photo.jpg'])
+    add('rest_att_filter_unique_fn', ['other-150x150-1.jpg', fdir, 1, 'photo.jpg'])
+    add('rest_att_filter_unique_fn', ['photo-150x150-1.jpg', fdir, '', 'photo.jpg'])
+    add('rest_att_filter_unique_fn', ['photo-150x150-1.jpg', fdir, 1, None])
+
+    # 9. get_attachment_upload_subdir
+    add('rest_att_upload_subdir', ['/var/www/uploads', '/var/www/uploads/2025/01/a.jpg'])
+    add('rest_att_upload_subdir', ['/var/www/uploads', '/var/www/uploads/a.jpg'])
+    add('rest_att_upload_subdir', ['/var/www/uploads', '/var/www/uploads-other/a.jpg'])
+    add('rest_att_upload_subdir', ['/var/www/uploads', '/var/www/uploads/2025/../secret/a.jpg'])
+    add('rest_att_upload_subdir', ['', '/var/www/uploads/a.jpg'])
+
+    # 10. get_sideloaded_file_names & validate_sub_size_provenance
+    add('rest_att_sideloaded_names', [2001, True])
+    add('rest_att_sideloaded_names', [2001, False])
+    add('rest_att_validate_provenance', [2001, [{'image_size': 'thumbnail', 'file': 'a-150x150.jpg'}]])
+    add('rest_att_validate_provenance', [2001, [{'image_size': 'thumbnail', 'file': 'evil.jpg'}]])
+
+    # 11. check_upload_size & remove_client_side_media_processing_filters
+    add('rest_att_check_upload_size', [{'tmp_name': img_png}])
+    add('rest_att_remove_csmp_filters')
+
+    # 12. create_item_permissions_check (incl. wp_prevent_unsupported_mime_type_uploads hook)
+    add('rest_att_create_perm', [0, {}, {}, False])
+    add('rest_att_create_perm', [1, {'id': 2001}, {}, False])
+    add('rest_att_create_perm', [1, {}, {}, False])
+    add('rest_att_create_perm', [1, {}, {'file': {'type': 'image/x-unsupported-test'}}, False])
+    add('rest_att_create_perm', [1, {}, {'file': {'type': 'image/x-unsupported-test'}}, False], filters={'wp_prevent_unsupported_mime_type_uploads': False})
+    add('rest_att_create_perm', [1, {'generate_sub_sizes': False}, {'file': {'type': 'image/x-unsupported-test'}}, True])
+    add('rest_att_create_perm', [1, {}, {'file': {'type': 'image/heic'}}, False])
+    add('rest_att_create_perm', [1, {}, {'file': {'type': 'image/svg+xml'}}, False])
+
+    # 13. sideload_item_permissions_check
+    add('rest_att_sideload_perm', [0, {'id': 2001}])
+    add('rest_att_sideload_perm', [1, {'id': 2001}])
+    add('rest_att_sideload_perm', [1, {'id': 99999}])
+
+    # 14. prepare_item_for_database
+    add('rest_att_prepare_db', [{'title': 'My Title', 'caption': 'Cap', 'description': 'Desc', 'post': 1001}])
+    add('rest_att_prepare_db', [{'caption': {'raw': 'Raw Cap'}, 'description': {'raw': 'Raw Desc'}}])
+
+    # 15. handle_featured_media
+    add('rest_att_handle_featured_media', [2002, 2001, False])
+    add('rest_att_handle_featured_media', [2002, 2001, True])
+    add('rest_att_handle_featured_media', [0, 2001, True])
+
+    # 16. upload_from_data & upload_from_file
+    add('rest_att_upload_from_data', ['', {}, fdir])
+    add('rest_att_upload_from_data', [img_png, {}, fdir])
+    add('rest_att_upload_from_data', [img_png, {'content_type': ['image/png']}, fdir])
+    add('rest_att_upload_from_data', [img_png, {'content_type': ['image/png'], 'content_disposition': ['inline']}, fdir])
+    add('rest_att_upload_from_data', [img_png, {'content_type': ['image/png'], 'content_disposition': ['attachment; filename="updata.png"'], 'content_md5': ['deadbeef']}, fdir])
+    add('rest_att_upload_from_data', [img_png, {'content_type': ['image/png'], 'content_disposition': ['attachment; filename="updata.png"']}, fdir])
+    add('rest_att_upload_from_file', ['', '', {}, fdir])
+    add('rest_att_upload_from_file', [img_png, 'upfile.png', {'content_md5': ['deadbeef']}, fdir])
+    add('rest_att_upload_from_file', [img_png, 'upfile.png', {}, fdir])
+
+    # 17. insert_attachment (fires rest_insert_attachment)
+    add('rest_att_insert_attachment', [{'title': 'Inserted Img', 'post': 1001}, img_png, {'content_type': 'image/png', 'content_disposition': 'attachment; filename="ins.png"'}, fdir])
+
+    # 18. create_item_from_url
+    add('rest_att_create_from_url', [0, 'http://example.com/a.png'])
+    add('rest_att_create_from_url', [1, 'http://example.com/'])
+    add('rest_att_create_from_url', [1, 'http://example.com/evil.php'])
+    add('rest_att_create_from_url', [1, 'http://example.com/a.png'], filters={'pre_http_request': {'__class': 'WP_Error', 'errors': {'http_blocked': ['blocked']}, 'error_data': []}})
+
+    # 19. create_item (fires rest_after_insert_attachment, wp_generate_attachment_metadata)
+    add('rest_att_create_item', [{'post': 2001}, img_png, {}, fdir])
+    add('rest_att_create_item', [{'title': 'Created Img', 'alt_text': 'Alt Text', 'generate_sub_sizes': False}, img_png, {'content_type': 'image/png', 'content_disposition': 'attachment; filename="created.png"'}, fdir])
+
+    # 20. update_item (fires rest_after_insert_attachment)
+    add('rest_att_update_item', [{'id': 2002, 'post': 2001}])
+    add('rest_att_update_item', [{'id': 2002, 'title': 'Updated B', 'caption': 'New Cap', 'description': 'New Desc', 'alt_text': 'New Alt', 'post': 1001}])
+
+    # 21. prepare_item_for_response hooks:
+    #     the_content, get_the_excerpt, the_excerpt, fallback_intermediate_image_sizes,
+    #     image_editor_output_format, image_save_progressive, rest_prepare_attachment
+    add('rest_att_prepare_response', [2001, {'context': 'edit'}], filters={'the_content': 'FILT_DESC', 'get_the_excerpt': 'FILT_CAP', 'the_excerpt': 'FILT_EXCERPT', 'image_editor_output_format': {'image/jpeg': 'image/webp'}, 'image_save_progressive': True})
+    add('rest_att_prepare_response', [2003, {'context': 'edit'}], filters={'the_content': 'PDF_DESC', 'the_excerpt': 'PDF_CAP', 'fallback_intermediate_image_sizes': ['thumbnail']})
+    add('rest_att_prepare_response', [2001, {'context': 'view'}, True], filters={'the_content': 'IMG_DESC', 'the_excerpt': 'IMG_CAP'})
+
+    # 22. wp_edited_image_metadata hook
+    add('rest_att_edited_meta_hook', [{'width': 100, 'height': 80}, 2002, 2001], filter_patch_array={'wp_edited_image_metadata': {'edited_by_hook': True}})
+
+    # 23. sideload_item (valid, non-image error, bad image error)
+    add('rest_att_sideload_item', [{'id': 99999, 'image_size': 'thumbnail'}, img_png, {}, fdir])
+    add('rest_att_sideload_item', [{'id': 2002, 'image_size': 'thumbnail'}, bad_png, {'content_type': 'image/png', 'content_disposition': 'attachment; filename="b-3x2.png"'}, fdir])
+    add('rest_att_sideload_item', [{'id': 2002, 'image_size': 'thumbnail'}, img_png, {'content_type': 'image/png', 'content_disposition': 'attachment; filename="b-3x2.png"'}, fdir])
+
+    # 24. finalize_item (invalid provenance, grouped special size error, valid finalize + wp_generate_attachment_metadata)
+    add('rest_att_finalize_item', [{'id': 2002, 'sub_sizes': [{'image_size': 'thumbnail', 'file': 'not-sideloaded.png'}]}])
+    add('rest_att_finalize_item', [{'id': 2002, 'sub_sizes': [{'image_size': ['thumbnail', 'scaled'], 'file': 'b-3x2.png'}]}])
+    add('rest_att_finalize_item', [{'id': 2002, 'sub_sizes': [{'image_size': 'thumbnail', 'file': 'b-3x2.png', 'width': 3, 'height': 2, 'mime_type': 'image/png', 'filesize': 70}]}], filter_patch_array={'wp_generate_attachment_metadata': {'finalized_hook': True}})
+
+    return calls
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -2716,6 +2876,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:media-widgets-sub', native, root, local, binary, config, selected, media_widgets_sub_calls())
         + run_suite('taxonomy-api:custom-image-header', native, root, local, binary, config, selected, custom_image_header_calls(fixture))
         + run_suite('taxonomy-api:rest-taxonomies-terms', native, root, local, binary, config, selected, rest_taxonomies_terms_calls())
+        + run_suite('taxonomy-api:rest-attachments-controller', native, root, local, binary, config, selected, rest_attachments_controller_calls(fixture))
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
