@@ -25,6 +25,7 @@ mod comment_writes;
 mod comments;
 pub mod controller;
 pub mod cron;
+pub mod meta_fields;
 pub mod post_meta;
 pub mod request;
 pub mod response;

@@ -6224,6 +6224,18 @@ const VECTORS: &[(&str, Replay)] = &[
         "rest_handle_deprecated_function",
         crate::rest_core_vectors::evaluate,
     ),
+    (
+        "WP_REST_Meta_Fields::get_field_schema",
+        crate::rest_meta_fields_vectors::evaluate,
+    ),
+    (
+        "WP_REST_Meta_Fields::prepare_value",
+        crate::rest_meta_fields_vectors::evaluate,
+    ),
+    (
+        "WP_REST_Meta_Fields::update_value",
+        crate::rest_meta_fields_vectors::evaluate,
+    ),
     ("Walker_Category_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Checklist::start_el", checklist_walkers),
     ("Walker_Nav_Menu_Edit::start_lvl", checklist_walkers),
