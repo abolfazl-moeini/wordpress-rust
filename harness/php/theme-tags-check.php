@@ -2123,6 +2123,154 @@ function wprs_customize_api($sc) {
     }
     throw new RuntimeException('unknown customize_api op: ' . $op);
 }
+function wprs_feed_hooks($sc) {
+    $op = $sc['op'] ?? '';
+    if ($op === 'feed_bloginfo_and_meta') {
+        $cb_gbr = static fn($v) => $v . ' [GBR]';
+        $cb_br = static fn($v) => $v . ' [BR]';
+        $cb_gwtr = static fn($v) => $v . ' [GWTR]';
+        $cb_wtr = static fn($v) => $v . ' [WTR]';
+        $cb_sl = static fn($v) => $v . '#self';
+        $cb_gbd = static fn($v) => $v . ' [GBD]';
+        $cb_fct = static fn($v) => $v . ';x=1';
+        $cb_df_atom = static fn() => 'atom';
+        $cb_df_rss = static fn() => 'rss';
+        add_filter('get_bloginfo_rss', $cb_gbr, 20, 2);
+        add_filter('bloginfo_rss', $cb_br, 20, 2);
+        add_filter('get_wp_title_rss', $cb_gwtr, 20, 2);
+        add_filter('wp_title_rss', $cb_wtr, 20, 2);
+        add_filter('self_link', $cb_sl, 20, 1);
+        add_filter('get_feed_build_date', $cb_gbd, 20, 2);
+        add_filter('feed_content_type', $cb_fct, 20, 2);
+        try {
+            $gbr = get_bloginfo_rss('name');
+            ob_start(); bloginfo_rss('name'); $br = ob_get_clean();
+            add_filter('default_feed', $cb_df_atom, 20);
+            $def_atom = get_default_feed();
+            remove_filter('default_feed', $cb_df_atom, 20);
+            add_filter('default_feed', $cb_df_rss, 20);
+            $def_rss_maps_rss2 = get_default_feed();
+            remove_filter('default_feed', $cb_df_rss, 20);
+            $gwtr = get_wp_title_rss();
+            ob_start(); wp_title_rss(); $wtr = ob_get_clean();
+            ob_start(); self_link(); $sl = ob_get_clean();
+            $gbd = get_feed_build_date('Y-m-d');
+            $fct_rss2 = feed_content_type('rss2');
+            $fct_atom = feed_content_type('atom');
+            return [
+                'gbr' => $gbr,
+                'br' => $br,
+                'def_atom' => $def_atom,
+                'def_rss_maps_rss2' => $def_rss_maps_rss2,
+                'gwtr' => $gwtr,
+                'wtr' => $wtr,
+                'sl' => $sl,
+                'gbd' => $gbd,
+                'fct_rss2' => $fct_rss2,
+                'fct_atom' => $fct_atom,
+            ];
+        } finally {
+            remove_filter('get_bloginfo_rss', $cb_gbr, 20);
+            remove_filter('bloginfo_rss', $cb_br, 20);
+            remove_filter('get_wp_title_rss', $cb_gwtr, 20);
+            remove_filter('wp_title_rss', $cb_wtr, 20);
+            remove_filter('self_link', $cb_sl, 20);
+            remove_filter('get_feed_build_date', $cb_gbd, 20);
+            remove_filter('feed_content_type', $cb_fct, 20);
+        }
+    }
+    if ($op === 'feed_post_and_enclosure') {
+        $cb_ttr = static fn($v) => $v . ' [TTR]';
+        $cb_tc = static fn($v) => $v . ' [TC]';
+        $cb_tcf = static fn($v) => $v . ' [TCF]';
+        $cb_ter = static fn($v) => $v . ' [TER]';
+        $cb_tpr = static fn($v) => $v . '#perm';
+        $cb_clf = static fn($v) => $v . '#clf';
+        $cb_tcr = static fn($v) => $v . '<!--TCR-->';
+        $cb_re = static fn($v) => $v . '<!--RE-->';
+        $cb_ae = static fn($v) => $v . '<!--AE-->';
+        add_filter('the_title_rss', $cb_ttr, 20);
+        add_filter('the_content', $cb_tc, 20);
+        add_filter('the_content_feed', $cb_tcf, 20, 2);
+        add_filter('the_excerpt_rss', $cb_ter, 20);
+        add_filter('the_permalink_rss', $cb_tpr, 20);
+        add_filter('comments_link_feed', $cb_clf, 20);
+        add_filter('the_category_rss', $cb_tcr, 20, 2);
+        add_filter('rss_enclosure', $cb_re, 20);
+        add_filter('atom_enclosure', $cb_ae, 20);
+        $enc_val = "https://example.com/audio.mp3\n12345\naudio/mpeg";
+        $mid = add_post_meta(5, 'enclosure', $enc_val);
+        try {
+            $ttr = get_the_title_rss();
+            $tcf = get_the_content_feed('rss2');
+            ob_start(); the_excerpt_rss(); $ter = ob_get_clean();
+            ob_start(); the_permalink_rss(); $tpr = ob_get_clean();
+            ob_start(); comments_link_feed(); $clf = ob_get_clean();
+            $tcr = get_the_category_rss('rss2');
+            ob_start(); rss_enclosure(); $re = ob_get_clean();
+            ob_start(); atom_enclosure(); $ae = ob_get_clean();
+            return [
+                'ttr' => $ttr,
+                'tcf' => $tcf,
+                'ter' => $ter,
+                'tpr' => $tpr,
+                'clf' => $clf,
+                'tcr' => $tcr,
+                're' => $re,
+                'ae' => $ae,
+            ];
+        } finally {
+            if ($mid) { delete_metadata_by_mid('post', $mid); }
+            remove_filter('the_title_rss', $cb_ttr, 20);
+            remove_filter('the_content', $cb_tc, 20);
+            remove_filter('the_content_feed', $cb_tcf, 20);
+            remove_filter('the_excerpt_rss', $cb_ter, 20);
+            remove_filter('the_permalink_rss', $cb_tpr, 20);
+            remove_filter('comments_link_feed', $cb_clf, 20);
+            remove_filter('the_category_rss', $cb_tcr, 20);
+            remove_filter('rss_enclosure', $cb_re, 20);
+            remove_filter('atom_enclosure', $cb_ae, 20);
+        }
+    }
+    if ($op === 'feed_comment_and_fetch') {
+        $cb_cl = static fn($v) => $v . '#cl';
+        $cb_car = static fn($v) => $v . ' [CAR]';
+        $cb_ctr = static fn($v) => $v . ' [CTR]';
+        add_filter('comment_link', $cb_cl, 20);
+        add_filter('comment_author_rss', $cb_car, 20);
+        add_filter('comment_text_rss', $cb_ctr, 20);
+        $lifetime_seen = [];
+        $options_fired = 0;
+        $cb_life = static function ($v) use (&$lifetime_seen) { $lifetime_seen[] = $v; return 1800; };
+        $cb_opts = static function (&$feed) use (&$options_fired) { $options_fired++; };
+        add_filter('wp_feed_cache_transient_lifetime', $cb_life, 20, 2);
+        add_action('wp_feed_options', $cb_opts, 20, 2);
+        try {
+            ob_start(); comment_link(); $cl = ob_get_clean();
+            $car = get_comment_author_rss();
+            ob_start(); comment_text_rss(); $ctr = ob_get_clean();
+            fetch_feed('');
+            $lifetime_out = apply_filters('wp_feed_cache_transient_lifetime', 12 * HOUR_IN_SECONDS, '');
+            // Only keep the first call from fetch_feed('') in lifetime_seen
+            $lifetime_seen = array_slice($lifetime_seen, 0, 1);
+            return [
+                'cl' => $cl,
+                'car' => $car,
+                'ctr' => $ctr,
+                'lifetime_seen' => $lifetime_seen,
+                'lifetime_out' => $lifetime_out,
+                'options_fired' => $options_fired,
+            ];
+        } finally {
+            remove_filter('comment_link', $cb_cl, 20);
+            remove_filter('comment_author_rss', $cb_car, 20);
+            remove_filter('comment_text_rss', $cb_ctr, 20);
+            remove_filter('wp_feed_cache_transient_lifetime', $cb_life, 20);
+            remove_action('wp_feed_options', $cb_opts, 20);
+        }
+    }
+    throw new RuntimeException('unknown feed_hooks op: ' . $op);
+}
 /** One _wp_batch_update_comment_type() / _wp_check_for_scheduled_update_comment_type() scenario (see comment_maintenance.rs). */
 function wprs_comment_type_batch($sc) {
     global $wpdb;

@@ -12,6 +12,8 @@ use wprs_theme::classic::{self, datetime, general};
 
 #[path = "customize_api.rs"]
 mod customize_api;
+#[path = "feed_hooks.rs"]
+mod feed_hooks;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -214,6 +216,9 @@ fn call(
         }
         "wprs_customize_api" => {
             customize_api::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_feed_hooks" => {
+            feed_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,

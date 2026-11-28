@@ -192,6 +192,106 @@ impl FeedKind {
     }
 }
 
+/// feed.php::get_default_feed.
+pub fn get_default_feed<C: FeedContext>(ctx: &mut C) -> Vec<u8> {
+    let feed = bytes(&apply_filters(ctx, "default_feed", text(b"rss2"), &[]));
+    if feed == b"rss" {
+        b"rss2".to_vec()
+    } else {
+        feed
+    }
+}
+
+/// feed.php::get_wp_title_rss.
+pub fn get_wp_title_rss<C: FeedContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+    deprecated: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let title = document_title(ctx, query)?;
+    Ok(bytes(&apply_filters(
+        ctx,
+        "get_wp_title_rss",
+        text(&title),
+        &[text(deprecated)],
+    )))
+}
+
+/// feed.php::wp_title_rss.
+pub fn wp_title_rss<C: FeedContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+    deprecated: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let title = get_wp_title_rss(ctx, query, deprecated)?;
+    Ok(bytes(&apply_filters(
+        ctx,
+        "wp_title_rss",
+        text(&title),
+        &[text(deprecated)],
+    )))
+}
+
+/// feed.php::comments_link_feed.
+pub fn comments_link_feed<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let permalink = get_permalink(ctx, post)?;
+    let count = comments_number(ctx, post);
+    let hash: &[u8] = if count != 0 {
+        b"#comments"
+    } else {
+        b"#respond"
+    };
+    let link = [permalink.as_slice(), hash].concat();
+    let link = apply_filters(ctx, "get_comments_link", text(&link), &[post_value(post)]);
+    let link = bytes(&apply_filters(ctx, "comments_link_feed", link, &[]));
+    esc_url(ctx, &link)
+}
+
+/// feed.php::comment_link.
+pub fn comment_link<C: FeedContext>(
+    ctx: &mut C,
+    raw_comment_link: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let link = bytes(&apply_filters(
+        ctx,
+        "comment_link",
+        text(raw_comment_link),
+        &[],
+    ));
+    esc_url(ctx, &link)
+}
+
+/// feed.php::get_comment_author_rss.
+pub fn get_comment_author_rss<C: FeedContext>(ctx: &mut C, raw_author: &[u8]) -> Vec<u8> {
+    bytes(&apply_filters(
+        ctx,
+        "comment_author_rss",
+        text(raw_author),
+        &[],
+    ))
+}
+
+/// feed.php::comment_text_rss.
+pub fn comment_text_rss<C: FeedContext>(ctx: &mut C, raw_text: &[u8]) -> Vec<u8> {
+    bytes(&apply_filters(ctx, "comment_text_rss", text(raw_text), &[]))
+}
+
+/// feed.php::fetch_feed `wp_feed_cache_transient_lifetime` filter dispatch.
+pub fn feed_cache_transient_lifetime<C: FeedContext>(ctx: &mut C, url: &[u8]) -> i64 {
+    apply_filters(
+        ctx,
+        "wp_feed_cache_transient_lifetime",
+        Value::Int(12 * 3600),
+        &[text(url)],
+    )
+    .to_int()
+}
+
+/// feed.php::fetch_feed `wp_feed_options` action dispatch.
+pub fn dispatch_wp_feed_options<C: FeedContext>(ctx: &mut C, feed_obj: Value, url: &[u8]) {
+    do_action(ctx, "wp_feed_options", &[feed_obj, text(url)]);
+}
+
 /// feed.php::feed_content_type.
 pub fn feed_content_type<C: FeedContext>(ctx: &mut C, kind: FeedKind) -> Vec<u8> {
     let mime: &[u8] = match kind {
@@ -304,7 +404,13 @@ pub fn send_headers_feed<C: FeedContext>(
         b"atom" => FeedKind::Atom,
         b"rdf" => FeedKind::Rdf,
         b"rss" => FeedKind::Rss,
-        b"feed" if !ctx.hooks().has("default_feed", None, None).to_bool() => FeedKind::Rss2,
+        b"feed" => match get_default_feed(ctx).as_slice() {
+            b"rss2" => FeedKind::Rss2,
+            b"atom" => FeedKind::Atom,
+            b"rdf" => FeedKind::Rdf,
+            b"rss" => FeedKind::Rss,
+            _ => return unsupported("send_headers for other feed types"),
+        },
         _ => return unsupported("send_headers for other feed types"),
     };
     let content_type = feed_content_type(ctx, kind);
@@ -915,7 +1021,7 @@ pub fn comments_open<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<bool, Fe
 }
 
 /// feed.php::get_the_category_rss( $type ).
-pub(crate) fn categories<C: FeedContext>(
+pub fn categories<C: FeedContext>(
     ctx: &mut C,
     post: &Row,
     kind: FeedKind,
@@ -1043,12 +1149,9 @@ fn enclosure_values<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<Vec<u
 }
 
 /// feed.php::rss_enclosure() output.
-pub(crate) fn rss_enclosure<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+pub fn rss_enclosure<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
     let mut out = Vec::new();
     for value in enclosure_values(ctx, post)? {
-        if ctx.hooks().has("rss_enclosure", None, None).to_bool() {
-            return unsupported("rss_enclosure callbacks");
-        }
         let parts: Vec<&[u8]> = value.split(|c| *c == b'\n').collect();
         if parts.len() < 3 {
             continue;
@@ -1064,11 +1167,14 @@ pub(crate) fn rss_enclosure<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<V
             .next()
             .unwrap_or_default();
         let kind = crate::content::esc_attr(ctx, kind)?;
-        out.extend_from_slice(b"<enclosure url=\"");
-        out.extend(url);
-        out.extend_from_slice(format!("\" length=\"{length}\" type=\"").as_bytes());
-        out.extend(kind);
-        out.extend_from_slice(b"\" />\n");
+        let mut tag = Vec::new();
+        tag.extend_from_slice(b"<enclosure url=\"");
+        tag.extend(url);
+        tag.extend_from_slice(format!("\" length=\"{length}\" type=\"").as_bytes());
+        tag.extend(kind);
+        tag.extend_from_slice(b"\" />\n");
+        let filtered = bytes(&apply_filters(ctx, "rss_enclosure", text(&tag), &[]));
+        out.extend_from_slice(&filtered);
     }
     Ok(out)
 }
@@ -1079,15 +1185,12 @@ fn is_numeric(value: &[u8]) -> bool {
 }
 
 /// feed.php::atom_enclosure() output.
-pub(crate) fn atom_enclosure<C: FeedContext>(
-    ctx: &mut C,
-    post: &Row,
-) -> Result<Vec<u8>, FeedError> {
+pub fn atom_enclosure<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
     let values = enclosure_values(ctx, post)?;
     if values.is_empty() {
         return Ok(Vec::new());
     }
-    for hook in ["atom_enclosure", "mime_types", "upload_mimes"] {
+    for hook in ["mime_types", "upload_mimes"] {
         if ctx.hooks().has(hook, None, None).to_bool() {
             return unsupported(format!("{hook} callbacks"));
         }
@@ -1114,13 +1217,16 @@ pub(crate) fn atom_enclosure<C: FeedContext>(
         let length = crate::content::esc_attr(ctx, &length)?;
         let length = Value::String(length).to_int();
         let kind = crate::content::esc_attr(ctx, &kind)?;
-        out.extend_from_slice(b"<link href=\"");
-        out.extend(url);
-        out.extend_from_slice(
+        let mut tag = Vec::new();
+        tag.extend_from_slice(b"<link href=\"");
+        tag.extend(url);
+        tag.extend_from_slice(
             format!("\" rel=\"enclosure\" length=\"{length}\" type=\"").as_bytes(),
         );
-        out.extend(kind);
-        out.extend_from_slice(b"\" />\n");
+        tag.extend(kind);
+        tag.extend_from_slice(b"\" />\n");
+        let filtered = bytes(&apply_filters(ctx, "atom_enclosure", text(&tag), &[]));
+        out.extend_from_slice(&filtered);
     }
     Ok(out)
 }

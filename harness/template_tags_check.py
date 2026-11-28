@@ -360,6 +360,12 @@ def cases(native, root, local, binary, config, selected):
     if selected is None or selected == 'theme:tags-customize':
         items = [{'path': '/', 'ops': CUSTOMIZE_OPS, 'the_post': False}]
         out.append(_run(native, root, local, binary, config, 'theme:tags-customize', CUSTOMIZE_OPS, False, items))
+    if selected is None or selected == 'theme:tags-feed-hooks':
+        items = [
+            {'path': '/?p=5', 'ops': FEED_HOOK_OPS[:1], 'the_post': False},
+            {'path': '/?p=5', 'ops': FEED_HOOK_OPS[1:], 'the_post': True, 'comment': 1},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-feed-hooks', FEED_HOOK_OPS, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
@@ -793,6 +799,12 @@ CUSTOMIZE_OPS = [
     _op('wprs_customize_api', {'op': 'manager_starter_and_misc'}),
     _op('wprs_customize_api', {'op': 'widgets_core_and_sanitize'}),
     _op('wprs_customize_api', {'op': 'widgets_hooks_preview_and_controls'}),
+]
+
+FEED_HOOK_OPS = [
+    _op('wprs_feed_hooks', {'op': 'feed_bloginfo_and_meta'}),
+    _op('wprs_feed_hooks', {'op': 'feed_post_and_enclosure'}),
+    _op('wprs_feed_hooks', {'op': 'feed_comment_and_fetch'}),
 ]
 
 
