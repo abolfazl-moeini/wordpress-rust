@@ -7,6 +7,13 @@ use wprs_php::{Key, PhpArray, Value};
 
 pub(super) static COMMANDS: &[Command] = &[
     Command {
+        path: "media fix-orientation",
+        alias: None,
+        synopsis: "[<attachment-id>...] [--dry-run]",
+        params: &[],
+        run: None,
+    },
+    Command {
         path: "media image-size",
         alias: None,
         synopsis: "[--fields=<fields>] [--format=<format>]",
@@ -17,6 +24,13 @@ pub(super) static COMMANDS: &[Command] = &[
             default: Some("table"),
         }],
         run: Some(image_size),
+    },
+    Command {
+        path: "media import",
+        alias: None,
+        synopsis: "<file>... [--post_id=<post_id>] [--post_name=<post_name>] [--file_name=<name>] [--title=<title>] [--caption=<caption>] [--alt=<alt_text>] [--desc=<description>] [--skip-copy] [--preserve-filetime] [--featured_image] [--porcelain[=<field>]]",
+        params: &[],
+        run: None,
     },
     Command {
         path: "media regenerate",
