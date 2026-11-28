@@ -415,143 +415,318 @@ pub(crate) fn feeds<C: ThemeContext>(
     Ok(out)
 }
 
+/// Minimal sprintf for feed link titles supporting `%1$s`..`%9$s`, `%s`, `%%`.
+fn format_feed_title(template: &[u8], args: &[&[u8]]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(template.len() + 32);
+    let mut i = 0;
+    let mut seq = 0usize;
+    while i < template.len() {
+        if template[i] == b'%' && i + 1 < template.len() {
+            if template[i + 1] == b'%' {
+                out.push(b'%');
+                i += 2;
+                continue;
+            }
+            if template[i + 1] == b's' {
+                if let Some(arg) = args.get(seq) {
+                    out.extend_from_slice(arg);
+                }
+                seq += 1;
+                i += 2;
+                continue;
+            }
+            if i + 3 < template.len()
+                && template[i + 1].is_ascii_digit()
+                && template[i + 2] == b'$'
+                && template[i + 3] == b's'
+            {
+                let idx = (template[i + 1] - b'0') as usize;
+                if idx >= 1
+                    && let Some(arg) = args.get(idx - 1)
+                {
+                    out.extend_from_slice(arg);
+                }
+                i += 4;
+                continue;
+            }
+        }
+        out.push(template[i]);
+        i += 1;
+    }
+    out
+}
+
+fn feed_arg_bytes(args: &PhpArray, key: &[u8]) -> Vec<u8> {
+    args.get(&Key::String(key.to_vec()))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default()
+}
+
+fn merge_feed_args(defaults: &[(&[u8], &[u8])], overrides: &PhpArray) -> PhpArray {
+    let mut merged = PhpArray::new();
+    for (k, v) in defaults {
+        merged.insert(Key::String(k.to_vec()), Value::String(v.to_vec()));
+    }
+    for (k, v) in overrides.iter() {
+        merged.insert(k.clone(), v.clone());
+    }
+    merged
+}
+
 /// feed_links(): the posts and comments feeds.
-pub(crate) fn feed_links<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
-    for hook in [
-        "feed_links_args",
-        "feed_links_show_posts_feed",
-        "feed_links_show_comments_feed",
-        "feed_links_extra_args",
-        "default_feed",
-        "feed_content_type",
-    ] {
+pub fn feed_links<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    feed_links_with(ctx, &PhpArray::new())
+}
+
+/// feed_links( $args ): the posts and comments feeds with optional `$args`.
+pub fn feed_links_with<C: ThemeContext>(
+    ctx: &mut C,
+    args: &PhpArray,
+) -> Result<Vec<u8>, ThemeError> {
+    for hook in ["default_feed", "feed_content_type"] {
         require_unhooked(ctx, hook)?;
     }
+    let merged = merge_feed_args(
+        &[
+            (b"separator", b"&raquo;"),
+            (b"feedtitle", b"%1$s %2$s Feed"),
+            (b"comstitle", b"%1$s %2$s Comments Feed"),
+        ],
+        args,
+    );
+    let args = match apply_filters(ctx, "feed_links_args", Value::Array(merged), &[]) {
+        Value::Array(arr) => arr,
+        _ => return unsupported("non-array feed_links_args result"),
+    };
     let name = option(ctx, "blogname")?;
+    let sep = feed_arg_bytes(&args, b"separator");
     let mut out = Vec::new();
-    let posts = wprs_feeds::permalinks::get_feed_link(ctx, "")?;
-    out.extend(feed_link_tag(
-        ctx,
-        &[name.as_slice(), b" &raquo; Feed"].concat(),
-        &posts,
-    )?);
-    let comments = wprs_feeds::permalinks::get_feed_link(ctx, "comments_rss2")?;
-    out.extend(feed_link_tag(
-        ctx,
-        &[name.as_slice(), b" &raquo; Comments Feed"].concat(),
-        &comments,
-    )?);
+    if apply_filters(ctx, "feed_links_show_posts_feed", Value::Bool(true), &[]).to_bool() {
+        let posts = wprs_feeds::permalinks::get_feed_link(ctx, "")?;
+        let title = format_feed_title(&feed_arg_bytes(&args, b"feedtitle"), &[&name, &sep]);
+        out.extend(feed_link_tag(ctx, &title, &posts)?);
+    }
+    if apply_filters(ctx, "feed_links_show_comments_feed", Value::Bool(true), &[]).to_bool() {
+        let comments = wprs_feeds::permalinks::get_feed_link(ctx, "comments_rss2")?;
+        let title = format_feed_title(&feed_arg_bytes(&args, b"comstitle"), &[&name, &sep]);
+        out.extend(feed_link_tag(ctx, &title, &comments)?);
+    }
     Ok(out)
 }
 
 /// feed_links_extra(): the feed of the current view.
-pub(crate) fn feed_links_extra<C: ThemeContext>(
+pub fn feed_links_extra<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     queried: &Option<QueriedObject>,
 ) -> Result<Vec<u8>, ThemeError> {
-    for hook in ["feed_links_extra_args", "default_feed", "feed_content_type"] {
+    feed_links_extra_with(ctx, main, queried, &PhpArray::new())
+}
+
+/// feed_links_extra( $args ): the feed of the current view with optional `$args`.
+pub fn feed_links_extra_with<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    queried: &Option<QueriedObject>,
+    args: &PhpArray,
+) -> Result<Vec<u8>, ThemeError> {
+    for hook in ["default_feed", "feed_content_type"] {
         require_unhooked(ctx, hook)?;
     }
+    let merged = merge_feed_args(
+        &[
+            (b"separator", b"&raquo;"),
+            (b"singletitle", b"%1$s %2$s %3$s Comments Feed"),
+            (b"cattitle", b"%1$s %2$s %3$s Category Feed"),
+            (b"tagtitle", b"%1$s %2$s %3$s Tag Feed"),
+            (b"taxtitle", b"%1$s %2$s %3$s %4$s Feed"),
+            (b"authortitle", b"%1$s %2$s Posts by %3$s Feed"),
+            (
+                b"searchtitle",
+                b"%1$s %2$s Search Results for &#8220;%3$s&#8221; Feed",
+            ),
+            (b"posttypetitle", b"%1$s %2$s %3$s Feed"),
+        ],
+        args,
+    );
+    let args = match apply_filters(ctx, "feed_links_extra_args", Value::Array(merged), &[]) {
+        Value::Array(arr) => arr,
+        _ => return unsupported("non-array feed_links_extra_args result"),
+    };
     let name = option(ctx, "blogname")?;
+    let sep = feed_arg_bytes(&args, b"separator");
     let mut out = Vec::new();
     let f = main.flags;
     let extra: Option<(Vec<u8>, Vec<u8>)> = if f.is_singular {
         let Some(QueriedObject::Post(post)) = queried else {
             return Ok(out);
         };
-        require_unhooked(ctx, "feed_links_extra_show_post_comments_feed")?;
-        let id = post_id(post);
-        let comments = content::field(post, "comment_status") == b"open";
-        let comments = apply_filters(
+        let show_comments_feed =
+            apply_filters(ctx, "feed_links_show_comments_feed", Value::Bool(true), &[]);
+        let show_post_comments_feed = apply_filters(
             ctx,
-            "comments_open",
-            Value::Bool(comments),
-            &[Value::Int(id)],
+            "feed_links_extra_show_post_comments_feed",
+            show_comments_feed,
+            &[],
         )
         .to_bool();
-        let pings = content::field(post, "ping_status") == b"open";
-        let pings =
-            apply_filters(ctx, "pings_open", Value::Bool(pings), &[Value::Int(id)]).to_bool();
-        let open = comments || pings;
-        let count = Value::String(content::field(post, "comment_count")).to_int();
-        if open || count > 0 {
-            // feed_links_extra: the_title_attribute( array( 'echo' => false ) ).
-            let title = content::the_title_attribute(ctx, post)?;
-            let link = wprs_feeds::permalinks::get_post_comments_feed_link(ctx, post)?;
-            Some((
-                [name.as_slice(), b" &raquo; ", &title, b" Comments Feed"].concat(),
-                link,
-            ))
+        if !show_post_comments_feed {
+            None
+        } else {
+            let id = post_id(post);
+            let comments = content::field(post, "comment_status") == b"open";
+            let comments = apply_filters(
+                ctx,
+                "comments_open",
+                Value::Bool(comments),
+                &[Value::Int(id)],
+            )
+            .to_bool();
+            let pings = content::field(post, "ping_status") == b"open";
+            let pings =
+                apply_filters(ctx, "pings_open", Value::Bool(pings), &[Value::Int(id)]).to_bool();
+            let open = comments || pings;
+            let count = Value::String(content::field(post, "comment_count")).to_int();
+            if open || count > 0 {
+                // feed_links_extra: the_title_attribute( array( 'echo' => false ) ).
+                let title = content::the_title_attribute(ctx, post)?;
+                let link = wprs_feeds::permalinks::get_post_comments_feed_link(ctx, post)?;
+                if !link.is_empty() {
+                    let full_title = format_feed_title(
+                        &feed_arg_bytes(&args, b"singletitle"),
+                        &[&name, &sep, &title],
+                    );
+                    Some((full_title, link))
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        }
+    } else if f.is_post_type_archive {
+        let show_post_type_archive_feed = apply_filters(
+            ctx,
+            "feed_links_extra_show_post_type_archive_feed",
+            Value::Bool(true),
+            &[],
+        )
+        .to_bool();
+        if !show_post_type_archive_feed {
+            None
+        } else {
+            return unsupported("feed links for post type archives");
+        }
+    } else if f.is_category {
+        let show_category_feed = apply_filters(
+            ctx,
+            "feed_links_extra_show_category_feed",
+            Value::Bool(true),
+            &[],
+        )
+        .to_bool();
+        if show_category_feed {
+            match queried {
+                Some(QueriedObject::Term(term)) => {
+                    let link = wprs_feeds::permalinks::get_term_feed_link(ctx, term)?;
+                    let tname = term_field(term, "name");
+                    let title = format_feed_title(
+                        &feed_arg_bytes(&args, b"cattitle"),
+                        &[&name, &sep, &tname],
+                    );
+                    Some((title, link))
+                }
+                _ => None,
+            }
         } else {
             None
         }
-    } else if f.is_post_type_archive {
-        return unsupported("feed links for post type archives");
-    } else if f.is_category || f.is_tag {
-        match queried {
-            Some(QueriedObject::Term(term)) => {
-                let link = wprs_feeds::permalinks::get_term_feed_link(ctx, term)?;
-                let kind: &[u8] = if f.is_category {
-                    b" Category Feed"
-                } else {
-                    b" Tag Feed"
-                };
-                Some((
-                    [
-                        name.as_slice(),
-                        b" &raquo; ",
-                        &term_field(term, "name"),
-                        kind,
-                    ]
-                    .concat(),
-                    link,
-                ))
+    } else if f.is_tag {
+        let show_tag_feed = apply_filters(
+            ctx,
+            "feed_links_extra_show_tag_feed",
+            Value::Bool(true),
+            &[],
+        )
+        .to_bool();
+        if show_tag_feed {
+            match queried {
+                Some(QueriedObject::Term(term)) => {
+                    let link = wprs_feeds::permalinks::get_term_feed_link(ctx, term)?;
+                    let tname = term_field(term, "name");
+                    let title = format_feed_title(
+                        &feed_arg_bytes(&args, b"tagtitle"),
+                        &[&name, &sep, &tname],
+                    );
+                    Some((title, link))
+                }
+                _ => None,
             }
-            _ => None,
+        } else {
+            None
         }
     } else if f.is_tax {
-        require_unhooked(ctx, "feed_links_extra_show_tax_feed")?;
-        match queried {
-            Some(QueriedObject::Term(term)) => {
-                let singular = taxonomy_singular_name(&term_field(term, "taxonomy"))?;
-                let link = wprs_feeds::permalinks::get_term_feed_link(ctx, term)?;
-                Some((
-                    [
-                        name.as_slice(),
-                        b" &raquo; ",
-                        &term_field(term, "name"),
-                        b" ",
-                        singular,
-                        b" Feed",
-                    ]
-                    .concat(),
-                    link,
-                ))
+        let show_tax_feed = apply_filters(
+            ctx,
+            "feed_links_extra_show_tax_feed",
+            Value::Bool(true),
+            &[],
+        )
+        .to_bool();
+        if show_tax_feed {
+            match queried {
+                Some(QueriedObject::Term(term)) => {
+                    let singular = taxonomy_singular_name(&term_field(term, "taxonomy"))?;
+                    let link = wprs_feeds::permalinks::get_term_feed_link(ctx, term)?;
+                    let tname = term_field(term, "name");
+                    let title = format_feed_title(
+                        &feed_arg_bytes(&args, b"taxtitle"),
+                        &[&name, &sep, &tname, singular],
+                    );
+                    Some((title, link))
+                }
+                _ => None,
             }
-            _ => None,
+        } else {
+            None
         }
     } else if f.is_author {
-        let id = paged(main, "author");
-        let display = user_display_name(ctx, id)?;
-        let link = wprs_feeds::permalinks::get_author_feed_link(ctx, id)?;
-        Some((
-            [name.as_slice(), b" &raquo; Posts by ", &display, b" Feed"].concat(),
-            link,
-        ))
+        let show_author_feed = apply_filters(
+            ctx,
+            "feed_links_extra_show_author_feed",
+            Value::Bool(true),
+            &[],
+        )
+        .to_bool();
+        if show_author_feed {
+            let id = paged(main, "author");
+            let display = user_display_name(ctx, id)?;
+            let link = wprs_feeds::permalinks::get_author_feed_link(ctx, id)?;
+            let title = format_feed_title(
+                &feed_arg_bytes(&args, b"authortitle"),
+                &[&name, &sep, &display],
+            );
+            Some((title, link))
+        } else {
+            None
+        }
     } else if f.is_search {
-        let raw = search_query(ctx, main, false)?;
-        let link = wprs_feeds::permalinks::get_search_feed_link(ctx, &raw)?;
-        Some((
-            [
-                name.as_slice(),
-                b" &raquo; Search Results for &#8220;",
-                &raw,
-                b"&#8221; Feed",
-            ]
-            .concat(),
-            link,
-        ))
+        let show_search_feed = apply_filters(
+            ctx,
+            "feed_links_extra_show_search_feed",
+            Value::Bool(true),
+            &[],
+        )
+        .to_bool();
+        if show_search_feed {
+            let raw = search_query(ctx, main, false)?;
+            let link = wprs_feeds::permalinks::get_search_feed_link(ctx, &raw)?;
+            let title =
+                format_feed_title(&feed_arg_bytes(&args, b"searchtitle"), &[&name, &sep, &raw]);
+            Some((title, link))
+        } else {
+            None
+        }
     } else {
         None
     };
@@ -2124,33 +2299,46 @@ pub(crate) fn styles_for_blocks_cache<C: ThemeContext>(
 
 /// get_site_icon_url( $size ) for the current site.
 pub fn site_icon_url<C: ThemeContext>(ctx: &mut C, size: i64) -> Result<Vec<u8>, ThemeError> {
-    require_unhooked(ctx, "get_site_icon_url")?;
+    site_icon_url_with(ctx, size, b"", 0)
+}
+
+/// get_site_icon_url( $size, $url, $blog_id ) for the current site.
+pub fn site_icon_url_with<C: ThemeContext>(
+    ctx: &mut C,
+    size: i64,
+    fallback_url: &[u8],
+    blog_id: i64,
+) -> Result<Vec<u8>, ThemeError> {
+    let mut url = fallback_url.to_vec();
     let id = wprs_options::get(ctx, "site_icon", None)?.to_int();
-    if id == 0 {
-        return Ok(Vec::new());
-    }
-    if size >= 512 {
-        return Ok(
+    if id != 0 {
+        let attachment_url = if size >= 512 {
             crate::attachment::wp_get_attachment_image_src(ctx, id, b"full")?
-                .map(|(url, ..)| url)
-                .unwrap_or_default(),
-        );
+                .map(|(u, ..)| u)
+                .unwrap_or_default()
+        } else {
+            crate::attachment::image_url_for_box(ctx, id, size, size)?.unwrap_or_default()
+        };
+        if !attachment_url.is_empty() {
+            url = attachment_url;
+        }
     }
-    Ok(crate::attachment::image_url_for_box(ctx, id, size, size)?.unwrap_or_default())
+    let filtered = apply_filters(
+        ctx,
+        "get_site_icon_url",
+        Value::String(url),
+        &[Value::Int(size), Value::Int(blog_id)],
+    );
+    Ok(filtered.to_string_bytes())
 }
 
 /// wp_site_icon(): the icon link and meta tags.
-pub(crate) fn site_icon_tags<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+pub fn site_icon_tags<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     // has_site_icon(): (bool) get_site_icon_url( 512 ).
-    let id = wprs_options::get(ctx, "site_icon", None)?.to_int();
-    if id == 0 {
-        return Ok(Vec::new());
-    }
-    require_unhooked(ctx, "site_icon_meta_tags")?;
     if site_icon_url(ctx, 512)?.is_empty() {
         return Ok(Vec::new());
     }
-    let mut out = Vec::new();
+    let mut meta_tags = PhpArray::new();
     for (size, template) in [
         (32, "<link rel=\"icon\" href=\"{}\" sizes=\"32x32\" />"),
         (192, "<link rel=\"icon\" href=\"{}\" sizes=\"192x192\" />"),
@@ -2165,7 +2353,22 @@ pub(crate) fn site_icon_tags<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, Th
             continue;
         }
         let url = String::from_utf8_lossy(&esc_url(ctx, &url)?).into_owned();
-        out.extend(template.replace("{}", &url).into_bytes());
+        let idx = meta_tags.iter().count() as i64;
+        meta_tags.insert(
+            Key::Int(idx),
+            Value::String(template.replace("{}", &url).into_bytes()),
+        );
+    }
+    let filtered = apply_filters(ctx, "site_icon_meta_tags", Value::Array(meta_tags), &[]);
+    let Value::Array(tags) = filtered else {
+        return unsupported("non-array site_icon_meta_tags result");
+    };
+    let mut out = Vec::new();
+    for (_, tag) in tags.iter() {
+        if !tag.to_bool() {
+            continue;
+        }
+        out.extend_from_slice(&tag.to_string_bytes());
         out.push(b'\n');
     }
     Ok(out)

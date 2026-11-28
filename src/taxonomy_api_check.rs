@@ -13354,6 +13354,667 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "general_template_hooks_ops" => {
+            use std::sync::{
+                Arc,
+                atomic::{AtomicBool, Ordering},
+            };
+            use wprs_hooks::Callback;
+            use wprs_query::QueryContext;
+            use wprs_query::wp_query::{QueriedObject, WpQuery};
+            use wprs_theme::ThemeContext;
+
+            let orig_main = ctx.theme_state().main.clone();
+            let prefix = ctx.table_prefix().to_string();
+
+            // 1. single_cat_title, get_the_archive_title_prefix, get_the_archive_title, get_the_archive_description
+            let mut q_cat = WpQuery::default();
+            q_cat.flags.is_category = true;
+            q_cat
+                .vars
+                .insert(Key::from_bytes(b"cat".to_vec()), Value::Int(1));
+            ctx.theme_state().main = Some(q_cat.clone());
+
+            ctx.hooks().add(
+                "single_cat_title",
+                "gt_cat",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        s.extend_from_slice(b" [cat]");
+                        Value::String(s)
+                    }),
+                },
+            );
+            let cat_title =
+                wprs_theme::classic::general::single_term_title_with(ctx, b"Cat: ", false)
+                    .map_err(|e| {
+                        QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str()))
+                    })?;
+            ctx.hooks().remove("single_cat_title", "gt_cat", 10);
+
+            ctx.hooks().add(
+                "get_the_archive_title_prefix",
+                "gt_pref",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _| Value::String(b"CatPref:".to_vec())),
+                },
+            );
+            ctx.hooks().add(
+                "get_the_archive_title",
+                "gt_arch",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let t = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let o = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let p = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([b"[".as_slice(), &t, b"|", &o, b"|", &p, b"]"].concat())
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "get_the_archive_description",
+                "gt_desc",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _| Value::String(b"filtered-archive-desc".to_vec())),
+                },
+            );
+            let archive_title = wprs_theme::classic::general::get_the_archive_title(ctx)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            let archive_desc = wprs_theme::classic::general::get_the_archive_description(ctx)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks()
+                .remove("get_the_archive_title_prefix", "gt_pref", 10);
+            ctx.hooks().remove("get_the_archive_title", "gt_arch", 10);
+            ctx.hooks()
+                .remove("get_the_archive_description", "gt_desc", 10);
+
+            // 2. single_tag_title
+            let tag_sql = format!(
+                "SELECT t.term_id FROM {prefix}terms t INNER JOIN {prefix}term_taxonomy tt ON t.term_id = tt.term_id WHERE tt.taxonomy = 'post_tag' ORDER BY t.term_id ASC LIMIT 1"
+            );
+            let tag_id: i64 = ctx
+                .query_column(&tag_sql)?
+                .into_iter()
+                .next()
+                .and_then(|b| String::from_utf8_lossy(&b).trim().parse().ok())
+                .unwrap_or(0);
+            let mut q_tag = WpQuery::default();
+            let tag_title = if tag_id > 0 {
+                q_tag.flags.is_tag = true;
+                q_tag
+                    .vars
+                    .insert(Key::from_bytes(b"tag_id".to_vec()), Value::Int(tag_id));
+                ctx.theme_state().main = Some(q_tag.clone());
+                ctx.hooks().add(
+                    "single_tag_title",
+                    "gt_tag",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_ctx, args| {
+                            let mut s =
+                                args.first().map(Value::to_string_bytes).unwrap_or_default();
+                            s.extend_from_slice(b" [tag]");
+                            Value::String(s)
+                        }),
+                    },
+                );
+                let res =
+                    wprs_theme::classic::general::single_term_title_with(ctx, b"Tag: ", false)
+                        .map_err(|e| {
+                            QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str()))
+                        })?;
+                ctx.hooks().remove("single_tag_title", "gt_tag", 10);
+                res
+            } else {
+                None
+            };
+
+            // 3. single_term_title
+            let mut q_tax = WpQuery::default();
+            q_tax.flags.is_tax = true;
+            q_tax.tax_query.queried_terms.push((
+                "category".to_string(),
+                vec![Value::Int(1)],
+                "term_id".to_string(),
+            ));
+            ctx.theme_state().main = Some(q_tax.clone());
+            ctx.hooks().add(
+                "single_term_title",
+                "gt_term",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        s.extend_from_slice(b" [term]");
+                        Value::String(s)
+                    }),
+                },
+            );
+            let term_title =
+                wprs_theme::classic::general::single_term_title_with(ctx, b"Term: ", false)
+                    .map_err(|e| {
+                        QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str()))
+                    })?;
+            ctx.hooks().remove("single_term_title", "gt_term", 10);
+
+            // 4. get_site_icon_url & site_icon_meta_tags
+            ctx.hooks().add(
+                "get_site_icon_url",
+                "gt_icon_url",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let size = args.get(1).map(Value::to_int).unwrap_or(0);
+                        let bid = args.get(2).map(Value::to_int).unwrap_or(0);
+                        Value::String(
+                            format!("https://cdn.example.test/icon-{size}-{bid}.png").into_bytes(),
+                        )
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "site_icon_meta_tags",
+                "gt_icon_tags",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let idx = arr.iter().count() as i64;
+                        arr.insert(
+                            Key::Int(idx),
+                            Value::String(
+                                b"<link rel=\"mask-icon\" href=\"https://cdn.example.test/mask.svg\" />"
+                                    .to_vec(),
+                            ),
+                        );
+                        arr.insert(Key::Int(idx + 1), Value::String(Vec::new()));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let site_icon_32 = wprs_theme::page::site_icon_url_with(ctx, 32, b"", 0)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            let site_icon_tags = wprs_theme::page::site_icon_tags(ctx)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks().remove("get_site_icon_url", "gt_icon_url", 10);
+            ctx.hooks()
+                .remove("site_icon_meta_tags", "gt_icon_tags", 10);
+
+            // 5. get_custom_logo_image_attributes & get_custom_logo
+            ctx.theme_state().main = Some(WpQuery::default());
+            let img_sql = format!(
+                "SELECT ID FROM {prefix}posts WHERE post_type = 'attachment' AND post_mime_type LIKE 'image/%' ORDER BY ID ASC LIMIT 1"
+            );
+            let img_id: i64 = ctx
+                .query_column(&img_sql)?
+                .into_iter()
+                .next()
+                .and_then(|b| String::from_utf8_lossy(&b).trim().parse().ok())
+                .unwrap_or(0);
+            ctx.hooks().add(
+                "theme_mod_custom_logo",
+                "gt_logo_mod",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(move |_ctx, _| Value::Int(img_id)),
+                },
+            );
+            ctx.hooks().add(
+                "get_custom_logo_image_attributes",
+                "gt_logo_attr",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let cid = args.get(1).map(Value::to_int).unwrap_or(0);
+                        let bid = args.get(2).map(Value::to_int).unwrap_or(0);
+                        arr.insert(
+                            Key::from_bytes(b"data-test".to_vec()),
+                            Value::String(format!("logo-{cid}-{bid}").into_bytes()),
+                        );
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "get_custom_logo",
+                "gt_logo_html",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let h = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let bid = args.get(1).map(Value::to_int).unwrap_or(0);
+                        Value::String(
+                            [b"[".as_slice(), &h, b"|", bid.to_string().as_bytes(), b"]"].concat(),
+                        )
+                    }),
+                },
+            );
+            let custom_logo = wprs_theme::classic::mods::get_custom_logo(ctx)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks()
+                .remove("theme_mod_custom_logo", "gt_logo_mod", 10);
+            ctx.hooks()
+                .remove("get_custom_logo_image_attributes", "gt_logo_attr", 10);
+            ctx.hooks().remove("get_custom_logo", "gt_logo_html", 10);
+
+            // 6. paginate_links & paginate_links_output
+            ctx.hooks().add(
+                "paginate_links",
+                "gt_pg_link",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        s.extend_from_slice(b"#pg");
+                        Value::String(s)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "paginate_links_output",
+                "gt_pg_out",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let r = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let total = match args.get(1) {
+                            Some(Value::Array(a)) => a
+                                .get(&Key::from_bytes(b"total".to_vec()))
+                                .map(Value::to_int)
+                                .unwrap_or(0),
+                            _ => 0,
+                        };
+                        Value::String(
+                            [
+                                format!("<nav class=\"pg\" data-total=\"{total}\">").as_bytes(),
+                                &r,
+                                b"</nav>",
+                            ]
+                            .concat(),
+                        )
+                    }),
+                },
+            );
+            let paginated = wprs_theme::query_loop::paginate_links(
+                ctx,
+                b"https://example.test/items/%_%",
+                b"?p=%#%",
+                5,
+                2,
+                Some(1),
+                Vec::new(),
+                &wprs_theme::query_loop::Paginate {
+                    prev_next: Some((b"Prev", b"Next")),
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks().remove("paginate_links", "gt_pg_link", 10);
+            ctx.hooks().remove("paginate_links_output", "gt_pg_out", 10);
+
+            // 7. feed_links_args, feed_links_show_posts_feed, feed_links_show_comments_feed
+            ctx.hooks().add(
+                "feed_links_args",
+                "gt_fl_args",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        arr.insert(
+                            Key::from_bytes(b"separator".to_vec()),
+                            Value::String(b"|".to_vec()),
+                        );
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let fl_both = wprs_theme::page::feed_links(ctx)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks().add(
+                "feed_links_show_posts_feed",
+                "gt_fl_no_posts",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _| Value::Bool(false)),
+                },
+            );
+            let fl_no_posts = wprs_theme::page::feed_links(ctx)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks()
+                .remove("feed_links_show_posts_feed", "gt_fl_no_posts", 10);
+            ctx.hooks().add(
+                "feed_links_show_comments_feed",
+                "gt_fl_no_comments",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _| Value::Bool(false)),
+                },
+            );
+            let fl_no_comments = wprs_theme::page::feed_links(ctx)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks()
+                .remove("feed_links_show_comments_feed", "gt_fl_no_comments", 10);
+            ctx.hooks().remove("feed_links_args", "gt_fl_args", 10);
+
+            // 8. feed_links_extra_args & feed_links_extra_show_*
+            ctx.hooks().add(
+                "feed_links_extra_args",
+                "gt_fle_args",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        arr.insert(
+                            Key::from_bytes(b"separator".to_vec()),
+                            Value::String(b"|".to_vec()),
+                        );
+                        Value::Array(arr)
+                    }),
+                },
+            );
+
+            // Category
+            let (cat_obj, _) = wprs_query::wp_query::get_queried_object(ctx, &q_cat)?;
+            let extra_cat_on = wprs_theme::page::feed_links_extra(ctx, &q_cat, &cat_obj)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks().add(
+                "feed_links_extra_show_category_feed",
+                "gt_fle_cat_off",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _| Value::Bool(false)),
+                },
+            );
+            let extra_cat_off = wprs_theme::page::feed_links_extra(ctx, &q_cat, &cat_obj)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks()
+                .remove("feed_links_extra_show_category_feed", "gt_fle_cat_off", 10);
+
+            // Tag
+            let (extra_tag_on, extra_tag_off) = if tag_id > 0 {
+                let (tag_obj, _) = wprs_query::wp_query::get_queried_object(ctx, &q_tag)?;
+                let on =
+                    wprs_theme::page::feed_links_extra(ctx, &q_tag, &tag_obj).map_err(|e| {
+                        QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str()))
+                    })?;
+                ctx.hooks().add(
+                    "feed_links_extra_show_tag_feed",
+                    "gt_fle_tag_off",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_ctx, _| Value::Bool(false)),
+                    },
+                );
+                let off =
+                    wprs_theme::page::feed_links_extra(ctx, &q_tag, &tag_obj).map_err(|e| {
+                        QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str()))
+                    })?;
+                ctx.hooks()
+                    .remove("feed_links_extra_show_tag_feed", "gt_fle_tag_off", 10);
+                (on, off)
+            } else {
+                (Vec::new(), Vec::new())
+            };
+
+            // Tax
+            let (tax_obj, _) = wprs_query::wp_query::get_queried_object(ctx, &q_tax)?;
+            let extra_tax_on = wprs_theme::page::feed_links_extra(ctx, &q_tax, &tax_obj)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks().add(
+                "feed_links_extra_show_tax_feed",
+                "gt_fle_tax_off",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _| Value::Bool(false)),
+                },
+            );
+            let extra_tax_off = wprs_theme::page::feed_links_extra(ctx, &q_tax, &tax_obj)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks()
+                .remove("feed_links_extra_show_tax_feed", "gt_fle_tax_off", 10);
+
+            // Singular post comments feed
+            let mut q_single = WpQuery::default();
+            q_single.flags.is_singular = true;
+            let post1 = wprs_query::cache::get_post(ctx, 1)?;
+            let single_obj = post1.map(QueriedObject::Post);
+            let extra_single_on = wprs_theme::page::feed_links_extra(ctx, &q_single, &single_obj)
+                .map_err(|e| {
+                QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str()))
+            })?;
+            ctx.hooks().add(
+                "feed_links_extra_show_post_comments_feed",
+                "gt_fle_single_off",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _| Value::Bool(false)),
+                },
+            );
+            let extra_single_off = wprs_theme::page::feed_links_extra(ctx, &q_single, &single_obj)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks().remove(
+                "feed_links_extra_show_post_comments_feed",
+                "gt_fle_single_off",
+                10,
+            );
+
+            // Author
+            let mut q_author = WpQuery::default();
+            q_author.flags.is_author = true;
+            q_author
+                .vars
+                .insert(Key::from_bytes(b"author".to_vec()), Value::Int(1));
+            let extra_author_on = wprs_theme::page::feed_links_extra(ctx, &q_author, &None)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks().add(
+                "feed_links_extra_show_author_feed",
+                "gt_fle_author_off",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _| Value::Bool(false)),
+                },
+            );
+            let extra_author_off = wprs_theme::page::feed_links_extra(ctx, &q_author, &None)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks()
+                .remove("feed_links_extra_show_author_feed", "gt_fle_author_off", 10);
+
+            // Search
+            let mut q_search = WpQuery::default();
+            q_search.flags.is_search = true;
+            q_search.vars.insert(
+                Key::from_bytes(b"s".to_vec()),
+                Value::String(b"hello".to_vec()),
+            );
+            let extra_search_on = wprs_theme::page::feed_links_extra(ctx, &q_search, &None)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks().add(
+                "feed_links_extra_show_search_feed",
+                "gt_fle_search_off",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _| Value::Bool(false)),
+                },
+            );
+            let extra_search_off = wprs_theme::page::feed_links_extra(ctx, &q_search, &None)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks()
+                .remove("feed_links_extra_show_search_feed", "gt_fle_search_off", 10);
+
+            // Post type archive
+            let mut q_pta = WpQuery::default();
+            q_pta.flags.is_post_type_archive = true;
+            let pta_fired = Arc::new(AtomicBool::new(false));
+            let pta_fired_cb = Arc::clone(&pta_fired);
+            ctx.hooks().add(
+                "feed_links_extra_show_post_type_archive_feed",
+                "gt_fle_pta_off",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(move |_ctx, _| {
+                        pta_fired_cb.store(true, Ordering::SeqCst);
+                        Value::Bool(false)
+                    }),
+                },
+            );
+            let extra_pta_off = wprs_theme::page::feed_links_extra(ctx, &q_pta, &None)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks().remove(
+                "feed_links_extra_show_post_type_archive_feed",
+                "gt_fle_pta_off",
+                10,
+            );
+
+            ctx.hooks()
+                .remove("feed_links_extra_args", "gt_fle_args", 10);
+            ctx.theme_state().main = orig_main;
+
+            let mut out = PhpArray::new();
+            out.insert(
+                Key::from_bytes(b"cat_title".to_vec()),
+                cat_title.map_or(Value::Null, Value::String),
+            );
+            out.insert(
+                Key::from_bytes(b"archive_title".to_vec()),
+                Value::String(archive_title),
+            );
+            out.insert(
+                Key::from_bytes(b"archive_desc".to_vec()),
+                Value::String(archive_desc),
+            );
+            out.insert(
+                Key::from_bytes(b"tag_title".to_vec()),
+                tag_title.map_or(Value::Null, Value::String),
+            );
+            out.insert(
+                Key::from_bytes(b"term_title".to_vec()),
+                term_title.map_or(Value::Null, Value::String),
+            );
+            out.insert(
+                Key::from_bytes(b"site_icon_32".to_vec()),
+                Value::String(site_icon_32),
+            );
+            out.insert(
+                Key::from_bytes(b"site_icon_tags".to_vec()),
+                Value::String(site_icon_tags),
+            );
+            out.insert(
+                Key::from_bytes(b"custom_logo".to_vec()),
+                Value::String(custom_logo),
+            );
+            out.insert(
+                Key::from_bytes(b"paginated".to_vec()),
+                paginated.map_or(Value::Null, Value::String),
+            );
+            out.insert(Key::from_bytes(b"fl_both".to_vec()), Value::String(fl_both));
+            out.insert(
+                Key::from_bytes(b"fl_no_posts".to_vec()),
+                Value::String(fl_no_posts),
+            );
+            out.insert(
+                Key::from_bytes(b"fl_no_comments".to_vec()),
+                Value::String(fl_no_comments),
+            );
+            out.insert(
+                Key::from_bytes(b"extra_cat_on".to_vec()),
+                Value::String(extra_cat_on),
+            );
+            out.insert(
+                Key::from_bytes(b"extra_cat_off".to_vec()),
+                Value::String(extra_cat_off),
+            );
+            out.insert(
+                Key::from_bytes(b"extra_tag_on".to_vec()),
+                Value::String(extra_tag_on),
+            );
+            out.insert(
+                Key::from_bytes(b"extra_tag_off".to_vec()),
+                Value::String(extra_tag_off),
+            );
+            out.insert(
+                Key::from_bytes(b"extra_tax_on".to_vec()),
+                Value::String(extra_tax_on),
+            );
+            out.insert(
+                Key::from_bytes(b"extra_tax_off".to_vec()),
+                Value::String(extra_tax_off),
+            );
+            out.insert(
+                Key::from_bytes(b"extra_single_on".to_vec()),
+                Value::String(extra_single_on),
+            );
+            out.insert(
+                Key::from_bytes(b"extra_single_off".to_vec()),
+                Value::String(extra_single_off),
+            );
+            out.insert(
+                Key::from_bytes(b"extra_author_on".to_vec()),
+                Value::String(extra_author_on),
+            );
+            out.insert(
+                Key::from_bytes(b"extra_author_off".to_vec()),
+                Value::String(extra_author_off),
+            );
+            out.insert(
+                Key::from_bytes(b"extra_search_on".to_vec()),
+                Value::String(extra_search_on),
+            );
+            out.insert(
+                Key::from_bytes(b"extra_search_off".to_vec()),
+                Value::String(extra_search_off),
+            );
+            out.insert(
+                Key::from_bytes(b"extra_pta_off".to_vec()),
+                Value::String(extra_pta_off),
+            );
+            out.insert(
+                Key::from_bytes(b"pta_fired".to_vec()),
+                Value::Bool(pta_fired.load(Ordering::SeqCst)),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

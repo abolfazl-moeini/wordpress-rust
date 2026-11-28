@@ -7360,6 +7360,235 @@ foreach ($input['calls'] as $case) {
             ];
             break;
         }
+        case 'general_template_hooks_ops': {
+            global $wp_query, $wpdb;
+            $orig_query = $wp_query;
+
+            // 1. single_cat_title, get_the_archive_title_prefix, get_the_archive_title, get_the_archive_description
+            $q = new WP_Query();
+            $q->is_category = true;
+            $q->set('cat', 1);
+            $q->queried_object = get_term(1, 'category');
+            $q->queried_object_id = 1;
+            $wp_query = $q;
+
+            $cat_cb = function ($t) { return $t . ' [cat]'; };
+            add_filter('single_cat_title', $cat_cb);
+            $cat_title = single_cat_title('Cat: ', false);
+            remove_filter('single_cat_title', $cat_cb);
+
+            $pref_cb = function ($p) { return 'CatPref:'; };
+            $arch_cb = function ($title, $orig, $prefix) { return "[{$title}|{$orig}|{$prefix}]"; };
+            $desc_cb = function ($d) { return 'filtered-archive-desc'; };
+            add_filter('get_the_archive_title_prefix', $pref_cb);
+            add_filter('get_the_archive_title', $arch_cb, 10, 3);
+            add_filter('get_the_archive_description', $desc_cb);
+            $archive_title = get_the_archive_title();
+            $archive_desc = get_the_archive_description();
+            remove_filter('get_the_archive_title_prefix', $pref_cb);
+            remove_filter('get_the_archive_title', $arch_cb, 10);
+            remove_filter('get_the_archive_description', $desc_cb);
+
+            // 2. single_tag_title
+            $tag_id = (int) $wpdb->get_var("SELECT t.term_id FROM {$wpdb->terms} t INNER JOIN {$wpdb->term_taxonomy} tt ON t.term_id = tt.term_id WHERE tt.taxonomy = 'post_tag' ORDER BY t.term_id ASC LIMIT 1");
+            $tag_title = null;
+            if ($tag_id > 0) {
+                $q_tag = new WP_Query();
+                $q_tag->is_tag = true;
+                $q_tag->set('tag_id', $tag_id);
+                $q_tag->queried_object = get_term($tag_id, 'post_tag');
+                $q_tag->queried_object_id = $tag_id;
+                $wp_query = $q_tag;
+                $tag_cb = function ($t) { return $t . ' [tag]'; };
+                add_filter('single_tag_title', $tag_cb);
+                $tag_title = single_tag_title('Tag: ', false);
+                remove_filter('single_tag_title', $tag_cb);
+            }
+
+            // 3. single_term_title
+            $q_tax = new WP_Query();
+            $q_tax->is_tax = true;
+            $q_tax->queried_object = get_term(1, 'category');
+            $q_tax->queried_object_id = 1;
+            $wp_query = $q_tax;
+            $term_cb = function ($t) { return $t . ' [term]'; };
+            add_filter('single_term_title', $term_cb);
+            $term_title = single_term_title('Term: ', false);
+            remove_filter('single_term_title', $term_cb);
+
+            // 4. get_site_icon_url & site_icon_meta_tags
+            $icon_url_cb = function ($url, $size, $blog_id) {
+                return 'https://cdn.example.test/icon-' . $size . '-' . $blog_id . '.png';
+            };
+            $icon_tags_cb = function ($tags) {
+                $tags[] = '<link rel="mask-icon" href="https://cdn.example.test/mask.svg" />';
+                $tags[] = '';
+                return $tags;
+            };
+            add_filter('get_site_icon_url', $icon_url_cb, 10, 3);
+            add_filter('site_icon_meta_tags', $icon_tags_cb);
+            $site_icon_32 = get_site_icon_url(32, '', 0);
+            ob_start();
+            wp_site_icon();
+            $site_icon_tags = ob_get_clean();
+            remove_filter('get_site_icon_url', $icon_url_cb, 10);
+            remove_filter('site_icon_meta_tags', $icon_tags_cb);
+
+            // 5. get_custom_logo_image_attributes & get_custom_logo
+            $wp_query = new WP_Query();
+            $img_id = (int) $wpdb->get_var("SELECT ID FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_mime_type LIKE 'image/%' ORDER BY ID ASC LIMIT 1");
+            $mod_cb = function () use ($img_id) { return $img_id; };
+            $logo_attr_cb = function ($attrs, $cid, $bid) {
+                $attrs['data-test'] = 'logo-' . $cid . '-' . $bid;
+                return $attrs;
+            };
+            $logo_html_cb = function ($html, $bid) {
+                return '[' . $html . '|' . $bid . ']';
+            };
+            add_filter('theme_mod_custom_logo', $mod_cb);
+            add_filter('get_custom_logo_image_attributes', $logo_attr_cb, 10, 3);
+            add_filter('get_custom_logo', $logo_html_cb, 10, 2);
+            $custom_logo = get_custom_logo();
+            remove_filter('theme_mod_custom_logo', $mod_cb);
+            remove_filter('get_custom_logo_image_attributes', $logo_attr_cb, 10);
+            remove_filter('get_custom_logo', $logo_html_cb, 10);
+
+            // 6. paginate_links & paginate_links_output
+            $pg_link_cb = function ($link) { return $link . '#pg'; };
+            $pg_out_cb = function ($r, $args) {
+                return '<nav class="pg" data-total="' . $args['total'] . '">' . $r . '</nav>';
+            };
+            add_filter('paginate_links', $pg_link_cb);
+            add_filter('paginate_links_output', $pg_out_cb, 10, 2);
+            $paginated = paginate_links([
+                'base' => 'https://example.test/items/%_%',
+                'format' => '?p=%#%',
+                'total' => 5,
+                'current' => 2,
+                'prev_next' => true,
+                'prev_text' => 'Prev',
+                'next_text' => 'Next',
+                'mid_size' => 1,
+                'add_args' => [],
+            ]);
+            remove_filter('paginate_links', $pg_link_cb);
+            remove_filter('paginate_links_output', $pg_out_cb, 10);
+
+            // 7. feed_links_args, feed_links_show_posts_feed, feed_links_show_comments_feed
+            $fl_args_cb = function ($args) { $args['separator'] = '|'; return $args; };
+            add_filter('feed_links_args', $fl_args_cb);
+            ob_start(); feed_links(); $fl_both = ob_get_clean();
+            add_filter('feed_links_show_posts_feed', '__return_false');
+            ob_start(); feed_links(); $fl_no_posts = ob_get_clean();
+            remove_filter('feed_links_show_posts_feed', '__return_false');
+            add_filter('feed_links_show_comments_feed', '__return_false');
+            ob_start(); feed_links(); $fl_no_comments = ob_get_clean();
+            remove_filter('feed_links_show_comments_feed', '__return_false');
+            remove_filter('feed_links_args', $fl_args_cb);
+
+            // 8. feed_links_extra_args & feed_links_extra_show_*
+            $fle_args_cb = function ($args) { $args['separator'] = '|'; return $args; };
+            add_filter('feed_links_extra_args', $fle_args_cb);
+
+            // Category
+            $wp_query = $q;
+            ob_start(); feed_links_extra(); $extra_cat_on = ob_get_clean();
+            add_filter('feed_links_extra_show_category_feed', '__return_false');
+            ob_start(); feed_links_extra(); $extra_cat_off = ob_get_clean();
+            remove_filter('feed_links_extra_show_category_feed', '__return_false');
+
+            // Tag
+            $extra_tag_on = '';
+            $extra_tag_off = '';
+            if ($tag_id > 0) {
+                $wp_query = $q_tag;
+                ob_start(); feed_links_extra(); $extra_tag_on = ob_get_clean();
+                add_filter('feed_links_extra_show_tag_feed', '__return_false');
+                ob_start(); feed_links_extra(); $extra_tag_off = ob_get_clean();
+                remove_filter('feed_links_extra_show_tag_feed', '__return_false');
+            }
+
+            // Tax
+            $wp_query = $q_tax;
+            ob_start(); feed_links_extra(); $extra_tax_on = ob_get_clean();
+            add_filter('feed_links_extra_show_tax_feed', '__return_false');
+            ob_start(); feed_links_extra(); $extra_tax_off = ob_get_clean();
+            remove_filter('feed_links_extra_show_tax_feed', '__return_false');
+
+            // Singular post comments feed
+            $q_single = new WP_Query();
+            $q_single->is_singular = true;
+            $q_single->queried_object = get_post(1);
+            $q_single->queried_object_id = 1;
+            $wp_query = $q_single;
+            ob_start(); feed_links_extra(); $extra_single_on = ob_get_clean();
+            add_filter('feed_links_extra_show_post_comments_feed', '__return_false');
+            ob_start(); feed_links_extra(); $extra_single_off = ob_get_clean();
+            remove_filter('feed_links_extra_show_post_comments_feed', '__return_false');
+
+            // Author
+            $q_author = new WP_Query();
+            $q_author->is_author = true;
+            $q_author->set('author', 1);
+            $wp_query = $q_author;
+            ob_start(); feed_links_extra(); $extra_author_on = ob_get_clean();
+            add_filter('feed_links_extra_show_author_feed', '__return_false');
+            ob_start(); feed_links_extra(); $extra_author_off = ob_get_clean();
+            remove_filter('feed_links_extra_show_author_feed', '__return_false');
+
+            // Search
+            $q_search = new WP_Query();
+            $q_search->is_search = true;
+            $q_search->set('s', 'hello');
+            $wp_query = $q_search;
+            ob_start(); feed_links_extra(); $extra_search_on = ob_get_clean();
+            add_filter('feed_links_extra_show_search_feed', '__return_false');
+            ob_start(); feed_links_extra(); $extra_search_off = ob_get_clean();
+            remove_filter('feed_links_extra_show_search_feed', '__return_false');
+
+            // Post type archive
+            $q_pta = new WP_Query();
+            $q_pta->is_post_type_archive = true;
+            $wp_query = $q_pta;
+            $pta_fired = false;
+            $pta_cb = function () use (&$pta_fired) { $pta_fired = true; return false; };
+            add_filter('feed_links_extra_show_post_type_archive_feed', $pta_cb);
+            ob_start(); feed_links_extra(); $extra_pta_off = ob_get_clean();
+            remove_filter('feed_links_extra_show_post_type_archive_feed', $pta_cb);
+
+            remove_filter('feed_links_extra_args', $fle_args_cb);
+            $wp_query = $orig_query;
+
+            $val = [
+                'cat_title' => $cat_title,
+                'archive_title' => $archive_title,
+                'archive_desc' => $archive_desc,
+                'tag_title' => $tag_title,
+                'term_title' => $term_title,
+                'site_icon_32' => $site_icon_32,
+                'site_icon_tags' => $site_icon_tags,
+                'custom_logo' => $custom_logo,
+                'paginated' => $paginated,
+                'fl_both' => $fl_both,
+                'fl_no_posts' => $fl_no_posts,
+                'fl_no_comments' => $fl_no_comments,
+                'extra_cat_on' => $extra_cat_on,
+                'extra_cat_off' => $extra_cat_off,
+                'extra_tag_on' => $extra_tag_on,
+                'extra_tag_off' => $extra_tag_off,
+                'extra_tax_on' => $extra_tax_on,
+                'extra_tax_off' => $extra_tax_off,
+                'extra_single_on' => $extra_single_on,
+                'extra_single_off' => $extra_single_off,
+                'extra_author_on' => $extra_author_on,
+                'extra_author_off' => $extra_author_off,
+                'extra_search_on' => $extra_search_on,
+                'extra_search_off' => $extra_search_off,
+                'extra_pta_off' => $extra_pta_off,
+                'pta_fired' => $pta_fired,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
