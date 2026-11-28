@@ -432,6 +432,246 @@ function wprs_xmlrpc_hooks($sc) {
     }
     throw new RuntimeException('unknown xmlrpc_hooks op: ' . $op);
 }
+function wprs_custom_partial_cb($partial) {
+    return 'rendered:' . $partial->id;
+}
+function wprs_customize_api($sc) {
+    require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+    require_once ABSPATH . WPINC . '/class-wp-customize-setting.php';
+    require_once ABSPATH . WPINC . '/customize/class-wp-customize-filter-setting.php';
+    $op = $sc['op'] ?? '';
+    if ($op === 'partial_basic') {
+        $mgr = new WP_Customize_Manager();
+        $sr = $mgr->selective_refresh;
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        $mgr->add_setting('blogname');
+        $mgr->add_setting('nav_menu_instance');
+        $mgr->add_setting('forbidden_setting', ['capability' => 'nonexistent_cap_xyz']);
+        try {
+            $p = new WP_Customize_Partial($sr, $sc['id'], $sc['args'] ?? []);
+            $ret = [
+                'id_data' => $p->id_data(),
+                'json' => $p->json(),
+                'render' => $p->render(),
+                'cap_ok' => $p->check_capabilities(),
+            ];
+        } finally {
+            wp_set_current_user($prev_user);
+        }
+        return $ret;
+    }
+    if ($op === 'partial_render_filters') {
+        $mgr = new WP_Customize_Manager();
+        $sr = $mgr->selective_refresh;
+        $cb1 = static fn($r) => $r . '|global';
+        $cb2 = static fn($r) => $r . '|specific';
+        add_filter('customize_partial_render', $cb1, 10, 3);
+        add_filter('customize_partial_render_blogname', $cb2, 10, 3);
+        try {
+            $p = new WP_Customize_Partial($sr, 'blogname', ['render_callback' => static fn($partial) => 'base:' . $partial->id]);
+            $out = $p->render();
+        } finally {
+            remove_filter('customize_partial_render', $cb1, 10);
+            remove_filter('customize_partial_render_blogname', $cb2, 10);
+        }
+        return $out;
+    }
+    if ($op === 'selective_refresh') {
+        $mgr = new WP_Customize_Manager();
+        $sr = new WP_Customize_Selective_Refresh($mgr);
+        $sr->add_partial('blogname', ['selector' => '.site-title']);
+        $class_seen = [];
+        $cb_args = static fn($args, $id) => str_starts_with($id, 'dyn_') ? ['selector' => '.' . $id] : $args;
+        $cb_cls = static function ($cls, $id) use (&$class_seen) { $class_seen[] = $id; return $cls; };
+        add_filter('customize_dynamic_partial_args', $cb_args, 10, 2);
+        add_filter('customize_dynamic_partial_class', $cb_cls, 10, 3);
+        try {
+            $added = $sr->add_dynamic_partials(['blogname', 'dyn_one', 'skip_me']);
+        } finally {
+            remove_filter('customize_dynamic_partial_args', $cb_args, 10);
+            remove_filter('customize_dynamic_partial_class', $cb_cls, 10);
+        }
+        $has_dyn = null !== $sr->get_partial('dyn_one');
+        $has_skip = null !== $sr->get_partial('skip_me');
+        $before_count = count($sr->partials());
+        $sr->remove_partial('dyn_one');
+        $after_count = count($sr->partials());
+        $sr->init_preview();
+        $sr->enqueue_preview_scripts();
+        $rp = new ReflectionProperty($sr, 'current_partial_id');
+        $rp->setAccessible(true);
+        $rp->setValue($sr, 'blogname');
+        $err_ret = $sr->handle_error(2, 'Sample warning', 'file.php', 42);
+        $re = new ReflectionProperty($sr, 'triggered_errors');
+        $re->setAccessible(true);
+        return [
+            'added_ids' => array_map(static fn($p) => $p->id, $added),
+            'class_seen' => $class_seen,
+            'has_dyn' => $has_dyn,
+            'has_skip' => $has_skip,
+            'before_count' => $before_count,
+            'after_count' => $after_count,
+            'err_ret' => $err_ret,
+            'err_count' => count($re->getValue($sr)),
+            'script_enqueued' => wp_script_is('customize-selective-refresh', 'enqueued'),
+        ];
+    }
+    if ($op === 'filter_setting_update') {
+        $mgr = new WP_Customize_Manager();
+        $s = new WP_Customize_Filter_Setting($mgr, 'fs_test');
+        return $s->update('ignored');
+    }
+    if ($op === 'manager_registries') {
+        $mgr = new WP_Customize_Manager();
+        $mgr->add_setting('my_setting', ['default' => 'hello']);
+        $cb = static fn($args, $id) => str_starts_with($id, 'dyn_set_') ? ['type' => 'option'] : $args;
+        add_filter('customize_dynamic_setting_args', $cb, 10, 2);
+        try {
+            $dyn_added = $mgr->add_dynamic_settings(['my_setting', 'dyn_set_1', 'ignored_set']);
+        } finally {
+            remove_filter('customize_dynamic_setting_args', $cb, 10);
+        }
+        $mgr->add_panel('p1');
+        $mgr->register_panel_type('WP_Customize_Panel');
+        $mgr->add_section('s1');
+        $mgr->register_section_type('WP_Customize_Section');
+        $mgr->add_control('c1');
+        $mgr->register_control_type('WP_Customize_Control');
+        $before = [
+            'settings' => array_values(array_map(static fn($s) => $s->id, $mgr->settings())),
+            'panels' => array_values(array_map(static fn($p) => $p->id, $mgr->panels())),
+            'sections' => array_values(array_map(static fn($s) => $s->id, $mgr->sections())),
+            'controls' => array_values(array_map(static fn($c) => $c->id, $mgr->controls())),
+            'containers' => count($mgr->containers()),
+            'dyn_added' => array_values(array_map(static fn($s) => $s->id, $dyn_added)),
+            'has_s' => null !== $mgr->get_setting('my_setting'),
+            'has_p' => null !== $mgr->get_panel('p1'),
+            'has_sec' => null !== $mgr->get_section('s1'),
+            'has_c' => null !== $mgr->get_control('c1'),
+        ];
+        $mgr->remove_setting('dyn_set_1');
+        $mgr->remove_panel('p1');
+        $mgr->remove_section('s1');
+        $mgr->remove_control('c1');
+        return [
+            'before' => $before,
+            'after_removed' => [
+                'has_dyn_s' => null !== $mgr->get_setting('dyn_set_1'),
+                'has_p' => null !== $mgr->get_panel('p1'),
+                'has_sec' => null !== $mgr->get_section('s1'),
+                'has_c' => null !== $mgr->get_control('c1'),
+            ],
+        ];
+    }
+    if ($op === 'manager_post_values') {
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        $mgr = new WP_Customize_Manager();
+        $fired = [];
+        $cb1 = static function () use (&$fired) { $fired[] = 'specific'; };
+        $cb2 = static function ($id) use (&$fired) { $fired[] = 'generic:' . $id; };
+        add_action('customize_post_value_set_blogname', $cb1, 10, 2);
+        add_action('customize_post_value_set', $cb2, 10, 3);
+        try {
+            $mgr->set_post_value('blogname', 'New Site Title');
+            $unsanitized = $mgr->unsanitized_post_values();
+            $s_hit = new WP_Customize_Setting($mgr, 'blogname');
+            $s_miss = new WP_Customize_Setting($mgr, 'missing_key');
+            $pv_hit = $mgr->post_value($s_hit, 'fallback');
+            $pv_miss = $mgr->post_value($s_miss, 'fallback');
+        } finally {
+            remove_action('customize_post_value_set_blogname', $cb1, 10);
+            remove_action('customize_post_value_set', $cb2, 10);
+            wp_set_current_user($prev_user);
+        }
+        return [
+            'fired' => $fired,
+            'unsanitized_blogname' => $unsanitized['blogname'] ?? null,
+            'pv_hit' => $pv_hit,
+            'pv_miss' => $pv_miss,
+        ];
+    }
+    if ($op === 'manager_validity_and_urls') {
+        $mgr = new WP_Customize_Manager([
+            'changeset_uuid' => '11111111-2222-3333-4444-555555555555',
+            'messenger_channel' => 'preview-0',
+        ]);
+        $valid_true = $mgr->prepare_setting_validity_for_js(true);
+        $err = new WP_Error('invalid', 'Bad value.', 'extra');
+        $err->add('invalid', 'Try again.');
+        $valid_err = $mgr->prepare_setting_validity_for_js($err);
+
+        $home = home_url('/');
+        $state_ok = $mgr->add_state_query_params($home . 'sample/');
+        $state_ext = $mgr->add_state_query_params('https://evil.example/x');
+
+        $mgr->set_preview_url($home . 'about/');
+        $prev_ok = $mgr->get_preview_url();
+        $mgr->set_preview_url('https://evil.example/x');
+        $prev_bad = $mgr->get_preview_url();
+
+        $mgr->set_return_url($home . 'wp-admin/');
+        $ret_ok = $mgr->get_return_url();
+
+        $old_ua = $_SERVER['HTTP_USER_AGENT'] ?? null;
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148';
+        $ios_iphone = $mgr->is_ios();
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)';
+        $ios_desktop = $mgr->is_ios();
+        if ($old_ua === null) { unset($_SERVER['HTTP_USER_AGENT']); } else { $_SERVER['HTTP_USER_AGENT'] = $old_ua; }
+
+        $old_pagenow = $GLOBALS['pagenow'] ?? null;
+        $GLOBALS['pagenow'] = 'customize.php';
+        $hb_on = $mgr->add_customize_screen_to_heartbeat_settings([]);
+        $GLOBALS['pagenow'] = 'index.php';
+        $hb_off = $mgr->add_customize_screen_to_heartbeat_settings([]);
+        if ($old_pagenow === null) { unset($GLOBALS['pagenow']); } else { $GLOBALS['pagenow'] = $old_pagenow; }
+
+        $rp_rev = new ReflectionProperty($mgr, 'store_changeset_revision');
+        $rp_rev->setAccessible(true);
+        $cs_post = (object) ['post_type' => 'customize_changeset'];
+        $reg_post = (object) ['post_type' => 'post'];
+        $rp_rev->setValue($mgr, true);
+        $rev_cs_true = $mgr->_filter_revision_post_has_changed(false, null, $cs_post);
+        $rp_rev->setValue($mgr, false);
+        $rev_cs_false = $mgr->_filter_revision_post_has_changed(true, null, $cs_post);
+        $rev_post = $mgr->_filter_revision_post_has_changed(true, null, $reg_post);
+
+        $dep404 = [];
+        $cb_dep = static function ($fn, $rep, $ver) use (&$dep404) { $dep404[] = [$fn, $rep, $ver]; };
+        add_action('deprecated_function_run', $cb_dep, 10, 3);
+        try { $mgr->customize_preview_override_404_status(); } finally { remove_action('deprecated_function_run', $cb_dep, 10); }
+
+        $cs_id = wp_insert_post(['post_type' => 'customize_changeset', 'post_status' => 'auto-draft', 'post_content' => '{}']);
+        $caps_cs = $mgr->grant_edit_post_capability_for_changeset(['edit_posts'], 'edit_post', 1, [$cs_id]);
+        $caps_other = $mgr->grant_edit_post_capability_for_changeset(['edit_posts'], 'edit_post', 1, [1]);
+        wp_delete_post($cs_id, true);
+
+        return [
+            'valid_true' => $valid_true,
+            'valid_err' => $valid_err,
+            'state_ok' => $state_ok,
+            'state_ext' => $state_ext,
+            'prev_ok' => $prev_ok,
+            'prev_bad' => $prev_bad,
+            'ret_ok' => $ret_ok,
+            'ios_iphone' => $ios_iphone,
+            'ios_desktop' => $ios_desktop,
+            'hb_on' => $hb_on,
+            'hb_off' => $hb_off,
+            'rev' => [$rev_cs_true, $rev_cs_false, $rev_post],
+            'dep404' => $dep404,
+            'theme_name' => $mgr->theme()->display('Name'),
+            'current_theme' => $mgr->current_theme('ignored'),
+            'template_root' => $mgr->get_template_root(),
+            'stylesheet_root' => $mgr->get_stylesheet_root(),
+            'caps_cs' => $caps_cs,
+            'caps_other' => $caps_other,
+        ];
+    }
+    throw new RuntimeException('unknown customize_api op: ' . $op);
+}
 /** One _wp_batch_update_comment_type() / _wp_check_for_scheduled_update_comment_type() scenario (see comment_maintenance.rs). */
 function wprs_comment_type_batch($sc) {
     global $wpdb;

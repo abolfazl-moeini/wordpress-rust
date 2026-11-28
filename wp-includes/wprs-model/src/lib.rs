@@ -9,6 +9,7 @@ pub mod comment_object;
 #[path = "wp_comment_query.rs"]
 pub mod comment_query;
 pub mod core_widgets;
+pub mod customize;
 #[path = "wp_customize_manager.rs"]
 pub mod customize_manager;
 #[path = "wp_customize_widgets.rs"]

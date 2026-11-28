@@ -10,6 +10,9 @@ use std::path::Path;
 use std::sync::Arc;
 use wprs_theme::classic::{self, datetime, general};
 
+#[path = "customize_api.rs"]
+mod customize_api;
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn text_json(bytes: Vec<u8>) -> Json {
@@ -208,6 +211,9 @@ fn call(
             .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_xmlrpc_hooks" => {
             crate::xmlrpc::scenario_hooks(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_customize_api" => {
+            customize_api::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,

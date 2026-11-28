@@ -357,6 +357,9 @@ def cases(native, root, local, binary, config, selected):
                         [{'path': '/', 'ops': COMMENT_TYPE_OPS, 'the_post': False}]))
     if selected is None or selected == 'theme:tags-pings':
         out.append(_run_pings(native, root, local, binary, config))
+    if selected is None or selected == 'theme:tags-customize':
+        items = [{'path': '/', 'ops': CUSTOMIZE_OPS, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-customize', CUSTOMIZE_OPS, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
@@ -766,6 +769,20 @@ def _ping_ops(base, uploads):
     ):
         ops.append(_op('wprs_xmlrpc_hooks', sc))
     return ops
+
+
+CUSTOMIZE_OPS = [
+    _op('wprs_customize_api', {'op': 'partial_basic', 'id': 'blogname', 'args': {'selector': '.site-title', 'render_callback': 'wprs_custom_partial_cb'}}),
+    _op('wprs_customize_api', {'op': 'partial_basic', 'id': 'nav_menu_instance[123][abc]', 'args': {'settings': 'blogname', 'container_inclusive': True, 'fallback_refresh': False}}),
+    _op('wprs_customize_api', {'op': 'partial_basic', 'id': 'forbidden_partial', 'args': {'settings': ['blogname', 'forbidden_setting']}}),
+    _op('wprs_customize_api', {'op': 'partial_basic', 'id': 'cap_fail', 'args': {'settings': ['blogname'], 'capability': 'nonexistent_cap'}}),
+    _op('wprs_customize_api', {'op': 'partial_render_filters'}),
+    _op('wprs_customize_api', {'op': 'selective_refresh'}),
+    _op('wprs_customize_api', {'op': 'filter_setting_update'}),
+    _op('wprs_customize_api', {'op': 'manager_registries'}),
+    _op('wprs_customize_api', {'op': 'manager_post_values'}),
+    _op('wprs_customize_api', {'op': 'manager_validity_and_urls'}),
+]
 
 
 PING_OPTIONS = ('blogname', 'ping_sites')
