@@ -6,10 +6,14 @@
 //!
 //! Image bytes written by the editor differ from PHP's GD/Imagick output
 //! (SPEC §2.3); dimensions, file names and stored metadata are ported.
+#[path = "formatting.rs"]
 pub mod accents;
 pub mod avif;
+#[path = "media/editor.rs"]
 pub mod editor;
+#[path = "media/embed.rs"]
 pub mod embed;
+#[path = "admin_includes/image.rs"]
 pub mod exif;
 pub mod filename;
 pub mod getid3_extra;
@@ -18,12 +22,15 @@ pub mod getid3_handler;
 pub mod getid3_lib;
 pub mod getid3_modules;
 pub mod getid3_tables;
+#[path = "admin_includes/media.rs"]
 pub mod id3;
 pub mod image;
+#[path = "functions.rs"]
 pub mod mime;
 pub mod pclzip;
 pub mod pclzip_archive;
 pub mod pclzip_ops;
+#[path = "media/srcset.rs"]
 pub mod srcset;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

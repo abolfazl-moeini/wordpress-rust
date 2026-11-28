@@ -5,89 +5,139 @@
 extern crate self as wprs_theme;
 
 mod accordion;
+#[path = "link_template/adjacent_posts.rs"]
 pub mod adjacent_posts;
+#[path = "admin_bar/core.rs"]
 pub mod admin_bar;
+#[path = "blocks/archives.rs"]
 pub mod archives;
 mod assets;
 pub mod attachment;
 pub mod author_template;
+#[path = "block_supports/settings.rs"]
 pub mod block_settings;
+#[path = "block_template_utils/templates.rs"]
 pub mod block_templates;
+#[path = "block_supports/block_visibility.rs"]
 pub mod block_visibility;
 pub mod blocks;
+#[path = "blocks/breadcrumbs.rs"]
 mod breadcrumbs;
 pub mod bundled;
 mod button;
+#[path = "blocks/calendar.rs"]
 pub mod calendar;
 mod canonical;
+#[path = "block_template.rs"]
 pub mod canvas;
+#[path = "blocks/categories.rs"]
 mod categories;
 pub mod classic;
+#[path = "feed_rss2_comments.rs"]
 pub mod comment_feed;
+#[path = "comment_template.rs"]
 pub mod comment_tags;
 pub mod comments;
+#[path = "block_supports/custom_css.rs"]
 pub mod custom_css;
 pub mod customize_preview;
 pub mod date;
+#[path = "wp_duotone.rs"]
 pub mod duotone;
+#[path = "block_supports/elements.rs"]
 pub mod elements;
+#[path = "blocks/post_excerpt.rs"]
 mod excerpt;
 pub mod files;
+#[path = "blocks/footnotes.rs"]
 mod footnotes;
+#[path = "blocks/gallery.rs"]
 mod gallery;
+#[path = "media/gallery_shortcode.rs"]
 pub mod gallery_shortcode;
 pub mod global_styles;
 pub mod interactivity;
+#[path = "blocks/latest_comments.rs"]
 mod latest_comments;
+#[path = "blocks/latest_posts.rs"]
 mod latest_posts;
+#[path = "block_supports/layout.rs"]
 pub mod layout;
+#[path = "blocks/legacy_widget.rs"]
 mod legacy_widget;
+#[path = "blocks/image.rs"]
 pub mod lightbox;
+#[path = "link_template/echo.rs"]
 pub mod link_echo;
+#[path = "blocks/loginout.rs"]
 mod loginout;
+#[path = "media/filters.rs"]
 pub mod media_filters;
+#[path = "blocks/media_text.rs"]
 mod media_text;
 mod navigation;
 mod navigation_items;
+#[path = "blocks/navigation_link.rs"]
 mod navigation_link;
 mod overlay_close;
+#[path = "template_canvas.rs"]
 pub mod page;
 pub mod patterns;
 mod playlist;
+#[path = "media/playlist_shortcode.rs"]
 pub mod playlist_shortcode;
 mod post_author;
+#[path = "blocks/post_featured_image.rs"]
 mod post_featured_image;
 pub(crate) mod post_navigation;
+#[path = "blocks/post_time_to_read.rs"]
 mod post_time_to_read;
+#[path = "link_template/posts_links.rs"]
 pub mod posts_links;
 pub mod query_loop;
+#[path = "blocks/read_more.rs"]
 mod read_more;
+#[path = "canonical/redirect.rs"]
 pub mod redirect;
+#[path = "blocks/block.rs"]
 mod reusable_block;
+#[path = "blocks/rss.rs"]
 mod rss;
+#[path = "wp_script_modules.rs"]
 pub mod script_modules;
+#[path = "blocks/search.rs"]
 mod search;
+#[path = "blocks/site_logo.rs"]
 mod site_logo;
+#[path = "block_supports/states.rs"]
 pub mod states;
 pub mod style_engine;
 mod styles;
 pub mod stylesheet;
 pub mod supports;
 mod tabs;
+#[path = "blocks/tag_cloud.rs"]
 mod tag_cloud;
+#[path = "template/api.rs"]
 pub mod template_api;
 pub use tag_cloud::php_float;
 pub mod template;
 mod term_blocks;
+#[path = "wp_term_query.rs"]
 mod term_query;
+#[path = "blocks/term_template.rs"]
 mod term_template;
 mod terms;
+#[path = "theme/features.rs"]
 pub mod theme_features;
 pub mod theme_info;
 pub mod theme_json;
 pub mod typography;
+#[path = "block_supports/block_style_variations.rs"]
 pub mod variations;
+#[path = "blocks/video.rs"]
 mod video;
+#[path = "blocks/widget_group.rs"]
 mod widget_group;
 mod widgets;
 
