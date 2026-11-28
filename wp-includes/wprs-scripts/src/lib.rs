@@ -10,11 +10,15 @@
 //! wp_default_styles ([`defaults`]). Enqueueing any other handle, loading
 //! strategies, conditional or alternate items, inline styles, script
 //! translations and non-concatenated style tags are refused explicitly.
+#[path = "script_loader/defaults.rs"]
 pub mod defaults;
 pub mod deps;
 pub mod functions;
+#[path = "script_loader/functions.rs"]
 pub mod loader_functions;
+#[path = "wp_script_modules/registry.rs"]
 pub mod module_registry;
+#[path = "wp_script_modules/defaults.rs"]
 pub mod modules;
 
 use std::collections::HashMap;

@@ -9,30 +9,46 @@
 //! ported and raise [`RestError::Unsupported`] before any output is produced.
 //! Routes that are registered by core but not ported also raise Unsupported,
 //! so an unported endpoint is never reported as `rest_no_route`.
+#[path = "endpoints/wp_rest_application_passwords_controller.rs"]
 mod application_passwords;
 pub mod auth_cookies;
+#[path = "wp_rest_server/batch.rs"]
 mod batch;
+#[path = "endpoints/wp_rest_block_patterns_controller.rs"]
 mod block_patterns;
+#[path = "endpoints/wp_rest_block_renderer_controller.rs"]
 mod block_renderer;
+#[path = "endpoints/wp_rest_block_types_controller.rs"]
 mod block_types;
+#[path = "comment/delete.rs"]
 mod comment_deletes;
 pub use comment_deletes::{
     delete_or_trash_comment, force_delete_comment, set_comment_status, spam_comment, trash_comment,
     unspam_comment, untrash_comment, update_comment_count,
 };
+#[path = "comment/note_meta.rs"]
 mod comment_note_meta;
+#[path = "endpoints/wp_rest_comments_controller/write.rs"]
 mod comment_writes;
+#[path = "endpoints/wp_rest_comments_controller/read.rs"]
 mod comments;
+#[path = "wp_rest_controller.rs"]
 pub mod controller;
 pub mod cron;
 pub mod meta_fields;
 pub mod post_formats;
+#[path = "post/meta.rs"]
 pub mod post_meta;
+#[path = "wp_rest_request/core.rs"]
 pub mod request;
 pub mod response;
+#[path = "rest_api/helpers.rs"]
 pub mod rest_misc;
+#[path = "revision/api.rs"]
 pub mod revisions_api;
+#[path = "rest_api/schema.rs"]
 pub mod schema;
+#[path = "wp_rest_server/registry.rs"]
 pub mod server_registry;
 pub mod user_counts;
 pub use cron::wp_cron;
@@ -41,14 +57,17 @@ pub use cron::{
     wp_schedule_update_user_counts,
 };
 mod abilities;
+#[path = "default_filters.rs"]
 mod cron_core_hooks;
 mod discovery;
 mod font_families;
 mod gated;
+#[path = "endpoints/wp_rest_global_styles_controller.rs"]
 mod global_styles;
 mod handlers;
 mod icons;
 pub use global_styles::get_or_create_user_global_styles_post_id;
+#[path = "wp_rest_server/index.rs"]
 mod index;
 pub use post_deletes::{
     wp_delete_post, wp_delete_post_for_ajax, wp_delete_post_unforced,
@@ -62,52 +81,77 @@ pub use post_save::{
 pub use post_writes::KsesFiltersRemoved;
 pub use users_delete::wp_delete_user;
 pub mod json;
+#[path = "endpoints/wp_rest_attachments_controller/read.rs"]
 mod media;
+#[path = "endpoints/wp_rest_attachments_controller/edit.rs"]
 mod media_edit;
+#[path = "endpoints/wp_rest_attachments_controller/sideload.rs"]
 mod media_sideload;
+#[path = "endpoints/wp_rest_attachments_controller/upload.rs"]
 pub mod media_writes;
+#[path = "endpoints/wp_rest_menu_items_controller.rs"]
 mod menu_items;
 pub use menu_items::{nav_menu_item_menu, save_nav_menu_item_move, wp_update_nav_menu_item};
 pub mod navigation_fallback;
+#[path = "taxonomy.rs"]
 mod object_terms;
 pub use object_terms::{
     ObjectTerm, term_exists, wp_delete_object_term_relationships, wp_remove_object_terms,
     wp_set_object_terms_mixed,
 };
 pub mod oembed;
+#[path = "rest_api/options.rs"]
 mod options;
 mod params;
+#[path = "endpoints/wp_rest_plugins_controller.rs"]
 mod plugins;
+#[path = "post/api_writes.rs"]
 pub mod post_api_writes;
 mod post_deletes;
+#[path = "endpoints/wp_rest_posts_controller/save.rs"]
 mod post_save;
+#[path = "revision/post_updated.rs"]
 mod post_updates;
 mod post_writes;
+#[path = "endpoints/wp_rest_posts_controller/read.rs"]
 mod posts;
+#[path = "query.rs"]
 pub mod query_api;
 mod registries;
 mod revisions;
 pub mod routes;
 mod search;
 pub mod search_controller;
+#[path = "endpoints/wp_rest_settings_controller.rs"]
 mod settings;
+#[path = "endpoints/wp_rest_sidebars_controller/read.rs"]
 mod sidebars;
+#[path = "endpoints/wp_rest_sidebars_controller/controller.rs"]
 pub mod sidebars_controller;
+#[path = "user/api.rs"]
 pub mod user_api;
 pub use sidebars::{registered_sidebars, retrieve_widgets};
+#[path = "endpoints/wp_rest_site_health_controller.rs"]
 mod site_health;
+#[path = "post/site_terms.rs"]
 mod site_terms;
+#[path = "endpoints/wp_rest_templates_controller.rs"]
 mod templates;
 mod term_writes;
 mod widget_media;
+#[path = "endpoints/wp_rest_widget_types_controller/read.rs"]
 mod widget_types;
+#[path = "endpoints/wp_rest_widget_types_controller/controller.rs"]
 pub mod widget_types_controller;
 mod widget_update;
 pub use widget_update::{
     factory_has as widget_factory_has, factory_update as widget_factory_update,
 };
+#[path = "endpoints/wp_rest_widgets_controller/write.rs"]
 mod widget_writes;
+#[path = "endpoints/wp_rest_widgets_controller/read.rs"]
 mod widgets;
+#[path = "endpoints/wp_rest_widgets_controller/controller.rs"]
 pub mod widgets_controller;
 pub use term_writes::wp_get_nav_menu_object_id;
 pub use term_writes::{
@@ -116,15 +160,20 @@ pub use term_writes::{
     wp_update_term,
 };
 pub mod ability_categories;
+#[path = "endpoints/wp_rest_attachments_controller/controller.rs"]
 pub mod attachments_controller;
+#[path = "endpoints/wp_rest_block_directory_controller.rs"]
 mod block_directory;
 pub mod taxonomy_controllers;
+#[path = "endpoints/wp_rest_terms_controller/read.rs"]
 mod terms;
+#[path = "endpoints/wp_rest_themes_controller.rs"]
 mod themes;
 mod type_objects;
 pub use type_objects::{PostTypeObject, TaxonomyObject, post_type_object, taxonomy_object};
 pub mod url;
 mod url_details;
+#[path = "user/requests.rs"]
 pub mod user_requests;
 pub use user_requests::{
     REQUEST_TYPES, UserRequest, get_user_request, mark_user_request_admin_notified,
@@ -133,10 +182,15 @@ pub use user_requests::{
     wp_personal_data_cleanup_requests, wp_privacy_account_request_confirmed,
     wp_privacy_completed_request,
 };
+#[path = "endpoints/wp_rest_users_controller/read.rs"]
 mod users;
+#[path = "endpoints/wp_rest_users_controller/create.rs"]
 mod users_create;
+#[path = "endpoints/wp_rest_users_controller/delete.rs"]
 mod users_delete;
+#[path = "endpoints/wp_rest_users_controller/update.rs"]
 mod users_update;
+#[path = "endpoints/wp_rest_view_config_controller.rs"]
 mod view_config;
 
 use indexmap::IndexMap;

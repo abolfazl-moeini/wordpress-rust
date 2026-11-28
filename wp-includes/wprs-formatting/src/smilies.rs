@@ -6,8 +6,7 @@ use std::sync::{Arc, LazyLock};
 use wprs_hooks::apply_filters;
 use wprs_php::pcre::{self, PcreError};
 use wprs_php::{Key, PhpArray, Value};
-
-#[path = "smilies_table.rs"]
+#[path = "functions/smilies_table.rs"]
 mod smilies_table;
 
 #[derive(Debug, Default, Clone)]

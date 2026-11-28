@@ -2,18 +2,24 @@
 //! authenticated screens that are ported (wp-admin/admin.php,
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
 mod about;
+#[path = "admin_ajax.rs"]
 mod ajax;
 mod anonymous;
 mod authorize_application;
 mod block_editor_settings;
 mod boot_pages;
 mod comment;
+#[path = "includes/ajax_actions/comments.rs"]
 mod comment_ajax;
+#[path = "edit_comments/bulk.rs"]
 mod comments_bulk;
+#[path = "edit_comments/list.rs"]
 mod comments_list;
 pub(crate) mod cron;
 pub(crate) mod cross_origin;
+#[path = "includes/custom_background.rs"]
 pub(crate) mod custom_background;
+#[path = "includes/custom_image_header.rs"]
 pub(crate) mod custom_header;
 pub(crate) mod customize;
 mod customize_ajax;
@@ -25,40 +31,58 @@ mod edit_form_attachment;
 pub(crate) mod edit_form_blocks;
 mod editor;
 mod export;
+#[path = "includes/file/helpers.rs"]
 pub(crate) mod file_helpers;
+#[path = "includes/file/operations.rs"]
 pub(crate) mod file_ops;
+#[path = "includes/file_upload_upgrader.rs"]
 pub(crate) mod file_upload_upgrader;
+#[path = "includes/wp_filesystem_direct.rs"]
 pub(crate) mod filesystem_direct;
 pub(crate) mod filesystem_remote;
+#[path = "options_general.rs"]
 mod general;
 mod iframe_assets;
+#[path = "includes/image_edit.rs"]
 pub(crate) mod image_edit;
+#[path = "import.rs"]
 mod importers;
 mod links;
+#[path = "includes/wp_list_table/base.rs"]
 mod list_table;
+#[path = "includes/wp_list_table/api.rs"]
 pub(crate) mod list_table_api;
 pub(crate) mod list_table_subclasses_api;
+#[path = "media_new.rs"]
 pub(crate) mod media;
 pub(crate) mod media_ajax;
 mod media_enqueue;
+#[path = "includes/media/helpers.rs"]
 pub(crate) mod media_helpers;
 pub(crate) mod media_hooks_widgets;
 mod media_list;
+#[path = "includes/wp_media_list_table.rs"]
 pub(crate) mod media_list_table;
 pub(crate) mod media_ops;
 mod media_upload;
 mod menu;
 mod misc;
+#[path = "includes/misc/rewrite.rs"]
 pub(crate) mod misc_rewrite;
 mod nav_menus;
 pub(crate) mod options;
 pub(crate) mod page;
+#[path = "options_permalink/screen.rs"]
 mod permalink;
+#[path = "options_permalink/template.rs"]
 mod permalink_template;
+#[path = "includes/plugin.rs"]
 pub(crate) mod plugin_api;
 mod plugin_install;
 mod plugins;
+#[path = "includes/ajax_actions/posts.rs"]
 pub(crate) mod post_ajax;
+#[path = "includes/wp_posts_list_table.rs"]
 pub(crate) mod posts_list_table_api;
 mod pre_admin;
 mod privacy;
@@ -67,17 +91,23 @@ mod privacy_requests;
 pub(crate) mod profile;
 mod revision;
 mod routes;
+#[path = "includes/wp_screen/state.rs"]
 pub(crate) mod screen;
+#[path = "includes/ajax_actions/screen.rs"]
 mod screen_ajax;
 pub(crate) mod screen_post_api;
 mod screens;
+#[path = "options_reading.rs"]
 mod settings;
 mod site_editor;
 mod site_health;
+#[path = "includes/wp_site_icon.rs"]
 pub(crate) mod site_icon;
 pub(crate) mod taxonomy_media_helpers;
 pub(crate) mod template_misc_api;
+#[path = "edit_tags.rs"]
 pub(crate) mod terms;
+#[path = "includes/wp_terms_list_table.rs"]
 pub(crate) mod terms_list_table;
 mod text_diff;
 mod theme_editor;
@@ -92,8 +122,11 @@ mod update_core;
 pub(crate) mod upload;
 pub(crate) mod user_edit;
 mod users;
+#[path = "includes/ajax_actions/utility.rs"]
 pub(crate) mod utility_ajax;
+#[path = "includes/ajax_actions/widgets_menus.rs"]
 mod widgets_menus_ajax;
+#[path = "widgets.rs"]
 mod widgets_screen;
 mod wxr_import;
 
