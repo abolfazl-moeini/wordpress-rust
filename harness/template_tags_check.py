@@ -784,6 +784,10 @@ CUSTOMIZE_OPS = [
     _op('wprs_customize_api', {'op': 'manager_validity_and_urls'}),
     _op('wprs_customize_api', {'op': 'date_time_control'}),
     _op('wprs_customize_api', {'op': 'controls_and_sections'}),
+    _op('wprs_customize_api', {'op': 'nav_menu_setting'}),
+    _op('wprs_customize_api', {'op': 'nav_menu_item_setting'}),
+    _op('wprs_customize_api', {'op': 'nav_menus_manager'}),
+    _op('wprs_customize_api', {'op': 'nav_menus_queries_and_ajax'}),
 ]
 
 

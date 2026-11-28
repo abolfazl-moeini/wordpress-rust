@@ -9,6 +9,10 @@ use wprs_model::customize::controls::{
     WidgetFormCustomizeControl, nav_menu_control_json, nav_menus_panel_manage_columns,
 };
 use wprs_model::customize::manager::{CustomizeManager, filter_setting_update};
+use wprs_model::customize::nav_menus::{
+    CustomizeErrorInfo, CustomizeNavMenus, NavMenuItemResolver, NavMenuItemSetting,
+    NavMenuQueryTerm, NavMenuSetting,
+};
 use wprs_model::customize::selective_refresh::{CustomizePartial, CustomizeSelectiveRefresh};
 use wprs_php::{Key, PhpArray, Value};
 
@@ -656,6 +660,1128 @@ pub fn run(ctx: &mut Ctx, args: &[Json]) -> Result<Json, String> {
                 "nav_menu_json": value_to_json(&Value::Array(nav_menu_json)),
                 "item_json": value_to_json(&Value::Array(item_json)),
                 "custom_fields_fired": *custom_fields_fired.lock().unwrap_or_else(|e| e.into_inner()),
+            }))
+        }
+        "nav_menu_setting" => {
+            let err_no_nm = NavMenuSetting::new(false, "nav_menu[-1]", &PhpArray::new())
+                .err()
+                .map(Json::String)
+                .unwrap_or(Json::Null);
+            let err_bad_id = NavMenuSetting::new(true, "bad_id", &PhpArray::new())
+                .err()
+                .map(Json::String)
+                .unwrap_or(Json::Null);
+
+            let mut s = NavMenuSetting::new(true, "nav_menu[-5]", &PhpArray::new())
+                .map_err(|e| format!("unexpected err: {e}"))?;
+            let san_false = s.sanitize(ctx, &Value::Bool(false));
+            let san_str = s.sanitize(ctx, &text("nope"));
+            let mut empty_in = PhpArray::new();
+            empty_in.insert(key("name"), text("   "));
+            empty_in.insert(key("description"), text("<b>hi</b> there"));
+            empty_in.insert(key("parent"), Value::Int(-3));
+            empty_in.insert(key("auto_add"), Value::Int(1));
+            let san_empty = s.sanitize(ctx, &Value::Array(empty_in));
+            let mut norm_in = PhpArray::new();
+            norm_in.insert(key("name"), text("  Main & Top  "));
+            norm_in.insert(key("description"), text("Footer links"));
+            norm_in.insert(key("parent"), Value::Int(4));
+            norm_in.insert(key("auto_add"), Value::Bool(false));
+            norm_in.insert(key("extra"), Value::Int(1));
+            let san_norm = s.sanitize(ctx, &Value::Array(norm_in));
+
+            let mut base_opts = PhpArray::new();
+            let mut aa = PhpArray::new();
+            aa.insert(Key::Int(0), Value::Int(10));
+            base_opts.insert(key("auto_add"), Value::Array(aa));
+            let opts_added = s.filter_nav_menu_options_value(&base_opts, -5, true);
+            let opts_removed = s.filter_nav_menu_options_value(&opts_added, -5, false);
+
+            let dep_calls = Arc::new(Mutex::new(Vec::<Vec<String>>::new()));
+            let dref = Arc::clone(&dep_calls);
+            ctx.hooks.add(
+                "deprecated_function_run",
+                "wprs_nms_dep",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, a| {
+                        let row: Vec<String> = a
+                            .iter()
+                            .take(3)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .collect();
+                        if let Ok(mut g) = dref.lock() {
+                            g.push(row);
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let mk_name = |n: &str| {
+                let mut a = PhpArray::new();
+                a.insert(key("name"), text(n));
+                a
+            };
+            let cmp_lt = NavMenuSetting::sort_menus_by_orderby(
+                ctx,
+                "name",
+                &mk_name("Alpha"),
+                &mk_name("Beta"),
+            );
+            let cmp_eq = NavMenuSetting::sort_menus_by_orderby(
+                ctx,
+                "name",
+                &mk_name("Same"),
+                &mk_name("Same"),
+            );
+            let cmp_gt = NavMenuSetting::sort_menus_by_orderby(
+                ctx,
+                "name",
+                &mk_name("Zeta"),
+                &mk_name("Alpha"),
+            );
+            ctx.hooks
+                .remove("deprecated_function_run", "wprs_nms_dep", 10);
+
+            let empty_opts = PhpArray::new();
+            let val_default = s.value(|_| None, &empty_opts);
+            let mut pv = PhpArray::new();
+            pv.insert(key("name"), text("Preview Menu"));
+            pv.insert(key("description"), text("D"));
+            pv.insert(key("parent"), Value::Int(0));
+            pv.insert(key("auto_add"), Value::Bool(true));
+            s.post_value = Some(Value::Array(pv));
+            let prev1 = s.preview(|_| None, &empty_opts);
+            let prev2 = s.preview(|_| None, &empty_opts);
+            let val_preview = s.value(|_| None, &empty_opts);
+
+            let mut opt2 = PhpArray::new();
+            let mut aa2 = PhpArray::new();
+            aa2.insert(Key::Int(0), Value::Int(2));
+            opt2.insert(key("auto_add"), Value::Array(aa2));
+            let filtered_opts = s.filter_nav_menu_options(&opt2, |_| None);
+            let filtered_obj_hit = s.filter_wp_get_nav_menu_object(
+                ctx,
+                Value::Null,
+                &Value::Int(-5),
+                |_| None,
+                &empty_opts,
+            );
+            let filtered_obj_miss = s.filter_wp_get_nav_menu_object(
+                ctx,
+                text("orig"),
+                &text("-5"),
+                |_| None,
+                &empty_opts,
+            );
+            let mut zebra = PhpArray::new();
+            zebra.insert(key("term_id"), Value::Int(99));
+            zebra.insert(key("name"), text("Zebra"));
+            let mut sort_args = PhpArray::new();
+            sort_args.insert(key("orderby"), text("name"));
+            let filtered_menus: Vec<Json> = s
+                .filter_wp_get_nav_menus(ctx, vec![zebra], &sort_args, |_| None, &empty_opts)
+                .into_iter()
+                .map(|m| value_to_json(&Value::Array(m)))
+                .collect();
+
+            let mut s_clean = NavMenuSetting::new(true, "nav_menu[99999]", &PhpArray::new())
+                .map_err(|e| format!("unexpected err: {e}"))?;
+            let clean_prev = s_clean.preview(|_| None, &empty_opts);
+
+            // Update scenarios
+            let mut s_del_ph = NavMenuSetting::new(true, "nav_menu[-9]", &PhpArray::new())
+                .map_err(|e| format!("unexpected err: {e}"))?;
+            let del_ph_ok = s_del_ph.update(
+                &Value::Bool(false),
+                |_| Ok(()),
+                |_, _, _, _| Ok(1),
+                PhpArray::new,
+                |_| {},
+            );
+            let del_ph_resp =
+                s_del_ph.amend_customize_save_response(PhpArray::new(), |_| None, &empty_opts);
+
+            // Simulate term store for insert + collision rename + real delete
+            let mut store_menus: Vec<(i64, String, String, i64)> = Vec::new();
+            let stored_opts = std::cell::RefCell::new(PhpArray::new());
+            let mut next_term_id = 500i64;
+
+            let mut s_ins1 = NavMenuSetting::new(true, "nav_menu[-11]", &PhpArray::new())
+                .map_err(|e| format!("unexpected err: {e}"))?;
+            let mut ins1_val = PhpArray::new();
+            ins1_val.insert(key("name"), text("WprsTestMenu"));
+            ins1_val.insert(key("description"), text("Desc1"));
+            ins1_val.insert(key("parent"), Value::Int(0));
+            ins1_val.insert(key("auto_add"), Value::Bool(true));
+            let ins1_ok = s_ins1.update(
+                &Value::Array(ins1_val),
+                |_| Ok(()),
+                |_id, name, desc, parent| {
+                    if store_menus.iter().any(|(_, n, _, _)| n == name) {
+                        return Err(CustomizeErrorInfo::new("menu_exists", "Menu exists"));
+                    }
+                    let id = next_term_id;
+                    next_term_id += 1;
+                    store_menus.push((id, name.to_owned(), desc.to_owned(), parent));
+                    Ok(id)
+                },
+                || stored_opts.borrow().clone(),
+                |o| *stored_opts.borrow_mut() = o,
+            );
+            let mut ins1_resp = s_ins1.amend_customize_save_response(
+                PhpArray::new(),
+                |tid| {
+                    store_menus
+                        .iter()
+                        .find(|(id, _, _, _)| *id == tid)
+                        .map(|(id, n, d, p)| {
+                            let mut a = PhpArray::new();
+                            a.insert(key("term_id"), Value::Int(*id));
+                            a.insert(key("name"), text(n));
+                            a.insert(key("description"), text(d));
+                            a.insert(key("parent"), Value::Int(*p));
+                            a
+                        })
+                },
+                &stored_opts.borrow(),
+            );
+            if let Some(Value::Array(updates)) = ins1_resp.get_mut(&key("nav_menu_updates"))
+                && let Some(Value::Array(first)) = updates.get_mut(&Key::Int(0))
+            {
+                let tid = first
+                    .remove(&key("term_id"))
+                    .map(|v| v.to_int())
+                    .unwrap_or(0);
+                first.insert(key("term_id_positive"), Value::Bool(tid > 0));
+            }
+
+            let mut s_ins2 = NavMenuSetting::new(true, "nav_menu[-12]", &PhpArray::new())
+                .map_err(|e| format!("unexpected err: {e}"))?;
+            let mut ins2_val = PhpArray::new();
+            ins2_val.insert(key("name"), text("WprsTestMenu"));
+            ins2_val.insert(key("description"), text(""));
+            ins2_val.insert(key("parent"), Value::Int(0));
+            ins2_val.insert(key("auto_add"), Value::Bool(false));
+            let ins2_ok = s_ins2.update(
+                &Value::Array(ins2_val),
+                |_| Ok(()),
+                |_id, name, desc, parent| {
+                    if store_menus.iter().any(|(_, n, _, _)| n == name) {
+                        return Err(CustomizeErrorInfo::new("menu_exists", "Menu exists"));
+                    }
+                    let id = next_term_id;
+                    next_term_id += 1;
+                    store_menus.push((id, name.to_owned(), desc.to_owned(), parent));
+                    Ok(id)
+                },
+                || stored_opts.borrow().clone(),
+                |o| *stored_opts.borrow_mut() = o,
+            );
+            let ins2_name = store_menus
+                .iter()
+                .find(|(id, _, _, _)| *id == s_ins2.term_id)
+                .map(|(_, n, _, _)| n.clone())
+                .unwrap_or_default();
+
+            let mut s_del_real = NavMenuSetting::new(
+                true,
+                &format!("nav_menu[{}]", s_ins1.term_id),
+                &PhpArray::new(),
+            )
+            .map_err(|e| format!("unexpected err: {e}"))?;
+            let del_real_ok = s_del_real.update(
+                &Value::Bool(false),
+                |tid| {
+                    store_menus.retain(|(id, _, _, _)| *id != tid);
+                    Ok(())
+                },
+                |_, _, _, _| Ok(1),
+                || stored_opts.borrow().clone(),
+                |o| *stored_opts.borrow_mut() = o,
+            );
+
+            Ok(json!({
+                "err_no_nm": err_no_nm,
+                "err_bad_id": err_bad_id,
+                "san_false": value_to_json(&san_false),
+                "san_str": value_to_json(&san_str),
+                "san_empty": value_to_json(&san_empty),
+                "san_norm": value_to_json(&san_norm),
+                "opts_added": value_to_json(&Value::Array(opts_added)),
+                "opts_removed": value_to_json(&Value::Array(opts_removed)),
+                "cmp": [cmp_lt, cmp_eq, cmp_gt],
+                "dep_calls": dep_calls.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                "val_default": value_to_json(&val_default),
+                "prev": [prev1, prev2, clean_prev],
+                "val_preview": value_to_json(&val_preview),
+                "filtered_opts": value_to_json(&Value::Array(filtered_opts)),
+                "filtered_obj_hit": value_to_json(&filtered_obj_hit),
+                "filtered_obj_miss": value_to_json(&filtered_obj_miss),
+                "filtered_menus": filtered_menus,
+                "del_ph": [del_ph_ok, value_to_json(&Value::Array(del_ph_resp))],
+                "ins1": [ins1_ok, value_to_json(&Value::Array(ins1_resp))],
+                "ins2": [ins2_ok, ins2_name],
+                "del_real": [del_real_ok, s_del_real.update_status],
+            }))
+        }
+        "nav_menu_item_setting" => {
+            struct FixtureResolver {
+                post5_title: String,
+                post5_url: String,
+                cat1_name: String,
+                cat1_url: String,
+            }
+            impl NavMenuItemResolver for FixtureResolver {
+                fn post_title(&mut self, post_id: i64) -> Option<String> {
+                    (post_id == 5).then(|| self.post5_title.clone())
+                }
+                fn post_permalink(&mut self, post_id: i64) -> Option<String> {
+                    (post_id == 5).then(|| self.post5_url.clone())
+                }
+                fn post_nav_menu_ids(&mut self, _post_id: i64) -> Vec<i64> {
+                    Vec::new()
+                }
+                fn term_name(&mut self, term_id: i64, taxonomy: &str) -> Option<String> {
+                    (term_id == 1 && taxonomy == "category").then(|| self.cat1_name.clone())
+                }
+                fn term_link(&mut self, term_id: i64, taxonomy: &str) -> Option<String> {
+                    (term_id == 1 && taxonomy == "category").then(|| self.cat1_url.clone())
+                }
+                fn post_type_exists(&self, post_type: &str) -> bool {
+                    matches!(post_type, "post" | "page" | "attachment")
+                }
+                fn post_type_singular_label(&self, post_type: &str) -> Option<String> {
+                    match post_type {
+                        "post" => Some("Post".to_owned()),
+                        "page" => Some("Page".to_owned()),
+                        _ => None,
+                    }
+                }
+                fn post_type_archives_label(&self, post_type: &str) -> Option<String> {
+                    match post_type {
+                        "post" => Some("Post Archives".to_owned()),
+                        "page" => Some("Page Archives".to_owned()),
+                        _ => None,
+                    }
+                }
+                fn post_type_archive_link(&mut self, _post_type: &str) -> Option<String> {
+                    None
+                }
+                fn taxonomy_exists(&self, taxonomy: &str) -> bool {
+                    matches!(taxonomy, "category" | "post_tag")
+                }
+                fn taxonomy_singular_label(&self, taxonomy: &str) -> Option<String> {
+                    match taxonomy {
+                        "category" => Some("Category".to_owned()),
+                        "post_tag" => Some("Tag".to_owned()),
+                        _ => None,
+                    }
+                }
+                fn setup_nav_menu_item_post(&mut self, _post_id: i64) -> Option<(PhpArray, bool)> {
+                    None
+                }
+            }
+
+            let post5 = wprs_theme::classic::post::get_post(ctx, 5)
+                .map_err(|e| format!("{e}"))?
+                .ok_or_else(|| "fixture post 5 missing".to_owned())?;
+            let post5_title = post5
+                .iter()
+                .find(|(k, _)| k == "post_title")
+                .and_then(|(_, v)| v.as_ref())
+                .map(|b| String::from_utf8_lossy(b).into_owned())
+                .unwrap_or_default();
+            let post5_url = String::from_utf8_lossy(
+                &wprs_theme::classic::post::get_permalink_of(ctx, &post5)
+                    .map_err(|e| format!("{e}"))?,
+            )
+            .into_owned();
+            let prefix = ctx.database.prefix().to_owned();
+            let cat_rows = ctx
+                .database
+                .query_rows(
+                    &mut ctx.connection,
+                    &format!("SELECT name FROM {prefix}terms WHERE term_id = 1"),
+                )
+                .map_err(|e| format!("{e}"))?;
+            let cat1_name = cat_rows
+                .first()
+                .and_then(|r| r.first())
+                .and_then(|(_, v)| v.as_ref())
+                .map(|b| String::from_utf8_lossy(b).into_owned())
+                .unwrap_or_else(|| "Uncategorized".to_owned());
+            let home_url = String::from_utf8_lossy(
+                &wprs_theme::classic::general::home_url(ctx, "").map_err(|e| format!("{e}"))?,
+            )
+            .into_owned();
+            let mut resolver = FixtureResolver {
+                post5_title,
+                post5_url,
+                cat1_name,
+                cat1_url: format!("{home_url}/?cat=1"),
+            };
+
+            let err_no_nm = NavMenuItemSetting::new(
+                false,
+                "nav_menu_item[-1]",
+                &PhpArray::new(),
+                &mut resolver,
+            )
+            .err()
+            .map(Json::String)
+            .unwrap_or(Json::Null);
+            let err_bad_id =
+                NavMenuItemSetting::new(true, "bad_item", &PhpArray::new(), &mut resolver)
+                    .err()
+                    .map(Json::String)
+                    .unwrap_or(Json::Null);
+            let mut missing_args = PhpArray::new();
+            let mut missing_val = PhpArray::new();
+            missing_val.insert(key("title"), text("OnlyTitle"));
+            missing_args.insert(key("value"), Value::Array(missing_val));
+            let err_missing =
+                NavMenuItemSetting::new(true, "nav_menu_item[-2]", &missing_args, &mut resolver)
+                    .err()
+                    .map(Json::String)
+                    .unwrap_or(Json::Null);
+
+            let mut init_val = PhpArray::new();
+            init_val.insert(key("object_id"), text("5"));
+            init_val.insert(key("object"), text("post"));
+            init_val.insert(key("menu_item_parent"), text("0"));
+            init_val.insert(key("menu_order"), Value::Int(3));
+            init_val.insert(key("type"), text("post_type"));
+            init_val.insert(key("title"), text("My Link"));
+            init_val.insert(key("url"), text("https://example.com/"));
+            init_val.insert(key("target"), text("_blank"));
+            init_val.insert(key("attr_title"), text("Attr"));
+            init_val.insert(key("description"), text("Short desc"));
+            let mut cls = PhpArray::new();
+            cls.insert(Key::Int(0), text("cls-a"));
+            cls.insert(Key::Int(1), text("cls-b"));
+            init_val.insert(key("classes"), Value::Array(cls));
+            let mut xfn = PhpArray::new();
+            xfn.insert(Key::Int(0), text("noopener"));
+            xfn.insert(Key::Int(1), text("nofollow"));
+            init_val.insert(key("xfn"), Value::Array(xfn));
+            init_val.insert(key("post_status"), text("publish"));
+            init_val.insert(key("nav_menu_term_id"), text("10"));
+            init_val.insert(key("ID"), Value::Int(999));
+            init_val.insert(key("post_type"), text("nav_menu_item"));
+            let mut init_args = PhpArray::new();
+            init_args.insert(key("value"), Value::Array(init_val));
+
+            let mut item_s =
+                NavMenuItemSetting::new(true, "nav_menu_item[-7]", &init_args, &mut resolver)
+                    .map_err(|e| format!("unexpected err: {e}"))?;
+            let val_init = item_s.value(ctx, &mut resolver);
+            let js_val_init = item_s.js_value(ctx, &mut resolver);
+            item_s.flush_cached_value(10, -7);
+            let val_after_flush = item_s.value(ctx, &mut resolver);
+
+            let mk_item = |t: &str, o: &str, oid: i64| {
+                let mut a = PhpArray::new();
+                a.insert(key("type"), text(t));
+                a.insert(key("object"), text(o));
+                a.insert(key("object_id"), Value::Int(oid));
+                a
+            };
+            let type_labels = json!({
+                "post": item_s.get_type_label(&mk_item("post_type", "post", 0), &resolver),
+                "unknown_pt": item_s.get_type_label(&mk_item("post_type", "bogus_pt", 0), &resolver),
+                "cat": item_s.get_type_label(&mk_item("taxonomy", "category", 0), &resolver),
+                "unknown_tax": item_s.get_type_label(&mk_item("taxonomy", "bogus_tax", 0), &resolver),
+                "archive": item_s.get_type_label(&mk_item("post_type_archive", "post", 0), &resolver),
+                "custom": item_s.get_type_label(&mk_item("custom", "", 0), &resolver),
+            });
+            let orig_titles = json!({
+                "post5": item_s.get_original_title(ctx, &mk_item("post_type", "post", 5), &mut resolver),
+                "cat1": item_s.get_original_title(ctx, &mk_item("taxonomy", "category", 1), &mut resolver),
+                "archive": item_s.get_original_title(ctx, &mk_item("post_type_archive", "post", 0), &mut resolver),
+                "custom": item_s.get_original_title(ctx, &mk_item("custom", "", 0), &mut resolver),
+            });
+
+            let hooks_seen = Arc::new(Mutex::new(Vec::<String>::new()));
+            let add_tag_hook = |ctx: &mut Ctx, hook: &str, id: &str, suffix: &'static str| {
+                let hr = Arc::clone(&hooks_seen);
+                let hname = hook.to_owned();
+                ctx.hooks.add(
+                    hook,
+                    id,
+                    10,
+                    wprs_hooks::Callback {
+                        function: Arc::new(move |_, a| {
+                            if let Ok(mut g) = hr.lock() {
+                                g.push(hname.clone());
+                            }
+                            let s = a
+                                .first()
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            text(&format!("{s}{suffix}"))
+                        }),
+                        accepted_args: 1,
+                    },
+                );
+            };
+            add_tag_hook(ctx, "title_save_pre", "wprs_nmi_t", " [T]");
+            add_tag_hook(ctx, "excerpt_save_pre", "wprs_nmi_e", " [E]");
+            add_tag_hook(ctx, "content_save_pre", "wprs_nmi_c", " [C]");
+
+            let san_false = item_s.sanitize(ctx, &Value::Bool(false)).unwrap();
+            let san_str = item_s.sanitize(ctx, &text("bad")).unwrap();
+            let mut san_in = PhpArray::new();
+            san_in.insert(key("object_id"), text("-4"));
+            san_in.insert(key("type"), text("Custom-Type!"));
+            san_in.insert(key("object"), text("My_Obj"));
+            san_in.insert(key("target"), text("_BLANK"));
+            san_in.insert(key("title"), text("Hello"));
+            san_in.insert(key("attr_title"), text("Tip"));
+            san_in.insert(key("description"), text("Desc"));
+            san_in.insert(key("classes"), text("good bad$class %20x"));
+            let mut xfn_in = PhpArray::new();
+            xfn_in.insert(Key::Int(0), text("rel-a"));
+            xfn_in.insert(Key::Int(1), text("rel!b"));
+            san_in.insert(key("xfn"), Value::Array(xfn_in));
+            san_in.insert(key("url"), text("https://example.org/a?b=1"));
+            san_in.insert(key("status"), text("pending"));
+            san_in.insert(key("position"), text("5"));
+            san_in.insert(key("nav_menu_term_id"), text("-2"));
+            let san_ok = item_s.sanitize(ctx, &Value::Array(san_in)).unwrap();
+
+            let mut bad_url_in = PhpArray::new();
+            bad_url_in.insert(key("url"), text("javascript:alert(1)"));
+            let san_bad_url = match item_s.sanitize(ctx, &Value::Array(bad_url_in)) {
+                Err(e) => json!([e.code, e.message]),
+                Ok(v) => value_to_json(&v),
+            };
+            ctx.hooks.remove("title_save_pre", "wprs_nmi_t", 10);
+            ctx.hooks.remove("excerpt_save_pre", "wprs_nmi_e", 10);
+            ctx.hooks.remove("content_save_pre", "wprs_nmi_c", 10);
+
+            let mut pv = NavMenuItemSetting::default_value();
+            pv.insert(key("object_id"), Value::Int(5));
+            pv.insert(key("object"), text("post"));
+            pv.insert(key("position"), Value::Int(2));
+            pv.insert(key("type"), text("post_type"));
+            pv.insert(key("attr_title"), text("TipTitle"));
+            pv.insert(key("description"), text("One two three"));
+            pv.insert(key("classes"), text("a b"));
+            pv.insert(key("nav_menu_term_id"), Value::Int(77));
+            item_s.post_value = Some(Value::Array(pv));
+            let prev_ok = item_s.preview(ctx, &mut resolver);
+
+            add_tag_hook(ctx, "nav_menu_attr_title", "wprs_nmi_at", "!");
+            add_tag_hook(ctx, "nav_menu_description", "wprs_nmi_ds", "!");
+            let hr_su = Arc::clone(&hooks_seen);
+            ctx.hooks.add(
+                "wp_setup_nav_menu_item",
+                "wprs_nmi_su",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, a| {
+                        if let Ok(mut g) = hr_su.lock() {
+                            g.push("wp_setup_nav_menu_item".to_owned());
+                        }
+                        a.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let as_post = item_s.value_as_wp_post_nav_menu_item(ctx, 1, &mut resolver);
+            let mut existing = PhpArray::new();
+            existing.insert(key("db_id"), Value::Int(101));
+            existing.insert(key("menu_order"), Value::Int(5));
+            existing.insert(key("_invalid"), Value::Bool(false));
+            let filtered_items =
+                item_s.filter_wp_get_nav_menu_items(ctx, vec![existing], 77, 1, &mut resolver);
+            ctx.hooks.remove("nav_menu_attr_title", "wprs_nmi_at", 10);
+            ctx.hooks.remove("nav_menu_description", "wprs_nmi_ds", 10);
+            ctx.hooks
+                .remove("wp_setup_nav_menu_item", "wprs_nmi_su", 10);
+
+            let mk_sort = |db_id: i64, order: i64, inv: bool| {
+                let mut a = PhpArray::new();
+                a.insert(key("db_id"), Value::Int(db_id));
+                a.insert(key("menu_order"), Value::Int(order));
+                a.insert(key("_invalid"), Value::Bool(inv));
+                a
+            };
+            let mut sort_args = PhpArray::new();
+            sort_args.insert(key("output"), text("ARRAY_A"));
+            sort_args.insert(key("output_key"), text("menu_order"));
+            let sorted_out: Vec<Json> = NavMenuItemSetting::sort_wp_get_nav_menu_items(
+                vec![
+                    mk_sort(10, 5, false),
+                    mk_sort(11, 1, true),
+                    mk_sort(12, 2, false),
+                ],
+                &sort_args,
+                false,
+            )
+            .into_iter()
+            .map(|a| {
+                json!({
+                    "db_id": a.get(&key("db_id")).map(Value::to_int).unwrap_or(0),
+                    "menu_order": a.get(&key("menu_order")).map(Value::to_int).unwrap_or(0),
+                })
+            })
+            .collect();
+
+            let mut s_del = NavMenuItemSetting::new(
+                true,
+                "nav_menu_item[-20]",
+                &PhpArray::new(),
+                &mut resolver,
+            )?;
+            let del_ok = s_del.update(
+                &Value::Bool(false),
+                |_| true,
+                |_| Ok(1),
+                |_| Ok(1),
+                |_, _, _| Ok(1),
+            );
+            let del_resp = s_del.amend_customize_save_response(PhpArray::new());
+
+            let mut s_bad_menu = NavMenuItemSetting::new(
+                true,
+                "nav_menu_item[-21]",
+                &PhpArray::new(),
+                &mut resolver,
+            )?;
+            let mut bad_menu_val = NavMenuItemSetting::default_value();
+            bad_menu_val.insert(key("nav_menu_term_id"), Value::Int(-999));
+            let bad_menu_ok = s_bad_menu.update(
+                &Value::Array(bad_menu_val),
+                |_| true,
+                |_| Err(CustomizeErrorInfo::new("unexpected_nav_menu_setting", "")),
+                |_| Ok(1),
+                |_, _, _| Ok(1),
+            );
+            let bad_menu_resp = s_bad_menu.amend_customize_save_response(PhpArray::new());
+
+            let mut s_bad_parent = NavMenuItemSetting::new(
+                true,
+                "nav_menu_item[-22]",
+                &PhpArray::new(),
+                &mut resolver,
+            )?;
+            let mut bad_parent_val = NavMenuItemSetting::default_value();
+            bad_parent_val.insert(key("menu_item_parent"), Value::Int(-888));
+            let bad_parent_ok = s_bad_parent.update(
+                &Value::Array(bad_parent_val),
+                |_| true,
+                |_| Ok(1),
+                |_| {
+                    Err(CustomizeErrorInfo::new(
+                        "unexpected_nav_menu_item_setting",
+                        "",
+                    ))
+                },
+                |_, _, _| Ok(1),
+            );
+            let bad_parent_resp = s_bad_parent.amend_customize_save_response(PhpArray::new());
+
+            let get_field = |name: &str| {
+                as_post
+                    .get(&key(name))
+                    .map(value_to_json)
+                    .unwrap_or(Json::Null)
+            };
+
+            Ok(json!({
+                "err_no_nm": err_no_nm,
+                "err_bad_id": err_bad_id,
+                "err_missing": err_missing,
+                "val_init": value_to_json(&val_init),
+                "js_val_init": value_to_json(&js_val_init),
+                "val_after_flush": value_to_json(&val_after_flush),
+                "type_labels": type_labels,
+                "orig_titles": orig_titles,
+                "san_false": value_to_json(&san_false),
+                "san_str": value_to_json(&san_str),
+                "san_ok": value_to_json(&san_ok),
+                "san_bad_url": san_bad_url,
+                "prev_ok": prev_ok,
+                "hooks_seen": hooks_seen.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                "as_post": {
+                    "ID": get_field("ID"),
+                    "db_id": get_field("db_id"),
+                    "post_type": get_field("post_type"),
+                    "post_status": get_field("post_status"),
+                    "menu_order": get_field("menu_order"),
+                    "title": get_field("title"),
+                    "post_title": get_field("post_title"),
+                    "classes": get_field("classes"),
+                    "url": get_field("url"),
+                    "attr_title": get_field("attr_title"),
+                    "description": get_field("description"),
+                    "post_author": get_field("post_author"),
+                    "type_label": get_field("type_label"),
+                },
+                "filtered_count": filtered_items.len(),
+                "sorted_out": sorted_out,
+                "del": [del_ok, value_to_json(&Value::Array(del_resp))],
+                "bad_menu": [bad_menu_ok, value_to_json(&Value::Array(bad_menu_resp))],
+                "bad_parent": [bad_parent_ok, value_to_json(&Value::Array(bad_parent_resp))],
+            }))
+        }
+        "nav_menus_manager" => {
+            let mut nm = CustomizeNavMenus::default();
+            let intvals = vec![
+                CustomizeNavMenus::intval_base10(&text("0123")),
+                CustomizeNavMenus::intval_base10(&text("-42abc")),
+                CustomizeNavMenus::intval_base10(&text("  +99")),
+                CustomizeNavMenus::intval_base10(&Value::Int(0)),
+                CustomizeNavMenus::intval_base10(&text("")),
+            ];
+            let dyn_args = json!({
+                "menu": value_to_json(&CustomizeNavMenus::filter_dynamic_setting_args(Value::Bool(false), "nav_menu[-3]")),
+                "item": value_to_json(&CustomizeNavMenus::filter_dynamic_setting_args(Value::Bool(false), "nav_menu_item[12]")),
+                "other": value_to_json(&CustomizeNavMenus::filter_dynamic_setting_args(Value::Bool(false), "blogname")),
+            });
+            let mk_type = |t: &str| {
+                let mut a = PhpArray::new();
+                a.insert(key("type"), text(t));
+                a
+            };
+            let dyn_cls = json!({
+                "menu": CustomizeNavMenus::filter_dynamic_setting_class("WP_Customize_Setting", "nav_menu[-3]", &mk_type("nav_menu")),
+                "item": CustomizeNavMenus::filter_dynamic_setting_class("WP_Customize_Setting", "nav_menu_item[12]", &mk_type("nav_menu_item")),
+                "other": CustomizeNavMenus::filter_dynamic_setting_class("WP_Customize_Setting", "blogname", &mk_type("option")),
+            });
+            let hex = "a".repeat(32);
+            let part_hit = CustomizeNavMenus::customize_dynamic_partial_args(
+                Value::Bool(false),
+                &format!("nav_menu_instance[{hex}]"),
+            );
+            let part_miss = CustomizeNavMenus::customize_dynamic_partial_args(
+                Value::Bool(false),
+                "nav_menu_instance[short]",
+            );
+
+            // Alphabetically sorted sample_args to match PHP ksort($sample_args)
+            let mut ksorted = PhpArray::new();
+            ksorted.insert(key("container"), text("div"));
+            ksorted.insert(key("echo"), Value::Bool(true));
+            ksorted.insert(key("fallback_cb"), text("wp_page_menu"));
+            ksorted.insert(key("menu"), text(""));
+            ksorted.insert(key("theme_location"), text("primary"));
+            ksorted.insert(key("walker"), text(""));
+            let direct_hmac = CustomizeNavMenus::hash_nav_menu_args(ctx, &ksorted);
+
+            let mut sample_args = PhpArray::new();
+            sample_args.insert(key("echo"), Value::Bool(true));
+            sample_args.insert(key("theme_location"), text("primary"));
+            sample_args.insert(key("container"), text("div"));
+            sample_args.insert(key("fallback_cb"), text("wp_page_menu"));
+            sample_args.insert(key("walker"), text(""));
+            sample_args.insert(key("menu"), text(""));
+            let filtered_ok = nm.filter_wp_nav_menu_args(ctx, sample_args);
+
+            let mut no_args = PhpArray::new();
+            no_args.insert(key("echo"), Value::Bool(false));
+            no_args.insert(key("theme_location"), text("primary"));
+            no_args.insert(key("container"), text("div"));
+            no_args.insert(key("fallback_cb"), text("cb"));
+            no_args.insert(key("walker"), text("w"));
+            let filtered_no = nm.filter_wp_nav_menu_args(ctx, no_args);
+
+            let filtered_html = CustomizeNavMenus::filter_wp_nav_menu(
+                ctx,
+                "<div class=\"menu\"><ul></ul></div>",
+                &filtered_ok,
+            );
+            let filtered_html_no = CustomizeNavMenus::filter_wp_nav_menu(
+                ctx,
+                "<div class=\"menu\"></div>",
+                &filtered_no,
+            );
+
+            let mut base_resp = PhpArray::new();
+            base_resp.insert(key("existing"), Value::Int(1));
+            let partial_resp = nm.export_partial_rendered_nav_menu_instances(base_resp);
+            let partial_resp_keys: Vec<String> =
+                match partial_resp.get(&key("nav_menu_instance_args")) {
+                    Some(Value::Array(a)) => a
+                        .iter()
+                        .map(|(k, _)| match k {
+                            Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                            Key::Int(i) => i.to_string(),
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+            let preview_data_html = nm.export_preview_data();
+
+            let mut r_miss_args = PhpArray::new();
+            r_miss_args.insert(key("theme_location"), text("primary"));
+            let render_missing = nm.render_nav_menu_partial(ctx, r_miss_args, |_| String::new());
+            let mut r_bad_args = PhpArray::new();
+            r_bad_args.insert(key("theme_location"), text("primary"));
+            r_bad_args.insert(key("args_hmac"), text(&"0".repeat(32)));
+            let render_bad = nm.render_nav_menu_partial(ctx, r_bad_args, |_| String::new());
+
+            nm.customize_preview_init();
+            let hooks_ok: Vec<i64> = nm
+                .preview_hooks_registered
+                .iter()
+                .map(|(_, _, p)| *p)
+                .collect();
+            nm.customize_preview_enqueue_deps();
+            let enq_ok = nm
+                .preview_scripts_enqueued
+                .iter()
+                .any(|s| s == "customize-preview-nav-menus");
+            nm.make_auto_draft_status_previewable();
+            let prot_ok = nm.auto_draft_protected;
+
+            let filtered_ok_hmac = match filtered_ok.get(&key("customize_preview_nav_menus_args")) {
+                Some(Value::Array(a)) => a
+                    .get(&key("args_hmac"))
+                    .map(value_to_json)
+                    .unwrap_or(Json::Null),
+                _ => Json::Null,
+            };
+            let filtered_no_fb = match filtered_no.get(&key("customize_preview_nav_menus_args")) {
+                Some(Value::Array(a)) => a
+                    .get(&key("fallback_cb"))
+                    .map(value_to_json)
+                    .unwrap_or(Json::Null),
+                _ => Json::Null,
+            };
+
+            Ok(json!({
+                "intvals": intvals,
+                "dyn_args": dyn_args,
+                "dyn_cls": dyn_cls,
+                "part_hit_keys": value_to_json(&part_hit),
+                "part_miss": value_to_json(&part_miss),
+                "direct_hmac": direct_hmac,
+                "filtered_ok_can": filtered_ok.get(&key("can_partial_refresh")).map(value_to_json).unwrap_or(Json::Null),
+                "filtered_ok_hmac": filtered_ok_hmac,
+                "filtered_no_can": filtered_no.get(&key("can_partial_refresh")).map(value_to_json).unwrap_or(Json::Null),
+                "filtered_no_fb": filtered_no_fb,
+                "filtered_html": filtered_html,
+                "filtered_html_no": filtered_html_no,
+                "partial_resp_keys": partial_resp_keys,
+                "preview_data_html": preview_data_html,
+                "render_missing": render_missing.is_some(),
+                "render_bad": render_bad.is_some(),
+                "hooks_ok": hooks_ok,
+                "enq_ok": enq_ok,
+                "prot_ok": prot_ok,
+            }))
+        }
+        "nav_menus_queries_and_ajax" => {
+            let uuid = "12345678-1234-4234-8234-1234567890ab";
+            let mut p_no_pt = PhpArray::new();
+            p_no_pt.insert(key("post_title"), text("T"));
+            let e_pt = CustomizeNavMenus::insert_auto_draft_post(ctx, uuid, &p_no_pt, |_| Ok(1))
+                .unwrap_err()
+                .code;
+            let mut p_no_ti = PhpArray::new();
+            p_no_ti.insert(key("post_type"), text("page"));
+            p_no_ti.insert(key("post_title"), text(""));
+            let e_ti = CustomizeNavMenus::insert_auto_draft_post(ctx, uuid, &p_no_ti, |_| Ok(1))
+                .unwrap_err()
+                .code;
+            let mut p_st = PhpArray::new();
+            p_st.insert(key("post_type"), text("page"));
+            p_st.insert(key("post_title"), text("T"));
+            p_st.insert(key("post_status"), text("publish"));
+            let e_st = CustomizeNavMenus::insert_auto_draft_post(ctx, uuid, &p_st, |_| Ok(1))
+                .unwrap_err()
+                .code;
+
+            let mut p_ok = PhpArray::new();
+            p_ok.insert(key("post_type"), text("page"));
+            p_ok.insert(key("post_title"), text("Wprs Draft Page"));
+            let mut captured_status = String::new();
+            let mut captured_draft_name = String::new();
+            let mut captured_uuid = String::new();
+            let ins_id = CustomizeNavMenus::insert_auto_draft_post(ctx, uuid, &p_ok, |prep| {
+                captured_status = prep
+                    .get(&key("post_status"))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default();
+                if let Some(Value::Array(meta)) = prep.get(&key("meta_input")) {
+                    captured_draft_name = meta
+                        .get(&key("_customize_draft_post_name"))
+                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                        .unwrap_or_default();
+                    captured_uuid = meta
+                        .get(&key("_customize_changeset_uuid"))
+                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                        .unwrap_or_default();
+                }
+                Ok(777)
+            })
+            .map_err(|e| e.code)?;
+
+            let mut ids_arr = PhpArray::new();
+            ids_arr.insert(Key::Int(0), Value::Int(0));
+            ids_arr.insert(Key::Int(1), Value::Int(5));
+            ids_arr.insert(Key::Int(2), Value::Int(ins_id));
+            let san_created = CustomizeNavMenus::sanitize_nav_menus_created_posts(
+                &Value::Array(ids_arr),
+                |id| {
+                    if id == ins_id {
+                        Some((ins_id, "auto-draft".to_owned(), "page".to_owned()))
+                    } else if id == 5 {
+                        Some((5, "publish".to_owned(), "post".to_owned()))
+                    } else {
+                        None
+                    }
+                },
+                |_, _| true,
+            );
+            let san_kept_ins = san_created == vec![ins_id];
+
+            let after_save_status = std::cell::RefCell::new(captured_status.clone());
+            let after_save_meta = std::cell::RefCell::new(captured_draft_name.clone());
+            CustomizeNavMenus::save_nav_menus_created_posts(
+                &[ins_id],
+                |id| (id == ins_id).then(|| after_save_status.borrow().clone()),
+                |id| (id == ins_id).then(|| "page".to_owned()),
+                |id| (id == ins_id).then(|| after_save_meta.borrow().clone()),
+                |_id, target_status, _slug| {
+                    *after_save_status.borrow_mut() = target_status.to_owned();
+                },
+                |_id| {
+                    after_save_meta.borrow_mut().clear();
+                },
+            );
+            let after_save_status = after_save_status.into_inner();
+            let after_save_meta = after_save_meta.into_inner();
+
+            // load_available_items_query
+            let home_url = String::from_utf8_lossy(
+                &wprs_theme::classic::general::home_url(ctx, "").map_err(|e| format!("{e}"))?,
+            )
+            .into_owned();
+            let load_bad_code = CustomizeNavMenus::load_available_items_query(
+                ctx,
+                "post_type",
+                "no_such_type",
+                0,
+                false,
+                &home_url,
+                true,
+                None,
+                &[],
+                None,
+            )
+            .unwrap_err()
+            .code;
+            let load_pages = CustomizeNavMenus::load_available_items_query(
+                ctx,
+                "post_type",
+                "page",
+                0,
+                true,
+                &home_url,
+                true,
+                None,
+                &[],
+                None,
+            )
+            .map_err(|e| e.code)?;
+            let load_pages_first = load_pages
+                .get(&Key::Int(0))
+                .map(value_to_json)
+                .unwrap_or(Json::Null);
+
+            // Query fixture categories matching get_terms(taxonomy=category, orderby=count, order=DESC, hide_empty=false)
+            let prefix = ctx.database.prefix().to_owned();
+            let cat_rows = ctx
+                .database
+                .query_rows(
+                    &mut ctx.connection,
+                    &format!(
+                        "SELECT t.term_id, t.name FROM {prefix}terms t INNER JOIN {prefix}term_taxonomy tt ON t.term_id = tt.term_id WHERE tt.taxonomy = 'category' ORDER BY tt.count DESC, t.name ASC LIMIT 10"
+                    ),
+                )
+                .map_err(|e| format!("{e}"))?;
+            let cat_terms: Vec<NavMenuQueryTerm> = cat_rows
+                .into_iter()
+                .map(|r| {
+                    let tid = r
+                        .first()
+                        .and_then(|(_, v)| v.as_ref())
+                        .and_then(|b| std::str::from_utf8(b).ok())
+                        .and_then(|s| s.parse::<i64>().ok())
+                        .unwrap_or(0);
+                    let name = r
+                        .get(1)
+                        .and_then(|(_, v)| v.as_ref())
+                        .map(|b| String::from_utf8_lossy(b).into_owned())
+                        .unwrap_or_default();
+                    NavMenuQueryTerm {
+                        term_id: tid,
+                        name,
+                        taxonomy: "category".to_owned(),
+                        type_label: "Category".to_owned(),
+                        url: format!("{home_url}/?cat={tid}"),
+                    }
+                })
+                .collect();
+            let load_cats = CustomizeNavMenus::load_available_items_query(
+                ctx,
+                "taxonomy",
+                "category",
+                0,
+                true,
+                &home_url,
+                false,
+                None,
+                &[],
+                Some(&cat_terms),
+            )
+            .map_err(|e| e.code)?;
+
+            let mut search_args = PhpArray::new();
+            search_args.insert(key("s"), text("Home"));
+            search_args.insert(key("pagenum"), Value::Int(1));
+            let search_home = CustomizeNavMenus::search_available_items_query(
+                ctx,
+                &search_args,
+                &[],
+                &[],
+                false,
+                &home_url,
+            );
+
+            let resp_to_json = |r: wprs_model::customize::nav_menus::NavMenuAjaxResponse| {
+                json!({
+                    "success": r.success.unwrap_or(false),
+                    "data": value_to_json(&r.data),
+                })
+            };
+            let ajax_load_err = resp_to_json(CustomizeNavMenus::ajax_load_available_items(
+                ctx,
+                true,
+                true,
+                &PhpArray::new(),
+                |_, _, _, _| Ok(PhpArray::new()),
+            ));
+            let mut post_load_ok = PhpArray::new();
+            let mut itypes = PhpArray::new();
+            let mut it0 = PhpArray::new();
+            it0.insert(key("type"), text("taxonomy"));
+            it0.insert(key("object"), text("category"));
+            it0.insert(key("page"), Value::Int(0));
+            itypes.insert(Key::Int(0), Value::Array(it0));
+            post_load_ok.insert(key("item_types"), Value::Array(itypes));
+            let ajax_load_ok = resp_to_json(CustomizeNavMenus::ajax_load_available_items(
+                ctx,
+                true,
+                true,
+                &post_load_ok,
+                |c, ot, on, pg| {
+                    CustomizeNavMenus::load_available_items_query(
+                        c,
+                        ot,
+                        on,
+                        pg,
+                        true,
+                        &home_url,
+                        false,
+                        None,
+                        &[],
+                        Some(&cat_terms),
+                    )
+                },
+            ));
+
+            let ajax_search_err = resp_to_json(CustomizeNavMenus::ajax_search_available_items(
+                ctx,
+                true,
+                true,
+                &PhpArray::new(),
+                |_, _| PhpArray::new(),
+            ));
+            let mut post_search_empty = PhpArray::new();
+            post_search_empty.insert(key("search"), text("zzz_no_match_999"));
+            let ajax_search_empty = resp_to_json(CustomizeNavMenus::ajax_search_available_items(
+                ctx,
+                true,
+                true,
+                &post_search_empty,
+                |_, _| PhpArray::new(),
+            ));
+
+            let ajax_ins_bad_nonce = resp_to_json(CustomizeNavMenus::ajax_insert_auto_draft_post(
+                ctx,
+                uuid,
+                false,
+                true,
+                &PhpArray::new(),
+                |_| Some((true, "Page".to_owned())),
+                |_| Ok((1, String::new())),
+            ));
+            let ajax_ins_missing = resp_to_json(CustomizeNavMenus::ajax_insert_auto_draft_post(
+                ctx,
+                uuid,
+                true,
+                true,
+                &PhpArray::new(),
+                |_| Some((true, "Page".to_owned())),
+                |_| Ok((1, String::new())),
+            ));
+            let mut post_illegal = PhpArray::new();
+            let mut p_ill = PhpArray::new();
+            p_ill.insert(key("post_type"), text("page"));
+            p_ill.insert(key("post_title"), text("X"));
+            p_ill.insert(key("bogus"), Value::Int(1));
+            post_illegal.insert(key("params"), Value::Array(p_ill));
+            let ajax_ins_illegal = resp_to_json(CustomizeNavMenus::ajax_insert_auto_draft_post(
+                ctx,
+                uuid,
+                true,
+                true,
+                &post_illegal,
+                |_| Some((true, "Page".to_owned())),
+                |_| Ok((1, String::new())),
+            ));
+            let mut post_empty_title = PhpArray::new();
+            let mut p_et = PhpArray::new();
+            p_et.insert(key("post_type"), text("page"));
+            p_et.insert(key("post_title"), text("   "));
+            post_empty_title.insert(key("params"), Value::Array(p_et));
+            let ajax_ins_empty_title =
+                resp_to_json(CustomizeNavMenus::ajax_insert_auto_draft_post(
+                    ctx,
+                    uuid,
+                    true,
+                    true,
+                    &post_empty_title,
+                    |_| Some((true, "Page".to_owned())),
+                    |_| Ok((1, String::new())),
+                ));
+
+            Ok(json!({
+                "insert_errs": [e_pt, e_ti, e_st],
+                "ins_status": captured_status,
+                "ins_draft_name": captured_draft_name,
+                "ins_uuid_match": captured_uuid == uuid,
+                "san_kept_ins": san_kept_ins,
+                "after_save_status": after_save_status,
+                "after_save_meta": after_save_meta,
+                "load_bad_code": load_bad_code,
+                "load_pages_first": load_pages_first,
+                "load_cats": value_to_json(&Value::Array(load_cats)),
+                "search_home": value_to_json(&Value::Array(search_home)),
+                "ajax_load_err": ajax_load_err,
+                "ajax_load_ok": ajax_load_ok,
+                "ajax_search_err": ajax_search_err,
+                "ajax_search_empty": ajax_search_empty,
+                "ajax_ins_bad_nonce": ajax_ins_bad_nonce,
+                "ajax_ins_missing": ajax_ins_missing,
+                "ajax_ins_illegal": ajax_ins_illegal,
+                "ajax_ins_empty_title": ajax_ins_empty_title,
             }))
         }
         other => Err(format!("unknown customize_api op: {other}")),

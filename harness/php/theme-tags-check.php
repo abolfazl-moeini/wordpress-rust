@@ -835,6 +835,548 @@ function wprs_customize_api($sc) {
             'custom_fields_fired' => $cf_fired,
         ];
     }
+    if ($op === 'nav_menu_setting') {
+        require_once ABSPATH . WPINC . '/class-wp-customize-nav-menus.php';
+        require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-setting.php';
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        $saved_opts = get_option('nav_menu_options');
+        $created_terms = [];
+        try {
+            $mgr_no_nm = new WP_Customize_Manager();
+            $mgr_no_nm->nav_menus = null;
+            $err_no_nm = null;
+            try { new WP_Customize_Nav_Menu_Setting($mgr_no_nm, 'nav_menu[-1]'); } catch (Exception $e) { $err_no_nm = $e->getMessage(); }
+            $mgr = new WP_Customize_Manager();
+            if (empty($mgr->nav_menus)) { $mgr->nav_menus = new WP_Customize_Nav_Menus($mgr); }
+            $err_bad_id = null;
+            try { new WP_Customize_Nav_Menu_Setting($mgr, 'bad_id'); } catch (Exception $e) { $err_bad_id = $e->getMessage(); }
+
+            $s = new WP_Customize_Nav_Menu_Setting($mgr, 'nav_menu[-5]');
+            $san_false = $s->sanitize(false);
+            $san_str = $s->sanitize('nope');
+            $san_empty = $s->sanitize(['name' => '   ', 'description' => '<b>hi</b> there', 'parent' => -3, 'auto_add' => 1]);
+            $san_norm = $s->sanitize(['name' => '  Main & Top  ', 'description' => 'Footer links', 'parent' => 4, 'auto_add' => false, 'extra' => 1]);
+
+            $opts_m = new ReflectionMethod($s, 'filter_nav_menu_options_value');
+            $opts_m->setAccessible(true);
+            $opts_added = $opts_m->invoke($s, ['auto_add' => [10]], -5, true);
+            $opts_removed = $opts_m->invoke($s, $opts_added, -5, false);
+
+            $dep_calls = [];
+            $dep_cb = static function ($fn, $repl, $ver) use (&$dep_calls) { $dep_calls[] = [$fn, $repl, $ver]; };
+            add_action('deprecated_function_run', $dep_cb, 10, 3);
+            $sort_m = new ReflectionMethod($s, '_sort_menus_by_orderby');
+            $sort_m->setAccessible(true);
+            $sort_prop = new ReflectionProperty($s, '_current_menus_sort_orderby');
+            $sort_prop->setAccessible(true);
+            $sort_prop->setValue($s, 'name');
+            $cmp_lt = $sort_m->invoke($s, (object)['name' => 'Alpha'], (object)['name' => 'Beta']);
+            $cmp_eq = $sort_m->invoke($s, (object)['name' => 'Same'], (object)['name' => 'Same']);
+            $cmp_gt = $sort_m->invoke($s, (object)['name' => 'Zeta'], (object)['name' => 'Alpha']);
+            remove_action('deprecated_function_run', $dep_cb, 10);
+
+            $val_default = $s->value();
+            $mgr->set_post_value('nav_menu[-5]', ['name' => 'Preview Menu', 'description' => 'D', 'parent' => 0, 'auto_add' => true]);
+            $prev1 = $s->preview();
+            $prev2 = $s->preview();
+            $val_preview = $s->value();
+
+            $filtered_opts = $s->filter_nav_menu_options(['auto_add' => [2]]);
+            $filtered_obj_hit = (array) $s->filter_wp_get_nav_menu_object(null, -5);
+            $filtered_obj_miss = $s->filter_wp_get_nav_menu_object('orig', '-5');
+            $filtered_menus = array_map(
+                static fn($m) => (array) $m,
+                $s->filter_wp_get_nav_menus([(object)['term_id' => 99, 'name' => 'Zebra']], ['orderby' => 'name'])
+            );
+
+            // Clean setting (positive non-dirty) preview short-circuit
+            $s_clean = new WP_Customize_Nav_Menu_Setting($mgr, 'nav_menu[99999]');
+            $clean_prev = $s_clean->preview();
+
+            // Update: placeholder delete, placeholder insert + conflict rename, real update, real delete
+            $s_del_ph = new WP_Customize_Nav_Menu_Setting($mgr, 'nav_menu[-9]');
+            $upd_m = new ReflectionMethod($s_del_ph, 'update');
+            $upd_m->setAccessible(true);
+            $del_ph_ok = $upd_m->invoke($s_del_ph, false);
+            $del_ph_resp = $s_del_ph->amend_customize_save_response([]);
+
+            $s_ins1 = new WP_Customize_Nav_Menu_Setting($mgr, 'nav_menu[-11]');
+            $ins1_ok = $upd_m->invoke($s_ins1, ['name' => 'WprsTestMenu', 'description' => 'Desc1', 'parent' => 0, 'auto_add' => true]);
+            if ($s_ins1->term_id > 0) { $created_terms[] = $s_ins1->term_id; }
+            $ins1_resp = $s_ins1->amend_customize_save_response([]);
+            $ins1_resp['nav_menu_updates'][0]['term_id_positive'] = $ins1_resp['nav_menu_updates'][0]['term_id'] > 0;
+            unset($ins1_resp['nav_menu_updates'][0]['term_id']);
+
+            // Duplicate name conflict triggers "WprsTestMenu (2)"
+            $s_ins2 = new WP_Customize_Nav_Menu_Setting($mgr, 'nav_menu[-12]');
+            $ins2_ok = $upd_m->invoke($s_ins2, ['name' => 'WprsTestMenu', 'description' => '', 'parent' => 0, 'auto_add' => false]);
+            if ($s_ins2->term_id > 0) { $created_terms[] = $s_ins2->term_id; }
+            $ins2_name = wp_get_nav_menu_object($s_ins2->term_id)->name ?? '';
+
+            // Delete the real menu
+            $s_del_real = new WP_Customize_Nav_Menu_Setting($mgr, 'nav_menu[' . $s_ins1->term_id . ']');
+            $del_real_ok = $upd_m->invoke($s_del_real, false);
+            $del_real_status = $s_del_real->update_status;
+
+            return [
+                'err_no_nm' => $err_no_nm,
+                'err_bad_id' => $err_bad_id,
+                'san_false' => $san_false,
+                'san_str' => $san_str,
+                'san_empty' => $san_empty,
+                'san_norm' => $san_norm,
+                'opts_added' => $opts_added,
+                'opts_removed' => $opts_removed,
+                'cmp' => [$cmp_lt, $cmp_eq, $cmp_gt],
+                'dep_calls' => $dep_calls,
+                'val_default' => $val_default,
+                'prev' => [$prev1, $prev2, $clean_prev],
+                'val_preview' => $val_preview,
+                'filtered_opts' => $filtered_opts,
+                'filtered_obj_hit' => $filtered_obj_hit,
+                'filtered_obj_miss' => $filtered_obj_miss,
+                'filtered_menus' => $filtered_menus,
+                'del_ph' => [$del_ph_ok, $del_ph_resp],
+                'ins1' => [$ins1_ok, $ins1_resp],
+                'ins2' => [$ins2_ok, $ins2_name],
+                'del_real' => [$del_real_ok, $del_real_status],
+            ];
+        } finally {
+            foreach ($created_terms as $tid) { wp_delete_nav_menu($tid); }
+            if (false === $saved_opts) { delete_option('nav_menu_options'); } else { update_option('nav_menu_options', $saved_opts); }
+            remove_all_filters('wp_get_nav_menus');
+            remove_all_filters('wp_get_nav_menu_object');
+            remove_all_filters('default_option_nav_menu_options');
+            remove_all_filters('option_nav_menu_options');
+            remove_all_filters('customize_save_response');
+            wp_set_current_user($prev_user);
+        }
+    }
+    if ($op === 'nav_menu_item_setting') {
+        require_once ABSPATH . WPINC . '/class-wp-customize-nav-menus.php';
+        require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-setting.php';
+        require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-item-setting.php';
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        $created_posts = [];
+        try {
+            $mgr_no_nm = new WP_Customize_Manager();
+            $mgr_no_nm->nav_menus = null;
+            $err_no_nm = null;
+            try { new WP_Customize_Nav_Menu_Item_Setting($mgr_no_nm, 'nav_menu_item[-1]'); } catch (Exception $e) { $err_no_nm = $e->getMessage(); }
+            $mgr = new WP_Customize_Manager();
+            if (empty($mgr->nav_menus)) { $mgr->nav_menus = new WP_Customize_Nav_Menus($mgr); }
+            $err_bad_id = null;
+            try { new WP_Customize_Nav_Menu_Item_Setting($mgr, 'bad_item'); } catch (Exception $e) { $err_bad_id = $e->getMessage(); }
+            $err_missing = null;
+            try { new WP_Customize_Nav_Menu_Item_Setting($mgr, 'nav_menu_item[-2]', ['value' => ['title' => 'OnlyTitle']]); } catch (Exception $e) { $err_missing = $e->getMessage(); }
+
+            // Valid initial value with menu_order, post_status, array classes/xfn, irrelevant props
+            $init_val = [
+                'object_id' => '5',
+                'object' => 'post',
+                'menu_item_parent' => '0',
+                'menu_order' => 3,
+                'type' => 'post_type',
+                'title' => 'My Link',
+                'url' => 'https://example.com/',
+                'target' => '_blank',
+                'attr_title' => 'Attr',
+                'description' => 'Short desc',
+                'classes' => ['cls-a', 'cls-b'],
+                'xfn' => ['noopener', 'nofollow'],
+                'post_status' => 'publish',
+                'nav_menu_term_id' => '10',
+                'ID' => 999,
+                'post_type' => 'nav_menu_item',
+            ];
+            $item_s = new WP_Customize_Nav_Menu_Item_Setting($mgr, 'nav_menu_item[-7]', ['value' => $init_val]);
+            $val_init = $item_s->value();
+            $js_val_init = $item_s->js_value();
+            $item_s->flush_cached_value(10, -7);
+            $val_after_flush = $item_s->value();
+
+            // Type labels & original titles
+            $tl_m = new ReflectionMethod($item_s, 'get_type_label');
+            $tl_m->setAccessible(true);
+            $ot_m = new ReflectionMethod($item_s, 'get_original_title');
+            $ot_m->setAccessible(true);
+            $type_labels = [
+                'post' => $tl_m->invoke($item_s, (object)['type' => 'post_type', 'object' => 'post']),
+                'unknown_pt' => $tl_m->invoke($item_s, (object)['type' => 'post_type', 'object' => 'bogus_pt']),
+                'cat' => $tl_m->invoke($item_s, (object)['type' => 'taxonomy', 'object' => 'category']),
+                'unknown_tax' => $tl_m->invoke($item_s, (object)['type' => 'taxonomy', 'object' => 'bogus_tax']),
+                'archive' => $tl_m->invoke($item_s, (object)['type' => 'post_type_archive', 'object' => 'post']),
+                'custom' => $tl_m->invoke($item_s, (object)['type' => 'custom', 'object' => '']),
+            ];
+            $orig_titles = [
+                'post5' => $ot_m->invoke($item_s, (object)['type' => 'post_type', 'object' => 'post', 'object_id' => 5]),
+                'cat1' => $ot_m->invoke($item_s, (object)['type' => 'taxonomy', 'object' => 'category', 'object_id' => 1]),
+                'archive' => $ot_m->invoke($item_s, (object)['type' => 'post_type_archive', 'object' => 'post', 'object_id' => 0]),
+                'custom' => $ot_m->invoke($item_s, (object)['type' => 'custom', 'object' => '', 'object_id' => 0]),
+            ];
+
+            // Sanitize + hooks (title_save_pre, excerpt_save_pre, content_save_pre)
+            $hooks_seen = [];
+            $h_t = static function ($v) use (&$hooks_seen) { $hooks_seen[] = 'title_save_pre'; return $v . ' [T]'; };
+            $h_e = static function ($v) use (&$hooks_seen) { $hooks_seen[] = 'excerpt_save_pre'; return $v . ' [E]'; };
+            $h_c = static function ($v) use (&$hooks_seen) { $hooks_seen[] = 'content_save_pre'; return $v . ' [C]'; };
+            add_filter('title_save_pre', $h_t, 10, 1);
+            add_filter('excerpt_save_pre', $h_e, 10, 1);
+            add_filter('content_save_pre', $h_c, 10, 1);
+            $san_false = $item_s->sanitize(false);
+            $san_str = $item_s->sanitize('bad');
+            $san_ok = $item_s->sanitize([
+                'object_id' => '-4',
+                'type' => 'Custom-Type!',
+                'object' => 'My_Obj',
+                'target' => '_BLANK',
+                'title' => 'Hello',
+                'attr_title' => 'Tip',
+                'description' => 'Desc',
+                'classes' => 'good bad$class %20x',
+                'xfn' => ['rel-a', 'rel!b'],
+                'url' => 'https://example.org/a?b=1',
+                'status' => 'pending',
+                'position' => '5',
+                'nav_menu_term_id' => '-2',
+            ]);
+            $san_bad_url = $item_s->sanitize(['url' => 'javascript:alert(1)']);
+            $san_bad_url_out = is_wp_error($san_bad_url) ? [$san_bad_url->get_error_code(), $san_bad_url->get_error_message()] : $san_bad_url;
+            remove_filter('title_save_pre', $h_t, 10);
+            remove_filter('excerpt_save_pre', $h_e, 10);
+            remove_filter('content_save_pre', $h_c, 10);
+
+            // Preview + value_as_wp_post_nav_menu_item (with nav_menu_attr_title, nav_menu_description, wp_setup_nav_menu_item)
+            $mgr->set_post_value('nav_menu_item[-7]', [
+                'object_id' => 5,
+                'object' => 'post',
+                'menu_item_parent' => 0,
+                'position' => 2,
+                'type' => 'post_type',
+                'title' => '',
+                'url' => '',
+                'target' => '',
+                'attr_title' => 'TipTitle',
+                'description' => 'One two three',
+                'classes' => 'a b',
+                'xfn' => '',
+                'status' => 'publish',
+                'nav_menu_term_id' => 77,
+                '_invalid' => false,
+            ]);
+            $prev_ok = $item_s->preview();
+            $h_at = static function ($v) use (&$hooks_seen) { $hooks_seen[] = 'nav_menu_attr_title'; return $v . '!'; };
+            $h_ds = static function ($v) use (&$hooks_seen) { $hooks_seen[] = 'nav_menu_description'; return $v . '!'; };
+            $h_su = static function ($p) use (&$hooks_seen) { $hooks_seen[] = 'wp_setup_nav_menu_item'; return $p; };
+            add_filter('nav_menu_attr_title', $h_at, 10, 1);
+            add_filter('nav_menu_description', $h_ds, 10, 1);
+            add_filter('wp_setup_nav_menu_item', $h_su, 10, 1);
+            $as_post = $item_s->value_as_wp_post_nav_menu_item();
+            $filtered_items = $item_s->filter_wp_get_nav_menu_items(
+                [(object)['db_id' => 101, 'menu_order' => 5, '_invalid' => false]],
+                (object)['term_id' => 77],
+                []
+            );
+            remove_filter('nav_menu_attr_title', $h_at, 10);
+            remove_filter('nav_menu_description', $h_ds, 10);
+            remove_filter('wp_setup_nav_menu_item', $h_su, 10);
+
+            $sorted_items = WP_Customize_Nav_Menu_Item_Setting::sort_wp_get_nav_menu_items(
+                [
+                    (object)['db_id' => 10, 'menu_order' => 5, '_invalid' => false],
+                    (object)['db_id' => 11, 'menu_order' => 1, '_invalid' => true],
+                    (object)['db_id' => 12, 'menu_order' => 2, '_invalid' => false],
+                ],
+                (object)['term_id' => 77],
+                ['output' => ARRAY_A, 'output_key' => 'menu_order']
+            );
+            $sorted_out = array_map(static fn($x) => ['db_id' => $x->db_id, 'menu_order' => $x->menu_order], array_values($sorted_items));
+
+            // Update: placeholder delete, missing negative menu error, missing negative parent error
+            $upd_m = new ReflectionMethod($item_s, 'update');
+            $upd_m->setAccessible(true);
+            $s_del = new WP_Customize_Nav_Menu_Item_Setting($mgr, 'nav_menu_item[-20]');
+            $del_ok = $upd_m->invoke($s_del, false);
+            $del_resp = $s_del->amend_customize_save_response([]);
+
+            $s_bad_menu = new WP_Customize_Nav_Menu_Item_Setting($mgr, 'nav_menu_item[-21]');
+            $bad_menu_val = $s_bad_menu->default;
+            $bad_menu_val['nav_menu_term_id'] = -999;
+            $bad_menu_ok = $upd_m->invoke($s_bad_menu, $bad_menu_val);
+            $bad_menu_resp = $s_bad_menu->amend_customize_save_response([]);
+
+            $s_bad_parent = new WP_Customize_Nav_Menu_Item_Setting($mgr, 'nav_menu_item[-22]');
+            $bad_parent_val = $s_bad_parent->default;
+            $bad_parent_val['menu_item_parent'] = -888;
+            $bad_parent_ok = $upd_m->invoke($s_bad_parent, $bad_parent_val);
+            $bad_parent_resp = $s_bad_parent->amend_customize_save_response([]);
+
+            return [
+                'err_no_nm' => $err_no_nm,
+                'err_bad_id' => $err_bad_id,
+                'err_missing' => $err_missing,
+                'val_init' => $val_init,
+                'js_val_init' => $js_val_init,
+                'val_after_flush' => $val_after_flush,
+                'type_labels' => $type_labels,
+                'orig_titles' => $orig_titles,
+                'san_false' => $san_false,
+                'san_str' => $san_str,
+                'san_ok' => $san_ok,
+                'san_bad_url' => $san_bad_url_out,
+                'prev_ok' => $prev_ok,
+                'hooks_seen' => $hooks_seen,
+                'as_post' => [
+                    'ID' => $as_post->ID,
+                    'db_id' => $as_post->db_id,
+                    'post_type' => $as_post->post_type,
+                    'post_status' => $as_post->post_status,
+                    'menu_order' => $as_post->menu_order,
+                    'title' => $as_post->title,
+                    'post_title' => $as_post->post_title,
+                    'classes' => $as_post->classes,
+                    'url' => $as_post->url,
+                    'attr_title' => $as_post->attr_title,
+                    'description' => $as_post->description,
+                    'post_author' => $as_post->post_author,
+                    'type_label' => $as_post->type_label,
+                ],
+                'filtered_count' => count($filtered_items),
+                'sorted_out' => $sorted_out,
+                'del' => [$del_ok, $del_resp],
+                'bad_menu' => [$bad_menu_ok, $bad_menu_resp],
+                'bad_parent' => [$bad_parent_ok, $bad_parent_resp],
+            ];
+        } finally {
+            foreach ($created_posts as $pid) { wp_delete_post($pid, true); }
+            remove_all_filters('wp_get_nav_menu_items');
+            remove_all_filters('customize_save_response');
+            wp_set_current_user($prev_user);
+        }
+    }
+    if ($op === 'nav_menus_manager') {
+        require_once ABSPATH . WPINC . '/class-wp-customize-nav-menus.php';
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        global $wp_post_statuses;
+        $orig_auto_draft_prot = $wp_post_statuses['auto-draft']->protected ?? false;
+        try {
+            $mgr = new WP_Customize_Manager();
+            $nm = new WP_Customize_Nav_Menus($mgr);
+
+            $intvals = [
+                $nm->intval_base10('0123'),
+                $nm->intval_base10('-42abc'),
+                $nm->intval_base10('  +99'),
+                $nm->intval_base10(0),
+                $nm->intval_base10(''),
+            ];
+            $dyn_args = [
+                'menu' => $nm->filter_dynamic_setting_args(false, 'nav_menu[-3]'),
+                'item' => $nm->filter_dynamic_setting_args(false, 'nav_menu_item[12]'),
+                'other' => $nm->filter_dynamic_setting_args(false, 'blogname'),
+            ];
+            $dyn_cls = [
+                'menu' => $nm->filter_dynamic_setting_class('WP_Customize_Setting', 'nav_menu[-3]', ['type' => 'nav_menu']),
+                'item' => $nm->filter_dynamic_setting_class('WP_Customize_Setting', 'nav_menu_item[12]', ['type' => 'nav_menu_item']),
+                'other' => $nm->filter_dynamic_setting_class('WP_Customize_Setting', 'blogname', ['type' => 'option']),
+            ];
+            $hex = str_repeat('a', 32);
+            $part_hit = $nm->customize_dynamic_partial_args(false, "nav_menu_instance[$hex]");
+            $part_miss = $nm->customize_dynamic_partial_args(false, 'nav_menu_instance[short]');
+
+            $sample_args = [
+                'echo' => true,
+                'theme_location' => 'primary',
+                'container' => 'div',
+                'fallback_cb' => 'wp_page_menu',
+                'walker' => '',
+                'menu' => '',
+            ];
+            $ksorted = $sample_args;
+            ksort($ksorted);
+            $direct_hmac = $nm->hash_nav_menu_args($ksorted);
+
+            $filtered_ok = $nm->filter_wp_nav_menu_args($sample_args);
+            $filtered_no = $nm->filter_wp_nav_menu_args(['echo' => false, 'theme_location' => 'primary', 'container' => 'div', 'fallback_cb' => 'cb', 'walker' => 'w']);
+            $filtered_html = $nm->filter_wp_nav_menu('<div class="menu"><ul></ul></div>', (object) $filtered_ok);
+            $filtered_html_no = $nm->filter_wp_nav_menu('<div class="menu"></div>', (object) $filtered_no);
+
+            $partial_resp = $nm->export_partial_rendered_nav_menu_instances(['existing' => 1]);
+            ob_start();
+            $nm->export_preview_data();
+            $preview_data_html = ob_get_clean();
+
+            $render_missing = $nm->render_nav_menu_partial(null, ['theme_location' => 'primary']);
+            $render_bad = $nm->render_nav_menu_partial(null, ['theme_location' => 'primary', 'args_hmac' => str_repeat('0', 32)]);
+
+            $nm->customize_preview_init();
+            $hooks_ok = [
+                has_action('wp_enqueue_scripts', [$nm, 'customize_preview_enqueue_deps']),
+                has_filter('wp_nav_menu_args', [$nm, 'filter_wp_nav_menu_args']),
+                has_filter('wp_nav_menu', [$nm, 'filter_wp_nav_menu']),
+                has_action('wp_footer', [$nm, 'export_preview_data']),
+                has_filter('customize_render_partials_response', [$nm, 'export_partial_rendered_nav_menu_instances']),
+            ];
+            $nm->customize_preview_enqueue_deps();
+            $enq_ok = wp_script_is('customize-preview-nav-menus', 'enqueued');
+            $nm->make_auto_draft_status_previewable();
+            $prot_ok = (bool) $wp_post_statuses['auto-draft']->protected;
+
+            return [
+                'intvals' => $intvals,
+                'dyn_args' => $dyn_args,
+                'dyn_cls' => $dyn_cls,
+                'part_hit_keys' => is_array($part_hit) ? [
+                    'type' => $part_hit['type'],
+                    'container_inclusive' => $part_hit['container_inclusive'],
+                    'settings' => $part_hit['settings'],
+                    'capability' => $part_hit['capability'],
+                ] : $part_hit,
+                'part_miss' => $part_miss,
+                'direct_hmac' => $direct_hmac,
+                'filtered_ok_can' => $filtered_ok['can_partial_refresh'],
+                'filtered_ok_hmac' => $filtered_ok['customize_preview_nav_menus_args']['args_hmac'],
+                'filtered_no_can' => $filtered_no['can_partial_refresh'],
+                'filtered_no_fb' => $filtered_no['customize_preview_nav_menus_args']['fallback_cb'],
+                'filtered_html' => $filtered_html,
+                'filtered_html_no' => $filtered_html_no,
+                'partial_resp_keys' => array_keys($partial_resp['nav_menu_instance_args']),
+                'preview_data_html' => $preview_data_html,
+                'render_missing' => $render_missing,
+                'render_bad' => $render_bad,
+                'hooks_ok' => $hooks_ok,
+                'enq_ok' => $enq_ok,
+                'prot_ok' => $prot_ok,
+            ];
+        } finally {
+            $wp_post_statuses['auto-draft']->protected = $orig_auto_draft_prot;
+            wp_dequeue_script('customize-preview-nav-menus');
+            remove_all_actions('wp_enqueue_scripts');
+            remove_all_filters('wp_nav_menu_args');
+            remove_all_filters('wp_nav_menu');
+            remove_all_actions('wp_footer');
+            remove_all_filters('customize_render_partials_response');
+            wp_set_current_user($prev_user);
+        }
+    }
+    if ($op === 'nav_menus_queries_and_ajax') {
+        require_once ABSPATH . WPINC . '/class-wp-customize-nav-menus.php';
+        require_once ABSPATH . 'wp-admin/includes/template.php';
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        $created_posts = [];
+        try {
+            $mgr = new WP_Customize_Manager();
+            $nm = new WP_Customize_Nav_Menus($mgr);
+
+            // insert_auto_draft_post validation errors
+            $err_pt = $nm->insert_auto_draft_post(['post_title' => 'T']);
+            $err_ti = $nm->insert_auto_draft_post(['post_type' => 'page', 'post_title' => '']);
+            $err_st = $nm->insert_auto_draft_post(['post_type' => 'page', 'post_title' => 'T', 'post_status' => 'publish']);
+
+            // Real insert_auto_draft_post -> sanitize_nav_menus_created_posts -> save_nav_menus_created_posts
+            $inserted = $nm->insert_auto_draft_post(['post_type' => 'page', 'post_title' => 'Wprs Draft Page']);
+            $ins_id = $inserted instanceof WP_Post ? $inserted->ID : 0;
+            if ($ins_id > 0) { $created_posts[] = $ins_id; }
+            $ins_status = $inserted instanceof WP_Post ? $inserted->post_status : '';
+            $ins_draft_name = $ins_id > 0 ? get_post_meta($ins_id, '_customize_draft_post_name', true) : '';
+            $ins_uuid_match = $ins_id > 0 && get_post_meta($ins_id, '_customize_changeset_uuid', true) === $mgr->changeset_uuid();
+
+            // sanitize_nav_menus_created_posts keeps auto-draft $ins_id and drops published post 5 & 0
+            $san_created = $nm->sanitize_nav_menus_created_posts([0, 5, $ins_id]);
+            $san_kept_ins = ($san_created === [$ins_id]);
+
+            // save_nav_menus_created_posts publishes it and removes _customize_draft_post_name
+            $mgr->add_setting('nav_menus_created_posts', ['type' => 'option', 'default' => []]);
+            $mgr->set_post_value('nav_menus_created_posts', [$ins_id]);
+            $nm->save_nav_menus_created_posts($mgr->get_setting('nav_menus_created_posts'));
+            $after_save_status = get_post_status($ins_id);
+            $after_save_meta = get_post_meta($ins_id, '_customize_draft_post_name', true);
+            // Clean up before querying available items so fixture list matches!
+            wp_delete_post($ins_id, true);
+            $created_posts = [];
+
+            // load_available_items_query
+            $load_bad = $nm->load_available_items_query('post_type', 'no_such_type', 0);
+            $load_bad_code = is_wp_error($load_bad) ? $load_bad->get_error_code() : null;
+            $load_pages = $nm->load_available_items_query('post_type', 'page', 0);
+            $load_cats = $nm->load_available_items_query('taxonomy', 'category', 0);
+
+            // search_available_items_query
+            $search_home = $nm->search_available_items_query(['s' => 'Home', 'pagenum' => 1]);
+
+            // Capture AJAX handlers via wp_die_ajax_handler
+            $run_ajax = static function (callable $fn, array $post_data) {
+                $prev_post = $_POST;
+                $prev_req = $_REQUEST;
+                $_POST = $post_data;
+                $_REQUEST = $post_data;
+                $die_cb = static function () {
+                    return static function ($msg = '') {
+                        if ($msg !== '') { echo $msg; }
+                        throw new Exception('WPRS_AJAX_DONE');
+                    };
+                };
+                add_filter('wp_die_ajax_handler', $die_cb, 999);
+                add_filter('wp_doing_ajax', '__return_true', 999);
+                ob_start();
+                try { $fn(); } catch (Exception $e) {
+                    if ($e->getMessage() !== 'WPRS_AJAX_DONE') { throw $e; }
+                } finally {
+                    $out = ob_get_clean();
+                    remove_filter('wp_die_ajax_handler', $die_cb, 999);
+                    remove_filter('wp_doing_ajax', '__return_true', 999);
+                    $_POST = $prev_post;
+                    $_REQUEST = $prev_req;
+                }
+                return $out;
+            };
+            $nonce = wp_create_nonce('customize-menus');
+            $ajax_load_err = $run_ajax([$nm, 'ajax_load_available_items'], ['customize-menus-nonce' => $nonce]);
+            $ajax_load_ok = $run_ajax([$nm, 'ajax_load_available_items'], [
+                'customize-menus-nonce' => $nonce,
+                'item_types' => [['type' => 'taxonomy', 'object' => 'category', 'page' => 0]],
+            ]);
+            $ajax_search_err = $run_ajax([$nm, 'ajax_search_available_items'], ['customize-menus-nonce' => $nonce]);
+            $ajax_search_empty = $run_ajax([$nm, 'ajax_search_available_items'], ['customize-menus-nonce' => $nonce, 'search' => 'zzz_no_match_999']);
+            $ajax_ins_bad_nonce = $run_ajax([$nm, 'ajax_insert_auto_draft_post'], ['customize-menus-nonce' => 'bad']);
+            $ajax_ins_missing = $run_ajax([$nm, 'ajax_insert_auto_draft_post'], ['customize-menus-nonce' => $nonce]);
+            $ajax_ins_illegal = $run_ajax([$nm, 'ajax_insert_auto_draft_post'], ['customize-menus-nonce' => $nonce, 'params' => ['post_type' => 'page', 'post_title' => 'X', 'bogus' => 1]]);
+            $ajax_ins_empty_title = $run_ajax([$nm, 'ajax_insert_auto_draft_post'], ['customize-menus-nonce' => $nonce, 'params' => ['post_type' => 'page', 'post_title' => '   ']]);
+
+            return [
+                'insert_errs' => [
+                    $err_pt->get_error_code(),
+                    $err_ti->get_error_code(),
+                    $err_st->get_error_code(),
+                ],
+                'ins_status' => $ins_status,
+                'ins_draft_name' => $ins_draft_name,
+                'ins_uuid_match' => $ins_uuid_match,
+                'san_kept_ins' => $san_kept_ins,
+                'after_save_status' => $after_save_status,
+                'after_save_meta' => $after_save_meta,
+                'load_bad_code' => $load_bad_code,
+                'load_pages_first' => $load_pages[0] ?? null,
+                'load_cats' => $load_cats,
+                'search_home' => $search_home,
+                'ajax_load_err' => json_decode($ajax_load_err, true),
+                'ajax_load_ok' => json_decode($ajax_load_ok, true),
+                'ajax_search_err' => json_decode($ajax_search_err, true),
+                'ajax_search_empty' => json_decode($ajax_search_empty, true),
+                'ajax_ins_bad_nonce' => json_decode($ajax_ins_bad_nonce, true),
+                'ajax_ins_missing' => json_decode($ajax_ins_missing, true),
+                'ajax_ins_illegal' => json_decode($ajax_ins_illegal, true),
+                'ajax_ins_empty_title' => json_decode($ajax_ins_empty_title, true),
+            ];
+        } finally {
+            foreach ($created_posts as $pid) { wp_delete_post($pid, true); }
+            wp_set_current_user($prev_user);
+        }
+    }
     throw new RuntimeException('unknown customize_api op: ' . $op);
 }
 /** One _wp_batch_update_comment_type() / _wp_check_for_scheduled_update_comment_type() scenario (see comment_maintenance.rs). */
