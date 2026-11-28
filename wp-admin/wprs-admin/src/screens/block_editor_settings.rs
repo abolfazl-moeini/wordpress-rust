@@ -147,8 +147,10 @@ fn default_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<Settings> {
         list(vec![assoc(vec![(
             "css",
             text(
-                include_str!("../../wp-includes/css/dist/block-editor/default-editor-styles.css")
-                    .as_bytes(),
+                include_str!(
+                    "../../../../wp-includes/css/dist/block-editor/default-editor-styles.css"
+                )
+                .as_bytes(),
             ),
         )])]),
     );
@@ -490,7 +492,9 @@ pub(crate) fn theme_styles(ctx: &mut Ctx) -> Result<Vec<Value>> {
     for path in theme.editor_styles {
         let css = match (theme.stylesheet, *path) {
             ("twentytwentyfive", "assets/css/editor-style.css") => {
-                include_str!("../../wp-content/themes/twentytwentyfive/assets/css/editor-style.css")
+                include_str!(
+                    "../../../../wp-content/themes/twentytwentyfive/assets/css/editor-style.css"
+                )
             }
             _ => return unsupported("this theme's editor styles"),
         };

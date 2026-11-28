@@ -659,7 +659,7 @@ pub(crate) fn access_denied(ctx: &mut Ctx) -> Result<Response> {
         "noindex, nofollow"
     };
     out.push_str(&format!("\" />\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\t\t<meta name='robots' content='{robots}' />\n\t<title>WordPress &rsaquo; Error</title>\n"));
-    out.push_str(include_str!("../wp_die_style.html"));
+    out.push_str(include_str!("../../../../src/wp_die_style.html"));
     out.push_str("</head>\n<body id=\"error-page\">\n\t<div class=\"wp-die-message\">Sorry, you are not allowed to access this page.</div></body>\n</html>\n\t");
     let _ = login::esc_html;
     Ok(Response {

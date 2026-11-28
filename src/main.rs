@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+#[path = "../wp-admin/wprs-admin/src/screens/mod.rs"]
 mod admin;
 mod ai_obj_vectors;
 mod assets;
