@@ -9772,6 +9772,194 @@ endforeach;
             ];
             break;
         }
+        case 'nav_menu_remaining_probe': {
+            global $wpdb;
+
+            // 1. wp_create_nav_menu + wp_create_nav_menu action + is_nav_menu + wp_get_nav_menu_object filter
+            $created_seen = [];
+            $cb_create = function ($tid, $data) use (&$created_seen) {
+                $created_seen = [true, $data['menu-name'] ?? null];
+            };
+            add_action('wp_create_nav_menu', $cb_create, 10, 2);
+            $menu_id = wp_create_nav_menu('Main Probe Menu');
+            remove_action('wp_create_nav_menu', $cb_create, 10);
+
+            $is_menu_true = is_nav_menu($menu_id);
+            $is_menu_by_name = is_nav_menu('Main Probe Menu');
+            $is_menu_false = is_nav_menu(999999);
+            $is_menu_zero = is_nav_menu(0);
+
+            $obj_filter_seen = false;
+            $cb_obj = function ($obj, $m) use (&$obj_filter_seen) {
+                $obj_filter_seen = true;
+                return $obj;
+            };
+            add_filter('wp_get_nav_menu_object', $cb_obj, 10, 2);
+            $got_obj = wp_get_nav_menu_object($menu_id);
+            remove_filter('wp_get_nav_menu_object', $cb_obj, 10);
+
+            // 2. wp_update_nav_menu_object + wp_update_nav_menu action
+            $updated_seen = false;
+            $cb_upd = function ($mid, $data) use (&$updated_seen) {
+                $updated_seen = true;
+            };
+            add_action('wp_update_nav_menu', $cb_upd, 10, 2);
+            wp_update_nav_menu_object($menu_id, ['menu-name' => 'Renamed Probe Menu', 'description' => 'Updated desc']);
+            remove_action('wp_update_nav_menu', $cb_upd, 10);
+
+            // 3. wp_get_nav_menus + wp_get_nav_menus filter
+            $menus_filter_seen = false;
+            $cb_menus = function ($menus, $args) use (&$menus_filter_seen) {
+                $menus_filter_seen = true;
+                return $menus;
+            };
+            add_filter('wp_get_nav_menus', $cb_menus, 10, 2);
+            $all_menus = wp_get_nav_menus();
+            remove_filter('wp_get_nav_menus', $cb_menus, 10);
+            $found_in_menus = false;
+            foreach ($all_menus as $m) {
+                if ((int) $m->term_id === (int) $menu_id && $m->name === 'Renamed Probe Menu') {
+                    $found_in_menus = true;
+                }
+            }
+
+            // 4. wp_get_nav_menu_name + wp_get_nav_menu_name filter
+            $orig_mods = get_theme_mod('nav_menu_locations');
+            set_theme_mod('nav_menu_locations', ['probe_loc' => $menu_id]);
+            $name_filter_seen = false;
+            $cb_name = function ($name, $loc) use (&$name_filter_seen) {
+                if ($loc === 'probe_loc') {
+                    $name_filter_seen = true;
+                }
+                return $name;
+            };
+            add_filter('wp_get_nav_menu_name', $cb_name, 10, 2);
+            $loc_name = wp_get_nav_menu_name('probe_loc');
+            $missing_loc_name = wp_get_nav_menu_name('no_such_loc');
+            remove_filter('wp_get_nav_menu_name', $cb_name, 10);
+
+            // 5. _wp_auto_add_pages_to_menu + is_nav_menu_item + wp_get_nav_menu_items + wp_get_nav_menu_items filter + update_menu_item_cache
+            $orig_nav_opts = get_option('nav_menu_options');
+            update_option('nav_menu_options', ['auto_add' => [$menu_id]]);
+            $page_post = get_post(1006); // top-level page (post_parent = 0)
+            _wp_auto_add_pages_to_menu('publish', 'draft', $page_post);
+            // Calling again for same page should not duplicate
+            _wp_auto_add_pages_to_menu('publish', 'draft', $page_post);
+            // Calling for child page (1007 has parent 1006) should be a no-op
+            _wp_auto_add_pages_to_menu('publish', 'draft', get_post(1007));
+
+            $items_filter_seen = false;
+            $cb_items = function ($items, $m, $args) use (&$items_filter_seen) {
+                $items_filter_seen = true;
+                return $items;
+            };
+            add_filter('wp_get_nav_menu_items', $cb_items, 10, 3);
+            $menu_items = wp_get_nav_menu_items($menu_id);
+            remove_filter('wp_get_nav_menu_items', $cb_items, 10);
+            $items_count = is_array($menu_items) ? count($menu_items) : -1;
+            $first_item_is_nav = ($items_count > 0) ? is_nav_menu_item($menu_items[0]->ID) : false;
+            $post_is_nav_item = is_nav_menu_item(1001);
+            $zero_is_nav_item = is_nav_menu_item(0);
+            if (is_array($menu_items)) {
+                update_menu_item_cache($menu_items);
+            }
+            $items_missing = wp_get_nav_menu_items(999999);
+
+            // Restore nav_menu_options
+            if ($orig_nav_opts === false) {
+                delete_option('nav_menu_options');
+            } else {
+                update_option('nav_menu_options', $orig_nav_opts);
+            }
+
+            // 6. _wp_delete_customize_changeset_dependent_auto_drafts
+            $wpdb->insert($wpdb->posts, [
+                'ID' => 9201, 'post_author' => 1, 'post_date' => '2025-01-01 00:00:00', 'post_date_gmt' => '2025-01-01 00:00:00',
+                'post_content' => '', 'post_title' => 'Stub AD', 'post_excerpt' => '', 'post_status' => 'auto-draft',
+                'comment_status' => 'open', 'ping_status' => 'open', 'post_password' => '', 'post_name' => 'stub-ad',
+                'to_ping' => '', 'pinged' => '', 'post_modified' => '2025-01-01 00:00:00', 'post_modified_gmt' => '2025-01-01 00:00:00',
+                'post_content_filtered' => '', 'post_parent' => 0, 'guid' => '', 'menu_order' => 0, 'post_type' => 'page',
+                'post_mime_type' => '', 'comment_count' => 0,
+            ]);
+            $wpdb->insert($wpdb->posts, [
+                'ID' => 9202, 'post_author' => 1, 'post_date' => '2025-01-01 00:00:00', 'post_date_gmt' => '2025-01-01 00:00:00',
+                'post_content' => '', 'post_title' => 'Stub Draft', 'post_excerpt' => '', 'post_status' => 'draft',
+                'comment_status' => 'open', 'ping_status' => 'open', 'post_password' => '', 'post_name' => 'stub-draft',
+                'to_ping' => '', 'pinged' => '', 'post_modified' => '2025-01-01 00:00:00', 'post_modified_gmt' => '2025-01-01 00:00:00',
+                'post_content_filtered' => '', 'post_parent' => 0, 'guid' => '', 'menu_order' => 0, 'post_type' => 'page',
+                'post_mime_type' => '', 'comment_count' => 0,
+            ]);
+            add_post_meta(9202, '_customize_changeset_uuid', 'uuid-9202');
+            $cs_json = json_encode(['nav_menus_created_posts' => ['value' => [9201, 9202]]]);
+            $wpdb->insert($wpdb->posts, [
+                'ID' => 9200, 'post_author' => 1, 'post_date' => '2025-01-01 00:00:00', 'post_date_gmt' => '2025-01-01 00:00:00',
+                'post_content' => $cs_json, 'post_title' => 'CS', 'post_excerpt' => '', 'post_status' => 'auto-draft',
+                'comment_status' => 'closed', 'ping_status' => 'closed', 'post_password' => '', 'post_name' => 'cs-9200',
+                'to_ping' => '', 'pinged' => '', 'post_modified' => '2025-01-01 00:00:00', 'post_modified_gmt' => '2025-01-01 00:00:00',
+                'post_content_filtered' => '', 'post_parent' => 0, 'guid' => '', 'menu_order' => 0, 'post_type' => 'customize_changeset',
+                'post_mime_type' => '', 'comment_count' => 0,
+            ]);
+            clean_post_cache(9200);
+            clean_post_cache(9201);
+            clean_post_cache(9202);
+            _wp_delete_customize_changeset_dependent_auto_drafts(9200);
+            $ad_exists_after = (bool) $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->posts} WHERE ID = 9201");
+            $draft_status_after = (string) $wpdb->get_var("SELECT post_status FROM {$wpdb->posts} WHERE ID = 9202");
+            $draft_uuid_after = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE post_id = 9202 AND meta_key = '_customize_changeset_uuid'");
+
+            // 7. _wp_reset_invalid_menu_item_parent
+            $reset_self = _wp_reset_invalid_menu_item_parent(['ID' => 42, 'menu_item_parent' => 42]);
+            $reset_other = _wp_reset_invalid_menu_item_parent(['ID' => 42, 'menu_item_parent' => 99]);
+            $reset_non_arr = _wp_reset_invalid_menu_item_parent('not-an-array');
+
+            // 8. wp_delete_nav_menu + wp_delete_nav_menu action
+            $deleted_seen = false;
+            $cb_del = function ($tid) use (&$deleted_seen, $menu_id) {
+                $deleted_seen = ((int) $tid === (int) $menu_id);
+            };
+            add_action('wp_delete_nav_menu', $cb_del, 10, 1);
+            $del_res = wp_delete_nav_menu($menu_id);
+            remove_action('wp_delete_nav_menu', $cb_del, 10);
+            $is_menu_after_del = is_nav_menu($menu_id);
+            $del_missing = wp_delete_nav_menu(999999);
+
+            if ($orig_mods !== false) {
+                set_theme_mod('nav_menu_locations', $orig_mods);
+            }
+
+            $val = [
+                'created_seen' => $created_seen,
+                'is_menu_true' => $is_menu_true,
+                'is_menu_by_name' => $is_menu_by_name,
+                'is_menu_false' => $is_menu_false,
+                'is_menu_zero' => $is_menu_zero,
+                'obj_filter_seen' => $obj_filter_seen,
+                'got_obj_name' => $got_obj ? $got_obj->name : null,
+                'updated_seen' => $updated_seen,
+                'menus_filter_seen' => $menus_filter_seen,
+                'found_in_menus' => $found_in_menus,
+                'name_filter_seen' => $name_filter_seen,
+                'loc_name' => $loc_name,
+                'missing_loc_name' => $missing_loc_name,
+                'items_filter_seen' => $items_filter_seen,
+                'items_count' => $items_count,
+                'first_item_is_nav' => $first_item_is_nav,
+                'post_is_nav_item' => $post_is_nav_item,
+                'zero_is_nav_item' => $zero_is_nav_item,
+                'items_missing' => $items_missing,
+                'ad_exists_after' => $ad_exists_after,
+                'draft_status_after' => $draft_status_after,
+                'draft_uuid_after' => $draft_uuid_after,
+                'reset_self' => $reset_self,
+                'reset_other' => $reset_other,
+                'reset_non_arr' => $reset_non_arr,
+                'deleted_seen' => $deleted_seen,
+                'del_res' => $del_res,
+                'is_menu_after_del' => $is_menu_after_del,
+                'del_missing' => $del_missing,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

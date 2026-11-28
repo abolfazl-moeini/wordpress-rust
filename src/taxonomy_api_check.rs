@@ -19108,6 +19108,441 @@ fn dispatch(
             put(&mut out, "prep_injected", prep_injected);
             Value::Array(out)
         }
+        "nav_menu_remaining_probe" => {
+            use crate::admin::nav_menu_api as nm;
+            use std::sync::{Arc, Mutex};
+            use wprs_query::QueryContext as _;
+
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+
+            // 1. wp_create_nav_menu + wp_create_nav_menu action + is_nav_menu + wp_get_nav_menu_object filter
+            let created_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let created_seen_c = Arc::clone(&created_seen);
+            ctx.hooks.add(
+                "wp_create_nav_menu",
+                "probe_nm_create",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let name = match args.get(1) {
+                            Some(Value::Array(a)) => a
+                                .get(&Key::from_bytes(b"menu-name".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null),
+                            _ => Value::Null,
+                        };
+                        let mut pair = PhpArray::new();
+                        pair.insert(Key::Int(0), Value::Bool(true));
+                        pair.insert(Key::Int(1), name);
+                        *created_seen_c.lock().unwrap() = pair;
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let menu_id_val = nm::wp_create_nav_menu(ctx, "Main Probe Menu")
+                .map_err(|_| QueryError::Unsupported("wp_create_nav_menu"))?;
+            let menu_id = menu_id_val.to_int();
+            ctx.hooks
+                .remove("wp_create_nav_menu", "probe_nm_create", 10);
+
+            let is_menu_true = nm::is_nav_menu(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+            let is_menu_by_name = nm::is_nav_menu(ctx, &s("Main Probe Menu"))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+            let is_menu_false = nm::is_nav_menu(ctx, &Value::Int(999999))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+            let is_menu_zero = nm::is_nav_menu(ctx, &Value::Int(0))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+
+            let obj_filter_seen = Arc::new(Mutex::new(false));
+            let obj_filter_seen_c = Arc::clone(&obj_filter_seen);
+            ctx.hooks.add(
+                "wp_get_nav_menu_object",
+                "probe_nm_obj",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *obj_filter_seen_c.lock().unwrap() = true;
+                        args.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let got_obj = nm::wp_get_nav_menu_object(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_object"))?;
+            ctx.hooks
+                .remove("wp_get_nav_menu_object", "probe_nm_obj", 10);
+            let got_obj_name = match &got_obj {
+                Value::Object { properties, .. } => properties
+                    .get(&Key::from_bytes(b"name".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            // 2. wp_update_nav_menu_object + wp_update_nav_menu action
+            let updated_seen = Arc::new(Mutex::new(false));
+            let updated_seen_c = Arc::clone(&updated_seen);
+            ctx.hooks.add(
+                "wp_update_nav_menu",
+                "probe_nm_upd",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                        *updated_seen_c.lock().unwrap() = true;
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let mut upd_data = PhpArray::new();
+            put(&mut upd_data, "menu-name", s("Renamed Probe Menu"));
+            put(&mut upd_data, "description", s("Updated desc"));
+            let _ = nm::wp_update_nav_menu_object(ctx, menu_id, &upd_data)
+                .map_err(|_| QueryError::Unsupported("wp_update_nav_menu_object"))?;
+            ctx.hooks.remove("wp_update_nav_menu", "probe_nm_upd", 10);
+
+            // 3. wp_get_nav_menus + wp_get_nav_menus filter
+            let menus_filter_seen = Arc::new(Mutex::new(false));
+            let menus_filter_seen_c = Arc::clone(&menus_filter_seen);
+            ctx.hooks.add(
+                "wp_get_nav_menus",
+                "probe_nm_menus",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *menus_filter_seen_c.lock().unwrap() = true;
+                        args.first()
+                            .cloned()
+                            .unwrap_or(Value::Array(PhpArray::new()))
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let all_menus = nm::wp_get_nav_menus(ctx, &PhpArray::new())
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menus"))?;
+            ctx.hooks.remove("wp_get_nav_menus", "probe_nm_menus", 10);
+            let mut found_in_menus = false;
+            if let Value::Array(arr) = &all_menus {
+                for (_, m) in arr.iter() {
+                    if let Value::Object { properties, .. } = m {
+                        let tid = properties
+                            .get(&Key::from_bytes(b"term_id".to_vec()))
+                            .map_or(0, Value::to_int);
+                        let nm_s = properties
+                            .get(&Key::from_bytes(b"name".to_vec()))
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if tid == menu_id && nm_s == "Renamed Probe Menu" {
+                            found_in_menus = true;
+                        }
+                    }
+                }
+            }
+
+            // 4. wp_get_nav_menu_name + wp_get_nav_menu_name filter
+            let orig_mods = crate::theme_functions::get_theme_mod(
+                ctx,
+                "nav_menu_locations",
+                Value::Bool(false),
+            )
+            .map_err(|_| QueryError::Unsupported("get_theme_mod"))?;
+            let mut new_locs = PhpArray::new();
+            put(&mut new_locs, "probe_loc", Value::Int(menu_id));
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "nav_menu_locations",
+                Value::Array(new_locs),
+            );
+            let name_filter_seen = Arc::new(Mutex::new(false));
+            let name_filter_seen_c = Arc::clone(&name_filter_seen);
+            ctx.hooks.add(
+                "wp_get_nav_menu_name",
+                "probe_nm_name",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        if let Some(Value::String(b)) = args.get(1)
+                            && b == b"probe_loc"
+                        {
+                            *name_filter_seen_c.lock().unwrap() = true;
+                        }
+                        args.first().cloned().unwrap_or(Value::String(Vec::new()))
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let loc_name = nm::wp_get_nav_menu_name(ctx, "probe_loc")
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_name"))?;
+            let missing_loc_name = nm::wp_get_nav_menu_name(ctx, "no_such_loc")
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_name"))?;
+            ctx.hooks
+                .remove("wp_get_nav_menu_name", "probe_nm_name", 10);
+
+            // 5. _wp_auto_add_pages_to_menu + is_nav_menu_item + wp_get_nav_menu_items + update_menu_item_cache
+            let mut aa_list = PhpArray::new();
+            aa_list.insert(Key::Int(0), Value::Int(menu_id));
+            let mut nav_opts = PhpArray::new();
+            put(&mut nav_opts, "auto_add", Value::Array(aa_list));
+            let _ = wprs_options::update(
+                ctx,
+                "nav_menu_options",
+                Value::Array(nav_opts),
+                &Value::Null,
+            );
+            let _ = nm::_wp_auto_add_pages_to_menu(ctx, "publish", "draft", 1006, "page", 0)
+                .map_err(|_| QueryError::Unsupported("_wp_auto_add_pages_to_menu"))?;
+            let _ = nm::_wp_auto_add_pages_to_menu(ctx, "publish", "draft", 1006, "page", 0)
+                .map_err(|_| QueryError::Unsupported("_wp_auto_add_pages_to_menu"))?;
+            let _ = nm::_wp_auto_add_pages_to_menu(ctx, "publish", "draft", 1007, "page", 1006)
+                .map_err(|_| QueryError::Unsupported("_wp_auto_add_pages_to_menu"))?;
+
+            let items_filter_seen = Arc::new(Mutex::new(false));
+            let items_filter_seen_c = Arc::clone(&items_filter_seen);
+            ctx.hooks.add(
+                "wp_get_nav_menu_items",
+                "probe_nm_items",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *items_filter_seen_c.lock().unwrap() = true;
+                        args.first()
+                            .cloned()
+                            .unwrap_or(Value::Array(PhpArray::new()))
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let menu_items = nm::wp_get_nav_menu_items(ctx, &Value::Int(menu_id), &PhpArray::new())
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_items"))?;
+            ctx.hooks
+                .remove("wp_get_nav_menu_items", "probe_nm_items", 10);
+            let (items_count, item_ids) = match &menu_items {
+                Value::Array(a) => {
+                    let ids: Vec<i64> = a
+                        .iter()
+                        .filter_map(|(_, v)| match v {
+                            Value::Object { properties, .. } => properties
+                                .get(&Key::from_bytes(b"ID".to_vec()))
+                                .map(Value::to_int),
+                            _ => None,
+                        })
+                        .collect();
+                    (ids.len() as i64, ids)
+                }
+                _ => (-1, Vec::new()),
+            };
+            let first_item_is_nav = if let Some(&fid) = item_ids.first() {
+                nm::is_nav_menu_item(ctx, &Value::Int(fid))
+                    .map_err(|_| QueryError::Unsupported("is_nav_menu_item"))?
+            } else {
+                false
+            };
+            let post_is_nav_item = nm::is_nav_menu_item(ctx, &Value::Int(1001))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu_item"))?;
+            let zero_is_nav_item = nm::is_nav_menu_item(ctx, &Value::Int(0))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu_item"))?;
+            let _ = nm::update_menu_item_cache(ctx, &item_ids)
+                .map_err(|_| QueryError::Unsupported("update_menu_item_cache"))?;
+            let items_missing =
+                nm::wp_get_nav_menu_items(ctx, &Value::Int(999999), &PhpArray::new())
+                    .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_items"))?;
+            let _ = wprs_options::delete(ctx, "nav_menu_options");
+
+            // 6. _wp_delete_customize_changeset_dependent_auto_drafts
+            let p = ctx.table_prefix();
+            for (id_n, id_s, title, st, pt, content) in [
+                (9201i64, "9201", "Stub AD", "auto-draft", "page", ""),
+                (9202i64, "9202", "Stub Draft", "draft", "page", ""),
+                (
+                    9200i64,
+                    "9200",
+                    "CS",
+                    "auto-draft",
+                    "customize_changeset",
+                    r#"{"nav_menus_created_posts":{"value":[9201,9202]}}"#,
+                ),
+            ] {
+                ctx.query_insert_row(
+                    "posts",
+                    &[
+                        ("ID", wprs_db::Field::Int(id_n)),
+                        ("post_author", wprs_db::Field::Int(1)),
+                        ("post_date", wprs_db::Field::text(b"2025-01-01 00:00:00")),
+                        (
+                            "post_date_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content", wprs_db::Field::text(content.as_bytes())),
+                        ("post_title", wprs_db::Field::text(title.as_bytes())),
+                        ("post_excerpt", wprs_db::Field::text(b"")),
+                        ("post_status", wprs_db::Field::text(st.as_bytes())),
+                        ("comment_status", wprs_db::Field::text(b"open")),
+                        ("ping_status", wprs_db::Field::text(b"open")),
+                        ("post_password", wprs_db::Field::text(b"")),
+                        ("post_name", wprs_db::Field::text(id_s.as_bytes())),
+                        ("to_ping", wprs_db::Field::text(b"")),
+                        ("pinged", wprs_db::Field::text(b"")),
+                        (
+                            "post_modified",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        (
+                            "post_modified_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content_filtered", wprs_db::Field::text(b"")),
+                        ("post_parent", wprs_db::Field::Int(0)),
+                        ("guid", wprs_db::Field::text(b"")),
+                        ("menu_order", wprs_db::Field::Int(0)),
+                        ("post_type", wprs_db::Field::text(pt.as_bytes())),
+                        ("post_mime_type", wprs_db::Field::text(b"")),
+                        ("comment_count", wprs_db::Field::Int(0)),
+                    ],
+                )?;
+            }
+            ctx.query_insert_row(
+                "postmeta",
+                &[
+                    ("post_id", wprs_db::Field::Int(9202)),
+                    (
+                        "meta_key",
+                        wprs_db::Field::text(b"_customize_changeset_uuid"),
+                    ),
+                    ("meta_value", wprs_db::Field::text(b"uuid-9202")),
+                ],
+            )?;
+            nm::_wp_delete_customize_changeset_dependent_auto_drafts(ctx, 9200)
+                .map_err(|_| QueryError::Unsupported("_wp_delete_customize_changeset"))?;
+            let ad_exists_after = ctx
+                .query_column(&format!("SELECT COUNT(*) FROM {p}posts WHERE ID = 9201"))?
+                .first()
+                .is_some_and(|b| b != b"0");
+            let draft_status_after = ctx
+                .query_column(&format!("SELECT post_status FROM {p}posts WHERE ID = 9202"))?
+                .first()
+                .map(|b| String::from_utf8_lossy(b).into_owned())
+                .unwrap_or_default();
+            let draft_uuid_after = ctx
+                .query_column(&format!(
+                    "SELECT COUNT(*) FROM {p}postmeta WHERE post_id = 9202 AND meta_key = '_customize_changeset_uuid'"
+                ))?
+                .first()
+                .and_then(|b| String::from_utf8_lossy(b).parse::<i64>().ok())
+                .unwrap_or(0);
+
+            // 7. _wp_reset_invalid_menu_item_parent
+            let mut r1 = PhpArray::new();
+            put(&mut r1, "ID", Value::Int(42));
+            put(&mut r1, "menu_item_parent", Value::Int(42));
+            let reset_self = nm::_wp_reset_invalid_menu_item_parent(Value::Array(r1));
+            let mut r2 = PhpArray::new();
+            put(&mut r2, "ID", Value::Int(42));
+            put(&mut r2, "menu_item_parent", Value::Int(99));
+            let reset_other = nm::_wp_reset_invalid_menu_item_parent(Value::Array(r2));
+            let reset_non_arr = nm::_wp_reset_invalid_menu_item_parent(s("not-an-array"));
+
+            // 8. wp_delete_nav_menu + wp_delete_nav_menu action
+            let deleted_seen = Arc::new(Mutex::new(false));
+            let deleted_seen_c = Arc::clone(&deleted_seen);
+            ctx.hooks.add(
+                "wp_delete_nav_menu",
+                "probe_nm_del",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        if args.first().map_or(0, Value::to_int) == menu_id {
+                            *deleted_seen_c.lock().unwrap() = true;
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let del_res = nm::wp_delete_nav_menu(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("wp_delete_nav_menu"))?;
+            ctx.hooks.remove("wp_delete_nav_menu", "probe_nm_del", 10);
+            let is_menu_after_del = nm::is_nav_menu(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+            let del_missing = nm::wp_delete_nav_menu(ctx, &Value::Int(999999))
+                .map_err(|_| QueryError::Unsupported("wp_delete_nav_menu"))?;
+
+            if orig_mods.to_bool() {
+                let _ = crate::theme_functions::set_theme_mod(ctx, "nav_menu_locations", orig_mods);
+            }
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "created_seen",
+                Value::Array(created_seen.lock().unwrap().clone()),
+            );
+            put(&mut out, "is_menu_true", Value::Bool(is_menu_true));
+            put(&mut out, "is_menu_by_name", Value::Bool(is_menu_by_name));
+            put(&mut out, "is_menu_false", Value::Bool(is_menu_false));
+            put(&mut out, "is_menu_zero", Value::Bool(is_menu_zero));
+            put(
+                &mut out,
+                "obj_filter_seen",
+                Value::Bool(*obj_filter_seen.lock().unwrap()),
+            );
+            put(&mut out, "got_obj_name", got_obj_name);
+            put(
+                &mut out,
+                "updated_seen",
+                Value::Bool(*updated_seen.lock().unwrap()),
+            );
+            put(
+                &mut out,
+                "menus_filter_seen",
+                Value::Bool(*menus_filter_seen.lock().unwrap()),
+            );
+            put(&mut out, "found_in_menus", Value::Bool(found_in_menus));
+            put(
+                &mut out,
+                "name_filter_seen",
+                Value::Bool(*name_filter_seen.lock().unwrap()),
+            );
+            put(&mut out, "loc_name", s(&loc_name));
+            put(&mut out, "missing_loc_name", s(&missing_loc_name));
+            put(
+                &mut out,
+                "items_filter_seen",
+                Value::Bool(*items_filter_seen.lock().unwrap()),
+            );
+            put(&mut out, "items_count", Value::Int(items_count));
+            put(
+                &mut out,
+                "first_item_is_nav",
+                Value::Bool(first_item_is_nav),
+            );
+            put(&mut out, "post_is_nav_item", Value::Bool(post_is_nav_item));
+            put(&mut out, "zero_is_nav_item", Value::Bool(zero_is_nav_item));
+            put(&mut out, "items_missing", items_missing);
+            put(&mut out, "ad_exists_after", Value::Bool(ad_exists_after));
+            put(&mut out, "draft_status_after", s(&draft_status_after));
+            put(&mut out, "draft_uuid_after", Value::Int(draft_uuid_after));
+            put(&mut out, "reset_self", reset_self);
+            put(&mut out, "reset_other", reset_other);
+            put(&mut out, "reset_non_arr", reset_non_arr);
+            put(
+                &mut out,
+                "deleted_seen",
+                Value::Bool(*deleted_seen.lock().unwrap()),
+            );
+            put(&mut out, "del_res", del_res);
+            put(
+                &mut out,
+                "is_menu_after_del",
+                Value::Bool(is_menu_after_del),
+            );
+            put(&mut out, "del_missing", del_missing);
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

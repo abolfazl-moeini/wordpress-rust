@@ -52,6 +52,7 @@ mod menu;
 pub(crate) mod meta_boxes_tax_media;
 mod misc;
 pub(crate) mod misc_rewrite;
+pub(crate) mod nav_menu_api;
 mod nav_menus;
 pub(crate) mod options;
 pub(crate) mod page;
