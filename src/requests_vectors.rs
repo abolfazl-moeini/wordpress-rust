@@ -2519,7 +2519,12 @@ impl Psr7TmpDir {
         if let Some(map) = files {
             for (rel, content) in map {
                 let bytes = value_in(content)?.to_string_bytes();
-                std::fs::write(dir.join(rel), &bytes).map_err(|e| format!("write tmp: {e}"))?;
+                let dest = dir.join(rel);
+                if let Some(parent) = dest.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|e| format!("mkdir tmp parent: {e}"))?;
+                }
+                std::fs::write(&dest, &bytes).map_err(|e| format!("write tmp: {e}"))?;
             }
         }
         Ok(Self(dir))
@@ -4116,6 +4121,23 @@ fn ai_model_config_program(input: &Json) -> Result<Json, String> {
 fn ai_http_summary(v: &Value) -> Value {
     match v {
         Value::Object { class, properties } => {
+            if class == wprs_http_client::simplepie::http_response::PSR_DOUBLE_CLASS {
+                return Value::Array(properties.clone());
+            }
+            if class == wprs_http_client::ai_client::prompt_builder::REGISTRY_CLASS
+                || class == wprs_http_client::simplepie::parser::PARSER_CLASS
+            {
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"class".to_vec()),
+                    Value::String(class.as_bytes().to_vec()),
+                );
+                out.insert(
+                    Key::from_bytes(b"props".to_vec()),
+                    Value::Array(PhpArray::new()),
+                );
+                return Value::Array(out);
+            }
             let mut items: Vec<(Key, Value)> = properties
                 .iter()
                 .map(|(k, v)| (k.clone(), ai_http_summary(v)))

@@ -776,12 +776,42 @@ impl DateQuery {
             .collect())
     }
 
-    /// WP_Date_Query::get_sql.
-    pub fn get_sql<C: QueryContext>(&self, ctx: &mut C) -> Result<String, QueryError> {
+    /// `WP_Date_Query::get_sql_clauses()`.
+    pub fn get_sql_clauses<C: QueryContext>(&self, ctx: &mut C) -> Result<PhpArray, QueryError> {
         let mut where_ = self.get_sql_for_query(ctx, &self.queries, 0)?;
         if !where_.is_empty() {
             where_ = format!(" AND {where_}");
         }
+        let mut out = PhpArray::new();
+        out.insert(key("join"), text(b""));
+        out.insert(key("where"), text(where_.as_bytes()));
+        Ok(out)
+    }
+
+    /// `WP_Date_Query::get_sql_for_subquery( $query )`.
+    pub fn get_sql_for_subquery<C: QueryContext>(
+        &self,
+        ctx: &mut C,
+        query: &PhpArray,
+    ) -> Result<PhpArray, QueryError> {
+        let parts = self.get_sql_for_clause(ctx, query)?;
+        let mut where_arr = PhpArray::new();
+        for (i, p) in parts.into_iter().enumerate() {
+            where_arr.insert(Key::Int(i as i64), text(p.as_bytes()));
+        }
+        let mut out = PhpArray::new();
+        out.insert(key("where"), Value::Array(where_arr));
+        out.insert(key("join"), Value::Array(PhpArray::new()));
+        Ok(out)
+    }
+
+    /// WP_Date_Query::get_sql.
+    pub fn get_sql<C: QueryContext>(&self, ctx: &mut C) -> Result<String, QueryError> {
+        let clauses = self.get_sql_clauses(ctx)?;
+        let where_ = match clauses.get(&key("where")) {
+            Some(Value::String(s)) => String::from_utf8_lossy(s).into_owned(),
+            _ => String::new(),
+        };
         match apply_filters(ctx, "get_date_sql", text(where_.as_bytes()), &[]) {
             Value::String(v) => sql_text(&v),
             _ => unsupported("non-string get_date_sql"),

@@ -101,6 +101,30 @@ pub trait MetaApiContext: HookContext {
     /// Delete rows by their `meta_id`s. Returns number of deleted rows.
     fn meta_delete_by_mids(&mut self, meta_type: &str, meta_ids: &[i64]) -> usize;
 
+    /// Insert a new meta row and return its newly assigned `meta_id`, or `None` on failure.
+    fn meta_insert(
+        &mut self,
+        _meta_type: &str,
+        _object_id: i64,
+        _meta_key: &[u8],
+        _meta_value: &[u8],
+    ) -> Option<i64> {
+        None
+    }
+
+    /// Update matching rows for `(meta_type, object_id, meta_key)` and optional `prev_value`.
+    /// Returns number of affected rows (`None` or `Some(0)` indicates failure / no update).
+    fn meta_update_matching(
+        &mut self,
+        _meta_type: &str,
+        _object_id: i64,
+        _meta_key: &[u8],
+        _meta_value: &[u8],
+        _prev_value: Option<&[u8]>,
+    ) -> Option<usize> {
+        None
+    }
+
     /// Register a callback on a filter hook when `register_meta` attaches
     /// `sanitize_callback` or `auth_callback`.
     fn register_meta_callback(&mut self, hook: &str, callback: &Value, accepted_args: i64)
@@ -1510,4 +1534,248 @@ pub fn delete_metadata<C: MetaApiContext>(
     }
 
     true
+}
+
+/// wp-includes/meta.php::add_metadata.
+pub fn add_metadata<C: MetaApiContext>(
+    ctx: &mut C,
+    meta_type: &Value,
+    object_id: &Value,
+    meta_key: &Value,
+    meta_value: Value,
+    unique: bool,
+) -> Value {
+    let Some(mt) = value_as_meta_type(meta_type) else {
+        return Value::Bool(false);
+    };
+    if is_php_empty(meta_key) || !is_php_numeric(object_id) {
+        return Value::Bool(false);
+    }
+    let oid = php_absint(object_id);
+    if oid == 0 {
+        return Value::Bool(false);
+    }
+    if _get_meta_table(ctx, &mt).is_none() {
+        return Value::Bool(false);
+    }
+
+    let meta_subtype = get_object_subtype(ctx, &mt, oid);
+    let unslashed_key = wp_unslash(meta_key.clone());
+    let key_bytes = php_to_string_bytes(&unslashed_key);
+    let unslashed_val = wp_unslash(meta_value);
+    let sanitized_val = sanitize_meta(ctx, &key_bytes, unslashed_val, &mt, &meta_subtype);
+
+    let check = apply_filters(
+        ctx,
+        &format!("add_{mt}_metadata"),
+        Value::Null,
+        &[
+            Value::Int(oid),
+            Value::String(key_bytes.clone()),
+            sanitized_val.clone(),
+            Value::Bool(unique),
+        ],
+    );
+    if !matches!(check, Value::Null) {
+        return check;
+    }
+
+    if unique
+        && !ctx
+            .meta_select_matching(&mt, Some(oid), &key_bytes, None)
+            .is_empty()
+    {
+        return Value::Bool(false);
+    }
+
+    let raw_meta_value = sanitized_val;
+    let serialized_val = maybe_serialize(&raw_meta_value);
+    let serialized_bytes = php_to_string_bytes(&serialized_val);
+
+    do_action(
+        ctx,
+        &format!("add_{mt}_meta"),
+        &[
+            Value::Int(oid),
+            Value::String(key_bytes.clone()),
+            raw_meta_value.clone(),
+        ],
+    );
+
+    let Some(mid) = ctx.meta_insert(&mt, oid, &key_bytes, &serialized_bytes) else {
+        return Value::Bool(false);
+    };
+
+    let cache_group = format!("{mt}_meta");
+    let _ = ctx
+        .object_cache()
+        .delete(&Value::Int(oid), cache_group.as_bytes());
+
+    do_action(
+        ctx,
+        &format!("added_{mt}_meta"),
+        &[
+            Value::Int(mid),
+            Value::Int(oid),
+            Value::String(key_bytes),
+            raw_meta_value,
+        ],
+    );
+
+    Value::Int(mid)
+}
+
+/// wp-includes/meta.php::update_metadata.
+pub fn update_metadata<C: MetaApiContext>(
+    ctx: &mut C,
+    meta_type: &Value,
+    object_id: &Value,
+    meta_key: &Value,
+    meta_value: Value,
+    prev_value: Value,
+) -> Value {
+    let Some(mt) = value_as_meta_type(meta_type) else {
+        return Value::Bool(false);
+    };
+    if is_php_empty(meta_key) || !is_php_numeric(object_id) {
+        return Value::Bool(false);
+    }
+    let oid = php_absint(object_id);
+    if oid == 0 {
+        return Value::Bool(false);
+    }
+    if _get_meta_table(ctx, &mt).is_none() {
+        return Value::Bool(false);
+    }
+
+    let meta_subtype = get_object_subtype(ctx, &mt, oid);
+    let raw_meta_key = meta_key.clone();
+    let unslashed_key = wp_unslash(meta_key.clone());
+    let key_bytes = php_to_string_bytes(&unslashed_key);
+    let passed_value = meta_value.clone();
+    let unslashed_val = wp_unslash(meta_value);
+    let sanitized_val = sanitize_meta(ctx, &key_bytes, unslashed_val, &mt, &meta_subtype);
+
+    let check = apply_filters(
+        ctx,
+        &format!("update_{mt}_metadata"),
+        Value::Null,
+        &[
+            Value::Int(oid),
+            Value::String(key_bytes.clone()),
+            sanitized_val.clone(),
+            prev_value.clone(),
+        ],
+    );
+    if !matches!(check, Value::Null) {
+        return Value::Bool(check.to_bool());
+    }
+
+    if is_php_empty(&prev_value) {
+        let old_value = get_metadata_raw(
+            ctx,
+            &s(&mt),
+            &Value::Int(oid),
+            &String::from_utf8_lossy(&key_bytes),
+            false,
+        );
+        if let Value::Array(arr) = old_value
+            && arr.iter().count() == 1
+            && arr.get(&Key::Int(0)) == Some(&sanitized_val)
+        {
+            return Value::Bool(false);
+        }
+    }
+
+    let existing = ctx.meta_select_matching(&mt, Some(oid), &key_bytes, None);
+    if existing.is_empty() {
+        return add_metadata(
+            ctx,
+            meta_type,
+            object_id,
+            &raw_meta_key,
+            passed_value,
+            false,
+        );
+    }
+
+    let raw_meta_value = sanitized_val;
+    let serialized_val = maybe_serialize(&raw_meta_value);
+    let serialized_bytes = php_to_string_bytes(&serialized_val);
+
+    let prev_filter: Option<Vec<u8>> = if !is_php_empty(&prev_value) {
+        let ser_prev = maybe_serialize(&prev_value);
+        Some(php_to_string_bytes(&ser_prev))
+    } else {
+        None
+    };
+
+    let meta_ids: Vec<i64> = existing.iter().map(|r| r.meta_id).collect();
+    for &mid in &meta_ids {
+        do_action(
+            ctx,
+            &format!("update_{mt}_meta"),
+            &[
+                Value::Int(mid),
+                Value::Int(oid),
+                Value::String(key_bytes.clone()),
+                raw_meta_value.clone(),
+            ],
+        );
+        if mt == "post" {
+            do_action(
+                ctx,
+                "update_postmeta",
+                &[
+                    Value::Int(mid),
+                    Value::Int(oid),
+                    Value::String(key_bytes.clone()),
+                    serialized_val.clone(),
+                ],
+            );
+        }
+    }
+
+    let updated = ctx.meta_update_matching(
+        &mt,
+        oid,
+        &key_bytes,
+        &serialized_bytes,
+        prev_filter.as_deref(),
+    );
+    if updated.is_none_or(|n| n == 0) {
+        return Value::Bool(false);
+    }
+
+    let cache_group = format!("{mt}_meta");
+    let _ = ctx
+        .object_cache()
+        .delete(&Value::Int(oid), cache_group.as_bytes());
+
+    for &mid in &meta_ids {
+        do_action(
+            ctx,
+            &format!("updated_{mt}_meta"),
+            &[
+                Value::Int(mid),
+                Value::Int(oid),
+                Value::String(key_bytes.clone()),
+                raw_meta_value.clone(),
+            ],
+        );
+        if mt == "post" {
+            do_action(
+                ctx,
+                "updated_postmeta",
+                &[
+                    Value::Int(mid),
+                    Value::Int(oid),
+                    Value::String(key_bytes.clone()),
+                    serialized_val.clone(),
+                ],
+            );
+        }
+    }
+
+    Value::Bool(true)
 }

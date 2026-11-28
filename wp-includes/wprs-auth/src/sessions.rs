@@ -212,3 +212,186 @@ pub fn destroy<C: AuthContext + SessionWriter>(
     let verifier = cookie::sha256_hex(token);
     update_session(ctx, user_id, verifier.as_bytes(), None)
 }
+
+/// `WP_Session_Tokens` (backed by `WP_User_Meta_Session_Tokens`).
+#[derive(Debug, Clone, Copy)]
+pub struct SessionTokens {
+    pub user_id: u64,
+}
+
+impl SessionTokens {
+    /// `WP_Session_Tokens::__construct( $user_id )`.
+    pub fn new(user_id: u64) -> Self {
+        Self { user_id }
+    }
+
+    /// `WP_Session_Tokens::get_instance( $user_id )` with `session_token_manager` filter.
+    pub fn get_instance<C: AuthContext>(ctx: &mut C, user_id: u64) -> Result<Self, AuthError> {
+        let manager = apply_filters(
+            ctx,
+            "session_token_manager",
+            Value::String(b"WP_User_Meta_Session_Tokens".to_vec()),
+            &[],
+        );
+        match manager {
+            Value::String(name) if name == b"WP_User_Meta_Session_Tokens" => Ok(Self::new(user_id)),
+            _ => Err(AuthError::Unsupported("custom session token manager")),
+        }
+    }
+
+    /// `WP_Session_Tokens::hash_token( $token )`.
+    pub fn hash_token(token: &[u8]) -> String {
+        cookie::sha256_hex(token)
+    }
+
+    /// `WP_Session_Tokens::is_still_valid( $session )`.
+    pub fn is_still_valid<C: AuthContext>(ctx: &C, session: &Value) -> bool {
+        match session {
+            Value::Array(fields) => fields
+                .get(&key(b"expiration"))
+                .is_some_and(|v| v.to_int() >= ctx.now()),
+            _ => false,
+        }
+    }
+
+    /// `WP_Session_Tokens::get_sessions()`.
+    pub fn get_sessions<C: AuthContext + SessionStore>(
+        &self,
+        ctx: &mut C,
+    ) -> Result<PhpArray, AuthError> {
+        get_sessions(ctx, self.user_id)
+    }
+
+    /// `WP_Session_Tokens::get_session( $verifier )`.
+    pub fn get_session<C: AuthContext + SessionStore>(
+        &self,
+        ctx: &mut C,
+        verifier: &[u8],
+    ) -> Result<Option<Value>, AuthError> {
+        let sessions = self.get_sessions(ctx)?;
+        Ok(sessions.get(&key(verifier)).cloned())
+    }
+
+    /// `WP_Session_Tokens::get( $token )`.
+    pub fn get<C: AuthContext + SessionStore>(
+        &self,
+        ctx: &mut C,
+        token: &[u8],
+    ) -> Result<Option<Value>, AuthError> {
+        let verifier = Self::hash_token(token);
+        self.get_session(ctx, verifier.as_bytes())
+    }
+
+    /// `WP_Session_Tokens::verify( $token )`.
+    pub fn verify<C: AuthContext + SessionStore>(
+        &self,
+        ctx: &mut C,
+        token: &[u8],
+    ) -> Result<bool, AuthError> {
+        Ok(self.get(ctx, token)?.is_some())
+    }
+
+    /// `WP_Session_Tokens::update_session( $verifier, $session = null )`.
+    pub fn update_session<C: AuthContext + SessionWriter>(
+        &self,
+        ctx: &mut C,
+        verifier: &[u8],
+        session: Option<Value>,
+    ) -> Result<(), AuthError> {
+        update_session(ctx, self.user_id, verifier, session)
+    }
+
+    /// `WP_Session_Tokens::update( $token, $session )`.
+    pub fn update<C: AuthContext + SessionWriter>(
+        &self,
+        ctx: &mut C,
+        token: &[u8],
+        session: Value,
+    ) -> Result<(), AuthError> {
+        let verifier = Self::hash_token(token);
+        self.update_session(ctx, verifier.as_bytes(), Some(session))
+    }
+
+    /// `WP_Session_Tokens::destroy( $token )`.
+    pub fn destroy<C: AuthContext + SessionWriter>(
+        &self,
+        ctx: &mut C,
+        token: &[u8],
+    ) -> Result<(), AuthError> {
+        let verifier = Self::hash_token(token);
+        self.update_session(ctx, verifier.as_bytes(), None)
+    }
+
+    /// `WP_Session_Tokens::destroy_other_sessions( $verifier )`.
+    pub fn destroy_other_sessions<C: AuthContext + SessionWriter>(
+        &self,
+        ctx: &mut C,
+        verifier: &[u8],
+    ) -> Result<(), AuthError> {
+        destroy_other_sessions(ctx, self.user_id, verifier)
+    }
+
+    /// `WP_Session_Tokens::destroy_others( $token_to_keep )`.
+    pub fn destroy_others<C: AuthContext + SessionWriter>(
+        &self,
+        ctx: &mut C,
+        token_to_keep: &[u8],
+    ) -> Result<(), AuthError> {
+        let verifier = Self::hash_token(token_to_keep);
+        if self.get_session(ctx, verifier.as_bytes())?.is_some() {
+            self.destroy_other_sessions(ctx, verifier.as_bytes())
+        } else {
+            self.destroy_all_sessions(ctx)
+        }
+    }
+
+    /// `WP_Session_Tokens::destroy_all_sessions()`.
+    pub fn destroy_all_sessions<C: AuthContext + SessionWriter>(
+        &self,
+        ctx: &mut C,
+    ) -> Result<(), AuthError> {
+        destroy_all(ctx, self.user_id)
+    }
+
+    /// `WP_Session_Tokens::destroy_all()`.
+    pub fn destroy_all<C: AuthContext + SessionWriter>(
+        &self,
+        ctx: &mut C,
+    ) -> Result<(), AuthError> {
+        self.destroy_all_sessions(ctx)
+    }
+
+    /// `WP_Session_Tokens::get_all()`.
+    pub fn get_all<C: AuthContext + SessionStore>(
+        &self,
+        ctx: &mut C,
+    ) -> Result<PhpArray, AuthError> {
+        let sessions = self.get_sessions(ctx)?;
+        let mut out = PhpArray::new();
+        for (i, (_, v)) in sessions.iter().enumerate() {
+            out.insert(Key::Int(i as i64), v.clone());
+        }
+        Ok(out)
+    }
+
+    /// `WP_Session_Tokens::drop_sessions()` (base no-op).
+    pub fn drop_sessions() {}
+
+    /// `WP_Session_Tokens::destroy_all_for_all_users()` with `session_token_manager` filter.
+    pub fn destroy_all_for_all_users<C, F>(ctx: &mut C, drop_all: F) -> Result<(), AuthError>
+    where
+        C: AuthContext,
+        F: FnOnce(&mut C) -> Result<(), AuthError>,
+    {
+        let manager = apply_filters(
+            ctx,
+            "session_token_manager",
+            Value::String(b"WP_User_Meta_Session_Tokens".to_vec()),
+            &[],
+        );
+        match manager {
+            Value::String(name) if name == b"WP_User_Meta_Session_Tokens" => drop_all(ctx),
+            _ => Err(AuthError::Unsupported("custom session token manager")),
+        }
+    }
+}
