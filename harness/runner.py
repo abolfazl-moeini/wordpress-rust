@@ -516,7 +516,7 @@ def fetch(base, path, extra_headers=None, method=None, data=None):
     # Ignore proxy environment variables for the local test services.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
-        response = opener.open(request, timeout=30)
+        response = opener.open(request, timeout=120)
     except urllib.error.HTTPError as error:
         response = error
     with response:

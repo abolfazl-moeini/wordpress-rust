@@ -164,7 +164,8 @@ def start_http():
                **fixed_clock.env()}
         fixed_clock.MARKER.unlink(missing_ok=True)
         fixed_clock.reset()
-        child = subprocess.Popen([fixed_clock.php(PHP), '-d', 'opcache.enable_cli=1', '-S',
+        child = subprocess.Popen([fixed_clock.php(PHP), '-d', 'opcache.enable_cli=1',
+                                  '-d', 'max_execution_time=0', '-S',
                                   f'127.0.0.1:{port}', '-t', str(SITE),
                                   str(ROOT / 'harness/native-router.php')],
                                  stdin=subprocess.DEVNULL, stdout=log, stderr=log,
