@@ -221,6 +221,10 @@ mod requests_transport_vectors;
 mod requests_vectors;
 #[path = "vectors/rest_core_vectors.rs"]
 mod rest_core_vectors;
+#[path = "vectors/rest_endpoints_batch2_vectors.rs"]
+mod rest_endpoints_batch2_vectors;
+#[path = "vectors/rest_endpoints_batch_vectors.rs"]
+mod rest_endpoints_batch_vectors;
 #[path = "vectors/rest_meta_fields_vectors.rs"]
 mod rest_meta_fields_vectors;
 #[path = "vectors/rest_route_vectors.rs"]

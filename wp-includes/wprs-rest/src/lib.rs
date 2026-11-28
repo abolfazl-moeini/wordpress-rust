@@ -159,11 +159,16 @@ pub use term_writes::{
     wp_delete_term, wp_insert_term, wp_insert_term_suspended, wp_update_nav_menu_name,
     wp_update_term,
 };
+pub mod abilities_controllers;
 pub mod ability_categories;
 #[path = "endpoints/wp_rest_attachments_controller/controller.rs"]
 pub mod attachments_controller;
 #[path = "endpoints/wp_rest_block_directory_controller.rs"]
 mod block_directory;
+pub mod block_patterns_controller;
+pub mod font_collections_controller;
+pub mod icons_controllers;
+pub mod navigation_fallback_controller;
 pub mod taxonomy_controllers;
 #[path = "endpoints/wp_rest_terms_controller/read.rs"]
 mod terms;
@@ -173,6 +178,7 @@ mod type_objects;
 pub use type_objects::{PostTypeObject, TaxonomyObject, post_type_object, taxonomy_object};
 pub mod url;
 mod url_details;
+pub mod url_details_controller;
 #[path = "user/requests.rs"]
 pub mod user_requests;
 pub use user_requests::{
@@ -192,6 +198,7 @@ mod users_delete;
 mod users_update;
 #[path = "endpoints/wp_rest_view_config_controller.rs"]
 mod view_config;
+pub mod view_config_controller;
 
 use indexmap::IndexMap;
 use std::fmt;
