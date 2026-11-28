@@ -20,6 +20,7 @@ mod embed;
 mod export;
 mod format;
 mod init;
+mod language;
 mod maintenance_mode;
 mod media;
 mod media_fix_orientation;
@@ -69,6 +70,7 @@ static TABLES: &[&[Command]] = &[
     db::COMMANDS,
     embed::COMMANDS,
     export::COMMANDS,
+    language::COMMANDS,
     maintenance_mode::COMMANDS,
     menu::COMMANDS,
     media::COMMANDS,

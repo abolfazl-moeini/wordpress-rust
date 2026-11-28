@@ -73327,5 +73327,65 @@
     "cases": [
       "cli:db:export-import"
     ]
+  },
+  "cli-command:WP-CLI:wp core update-db": {
+    "rust": "wp-includes/wprs-cli/core.rs (Core_Command::update_db)",
+    "cases": [
+      "cli:core:update-db"
+    ]
+  },
+  "cli-command:WP-CLI:wp language": {
+    "rust": "wp-includes/wprs-cli/mod.rs (wp language usage and subcommand suggestions)",
+    "cases": [
+      "cli:language:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp language core": {
+    "rust": "wp-includes/wprs-cli/mod.rs (wp language core usage and subcommand suggestions)",
+    "cases": [
+      "cli:language:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp language core activate": {
+    "rust": "wp-includes/wprs-cli/language.rs (Core_Language_Command::activate)",
+    "cases": [
+      "cli:language:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp language core is-installed": {
+    "rust": "wp-includes/wprs-cli/language.rs (Core_Language_Command::is_installed)",
+    "cases": [
+      "cli:language:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp language plugin": {
+    "rust": "wp-includes/wprs-cli/mod.rs (wp language plugin usage and subcommand suggestions)",
+    "cases": [
+      "cli:language:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp language plugin is-installed": {
+    "rust": "wp-includes/wprs-cli/language.rs (Plugin_Language_Command::is_installed)",
+    "cases": [
+      "cli:language:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp language theme": {
+    "rust": "wp-includes/wprs-cli/mod.rs (wp language theme usage and subcommand suggestions)",
+    "cases": [
+      "cli:language:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp language theme is-installed": {
+    "rust": "wp-includes/wprs-cli/language.rs (Theme_Language_Command::is_installed)",
+    "cases": [
+      "cli:language:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site switch-language": {
+    "rust": "wp-includes/wprs-cli/language.rs (Site_Switch_Language_Command::__invoke)",
+    "cases": [
+      "cli:language:commands"
+    ]
   }
 }

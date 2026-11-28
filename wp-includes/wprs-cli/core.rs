@@ -5,6 +5,8 @@
 
 use super::format::{arg_string, truthy};
 use super::{Assoc, Cli, Command, Halt};
+use wprs_php::Value;
+use wprs_query::QueryContext;
 
 /// The pinned wp-includes/version.php values Core_Command::get_wp_details
 /// reads (`$wp_local_package` is not set there).
@@ -66,7 +68,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[--network] [--dry-run]",
         params: &[],
-        run: None,
+        run: Some(update_db),
     },
     Command {
         path: "core verify-checksums",
@@ -118,4 +120,51 @@ fn version(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
         .as_bytes(),
     );
     Ok(())
+}
+
+/// Core_Command::update_db.
+fn update_db(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    if flag(assoc, "network") {
+        return Err(cli.error("This is not a multisite installation."));
+    }
+    let dry_run = flag(assoc, "dry-run");
+    if dry_run {
+        cli.log(b"Performing a dry run, with no database modification.");
+    }
+    // __get_option( 'db_version' ) reads directly from wp_options.
+    let options_table = cli
+        .ctx
+        .database
+        .table("options")
+        .map_err(|_| super::unsupported("the options table name"))?;
+    let rows = cli
+        .ctx
+        .query_rows(&format!(
+            "SELECT option_value FROM {options_table} WHERE option_name = 'db_version' LIMIT 1"
+        ))
+        .map_err(|e| super::error(&format!("wprs: could not read db_version: {e}")))?;
+    let current = rows
+        .first()
+        .and_then(|r| r.iter().find(|(k, _)| k == "option_value"))
+        .and_then(|(_, v)| v.as_deref())
+        .map(|b| Value::String(b.to_vec()).to_int())
+        .unwrap_or(0);
+    let target: i64 = wprs_db::DB_VERSION.parse().unwrap_or(0);
+    if current != target {
+        if dry_run {
+            cli.success(&format!(
+                "WordPress database will be upgraded from db version {current} to {target}."
+            ));
+            Ok(())
+        } else {
+            Err(super::unsupported(
+                "running wp_upgrade() for an older db_version",
+            ))
+        }
+    } else {
+        cli.success(&format!(
+            "WordPress database already at latest db version {target}."
+        ));
+        Ok(())
+    }
 }
