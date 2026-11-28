@@ -841,6 +841,189 @@ fn write_call(
             )
             .map_err(rest)?
         }
+        "meta_query_op" => {
+            let op = args.first().and_then(Json::as_str).unwrap_or("");
+            let qv = arg(1);
+            let mut mq = wprs_query::meta_query::MetaQuery::new(&qv)?;
+            if op == "has_or_relation" {
+                return Ok(Value::Bool(mq.has_or_relation()));
+            }
+            let prefix = wprs_query::QueryContext::table_prefix(ctx);
+            let primary = format!("{prefix}posts");
+            match op {
+                "get_clauses" => {
+                    let _ = mq.get_sql(ctx, "post", &primary, "ID")?;
+                    Value::Array(mq.get_clauses())
+                }
+                "get_sql_clauses" => {
+                    let c = mq.get_sql_clauses(ctx, "post", &primary, "ID")?;
+                    let mut out = PhpArray::new();
+                    out.insert(
+                        Key::from_bytes(b"join".to_vec()),
+                        Value::String(c.join.into_bytes()),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"where".to_vec()),
+                        Value::String(c.where_.into_bytes()),
+                    );
+                    Value::Array(out)
+                }
+                "get_sql" => {
+                    let sql = mq.get_sql(ctx, "post", &primary, "ID")?;
+                    let mut out = PhpArray::new();
+                    out.insert(
+                        Key::from_bytes(b"join".to_vec()),
+                        Value::String(sql.join.into_bytes()),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"where".to_vec()),
+                        Value::String(sql.where_.into_bytes()),
+                    );
+                    Value::Array(out)
+                }
+                _ => Value::Null,
+            }
+        }
+        "date_query_op" => {
+            let op = args.first().and_then(Json::as_str).unwrap_or("");
+            let dq = wprs_query::date_query::DateQuery::new(ctx, &arg(1), "post_date")?;
+            match op {
+                "get_sql_clauses" => Value::Array(dq.get_sql_clauses(ctx)?),
+                "get_sql_for_subquery" => {
+                    let sub = match arg(2) {
+                        Value::Array(a) => a,
+                        _ => PhpArray::new(),
+                    };
+                    Value::Array(dq.get_sql_for_subquery(ctx, &sub)?)
+                }
+                _ => Value::Null,
+            }
+        }
+        "post_thumbnail_op" => {
+            let op = args.first().and_then(Json::as_str).unwrap_or("");
+            match op {
+                "get_the_post_thumbnail" => {
+                    let pid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+                    let size = bytes_arg(args, 2, "post-thumbnail");
+                    let html =
+                        wprs_theme::classic::post::get_the_post_thumbnail_for(ctx, pid, &size, &[])
+                            .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::String(html)
+                }
+                "get_the_post_thumbnail_url" => {
+                    let pid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+                    let size = bytes_arg(args, 2, "post-thumbnail");
+                    wprs_theme::classic::post::get_the_post_thumbnail_url_for(ctx, pid, &size)
+                        .map_err(|_| wprs_query::QueryError::Database)?
+                }
+                "the_post_thumbnail_url" => {
+                    let pid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+                    let size = bytes_arg(args, 2, "post-thumbnail");
+                    let out =
+                        wprs_theme::classic::post::the_post_thumbnail_url_for(ctx, pid, &size)
+                            .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::String(out)
+                }
+                "get_the_post_thumbnail_caption" => {
+                    let pid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+                    let cap =
+                        wprs_theme::classic::post::get_the_post_thumbnail_caption_for(ctx, pid)
+                            .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::String(cap)
+                }
+                "the_post_thumbnail_caption" => {
+                    let pid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+                    let cap = wprs_theme::classic::post::the_post_thumbnail_caption_for(ctx, pid)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::String(cap)
+                }
+                "update_post_thumbnail_cache" => {
+                    let ids: Vec<i64> = args
+                        .get(1)
+                        .and_then(Json::as_array)
+                        .map(|a| a.iter().filter_map(Json::as_i64).collect())
+                        .unwrap_or_default();
+                    let _ = wprs_theme::classic::post::update_post_thumbnail_cache(ctx, &ids)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::Bool(true)
+                }
+                _ => Value::Null,
+            }
+        }
+        "network_query_op" => {
+            let op = args.first().and_then(Json::as_str).unwrap_or("");
+            let prefix = wprs_query::QueryContext::table_prefix(ctx);
+            let site_table = format!("{prefix}site");
+            match op {
+                "query" => {
+                    let qv = arg(1);
+                    let mut q = wprs_query::wp_network_query::NetworkQuery::new(ctx, None)?;
+                    let ret = q.query(ctx, &qv)?;
+                    let mut out = PhpArray::new();
+                    out.insert(Key::from_bytes(b"return".to_vec()), ret);
+                    out.insert(Key::from_bytes(b"networks".to_vec()), q.networks);
+                    out.insert(
+                        Key::from_bytes(b"found_networks".to_vec()),
+                        Value::Int(q.found_networks),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"max_num_pages".to_vec()),
+                        Value::Int(q.max_num_pages),
+                    );
+                    Value::Array(out)
+                }
+                "parse_order" => {
+                    let mut out = PhpArray::new();
+                    if let Value::Array(arr) = arg(1) {
+                        for (i, (_, v)) in arr.iter().enumerate() {
+                            out.insert(
+                                Key::Int(i as i64),
+                                Value::String(
+                                    wprs_query::wp_network_query::NetworkQuery::parse_order(Some(
+                                        v,
+                                    ))
+                                    .into_bytes(),
+                                ),
+                            );
+                        }
+                    }
+                    Value::Array(out)
+                }
+                "parse_orderby" => {
+                    let q = wprs_query::wp_network_query::NetworkQuery::new(ctx, None)?;
+                    let mut out = PhpArray::new();
+                    if let Value::Array(arr) = arg(1) {
+                        for (i, (_, v)) in arr.iter().enumerate() {
+                            let s = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+                            let val = match q.parse_orderby(&site_table, &s) {
+                                Some(sql) => Value::String(sql.into_bytes()),
+                                None => Value::Bool(false),
+                            };
+                            out.insert(Key::Int(i as i64), val);
+                        }
+                    }
+                    Value::Array(out)
+                }
+                "get_search_sql" => {
+                    let search = String::from_utf8_lossy(&bytes_arg(args, 1, "")).into_owned();
+                    let cols: Vec<String> = args
+                        .get(2)
+                        .and_then(Json::as_array)
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(Json::as_str)
+                                .map(|c| format!("{site_table}.{c}"))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    Value::String(
+                        wprs_query::wp_network_query::NetworkQuery::get_search_sql(&search, &cols)
+                            .into_bytes(),
+                    )
+                }
+                _ => Value::Null,
+            }
+        }
         "_set_preview" => {
             let pid = args.first().and_then(Json::as_i64).unwrap_or(0);
             match wprs_rest::revisions_api::_set_preview(ctx, pid).map_err(rest)? {

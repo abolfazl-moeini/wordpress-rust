@@ -206,6 +206,69 @@ def calls(rng):
             out.append({'fn': 'get_lastpostmodified', 'args': [tz, post_type]})
     out.append({'fn': 'get_lastpostdate', 'args': []})
     out.append({'fn': 'get_lastpostmodified', 'args': []})
+    # WP_Meta_Query: get_clauses, get_sql_clauses, has_or_relation, get_meta_sql, meta_query_find_compatible_table_alias
+    mq_and = [{'key': 'color', 'value': 'red'}, {'key': 'rating', 'value': 3, 'compare': '>=', 'type': 'NUMERIC'}]
+    mq_or = {'relation': 'OR', 'c1': {'key': 'color', 'value': 'red'}, 'c2': {'key': 'color', 'value': 'blue'}}
+    out.append({'fn': 'meta_query_op', 'args': ['has_or_relation', mq_and]})
+    out.append({'fn': 'meta_query_op', 'args': ['has_or_relation', mq_or]})
+    out.append({'fn': 'meta_query_op', 'args': ['get_clauses', mq_or]})
+    out.append({'fn': 'meta_query_op', 'args': ['get_sql_clauses', mq_and]})
+    out.append({'fn': 'meta_query_op', 'args': ['get_sql_clauses', mq_or]})
+    out.append({'fn': 'meta_query_op', 'args': ['get_sql', mq_and], 'counts': ['get_meta_sql@99', 'meta_query_find_compatible_table_alias@99']})
+    out.append({'fn': 'meta_query_op', 'args': ['get_sql', mq_or], 'counts': ['get_meta_sql@99', 'meta_query_find_compatible_table_alias@99']})
+    out.append({'fn': 'meta_query_op', 'args': ['get_sql', mq_and], 'filters': {'get_meta_sql': {'join': ' /*j*/', 'where': ' AND 1=1'}}})
+    # WP_Date_Query: get_sql_clauses, get_sql_for_subquery
+    dq1 = [{'year': 2024, 'monthnum': 5}]
+    dq2 = {'relation': 'OR', 0: {'year': 2022}, 1: {'after': '2023-01-01', 'before': '2024-06-01'}}
+    out.append({'fn': 'date_query_op', 'args': ['get_sql_clauses', dq1]})
+    out.append({'fn': 'date_query_op', 'args': ['get_sql_clauses', dq2]})
+    out.append({'fn': 'date_query_op', 'args': ['get_sql_for_subquery', dq1, {'year': 2024, 'monthnum': 5}]})
+    out.append({'fn': 'date_query_op', 'args': ['get_sql_for_subquery', dq1, {'dayofweek': 2}]})
+    # post-thumbnail-template.php: get_the_post_thumbnail (+4 hooks), get_the_post_thumbnail_url (+hook),
+    # the_post_thumbnail_url, get_the_post_thumbnail_caption, the_post_thumbnail_caption (+hook), update_post_thumbnail_cache
+    thumb_hooks = ['post_thumbnail_size@99', 'begin_fetch_post_thumbnail_html@99', 'end_fetch_post_thumbnail_html@99', 'post_thumbnail_html@99']
+    out.append({'fn': 'post_thumbnail_op', 'args': ['get_the_post_thumbnail', B + 20, 'full'], 'counts': thumb_hooks})
+    out.append({'fn': 'post_thumbnail_op', 'args': ['get_the_post_thumbnail', B + 21, 'full'], 'counts': thumb_hooks})
+    out.append({'fn': 'post_thumbnail_op', 'args': ['get_the_post_thumbnail', 999999, 'full'], 'counts': thumb_hooks})
+    out.append({'fn': 'post_thumbnail_op', 'args': ['get_the_post_thumbnail', B + 20, 'full'], 'filters': {'post_thumbnail_html': '<img>custom</img>'}})
+    out.append({'fn': 'post_thumbnail_op', 'args': ['get_the_post_thumbnail_url', B + 20, 'full'], 'counts': ['post_thumbnail_url@99']})
+    out.append({'fn': 'post_thumbnail_op', 'args': ['get_the_post_thumbnail_url', B + 21, 'full'], 'counts': ['post_thumbnail_url@99']})
+    out.append({'fn': 'post_thumbnail_op', 'args': ['get_the_post_thumbnail_url', B + 20, 'full'], 'filters': {'post_thumbnail_url': 'http://cdn.test/t.jpg'}})
+    out.append({'fn': 'post_thumbnail_op', 'args': ['the_post_thumbnail_url', B + 20, 'full']})
+    out.append({'fn': 'post_thumbnail_op', 'args': ['the_post_thumbnail_url', B + 21, 'full']})
+    out.append({'fn': 'post_thumbnail_op', 'args': ['get_the_post_thumbnail_caption', B + 20]})
+    out.append({'fn': 'post_thumbnail_op', 'args': ['get_the_post_thumbnail_caption', B + 21]})
+    out.append({'fn': 'post_thumbnail_op', 'args': ['the_post_thumbnail_caption', B + 20], 'counts': ['the_post_thumbnail_caption@99']})
+    out.append({'fn': 'post_thumbnail_op', 'args': ['the_post_thumbnail_caption', B + 20], 'filters': {'the_post_thumbnail_caption': 'Filtered caption'}})
+    out.append({'fn': 'post_thumbnail_op', 'args': ['update_post_thumbnail_cache', [B + 20, B + 21]]})
+    # WP_Network_Query: __construct, parse_query, query, get_networks, get_network_ids, set_found_networks,
+    # get_search_sql, parse_orderby, parse_order + 6 hooks
+    nq_hooks = ['parse_network_query@99', 'pre_get_networks@99', 'networks_pre_query@99', 'networks_clauses@99', 'found_networks_query@99', 'the_networks@99']
+    for qargs in (
+        {'fields': 'ids'},
+        {'fields': 'ids', 'orderby': 'domain', 'order': 'DESC'},
+        {'fields': 'ids', 'orderby': 'domain_length', 'order': 'ASC'},
+        {'fields': 'ids', 'orderby': 'path_length', 'order': 'DESC'},
+        {'fields': 'ids', 'orderby': 'none'},
+        {'fields': 'ids', 'network__in': [3, 1], 'orderby': 'network__in'},
+        {'fields': 'ids', 'network__not_in': [2]},
+        {'fields': 'ids', 'domain': 'alpha.test'},
+        {'fields': 'ids', 'domain__in': ['example.org', 'beta.test']},
+        {'fields': 'ids', 'domain__not_in': ['alpha.test']},
+        {'fields': 'ids', 'path': '/blog/'},
+        {'fields': 'ids', 'path__in': ['/', '/sub/']},
+        {'fields': 'ids', 'path__not_in': ['/blog/']},
+        {'fields': 'ids', 'search': 'test'},
+        {'fields': 'ids', 'number': 2, 'offset': 1, 'no_found_rows': False},
+        {'count': True},
+        {'count': True, 'search': 'test'},
+        {'fields': ''},
+    ):
+        out.append({'fn': 'network_query_op', 'args': ['query', qargs], 'counts': nq_hooks})
+    out.append({'fn': 'network_query_op', 'args': ['query', {'fields': 'ids'}], 'filters': {'networks_pre_query': [99]}})
+    out.append({'fn': 'network_query_op', 'args': ['parse_order', ['ASC', 'asc', 'DESC', 'invalid', '']]})
+    out.append({'fn': 'network_query_op', 'args': ['parse_orderby', ['id', 'domain', 'path', 'domain_length', 'path_length', 'bogus']]})
+    out.append({'fn': 'network_query_op', 'args': ['get_search_sql', 'foo_bar%', ['domain', 'path']]})
     return out
 
 
@@ -1549,6 +1612,11 @@ def run(suite, native, root, local, binary, config, selected, writes, payload=No
         payload = {'setup': setup, 'calls': write_calls(rng, info), 'writes': True}
     else:
         setup, info = dataset(rng)
+        setup.extend([
+            f"INSERT INTO {{prefix}}postmeta (post_id,meta_key,meta_value) VALUES ({B + 20},'_thumbnail_id','{B + 60}'),({B + 60},'_wp_attached_file','2024/01/thumb.jpg')",
+            "CREATE TEMPORARY TABLE {prefix}site (id bigint(20) NOT NULL AUTO_INCREMENT, domain varchar(200) NOT NULL default '', path varchar(100) NOT NULL default '', PRIMARY KEY (id))",
+            "INSERT INTO {prefix}site (id, domain, path) VALUES (1,'example.org','/'),(2,'alpha.test','/blog/'),(3,'beta.test','/sub/')",
+        ])
         payload = {'setup': setup, 'calls': calls(rng)}
     inputs = local / f'post-api-{os.getpid()}.json'
     inputs.write_text(json.dumps(payload))

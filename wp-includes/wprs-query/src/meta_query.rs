@@ -229,6 +229,15 @@ impl MetaQuery {
         self.has_or_relation
     }
 
+    /// `WP_Meta_Query::get_clauses()`.
+    pub fn get_clauses(&self) -> PhpArray {
+        let mut out = PhpArray::new();
+        for (k, clause) in &self.clauses {
+            out.insert(key(k), Value::Array(clause.clone()));
+        }
+        out
+    }
+
     /// WP_Meta_Query::get_cast_for_type.
     pub fn get_cast_for_type(ty: &Value) -> Result<String, QueryError> {
         if !ty.to_bool() {
@@ -279,19 +288,14 @@ impl MetaQuery {
         })
     }
 
-    /// WP_Meta_Query::get_sql( $type, $primary_table, $primary_id_column ).
-    pub fn get_sql<C: QueryContext>(
+    /// `WP_Meta_Query::get_sql_clauses()` (after `meta_type`, `primary_table`, `primary_id_column` are bound).
+    pub fn get_sql_clauses<C: QueryContext>(
         &mut self,
         ctx: &mut C,
         meta_type: &str,
         primary_table: &str,
         primary_id_column: &str,
     ) -> Result<Sql, QueryError> {
-        for filter in ["get_meta_sql", "meta_query_find_compatible_table_alias"] {
-            if ctx.hooks().has(filter, None, None).to_bool() {
-                return Err(QueryError::Unsupported("meta query filter callbacks"));
-            }
-        }
         let prefix = ctx.table_prefix();
         let table = match meta_type {
             "post" => format!("{prefix}postmeta"),
@@ -326,6 +330,45 @@ impl MetaQuery {
                 format!(" AND {where_}")
             },
         })
+    }
+
+    /// WP_Meta_Query::get_sql( $type, $primary_table, $primary_id_column ).
+    pub fn get_sql<C: QueryContext>(
+        &mut self,
+        ctx: &mut C,
+        meta_type: &str,
+        primary_table: &str,
+        primary_id_column: &str,
+    ) -> Result<Sql, QueryError> {
+        let sql = self.get_sql_clauses(ctx, meta_type, primary_table, primary_id_column)?;
+        let mut arr = PhpArray::new();
+        arr.insert(key("join"), Value::String(sql.join.into_bytes()));
+        arr.insert(key("where"), Value::String(sql.where_.into_bytes()));
+        let filtered = wprs_hooks::apply_filters(
+            ctx,
+            "get_meta_sql",
+            Value::Array(arr),
+            &[
+                Value::Array(self.queries.clone()),
+                Value::String(meta_type.as_bytes().to_vec()),
+                Value::String(primary_table.as_bytes().to_vec()),
+                Value::String(primary_id_column.as_bytes().to_vec()),
+                Value::Null,
+            ],
+        );
+        match filtered {
+            Value::Array(a) => Ok(Sql {
+                join: a
+                    .get(&key("join"))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default(),
+                where_: a
+                    .get(&key("where"))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default(),
+            }),
+            _ => Err(QueryError::Unsupported("non-array get_meta_sql result")),
+        }
     }
 
     /// WP_Meta_Query::get_sql_for_query.
@@ -397,10 +440,12 @@ impl MetaQuery {
     }
 
     /// WP_Meta_Query::find_compatible_table_alias.
-    fn find_compatible_table_alias(
+    fn find_compatible_table_alias<C: QueryContext>(
+        ctx: &mut C,
         clause: &PhpArray,
         parent: &PhpArray,
     ) -> Result<Option<String>, QueryError> {
+        let mut found: Option<String> = None;
         let parent_or = matches!(get(parent, "relation"), Some(Value::String(r)) if r == b"OR");
         for (_, sibling) in parent.iter() {
             let Value::Array(sibling) = sibling else {
@@ -445,10 +490,28 @@ impl MetaQuery {
                         }
                     })
                     .collect();
-                return Ok(Some(alias));
+                found = Some(alias);
+                break;
             }
         }
-        Ok(None)
+        let filtered = wprs_hooks::apply_filters(
+            ctx,
+            "meta_query_find_compatible_table_alias",
+            found
+                .map(|s| Value::String(s.into_bytes()))
+                .unwrap_or(Value::Bool(false)),
+            &[
+                Value::Array(clause.clone()),
+                Value::Array(parent.clone()),
+                Value::Null,
+            ],
+        );
+        if filtered.to_bool() {
+            let s = String::from_utf8_lossy(&filtered.to_string_bytes()).into_owned();
+            Ok(Some(s))
+        } else {
+            Ok(None)
+        }
     }
 
     /// WP_Meta_Query::get_sql_for_clause: (joins, wheres).
@@ -484,7 +547,7 @@ impl MetaQuery {
         let meta_table = &t.meta_table;
         let id_column = &t.meta_id_column;
         let (pt, pid) = (&t.primary_table, &t.primary_id_column);
-        let alias = match Self::find_compatible_table_alias(clause, parent)? {
+        let alias = match Self::find_compatible_table_alias(ctx, clause, parent)? {
             Some(alias) => alias,
             None => {
                 let i = self.table_aliases.len();

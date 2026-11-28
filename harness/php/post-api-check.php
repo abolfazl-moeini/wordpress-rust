@@ -866,6 +866,105 @@ foreach ($input['calls'] as $call) {
                 remove_filter('get_post_metadata', '_wp_preview_meta_filter', 10);
                 return $r ? ['ID' => (int) $r->ID, 'post_title' => $r->post_title, 'post_content' => $r->post_content, 'post_excerpt' => $r->post_excerpt] : false;
             })(),
+            'meta_query_op' => (function () use ($a, $wpdb) {
+                $op = (string) ($a[0] ?? '');
+                $mq = new class($a[1] ?? []) extends WP_Meta_Query {
+                    public function p_get_sql_clauses() { return $this->get_sql_clauses(); }
+                };
+                if ($op === 'has_or_relation') { return $mq->has_or_relation(); }
+                if ($op === 'get_sql_clauses') {
+                    $mq->meta_table = $wpdb->postmeta;
+                    $mq->meta_id_column = 'post_id';
+                    $mq->primary_table = $wpdb->posts;
+                    $mq->primary_id_column = 'ID';
+                    return $mq->p_get_sql_clauses();
+                }
+                $sql = $mq->get_sql('post', $wpdb->posts, 'ID');
+                return match ($op) {
+                    'get_clauses' => $mq->get_clauses(),
+                    'get_sql' => $sql,
+                    default => null,
+                };
+            })(),
+            'date_query_op' => (function () use ($a) {
+                $op = (string) ($a[0] ?? '');
+                $dq = new class($a[1] ?? []) extends WP_Date_Query {
+                    public function p_get_sql_clauses() { return $this->get_sql_clauses(); }
+                    public function p_get_sql_for_subquery($q) { return $this->get_sql_for_subquery($q); }
+                };
+                return match ($op) {
+                    'get_sql_clauses' => $dq->p_get_sql_clauses(),
+                    'get_sql_for_subquery' => $dq->p_get_sql_for_subquery($a[2] ?? []),
+                    default => null,
+                };
+            })(),
+            'post_thumbnail_op' => (function () use ($a) {
+                $op = (string) ($a[0] ?? '');
+                return match ($op) {
+                    'get_the_post_thumbnail' => get_the_post_thumbnail((int) ($a[1] ?? 0), (string) ($a[2] ?? 'post-thumbnail')),
+                    'get_the_post_thumbnail_url' => get_the_post_thumbnail_url((int) ($a[1] ?? 0), (string) ($a[2] ?? 'post-thumbnail')),
+                    'the_post_thumbnail_url' => (function () use ($a) {
+                        $prev = $GLOBALS['post'] ?? null;
+                        $GLOBALS['post'] = get_post((int) ($a[1] ?? 0));
+                        ob_start();
+                        try { the_post_thumbnail_url((string) ($a[2] ?? 'post-thumbnail')); return ob_get_clean(); }
+                        finally { $GLOBALS['post'] = $prev; }
+                    })(),
+                    'get_the_post_thumbnail_caption' => get_the_post_thumbnail_caption((int) ($a[1] ?? 0)),
+                    'the_post_thumbnail_caption' => (function () use ($a) {
+                        ob_start();
+                        the_post_thumbnail_caption((int) ($a[1] ?? 0));
+                        return ob_get_clean();
+                    })(),
+                    'update_post_thumbnail_cache' => (function () use ($a) {
+                        $q = new WP_Query();
+                        $q->posts = array_values(array_filter(array_map('get_post', $a[1] ?? [])));
+                        update_post_thumbnail_cache($q);
+                        return (bool) $q->thumbnails_cached;
+                    })(),
+                    default => null,
+                };
+            })(),
+            'network_query_op' => (function () use ($a, $wpdb) {
+                require_once ABSPATH . WPINC . '/class-wp-network.php';
+                require_once ABSPATH . WPINC . '/class-wp-network-query.php';
+                require_once ABSPATH . WPINC . '/ms-network.php';
+                $op = (string) ($a[0] ?? '');
+                $prev_site = $wpdb->site;
+                $wpdb->site = $wpdb->prefix . 'site';
+                try {
+                    if ($op === 'query') {
+                        wp_cache_flush();
+                        $q = new WP_Network_Query();
+                        $ret = $q->query($a[1] ?? []);
+                        $fmt = static function ($v) {
+                            if (is_array($v)) {
+                                return array_map(static fn($x) => $x instanceof WP_Network ? ['id' => (int) $x->id, 'domain' => $x->domain, 'path' => $x->path] : $x, $v);
+                            }
+                            return $v;
+                        };
+                        return [
+                            'return' => $fmt($ret),
+                            'networks' => $fmt($q->networks),
+                            'found_networks' => (int) $q->found_networks,
+                            'max_num_pages' => (int) $q->max_num_pages,
+                        ];
+                    }
+                    $sub = new class() extends WP_Network_Query {
+                        public function p_parse_order($o) { return $this->parse_order($o); }
+                        public function p_parse_orderby($o) { return $this->parse_orderby($o); }
+                        public function p_get_search_sql($s, $cols) { return $this->get_search_sql($s, $cols); }
+                    };
+                    return match ($op) {
+                        'parse_order' => array_map(static fn($o) => $sub->p_parse_order($o), $a[1] ?? []),
+                        'parse_orderby' => array_map(static fn($o) => $sub->p_parse_orderby($o), $a[1] ?? []),
+                        'get_search_sql' => $wpdb->remove_placeholder_escape($sub->p_get_search_sql((string) ($a[1] ?? ''), array_map(static fn($c) => $wpdb->site . '.' . $c, $a[2] ?? []))),
+                        default => null,
+                    };
+                } finally {
+                    $wpdb->site = $prev_site;
+                }
+            })(),
             default => throw new RuntimeException('unknown call'),
         };
         $row['value'] = wprs_url_transport(wprs_plain($value));
