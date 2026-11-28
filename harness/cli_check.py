@@ -1645,6 +1645,52 @@ CASES = [
         ['embed', 'cache', 'clear', '5'],
         ['post', 'meta', 'list', '5', '--format=json'],
     ]),
+    ('media:usage', [
+        ['media'], ['media', 'bogus'], ['media', 'improt'], ['media', 'fix-orient'],
+    ]),
+    ('term:migrate', [
+        ['term', 'migrate'],
+        ['term', 'migrate', '999999', '--from=category', '--to=post_tag'],
+        ['term', 'migrate', '1', '--to=post_tag'],
+        ['term', 'migrate', '1', '--from=bogus', '--to=post_tag'],
+        ['term', 'migrate', '1', '--from=category', '--by=bogus', '--to=post_tag'],
+        ['term', 'migrate', '1', '--from=category', '--to=bogus'],
+        ['term', 'migrate', '1', '--from=category'],
+        ['term', 'migrate', '1', '--from=category', '--to=category'],
+        ['term', 'create', 'category', 'Migrate Empty', '--slug=migrate-empty', '--description=Empty desc'],
+        ['term', 'migrate', 'migrate-empty', '--by=slug', '--from=category', '--to=post_tag'],
+        ['term', 'get', 'post_tag', 'migrate-empty', '--by=slug', '--format=json'],
+        ['term', 'get', 'category', 'migrate-empty', '--by=slug'],
+        ['term', 'create', 'category', 'Migrate One', '--slug=migrate-one', '--description=One post desc'],
+        ['post', 'term', 'add', '5', 'category', 'migrate-one'],
+        ['term', 'migrate', 'migrate-one', '--by=slug', '--from=category', '--to=post_tag'],
+        ['post', 'term', 'list', '5', 'post_tag', '--format=json'],
+        ['post', 'term', 'list', '5', 'category', '--format=json'],
+        ['term', 'create', 'category', 'Migrate Multi', '--slug=migrate-multi'],
+        ['post', 'term', 'add', '5', 'category', 'migrate-multi'],
+        ['post', 'term', 'set', '9', 'category', 'migrate-multi'],
+        ['term', 'migrate', 'migrate-multi', '--by=slug', '--from=category', '--to=post_tag'],
+        ['post', 'term', 'list', '9', 'category', '--format=json'],
+        ['post', 'term', 'list', '9', 'post_tag', '--format=json'],
+        ['term', 'create', 'post_tag', 'Migrate Back', '--slug=migrate-back', '--description=Tag to cat'],
+        ['post', 'term', 'add', '5', 'post_tag', 'migrate-back'],
+        ['post', 'term', 'add', '9', 'post_tag', 'migrate-back'],
+        ['term', 'migrate', 'migrate-back', '--by=slug', '--from=post_tag', '--to=category'],
+        ['term', 'get', 'category', 'migrate-back', '--by=slug', '--format=json'],
+        ['term', 'create', 'post_tag', 'Migrate Dup', '--slug=migrate-dup'],
+        ['term', 'create', 'category', 'Migrate Dup', '--slug=migrate-dup'],
+        ['term', 'migrate', 'migrate-dup', '--by=slug', '--from=post_tag', '--to=category'],
+        ['term', 'create', 'category', 'Cat Alpha', '--slug=shared-slug'],
+        ['term', 'create', 'post_tag', 'Tag Beta', '--slug=shared-slug'],
+        ['term', 'migrate', 'shared-slug', '--by=slug', '--from=category', '--to=post_tag'],
+        ['term', 'list', 'post_tag', '--format=json'],
+        ['term', 'create', 'category', 'Migrate Quiet', '--slug=migrate-quiet'],
+        ['post', 'term', 'add', '5', 'category', 'migrate-quiet'],
+        ['term', 'migrate', 'migrate-quiet', '--by=slug', '--from=category', '--to=post_tag', '--quiet'],
+        ['term', 'migrate', '1', '--from=category', '--to=post_tag'],
+        ['term', 'get', 'category', '1', '--format=json'],
+        ['term', 'get', 'post_tag', 'uncategorized', '--by=slug', '--format=json'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -1660,7 +1706,7 @@ PHP_PLUGINS_ASIDE = {'plugin:manage'}
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
 RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'term:generate', 'comment:generate',
-                 'post:generate', 'embed:fetch', 'embed:cache'}
+                 'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate'}
 
 
 def cases(native, root, local, binary, config, selected, fetch):

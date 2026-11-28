@@ -72232,5 +72232,59 @@
       "cli:embed:usage",
       "cli:embed:provider"
     ]
+  },
+  "cli-command:WP-CLI:wp comment": {
+    "rust": "wp-includes/wprs-cli/comment.rs (wp comment usage and subcommand suggestions)",
+    "cases": [
+      "cli:comment:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp comment meta": {
+    "rust": "wp-includes/wprs-cli/comment_meta.rs (wp comment meta usage and subcommand dispatch)",
+    "cases": [
+      "cli:comment:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp media": {
+    "rust": "wp-includes/wprs-cli/media.rs (wp media usage and subcommand suggestions)",
+    "cases": [
+      "cli:media:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp post": {
+    "rust": "wp-includes/wprs-cli/post.rs (wp post usage and subcommand suggestions)",
+    "cases": [
+      "cli:post:get"
+    ]
+  },
+  "cli-command:WP-CLI:wp term": {
+    "rust": "wp-includes/wprs-cli/term.rs (wp term usage and subcommand dispatch)",
+    "cases": [
+      "cli:term:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp term meta": {
+    "rust": "wp-includes/wprs-cli/term_meta.rs (wp term meta usage and subcommand dispatch)",
+    "cases": [
+      "cli:term:meta"
+    ]
+  },
+  "cli-command:WP-CLI:wp term migrate": {
+    "rust": "wp-includes/wprs-cli/term.rs (Term_Command::migrate)",
+    "cases": [
+      "cli:term:migrate"
+    ]
+  },
+  "cli-command:WP-CLI:wp transient": {
+    "rust": "wp-includes/wprs-cli/transient.rs (wp transient usage and subcommand suggestions)",
+    "cases": [
+      "cli:transient:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp user": {
+    "rust": "wp-includes/wprs-cli/user.rs (wp user usage and subcommand dispatch)",
+    "cases": [
+      "cli:user:meta"
+    ]
   }
 }
