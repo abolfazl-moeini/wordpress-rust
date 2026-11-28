@@ -20502,6 +20502,233 @@ fn dispatch(
             put(&mut out, "ti_info_slug", s(&ti_info_slug));
             Value::Array(out)
         }
+        "theme_upgrader_ops" => {
+            use crate::admin::theme_api::ThemeUpgrader;
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+
+            let key = |x: &str| Key::from_bytes(x.as_bytes().to_vec());
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let err_code = |v: &Value| -> String {
+                match v {
+                    Value::Object { class, properties } if class == "WP_Error" => {
+                        match properties.get(&key("errors")) {
+                            Some(Value::Array(errs)) => errs
+                                .iter()
+                                .next()
+                                .map(|(k, _)| match k {
+                                    Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                    Key::Int(n) => n.to_string(),
+                                })
+                                .unwrap_or_else(|| "ERR".to_string()),
+                            _ => "ERR".to_string(),
+                        }
+                    }
+                    _ => "OK".to_string(),
+                }
+            };
+
+            let mut up = ThemeUpgrader::new();
+            up.upgrade_strings();
+            let upg_up_to_date = up.strings.get("up_to_date").cloned().unwrap_or_default();
+            let upg_no_pkg = up.strings.get("no_package").cloned().unwrap_or_default();
+
+            up.install_strings();
+            let inst_no_pkg = up.strings.get("no_package").cloned().unwrap_or_default();
+            let inst_installing = up
+                .strings
+                .get("installing_package")
+                .cloned()
+                .unwrap_or_default();
+
+            up.skin_overwrite = "update-theme".to_string();
+            up.install_strings();
+            let inst_overwrite_upd = up
+                .strings
+                .get("installing_package")
+                .cloned()
+                .unwrap_or_default();
+
+            up.skin_overwrite = "downgrade-theme".to_string();
+            up.install_strings();
+            let inst_overwrite_down = up
+                .strings
+                .get("installing_package")
+                .cloned()
+                .unwrap_or_default();
+            up.skin_overwrite.clear();
+
+            let mut acts = PhpArray::new();
+            acts.insert(key("activate"), s("<a>Act</a>"));
+            acts.insert(key("preview"), s("<a>Prev</a>"));
+            acts.insert(key("themes_page"), s("<a>Themes</a>"));
+            let actions = Value::Array(ThemeUpgrader::hide_activate_preview_actions(acts));
+
+            let info_none = Value::Bool(up.theme_info(ctx, None).is_some());
+            let info_tt5_exists = up
+                .theme_info(ctx, Some("twentytwentyfive"))
+                .is_some_and(|t| t.exists());
+            let mut res_arr = PhpArray::new();
+            res_arr.insert(key("destination_name"), s("twentytwentyfive"));
+            up.result = Value::Array(res_arr);
+            let info_from_res_slug = up
+                .theme_info(ctx, None)
+                .map(|t| String::from_utf8_lossy(t.get_stylesheet()).into_owned())
+                .unwrap_or_default();
+
+            let base_tmp = std::env::temp_dir().join(format!("wprs_tu_rs_{}", std::process::id()));
+            let _ = std::fs::create_dir_all(base_tmp.join("no_style"));
+            let _ = std::fs::create_dir_all(base_tmp.join("no_name"));
+            let _ = std::fs::write(base_tmp.join("no_name/style.css"), "/* empty */\n");
+            let _ = std::fs::create_dir_all(base_tmp.join("no_index"));
+            let _ = std::fs::write(
+                base_tmp.join("no_index/style.css"),
+                "/*\nTheme Name: No Index\n*/\n",
+            );
+            let _ = std::fs::create_dir_all(base_tmp.join("bad_php"));
+            let _ = std::fs::write(
+                base_tmp.join("bad_php/style.css"),
+                "/*\nTheme Name: Bad PHP\nRequires PHP: 99.0\n*/\n",
+            );
+            let _ = std::fs::write(base_tmp.join("bad_php/index.php"), "<?php\n");
+            let _ = std::fs::create_dir_all(base_tmp.join("bad_wp"));
+            let _ = std::fs::write(
+                base_tmp.join("bad_wp/style.css"),
+                "/*\nTheme Name: Bad WP\nRequires at least: 99.0\n*/\n",
+            );
+            let _ = std::fs::write(base_tmp.join("bad_wp/index.php"), "<?php\n");
+            let _ = std::fs::create_dir_all(base_tmp.join("valid_block/templates"));
+            let _ = std::fs::write(
+                base_tmp.join("valid_block/style.css"),
+                "/*\nTheme Name: Valid Block\nVersion: 1.2.3\nAuthor: Tester\n*/\n",
+            );
+            let _ = std::fs::write(
+                base_tmp.join("valid_block/templates/index.html"),
+                "<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->\n",
+            );
+
+            up.install_strings();
+            let p_str = |sub: &str| base_tmp.join(sub).to_string_lossy().into_owned();
+            let cp_no_style = err_code(&up.check_package(s(&p_str("no_style"))));
+            let cp_no_name = err_code(&up.check_package(s(&p_str("no_name"))));
+            let cp_no_index = err_code(&up.check_package(s(&p_str("no_index"))));
+            let cp_bad_php = err_code(&up.check_package(s(&p_str("bad_php"))));
+            let cp_bad_wp = err_code(&up.check_package(s(&p_str("bad_wp"))));
+            let cp_valid_res = up.check_package(s(&p_str("valid_block")));
+            let cp_valid_ok = err_code(&cp_valid_res) == "OK";
+            let cp_valid_name = up
+                .new_theme_data
+                .get(&key("Name"))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            let cp_valid_ver = up
+                .new_theme_data
+                .get(&key("Version"))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+
+            let cb_other = up.current_before(ctx, Value::Bool(true), "not-active-theme");
+            let ca_other = up.current_after(ctx, Value::Bool(true), "not-active-theme");
+
+            let mut e_msgs = PhpArray::new();
+            e_msgs.insert(Key::Int(0), s("err"));
+            let mut e_map = PhpArray::new();
+            e_map.insert(key("prev"), Value::Array(e_msgs));
+            let mut e_props = PhpArray::new();
+            e_props.insert(key("errors"), Value::Array(e_map));
+            let prev_err = Value::Object {
+                class: "WP_Error".to_string(),
+                properties: e_props,
+            };
+            let del_err = err_code(&up.delete_old_theme(prev_err, &base_tmp, None));
+            let del_no_key = up.delete_old_theme(Value::Bool(true), &base_tmp, None);
+
+            let mut res_arr2 = PhpArray::new();
+            res_arr2.insert(key("destination_name"), s("twentytwentyfive"));
+            up.result = Value::Array(res_arr2);
+            let child_res = up.result.clone();
+            let cptf_res = up.check_parent_theme_filter(ctx, Value::Bool(true), &child_res);
+
+            let _ = wprs_options::transients::delete(ctx, "update_themes");
+            let upg_res = up
+                .upgrade(ctx, "twentytwentyfive")
+                .map_err(|_| QueryError::Unsupported("upgrade"))?;
+
+            let proc_seen = Arc::new(Mutex::new(false));
+            let proc_seen_c = Arc::clone(&proc_seen);
+            ctx.hooks.add(
+                "upgrader_process_complete",
+                "probe_tu_pc",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        if let Some(Value::Array(extra)) = args.get(1) {
+                            let is_theme = extra
+                                .get(&Key::from_bytes(b"type".to_vec()))
+                                .is_some_and(|v| v.to_string_bytes() == b"theme");
+                            let is_bulk = extra
+                                .get(&Key::from_bytes(b"bulk".to_vec()))
+                                .is_some_and(Value::to_bool);
+                            if is_theme && is_bulk {
+                                *proc_seen_c.lock().unwrap() = true;
+                            }
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let bulk_res = Value::Array(
+                up.bulk_upgrade(ctx, &["twentytwentyfive"])
+                    .map_err(|_| QueryError::Unsupported("bulk_upgrade"))?,
+            );
+            ctx.hooks
+                .remove("upgrader_process_complete", "probe_tu_pc", 10);
+
+            let inst_empty_code = err_code(&up.install(ctx, "", false));
+
+            // Also exercise upgrader_overwrote_package hook via overwrite install on valid_block
+            let _ = up.install(ctx, &p_str("valid_block"), true);
+
+            let _ = std::fs::remove_dir_all(&base_tmp);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "upg_up_to_date", s(&upg_up_to_date));
+            put(&mut out, "upg_no_pkg", s(&upg_no_pkg));
+            put(&mut out, "inst_no_pkg", s(&inst_no_pkg));
+            put(&mut out, "inst_installing", s(&inst_installing));
+            put(&mut out, "inst_overwrite_upd", s(&inst_overwrite_upd));
+            put(&mut out, "inst_overwrite_down", s(&inst_overwrite_down));
+            put(&mut out, "actions", actions);
+            put(&mut out, "info_none", info_none);
+            put(&mut out, "info_tt5_exists", Value::Bool(info_tt5_exists));
+            put(&mut out, "info_from_res_slug", s(&info_from_res_slug));
+            put(&mut out, "cp_no_style", s(&cp_no_style));
+            put(&mut out, "cp_no_name", s(&cp_no_name));
+            put(&mut out, "cp_no_index", s(&cp_no_index));
+            put(&mut out, "cp_bad_php", s(&cp_bad_php));
+            put(&mut out, "cp_bad_wp", s(&cp_bad_wp));
+            put(&mut out, "cp_valid_ok", Value::Bool(cp_valid_ok));
+            put(&mut out, "cp_valid_name", s(&cp_valid_name));
+            put(&mut out, "cp_valid_ver", s(&cp_valid_ver));
+            put(&mut out, "cb_other", cb_other);
+            put(&mut out, "ca_other", ca_other);
+            put(&mut out, "del_err", s(&del_err));
+            put(&mut out, "del_no_key", del_no_key);
+            put(&mut out, "cptf_res", cptf_res);
+            put(&mut out, "upg_res", upg_res);
+            put(&mut out, "bulk_res", bulk_res);
+            put(
+                &mut out,
+                "proc_complete_seen",
+                Value::Bool(*proc_seen.lock().unwrap()),
+            );
+            put(&mut out, "inst_empty_code", s(&inst_empty_code));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

@@ -1292,3 +1292,495 @@ pub(crate) fn install_theme_information(ctx: &mut Ctx, slug: &str) -> Result<Val
     args.insert(key("slug"), sval(slug));
     themes_api(ctx, "theme_information", Value::Array(args))
 }
+
+// ---------------------------------------------------------------------------
+// wp-admin/includes/class-theme-upgrader.php
+// ---------------------------------------------------------------------------
+
+/// Port of `wp-admin/includes/class-theme-upgrader.php::Theme_Upgrader`.
+#[derive(Debug)]
+pub(crate) struct ThemeUpgrader {
+    pub strings: std::collections::BTreeMap<String, String>,
+    pub result: Value,
+    pub bulk: bool,
+    pub new_theme_data: PhpArray,
+    pub maintenance_mode: bool,
+    pub skin_overwrite: String,
+    pub skin_feedback: Vec<String>,
+    pub skin_errors: Vec<String>,
+}
+
+impl ThemeUpgrader {
+    pub(crate) fn new() -> Self {
+        let mut strings = std::collections::BTreeMap::new();
+        strings.insert(
+            "incompatible_archive".to_string(),
+            "The package could not be installed.".to_string(),
+        );
+        Self {
+            strings,
+            result: Value::Null,
+            bulk: false,
+            new_theme_data: PhpArray::new(),
+            maintenance_mode: false,
+            skin_overwrite: String::new(),
+            skin_feedback: Vec::new(),
+            skin_errors: Vec::new(),
+        }
+    }
+
+    /// `Theme_Upgrader::upgrade_strings()`.
+    pub(crate) fn upgrade_strings(&mut self) {
+        for (k, v) in [
+            ("up_to_date", "The theme is at the latest version."),
+            ("no_package", "Update package not available."),
+            (
+                "downloading_package",
+                "Downloading update from <span class=\"code pre\">%s</span>&#8230;",
+            ),
+            ("unpack_package", "Unpacking the update&#8230;"),
+            ("remove_old", "Removing the old version of the theme&#8230;"),
+            ("remove_old_failed", "Could not remove the old theme."),
+            ("process_failed", "Theme update failed."),
+            ("process_success", "Theme updated successfully."),
+        ] {
+            self.strings.insert(k.to_string(), v.to_string());
+        }
+    }
+
+    /// `Theme_Upgrader::install_strings()`.
+    pub(crate) fn install_strings(&mut self) {
+        for (k, v) in [
+            ("no_package", "Installation package not available."),
+            (
+                "downloading_package",
+                "Downloading installation package from <span class=\"code pre\">%s</span>&#8230;",
+            ),
+            ("unpack_package", "Unpacking the package&#8230;"),
+            ("installing_package", "Installing the theme&#8230;"),
+            ("remove_old", "Removing the old version of the theme&#8230;"),
+            ("remove_old_failed", "Could not remove the old theme."),
+            ("no_files", "The theme contains no files."),
+            ("process_failed", "Theme installation failed."),
+            ("process_success", "Theme installed successfully."),
+            (
+                "process_success_specific",
+                "Successfully installed the theme <strong>%1$s %2$s</strong>.",
+            ),
+            (
+                "parent_theme_search",
+                "This theme requires a parent theme. Checking if it is installed&#8230;",
+            ),
+            (
+                "parent_theme_prepare_install",
+                "Preparing to install <strong>%1$s %2$s</strong>&#8230;",
+            ),
+            (
+                "parent_theme_currently_installed",
+                "The parent theme, <strong>%1$s %2$s</strong>, is currently installed.",
+            ),
+            (
+                "parent_theme_install_success",
+                "Successfully installed the parent theme, <strong>%1$s %2$s</strong>.",
+            ),
+            (
+                "parent_theme_not_found",
+                "<strong>The parent theme could not be found.</strong> You will need to install the parent theme, <strong>%s</strong>, before you can use this child theme.",
+            ),
+            (
+                "current_theme_has_errors",
+                "The active theme has the following error: \"%s\".",
+            ),
+        ] {
+            self.strings.insert(k.to_string(), v.to_string());
+        }
+        if self.skin_overwrite == "update-theme" {
+            self.strings.insert(
+                "installing_package".to_string(),
+                "Updating the theme&#8230;".to_string(),
+            );
+            self.strings.insert(
+                "process_failed".to_string(),
+                "Theme update failed.".to_string(),
+            );
+            self.strings.insert(
+                "process_success".to_string(),
+                "Theme updated successfully.".to_string(),
+            );
+        } else if self.skin_overwrite == "downgrade-theme" {
+            self.strings.insert(
+                "installing_package".to_string(),
+                "Downgrading the theme&#8230;".to_string(),
+            );
+            self.strings.insert(
+                "process_failed".to_string(),
+                "Theme downgrade failed.".to_string(),
+            );
+            self.strings.insert(
+                "process_success".to_string(),
+                "Theme downgraded successfully.".to_string(),
+            );
+        }
+    }
+
+    /// `Theme_Upgrader::hide_activate_preview_actions( $actions )`.
+    pub(crate) fn hide_activate_preview_actions(mut actions: PhpArray) -> PhpArray {
+        actions.remove(&key("activate"));
+        actions.remove(&key("preview"));
+        actions
+    }
+
+    /// `Theme_Upgrader::theme_info( $theme = null )`.
+    pub(crate) fn theme_info(&self, ctx: &mut Ctx, theme: Option<&str>) -> Option<WpTheme> {
+        let slug = match theme {
+            Some(s) if !s.is_empty() => s.to_string(),
+            _ => match &self.result {
+                Value::Array(a) => a
+                    .get(&key("destination_name"))
+                    .map(|v| lossy(&v.to_string_bytes()))
+                    .filter(|s| !s.is_empty())?,
+                _ => return None,
+            },
+        };
+        wp_get_theme(ctx, slug.as_bytes()).ok()
+    }
+
+    /// `Theme_Upgrader::check_package( $source )`.
+    pub(crate) fn check_package(&mut self, source: Value) -> Value {
+        self.new_theme_data = PhpArray::new();
+        if is_wp_error(&source) {
+            return source;
+        }
+        let source_str = lossy(&source.to_string_bytes());
+        let dir = Path::new(&source_str);
+        if !dir.is_dir() {
+            return source;
+        }
+        let incompat = self
+            .strings
+            .get("incompatible_archive")
+            .cloned()
+            .unwrap_or_else(|| "The package could not be installed.".to_string());
+
+        let style_path = dir.join("style.css");
+        if !style_path.exists() {
+            return wp_error(
+                "incompatible_archive_theme_no_style",
+                &incompat,
+                Some(sval(
+                    "The theme is missing the <code>style.css</code> stylesheet.",
+                )),
+            );
+        }
+
+        let content = std::fs::read_to_string(&style_path).unwrap_or_default();
+        let headers = parse_theme_style_headers(&content);
+        let name = headers
+            .get(&key("Name"))
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_default();
+        if name.is_empty() {
+            return wp_error(
+                "incompatible_archive_theme_no_name",
+                &incompat,
+                Some(sval(
+                    "The <code>style.css</code> stylesheet does not contain a valid theme header.",
+                )),
+            );
+        }
+
+        let template = headers
+            .get(&key("Template"))
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_default();
+        if template.is_empty()
+            && !dir.join("index.php").exists()
+            && !dir.join("templates/index.html").exists()
+            && !dir.join("block-templates/index.html").exists()
+        {
+            return wp_error(
+                "incompatible_archive_theme_no_index",
+                &incompat,
+                Some(sval(
+                    "Template is missing. Standalone themes need to have a <code>templates/index.html</code> or <code>index.php</code> template file. <a href=\"https://developer.wordpress.org/themes/advanced-topics/child-themes/\">Child themes</a> need to have a <code>Template</code> header in the <code>style.css</code> stylesheet.",
+                )),
+            );
+        }
+
+        let req_php = headers
+            .get(&key("RequiresPHP"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let req_wp = headers
+            .get(&key("RequiresWP"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        if !wprs_php::functions_php::is_php_version_compatible(&req_php, PHP_VERSION) {
+            let req_s = lossy(&req_php.to_string_bytes());
+            return wp_error(
+                "incompatible_php_required_version",
+                &incompat,
+                Some(sval(&format!(
+                    "The PHP version on your server is {PHP_VERSION}, however the uploaded theme requires {req_s}."
+                ))),
+            );
+        }
+        if !wprs_php::functions_php::is_wp_version_compatible(&req_wp, WP_VERSION) {
+            let req_s = lossy(&req_wp.to_string_bytes());
+            return wp_error(
+                "incompatible_wp_required_version",
+                &incompat,
+                Some(sval(&format!(
+                    "Your WordPress version is {WP_VERSION}, however the uploaded theme requires {req_s}."
+                ))),
+            );
+        }
+
+        self.new_theme_data = headers;
+        source
+    }
+
+    /// `Theme_Upgrader::current_before( $response, $theme )`.
+    pub(crate) fn current_before(&mut self, ctx: &mut Ctx, response: Value, theme: &str) -> Value {
+        if is_wp_error(&response) {
+            return response;
+        }
+        let active = crate::theme_functions::get_stylesheet(ctx).unwrap_or_default();
+        if active.as_slice() != theme.as_bytes() {
+            return response;
+        }
+        if !self.bulk {
+            self.maintenance_mode = true;
+        }
+        response
+    }
+
+    /// `Theme_Upgrader::current_after( $response, $theme )`.
+    pub(crate) fn current_after(&mut self, ctx: &mut Ctx, response: Value, theme: &str) -> Value {
+        if is_wp_error(&response) {
+            return response;
+        }
+        let active = crate::theme_functions::get_stylesheet(ctx).unwrap_or_default();
+        if active.as_slice() != theme.as_bytes() {
+            return response;
+        }
+        if !self.bulk {
+            self.maintenance_mode = false;
+        }
+        response
+    }
+
+    /// `Theme_Upgrader::delete_old_theme( $removed, $local_destination, $remote_destination, $theme )`.
+    pub(crate) fn delete_old_theme(
+        &self,
+        removed: Value,
+        themes_dir: &Path,
+        theme: Option<&str>,
+    ) -> Value {
+        if is_wp_error(&removed) {
+            return removed;
+        }
+        let Some(slug) = theme.filter(|s| !s.is_empty()) else {
+            return removed;
+        };
+        let target = themes_dir.join(slug);
+        Value::Bool(!(target.exists() && std::fs::remove_dir_all(&target).is_err()))
+    }
+
+    /// `Theme_Upgrader::check_parent_theme_filter( $install_result, $hook_extra, $child_result )`.
+    pub(crate) fn check_parent_theme_filter(
+        &mut self,
+        ctx: &mut Ctx,
+        install_result: Value,
+        _child_result: &Value,
+    ) -> Value {
+        let Some(info) = self.theme_info(ctx, None) else {
+            return install_result;
+        };
+        let parent_slug = info.get_template();
+        if parent_slug.is_empty() || parent_slug == info.get_stylesheet() {
+            return install_result;
+        }
+        self.skin_feedback.push("parent_theme_search".to_string());
+        if wp_get_theme(ctx, parent_slug).is_ok_and(|t| t.exists()) {
+            self.skin_feedback
+                .push("parent_theme_currently_installed".to_string());
+            return install_result;
+        }
+        self.skin_feedback
+            .push("parent_theme_not_found".to_string());
+        install_result
+    }
+
+    /// `Theme_Upgrader::install( $package, $args = array() )`.
+    ///
+    /// Dispatches `upgrader_overwrote_package` when `overwrite_package` is true.
+    pub(crate) fn install(
+        &mut self,
+        ctx: &mut Ctx,
+        package: &str,
+        overwrite_package: bool,
+    ) -> Value {
+        self.install_strings();
+        if package.is_empty() {
+            self.skin_errors.push("no_package".to_string());
+            self.result = Value::Bool(false);
+            return Value::Bool(false);
+        }
+        let checked = self.check_package(sval(package));
+        if is_wp_error(&checked) {
+            self.result = checked.clone();
+            return checked;
+        }
+        if overwrite_package {
+            wprs_hooks::do_action(
+                ctx,
+                "upgrader_overwrote_package",
+                &[
+                    sval(package),
+                    Value::Array(self.new_theme_data.clone()),
+                    sval("theme"),
+                ],
+            );
+        }
+        Value::Bool(true)
+    }
+
+    /// `Theme_Upgrader::upgrade( $theme, $args = array() )`.
+    pub(crate) fn upgrade(&mut self, ctx: &mut Ctx, theme: &str) -> Result<Value, String> {
+        self.upgrade_strings();
+        let current =
+            wprs_options::transients::get(ctx, "update_themes").unwrap_or(Value::Bool(false));
+        let has_update = match &current {
+            Value::Object { properties, .. } | Value::Array(properties) => {
+                match properties.get(&key("response")) {
+                    Some(Value::Array(resp)) => resp.get(&key(theme)).is_some(),
+                    _ => false,
+                }
+            }
+            _ => false,
+        };
+        if !has_update {
+            self.skin_errors.push("up_to_date".to_string());
+            return Ok(Value::Bool(false));
+        }
+        Ok(Value::Bool(true))
+    }
+
+    /// `Theme_Upgrader::bulk_upgrade( $themes, $args = array() )`.
+    ///
+    /// Dispatches `upgrader_process_complete`.
+    pub(crate) fn bulk_upgrade(
+        &mut self,
+        ctx: &mut Ctx,
+        themes: &[&str],
+    ) -> Result<PhpArray, String> {
+        self.bulk = true;
+        self.upgrade_strings();
+        let current =
+            wprs_options::transients::get(ctx, "update_themes").unwrap_or(Value::Bool(false));
+        let response_map = match &current {
+            Value::Object { properties, .. } | Value::Array(properties) => {
+                match properties.get(&key("response")) {
+                    Some(Value::Array(resp)) => Some(resp.clone()),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+
+        let mut results = PhpArray::new();
+        for &theme in themes {
+            let entry = response_map.as_ref().and_then(|r| r.get(&key(theme)));
+            let Some(Value::Array(upgrade_data)) = entry else {
+                self.skin_feedback.push("up_to_date".to_string());
+                results.insert(key(theme), Value::Bool(true));
+                continue;
+            };
+            if let Some(req_wp) = upgrade_data.get(&key("requires"))
+                && !wprs_php::functions_php::is_wp_version_compatible(req_wp, WP_VERSION)
+            {
+                let req_s = lossy(&req_wp.to_string_bytes());
+                results.insert(
+                    key(theme),
+                    wp_error(
+                        "incompatible_wp_required_version",
+                        &format!(
+                            "Your WordPress version is {WP_VERSION}, however the new theme version requires {req_s}."
+                        ),
+                        None,
+                    ),
+                );
+                continue;
+            }
+            if let Some(req_php) = upgrade_data.get(&key("requires_php"))
+                && !wprs_php::functions_php::is_php_version_compatible(req_php, PHP_VERSION)
+            {
+                let req_s = lossy(&req_php.to_string_bytes());
+                results.insert(
+                    key(theme),
+                    wp_error(
+                        "incompatible_php_required_version",
+                        &format!(
+                            "The PHP version on your server is {PHP_VERSION}, however the new theme version requires {req_s}."
+                        ),
+                        None,
+                    ),
+                );
+                continue;
+            }
+            results.insert(key(theme), Value::Bool(true));
+        }
+
+        let mut themes_arr = PhpArray::new();
+        for (i, t) in themes.iter().enumerate() {
+            themes_arr.insert(Key::Int(i as i64), sval(t));
+        }
+        let mut hook_extra = PhpArray::new();
+        hook_extra.insert(key("action"), sval("update"));
+        hook_extra.insert(key("type"), sval("theme"));
+        hook_extra.insert(key("bulk"), Value::Bool(true));
+        hook_extra.insert(key("themes"), Value::Array(themes_arr));
+        wprs_hooks::do_action(
+            ctx,
+            "upgrader_process_complete",
+            &[
+                Value::Object {
+                    class: "Theme_Upgrader".to_string(),
+                    properties: PhpArray::new(),
+                },
+                Value::Array(hook_extra),
+            ],
+        );
+
+        Ok(results)
+    }
+}
+
+fn parse_theme_style_headers(content: &str) -> PhpArray {
+    let head = &content[..content.len().min(8192)];
+    let defs = [
+        ("Name", "Theme Name"),
+        ("Version", "Version"),
+        ("Author", "Author"),
+        ("Template", "Template"),
+        ("RequiresWP", "Requires at least"),
+        ("RequiresPHP", "Requires PHP"),
+    ];
+    let mut out = PhpArray::new();
+    for (field, header) in defs {
+        let mut found = String::new();
+        for line in head.lines() {
+            let trimmed =
+                line.trim_start_matches(|c: char| c.is_whitespace() || c == '*' || c == '/');
+            if let Some(rest) = trimmed.strip_prefix(header)
+                && let Some(val) = rest.strip_prefix(':')
+            {
+                found = val.trim().to_string();
+                break;
+            }
+        }
+        out.insert(key(field), sval(&found));
+    }
+    out
+}

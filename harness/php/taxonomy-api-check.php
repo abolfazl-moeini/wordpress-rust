@@ -10291,6 +10291,146 @@ endforeach;
             ];
             break;
         }
+        case 'theme_upgrader_ops': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+            require_once ABSPATH . 'wp-admin/includes/file.php';
+            WP_Filesystem();
+
+            $skin = new Automatic_Upgrader_Skin();
+            $up = new Theme_Upgrader($skin);
+            $up->upgrade_strings();
+            $upg_up_to_date = $up->strings['up_to_date'];
+            $upg_no_pkg = $up->strings['no_package'];
+
+            $up->install_strings();
+            $inst_no_pkg = $up->strings['no_package'];
+            $inst_installing = $up->strings['installing_package'];
+
+            $skin->overwrite = 'update-theme';
+            $up->install_strings();
+            $inst_overwrite_upd = $up->strings['installing_package'];
+
+            $skin->overwrite = 'downgrade-theme';
+            $up->install_strings();
+            $inst_overwrite_down = $up->strings['installing_package'];
+            $skin->overwrite = '';
+
+            $actions = $up->hide_activate_preview_actions([
+                'activate' => '<a>Act</a>',
+                'preview' => '<a>Prev</a>',
+                'themes_page' => '<a>Themes</a>',
+            ]);
+
+            $info_none = $up->theme_info();
+            $info_tt5 = $up->theme_info('twentytwentyfive');
+            $info_tt5_exists = $info_tt5 ? $info_tt5->exists() : false;
+            $up->result = ['destination_name' => 'twentytwentyfive'];
+            $info_from_res = $up->theme_info();
+            $info_from_res_slug = $info_from_res ? $info_from_res->get_stylesheet() : '';
+
+            // check_package tests in temp dirs
+            $base_tmp = sys_get_temp_dir() . '/wprs_tu_' . getmypid();
+            @mkdir($base_tmp . '/no_style', 0755, true);
+            @mkdir($base_tmp . '/no_name', 0755, true);
+            file_put_contents($base_tmp . '/no_name/style.css', "/* empty */\n");
+            @mkdir($base_tmp . '/no_index', 0755, true);
+            file_put_contents($base_tmp . '/no_index/style.css', "/*\nTheme Name: No Index\n*/\n");
+            @mkdir($base_tmp . '/bad_php', 0755, true);
+            file_put_contents($base_tmp . '/bad_php/style.css', "/*\nTheme Name: Bad PHP\nRequires PHP: 99.0\n*/\n");
+            file_put_contents($base_tmp . '/bad_php/index.php', "<?php\n");
+            @mkdir($base_tmp . '/bad_wp', 0755, true);
+            file_put_contents($base_tmp . '/bad_wp/style.css', "/*\nTheme Name: Bad WP\nRequires at least: 99.0\n*/\n");
+            file_put_contents($base_tmp . '/bad_wp/index.php', "<?php\n");
+            @mkdir($base_tmp . '/valid_block/templates', 0755, true);
+            file_put_contents($base_tmp . '/valid_block/style.css', "/*\nTheme Name: Valid Block\nVersion: 1.2.3\nAuthor: Tester\n*/\n");
+            file_put_contents($base_tmp . '/valid_block/templates/index.html', "<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->\n");
+
+            $up->init();
+            $up->install_strings();
+            $err_code = function ($v) { return is_wp_error($v) ? $v->get_error_code() : 'OK'; };
+            $cp_no_style = $err_code($up->check_package($base_tmp . '/no_style/'));
+            $cp_no_name = $err_code($up->check_package($base_tmp . '/no_name/'));
+            $cp_no_index = $err_code($up->check_package($base_tmp . '/no_index/'));
+            $cp_bad_php = $err_code($up->check_package($base_tmp . '/bad_php/'));
+            $cp_bad_wp = $err_code($up->check_package($base_tmp . '/bad_wp/'));
+            $cp_valid_res = $up->check_package($base_tmp . '/valid_block/');
+            $cp_valid_ok = !is_wp_error($cp_valid_res);
+            $cp_valid_name = $up->new_theme_data['Name'] ?? '';
+            $cp_valid_ver = $up->new_theme_data['Version'] ?? '';
+
+            // current_before / current_after on inactive theme
+            $cb_other = $up->current_before(true, ['theme' => 'not-active-theme']);
+            $ca_other = $up->current_after(true, ['theme' => 'not-active-theme']);
+
+            // delete_old_theme with WP_Error passthrough and missing theme key
+            $del_err = $err_code($up->delete_old_theme(new WP_Error('prev', 'err'), '', '', []));
+            $del_no_key = $up->delete_old_theme(true, '', '', []);
+
+            // check_parent_theme_filter on standalone theme (twentytwentyfive)
+            $up->result = ['destination_name' => 'twentytwentyfive'];
+            $cptf_res = $up->check_parent_theme_filter(true, [], $up->result);
+
+            // upgrade when up-to-date
+            delete_site_transient('update_themes');
+            $upg_res = $up->upgrade('twentytwentyfive');
+
+            // bulk_upgrade when up-to-date + upgrader_process_complete action
+            $proc_complete_seen = false;
+            $pc_cb = function ($upgrader, $extra) use (&$proc_complete_seen) {
+                if (($extra['type'] ?? '') === 'theme' && !empty($extra['bulk'])) {
+                    $proc_complete_seen = true;
+                }
+            };
+            add_action('upgrader_process_complete', $pc_cb, 10, 2);
+            $bulk_res = $up->bulk_upgrade(['twentytwentyfive']);
+            remove_action('upgrader_process_complete', $pc_cb, 10);
+
+            // install with empty package -> WP_Error no_package
+            $inst_empty_code = $err_code($up->install(''));
+
+            // Cleanup temp dirs
+            $rm = function ($dir) use (&$rm) {
+                if (!is_dir($dir)) return;
+                foreach (scandir($dir) as $f) {
+                    if ($f === '.' || $f === '..') continue;
+                    $p = "$dir/$f";
+                    is_dir($p) ? $rm($p) : @unlink($p);
+                }
+                @rmdir($dir);
+            };
+            $rm($base_tmp);
+
+            $val = [
+                'upg_up_to_date' => $upg_up_to_date,
+                'upg_no_pkg' => $upg_no_pkg,
+                'inst_no_pkg' => $inst_no_pkg,
+                'inst_installing' => $inst_installing,
+                'inst_overwrite_upd' => $inst_overwrite_upd,
+                'inst_overwrite_down' => $inst_overwrite_down,
+                'actions' => $actions,
+                'info_none' => $info_none,
+                'info_tt5_exists' => $info_tt5_exists,
+                'info_from_res_slug' => $info_from_res_slug,
+                'cp_no_style' => $cp_no_style,
+                'cp_no_name' => $cp_no_name,
+                'cp_no_index' => $cp_no_index,
+                'cp_bad_php' => $cp_bad_php,
+                'cp_bad_wp' => $cp_bad_wp,
+                'cp_valid_ok' => $cp_valid_ok,
+                'cp_valid_name' => $cp_valid_name,
+                'cp_valid_ver' => $cp_valid_ver,
+                'cb_other' => $cb_other,
+                'ca_other' => $ca_other,
+                'del_err' => $del_err,
+                'del_no_key' => $del_no_key,
+                'cptf_res' => $cptf_res,
+                'upg_res' => $upg_res,
+                'bulk_res' => $bulk_res,
+                'proc_complete_seen' => $proc_complete_seen,
+                'inst_empty_code' => $inst_empty_code,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
