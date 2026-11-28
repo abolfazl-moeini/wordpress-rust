@@ -272,6 +272,191 @@ fn run(
                 Value::Array(out)
             }
             "wp_check_mysql_version" => Value::Bool(upg::wp_check_mysql_version(&mut ctx).is_ok()),
+            "dbDelta" => {
+                let raw_queries = match args.first() {
+                    Some(Json::String(s)) => {
+                        Value::String(s.replace("{prefix}", &prefix).into_bytes())
+                    }
+                    Some(Json::Array(items)) => {
+                        let mut arr = PhpArray::new();
+                        for (i, item) in items.iter().enumerate() {
+                            let v = match item {
+                                Json::String(s) => {
+                                    Value::String(s.replace("{prefix}", &prefix).into_bytes())
+                                }
+                                other => value_from_json(other),
+                            };
+                            arr.insert(Key::Int(i as i64), v);
+                        }
+                        Value::Array(arr)
+                    }
+                    Some(other) => value_from_json(other),
+                    None => Value::String(Vec::new()),
+                };
+                let execute = args.get(1).and_then(Json::as_bool).unwrap_or(true);
+                let hook_mode = args.get(2).and_then(Json::as_str).unwrap_or("none");
+
+                let observed_map: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+                let mut reg = Registry::<Ctx>::default();
+                if hook_mode == "observe_all" {
+                    for tag in [
+                        "dbdelta_queries",
+                        "dbdelta_create_queries",
+                        "dbdelta_insert_queries",
+                    ] {
+                        let obs = Arc::clone(&observed_map);
+                        let tag_owned = tag.to_owned();
+                        reg.add(
+                            tag,
+                            "obs",
+                            10,
+                            Callback {
+                                accepted_args: 1,
+                                function: Arc::new(move |_ctx, fargs| {
+                                    let val = fargs.first().cloned().unwrap_or(Value::Null);
+                                    let count = match &val {
+                                        Value::Array(a) => a.iter().count() as i64,
+                                        _ => -1,
+                                    };
+                                    obs.lock().unwrap().insert(
+                                        Key::from_bytes(tag_owned.as_bytes().to_vec()),
+                                        Value::Int(count),
+                                    );
+                                    val
+                                }),
+                            },
+                        );
+                    }
+                } else if hook_mode == "filter_insert" {
+                    let obs = Arc::clone(&observed_map);
+                    reg.add(
+                        "dbdelta_insert_queries",
+                        "flt",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let count = match fargs.first() {
+                                    Some(Value::Array(a)) => a.iter().count() as i64,
+                                    _ => 0,
+                                };
+                                obs.lock()
+                                    .unwrap()
+                                    .insert(Key::from_bytes(b"before".to_vec()), Value::Int(count));
+                                Value::Array(PhpArray::new())
+                            }),
+                        },
+                    );
+                } else if hook_mode == "filter_create_drop" {
+                    let obs = Arc::clone(&observed_map);
+                    reg.add(
+                        "dbdelta_create_queries",
+                        "flt",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let mut keys_arr = PhpArray::new();
+                                if let Some(Value::Array(a)) = fargs.first() {
+                                    for (i, (k, _)) in a.iter().enumerate() {
+                                        let kv = match k {
+                                            Key::String(b) => Value::String(b.clone()),
+                                            Key::Int(n) => Value::Int(*n),
+                                        };
+                                        keys_arr.insert(Key::Int(i as i64), kv);
+                                    }
+                                }
+                                obs.lock().unwrap().insert(
+                                    Key::from_bytes(b"keys".to_vec()),
+                                    Value::Array(keys_arr),
+                                );
+                                Value::Array(PhpArray::new())
+                            }),
+                        },
+                    );
+                } else if hook_mode == "no_global" {
+                    let obs = Arc::clone(&observed_map);
+                    reg.add(
+                        "wp_should_upgrade_global_tables",
+                        "flt",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let cur = fargs.first().is_some_and(Value::to_bool);
+                                let mut guard = obs.lock().unwrap();
+                                let next = guard.iter().count() as i64;
+                                guard.insert(Key::Int(next), Value::Bool(cur));
+                                Value::Bool(false)
+                            }),
+                        },
+                    );
+                }
+
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = upg::db_delta(&mut ctx, &raw_queries, execute)?;
+                ctx.hooks = prev;
+
+                if hook_mode == "none" {
+                    Value::Array(res)
+                } else {
+                    let mut out = PhpArray::new();
+                    out.insert(Key::from_bytes(b"result".to_vec()), Value::Array(res));
+                    out.insert(
+                        Key::from_bytes(b"observed".to_vec()),
+                        Value::Array(observed_map.lock().unwrap().clone()),
+                    );
+                    Value::Array(out)
+                }
+            }
+            "make_db_current" => {
+                let tables = args.first().and_then(Json::as_str).unwrap_or("all");
+                let html = upg::make_db_current(&mut ctx, tables)?;
+                Value::String(html.into_bytes())
+            }
+            "make_db_current_silent" => {
+                let tables = args.first().and_then(Json::as_str).unwrap_or("all");
+                upg::make_db_current_silent(&mut ctx, tables)?;
+                Value::Bool(true)
+            }
+            "describe_table" => {
+                let tbl = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
+                let rows = database
+                    .query_rows(&mut ctx.connection, &format!("DESCRIBE `{tbl}`"))
+                    .unwrap_or_default();
+                let mut out = PhpArray::new();
+                for (i, row) in rows.into_iter().enumerate() {
+                    let mut item = PhpArray::new();
+                    for col in ["Field", "Type", "Default"] {
+                        let v = row
+                            .iter()
+                            .find(|(k, _)| k.eq_ignore_ascii_case(col))
+                            .and_then(|(_, b)| b.as_ref())
+                            .map(|b| Value::String(b.clone()))
+                            .unwrap_or(Value::Null);
+                        item.insert(Key::from_bytes(col.as_bytes().to_vec()), v);
+                    }
+                    out.insert(Key::Int(i as i64), Value::Array(item));
+                }
+                Value::Array(out)
+            }
+            "select_scalar" => {
+                let sql = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
+                let rows = database.query_rows(&mut ctx.connection, &sql)?;
+                rows.first()
+                    .and_then(|r| r.first())
+                    .and_then(|(_, v)| v.as_ref())
+                    .map(|b| Value::String(b.clone()))
+                    .unwrap_or(Value::Null)
+            }
             "sql" => {
                 let raw = args.first().and_then(Json::as_str).unwrap_or_default();
                 let sql = raw.replace("{prefix}", &prefix);

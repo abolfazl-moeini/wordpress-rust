@@ -48,4 +48,26 @@ impl wprs_admin::upgrade_helpers::UpgradeDbContext for Ctx {
     fn upgrade_constant_defined(&self, name: &str) -> bool {
         self.wp_constants.contains_key(name)
     }
+
+    fn upgrade_prefix(&self) -> &str {
+        self.database.prefix()
+    }
+
+    fn upgrade_charset_collate(&self) -> String {
+        let charset = self.database.charset();
+        let collate = self.database.collate();
+        let mut out = String::new();
+        if !charset.is_empty() {
+            out.push_str("DEFAULT CHARACTER SET ");
+            out.push_str(charset);
+        }
+        if !collate.is_empty() {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str("COLLATE ");
+            out.push_str(collate);
+        }
+        out
+    }
 }

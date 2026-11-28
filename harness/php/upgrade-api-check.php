@@ -128,6 +128,85 @@ try {
                 wp_check_mysql_version();
                 $val = true;
                 break;
+            case 'dbDelta':
+                $queries = $cargs[0] ?? '';
+                if (is_string($queries)) {
+                    $queries = str_replace('{prefix}', $prefix, $queries);
+                } elseif (is_array($queries)) {
+                    $queries = array_map(
+                        static fn($q) => is_string($q) ? str_replace('{prefix}', $prefix, $q) : $q,
+                        $queries
+                    );
+                }
+                $execute = isset($cargs[1]) ? (bool) $cargs[1] : true;
+                $hook_mode = $cargs[2] ?? 'none';
+                $observed = [];
+                $callbacks = [];
+                $add_hook = function (string $tag, callable $fn) use (&$callbacks) {
+                    add_filter($tag, $fn, 10, 1);
+                    $callbacks[] = [$tag, $fn];
+                };
+                if ($hook_mode === 'observe_all') {
+                    foreach (['dbdelta_queries', 'dbdelta_create_queries', 'dbdelta_insert_queries'] as $tag) {
+                        $add_hook($tag, function ($arr) use (&$observed, $tag) {
+                            $observed[$tag] = is_array($arr) ? count($arr) : -1;
+                            return $arr;
+                        });
+                    }
+                } elseif ($hook_mode === 'filter_insert') {
+                    $add_hook('dbdelta_insert_queries', function ($arr) use (&$observed) {
+                        $observed['before'] = count($arr);
+                        return [];
+                    });
+                } elseif ($hook_mode === 'filter_create_drop') {
+                    $add_hook('dbdelta_create_queries', function ($arr) use (&$observed) {
+                        $observed['keys'] = array_keys($arr);
+                        return [];
+                    });
+                } elseif ($hook_mode === 'no_global') {
+                    $add_hook('wp_should_upgrade_global_tables', function ($cur) use (&$observed) {
+                        $observed[] = (bool) $cur;
+                        return false;
+                    });
+                }
+                $res = dbDelta($queries, $execute);
+                foreach ($callbacks as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                if ($hook_mode === 'none') {
+                    $val = $res;
+                } else {
+                    $val = ['result' => $res, 'observed' => $observed];
+                }
+                break;
+            case 'make_db_current':
+                $tables = $cargs[0] ?? 'all';
+                ob_start();
+                make_db_current($tables);
+                $val = ob_get_clean();
+                break;
+            case 'make_db_current_silent':
+                $tables = $cargs[0] ?? 'all';
+                make_db_current_silent($tables);
+                $val = true;
+                break;
+            case 'describe_table':
+                $tbl = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
+                $rows = $wpdb->get_results("DESCRIBE `$tbl`", ARRAY_A);
+                $out = [];
+                foreach ($rows ?: [] as $r) {
+                    $out[] = [
+                        'Field' => $r['Field'],
+                        'Type' => $r['Type'],
+                        'Default' => $r['Default'],
+                    ];
+                }
+                $val = $out;
+                break;
+            case 'select_scalar':
+                $sql = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
+                $val = $wpdb->get_var($sql);
+                break;
             case 'sql':
                 $sql = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
                 $wpdb->query($sql);

@@ -73471,5 +73471,41 @@
     "cases": [
       "upgrade-api:helpers"
     ]
+  },
+  "function:wp-admin/includes/upgrade.php:dbDelta": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::db_delta",
+    "cases": [
+      "upgrade-api:dbdelta"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:make_db_current": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::make_db_current",
+    "cases": [
+      "upgrade-api:dbdelta"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:make_db_current_silent": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::make_db_current_silent",
+    "cases": [
+      "upgrade-api:dbdelta"
+    ]
+  },
+  "hook:wp-admin/includes/upgrade.php:dbdelta_queries": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::db_delta",
+    "cases": [
+      "upgrade-api:dbdelta"
+    ]
+  },
+  "hook:wp-admin/includes/upgrade.php:dbdelta_create_queries": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::db_delta",
+    "cases": [
+      "upgrade-api:dbdelta"
+    ]
+  },
+  "hook:wp-admin/includes/upgrade.php:dbdelta_insert_queries": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::db_delta",
+    "cases": [
+      "upgrade-api:dbdelta"
+    ]
   }
 }

@@ -5,7 +5,8 @@
 //! `wp_should_upgrade_global_tables`, `maybe_create_table`, `maybe_add_column`,
 //! `drop_index`, `add_clean_index`, `maybe_convert_table_to_utf8mb4`,
 //! `maybe_disable_link_manager`, `maybe_disable_automattic_widgets`,
-//! `get_alloptions_110`, and `wp_check_mysql_version`.
+//! `get_alloptions_110`, `wp_check_mysql_version`, `dbDelta`,
+//! `make_db_current`, and `make_db_current_silent`.
 
 use wprs_formatting::comment::stripslashes;
 use wprs_formatting::strings::untrailingslashit;
@@ -26,6 +27,8 @@ pub trait UpgradeDbContext: OptionsWriteContext + HookContext {
     fn upgrade_table(&self, name: &str) -> Result<String, ModelError>;
     fn upgrade_constant_str(&self, name: &str) -> Option<String>;
     fn upgrade_constant_defined(&self, name: &str) -> bool;
+    fn upgrade_prefix(&self) -> &str;
+    fn upgrade_charset_collate(&self) -> String;
 }
 
 /// `wp-admin/includes/upgrade.php::deslash()`.
@@ -428,4 +431,932 @@ fn version_lt(a: &str, b: &str) -> bool {
         }
     }
     false
+}
+
+/// `wp-admin/includes/schema.php::wp_get_db_schema()` for single-site scopes.
+pub fn wp_get_db_schema(prefix: &str, charset_collate: &str, scope: &str) -> String {
+    let max_index_length = 191;
+    let blog_tables = format!(
+        "CREATE TABLE {prefix}termmeta (\n\
+\tmeta_id bigint(20) unsigned NOT NULL auto_increment,\n\
+\tterm_id bigint(20) unsigned NOT NULL default '0',\n\
+\tmeta_key varchar(255) default NULL,\n\
+\tmeta_value longtext,\n\
+\tPRIMARY KEY  (meta_id),\n\
+\tKEY term_id (term_id),\n\
+\tKEY meta_key (meta_key({max_index_length}))\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}terms (\n\
+ term_id bigint(20) unsigned NOT NULL auto_increment,\n\
+ name varchar(200) NOT NULL default '',\n\
+ slug varchar(200) NOT NULL default '',\n\
+ term_group bigint(10) NOT NULL default 0,\n\
+ PRIMARY KEY  (term_id),\n\
+ KEY slug (slug({max_index_length})),\n\
+ KEY name (name({max_index_length}))\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}term_taxonomy (\n\
+ term_taxonomy_id bigint(20) unsigned NOT NULL auto_increment,\n\
+ term_id bigint(20) unsigned NOT NULL default 0,\n\
+ taxonomy varchar(32) NOT NULL default '',\n\
+ description longtext NOT NULL,\n\
+ parent bigint(20) unsigned NOT NULL default 0,\n\
+ count bigint(20) NOT NULL default 0,\n\
+ PRIMARY KEY  (term_taxonomy_id),\n\
+ UNIQUE KEY term_id_taxonomy (term_id,taxonomy),\n\
+ KEY taxonomy (taxonomy)\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}term_relationships (\n\
+ object_id bigint(20) unsigned NOT NULL default 0,\n\
+ term_taxonomy_id bigint(20) unsigned NOT NULL default 0,\n\
+ term_order int(11) NOT NULL default 0,\n\
+ PRIMARY KEY  (object_id,term_taxonomy_id),\n\
+ KEY term_taxonomy_id (term_taxonomy_id)\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}commentmeta (\n\
+\tmeta_id bigint(20) unsigned NOT NULL auto_increment,\n\
+\tcomment_id bigint(20) unsigned NOT NULL default '0',\n\
+\tmeta_key varchar(255) default NULL,\n\
+\tmeta_value longtext,\n\
+\tPRIMARY KEY  (meta_id),\n\
+\tKEY comment_id (comment_id),\n\
+\tKEY meta_key (meta_key({max_index_length}))\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}comments (\n\
+\tcomment_ID bigint(20) unsigned NOT NULL auto_increment,\n\
+\tcomment_post_ID bigint(20) unsigned NOT NULL default '0',\n\
+\tcomment_author tinytext NOT NULL,\n\
+\tcomment_author_email varchar(100) NOT NULL default '',\n\
+\tcomment_author_url varchar(200) NOT NULL default '',\n\
+\tcomment_author_IP varchar(100) NOT NULL default '',\n\
+\tcomment_date datetime NOT NULL default '0000-00-00 00:00:00',\n\
+\tcomment_date_gmt datetime NOT NULL default '0000-00-00 00:00:00',\n\
+\tcomment_content text NOT NULL,\n\
+\tcomment_karma int(11) NOT NULL default '0',\n\
+\tcomment_approved varchar(20) NOT NULL default '1',\n\
+\tcomment_agent varchar(255) NOT NULL default '',\n\
+\tcomment_type varchar(20) NOT NULL default 'comment',\n\
+\tcomment_parent bigint(20) unsigned NOT NULL default '0',\n\
+\tuser_id bigint(20) unsigned NOT NULL default '0',\n\
+\tPRIMARY KEY  (comment_ID),\n\
+\tKEY comment_post_ID (comment_post_ID),\n\
+\tKEY comment_approved_date_gmt (comment_approved,comment_date_gmt),\n\
+\tKEY comment_date_gmt (comment_date_gmt),\n\
+\tKEY comment_parent (comment_parent),\n\
+\tKEY comment_author_email (comment_author_email(10))\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}links (\n\
+\tlink_id bigint(20) unsigned NOT NULL auto_increment,\n\
+\tlink_url varchar(255) NOT NULL default '',\n\
+\tlink_name varchar(255) NOT NULL default '',\n\
+\tlink_image varchar(255) NOT NULL default '',\n\
+\tlink_target varchar(25) NOT NULL default '',\n\
+\tlink_description varchar(255) NOT NULL default '',\n\
+\tlink_visible varchar(20) NOT NULL default 'Y',\n\
+\tlink_owner bigint(20) unsigned NOT NULL default '1',\n\
+\tlink_rating int(11) NOT NULL default '0',\n\
+\tlink_updated datetime NOT NULL default '0000-00-00 00:00:00',\n\
+\tlink_rel varchar(255) NOT NULL default '',\n\
+\tlink_notes mediumtext NOT NULL,\n\
+\tlink_rss varchar(255) NOT NULL default '',\n\
+\tPRIMARY KEY  (link_id),\n\
+\tKEY link_visible (link_visible)\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}options (\n\
+\toption_id bigint(20) unsigned NOT NULL auto_increment,\n\
+\toption_name varchar(191) NOT NULL default '',\n\
+\toption_value longtext NOT NULL,\n\
+\tautoload varchar(20) NOT NULL default 'yes',\n\
+\tPRIMARY KEY  (option_id),\n\
+\tUNIQUE KEY option_name (option_name),\n\
+\tKEY autoload (autoload)\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}postmeta (\n\
+\tmeta_id bigint(20) unsigned NOT NULL auto_increment,\n\
+\tpost_id bigint(20) unsigned NOT NULL default '0',\n\
+\tmeta_key varchar(255) default NULL,\n\
+\tmeta_value longtext,\n\
+\tPRIMARY KEY  (meta_id),\n\
+\tKEY post_id (post_id),\n\
+\tKEY meta_key (meta_key({max_index_length}))\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}posts (\n\
+\tID bigint(20) unsigned NOT NULL auto_increment,\n\
+\tpost_author bigint(20) unsigned NOT NULL default '0',\n\
+\tpost_date datetime NOT NULL default '0000-00-00 00:00:00',\n\
+\tpost_date_gmt datetime NOT NULL default '0000-00-00 00:00:00',\n\
+\tpost_content longtext NOT NULL,\n\
+\tpost_title text NOT NULL,\n\
+\tpost_excerpt text NOT NULL,\n\
+\tpost_status varchar(20) NOT NULL default 'publish',\n\
+\tcomment_status varchar(20) NOT NULL default 'open',\n\
+\tping_status varchar(20) NOT NULL default 'open',\n\
+\tpost_password varchar(255) NOT NULL default '',\n\
+\tpost_name varchar(200) NOT NULL default '',\n\
+\tto_ping text NOT NULL,\n\
+\tpinged text NOT NULL,\n\
+\tpost_modified datetime NOT NULL default '0000-00-00 00:00:00',\n\
+\tpost_modified_gmt datetime NOT NULL default '0000-00-00 00:00:00',\n\
+\tpost_content_filtered longtext NOT NULL,\n\
+\tpost_parent bigint(20) unsigned NOT NULL default '0',\n\
+\tguid varchar(255) NOT NULL default '',\n\
+\tmenu_order int(11) NOT NULL default '0',\n\
+\tpost_type varchar(20) NOT NULL default 'post',\n\
+\tpost_mime_type varchar(100) NOT NULL default '',\n\
+\tcomment_count bigint(20) NOT NULL default '0',\n\
+\tPRIMARY KEY  (ID),\n\
+\tKEY post_name (post_name({max_index_length})),\n\
+\tKEY type_status_date (post_type,post_status,post_date,ID),\n\
+\tKEY post_parent (post_parent),\n\
+\tKEY post_author (post_author),\n\
+\tKEY type_status_author (post_type,post_status,post_author)\n\
+) {charset_collate};\n"
+    );
+
+    let global_tables = format!(
+        "CREATE TABLE {prefix}users (\n\
+\tID bigint(20) unsigned NOT NULL auto_increment,\n\
+\tuser_login varchar(60) NOT NULL default '',\n\
+\tuser_pass varchar(255) NOT NULL default '',\n\
+\tuser_nicename varchar(50) NOT NULL default '',\n\
+\tuser_email varchar(100) NOT NULL default '',\n\
+\tuser_url varchar(100) NOT NULL default '',\n\
+\tuser_registered datetime NOT NULL default '0000-00-00 00:00:00',\n\
+\tuser_activation_key varchar(255) NOT NULL default '',\n\
+\tuser_status int(11) NOT NULL default '0',\n\
+\tdisplay_name varchar(250) NOT NULL default '',\n\
+\tPRIMARY KEY  (ID),\n\
+\tKEY user_login_key (user_login),\n\
+\tKEY user_nicename (user_nicename),\n\
+\tKEY user_email (user_email)\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}usermeta (\n\
+\tumeta_id bigint(20) unsigned NOT NULL auto_increment,\n\
+\tuser_id bigint(20) unsigned NOT NULL default '0',\n\
+\tmeta_key varchar(255) default NULL,\n\
+\tmeta_value longtext,\n\
+\tPRIMARY KEY  (umeta_id),\n\
+\tKEY user_id (user_id),\n\
+\tKEY meta_key (meta_key({max_index_length}))\n\
+) {charset_collate};\n"
+    );
+
+    let ms_global_tables = format!(
+        "CREATE TABLE {prefix}blogs (\n\
+\tblog_id bigint(20) unsigned NOT NULL auto_increment,\n\
+\tsite_id bigint(20) unsigned NOT NULL default '0',\n\
+\tdomain varchar(200) NOT NULL default '',\n\
+\tpath varchar(100) NOT NULL default '',\n\
+\tregistered datetime NOT NULL default '0000-00-00 00:00:00',\n\
+\tlast_updated datetime NOT NULL default '0000-00-00 00:00:00',\n\
+\tpublic tinyint(2) NOT NULL default '1',\n\
+\tarchived tinyint(2) NOT NULL default '0',\n\
+\tmature tinyint(2) NOT NULL default '0',\n\
+\tspam tinyint(2) NOT NULL default '0',\n\
+\tdeleted tinyint(2) NOT NULL default '0',\n\
+\tlang_id int(11) NOT NULL default '0',\n\
+\tPRIMARY KEY  (blog_id),\n\
+\tKEY domain (domain(50),path(5)),\n\
+\tKEY lang_id (lang_id)\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}blogmeta (\n\
+\tmeta_id bigint(20) unsigned NOT NULL auto_increment,\n\
+\tblog_id bigint(20) unsigned NOT NULL default '0',\n\
+\tmeta_key varchar(255) default NULL,\n\
+\tmeta_value longtext,\n\
+\tPRIMARY KEY  (meta_id),\n\
+\tKEY meta_key (meta_key({max_index_length})),\n\
+\tKEY blog_id (blog_id)\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}registration_log (\n\
+\tID bigint(20) unsigned NOT NULL auto_increment,\n\
+\temail varchar(255) NOT NULL default '',\n\
+\tIP varchar(30) NOT NULL default '',\n\
+\tblog_id bigint(20) unsigned NOT NULL default '0',\n\
+\tdate_registered datetime NOT NULL default '0000-00-00 00:00:00',\n\
+\tPRIMARY KEY  (ID),\n\
+\tKEY IP (IP)\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}site (\n\
+\tid bigint(20) unsigned NOT NULL auto_increment,\n\
+\tdomain varchar(200) NOT NULL default '',\n\
+\tpath varchar(100) NOT NULL default '',\n\
+\tPRIMARY KEY  (id),\n\
+\tKEY domain (domain(140),path(51))\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}sitemeta (\n\
+\tmeta_id bigint(20) unsigned NOT NULL auto_increment,\n\
+\tsite_id bigint(20) unsigned NOT NULL default '0',\n\
+\tmeta_key varchar(255) default NULL,\n\
+\tmeta_value longtext,\n\
+\tPRIMARY KEY  (meta_id),\n\
+\tKEY meta_key (meta_key({max_index_length})),\n\
+\tKEY site_id (site_id)\n\
+) {charset_collate};\n\
+CREATE TABLE {prefix}signups (\n\
+\tsignup_id bigint(20) unsigned NOT NULL auto_increment,\n\
+\tdomain varchar(200) NOT NULL default '',\n\
+\tpath varchar(100) NOT NULL default '',\n\
+\ttitle longtext NOT NULL,\n\
+\tuser_login varchar(60) NOT NULL default '',\n\
+\tuser_email varchar(100) NOT NULL default '',\n\
+\tregistered datetime NOT NULL default '0000-00-00 00:00:00',\n\
+\tactivated datetime NOT NULL default '0000-00-00 00:00:00',\n\
+\tactive tinyint(1) NOT NULL default '0',\n\
+\tactivation_key varchar(50) NOT NULL default '',\n\
+\tmeta longtext,\n\
+\tPRIMARY KEY  (signup_id),\n\
+\tKEY activation_key (activation_key),\n\
+\tKEY user_email (user_email),\n\
+\tKEY user_login_email (user_login,user_email),\n\
+\tKEY domain_path (domain(140),path(51))\n\
+) {charset_collate};"
+    );
+
+    match scope {
+        "blog" => blog_tables,
+        "global" => global_tables,
+        "ms_global" => ms_global_tables,
+        _ => format!("{global_tables}{blog_tables}"),
+    }
+}
+
+fn php_array_push(arr: &mut PhpArray, val: Value) {
+    let next = arr
+        .iter()
+        .filter_map(|(k, _)| match k {
+            Key::Int(i) if *i >= 0 => Some(*i + 1),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0);
+    arr.insert(Key::Int(next), val);
+}
+
+fn php_array_unshift(arr: &mut PhpArray, val: Value) {
+    let mut out = PhpArray::new();
+    out.insert(Key::Int(0), val);
+    let mut next = 1i64;
+    for (k, v) in arr.iter() {
+        match k {
+            Key::Int(_) => {
+                out.insert(Key::Int(next), v.clone());
+                next += 1;
+            }
+            Key::String(_) => {
+                out.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    *arr = out;
+}
+
+fn php_array_merge(a: &PhpArray, b: &PhpArray) -> PhpArray {
+    let mut out = PhpArray::new();
+    let mut next = 0i64;
+    for (k, v) in a.iter().chain(b.iter()) {
+        match k {
+            Key::Int(_) => {
+                out.insert(Key::Int(next), v.clone());
+                next += 1;
+            }
+            Key::String(_) => {
+                out.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    out
+}
+
+fn trim_php_ws(s: &str) -> &str {
+    s.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\0' | '\x0B'))
+}
+
+fn trim_php_field(s: &str) -> &str {
+    s.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\0' | '\x0B' | ','))
+}
+
+fn match_after_token<'a>(haystack: &'a str, needle: &str) -> Option<&'a str> {
+    let idx = haystack.find(needle)?;
+    let rest = &haystack[idx + needle.len()..];
+    let token = rest.split(' ').next().unwrap_or("");
+    Some(token)
+}
+
+fn remove_int_display_width(s: &str) -> String {
+    // Matches PHP preg_replace('/(.+)\(\d*\)(.*)/', '$1$2', $s)
+    // Greedy `.+` finds the rightmost `(\d*)` with at least 1 char before `(`.
+    let bytes = s.as_bytes();
+    for i in (1..bytes.len()).rev() {
+        if bytes[i] == b'(' {
+            let mut j = i + 1;
+            while j < bytes.len() && bytes[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b')' {
+                let mut out = String::with_capacity(s.len() - (j + 1 - i));
+                out.push_str(&s[..i]);
+                out.push_str(&s[j + 1..]);
+                return out;
+            }
+        }
+    }
+    s.to_owned()
+}
+
+fn extract_field_type<'a>(cfield: &'a str, field_name: &str) -> Option<&'a str> {
+    // Matches PHP preg_match('|`?' . $tablefield->Field . '`? ([^ ]*( unsigned)?)|i', $cfield, $m)
+    let lower = cfield.to_ascii_lowercase();
+    let target = field_name.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let tbytes = target.as_bytes();
+    for start in 0..bytes.len() {
+        let mut pos = start;
+        if bytes[pos] == b'`' {
+            pos += 1;
+        }
+        if pos + tbytes.len() > bytes.len() || &bytes[pos..pos + tbytes.len()] != tbytes {
+            continue;
+        }
+        pos += tbytes.len();
+        if pos < bytes.len() && bytes[pos] == b'`' {
+            pos += 1;
+        }
+        if pos < bytes.len() && bytes[pos] == b' ' {
+            let type_start = pos + 1;
+            let mut type_end = type_start;
+            while type_end < bytes.len() && bytes[type_end] != b' ' {
+                type_end += 1;
+            }
+            if lower[type_end..].starts_with(" unsigned") {
+                type_end += " unsigned".len();
+            }
+            return Some(&cfield[type_start..type_end]);
+        }
+    }
+    None
+}
+
+fn extract_default_value(cfield: &str) -> Option<&str> {
+    // Matches PHP preg_match("| DEFAULT '(.*?)'|i", $cfield, $matches)
+    let lower = cfield.to_ascii_lowercase();
+    let idx = lower.find(" default '")?;
+    let val_start = idx + " default '".len();
+    let end_rel = cfield[val_start..].find('\'')?;
+    Some(&cfield[val_start..val_start + end_rel])
+}
+
+fn normalize_index_line(fld: &str) -> Option<(String, String)> {
+    // Matches PHP's index regex in dbDelta (lines 3076-3152).
+    let trimmed = fld.trim();
+    let upper = trimmed.to_ascii_uppercase();
+    let (index_type, rest_offset) = if upper.starts_with("PRIMARY") {
+        let after = trimmed["PRIMARY".len()..].trim_start();
+        let after_up = after.to_ascii_uppercase();
+        if !after_up.starts_with("KEY") {
+            return None;
+        }
+        let consumed = trimmed.len() - after.len() + "KEY".len();
+        ("PRIMARY KEY", consumed)
+    } else if upper.starts_with("UNIQUE")
+        || upper.starts_with("FULLTEXT")
+        || upper.starts_with("SPATIAL")
+    {
+        let kind = if upper.starts_with("UNIQUE") {
+            "UNIQUE"
+        } else if upper.starts_with("FULLTEXT") {
+            "FULLTEXT"
+        } else {
+            "SPATIAL"
+        };
+        let after = trimmed[kind.len()..].trim_start();
+        let after_up = after.to_ascii_uppercase();
+        let kw_len = if after_up.starts_with("KEY") {
+            3
+        } else if after_up.starts_with("INDEX") {
+            5
+        } else {
+            return None;
+        };
+        let consumed = trimmed.len() - after.len() + kw_len;
+        let normalized = match kind {
+            "UNIQUE" => "UNIQUE KEY",
+            "FULLTEXT" => "FULLTEXT KEY",
+            _ => "SPATIAL KEY",
+        };
+        (normalized, consumed)
+    } else if upper.starts_with("KEY") {
+        ("KEY", 3)
+    } else if upper.starts_with("INDEX") {
+        ("KEY", 5)
+    } else {
+        return None;
+    };
+
+    let after_type = &trimmed[rest_offset..];
+    if !after_type.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let after_type = after_type.trim_start();
+    let open_paren = after_type.find('(')?;
+    if !after_type.ends_with(')') || open_paren >= after_type.len() - 1 {
+        return None;
+    }
+
+    let raw_name_part = after_type[..open_paren].trim();
+    // If multiple space-separated tokens preceded `(`, PHP's `(?:name \s+)*` captures the last one.
+    let last_name_token = raw_name_part.split_whitespace().last().unwrap_or("");
+    let clean_name = last_name_token.trim_matches('`');
+    let index_name = if index_type == "PRIMARY KEY" {
+        String::new()
+    } else {
+        format!("`{}`", clean_name.to_ascii_lowercase())
+    };
+
+    let cols_raw = &after_type[open_paren + 1..after_type.len() - 1];
+    let mut cols_with = Vec::new();
+    let mut cols_without = Vec::new();
+    for part in cols_raw.split(',') {
+        let p = part.trim();
+        let (col_name, sub_part) = parse_index_column(p);
+        let escaped = format!("`{col_name}`");
+        cols_without.push(escaped.clone());
+        if let Some(sp) = sub_part {
+            cols_with.push(format!("{escaped}({sp})"));
+        } else {
+            cols_with.push(escaped);
+        }
+    }
+
+    let with_sp = format!("{index_type} {index_name} ({})", cols_with.join(","));
+    let without_sp = format!("{index_type} {index_name} ({})", cols_without.join(","));
+    Some((with_sp, without_sp))
+}
+
+fn parse_index_column(part: &str) -> (String, Option<String>) {
+    let bytes = part.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    if i < bytes.len() && bytes[i] == b'`' {
+        i += 1;
+    }
+    let name_start = i;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_alphanumeric() || matches!(b, b'$' | b'_' | b'-') {
+            i += 1;
+        } else if (0xC2..=0xDF).contains(&b)
+            && i + 1 < bytes.len()
+            && (0x80..=0xBF).contains(&bytes[i + 1])
+        {
+            i += 2;
+        } else {
+            break;
+        }
+    }
+    let col_name = String::from_utf8_lossy(&bytes[name_start..i]).into_owned();
+    if i < bytes.len() && bytes[i] == b'`' {
+        i += 1;
+    }
+    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    let mut sub_part = None;
+    if i < bytes.len() && bytes[i] == b'(' {
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let d_start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        let d_end = i;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if d_end > d_start && i < bytes.len() && bytes[i] == b')' {
+            sub_part = Some(String::from_utf8_lossy(&bytes[d_start..d_end]).into_owned());
+        }
+    }
+    (col_name, sub_part)
+}
+
+/// `wp-admin/includes/upgrade.php::dbDelta()`.
+pub fn db_delta<C: UpgradeDbContext>(
+    ctx: &mut C,
+    queries: &Value,
+    execute: bool,
+) -> Result<PhpArray, ModelError> {
+    let mut queries_arr = match queries {
+        Value::Array(arr) => arr.clone(),
+        other => {
+            let mut s = String::from_utf8_lossy(&other.to_string_bytes()).into_owned();
+            if matches!(s.as_str(), "" | "all" | "blog" | "global" | "ms_global") {
+                let prefix = ctx.upgrade_prefix().to_owned();
+                let charset_collate = ctx.upgrade_charset_collate();
+                s = wp_get_db_schema(&prefix, &charset_collate, &s);
+            }
+            let mut arr = PhpArray::new();
+            for (idx, part) in s.split(';').enumerate() {
+                if !part.is_empty() && part != "0" {
+                    arr.insert(
+                        Key::Int(idx as i64),
+                        Value::String(part.as_bytes().to_vec()),
+                    );
+                }
+            }
+            arr
+        }
+    };
+
+    if let Value::Array(filtered) = apply_filters(
+        ctx,
+        "dbdelta_queries",
+        Value::Array(queries_arr.clone()),
+        &[],
+    ) {
+        queries_arr = filtered;
+    }
+
+    let mut cqueries = PhpArray::new();
+    let mut iqueries = PhpArray::new();
+    let mut for_update = PhpArray::new();
+
+    for (_, val) in queries_arr.iter() {
+        let qry = String::from_utf8_lossy(&val.to_string_bytes()).into_owned();
+        if let Some(raw_table) = match_after_token(&qry, "CREATE TABLE ") {
+            let table_name = raw_table.trim_matches('`');
+            cqueries.insert(
+                Key::from_bytes(table_name.as_bytes().to_vec()),
+                Value::String(qry.as_bytes().to_vec()),
+            );
+            for_update.insert(
+                Key::from_bytes(table_name.as_bytes().to_vec()),
+                Value::String(format!("Created table {raw_table}").into_bytes()),
+            );
+            continue;
+        }
+        if match_after_token(&qry, "CREATE DATABASE ").is_some() {
+            php_array_unshift(&mut cqueries, Value::String(qry.as_bytes().to_vec()));
+            continue;
+        }
+        if match_after_token(&qry, "INSERT INTO ").is_some()
+            || match_after_token(&qry, "UPDATE ").is_some()
+        {
+            php_array_push(&mut iqueries, Value::String(qry.as_bytes().to_vec()));
+            continue;
+        }
+    }
+
+    if let Value::Array(filtered) = apply_filters(
+        ctx,
+        "dbdelta_create_queries",
+        Value::Array(cqueries.clone()),
+        &[],
+    ) {
+        cqueries = filtered;
+    }
+
+    if let Value::Array(filtered) = apply_filters(
+        ctx,
+        "dbdelta_insert_queries",
+        Value::Array(iqueries.clone()),
+        &[],
+    ) {
+        iqueries = filtered;
+    }
+
+    const TEXT_FIELDS: &[&str] = &["tinytext", "text", "mediumtext", "longtext"];
+    const BLOB_FIELDS: &[&str] = &["tinyblob", "blob", "mediumblob", "longblob"];
+    const INT_FIELDS: &[&str] = &[
+        "tinyint",
+        "smallint",
+        "mediumint",
+        "int",
+        "integer",
+        "bigint",
+    ];
+
+    let prefix = ctx.upgrade_prefix().to_owned();
+    let global_tables = [format!("{prefix}users"), format!("{prefix}usermeta")];
+
+    let version_rows = ctx.upgrade_query_rows("SELECT VERSION()")?;
+    let db_server_info = first_var(&version_rows)
+        .map(|b| String::from_utf8_lossy(b).into_owned())
+        .unwrap_or_default();
+    let db_version: String = db_server_info
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+
+    let snapshot: Vec<(Key, String)> = cqueries
+        .iter()
+        .map(|(k, v)| {
+            (
+                k.clone(),
+                String::from_utf8_lossy(&v.to_string_bytes()).into_owned(),
+            )
+        })
+        .collect();
+
+    for (table_key, qry) in snapshot {
+        let table = match &table_key {
+            Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+            Key::Int(i) => i.to_string(),
+        };
+
+        if global_tables.iter().any(|g| g == &table) && !wp_should_upgrade_global_tables(ctx) {
+            cqueries.remove(&table_key);
+            for_update.remove(&table_key);
+            continue;
+        }
+
+        let Ok(tablefields) = ctx.upgrade_query_rows(&format!("DESCRIBE {table};")) else {
+            continue;
+        };
+        if tablefields.is_empty() {
+            continue;
+        }
+
+        let mut cfields: Vec<(String, String)> = Vec::new();
+        let mut indices: Vec<Option<String>> = Vec::new();
+        let mut indices_without_subparts: Vec<Option<String>> = Vec::new();
+
+        if let (Some(open), Some(close)) = (qry.find('('), qry.rfind(')'))
+            && open < close
+        {
+            let qryline = trim_php_ws(&qry[open + 1..close]);
+            for raw_fld in qryline.split('\n') {
+                let fld = trim_php_field(raw_fld);
+                let first_tok = fld.split(' ').next().unwrap_or("");
+                let fieldname = first_tok.trim_matches('`');
+                let fieldname_lc = fieldname.to_ascii_lowercase();
+
+                let mut validfield = true;
+                match fieldname_lc.as_str() {
+                    "" | "primary" | "index" | "fulltext" | "unique" | "key" | "spatial" => {
+                        validfield = false;
+                        if let Some((with_sp, without_sp)) = normalize_index_line(fld) {
+                            indices.push(Some(with_sp));
+                            indices_without_subparts.push(Some(without_sp));
+                        }
+                    }
+                    _ => {}
+                }
+
+                if validfield {
+                    if let Some((_, existing)) =
+                        cfields.iter_mut().find(|(k, _)| k == &fieldname_lc)
+                    {
+                        *existing = fld.to_owned();
+                    } else {
+                        cfields.push((fieldname_lc, fld.to_owned()));
+                    }
+                }
+            }
+        }
+
+        for tablefield in &tablefields {
+            let tf_field = col_value(tablefield, "Field")
+                .map(|b| String::from_utf8_lossy(b).into_owned())
+                .unwrap_or_default();
+            let tf_type = col_value(tablefield, "Type")
+                .map(|b| String::from_utf8_lossy(b).into_owned())
+                .unwrap_or_default();
+            let tf_default =
+                col_value(tablefield, "Default").map(|b| String::from_utf8_lossy(b).into_owned());
+
+            let tf_field_lc = tf_field.to_ascii_lowercase();
+            let tf_type_lc = tf_type.to_ascii_lowercase();
+            let tf_type_no_parens = remove_int_display_width(&tf_type_lc);
+            let tf_type_base = tf_type_no_parens
+                .split(' ')
+                .find(|p| !p.is_empty())
+                .unwrap_or("");
+
+            if let Some(pos) = cfields.iter().position(|(k, _)| k == &tf_field_lc) {
+                let cfield_def = cfields[pos].1.clone();
+                if let Some(fieldtype) = extract_field_type(&cfield_def, &tf_field) {
+                    let ft_lc = fieldtype.to_ascii_lowercase();
+                    let ft_no_parens = remove_int_display_width(&ft_lc);
+                    let ft_base = ft_no_parens
+                        .split(' ')
+                        .find(|p| !p.is_empty())
+                        .unwrap_or("");
+
+                    if tf_type != ft_lc {
+                        let mut do_change = true;
+                        if let (Some(want_i), Some(have_i)) = (
+                            TEXT_FIELDS.iter().position(|&t| t == ft_lc),
+                            TEXT_FIELDS.iter().position(|&t| t == tf_type_lc),
+                        ) && want_i < have_i
+                        {
+                            do_change = false;
+                        }
+                        if let (Some(want_i), Some(have_i)) = (
+                            BLOB_FIELDS.iter().position(|&t| t == ft_lc),
+                            BLOB_FIELDS.iter().position(|&t| t == tf_type_lc),
+                        ) && want_i < have_i
+                        {
+                            do_change = false;
+                        }
+                        if INT_FIELDS.contains(&ft_base)
+                            && INT_FIELDS.contains(&tf_type_base)
+                            && ft_no_parens == tf_type_no_parens
+                            && !version_lt(&db_version, "8.0.17")
+                            && !db_server_info.contains("MariaDB")
+                        {
+                            do_change = false;
+                        }
+
+                        if do_change {
+                            php_array_push(
+                                &mut cqueries,
+                                Value::String(
+                                    format!(
+                                        "ALTER TABLE {table} CHANGE COLUMN `{tf_field}` {cfield_def}"
+                                    )
+                                    .into_bytes(),
+                                ),
+                            );
+                            for_update.insert(
+                                Key::from_bytes(format!("{table}.{tf_field}").into_bytes()),
+                                Value::String(
+                                    format!(
+                                        "Changed type of {table}.{tf_field} from {tf_type} to {fieldtype}"
+                                    )
+                                    .into_bytes(),
+                                ),
+                            );
+                        }
+                    }
+                }
+
+                if let Some(default_value) = extract_default_value(&cfield_def)
+                    && tf_default.as_deref() != Some(default_value)
+                {
+                    php_array_push(
+                        &mut cqueries,
+                        Value::String(
+                            format!(
+                                "ALTER TABLE {table} ALTER COLUMN `{tf_field}` SET DEFAULT '{default_value}'"
+                            )
+                            .into_bytes(),
+                        ),
+                    );
+                    let old_def = tf_default.as_deref().unwrap_or("");
+                    for_update.insert(
+                        Key::from_bytes(format!("{table}.{tf_field}").into_bytes()),
+                        Value::String(
+                            format!(
+                                "Changed default value of {table}.{tf_field} from {old_def} to {default_value}"
+                            )
+                            .into_bytes(),
+                        ),
+                    );
+                }
+
+                cfields.remove(pos);
+            }
+        }
+
+        for (fieldname, fielddef) in cfields {
+            php_array_push(
+                &mut cqueries,
+                Value::String(format!("ALTER TABLE {table} ADD COLUMN {fielddef}").into_bytes()),
+            );
+            for_update.insert(
+                Key::from_bytes(format!("{table}.{fieldname}").into_bytes()),
+                Value::String(format!("Added column {table}.{fieldname}").into_bytes()),
+            );
+        }
+
+        if let Ok(tableindices) = ctx.upgrade_query_rows(&format!("SHOW INDEX FROM {table};"))
+            && !tableindices.is_empty()
+        {
+            struct IndexInfo {
+                columns: Vec<String>,
+                unique: bool,
+                index_type: String,
+            }
+            let mut index_ary: Vec<(String, IndexInfo)> = Vec::new();
+            for row in &tableindices {
+                let keyname = col_value(row, "Key_name")
+                    .map(|b| String::from_utf8_lossy(b).to_ascii_lowercase())
+                    .unwrap_or_default();
+                let col_name = col_value(row, "Column_name")
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default();
+                let non_unique = col_value(row, "Non_unique")
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default();
+                let idx_type = col_value(row, "Index_type")
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default();
+                let unique = non_unique == "0";
+                if let Some((_, info)) = index_ary.iter_mut().find(|(k, _)| k == &keyname) {
+                    info.columns.push(col_name);
+                    info.unique = unique;
+                    info.index_type = idx_type;
+                } else {
+                    index_ary.push((
+                        keyname,
+                        IndexInfo {
+                            columns: vec![col_name],
+                            unique,
+                            index_type: idx_type,
+                        },
+                    ));
+                }
+            }
+
+            for (index_name, info) in index_ary {
+                let mut index_string = String::new();
+                if index_name == "primary" {
+                    index_string.push_str("PRIMARY ");
+                } else if info.unique {
+                    index_string.push_str("UNIQUE ");
+                }
+                if info.index_type.eq_ignore_ascii_case("FULLTEXT") {
+                    index_string.push_str("FULLTEXT ");
+                }
+                if info.index_type.eq_ignore_ascii_case("SPATIAL") {
+                    index_string.push_str("SPATIAL ");
+                }
+                index_string.push_str("KEY ");
+                if index_name != "primary" {
+                    index_string.push('`');
+                    index_string.push_str(&index_name);
+                    index_string.push('`');
+                }
+                let cols = info
+                    .columns
+                    .iter()
+                    .map(|c| format!("`{c}`"))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                index_string.push_str(&format!(" ({cols})"));
+
+                if let Some(pos) = indices_without_subparts
+                    .iter()
+                    .position(|entry| entry.as_deref() == Some(index_string.as_str()))
+                {
+                    indices_without_subparts[pos] = None;
+                    indices[pos] = None;
+                }
+            }
+        }
+
+        for index in indices.into_iter().flatten() {
+            php_array_push(
+                &mut cqueries,
+                Value::String(format!("ALTER TABLE {table} ADD {index}").into_bytes()),
+            );
+            php_array_push(
+                &mut for_update,
+                Value::String(format!("Added index {table} {index}").into_bytes()),
+            );
+        }
+
+        cqueries.remove(&table_key);
+        for_update.remove(&table_key);
+    }
+
+    let allqueries = php_array_merge(&cqueries, &iqueries);
+    if execute {
+        for (_, q) in allqueries.iter() {
+            let sql = String::from_utf8_lossy(&q.to_string_bytes()).into_owned();
+            let _ = ctx.upgrade_execute(&sql);
+        }
+    }
+
+    Ok(for_update)
+}
+
+/// `wp-admin/includes/upgrade.php::make_db_current()`.
+pub fn make_db_current<C: UpgradeDbContext>(
+    ctx: &mut C,
+    tables: &str,
+) -> Result<String, ModelError> {
+    let alterations = db_delta(ctx, &Value::String(tables.as_bytes().to_vec()), true)?;
+    let mut out = String::from("<ol>\n");
+    for (_, val) in alterations.iter() {
+        out.push_str("<li>");
+        out.push_str(&String::from_utf8_lossy(&val.to_string_bytes()));
+        out.push_str("</li>\n");
+    }
+    out.push_str("</ol>\n");
+    Ok(out)
+}
+
+/// `wp-admin/includes/upgrade.php::make_db_current_silent()`.
+pub fn make_db_current_silent<C: UpgradeDbContext>(
+    ctx: &mut C,
+    tables: &str,
+) -> Result<(), ModelError> {
+    let _ = db_delta(ctx, &Value::String(tables.as_bytes().to_vec()), true)?;
+    Ok(())
 }

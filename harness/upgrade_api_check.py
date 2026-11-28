@@ -169,5 +169,101 @@ def helpers_payload():
     return {'setup': setup, 'calls': calls, 'teardown': teardown}
 
 
+def dbdelta_payload():
+    setup = [
+        'DROP TABLE IF EXISTS {prefix}wprs_dbd_t1',
+        'DROP TABLE IF EXISTS {prefix}wprs_dbd_t2',
+    ]
+    teardown = [
+        'DROP TABLE IF EXISTS {prefix}wprs_dbd_t1',
+        'DROP TABLE IF EXISTS {prefix}wprs_dbd_t2',
+    ]
+    t1_v1 = (
+        "CREATE TABLE {prefix}wprs_dbd_t1 (\n"
+        "\tid bigint(20) unsigned NOT NULL auto_increment,\n"
+        "\tslug varchar(64) NOT NULL default 'alpha',\n"
+        "\tbody text NOT NULL,\n"
+        "\tmeta_val longtext NOT NULL,\n"
+        "\tPRIMARY KEY  (id),\n"
+        "\tKEY slug_idx (slug(32))\n"
+        ") DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci;"
+    )
+    t1_v2 = (
+        "CREATE TABLE {prefix}wprs_dbd_t1 (\n"
+        "\tid bigint(20) unsigned NOT NULL auto_increment,\n"
+        "\tslug varchar(128) NOT NULL default 'beta',\n"
+        "\tbody longtext NOT NULL,\n"
+        "\tmeta_val text NOT NULL,\n"
+        "\textra_num int(11) NOT NULL default '7',\n"
+        "\tPRIMARY KEY  (id),\n"
+        "\tKEY slug_idx (slug(64)),\n"
+        "\tUNIQUE KEY extra_uniq (extra_num)\n"
+        ") DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci;"
+    )
+    t2_ddl = (
+        "CREATE TABLE `{prefix}wprs_dbd_t2` (\n"
+        "\tid int(11) NOT NULL auto_increment,\n"
+        "\tlabel varchar(40) NOT NULL default '',\n"
+        "\tPRIMARY KEY  (id)\n"
+        ") DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci;"
+    )
+    calls = [
+        # Dry-run create
+        {'fn': 'dbDelta', 'args': [t1_v1, False, 'observe_all']},
+        # Execute create
+        {'fn': 'dbDelta', 'args': [t1_v1, True, 'none']},
+        {'fn': 'describe_table', 'args': ['{prefix}wprs_dbd_t1']},
+        {'fn': 'show_index_names', 'args': ['{prefix}wprs_dbd_t1']},
+        # Re-run identical DDL -> no changes (incl. MySQL 8.0.17+ int display width ignore)
+        {'fn': 'dbDelta', 'args': [t1_v1, True, 'none']},
+        # Upgrade schema: change varchar+default, grow text->longtext, ignore shrink longtext->text, add column, keep existing subpart index, add unique index
+        {'fn': 'dbDelta', 'args': [t1_v2, False, 'none']},
+        {'fn': 'dbDelta', 'args': [t1_v2, True, 'none']},
+        {'fn': 'describe_table', 'args': ['{prefix}wprs_dbd_t1']},
+        {'fn': 'show_index_names', 'args': ['{prefix}wprs_dbd_t1']},
+        # Re-run v2 -> no changes
+        {'fn': 'dbDelta', 'args': [t1_v2, True, 'none']},
+        # INSERT + UPDATE via array input
+        {
+            'fn': 'dbDelta',
+            'args': [
+                [
+                    "INSERT INTO {prefix}wprs_dbd_t1 (slug, body, meta_val, extra_num) VALUES ('hello', 'world', 'm', 42)",
+                    "UPDATE {prefix}wprs_dbd_t1 SET slug = 'updated' WHERE extra_num = 42",
+                ],
+                True,
+                'observe_all',
+            ],
+        },
+        {'fn': 'select_scalar', 'args': ["SELECT slug FROM {prefix}wprs_dbd_t1 WHERE extra_num = 42"]},
+        # Hook filtering: dbdelta_insert_queries clears insert
+        {
+            'fn': 'dbDelta',
+            'args': [
+                "INSERT INTO {prefix}wprs_dbd_t1 (slug, body, meta_val, extra_num) VALUES ('blocked', 'x', 'y', 99);",
+                True,
+                'filter_insert',
+            ],
+        },
+        {'fn': 'select_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}wprs_dbd_t1"]},
+        # Hook filtering: dbdelta_create_queries clears create (note $for_update still keeps Created table!)
+        {'fn': 'dbDelta', 'args': [t2_ddl, True, 'filter_create_drop']},
+        # Backticked CREATE TABLE actual creation
+        {'fn': 'dbDelta', 'args': [t2_ddl, True, 'none']},
+        {'fn': 'describe_table', 'args': ['{prefix}wprs_dbd_t2']},
+        # Schema scopes: all, blog, global, and global skipped via wp_should_upgrade_global_tables
+        {'fn': 'dbDelta', 'args': ['all', False, 'none']},
+        {'fn': 'dbDelta', 'args': ['blog', False, 'none']},
+        {'fn': 'dbDelta', 'args': ['global', False, 'no_global']},
+        # make_db_current + make_db_current_silent
+        {'fn': 'make_db_current', 'args': ['all']},
+        {'fn': 'make_db_current_silent', 'args': ['blog']},
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
-    return run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload())
+    out = []
+    out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
+    out.extend(run_suite('upgrade-api:dbdelta', native, root, local, binary, config, selected, dbdelta_payload()))
+    return out
