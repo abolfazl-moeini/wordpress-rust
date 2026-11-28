@@ -145,23 +145,26 @@ The folder layout mirrors WordPress, so a WordPress developer knows where to loo
 wordpress-rust/
   Cargo.toml                 workspace root, and the server binary package
   build.rs                   discovers wp-content/plugins and wp-content/themes (section 9.5)
-  src/                       the binary: main, HTTP front end, routing for index.php, wp-login.php,
-                             wp-cron.php, xmlrpc.php, wp-comments-post.php and the other entry-point URLs
+  src/                       server binary, configuration and request context
+    entry_points/            root handlers for index.php, wp-login.php, wp-comments-post.php and wp-links-opml.php
+    server/                  server infrastructure
+    vectors/                 function-level differential test adapters
+    checks/                  state checks and harness tooling
   wprs.toml                  configuration (replaces wp-config.php)
   wp-includes/               core library, as in WordPress
     js/ css/ blocks/ images/ fonts/ ...   static assets, copied unchanged from the reference
     wprs-php/                PHP semantics: Value type, stored-value JSON codec, loose comparison,
                              date()/strtotime, sprintf, PCRE wrapper, string functions with PHP edge cases
-    wprs-db/                 connection pool, $wpdb equivalent, prepare(), schema constants, table prefixing
+    wprs-db/                 connection pool, connection-level $wpdb helpers, schema constants, table prefixing
     wprs-hooks/              actions and filters
     wprs-cache/              object cache, transients
     wprs-options/            options, site options, autoload
-    wprs-i18n/               .mo/.po loading, plurals, locale switching, script translations
+    wprs-i18n/               planned: .mo/.po loading, plurals, locale switching, script translations
     wprs-formatting/         wpautop, wptexturize, sanitize_*, esc_*, kses, make_clickable, shortcodes, emoji, smilies
     wprs-html/               HTML API (tag processor, HTML processor)
-    wprs-model/              posts, post types, statuses, meta, taxonomies, terms, users, comments, revisions, links
+    wprs-model/              posts, post types, statuses, meta, taxonomies, terms, users, comments, revisions, links, $wpdb API/prepare/query
     wprs-query/              WP_Query, WP_Term_Query, WP_User_Query, WP_Comment_Query, meta/tax/date query SQL builders
-    wprs-rewrite/            rewrite rules, permalink generation, request parsing, canonical redirects
+                             rewrite rules and request parsing also live in wprs-query; canonical redirects in wprs-theme and wprs-feeds
     wprs-auth/               password hashing, cookies, sessions, nonces, roles, capabilities, application passwords
     wprs-blocks/             block parser, registry, serialisation, core block renderers, supports, bindings, patterns
     wprs-theme/              theme discovery, theme.json, global styles, style engine, template hierarchy,
@@ -171,15 +174,18 @@ wordpress-rust/
     wprs-http-client/        WP HTTP API equivalent, oEmbed, safe remote requests
     wprs-rest/               REST server, schema validation, all core controllers
     wprs-feeds/              RSS2, Atom, RDF, comment feeds, sitemaps, robots.txt
-    wprs-xmlrpc/             XML-RPC server
-    wprs-cron/               cron storage, spawning, scheduler
+    wprs-xmlrpc/             XML-RPC server entry point, compiled in the binary
+    wprs-cron/               cron API, wp-cron.php and scheduler, compiled in the binary
     wprs-mail/               wp_mail equivalent
-    wprs-multisite/          networks, sites, switching, signup
-    wprs-sdk/                the public plugin and theme API (re-exports, macros, prelude)
-    wprs-cli/                WP-CLI equivalent
+    wprs-multisite/          planned: networks, sites, switching, signup
+    wprs-sdk/                planned: public plugin and theme API (re-exports, macros, prelude)
+    wprs-cli/                WP-CLI equivalent, compiled in the binary
   wp-admin/                  dashboard, as in WordPress
     js/ css/ images/ ...     static assets, copied unchanged from the reference
-    wprs-admin/              admin screens, list tables, admin-ajax, Customizer, widgets, installer, network admin
+    wprs-admin/              admin, installation and upgrades
+      src/screens/           admin screens and includes, compiled in the binary
+      src/entry_points/      installation HTTP entry points, compiled in the binary
+      src/wxr/               WXR import and export, compiled in the binary
   wp-content/
     plugins/                 one folder per plugin crate; every folder here is compiled in (section 9.5)
     themes/                  one folder per theme crate; every folder here is compiled in.

@@ -269,7 +269,7 @@ fn default_providers(home_url: &str) -> Vec<ProviderEntry> {
             "https://api.anghami.com/rest/v1/oembed.view",
         ),
         (
-            r"#https?://bsky\.app/profile/.*/post/.*#i",
+            r"#https?://bsky.app/profile/.*/post/.*#i",
             "https://embed.bsky.app/oembed",
         ),
         (

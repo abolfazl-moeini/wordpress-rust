@@ -6,12 +6,14 @@
 //! branches raise [`FeedError::Unsupported`].
 pub mod canonical;
 pub mod clickable;
+#[path = "feed.rs"]
 pub mod content;
 pub mod formats;
 pub mod links;
 pub mod media;
 pub mod permalinks;
 pub mod robots;
+#[path = "feed_rss2.rs"]
 pub mod rss2;
 pub mod sitemaps;
 pub mod terms;

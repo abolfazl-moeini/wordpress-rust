@@ -2,7 +2,9 @@
 
 pub mod date;
 pub mod helpers;
+#[path = "admin_includes/schema.rs"]
 pub mod schema;
+#[path = "wpdb/session.rs"]
 pub mod session;
 
 use mysql::{OptsBuilder, Pool, PoolConstraints, PoolOpts, PooledConn, prelude::Queryable};
