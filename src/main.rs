@@ -150,6 +150,9 @@ mod interactivity_directives;
 mod interactivity_directives_vectors;
 #[path = "../wp-includes/wprs-blocks/src/server/interactivity_api/router_assets.rs"]
 mod interactivity_router_assets;
+#[cfg(test)]
+#[path = "checks/layout.rs"]
+mod layout;
 #[path = "../wp-includes/wprs-theme/src/server/link_template.rs"]
 mod link_template;
 #[path = "checks/link_template_check.rs"]
