@@ -17372,6 +17372,783 @@ fn dispatch(
             put(&mut out, "users_max_pre", Value::Int(users_max_pre));
             Value::Array(out)
         }
+        "theme_remaining_probe" => {
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+            use wprs_query::QueryContext as _;
+
+            let put = |arr: &mut PhpArray, k: &str, v: Value| {
+                arr.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let prop_bytes = |v: &Value, k: &str| -> Vec<u8> {
+                match v {
+                    Value::Object { properties, .. } | Value::Array(properties) => properties
+                        .get(&Key::from_bytes(k.as_bytes().to_vec()))
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default(),
+                    _ => Vec::new(),
+                }
+            };
+            let prop_int = |v: &Value, k: &str| -> i64 {
+                match v {
+                    Value::Object { properties, .. } | Value::Array(properties) => properties
+                        .get(&Key::from_bytes(k.as_bytes().to_vec()))
+                        .map_or(0, Value::to_int),
+                    _ => 0,
+                }
+            };
+
+            wprs_options::update(
+                ctx,
+                "stylesheet",
+                Value::String(b"twentytwentyfive".to_vec()),
+                &Value::Null,
+            )
+            .map_err(|_| QueryError::Unsupported("update stylesheet"))?;
+            wprs_options::update(
+                ctx,
+                "template",
+                Value::String(b"twentytwentyfive".to_vec()),
+                &Value::Null,
+            )
+            .map_err(|_| QueryError::Unsupported("update template"))?;
+
+            let prefix = ctx.table_prefix();
+            // 1. wp_update_custom_css_post + update_custom_css_data + wp_get_custom_css
+            let p1 = crate::theme_functions::wp_update_custom_css_post(
+                ctx,
+                b"body { color: red; }",
+                &PhpArray::new(),
+            )
+            .map_err(|_| QueryError::Unsupported("wp_update_custom_css_post insert"))?;
+            let p1_id = prop_int(&p1, "ID");
+            let mod_after_insert = crate::theme_functions::get_theme_mod(
+                ctx,
+                "custom_css_post_id",
+                Value::Bool(false),
+            )
+            .map_err(|_| QueryError::Unsupported("get_theme_mod"))?;
+            let rev_count_1 = ctx
+                .query_rows(&format!(
+                    "SELECT COUNT(*) AS cnt FROM {prefix}posts WHERE post_parent = {p1_id} AND post_type = 'revision' AND post_status = 'inherit'"
+                ))?
+                .first()
+                .map(|r| {
+                    String::from_utf8_lossy(&wprs_feeds::content::field(r, "cnt"))
+                        .parse::<i64>()
+                        .unwrap_or(0)
+                })
+                .unwrap_or(0);
+
+            let ucd_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let ucd_seen_c = Arc::clone(&ucd_seen);
+            ctx.hooks.add(
+                "update_custom_css_data",
+                "probe_ucd",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut data = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let arg_arr = match args.get(1) {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let css_b = data
+                            .get(&Key::from_bytes(b"css".to_vec()))
+                            .map(Value::to_string_bytes)
+                            .unwrap_or_default();
+                        let pre_b = data
+                            .get(&Key::from_bytes(b"preprocessed".to_vec()))
+                            .map(Value::to_string_bytes)
+                            .unwrap_or_default();
+                        let ss_b = arg_arr
+                            .get(&Key::from_bytes(b"stylesheet".to_vec()))
+                            .map(Value::to_string_bytes)
+                            .unwrap_or_default();
+                        let mut seen = PhpArray::new();
+                        seen.insert(
+                            Key::from_bytes(b"css".to_vec()),
+                            Value::String(css_b.clone()),
+                        );
+                        seen.insert(
+                            Key::from_bytes(b"preprocessed".to_vec()),
+                            Value::String(pre_b.clone()),
+                        );
+                        seen.insert(
+                            Key::from_bytes(b"arg_stylesheet".to_vec()),
+                            Value::String(ss_b),
+                        );
+                        *ucd_seen_c.lock().unwrap() = seen;
+                        let mut new_css = css_b;
+                        new_css.extend_from_slice(b" /* filtered */");
+                        let mut new_pre = b"pre:".to_vec();
+                        new_pre.extend_from_slice(&pre_b);
+                        data.insert(Key::from_bytes(b"css".to_vec()), Value::String(new_css));
+                        data.insert(
+                            Key::from_bytes(b"preprocessed".to_vec()),
+                            Value::String(new_pre),
+                        );
+                        Value::Array(data)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let mut uargs = PhpArray::new();
+            uargs.insert(
+                Key::from_bytes(b"preprocessed".to_vec()),
+                Value::String(b"sass".to_vec()),
+            );
+            let p2 = crate::theme_functions::wp_update_custom_css_post(
+                ctx,
+                b"body { color: blue; }",
+                &uargs,
+            )
+            .map_err(|_| QueryError::Unsupported("wp_update_custom_css_post update"))?;
+            ctx.hooks.remove("update_custom_css_data", "probe_ucd", 10);
+            let p2_id = prop_int(&p2, "ID");
+            let same_id = p1_id == p2_id;
+            let rev_count_2 = ctx
+                .query_rows(&format!(
+                    "SELECT COUNT(*) AS cnt FROM {prefix}posts WHERE post_parent = {p2_id} AND post_type = 'revision' AND post_status = 'inherit'"
+                ))?
+                .first()
+                .map(|r| {
+                    String::from_utf8_lossy(&wprs_feeds::content::field(r, "cnt"))
+                        .parse::<i64>()
+                        .unwrap_or(0)
+                })
+                .unwrap_or(0);
+
+            let mut other_args = PhpArray::new();
+            other_args.insert(
+                Key::from_bytes(b"stylesheet".to_vec()),
+                Value::String(b"twentytwentyfour".to_vec()),
+            );
+            let p_other = crate::theme_functions::wp_update_custom_css_post(
+                ctx,
+                b"h1 { margin: 0; }",
+                &other_args,
+            )
+            .map_err(|_| QueryError::Unsupported("wp_update_custom_css_post other"))?;
+            let mod_unchanged = crate::theme_functions::get_theme_mod(
+                ctx,
+                "custom_css_post_id",
+                Value::Bool(false),
+            )
+            .map_err(|_| QueryError::Unsupported("get_theme_mod"))?
+                == mod_after_insert;
+
+            ctx.hooks.add(
+                "wp_get_custom_css",
+                "probe_get_css",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut css = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let ss = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        css.extend_from_slice(b" /* ");
+                        css.extend_from_slice(&ss);
+                        css.extend_from_slice(b" */");
+                        Value::String(css)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let filtered_css =
+                wprs_theme::classic::head::wp_get_custom_css(ctx, "twentytwentyfive", true)
+                    .map_err(|_| QueryError::Unsupported("wp_get_custom_css"))?;
+            ctx.hooks.remove("wp_get_custom_css", "probe_get_css", 10);
+
+            // 2. _wp_keep_alive_customize_changeset_dependent_auto_drafts
+            ctx.query_execute(&format!(
+                "INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES \
+                 (9001,1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Stub 1','','auto-draft','closed','closed','','','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'',0,'post','',0),\
+                 (9002,1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Stub 2','','auto-draft','closed','closed','','','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'',0,'page','',0)"
+            ))?;
+            wprs_query::cache::clean_post_cache(ctx, &[9001, 9002]);
+
+            let cs_json = br#"{"nav_menus_created_posts":{"value":[9001,9002,1001]}}"#;
+            let make_post = |ptype: &[u8]| -> Value {
+                let mut p = PhpArray::new();
+                p.insert(
+                    Key::from_bytes(b"post_type".to_vec()),
+                    Value::String(ptype.to_vec()),
+                );
+                p.insert(
+                    Key::from_bytes(b"post_date".to_vec()),
+                    Value::String(b"2026-06-15 12:34:56".to_vec()),
+                );
+                p.insert(
+                    Key::from_bytes(b"post_content".to_vec()),
+                    Value::String(cs_json.to_vec()),
+                );
+                Value::Object {
+                    class: "stdClass".into(),
+                    properties: p,
+                }
+            };
+            let cs_post = make_post(b"customize_changeset");
+            let get_st = |ctx: &mut Ctx, pid: i64| -> std::result::Result<Vec<u8>, QueryError> {
+                Ok(ctx
+                    .query_rows(&format!(
+                        "SELECT post_status FROM {prefix}posts WHERE ID = {pid} LIMIT 1"
+                    ))?
+                    .first()
+                    .map(|r| wprs_feeds::content::field(r, "post_status"))
+                    .unwrap_or_default())
+            };
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx,
+                "draft",
+                "auto-draft",
+                &make_post(b"post"),
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive noop type"))?;
+            let st_noop_type = get_st(ctx, 9001)?;
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx, "publish", "draft", &cs_post,
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive noop pub"))?;
+            let st_noop_pub = get_st(ctx, 9001)?;
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx,
+                "auto-draft",
+                "new",
+                &cs_post,
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive auto-draft"))?;
+            let date_after_keepalive = ctx
+                .query_rows(&format!(
+                    "SELECT post_date FROM {prefix}posts WHERE ID = 9001 LIMIT 1"
+                ))?
+                .first()
+                .map(|r| wprs_feeds::content::field(r, "post_date"))
+                .unwrap_or_default();
+            let st_after_keepalive = get_st(ctx, 9001)?;
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx,
+                "draft",
+                "auto-draft",
+                &cs_post,
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive draft"))?;
+            let st_2001_draft = get_st(ctx, 9001)?;
+            let st_2002_draft = get_st(ctx, 9002)?;
+            let st_1001_unchanged = get_st(ctx, 1001)?;
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx, "trash", "draft", &cs_post,
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive trash"))?;
+            let st_2001_trash = get_st(ctx, 9001)?;
+            let st_2002_trash = get_st(ctx, 9002)?;
+            let st_1001_still_pub = get_st(ctx, 1001)?;
+
+            // 3. Static hooks in wp-includes/theme.php
+            let mut hook_results = PhpArray::new();
+
+            let append_x = Callback {
+                function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                    let mut v = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    v.extend_from_slice(b"-x");
+                    Value::String(v)
+                }),
+                accepted_args: 1,
+            };
+            ctx.hooks.add("stylesheet", "p_ss", 10, append_x.clone());
+            let ss_v = crate::theme_functions::get_stylesheet(ctx)
+                .map_err(|_| QueryError::Unsupported("get_stylesheet"))?;
+            ctx.hooks.remove("stylesheet", "p_ss", 10);
+            put(&mut hook_results, "stylesheet", Value::String(ss_v));
+
+            ctx.hooks.add("template", "p_tpl", 10, append_x);
+            let tpl_v = crate::theme_functions::get_template(ctx)
+                .map_err(|_| QueryError::Unsupported("get_template"))?;
+            ctx.hooks.remove("template", "p_tpl", 10);
+            put(&mut hook_results, "template", Value::String(tpl_v));
+
+            let dir_cb = Callback {
+                function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                    let dir = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    let name = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                    let suffix = [b"/themes/".as_slice(), &name].concat();
+                    if dir.ends_with(&suffix) {
+                        Value::String([b"/custom/dir/".as_slice(), &name].concat())
+                    } else {
+                        Value::String(b"bad".to_vec())
+                    }
+                }),
+                accepted_args: 3,
+            };
+            ctx.hooks
+                .add("stylesheet_directory", "p_sdir", 10, dir_cb.clone());
+            let sdir_v = crate::theme_functions::get_stylesheet_directory(ctx)
+                .map_err(|_| QueryError::Unsupported("get_stylesheet_directory"))?;
+            ctx.hooks.remove("stylesheet_directory", "p_sdir", 10);
+            put(
+                &mut hook_results,
+                "stylesheet_directory",
+                Value::String(sdir_v),
+            );
+
+            ctx.hooks.add("template_directory", "p_tdir", 10, dir_cb);
+            let tdir_v = crate::theme_functions::get_template_directory(ctx)
+                .map_err(|_| QueryError::Unsupported("get_template_directory"))?;
+            ctx.hooks.remove("template_directory", "p_tdir", 10);
+            put(
+                &mut hook_results,
+                "template_directory",
+                Value::String(tdir_v),
+            );
+
+            let uri_cb = Callback {
+                function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                    let mut uri = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    let name = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                    uri.extend_from_slice(b"?f=");
+                    uri.extend_from_slice(&name);
+                    Value::String(uri)
+                }),
+                accepted_args: 3,
+            };
+            ctx.hooks
+                .add("stylesheet_directory_uri", "p_sdu", 10, uri_cb.clone());
+            let sdu_v = crate::theme_functions::get_stylesheet_directory_uri(ctx)
+                .map_err(|_| QueryError::Unsupported("get_stylesheet_directory_uri"))?;
+            ctx.hooks.remove("stylesheet_directory_uri", "p_sdu", 10);
+            put(
+                &mut hook_results,
+                "stylesheet_directory_uri",
+                Value::String(sdu_v),
+            );
+
+            ctx.hooks.add("template_directory_uri", "p_tdu", 10, uri_cb);
+            let tdu_v = crate::theme_functions::get_template_directory_uri(ctx)
+                .map_err(|_| QueryError::Unsupported("get_template_directory_uri"))?;
+            ctx.hooks.remove("template_directory_uri", "p_tdu", 10);
+            put(
+                &mut hook_results,
+                "template_directory_uri",
+                Value::String(tdu_v),
+            );
+
+            ctx.hooks.add(
+                "stylesheet_uri",
+                "p_su",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut uri = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        uri.extend_from_slice(b"?s=1");
+                        Value::String(uri)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let su_v = crate::theme_functions::get_stylesheet_uri(ctx)
+                .map_err(|_| QueryError::Unsupported("get_stylesheet_uri"))?;
+            ctx.hooks.remove("stylesheet_uri", "p_su", 10);
+            put(&mut hook_results, "stylesheet_uri", Value::String(su_v));
+
+            ctx.hooks.add(
+                "locale_stylesheet_uri",
+                "p_lsu",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut dir_uri =
+                            args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        dir_uri.extend_from_slice(b"/custom-locale.css");
+                        Value::String(dir_uri)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let lsu_v = crate::theme_functions::get_locale_stylesheet_uri(ctx)
+                .map_err(|_| QueryError::Unsupported("get_locale_stylesheet_uri"))?;
+            ctx.hooks.remove("locale_stylesheet_uri", "p_lsu", 10);
+            put(
+                &mut hook_results,
+                "locale_stylesheet_uri",
+                Value::String(lsu_v),
+            );
+
+            ctx.hooks.add(
+                "theme_root",
+                "p_tr",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let root = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        if root.ends_with(b"/wp-content/themes") {
+                            Value::String(b"/filtered/themes".to_vec())
+                        } else {
+                            Value::String(b"bad".to_vec())
+                        }
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let tr_v = crate::theme_functions::get_theme_root(ctx, b"")
+                .map_err(|_| QueryError::Unsupported("get_theme_root"))?;
+            ctx.hooks.remove("theme_root", "p_tr", 10);
+            put(&mut hook_results, "theme_root", Value::String(tr_v));
+
+            ctx.hooks.add(
+                "theme_root_uri",
+                "p_tru",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut uri = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let name = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        uri.extend_from_slice(b"?n=");
+                        uri.extend_from_slice(&name);
+                        Value::String(uri)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let tru_v = crate::theme_functions::get_theme_root_uri(ctx, b"twentytwentyfive", b"")
+                .map_err(|_| QueryError::Unsupported("get_theme_root_uri"))?;
+            ctx.hooks.remove("theme_root_uri", "p_tru", 10);
+            put(&mut hook_results, "theme_root_uri", Value::String(tru_v));
+
+            let _ = crate::theme_functions::remove_editor_styles(ctx);
+            let _ = crate::theme_functions::add_editor_style(ctx, &[b"style.css".to_vec()]);
+            ctx.hooks.add(
+                "editor_stylesheets",
+                "p_es",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut list = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let idx = list.iter().count() as i64;
+                        list.insert(
+                            Key::Int(idx),
+                            Value::String(b"https://example.org/extra.css".to_vec()),
+                        );
+                        Value::Array(list)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let es_v = crate::theme_functions::get_editor_stylesheets(ctx)
+                .map_err(|_| QueryError::Unsupported("get_editor_stylesheets"))?;
+            ctx.hooks.remove("editor_stylesheets", "p_es", 10);
+            put(&mut hook_results, "editor_stylesheets", es_v);
+
+            ctx.hooks.add(
+                "get_theme_starter_content",
+                "p_sc",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut content = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let mut inner = PhpArray::new();
+                        inner.insert(Key::from_bytes(b"a".to_vec()), Value::String(b"b".to_vec()));
+                        content
+                            .insert(Key::from_bytes(b"custom_key".to_vec()), Value::Array(inner));
+                        Value::Array(content)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let sc_v = crate::starter_content::get_theme_starter_content(ctx)
+                .map_err(|_| QueryError::Unsupported("get_theme_starter_content"))?;
+            ctx.hooks.remove("get_theme_starter_content", "p_sc", 10);
+            let sc_custom = match sc_v {
+                Value::Array(a) => a
+                    .get(&Key::from_bytes(b"custom_key".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            put(&mut hook_results, "get_theme_starter_content", sc_custom);
+
+            let vct_seen = Arc::new(Mutex::new(false));
+            let vct_seen_c = Arc::clone(&vct_seen);
+            ctx.hooks.add(
+                "validate_current_theme",
+                "p_vct",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                        *vct_seen_c.lock().unwrap() = true;
+                        Value::Bool(false)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let vct_res = crate::theme_functions::validate_current_theme(ctx)
+                .map_err(|_| QueryError::Unsupported("validate_current_theme"))?;
+            ctx.hooks.remove("validate_current_theme", "p_vct", 10);
+            let mut vct_arr = PhpArray::new();
+            vct_arr.insert(Key::Int(0), Value::Bool(*vct_seen.lock().unwrap()));
+            vct_arr.insert(Key::Int(1), Value::Bool(vct_res));
+            put(
+                &mut hook_results,
+                "validate_current_theme",
+                Value::Array(vct_arr),
+            );
+
+            let vtr_seen = Arc::new(Mutex::new(Vec::<u8>::new()));
+            let vtr_seen_c = Arc::clone(&vtr_seen);
+            ctx.hooks.add(
+                "validate_theme_requirements",
+                "p_vtr",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *vtr_seen_c.lock().unwrap() =
+                            args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let mut msgs = PhpArray::new();
+                        msgs.insert(Key::Int(0), Value::String(b"Blocked by policy".to_vec()));
+                        let mut errs = PhpArray::new();
+                        errs.insert(Key::from_bytes(b"custom_req".to_vec()), Value::Array(msgs));
+                        let mut props = PhpArray::new();
+                        props.insert(Key::from_bytes(b"errors".to_vec()), Value::Array(errs));
+                        props.insert(
+                            Key::from_bytes(b"error_data".to_vec()),
+                            Value::Array(PhpArray::new()),
+                        );
+                        Value::Object {
+                            class: "WP_Error".into(),
+                            properties: props,
+                        }
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let vtr_res =
+                crate::wp_theme::validate_theme_requirements_value(ctx, b"twentytwentyfive")
+                    .map_err(|_| QueryError::Unsupported("validate_theme_requirements"))?;
+            ctx.hooks.remove("validate_theme_requirements", "p_vtr", 10);
+            let (vtr_code, vtr_msg) = match vtr_res {
+                Value::Object { class, properties } if class == "WP_Error" => {
+                    let mut c = Value::Null;
+                    let mut m = Value::Null;
+                    if let Some(Value::Array(errs)) =
+                        properties.get(&Key::from_bytes(b"errors".to_vec()))
+                        && let Some((k, v)) = errs.iter().next()
+                    {
+                        c = Value::String(match k {
+                            Key::String(b) => b.clone(),
+                            Key::Int(n) => n.to_string().into_bytes(),
+                        });
+                        if let Value::Array(msgs) = v
+                            && let Some((_, msg)) = msgs.iter().next()
+                        {
+                            m = msg.clone();
+                        }
+                    }
+                    (c, m)
+                }
+                _ => (Value::Null, Value::Null),
+            };
+            let mut vtr_arr = PhpArray::new();
+            vtr_arr.insert(Key::Int(0), Value::String(vtr_seen.lock().unwrap().clone()));
+            vtr_arr.insert(Key::Int(1), vtr_code);
+            vtr_arr.insert(Key::Int(2), vtr_msg);
+            put(
+                &mut hook_results,
+                "validate_theme_requirements",
+                Value::Array(vtr_arr),
+            );
+
+            let cache_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let cache_seen_c = Arc::clone(&cache_seen);
+            ctx.hooks.add(
+                "wp_cache_themes_persistently",
+                "p_cache",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut arr = PhpArray::new();
+                        arr.insert(Key::Int(0), args.first().cloned().unwrap_or(Value::Null));
+                        arr.insert(Key::Int(1), args.get(1).cloned().unwrap_or(Value::Null));
+                        *cache_seen_c.lock().unwrap() = arr;
+                        Value::Bool(false)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let _ = crate::admin::themes::installed(ctx)
+                .map_err(|_| QueryError::Unsupported("installed"))?;
+            ctx.hooks
+                .remove("wp_cache_themes_persistently", "p_cache", 10);
+            put(
+                &mut hook_results,
+                "wp_cache_themes_persistently",
+                Value::Array(cache_seen.lock().unwrap().clone()),
+            );
+
+            let sw_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let sw_seen_c = Arc::clone(&sw_seen);
+            ctx.hooks.add(
+                "switch_theme",
+                "p_sw",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut arr = PhpArray::new();
+                        arr.insert(Key::Int(0), args.first().cloned().unwrap_or(Value::Null));
+                        let ss = |v: Option<&Value>| match v {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"stylesheet".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null),
+                            _ => Value::Null,
+                        };
+                        arr.insert(Key::Int(1), ss(args.get(1)));
+                        arr.insert(Key::Int(2), ss(args.get(2)));
+                        *sw_seen_c.lock().unwrap() = arr;
+                        Value::Null
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            crate::admin::theme_switch::switch_theme(ctx, "twentytwentyfour", false)
+                .map_err(|_| QueryError::Unsupported("switch_theme"))?;
+            ctx.hooks.remove("switch_theme", "p_sw", 10);
+            put(
+                &mut hook_results,
+                "switch_theme",
+                Value::Array(sw_seen.lock().unwrap().clone()),
+            );
+
+            let asw_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let asw_seen_c = Arc::clone(&asw_seen);
+            ctx.hooks.add(
+                "after_switch_theme",
+                "p_asw",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut arr = PhpArray::new();
+                        arr.insert(Key::Int(0), args.first().cloned().unwrap_or(Value::Null));
+                        let ss = match args.get(1) {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"stylesheet".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null),
+                            _ => Value::Null,
+                        };
+                        arr.insert(Key::Int(1), ss);
+                        *asw_seen_c.lock().unwrap() = arr;
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            crate::admin::theme_switch::check_theme_switched(ctx)
+                .map_err(|_| QueryError::Unsupported("check_theme_switched"))?;
+            ctx.hooks.remove("after_switch_theme", "p_asw", 10);
+            put(
+                &mut hook_results,
+                "after_switch_theme",
+                Value::Array(asw_seen.lock().unwrap().clone()),
+            );
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "css_insert_content",
+                Value::String(prop_bytes(&p1, "post_content")),
+            );
+            put(
+                &mut out,
+                "css_insert_type",
+                Value::String(prop_bytes(&p1, "post_type")),
+            );
+            put(
+                &mut out,
+                "css_insert_name",
+                Value::String(prop_bytes(&p1, "post_name")),
+            );
+            put(
+                &mut out,
+                "css_insert_title",
+                Value::String(prop_bytes(&p1, "post_title")),
+            );
+            put(
+                &mut out,
+                "css_insert_status",
+                Value::String(prop_bytes(&p1, "post_status")),
+            );
+            put(
+                &mut out,
+                "css_mod_matches",
+                Value::Bool(mod_after_insert == Value::Int(p1_id)),
+            );
+            put(&mut out, "css_rev_count_1", Value::Int(rev_count_1));
+            put(
+                &mut out,
+                "ucd_seen",
+                Value::Array(ucd_seen.lock().unwrap().clone()),
+            );
+            put(&mut out, "css_update_same_id", Value::Bool(same_id));
+            put(
+                &mut out,
+                "css_update_content",
+                Value::String(prop_bytes(&p2, "post_content")),
+            );
+            put(
+                &mut out,
+                "css_update_filtered",
+                Value::String(prop_bytes(&p2, "post_content_filtered")),
+            );
+            put(&mut out, "css_rev_count_2", Value::Int(rev_count_2));
+            put(
+                &mut out,
+                "css_other_name",
+                Value::String(prop_bytes(&p_other, "post_name")),
+            );
+            put(
+                &mut out,
+                "css_other_content",
+                Value::String(prop_bytes(&p_other, "post_content")),
+            );
+            put(&mut out, "css_mod_unchanged", Value::Bool(mod_unchanged));
+            put(&mut out, "filtered_css", Value::String(filtered_css));
+            put(&mut out, "ka_noop_type", Value::String(st_noop_type));
+            put(&mut out, "ka_noop_pub", Value::String(st_noop_pub));
+            put(&mut out, "ka_date", Value::String(date_after_keepalive));
+            put(
+                &mut out,
+                "ka_st_after_ka",
+                Value::String(st_after_keepalive),
+            );
+            put(&mut out, "ka_2001_draft", Value::String(st_2001_draft));
+            put(&mut out, "ka_2002_draft", Value::String(st_2002_draft));
+            put(
+                &mut out,
+                "ka_1001_unchanged",
+                Value::String(st_1001_unchanged),
+            );
+            put(&mut out, "ka_2001_trash", Value::String(st_2001_trash));
+            put(&mut out, "ka_2002_trash", Value::String(st_2002_trash));
+            put(
+                &mut out,
+                "ka_1001_still_pub",
+                Value::String(st_1001_still_pub),
+            );
+            put(&mut out, "hooks", Value::Array(hook_results));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

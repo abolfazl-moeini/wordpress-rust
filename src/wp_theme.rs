@@ -620,12 +620,117 @@ pub(crate) fn validate_theme_requirements(
             "theme_wp_incompatible",
             "Current WordPress version does not meet minimum requirements for",
         ),
-        _ => return Ok(None),
+        _ => {
+            let filtered = wprs_hooks::apply_filters(
+                ctx,
+                "validate_theme_requirements",
+                Value::Bool(true),
+                &[Value::String(stylesheet.to_vec())],
+            );
+            return match filtered {
+                Value::Bool(true) => Ok(None),
+                Value::Object { class, properties } if class == "WP_Error" => {
+                    let mut code_str = "theme_requirements_error";
+                    let mut msg_str = String::new();
+                    if let Some(Value::Array(errors)) =
+                        properties.get(&Key::from_bytes(b"errors".to_vec()))
+                        && let Some((k, v)) = errors.iter().next()
+                    {
+                        let k_bytes = match k {
+                            Key::String(b) => b.as_slice(),
+                            Key::Int(_) => b"",
+                        };
+                        if k_bytes == b"theme_wp_php_incompatible" {
+                            code_str = "theme_wp_php_incompatible";
+                        } else if k_bytes == b"theme_php_incompatible" {
+                            code_str = "theme_php_incompatible";
+                        } else if k_bytes == b"theme_wp_incompatible" {
+                            code_str = "theme_wp_incompatible";
+                        }
+                        if let Value::Array(msgs) = v
+                            && let Some((_, m)) = msgs.iter().next()
+                        {
+                            msg_str = String::from_utf8_lossy(&m.to_string_bytes()).into_owned();
+                        }
+                    }
+                    Ok(Some(ThemeError {
+                        code: code_str,
+                        message: msg_str,
+                    }))
+                }
+                _ => Ok(Some(ThemeError {
+                    code: "theme_requirements_error",
+                    message: String::new(),
+                })),
+            };
+        }
     };
     Ok(Some(ThemeError {
         code,
         message: format!("<strong>Error:</strong> {what} {name}."),
     }))
+}
+
+/// validate_theme_requirements( $stylesheet ) returning the raw PHP `bool|WP_Error` Value.
+pub(crate) fn validate_theme_requirements_value(ctx: &mut Ctx, stylesheet: &[u8]) -> Result<Value> {
+    let theme = wp_get_theme(ctx, stylesheet)?;
+    let requirement = |ctx: &mut Ctx, header: &str| -> Result<Value> {
+        let value = theme.get(ctx, header)?;
+        Ok(if value.to_bool() { value } else { string("") })
+    };
+    let requires = requirement(ctx, "RequiresWP")?;
+    let requires_php = requirement(ctx, "RequiresPHP")?;
+    let compatible_wp = wprs_php::functions_php::is_wp_version_compatible(&requires, WP_VERSION);
+    let compatible_php =
+        wprs_php::functions_php::is_php_version_compatible(&requires_php, PHP_VERSION);
+    let name = theme.display(ctx, "Name", true)?;
+    let name = match name {
+        Value::String(s) => String::from_utf8_lossy(&s).into_owned(),
+        _ => String::new(),
+    };
+    let err = match (compatible_wp, compatible_php) {
+        (false, false) => Some((
+            "theme_wp_php_incompatible",
+            "Current WordPress and PHP versions do not meet minimum requirements for",
+        )),
+        (_, false) => Some((
+            "theme_php_incompatible",
+            "Current PHP version does not meet minimum requirements for",
+        )),
+        (false, _) => Some((
+            "theme_wp_incompatible",
+            "Current WordPress version does not meet minimum requirements for",
+        )),
+        (true, true) => None,
+    };
+    if let Some((code, what)) = err {
+        let mut msgs = PhpArray::new();
+        msgs.insert(
+            Key::Int(0),
+            Value::String(format!("<strong>Error:</strong> {what} {name}.").into_bytes()),
+        );
+        let mut errors = PhpArray::new();
+        errors.insert(
+            Key::from_bytes(code.as_bytes().to_vec()),
+            Value::Array(msgs),
+        );
+        let mut props = PhpArray::new();
+        props.insert(Key::from_bytes(b"errors".to_vec()), Value::Array(errors));
+        props.insert(
+            Key::from_bytes(b"error_data".to_vec()),
+            Value::Array(PhpArray::new()),
+        );
+        return Ok(Value::Object {
+            class: "WP_Error".into(),
+            properties: props,
+        });
+    }
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "validate_theme_requirements",
+        Value::Bool(true),
+        &[Value::String(stylesheet.to_vec())],
+    ))
 }
 
 /// register_theme_directory( $directory ): only the registered theme

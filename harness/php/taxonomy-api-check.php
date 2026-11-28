@@ -9020,6 +9020,277 @@ endforeach;
             ];
             break;
         }
+        case 'theme_remaining_probe': {
+            global $wpdb;
+            // Ensure active theme is twentytwentyfive for deterministic tests.
+            update_option('stylesheet', 'twentytwentyfive');
+            update_option('template', 'twentytwentyfive');
+
+            // 1. wp_update_custom_css_post + update_custom_css_data + wp_get_custom_css
+            $p1 = wp_update_custom_css_post('body { color: red; }');
+            $mod_after_insert = get_theme_mod('custom_css_post_id');
+            $rev_count_1 = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = 'revision' AND post_status = 'inherit'",
+                $p1->ID
+            ));
+
+            $ucd_seen = [];
+            $ucd_cb = function ($data, $args) use (&$ucd_seen) {
+                $ucd_seen = [
+                    'css' => $data['css'],
+                    'preprocessed' => $data['preprocessed'],
+                    'arg_stylesheet' => $args['stylesheet'],
+                ];
+                $data['css'] .= ' /* filtered */';
+                $data['preprocessed'] = 'pre:' . $data['preprocessed'];
+                return $data;
+            };
+            add_filter('update_custom_css_data', $ucd_cb, 10, 2);
+            $p2 = wp_update_custom_css_post('body { color: blue; }', ['preprocessed' => 'sass']);
+            remove_filter('update_custom_css_data', $ucd_cb, 10);
+
+            $same_id = ($p1->ID === $p2->ID);
+            $rev_count_2 = (int) $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = 'revision' AND post_status = 'inherit'",
+                $p2->ID
+            ));
+
+            // Non-active stylesheet should not overwrite active theme mod.
+            $p_other = wp_update_custom_css_post('h1 { margin: 0; }', ['stylesheet' => 'twentytwentyfour']);
+            $mod_unchanged = (get_theme_mod('custom_css_post_id') === $mod_after_insert);
+
+            // wp_get_custom_css filter
+            $get_css_cb = function ($css, $stylesheet) {
+                return $css . ' /* ' . $stylesheet . ' */';
+            };
+            add_filter('wp_get_custom_css', $get_css_cb, 10, 2);
+            $filtered_css = wp_get_custom_css();
+            remove_filter('wp_get_custom_css', $get_css_cb, 10);
+
+            // 2. _wp_keep_alive_customize_changeset_dependent_auto_drafts
+            $wpdb->insert($wpdb->posts, [
+                'ID' => 9001, 'post_author' => 1,
+                'post_date' => '2025-01-01 00:00:00', 'post_date_gmt' => '2025-01-01 00:00:00',
+                'post_content' => '', 'post_title' => 'Stub 1', 'post_excerpt' => '',
+                'post_status' => 'auto-draft', 'comment_status' => 'closed', 'ping_status' => 'closed',
+                'post_password' => '', 'post_name' => '', 'to_ping' => '', 'pinged' => '',
+                'post_modified' => '2025-01-01 00:00:00', 'post_modified_gmt' => '2025-01-01 00:00:00',
+                'post_content_filtered' => '', 'post_parent' => 0, 'guid' => '', 'menu_order' => 0,
+                'post_type' => 'post', 'post_mime_type' => '', 'comment_count' => 0,
+            ]);
+            $wpdb->insert($wpdb->posts, [
+                'ID' => 9002, 'post_author' => 1,
+                'post_date' => '2025-01-01 00:00:00', 'post_date_gmt' => '2025-01-01 00:00:00',
+                'post_content' => '', 'post_title' => 'Stub 2', 'post_excerpt' => '',
+                'post_status' => 'auto-draft', 'comment_status' => 'closed', 'ping_status' => 'closed',
+                'post_password' => '', 'post_name' => '', 'to_ping' => '', 'pinged' => '',
+                'post_modified' => '2025-01-01 00:00:00', 'post_modified_gmt' => '2025-01-01 00:00:00',
+                'post_content_filtered' => '', 'post_parent' => 0, 'guid' => '', 'menu_order' => 0,
+                'post_type' => 'page', 'post_mime_type' => '', 'comment_count' => 0,
+            ]);
+            clean_post_cache(9001);
+            clean_post_cache(9002);
+
+            $cs_post = (object) [
+                'post_type' => 'customize_changeset',
+                'post_date' => '2026-06-15 12:34:56',
+                'post_content' => json_encode(['nav_menus_created_posts' => ['value' => [9001, 9002, 1001]]]),
+            ];
+            // Non-changeset no-op
+            _wp_keep_alive_customize_changeset_dependent_auto_drafts('draft', 'auto-draft', (object) [
+                'post_type' => 'post',
+                'post_date' => '2026-06-15 12:34:56',
+                'post_content' => $cs_post->post_content,
+            ]);
+            $st_noop_type = get_post_status(9001);
+
+            // Publish no-op
+            _wp_keep_alive_customize_changeset_dependent_auto_drafts('publish', 'draft', $cs_post);
+            $st_noop_pub = get_post_status(9001);
+
+            // auto-draft keeps post_date fresh
+            _wp_keep_alive_customize_changeset_dependent_auto_drafts('auto-draft', 'new', $cs_post);
+            $date_after_keepalive = $wpdb->get_var("SELECT post_date FROM {$wpdb->posts} WHERE ID = 9001");
+            $st_after_keepalive = get_post_status(9001);
+
+            // draft transitions auto-drafts to draft (and leaves published 1001 alone)
+            _wp_keep_alive_customize_changeset_dependent_auto_drafts('draft', 'auto-draft', $cs_post);
+            $st_2001_draft = get_post_status(9001);
+            $st_2002_draft = get_post_status(9002);
+            $st_1001_unchanged = get_post_status(1001);
+
+            // trash trashes dependent drafts (9001, 9002) and leaves 1001 published
+            _wp_keep_alive_customize_changeset_dependent_auto_drafts('trash', 'draft', $cs_post);
+            $st_2001_trash = get_post_status(9001);
+            $st_2002_trash = get_post_status(9002);
+            $st_1001_still_pub = get_post_status(1001);
+
+            // 3. Static hooks in wp-includes/theme.php
+            $hook_results = [];
+
+            $cb = function ($v) { return $v . '-x'; };
+            add_filter('stylesheet', $cb, 10, 1);
+            $hook_results['stylesheet'] = get_stylesheet();
+            remove_filter('stylesheet', $cb, 10);
+
+            add_filter('template', $cb, 10, 1);
+            $hook_results['template'] = get_template();
+            remove_filter('template', $cb, 10);
+
+            $dir_cb = function ($dir, $name, $root) {
+                return str_ends_with($dir, '/themes/' . $name) ? '/custom/dir/' . $name : 'bad';
+            };
+            add_filter('stylesheet_directory', $dir_cb, 10, 3);
+            $hook_results['stylesheet_directory'] = get_stylesheet_directory();
+            remove_filter('stylesheet_directory', $dir_cb, 10);
+
+            add_filter('template_directory', $dir_cb, 10, 3);
+            $hook_results['template_directory'] = get_template_directory();
+            remove_filter('template_directory', $dir_cb, 10);
+
+            $uri_cb = function ($uri, $name, $root_uri) {
+                return $uri . '?f=' . $name;
+            };
+            add_filter('stylesheet_directory_uri', $uri_cb, 10, 3);
+            $hook_results['stylesheet_directory_uri'] = get_stylesheet_directory_uri();
+            remove_filter('stylesheet_directory_uri', $uri_cb, 10);
+
+            add_filter('template_directory_uri', $uri_cb, 10, 3);
+            $hook_results['template_directory_uri'] = get_template_directory_uri();
+            remove_filter('template_directory_uri', $uri_cb, 10);
+
+            $suri_cb = function ($uri, $dir_uri) {
+                return $uri . '?s=1';
+            };
+            add_filter('stylesheet_uri', $suri_cb, 10, 2);
+            $hook_results['stylesheet_uri'] = get_stylesheet_uri();
+            remove_filter('stylesheet_uri', $suri_cb, 10);
+
+            $luri_cb = function ($uri, $dir_uri) {
+                return $dir_uri . '/custom-locale.css';
+            };
+            add_filter('locale_stylesheet_uri', $luri_cb, 10, 2);
+            $hook_results['locale_stylesheet_uri'] = get_locale_stylesheet_uri();
+            remove_filter('locale_stylesheet_uri', $luri_cb, 10);
+
+            $tr_cb = function ($root) {
+                return str_ends_with($root, '/wp-content/themes') ? '/filtered/themes' : 'bad';
+            };
+            add_filter('theme_root', $tr_cb, 10, 1);
+            $hook_results['theme_root'] = get_theme_root();
+            remove_filter('theme_root', $tr_cb, 10);
+
+            $tru_cb = function ($uri, $siteurl, $name) {
+                return $uri . '?n=' . $name;
+            };
+            add_filter('theme_root_uri', $tru_cb, 10, 3);
+            $hook_results['theme_root_uri'] = get_theme_root_uri('twentytwentyfive');
+            remove_filter('theme_root_uri', $tru_cb, 10);
+
+            global $editor_styles;
+            $editor_styles = [];
+            add_editor_style('style.css');
+            $es_cb = function ($sheets) {
+                $sheets[] = 'https://example.org/extra.css';
+                return $sheets;
+            };
+            add_filter('editor_stylesheets', $es_cb, 10, 1);
+            $hook_results['editor_stylesheets'] = get_editor_stylesheets();
+            remove_filter('editor_stylesheets', $es_cb, 10);
+
+            $sc_cb = function ($content, $config) {
+                $content['custom_key'] = ['a' => 'b'];
+                return $content;
+            };
+            add_filter('get_theme_starter_content', $sc_cb, 10, 2);
+            $sc_res = get_theme_starter_content();
+            remove_filter('get_theme_starter_content', $sc_cb, 10);
+            $hook_results['get_theme_starter_content'] = $sc_res['custom_key'] ?? null;
+
+            $vct_seen = false;
+            $vct_cb = function ($v) use (&$vct_seen) {
+                $vct_seen = true;
+                return false;
+            };
+            add_filter('validate_current_theme', $vct_cb, 10, 1);
+            $vct_res = validate_current_theme();
+            remove_filter('validate_current_theme', $vct_cb, 10);
+            $hook_results['validate_current_theme'] = [$vct_seen, $vct_res];
+
+            $vtr_seen = '';
+            $vtr_cb = function ($met, $stylesheet) use (&$vtr_seen) {
+                $vtr_seen = $stylesheet;
+                return new WP_Error('custom_req', 'Blocked by policy');
+            };
+            add_filter('validate_theme_requirements', $vtr_cb, 10, 2);
+            $vtr_res = validate_theme_requirements('twentytwentyfive');
+            remove_filter('validate_theme_requirements', $vtr_cb, 10);
+            $hook_results['validate_theme_requirements'] = [
+                $vtr_seen,
+                is_wp_error($vtr_res) ? $vtr_res->get_error_code() : null,
+                is_wp_error($vtr_res) ? $vtr_res->get_error_message() : null,
+            ];
+
+            $cache_seen = [];
+            $cache_cb = function ($exp, $context) use (&$cache_seen) {
+                $cache_seen = [$exp, $context];
+                return false;
+            };
+            add_filter('wp_cache_themes_persistently', $cache_cb, 10, 2);
+            search_theme_directories(true);
+            remove_filter('wp_cache_themes_persistently', $cache_cb, 10);
+            $hook_results['wp_cache_themes_persistently'] = $cache_seen;
+
+            // switch_theme + after_switch_theme
+            $sw_seen = [];
+            $sw_cb = function ($new_name, $new_theme, $old_theme) use (&$sw_seen) {
+                $sw_seen = [$new_name, $new_theme->get_stylesheet(), $old_theme->get_stylesheet()];
+            };
+            add_action('switch_theme', $sw_cb, 10, 3);
+            switch_theme('twentytwentyfour');
+            remove_action('switch_theme', $sw_cb, 10);
+            $hook_results['switch_theme'] = $sw_seen;
+
+            $asw_seen = [];
+            $asw_cb = function ($old_name, $old_theme) use (&$asw_seen) {
+                $asw_seen = [$old_name, $old_theme->get_stylesheet()];
+            };
+            add_action('after_switch_theme', $asw_cb, 10, 2);
+            check_theme_switched();
+            remove_action('after_switch_theme', $asw_cb, 10);
+            $hook_results['after_switch_theme'] = $asw_seen;
+
+            $val = [
+                'css_insert_content' => $p1->post_content,
+                'css_insert_type' => $p1->post_type,
+                'css_insert_name' => $p1->post_name,
+                'css_insert_title' => $p1->post_title,
+                'css_insert_status' => $p1->post_status,
+                'css_mod_matches' => ($mod_after_insert === $p1->ID),
+                'css_rev_count_1' => $rev_count_1,
+                'ucd_seen' => $ucd_seen,
+                'css_update_same_id' => $same_id,
+                'css_update_content' => $p2->post_content,
+                'css_update_filtered' => $p2->post_content_filtered,
+                'css_rev_count_2' => $rev_count_2,
+                'css_other_name' => $p_other->post_name,
+                'css_other_content' => $p_other->post_content,
+                'css_mod_unchanged' => $mod_unchanged,
+                'filtered_css' => $filtered_css,
+                'ka_noop_type' => $st_noop_type,
+                'ka_noop_pub' => $st_noop_pub,
+                'ka_date' => $date_after_keepalive,
+                'ka_st_after_ka' => $st_after_keepalive,
+                'ka_2001_draft' => $st_2001_draft,
+                'ka_2002_draft' => $st_2002_draft,
+                'ka_1001_unchanged' => $st_1001_unchanged,
+                'ka_2001_trash' => $st_2001_trash,
+                'ka_2002_trash' => $st_2002_trash,
+                'ka_1001_still_pub' => $st_1001_still_pub,
+                'hooks' => $hook_results,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
