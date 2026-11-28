@@ -174,6 +174,7 @@ impl Assoc {
 /// The running command: the request context and WP-CLI's logger.
 pub(crate) struct Cli {
     pub ctx: Ctx,
+    pub db_config: wprs_db::DatabaseConfig,
     quiet: bool,
     /// `$_SERVER['SERVER_NAME']`, empty until a command defaults it.
     pub server_name_set: bool,
@@ -366,8 +367,10 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     };
     let args = positional[depth..].to_vec();
     let (args, assoc) = validate(command, args, assoc)?;
+    let (ctx, db_config) = boot(&globals)?;
     let mut cli = Cli {
-        ctx: boot(&globals)?,
+        ctx,
+        db_config,
         quiet: globals.quiet,
         server_name_set: false,
         root: {
@@ -379,7 +382,7 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
 }
 
 /// The booted site's request context (ADR 0016: a logged-out GET of `/`).
-fn boot(globals: &Globals) -> Result<Ctx, Halt> {
+fn boot(globals: &Globals) -> Result<(Ctx, wprs_db::DatabaseConfig), Halt> {
     let root = globals.path.clone().unwrap_or_else(|| PathBuf::from("."));
     let config = match (&globals.config, &globals.path) {
         (Some(config), _) => config.clone(),
@@ -388,6 +391,9 @@ fn boot(globals: &Globals) -> Result<Ctx, Halt> {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("wprs.toml")),
     };
+    let db_config = crate::config::Config::read(Path::new(&config))
+        .map_err(|e| error(&format!("wprs: could not boot the site: {e}")))?
+        .database;
     let boot = crate::boot(Path::new(&config), &root, 1)
         .map_err(|e| error(&format!("wprs: could not boot the site: {e}")))?;
     if boot.setup.is_some() {
@@ -415,7 +421,7 @@ fn boot(globals: &Globals) -> Result<Ctx, Halt> {
     init::core_cron_events(&mut ctx)?;
     init::core_block_css_files(&mut ctx, &root)?;
     init::check_theme_switched(&mut ctx)?;
-    Ok(ctx)
+    Ok((ctx, db_config))
 }
 
 #[derive(Debug)]

@@ -18083,16 +18083,52 @@
       "cli:db:read"
     ]
   },
+  "cli-command:WP-CLI:wp db check": {
+    "rust": "wp-includes/wprs-cli/db.rs (DB_Command::check over mysqlcheck)",
+    "cases": [
+      "cli:db:maintenance"
+    ]
+  },
   "cli-command:WP-CLI:wp db columns": {
     "rust": "wp-includes/wprs-cli/db.rs (DB_Command::columns over Utils\\wp_get_table_names and SHOW COLUMNS)",
     "cases": [
       "cli:db:read"
     ]
   },
+  "cli-command:WP-CLI:wp db optimize": {
+    "rust": "wp-includes/wprs-cli/db.rs (DB_Command::optimize over mysqlcheck)",
+    "cases": [
+      "cli:db:maintenance"
+    ]
+  },
   "cli-command:WP-CLI:wp db prefix": {
     "rust": "wp-includes/wprs-cli/db.rs (DB_Command::prefix)",
     "cases": [
       "cli:db:read"
+    ]
+  },
+  "cli-command:WP-CLI:wp db query": {
+    "rust": "wp-includes/wprs-cli/db.rs (DB_Command::query over mysql with SQL mode adaptation)",
+    "cases": [
+      "cli:db:query"
+    ]
+  },
+  "cli-command:WP-CLI:wp db repair": {
+    "rust": "wp-includes/wprs-cli/db.rs (DB_Command::repair over mysqlcheck)",
+    "cases": [
+      "cli:db:maintenance"
+    ]
+  },
+  "cli-command:WP-CLI:wp db search": {
+    "rust": "wp-includes/wprs-cli/db.rs (DB_Command::search over DESCRIBE, LIKE/PCRE2, context slicing and Formatter)",
+    "cases": [
+      "cli:db:search"
+    ]
+  },
+  "cli-command:WP-CLI:wp db size": {
+    "rust": "wp-includes/wprs-cli/db.rs (DB_Command::size over information_schema.TABLES and Formatter)",
+    "cases": [
+      "cli:db:size"
     ]
   },
   "cli-command:WP-CLI:wp db tables": {
