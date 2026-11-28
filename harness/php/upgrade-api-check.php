@@ -4,6 +4,31 @@
 
 require_once __DIR__ . '/golden-output.php';
 require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+require_once ABSPATH . 'wp-admin/includes/class-wp-automatic-updater.php';
+
+class Wprs_Test_Automatic_Updater extends WP_Automatic_Updater {
+    public function set_results(array $results): void {
+        $this->update_results = $results;
+    }
+    public function call_send_core_notif($item) {
+        return $this->send_core_update_notification_email($item);
+    }
+    public function call_after_core($update_result): void {
+        $this->after_core_update($update_result);
+    }
+    public function call_send_email(string $type, $core_update, $result = null): void {
+        $this->send_email($type, $core_update, $result);
+    }
+    public function call_after_plugin_theme(array $results): void {
+        $this->after_plugin_theme_update($results);
+    }
+    public function call_send_debug(): void {
+        $this->send_debug_email();
+    }
+    public function call_has_fatal_error(): bool {
+        return $this->has_fatal_error();
+    }
+}
 
 function wprs_upg_transport($v) {
     return wprs_url_transport($v);
@@ -594,6 +619,208 @@ try {
                     remove_filter("auto_update_{$kind}", $cb, 10);
                 }
                 $val = $res;
+                break;
+            case 'au_is_allowed_dir':
+                $au = new Wprs_Test_Automatic_Updater();
+                $val = (bool) $au->is_allowed_dir($cargs[0] ?? '');
+                break;
+            case 'au_is_vcs_checkout':
+                $au = new Wprs_Test_Automatic_Updater();
+                $context = (string) ($cargs[0] ?? '/tmp');
+                $mode = (string) ($cargs[1] ?? 'none');
+                $had_mu = remove_filter('automatic_updates_is_vcs_checkout', '__return_false', 10);
+                $cb = null;
+                if ($mode === 'force_false') {
+                    $cb = static fn() => false;
+                    add_filter('automatic_updates_is_vcs_checkout', $cb, 10, 2);
+                } elseif ($mode === 'force_true') {
+                    $cb = static fn() => true;
+                    add_filter('automatic_updates_is_vcs_checkout', $cb, 10, 2);
+                }
+                $res = (bool) $au->is_vcs_checkout($context);
+                if ($cb !== null) {
+                    remove_filter('automatic_updates_is_vcs_checkout', $cb, 10);
+                }
+                if ($had_mu) {
+                    add_filter('automatic_updates_is_vcs_checkout', '__return_false', 10);
+                }
+                $val = $res;
+                break;
+            case 'au_has_fatal_error':
+                $au = new Wprs_Test_Automatic_Updater();
+                $val = $au->call_has_fatal_error();
+                break;
+            case 'au_send_core_notif':
+                $au = new Wprs_Test_Automatic_Updater();
+                $item = (object) ($cargs[0] ?? []);
+                $mode = (string) ($cargs[1] ?? 'none');
+                $sent = [];
+                $cbs = [];
+                $mail_cb = function ($null, $atts) use (&$sent) {
+                    $sent[] = [
+                        'to' => $atts['to'],
+                        'subject' => $atts['subject'],
+                        'message' => $atts['message'],
+                    ];
+                    return true;
+                };
+                add_filter('pre_wp_mail', $mail_cb, 10, 2);
+                $cbs[] = ['pre_wp_mail', $mail_cb];
+                if ($mode === 'force_true') {
+                    $cb = static fn() => true;
+                    add_filter('send_core_update_notification_email', $cb, 10, 2);
+                    $cbs[] = ['send_core_update_notification_email', $cb];
+                } elseif ($mode === 'force_false') {
+                    $cb = static fn() => false;
+                    add_filter('send_core_update_notification_email', $cb, 10, 2);
+                    $cbs[] = ['send_core_update_notification_email', $cb];
+                }
+                $ret = (bool) $au->call_send_core_notif($item);
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = ['ret' => $ret, 'sent' => $sent];
+                break;
+            case 'au_after_core_update':
+                $au = new Wprs_Test_Automatic_Updater();
+                $item = (object) ($cargs[0] ?? []);
+                $err_spec = $cargs[1] ?? null;
+                $mode = (string) ($cargs[2] ?? 'none');
+                $res_obj = new stdClass();
+                $res_obj->item = $item;
+                $res_obj->result = $err_spec === null
+                    ? '7.2.0'
+                    : new WP_Error($err_spec['code'], $err_spec['message'] ?? '', $err_spec['data'] ?? '');
+                $sent = [];
+                $cbs = [];
+                $mail_cb = function ($null, $atts) use (&$sent) {
+                    $sent[] = [
+                        'to' => $atts['to'],
+                        'subject' => $atts['subject'],
+                        'message' => $atts['message'],
+                    ];
+                    return true;
+                };
+                add_filter('pre_wp_mail', $mail_cb, 10, 2);
+                $cbs[] = ['pre_wp_mail', $mail_cb];
+                if ($mode === 'block_send') {
+                    $cb = static fn() => false;
+                    add_filter('auto_core_update_send_email', $cb, 10, 4);
+                    $cbs[] = ['auto_core_update_send_email', $cb];
+                } elseif ($mode === 'tag_subject') {
+                    $cb = static function ($email) {
+                        $email['subject'] = 'TAG: ' . $email['subject'];
+                        return $email;
+                    };
+                    add_filter('auto_core_update_email', $cb, 10, 4);
+                    $cbs[] = ['auto_core_update_email', $cb];
+                }
+                $au->call_after_core($res_obj);
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = ['sent' => $sent];
+                break;
+            case 'au_after_plugin_theme':
+                $au = new Wprs_Test_Automatic_Updater();
+                $raw = $cargs[0] ?? [];
+                $mode = (string) ($cargs[1] ?? 'none');
+                $results_arr = [];
+                foreach (['plugin', 'theme'] as $k) {
+                    if (!empty($raw[$k])) {
+                        $results_arr[$k] = [];
+                        foreach ($raw[$k] as $entry) {
+                            $o = new stdClass();
+                            $o->name = $entry['name'];
+                            $o->item = (object) ($entry['item'] ?? []);
+                            $o->result = !empty($entry['ok']) ? true : new WP_Error('upd_fail', 'Failed');
+                            $o->messages = $entry['messages'] ?? [];
+                            $results_arr[$k][] = $o;
+                        }
+                    }
+                }
+                $sent = [];
+                $cbs = [];
+                $mail_cb = function ($null, $atts) use (&$sent) {
+                    $sent[] = [
+                        'to' => $atts['to'],
+                        'subject' => $atts['subject'],
+                        'message' => $atts['message'],
+                    ];
+                    return true;
+                };
+                add_filter('pre_wp_mail', $mail_cb, 10, 2);
+                $cbs[] = ['pre_wp_mail', $mail_cb];
+                if ($mode === 'block_plugin') {
+                    $cb = static fn() => false;
+                    add_filter('auto_plugin_update_send_email', $cb, 10, 2);
+                    $cbs[] = ['auto_plugin_update_send_email', $cb];
+                } elseif ($mode === 'block_theme') {
+                    $cb = static fn() => false;
+                    add_filter('auto_theme_update_send_email', $cb, 10, 2);
+                    $cbs[] = ['auto_theme_update_send_email', $cb];
+                } elseif ($mode === 'tag_email') {
+                    $cb = static function ($email) {
+                        $email['subject'] = 'PT: ' . $email['subject'];
+                        return $email;
+                    };
+                    add_filter('auto_plugin_theme_update_email', $cb, 10, 4);
+                    $cbs[] = ['auto_plugin_theme_update_email', $cb];
+                }
+                $au->call_after_plugin_theme($results_arr);
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = ['sent' => $sent];
+                break;
+            case 'au_send_debug_email':
+                $au = new Wprs_Test_Automatic_Updater();
+                $raw = $cargs[0] ?? [];
+                $mode = (string) ($cargs[1] ?? 'none');
+                $results_arr = [];
+                foreach (['core', 'plugin', 'theme', 'translation'] as $k) {
+                    if (!empty($raw[$k])) {
+                        $results_arr[$k] = [];
+                        foreach ($raw[$k] as $entry) {
+                            $o = new stdClass();
+                            $o->name = $entry['name'];
+                            $o->item = (object) ($entry['item'] ?? []);
+                            $o->messages = $entry['messages'] ?? [];
+                            if (!empty($entry['err'])) {
+                                $o->result = new WP_Error($entry['err']['code'], $entry['err']['message'] ?? '');
+                            } else {
+                                $o->result = !empty($entry['ok']);
+                            }
+                            $results_arr[$k][] = $o;
+                        }
+                    }
+                }
+                $au->set_results($results_arr);
+                $sent = [];
+                $cbs = [];
+                $mail_cb = function ($null, $atts) use (&$sent) {
+                    $sent[] = [
+                        'to' => $atts['to'],
+                        'subject' => $atts['subject'],
+                        'message' => $atts['message'],
+                    ];
+                    return true;
+                };
+                add_filter('pre_wp_mail', $mail_cb, 10, 2);
+                $cbs[] = ['pre_wp_mail', $mail_cb];
+                if ($mode === 'tag_debug') {
+                    $cb = static function ($email, $failures) {
+                        $email['subject'] = "DBG($failures): " . $email['subject'];
+                        return $email;
+                    };
+                    add_filter('automatic_updates_debug_email', $cb, 10, 3);
+                    $cbs[] = ['automatic_updates_debug_email', $cb];
+                }
+                $au->call_send_debug();
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = ['sent' => $sent];
                 break;
             case 'sql':
                 $sql = str_replace('{prefix}', $prefix, $cargs[0] ?? '');

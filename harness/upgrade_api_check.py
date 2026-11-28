@@ -476,10 +476,106 @@ def update_api_payload():
     return {'setup': setup, 'calls': calls, 'teardown': []}
 
 
+def auto_updater_payload(abspath):
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}au_options LIKE {prefix}options',
+        'INSERT INTO {prefix}au_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}au_options RENAME TO {prefix}options',
+    ]
+    core_item = {
+        'response': 'autoupdate',
+        'current': '7.2.0',
+        'version': '7.2.0',
+        'locale': 'en_US',
+        'notify_email': True,
+    }
+    plugin_ok = {
+        'name': 'Demo Plugin',
+        'ok': True,
+        'messages': ['Updating plugin&#8230;', 'Done.'],
+        'item': {
+            'plugin': 'demo/demo.php',
+            'current_version': '1.0',
+            'new_version': '1.1',
+            'url': 'https://example.org/demo',
+        },
+    }
+    plugin_fail = {
+        'name': 'Broken Plugin',
+        'ok': False,
+        'err': {'code': 'copy_failed', 'message': 'Could not copy file.'},
+        'messages': ['Unpacking&#8230;'],
+        'item': {
+            'plugin': 'broken/broken.php',
+            'current_version': '2.0',
+            'new_version': '2.1',
+            'url': '',
+        },
+    }
+    theme_ok = {
+        'name': 'Twenty Twenty-Five',
+        'ok': True,
+        'messages': ['Updated.'],
+        'item': {
+            'theme': 'twentytwentyfive',
+            'current_version': '1.0',
+            'new_version': '1.2',
+        },
+    }
+    theme_fail = {
+        'name': 'Old Theme',
+        'ok': False,
+        'messages': ['Failed.'],
+        'item': {
+            'theme': 'oldtheme',
+            'current_version': '',
+            'new_version': '3.0',
+        },
+    }
+    calls = [
+        # is_allowed_dir
+        {'fn': 'au_is_allowed_dir', 'args': ['/tmp']},
+        {'fn': 'au_is_allowed_dir', 'args': ['   ']},
+        {'fn': 'au_is_allowed_dir', 'args': ['']},
+        # is_vcs_checkout + automatic_updates_is_vcs_checkout filter
+        {'fn': 'au_is_vcs_checkout', 'args': ['/tmp', 'none']},
+        {'fn': 'au_is_vcs_checkout', 'args': ['/tmp', 'force_false']},
+        {'fn': 'au_is_vcs_checkout', 'args': ['/tmp', 'force_true']},
+        # has_fatal_error
+        {'fn': 'au_has_fatal_error', 'args': []},
+        # Ensure update_core transient is clean so send_email uses core_update cleanly
+        {'fn': 'set_update_core_transient', 'args': [None]},
+        # send_core_update_notification_email (+ filter + dedupe)
+        {'fn': 'au_send_core_notif', 'args': [core_item, 'force_false']},
+        {'fn': 'au_send_core_notif', 'args': [core_item, 'none']},
+        # Second call with same email+version is deduped -> false
+        {'fn': 'au_send_core_notif', 'args': [core_item, 'force_true']},
+        # after_core_update: success (+ auto_core_update_email filter), blocked send, critical error, non-critical fail
+        {'fn': 'au_after_core_update', 'args': [core_item, None, 'tag_subject']},
+        {'fn': 'au_after_core_update', 'args': [core_item, None, 'block_send']},
+        {'fn': 'au_after_core_update', 'args': [core_item, {'code': 'disk_full', 'message': 'No space left.'}, 'none']},
+        {'fn': 'au_after_core_update', 'args': [core_item, {'code': 'files_not_writable', 'message': 'Read-only.'}, 'none']},
+        # after_plugin_theme_update + send_plugin_theme_email (success, fail, mixed, filters, failure dedupe)
+        {'fn': 'au_after_plugin_theme', 'args': [{'plugin': [plugin_ok], 'theme': [theme_ok]}, 'tag_email']},
+        {'fn': 'au_after_plugin_theme', 'args': [{'plugin': [plugin_ok]}, 'block_plugin']},
+        {'fn': 'au_after_plugin_theme', 'args': [{'theme': [theme_ok]}, 'block_theme']},
+        {'fn': 'au_after_plugin_theme', 'args': [{'plugin': [plugin_fail], 'theme': [theme_fail]}, 'none']},
+        # Repeat same failures -> deduped (no email sent)
+        {'fn': 'au_after_plugin_theme', 'args': [{'plugin': [plugin_fail], 'theme': [theme_fail]}, 'none']},
+        # Mixed success + fail
+        {'fn': 'au_after_plugin_theme', 'args': [{'plugin': [plugin_ok], 'theme': [theme_fail]}, 'none']},
+        # send_debug_email (all success, WP_Error entry, and bool false failure + automatic_updates_debug_email filter)
+        {'fn': 'au_send_debug_email', 'args': [{'core': [{'name': 'WordPress 7.2.0', 'ok': True, 'messages': ['All good.']}], 'plugin': [plugin_ok]}, 'none']},
+        {'fn': 'au_send_debug_email', 'args': [{'plugin': [plugin_ok, plugin_fail], 'theme': [theme_ok, theme_fail]}, 'tag_debug']},
+    ]
+    return {'abspath': abspath, 'setup': setup, 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
     out.extend(run_suite('upgrade-api:dbdelta', native, root, local, binary, config, selected, dbdelta_payload()))
     out.extend(run_suite('upgrade-api:pipeline', native, root, local, binary, config, selected, pipeline_payload()))
     out.extend(run_suite('upgrade-api:update-api', native, root, local, binary, config, selected, update_api_payload()))
+    out.extend(run_suite('upgrade-api:auto-updater', native, root, local, binary, config, selected, auto_updater_payload(str(local / 'wordpress') + '/')))
     return out

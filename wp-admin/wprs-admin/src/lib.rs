@@ -8,3 +8,4 @@ pub mod install;
 pub mod update;
 pub mod upgrade;
 pub mod upgrade_helpers;
+pub mod wp_automatic_updater;
