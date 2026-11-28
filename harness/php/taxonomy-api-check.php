@@ -9687,6 +9687,91 @@ endforeach;
             ];
             break;
         }
+        case 'rest_menu_locations_controller_probe': {
+            $orig_user = get_current_user_id();
+            $ctrl = new WP_REST_Menu_Locations_Controller();
+
+            // 1. __construct + register_routes
+            $server = rest_get_server();
+            $ctrl->register_routes();
+            $all_routes = $server->get_routes();
+            $has_col_route = isset($all_routes['/wp/v2/menu-locations']);
+            $has_item_route = isset($all_routes['/wp/v2/menu-locations/(?P<location>[\\w-]+)']);
+
+            // 2. get_items_permissions_check + get_item_permissions_check + rest_menu_read_access
+            wp_set_current_user(0);
+            $req = new WP_REST_Request('GET', '/wp/v2/menu-locations');
+            $perm_items_anon = $ctrl->get_items_permissions_check($req);
+            $perm_items_anon_code = is_wp_error($perm_items_anon) ? $perm_items_anon->get_error_code() : $perm_items_anon;
+            $perm_item_anon = $ctrl->get_item_permissions_check($req);
+            $perm_item_anon_code = is_wp_error($perm_item_anon) ? $perm_item_anon->get_error_code() : $perm_item_anon;
+
+            $read_access_seen = false;
+            $cb_ra = function ($access, $r, $c) use (&$read_access_seen) {
+                $read_access_seen = true;
+                return true;
+            };
+            add_filter('rest_menu_read_access', $cb_ra, 10, 3);
+            $perm_items_filtered = $ctrl->get_items_permissions_check($req);
+            remove_filter('rest_menu_read_access', $cb_ra, 10);
+
+            wp_set_current_user(1);
+            $perm_items_admin = $ctrl->get_items_permissions_check($req);
+            $perm_item_admin = $ctrl->get_item_permissions_check($req);
+
+            // 3. prepare_links
+            $loc = new stdClass();
+            $loc->name = 'primary';
+            $loc->description = 'Primary Menu';
+            $ref_links = new ReflectionMethod($ctrl, 'prepare_links');
+            $ref_links->setAccessible(true);
+            $links = $ref_links->invoke($ctrl, $loc);
+
+            // 4. get_item_schema
+            $schema = $ctrl->get_item_schema();
+            $schema_prop_keys = array_keys($schema['properties']);
+
+            // 5. get_collection_params
+            $col_params = $ctrl->get_collection_params();
+            $col_ctx_default = $col_params['context']['default'] ?? null;
+            $col_ctx_enum = $col_params['context']['enum'] ?? null;
+
+            // 6. rest_prepare_menu_location filter
+            $prep_loc_seen = false;
+            $cb_pl = function ($response, $location, $request) use (&$prep_loc_seen) {
+                $prep_loc_seen = true;
+                $data = $response->get_data();
+                $data['injected'] = 'yes';
+                $response->set_data($data);
+                return $response;
+            };
+            add_filter('rest_prepare_menu_location', $cb_pl, 10, 3);
+            $prep_resp = $ctrl->prepare_item_for_response($loc, $req);
+            remove_filter('rest_prepare_menu_location', $cb_pl, 10);
+            $prep_data = $prep_resp->get_data();
+
+            wp_set_current_user($orig_user);
+
+            $val = [
+                'has_col_route' => $has_col_route,
+                'has_item_route' => $has_item_route,
+                'perm_items_anon_code' => $perm_items_anon_code,
+                'perm_item_anon_code' => $perm_item_anon_code,
+                'read_access_seen' => $read_access_seen,
+                'perm_items_filtered' => $perm_items_filtered,
+                'perm_items_admin' => $perm_items_admin,
+                'perm_item_admin' => $perm_item_admin,
+                'links' => $links,
+                'schema_title' => $schema['title'],
+                'schema_type' => $schema['type'],
+                'schema_prop_keys' => $schema_prop_keys,
+                'col_ctx_default' => $col_ctx_default,
+                'col_ctx_enum' => $col_ctx_enum,
+                'prep_loc_seen' => $prep_loc_seen,
+                'prep_injected' => $prep_data['injected'] ?? null,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

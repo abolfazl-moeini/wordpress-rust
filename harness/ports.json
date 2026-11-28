@@ -73860,5 +73860,59 @@
     "cases": [
       "taxonomy-api:rest-themes-controller"
     ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:rest_menu_read_access": {
+    "rust": "wp-includes/wprs-rest/src/registries.rs (WpRestMenuLocationsController::check_has_read_only_access)",
+    "cases": [
+      "taxonomy-api:rest-menu-locations-controller"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:rest_prepare_menu_location": {
+    "rust": "wp-includes/wprs-rest/src/registries.rs (WpRestMenuLocationsController::apply_rest_prepare_menu_location)",
+    "cases": [
+      "taxonomy-api:rest-menu-locations-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:WP_REST_Menu_Locations_Controller::__construct": {
+    "rust": "wp-includes/wprs-rest/src/registries.rs (WpRestMenuLocationsController::new)",
+    "cases": [
+      "taxonomy-api:rest-menu-locations-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:WP_REST_Menu_Locations_Controller::get_collection_params": {
+    "rust": "wp-includes/wprs-rest/src/registries.rs (WpRestMenuLocationsController::get_collection_params)",
+    "cases": [
+      "taxonomy-api:rest-menu-locations-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:WP_REST_Menu_Locations_Controller::get_item_permissions_check": {
+    "rust": "wp-includes/wprs-rest/src/registries.rs (WpRestMenuLocationsController::get_item_permissions_check)",
+    "cases": [
+      "taxonomy-api:rest-menu-locations-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:WP_REST_Menu_Locations_Controller::get_item_schema": {
+    "rust": "wp-includes/wprs-rest/src/registries.rs (WpRestMenuLocationsController::get_item_schema)",
+    "cases": [
+      "taxonomy-api:rest-menu-locations-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:WP_REST_Menu_Locations_Controller::get_items_permissions_check": {
+    "rust": "wp-includes/wprs-rest/src/registries.rs (WpRestMenuLocationsController::get_items_permissions_check)",
+    "cases": [
+      "taxonomy-api:rest-menu-locations-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:WP_REST_Menu_Locations_Controller::prepare_links": {
+    "rust": "wp-includes/wprs-rest/src/registries.rs (WpRestMenuLocationsController::prepare_links)",
+    "cases": [
+      "taxonomy-api:rest-menu-locations-controller"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php:WP_REST_Menu_Locations_Controller::register_routes": {
+    "rust": "wp-includes/wprs-rest/src/registries.rs (WpRestMenuLocationsController::register_routes)",
+    "cases": [
+      "taxonomy-api:rest-menu-locations-controller"
+    ]
   }
 }

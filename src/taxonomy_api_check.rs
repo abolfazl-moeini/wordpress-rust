@@ -18920,6 +18920,194 @@ fn dispatch(
             put(&mut out, "prep_custom_injected", prep_custom_injected);
             Value::Array(out)
         }
+        "rest_menu_locations_controller_probe" => {
+            use std::sync::{Arc, Mutex};
+            use wprs_rest::RestContext;
+            use wprs_rest::registries::WpRestMenuLocationsController;
+
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+
+            let mut ctrl = WpRestMenuLocationsController::new();
+
+            // 1. __construct + register_routes
+            let routes = ctrl.register_routes();
+            let has_col_route = routes
+                .get(&Key::from_bytes(b"/wp/v2/menu-locations".to_vec()))
+                .is_some();
+            let has_item_route = routes
+                .get(&Key::from_bytes(
+                    b"/wp/v2/menu-locations/(?P<location>[\\w-]+)".to_vec(),
+                ))
+                .is_some();
+
+            // 2. get_items_permissions_check + get_item_permissions_check + rest_menu_read_access
+            ctx.set_current_user(0);
+            let perm_items_anon_code = match ctrl
+                .get_items_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            let perm_item_anon_code = match ctrl
+                .get_item_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_item_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+
+            let read_access_seen = Arc::new(Mutex::new(false));
+            let read_access_seen_c = Arc::clone(&read_access_seen);
+            ctx.hooks.add(
+                "rest_menu_read_access",
+                "probe_ra",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                        *read_access_seen_c.lock().unwrap() = true;
+                        Value::Bool(true)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let perm_items_filtered = match ctrl
+                .get_items_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            ctx.hooks.remove("rest_menu_read_access", "probe_ra", 10);
+
+            ctx.set_current_user(1);
+            let perm_items_admin = match ctrl
+                .get_items_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            let perm_item_admin = match ctrl
+                .get_item_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_item_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            ctx.set_current_user(0);
+
+            // 3. prepare_links
+            let links = ctrl
+                .prepare_links(ctx, "primary")
+                .map_err(|_| QueryError::Unsupported("prepare_links"))?;
+
+            // 4. get_item_schema
+            let schema = ctrl.get_item_schema();
+            let schema_title = schema
+                .get(&Key::from_bytes(b"title".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let schema_type = schema
+                .get(&Key::from_bytes(b"type".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let mut schema_prop_keys = PhpArray::new();
+            if let Some(Value::Array(props)) = schema.get(&Key::from_bytes(b"properties".to_vec()))
+            {
+                for (i, (k, _)) in props.iter().enumerate() {
+                    let kv = match k {
+                        Key::String(b) => Value::String(b.clone()),
+                        Key::Int(n) => Value::Int(*n),
+                    };
+                    schema_prop_keys.insert(Key::Int(i as i64), kv);
+                }
+            }
+
+            // 5. get_collection_params
+            let col_params = ctrl.get_collection_params();
+            let (col_ctx_default, col_ctx_enum) =
+                match col_params.get(&Key::from_bytes(b"context".to_vec())) {
+                    Some(Value::Array(c)) => (
+                        c.get(&Key::from_bytes(b"default".to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                        c.get(&Key::from_bytes(b"enum".to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                    ),
+                    _ => (Value::Null, Value::Null),
+                };
+
+            // 6. rest_prepare_menu_location filter
+            let prep_loc_seen = Arc::new(Mutex::new(false));
+            let prep_loc_seen_c = Arc::clone(&prep_loc_seen);
+            ctx.hooks.add(
+                "rest_prepare_menu_location",
+                "probe_pl",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *prep_loc_seen_c.lock().unwrap() = true;
+                        let mut data = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        data.insert(
+                            Key::from_bytes(b"injected".to_vec()),
+                            Value::String(b"yes".to_vec()),
+                        );
+                        Value::Array(data)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let prep_resp = ctrl.apply_rest_prepare_menu_location(
+                ctx,
+                Value::Array(PhpArray::new()),
+                Value::Null,
+                Value::Null,
+            );
+            ctx.hooks
+                .remove("rest_prepare_menu_location", "probe_pl", 10);
+            let prep_injected = match &prep_resp {
+                Value::Array(a) => a
+                    .get(&Key::from_bytes(b"injected".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "has_col_route", Value::Bool(has_col_route));
+            put(&mut out, "has_item_route", Value::Bool(has_item_route));
+            put(&mut out, "perm_items_anon_code", perm_items_anon_code);
+            put(&mut out, "perm_item_anon_code", perm_item_anon_code);
+            put(
+                &mut out,
+                "read_access_seen",
+                Value::Bool(*read_access_seen.lock().unwrap()),
+            );
+            put(&mut out, "perm_items_filtered", perm_items_filtered);
+            put(&mut out, "perm_items_admin", perm_items_admin);
+            put(&mut out, "perm_item_admin", perm_item_admin);
+            put(&mut out, "links", Value::Array(links));
+            put(&mut out, "schema_title", schema_title);
+            put(&mut out, "schema_type", schema_type);
+            put(&mut out, "schema_prop_keys", Value::Array(schema_prop_keys));
+            put(&mut out, "col_ctx_default", col_ctx_default);
+            put(&mut out, "col_ctx_enum", col_ctx_enum);
+            put(
+                &mut out,
+                "prep_loc_seen",
+                Value::Bool(*prep_loc_seen.lock().unwrap()),
+            );
+            put(&mut out, "prep_injected", prep_injected);
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
