@@ -369,6 +369,9 @@ def cases(native, root, local, binary, config, selected):
     if selected is None or selected == 'theme:tags-formatting-hooks':
         items = [{'path': '/?p=1', 'ops': FORMATTING_HOOK_OPS, 'the_post': True}]
         out.append(_run(native, root, local, binary, config, 'theme:tags-formatting-hooks', FORMATTING_HOOK_OPS, True, items))
+    if selected is None or selected == 'theme:tags-cron-hooks':
+        items = [{'path': '/', 'ops': CRON_HOOK_OPS, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-cron-hooks', CRON_HOOK_OPS, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
@@ -814,6 +817,11 @@ FORMATTING_HOOK_OPS = [
     _op('wprs_formatting_hooks', {'op': 'formatting_escaping_and_sanitize'}),
     _op('wprs_formatting_hooks', {'op': 'formatting_texturize_and_clickable'}),
     _op('wprs_formatting_hooks', {'op': 'formatting_excerpt_and_emoji'}),
+]
+
+CRON_HOOK_OPS = [
+    _op('wprs_cron_hooks', {'op': 'cron_schedule_and_query_hooks'}),
+    _op('wprs_cron_hooks', {'op': 'cron_spawn_request_hooks'}),
 ]
 
 

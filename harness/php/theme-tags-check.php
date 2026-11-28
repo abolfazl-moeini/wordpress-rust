@@ -2479,6 +2479,141 @@ function wprs_formatting_hooks($sc) {
     throw new RuntimeException('unknown formatting_hooks op: ' . $op);
 }
 
+/** Differential check for all 13 remaining wp-includes/cron.php hooks. */
+function wprs_cron_hooks($sc) {
+    $op = $sc['op'] ?? '';
+    $saved_cron = get_option('cron', false);
+    try {
+        if ('cron_schedule_and_query_hooks' === $op) {
+            update_option('cron', ['version' => 2], true);
+
+            $cb_cs = static function ($schedules) {
+                $schedules['wprs_custom'] = ['interval' => 123, 'display' => 'Every 123s'];
+                return $schedules;
+            };
+            add_filter('cron_schedules', $cb_cs, 20, 1);
+            $schedules = wp_get_schedules();
+            $has_custom = isset($schedules['wprs_custom']);
+
+            $cb_pse = static fn() => false;
+            add_filter('pre_schedule_event', $cb_pse, 20, 3);
+            $pre_sched_res = (false === wp_schedule_single_event(3000000000, 'wprs_blocked_hook', [], false));
+            remove_filter('pre_schedule_event', $cb_pse, 20);
+
+            $seen_sched = [];
+            $cb_se = static function ($event) use (&$seen_sched) {
+                if (is_object($event) && isset($event->hook)) {
+                    $seen_sched[] = (string) $event->hook;
+                }
+                return $event;
+            };
+            add_filter('schedule_event', $cb_se, 20, 1);
+            $sched_ok = (true === wp_schedule_event(3000000100, 'wprs_custom', 'wprs_test_hook', [], false));
+            remove_filter('schedule_event', $cb_se, 20);
+
+            $cb_wns = static fn($ts) => (int) $ts + 5;
+            $cb_gs = static fn($s) => (string) $s . '_filtered';
+            add_filter('wp_next_scheduled', $cb_wns, 20, 4);
+            add_filter('get_schedule', $cb_gs, 20, 3);
+            $next_val = (int) wp_next_scheduled('wprs_test_hook', []);
+            $sched_name = (string) wp_get_schedule('wprs_test_hook', []);
+            remove_filter('wp_next_scheduled', $cb_wns, 20);
+            remove_filter('get_schedule', $cb_gs, 20);
+
+            $cb_pgse = static fn() => false;
+            add_filter('pre_get_scheduled_event', $cb_pgse, 20, 4);
+            $pgse_res = (false === wp_get_scheduled_event('wprs_test_hook', [], null));
+            remove_filter('pre_get_scheduled_event', $cb_pgse, 20);
+
+            $cb_pgrcj = static fn() => [12345 => 'stub'];
+            add_filter('pre_get_ready_cron_jobs', $cb_pgrcj, 20, 1);
+            $ready = wp_get_ready_cron_jobs();
+            $pgrcj_val = is_array($ready) && isset($ready[12345]) ? (string) $ready[12345] : '';
+            remove_filter('pre_get_ready_cron_jobs', $cb_pgrcj, 20);
+
+            $cb_pre = static fn() => true;
+            add_filter('pre_reschedule_event', $cb_pre, 20, 3);
+            $pre_res = (true === wp_reschedule_event(3000000100, 'wprs_custom', 'wprs_test_hook', [], false));
+            remove_filter('pre_reschedule_event', $cb_pre, 20);
+
+            $cb_pue = static fn() => false;
+            add_filter('pre_unschedule_event', $cb_pue, 20, 5);
+            $pue_res = (false === wp_unschedule_event(3000000100, 'wprs_test_hook', [], false));
+            remove_filter('pre_unschedule_event', $cb_pue, 20);
+
+            $cb_pcsh = static fn() => 7;
+            add_filter('pre_clear_scheduled_hook', $cb_pcsh, 20, 4);
+            $pcsh_res = (int) wp_clear_scheduled_hook('wprs_test_hook', [], false);
+            remove_filter('pre_clear_scheduled_hook', $cb_pcsh, 20);
+
+            $cb_puh = static fn() => 9;
+            add_filter('pre_unschedule_hook', $cb_puh, 20, 3);
+            $puh_res = (int) wp_unschedule_hook('wprs_test_hook', false);
+            remove_filter('pre_unschedule_hook', $cb_puh, 20);
+
+            remove_filter('cron_schedules', $cb_cs, 20);
+
+            return [
+                'has_custom' => $has_custom,
+                'pre_sched_res' => $pre_sched_res,
+                'seen_sched' => $seen_sched,
+                'sched_ok' => $sched_ok,
+                'next_val' => $next_val,
+                'sched_name' => $sched_name,
+                'pgse_res' => $pgse_res,
+                'pgrcj_val' => $pgrcj_val,
+                'pre_res' => $pre_res,
+                'pue_res' => $pue_res,
+                'pcsh_res' => $pcsh_res,
+                'puh_res' => $puh_res,
+            ];
+        }
+        if ('cron_spawn_request_hooks' === $op) {
+            update_option('cron', ['version' => 2], true);
+            wp_schedule_single_event(1000000000, 'wprs_due_hook', [], false);
+            delete_transient('doing_cron');
+
+            $ssl_url = '';
+            $cb_ssl = static function ($verify, $url = '') use (&$ssl_url) {
+                $ssl_url = (string) $url;
+                return true;
+            };
+            $req_seen = null;
+            $cb_cr = static function ($req, $key2) use (&$req_seen) {
+                $req_seen = [
+                    'url' => (string) ($req['url'] ?? ''),
+                    'key' => (string) ($req['key'] ?? ''),
+                    'key2' => (string) $key2,
+                    'sslverify' => (bool) ($req['args']['sslverify'] ?? false),
+                    'blocking' => (bool) ($req['args']['blocking'] ?? true),
+                ];
+                return $req;
+            };
+            $cb_http = static fn() => ['response' => ['code' => 200], 'body' => ''];
+
+            add_filter('https_local_ssl_verify', $cb_ssl, 20, 2);
+            add_filter('cron_request', $cb_cr, 20, 2);
+            add_filter('pre_http_request', $cb_http, 20, 3);
+            try {
+                $spawned = (bool) spawn_cron(1700000000.5);
+            } finally {
+                remove_filter('https_local_ssl_verify', $cb_ssl, 20);
+                remove_filter('cron_request', $cb_cr, 20);
+                remove_filter('pre_http_request', $cb_http, 20);
+                delete_transient('doing_cron');
+            }
+            return [
+                'spawned' => $spawned,
+                'ssl_url' => $ssl_url,
+                'req' => $req_seen,
+            ];
+        }
+        throw new RuntimeException('unknown cron_hooks op: ' . $op);
+    } finally {
+        update_option('cron', $saved_cron, true);
+    }
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

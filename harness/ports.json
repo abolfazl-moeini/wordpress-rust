@@ -76447,5 +76447,112 @@
     "cases": [
       "theme:tags-formatting-hooks"
     ]
+  },
+  "hook:wp-includes/cron.php:cron_schedules": {
+    "status": "verified",
+    "rust": "wprs::cron_api::wp_get_schedules",
+    "cases": [
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_schedule_event": {
+    "status": "verified",
+    "rust": "wprs::cron_api::wp_schedule_single_event / wp_schedule_event",
+    "cases": [
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:schedule_event": {
+    "status": "verified",
+    "rust": "wprs::cron_api::wp_schedule_single_event / wp_schedule_event",
+    "cases": [
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_reschedule_event": {
+    "status": "verified",
+    "rust": "wprs::cron_api::wp_reschedule_event",
+    "cases": [
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_unschedule_event": {
+    "status": "verified",
+    "rust": "wprs::cron_api::wp_unschedule_event",
+    "cases": [
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_clear_scheduled_hook": {
+    "status": "verified",
+    "rust": "wprs::cron_api::wp_clear_scheduled_hook",
+    "cases": [
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_unschedule_hook": {
+    "status": "verified",
+    "rust": "wprs::cron_api::wp_unschedule_hook",
+    "cases": [
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_get_scheduled_event": {
+    "status": "verified",
+    "rust": "wprs::cron_api::wp_get_scheduled_event",
+    "cases": [
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_get_ready_cron_jobs": {
+    "status": "verified",
+    "rust": "wprs::cron_api::wp_get_ready_cron_jobs",
+    "cases": [
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:wp_next_scheduled": {
+    "status": "verified",
+    "rust": "wprs::cron_api::wp_next_scheduled",
+    "cases": [
+      "theme:tags-cron-hooks"
+    ]
+  },
+  "hook:wp-includes/cron.php:get_schedule": {
+    "status": "verified",
+    "rust": "wprs::cron_api::wp_get_schedule",
+    "cases": [
+      "theme:tags-cron-hooks"
+    ]
+  },
+  "hook:wp-includes/cron.php:cron_request": {
+    "status": "verified",
+    "rust": "wprs::cron_api::spawn_cron",
+    "cases": [
+      "theme:tags-cron-hooks"
+    ]
+  },
+  "hook:wp-includes/cron.php:https_local_ssl_verify": {
+    "status": "verified",
+    "rust": "wprs::cron_api::spawn_cron",
+    "cases": [
+      "theme:tags-cron-hooks"
+    ]
+  },
+  "function:wp-includes/cron.php:spawn_cron": {
+    "status": "verified",
+    "rust": "wprs::cron_api::spawn_cron",
+    "cases": [
+      "theme:tags-cron-hooks"
+    ]
   }
 }

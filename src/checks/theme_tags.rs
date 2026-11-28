@@ -10,6 +10,8 @@ use std::path::Path;
 use std::sync::Arc;
 use wprs_theme::classic::{self, datetime, general};
 
+#[path = "cron_hooks.rs"]
+mod cron_hooks;
 #[path = "customize_api.rs"]
 mod customize_api;
 #[path = "feed_hooks.rs"]
@@ -224,6 +226,9 @@ fn call(
         }
         "wprs_formatting_hooks" => {
             formatting_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_cron_hooks" => {
+            cron_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
