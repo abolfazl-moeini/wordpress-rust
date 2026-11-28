@@ -7,7 +7,7 @@
 //! directory or reach WordPress.org (`run: None`, or the refusals below)
 //! fail explicitly.
 
-use super::format::{arg_string, truthy};
+use super::format::{Formatter, arg_string, truthy};
 use super::{Assoc, Cli, Command, Halt, Param};
 
 const FORMAT: Param = Param {
@@ -16,6 +16,36 @@ const FORMAT: Param = Param {
     options: &["table", "csv", "json", "yaml"],
     default: Some("table"),
 };
+
+const LIST_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "csv", "count", "json", "yaml"],
+    default: Some("table"),
+};
+
+const LIST_STATUS: Param = Param {
+    name: "status",
+    desc: "Filter the output by plugin status.",
+    options: &["active", "active-network", "dropin", "inactive", "must-use"],
+    default: None,
+};
+
+const AUTO_UPDATES_STATUS_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "csv", "json", "yaml", "count"],
+    default: Some("table"),
+};
+
+const PLUGIN_OBJ_FIELDS: &[&str] = &[
+    "name",
+    "status",
+    "update",
+    "version",
+    "update_version",
+    "auto_update",
+];
 
 pub(super) static COMMANDS: &[Command] = &[
     Command {
@@ -31,6 +61,27 @@ pub(super) static COMMANDS: &[Command] = &[
         synopsis: "<command>",
         params: &[],
         run: None,
+    },
+    Command {
+        path: "plugin auto-updates disable",
+        alias: None,
+        synopsis: "[<plugin>...] [--all] [--enabled-only]",
+        params: &[],
+        run: Some(auto_updates_disable),
+    },
+    Command {
+        path: "plugin auto-updates enable",
+        alias: None,
+        synopsis: "[<plugin>...] [--all] [--disabled-only]",
+        params: &[],
+        run: Some(auto_updates_enable),
+    },
+    Command {
+        path: "plugin auto-updates status",
+        alias: None,
+        synopsis: "[<plugin>...] [--all] [--enabled-only] [--disabled-only] [--field=<field>] [--format=<format>]",
+        params: &[AUTO_UPDATES_STATUS_FORMAT],
+        run: Some(auto_updates_status),
     },
     Command {
         path: "plugin deactivate",
@@ -78,8 +129,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "plugin list",
         alias: None,
         synopsis: "[--<field>=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>] [--status=<status>] [--skip-update-check] [--recently-active]",
-        params: &[],
-        run: None,
+        params: &[LIST_FORMAT, LIST_STATUS],
+        run: Some(list),
     },
     Command {
         path: "plugin path",
@@ -274,4 +325,51 @@ fn status(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
         }
         None => Err(super::unsupported("`wp plugin status` without a plugin")),
     }
+}
+
+/// Plugin_Command::list_ (CommandWithUpgrade::_list): empty compiled-in plugin
+/// catalog, with offline wp_update_plugins() refresh unless --skip-update-check.
+fn list(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    if !flag(assoc, "skip-update-check") {
+        update_check(cli)?;
+    }
+    Formatter::new(assoc, PLUGIN_OBJ_FIELDS)
+        .prefix("plugin")
+        .display_items(cli, Vec::new())
+}
+
+/// Plugin_AutoUpdates_Command::enable.
+fn auto_updates_enable(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let Some(args) = optional_args_and_all(cli, args, assoc, "installed")? else {
+        return Ok(());
+    };
+    get_many(cli, &args);
+    Err(cli.error("No plugins provided to enable auto-updates for."))
+}
+
+/// Plugin_AutoUpdates_Command::disable.
+fn auto_updates_disable(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let Some(args) = optional_args_and_all(cli, args, assoc, "installed")? else {
+        return Ok(());
+    };
+    get_many(cli, &args);
+    Err(cli.error("No plugins provided to disable auto-updates for."))
+}
+
+/// Plugin_AutoUpdates_Command::status.
+fn auto_updates_status(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let enabled_only = flag(assoc, "enabled-only");
+    let disabled_only = flag(assoc, "disabled-only");
+    if enabled_only && disabled_only {
+        return Err(cli.error(
+            "--enabled-only and --disabled-only are mutually exclusive and cannot be used at the same time.",
+        ));
+    }
+    let Some(args) = optional_args_and_all(cli, args, assoc, "installed")? else {
+        return Ok(());
+    };
+    get_many(cli, &args);
+    Formatter::new(assoc, &["name", "status"])
+        .prefix("plugin")
+        .display_items(cli, Vec::new())
 }

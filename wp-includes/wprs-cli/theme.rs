@@ -15,6 +15,13 @@ const FORMAT: Param = Param {
     default: Some("table"),
 };
 
+const AUTO_UPDATES_STATUS_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "csv", "json", "yaml", "count"],
+    default: Some("table"),
+};
+
 pub(super) static COMMANDS: &[Command] = &[
     Command {
         path: "theme activate",
@@ -31,6 +38,27 @@ pub(super) static COMMANDS: &[Command] = &[
         run: None,
     },
     Command {
+        path: "theme auto-updates disable",
+        alias: None,
+        synopsis: "[<theme>...] [--all] [--enabled-only]",
+        params: &[],
+        run: Some(auto_updates_disable),
+    },
+    Command {
+        path: "theme auto-updates enable",
+        alias: None,
+        synopsis: "[<theme>...] [--all] [--disabled-only]",
+        params: &[],
+        run: Some(auto_updates_enable),
+    },
+    Command {
+        path: "theme auto-updates status",
+        alias: None,
+        synopsis: "[<theme>...] [--all] [--enabled-only] [--disabled-only] [--field=<field>] [--format=<format>]",
+        params: &[AUTO_UPDATES_STATUS_FORMAT],
+        run: Some(auto_updates_status),
+    },
+    Command {
         path: "theme delete",
         alias: None,
         synopsis: "[<theme>...] [--all] [--force]",
@@ -42,14 +70,14 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<theme> [--network]",
         params: &[],
-        run: None,
+        run: Some(multisite_only),
     },
     Command {
         path: "theme enable",
         alias: None,
         synopsis: "<theme> [--network] [--activate]",
         params: &[],
-        run: None,
+        run: Some(multisite_only),
     },
     Command {
         path: "theme get",
@@ -368,4 +396,292 @@ fn activate(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> 
     } else {
         Err(cli.error(&format!("Could not switch to '{name}' theme.")))
     }
+}
+
+/// Theme_Command::enable / disable: both refuse on single-site installs.
+fn multisite_only(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    Err(cli.error("This is not a multisite installation."))
+}
+
+/// ParseThemeNameInput::check_optional_args_and_all() (default verb 'install').
+fn check_optional_args_and_all(
+    cli: &mut Cli,
+    args: &[String],
+    all: bool,
+) -> Result<Option<Vec<String>>, Halt> {
+    let args: Vec<String> = if all {
+        installed(cli)?
+            .into_iter()
+            .map(|t| t.stylesheet.to_string())
+            .collect()
+    } else {
+        args.to_vec()
+    };
+    if args.is_empty() {
+        if !all {
+            return Err(cli.error("Please specify one or more themes, or use --all."));
+        }
+        cli.success("No themes installed.");
+        return Ok(None);
+    }
+    Ok(Some(args))
+}
+
+/// WP_CLI\Fetchers\Theme::get_many(): warns for each missing theme and
+/// reproduces Theme::get()'s cumulative `$this->msg .= " Did you mean ...?"`.
+fn fetch_many(
+    cli: &mut Cli,
+    args: &[String],
+) -> Result<Vec<crate::admin::themes::Installed>, Halt> {
+    let mut items = Vec::new();
+    let mut msg = String::from("The '%s' theme could not be found.");
+    for name in args {
+        let existing = installed(cli)?;
+        if let Some(theme) = existing.iter().find(|t| t.stylesheet == name) {
+            items.push(*theme);
+            continue;
+        }
+        let lower: Vec<String> = existing
+            .iter()
+            .map(|t| t.stylesheet.to_lowercase())
+            .collect();
+        let target = name.to_lowercase();
+        let options: Vec<&str> = lower.iter().map(String::as_str).collect();
+        let inexact = if options.contains(&target.as_str()) {
+            target
+        } else {
+            super::suggestion(&target, &options).to_string()
+        };
+        if !inexact.is_empty() {
+            msg.push_str(&format!(" Did you mean '{inexact}'?"));
+        }
+        cli.warning(&msg.replacen("%s", name, 1));
+    }
+    Ok(items)
+}
+
+fn load_auto_updates(cli: &mut Cli) -> Result<PhpArray, Halt> {
+    match wprs_options::site::get(&mut cli.ctx, "auto_update_themes", Value::Bool(false))
+        .map_err(|e| admin_error(e.to_string()))?
+    {
+        Value::Bool(false) => Ok(PhpArray::new()),
+        Value::Array(a) => Ok(a),
+        _ => Err(super::unsupported("non-array auto_update_themes")),
+    }
+}
+
+fn has_theme(auto_updates: &PhpArray, stylesheet: &str) -> bool {
+    auto_updates
+        .iter()
+        .any(|(_, v)| matches!(v, Value::String(s) if s == stylesheet.as_bytes()))
+}
+
+fn push_string(array: &mut PhpArray, value: &str) {
+    let next_key = array
+        .iter()
+        .filter_map(|(k, _)| match k {
+            Key::Int(i) => Some(*i),
+            _ => None,
+        })
+        .max()
+        .map_or(0, |m| if m < 0 { 0 } else { m + 1 });
+    array.insert(Key::Int(next_key), Value::String(value.as_bytes().to_vec()));
+}
+
+/// PHP array_diff( $auto_updates, [ $stylesheet ] ): preserves array keys.
+fn remove_theme(auto_updates: &PhpArray, stylesheet: &str) -> PhpArray {
+    let mut out = PhpArray::new();
+    for (k, v) in auto_updates.iter() {
+        let matches = match v {
+            Value::String(s) => s == stylesheet.as_bytes(),
+            _ => false,
+        };
+        if !matches {
+            out.insert(k.clone(), v.clone());
+        }
+    }
+    out
+}
+
+/// WP_CLI\Utils\report_batch_operation_results() for enable/disable.
+fn report_batch_results(
+    cli: &mut Cli,
+    noun: &str,
+    past: &str,
+    past_upper: &str,
+    total: usize,
+    successes: usize,
+    failures: usize,
+) -> Result<(), Halt> {
+    let plural_noun = format!("{noun}s");
+    if failures > 0 {
+        if successes > 0 {
+            Err(cli.error(&format!(
+                "Only {past} {successes} of {total} {plural_noun}."
+            )))
+        } else {
+            Err(cli.error(&format!("No {plural_noun} {past}.")))
+        }
+    } else if successes > 0 {
+        cli.success(&format!(
+            "{past_upper} {successes} of {total} {plural_noun}."
+        ));
+        Ok(())
+    } else {
+        let label = if total > 1 {
+            let mut chars = plural_noun.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        } else {
+            let mut chars = noun.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        };
+        cli.success(&format!("{label} already {past}."));
+        Ok(())
+    }
+}
+
+/// Theme_AutoUpdates_Command::enable.
+fn auto_updates_enable(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let all = flag(assoc, "all");
+    let disabled_only = flag(assoc, "disabled-only");
+    let Some(args) = check_optional_args_and_all(cli, args, all)? else {
+        return Ok(());
+    };
+    let themes = fetch_many(cli, &args)?;
+    let mut auto_updates = load_auto_updates(cli)?;
+    let mut count = 0usize;
+    let mut successes = 0usize;
+    for theme in themes {
+        let enabled = has_theme(&auto_updates, theme.stylesheet);
+        if disabled_only && enabled {
+            continue;
+        }
+        count += 1;
+        if enabled {
+            cli.warning(&format!(
+                "Auto-updates already enabled for theme {}.",
+                theme.stylesheet
+            ));
+        } else {
+            push_string(&mut auto_updates, theme.stylesheet);
+            successes += 1;
+        }
+    }
+    if count == 0 {
+        return Err(cli.error("No themes provided to enable auto-updates for."));
+    }
+    wprs_options::site::update(
+        &mut cli.ctx,
+        "auto_update_themes",
+        Value::Array(auto_updates),
+    )
+    .map_err(|e| admin_error(e.to_string()))?;
+    report_batch_results(
+        cli,
+        "theme auto-update",
+        "enabled",
+        "Enabled",
+        count,
+        successes,
+        count - successes,
+    )
+}
+
+/// Theme_AutoUpdates_Command::disable.
+fn auto_updates_disable(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let all = flag(assoc, "all");
+    let enabled_only = flag(assoc, "enabled-only");
+    let Some(args) = check_optional_args_and_all(cli, args, all)? else {
+        return Ok(());
+    };
+    let themes = fetch_many(cli, &args)?;
+    let mut auto_updates = load_auto_updates(cli)?;
+    let mut count = 0usize;
+    let mut successes = 0usize;
+    for theme in themes {
+        let enabled = has_theme(&auto_updates, theme.stylesheet);
+        if enabled_only && !enabled {
+            continue;
+        }
+        count += 1;
+        if !enabled {
+            cli.warning(&format!(
+                "Auto-updates already disabled for theme {}.",
+                theme.stylesheet
+            ));
+        } else {
+            auto_updates = remove_theme(&auto_updates, theme.stylesheet);
+            successes += 1;
+        }
+    }
+    if count == 0 {
+        return Err(cli.error("No themes provided to disable auto-updates for."));
+    }
+    if !auto_updates.is_empty() {
+        wprs_options::site::update(
+            &mut cli.ctx,
+            "auto_update_themes",
+            Value::Array(auto_updates),
+        )
+        .map_err(|e| admin_error(e.to_string()))?;
+    } else {
+        wprs_options::site::delete(&mut cli.ctx, "auto_update_themes")
+            .map_err(|e| admin_error(e.to_string()))?;
+    }
+    report_batch_results(
+        cli,
+        "theme auto-update",
+        "disabled",
+        "Disabled",
+        count,
+        successes,
+        count - successes,
+    )
+}
+
+/// Theme_AutoUpdates_Command::status.
+fn auto_updates_status(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let all = flag(assoc, "all");
+    let enabled_only = flag(assoc, "enabled-only");
+    let disabled_only = flag(assoc, "disabled-only");
+    if enabled_only && disabled_only {
+        return Err(cli.error(
+            "--enabled-only and --disabled-only are mutually exclusive and cannot be used at the same time.",
+        ));
+    }
+    let Some(args) = check_optional_args_and_all(cli, args, all)? else {
+        return Ok(());
+    };
+    let themes = fetch_many(cli, &args)?;
+    let auto_updates = load_auto_updates(cli)?;
+    let mut results = Vec::new();
+    for theme in themes {
+        let enabled = has_theme(&auto_updates, theme.stylesheet);
+        if (enabled_only && !enabled) || (disabled_only && enabled) {
+            continue;
+        }
+        let mut item = PhpArray::new();
+        item.insert(
+            Key::from_bytes(b"name".to_vec()),
+            Value::String(theme.stylesheet.as_bytes().to_vec()),
+        );
+        item.insert(
+            Key::from_bytes(b"status".to_vec()),
+            Value::String(
+                if enabled { "enabled" } else { "disabled" }
+                    .as_bytes()
+                    .to_vec(),
+            ),
+        );
+        results.push(item);
+    }
+    Formatter::new(assoc, &["name", "status"])
+        .prefix("theme")
+        .display_items(cli, results)
 }
