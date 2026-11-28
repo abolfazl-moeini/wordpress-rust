@@ -193,23 +193,23 @@ mod tests {
         for (function, corpus) in [
             (
                 "wp_strip_all_tags",
-                include_str!("../harness/golden/wp_strip_all_tags.json"),
+                include_str!("../../harness/golden/wp_strip_all_tags.json"),
             ),
             (
                 "wp_pre_kses_less_than",
-                include_str!("../harness/golden/wp_pre_kses_less_than.json"),
+                include_str!("../../harness/golden/wp_pre_kses_less_than.json"),
             ),
             (
                 "_sanitize_text_fields",
-                include_str!("../harness/golden/_sanitize_text_fields.json"),
+                include_str!("../../harness/golden/_sanitize_text_fields.json"),
             ),
             (
                 "sanitize_text_field",
-                include_str!("../harness/golden/sanitize_text_field.json"),
+                include_str!("../../harness/golden/sanitize_text_field.json"),
             ),
             (
                 "sanitize_textarea_field",
-                include_str!("../harness/golden/sanitize_textarea_field.json"),
+                include_str!("../../harness/golden/sanitize_textarea_field.json"),
             ),
         ] {
             let document: Json = serde_json::from_str(corpus).unwrap();
@@ -234,25 +234,25 @@ mod tests {
                 "_canonical_charset",
                 "functions.php",
                 2048,
-                include_str!("../harness/golden/_canonical_charset.json"),
+                include_str!("../../harness/golden/_canonical_charset.json"),
             ),
             (
                 "_wp_specialchars",
                 "formatting.php",
                 4096,
-                include_str!("../harness/golden/_wp_specialchars.json"),
+                include_str!("../../harness/golden/_wp_specialchars.json"),
             ),
             (
                 "esc_html",
                 "formatting.php",
                 2080,
-                include_str!("../harness/golden/esc_html.json"),
+                include_str!("../../harness/golden/esc_html.json"),
             ),
             (
                 "esc_attr",
                 "formatting.php",
                 2080,
-                include_str!("../harness/golden/esc_attr.json"),
+                include_str!("../../harness/golden/esc_attr.json"),
             ),
         ] {
             let document: Json = serde_json::from_str(text).unwrap();

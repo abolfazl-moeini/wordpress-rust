@@ -530,7 +530,7 @@ mod tests {
     #[test]
     fn pinned_wordpress_option_read_programs() {
         let document: Json =
-            serde_json::from_str(include_str!("../harness/golden/options.json")).unwrap();
+            serde_json::from_str(include_str!("../../harness/golden/options.json")).unwrap();
         assert_eq!(document["reference_version"], "7.1.4");
         assert_eq!(document["source"], "wp-includes/option.php");
         assert_eq!(document["stored_format_contract"], "SPEC5.3");

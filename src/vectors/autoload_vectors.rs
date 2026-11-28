@@ -84,7 +84,7 @@ mod tests {
     #[test]
     fn pinned_wordpress_autoload_policy_programs() {
         let document: Json =
-            serde_json::from_str(include_str!("../harness/golden/autoload.json")).unwrap();
+            serde_json::from_str(include_str!("../../harness/golden/autoload.json")).unwrap();
         assert_eq!(document["reference_version"], "7.1.4");
         assert_eq!(document["source"], "wp-includes/option.php");
         let cases = document["cases"].as_array().unwrap();

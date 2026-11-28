@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn pinned_wordpress_hook_programs() {
         let document: Json =
-            serde_json::from_str(include_str!("../harness/golden/hooks.json")).unwrap();
+            serde_json::from_str(include_str!("../../harness/golden/hooks.json")).unwrap();
         assert_eq!(document["reference_version"], "7.1.4");
         let cases = document["cases"].as_array().unwrap();
         assert_eq!(cases.len(), 212);

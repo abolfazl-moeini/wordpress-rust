@@ -98,7 +98,7 @@ mod tests {
     #[test]
     fn pinned_wordpress_cache_programs() {
         let document: Json =
-            serde_json::from_str(include_str!("../harness/golden/cache.json")).unwrap();
+            serde_json::from_str(include_str!("../../harness/golden/cache.json")).unwrap();
         assert_eq!(document["reference_version"], "7.1.4");
         assert_eq!(
             document["source"],

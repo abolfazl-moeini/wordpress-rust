@@ -1429,9 +1429,10 @@ mod tests {
     use super::*;
     #[test]
     fn pinned_wordpress_protocol_state() {
-        let doc: Json =
-            serde_json::from_str(include_str!("../harness/golden/wp_allowed_protocols.json"))
-                .unwrap();
+        let doc: Json = serde_json::from_str(include_str!(
+            "../../harness/golden/wp_allowed_protocols.json"
+        ))
+        .unwrap();
         let cases = doc["cases"].as_array().unwrap();
         assert_eq!(cases.len(), 18);
         for case in cases {
@@ -1446,14 +1447,14 @@ mod tests {
     #[test]
     fn pinned_wordpress_url_escaping() {
         for (function, corpus) in [
-            ("esc_url", include_str!("../harness/golden/esc_url.json")),
+            ("esc_url", include_str!("../../harness/golden/esc_url.json")),
             (
                 "sanitize_url",
-                include_str!("../harness/golden/sanitize_url.json"),
+                include_str!("../../harness/golden/sanitize_url.json"),
             ),
             (
                 "esc_url_raw",
-                include_str!("../harness/golden/esc_url_raw.json"),
+                include_str!("../../harness/golden/esc_url_raw.json"),
             ),
         ] {
             let document: Json = serde_json::from_str(corpus).unwrap();
@@ -1476,27 +1477,27 @@ mod tests {
         for (function, corpus) in [
             (
                 "_deep_replace",
-                include_str!("../harness/golden/_deep_replace.json"),
+                include_str!("../../harness/golden/_deep_replace.json"),
             ),
             (
                 "wp_kses_no_null",
-                include_str!("../harness/golden/wp_kses_no_null.json"),
+                include_str!("../../harness/golden/wp_kses_no_null.json"),
             ),
             (
                 "wp_kses_decode_entities",
-                include_str!("../harness/golden/wp_kses_decode_entities.json"),
+                include_str!("../../harness/golden/wp_kses_decode_entities.json"),
             ),
             (
                 "wp_kses_bad_protocol",
-                include_str!("../harness/golden/wp_kses_bad_protocol.json"),
+                include_str!("../../harness/golden/wp_kses_bad_protocol.json"),
             ),
             (
                 "wp_kses_bad_protocol_once",
-                include_str!("../harness/golden/wp_kses_bad_protocol_once.json"),
+                include_str!("../../harness/golden/wp_kses_bad_protocol_once.json"),
             ),
             (
                 "wp_kses_bad_protocol_once2",
-                include_str!("../harness/golden/wp_kses_bad_protocol_once2.json"),
+                include_str!("../../harness/golden/wp_kses_bad_protocol_once2.json"),
             ),
         ] {
             let document: Json = serde_json::from_str(corpus).unwrap();
@@ -1517,7 +1518,7 @@ mod tests {
     #[test]
     fn pinned_wordpress_url_parser() {
         let document: Json =
-            serde_json::from_str(include_str!("../harness/golden/wp_parse_url.json")).unwrap();
+            serde_json::from_str(include_str!("../../harness/golden/wp_parse_url.json")).unwrap();
         assert_eq!(document["reference_version"], "7.1.4");
         assert_eq!(document["function"], "wp_parse_url");
         assert_eq!(document["reference"], "wp-includes/http.php::wp_parse_url");

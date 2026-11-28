@@ -295,11 +295,11 @@ mod tests {
         for (function, text) in [
             (
                 "wp_kses_normalize_entities",
-                include_str!("../harness/golden/wp_kses_normalize_entities.json"),
+                include_str!("../../harness/golden/wp_kses_normalize_entities.json"),
             ),
             (
                 "valid_unicode",
-                include_str!("../harness/golden/valid_unicode.json"),
+                include_str!("../../harness/golden/valid_unicode.json"),
             ),
         ] {
             let document: Json = serde_json::from_str(text).unwrap();
@@ -325,9 +325,10 @@ mod tests {
 
     #[test]
     fn pinned_wordpress_request_charset_caching() {
-        let document: Json =
-            serde_json::from_str(include_str!("../harness/golden/wp_check_invalid_utf8.json"))
-                .unwrap();
+        let document: Json = serde_json::from_str(include_str!(
+            "../../harness/golden/wp_check_invalid_utf8.json"
+        ))
+        .unwrap();
         assert_eq!(document["reference_version"], "7.1.4");
         assert_eq!(document["function"], "wp_check_invalid_utf8");
         assert_eq!(
@@ -353,17 +354,17 @@ mod tests {
             (
                 "wp_is_valid_utf8",
                 "wp-includes/utf8.php",
-                include_str!("../harness/golden/wp_is_valid_utf8.json"),
+                include_str!("../../harness/golden/wp_is_valid_utf8.json"),
             ),
             (
                 "wp_scrub_utf8",
                 "wp-includes/utf8.php",
-                include_str!("../harness/golden/wp_scrub_utf8.json"),
+                include_str!("../../harness/golden/wp_scrub_utf8.json"),
             ),
             (
                 "_is_utf8_charset",
                 "wp-includes/compat.php",
-                include_str!("../harness/golden/_is_utf8_charset.json"),
+                include_str!("../../harness/golden/_is_utf8_charset.json"),
             ),
         ] {
             let document: Json = serde_json::from_str(path).unwrap();
@@ -389,9 +390,12 @@ mod tests {
         for (function, source) in [
             (
                 "sanitize_email",
-                include_str!("../harness/golden/sanitize_email.json"),
+                include_str!("../../harness/golden/sanitize_email.json"),
             ),
-            ("is_email", include_str!("../harness/golden/is_email.json")),
+            (
+                "is_email",
+                include_str!("../../harness/golden/is_email.json"),
+            ),
         ] {
             let document: Json = serde_json::from_str(source).unwrap();
             assert_eq!(document["reference_version"], "7.1.4");
@@ -417,7 +421,8 @@ mod tests {
     #[test]
     fn pinned_wordpress_option_sanitizer_programs() {
         let document: Json =
-            serde_json::from_str(include_str!("../harness/golden/sanitize-option.json")).unwrap();
+            serde_json::from_str(include_str!("../../harness/golden/sanitize-option.json"))
+                .unwrap();
         assert_eq!(document["reference_version"], "7.1.4");
         assert_eq!(
             document["source"],

@@ -255,9 +255,10 @@ mod tests {
     use super::*;
     #[test]
     fn pinned_block_attribute_filtering_and_callbacks() {
-        let document: Json =
-            serde_json::from_str(include_str!("../harness/golden/filter_block_content.json"))
-                .unwrap();
+        let document: Json = serde_json::from_str(include_str!(
+            "../../harness/golden/filter_block_content.json"
+        ))
+        .unwrap();
         let cases = document["cases"].as_array().unwrap();
         assert_eq!(cases.len(), 512);
         let mut failures = Vec::new();
@@ -298,7 +299,7 @@ mod tests {
         // Native output envelopes are deeper than the actual 512-deep JSON.
         stacker::grow(32 * 1024 * 1024, || {
             let mut decoder = serde_json::Deserializer::from_str(include_str!(
-                "../harness/golden/parse_blocks.json"
+                "../../harness/golden/parse_blocks.json"
             ));
             decoder.disable_recursion_limit();
             let document: Json =
