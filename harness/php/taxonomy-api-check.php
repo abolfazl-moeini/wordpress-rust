@@ -8878,6 +8878,148 @@ endforeach;
             ];
             break;
         }
+        case 'sitemaps_providers_test': {
+            // 1. WP_Sitemaps_Posts::__construct & get_object_subtypes + wp_sitemaps_post_types
+            $posts_prov = new WP_Sitemaps_Posts();
+            $rp_name = new ReflectionProperty($posts_prov, 'name');
+            $rp_name->setAccessible(true);
+            $rp_ot = new ReflectionProperty($posts_prov, 'object_type');
+            $rp_ot->setAccessible(true);
+            $posts_ctor = [
+                'name' => $rp_name->getValue($posts_prov),
+                'object_type' => $rp_ot->getValue($posts_prov),
+            ];
+
+            $posts_subtypes_default = array_keys($posts_prov->get_object_subtypes());
+            $pt_cb = static function ($post_types) {
+                unset($post_types['page']);
+                return $post_types;
+            };
+            add_filter('wp_sitemaps_post_types', $pt_cb, 10, 1);
+            $posts_subtypes_filtered = array_keys($posts_prov->get_object_subtypes());
+            $posts_url_list_excluded = $posts_prov->get_url_list(1, 'page');
+            remove_filter('wp_sitemaps_post_types', $pt_cb, 10);
+
+            // 2. WP_Sitemaps_Posts::get_posts_query_args + wp_sitemaps_posts_query_args
+            $rm_pqa = new ReflectionMethod($posts_prov, 'get_posts_query_args');
+            $rm_pqa->setAccessible(true);
+            $posts_qargs_default = $rm_pqa->invoke($posts_prov, 'post');
+            $pqa_cb = static function ($args, $post_type) {
+                if ($post_type === 'post') {
+                    $args['order'] = 'DESC';
+                    $args['posts_per_page'] = 2;
+                }
+                return $args;
+            };
+            add_filter('wp_sitemaps_posts_query_args', $pqa_cb, 10, 2);
+            $posts_qargs_filtered = $rm_pqa->invoke($posts_prov, 'post');
+            remove_filter('wp_sitemaps_posts_query_args', $pqa_cb, 10);
+
+            // 3. WP_Sitemaps_Posts::get_url_list + pre_url_list + show_on_front_entry + posts_entry
+            $ppre_cb = static function ($url_list, $post_type, $page_num) {
+                return [['loc' => "https://example.org/pre-{$post_type}-{$page_num}"]];
+            };
+            add_filter('wp_sitemaps_posts_pre_url_list', $ppre_cb, 10, 3);
+            $posts_pre_urls = $posts_prov->get_url_list(2, 'post');
+            remove_filter('wp_sitemaps_posts_pre_url_list', $ppre_cb, 10);
+
+            $pfront_cb = static function ($entry) {
+                $entry['changefreq'] = 'daily';
+                return $entry;
+            };
+            $pentry_cb = static function ($entry, $post, $post_type) {
+                $entry['priority'] = "0.8-{$post_type}-{$post->ID}";
+                return $entry;
+            };
+            add_filter('wp_sitemaps_posts_show_on_front_entry', $pfront_cb, 10, 1);
+            add_filter('wp_sitemaps_posts_entry', $pentry_cb, 10, 3);
+            $posts_page_urls = $posts_prov->get_url_list(1, 'page');
+            $posts_post_urls = $posts_prov->get_url_list(1, 'post');
+            remove_filter('wp_sitemaps_posts_show_on_front_entry', $pfront_cb, 10);
+            remove_filter('wp_sitemaps_posts_entry', $pentry_cb, 10);
+
+            // 4. WP_Sitemaps_Posts::get_max_num_pages + wp_sitemaps_posts_pre_max_num_pages
+            $posts_max_empty = $posts_prov->get_max_num_pages('');
+            $posts_max_post = $posts_prov->get_max_num_pages('post');
+            $posts_max_page = $posts_prov->get_max_num_pages('page');
+            $pmax_cb = static function ($max, $post_type) {
+                return $post_type === 'post' ? 9 : $max;
+            };
+            add_filter('wp_sitemaps_posts_pre_max_num_pages', $pmax_cb, 10, 2);
+            $posts_max_pre = $posts_prov->get_max_num_pages('post');
+            remove_filter('wp_sitemaps_posts_pre_max_num_pages', $pmax_cb, 10);
+
+            // 5. WP_Sitemaps_Users::__construct & get_users_query_args + wp_sitemaps_users_query_args
+            $users_prov = new WP_Sitemaps_Users();
+            $ru_name = new ReflectionProperty($users_prov, 'name');
+            $ru_name->setAccessible(true);
+            $ru_ot = new ReflectionProperty($users_prov, 'object_type');
+            $ru_ot->setAccessible(true);
+            $users_ctor = [
+                'name' => $ru_name->getValue($users_prov),
+                'object_type' => $ru_ot->getValue($users_prov),
+            ];
+
+            $rm_uqa = new ReflectionMethod($users_prov, 'get_users_query_args');
+            $rm_uqa->setAccessible(true);
+            $users_qargs_default = $rm_uqa->invoke($users_prov);
+            $uqa_cb = static function ($args) {
+                $args['number'] = 5;
+                return $args;
+            };
+            add_filter('wp_sitemaps_users_query_args', $uqa_cb, 10, 1);
+            $users_qargs_filtered = $rm_uqa->invoke($users_prov);
+            remove_filter('wp_sitemaps_users_query_args', $uqa_cb, 10);
+
+            // 6. WP_Sitemaps_Users::get_url_list + pre_url_list + users_entry
+            $upre_cb = static function ($url_list, $page_num) {
+                return [['loc' => "https://example.org/pre-user-{$page_num}"]];
+            };
+            add_filter('wp_sitemaps_users_pre_url_list', $upre_cb, 10, 2);
+            $users_pre_urls = $users_prov->get_url_list(3);
+            remove_filter('wp_sitemaps_users_pre_url_list', $upre_cb, 10);
+
+            $uentry_cb = static function ($entry, $user) {
+                $entry['priority'] = "0.5-{$user->ID}";
+                return $entry;
+            };
+            add_filter('wp_sitemaps_users_entry', $uentry_cb, 10, 2);
+            $users_urls = $users_prov->get_url_list(1);
+            remove_filter('wp_sitemaps_users_entry', $uentry_cb, 10);
+
+            // 7. WP_Sitemaps_Users::get_max_num_pages + wp_sitemaps_users_pre_max_num_pages
+            $users_max_default = $users_prov->get_max_num_pages();
+            $umax_cb = static function ($max) {
+                return 4;
+            };
+            add_filter('wp_sitemaps_users_pre_max_num_pages', $umax_cb, 10, 1);
+            $users_max_pre = $users_prov->get_max_num_pages();
+            remove_filter('wp_sitemaps_users_pre_max_num_pages', $umax_cb, 10);
+
+            $val = [
+                'posts_ctor' => $posts_ctor,
+                'posts_subtypes_default' => $posts_subtypes_default,
+                'posts_subtypes_filtered' => $posts_subtypes_filtered,
+                'posts_url_list_excluded' => $posts_url_list_excluded,
+                'posts_qargs_default' => $posts_qargs_default,
+                'posts_qargs_filtered' => $posts_qargs_filtered,
+                'posts_pre_urls' => $posts_pre_urls,
+                'posts_page_urls' => $posts_page_urls,
+                'posts_post_urls' => $posts_post_urls,
+                'posts_max_empty' => $posts_max_empty,
+                'posts_max_post' => $posts_max_post,
+                'posts_max_page' => $posts_max_page,
+                'posts_max_pre' => $posts_max_pre,
+                'users_ctor' => $users_ctor,
+                'users_qargs_default' => $users_qargs_default,
+                'users_qargs_filtered' => $users_qargs_filtered,
+                'users_pre_urls' => $users_pre_urls,
+                'users_urls' => $users_urls,
+                'users_max_default' => $users_max_default,
+                'users_max_pre' => $users_max_pre,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

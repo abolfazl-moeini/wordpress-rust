@@ -18,6 +18,7 @@ use wprs_query::Row;
 use wprs_query::wp_query::WpQuery;
 
 pub mod api;
+pub mod providers;
 
 const SITEMAP_XSL: &str = include_str!("sitemaps/sitemap.xsl");
 const INDEX_XSL: &str = include_str!("sitemaps/sitemap-index.xsl");

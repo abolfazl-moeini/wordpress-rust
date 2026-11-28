@@ -17045,6 +17045,333 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "sitemaps_providers_test" => {
+            use wprs_feeds::sitemaps::providers::{WpSitemapsPosts, WpSitemapsUsers};
+
+            let fe = |e: wprs_feeds::FeedError| {
+                let _ = e;
+                QueryError::Unsupported("feed")
+            };
+            let str_vec = |v: &[String]| -> Value {
+                let mut arr = PhpArray::new();
+                for (i, s) in v.iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), text(s));
+                }
+                Value::Array(arr)
+            };
+            let entries_val = |v: &[PhpArray]| -> Value {
+                let mut arr = PhpArray::new();
+                for (i, e) in v.iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), Value::Array(e.clone()));
+                }
+                Value::Array(arr)
+            };
+
+            // 1. WP_Sitemaps_Posts::__construct & get_object_subtypes + wp_sitemaps_post_types
+            let posts_prov = WpSitemapsPosts::new();
+            let mut posts_ctor = PhpArray::new();
+            put(&mut posts_ctor, "name", text(posts_prov.name));
+            put(&mut posts_ctor, "object_type", text(posts_prov.object_type));
+
+            let posts_subtypes_default = posts_prov.get_object_subtype_names(ctx).map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_post_types",
+                "sp_pt_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        arr.remove(&Key::from_bytes(b"page".to_vec()));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let posts_subtypes_filtered = posts_prov.get_object_subtype_names(ctx).map_err(fe)?;
+            let posts_url_list_excluded = posts_prov.get_url_list(ctx, 1, "page").map_err(fe)?;
+            ctx.hooks().remove("wp_sitemaps_post_types", "sp_pt_cb", 10);
+
+            // 2. WP_Sitemaps_Posts::get_posts_query_args + wp_sitemaps_posts_query_args
+            let posts_qargs_default = posts_prov.get_posts_query_args(ctx, "post").map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_posts_query_args",
+                "sp_pqa_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let pt = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if pt == "post" {
+                            put(&mut arr, "order", text("DESC"));
+                            put(&mut arr, "posts_per_page", Value::Int(2));
+                        }
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let posts_qargs_filtered = posts_prov.get_posts_query_args(ctx, "post").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_query_args", "sp_pqa_cb", 10);
+
+            // 3. WP_Sitemaps_Posts::get_url_list + pre_url_list + show_on_front_entry + posts_entry
+            ctx.hooks().add(
+                "wp_sitemaps_posts_pre_url_list",
+                "sp_ppre_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let pt = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let pg = args.get(2).map_or(0, Value::to_int);
+                        let mut e = PhpArray::new();
+                        put(
+                            &mut e,
+                            "loc",
+                            text(&format!("https://example.org/pre-{pt}-{pg}")),
+                        );
+                        let mut list = PhpArray::new();
+                        list.insert(Key::Int(0), Value::Array(e));
+                        Value::Array(list)
+                    }),
+                },
+            );
+            let posts_pre_urls = posts_prov.get_url_list(ctx, 2, "post").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_pre_url_list", "sp_ppre_cb", 10);
+
+            ctx.hooks().add(
+                "wp_sitemaps_posts_show_on_front_entry",
+                "sp_pfront_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        put(&mut arr, "changefreq", text("daily"));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "wp_sitemaps_posts_entry",
+                "sp_pentry_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let pid = match args.get(1) {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"ID".to_vec()))
+                                .map_or(0, Value::to_int),
+                            _ => 0,
+                        };
+                        let pt = args
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        put(&mut arr, "priority", text(&format!("0.8-{pt}-{pid}")));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let posts_page_urls = posts_prov.get_url_list(ctx, 1, "page").map_err(fe)?;
+            let posts_post_urls = posts_prov.get_url_list(ctx, 1, "post").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_show_on_front_entry", "sp_pfront_cb", 10);
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_entry", "sp_pentry_cb", 10);
+
+            // 4. WP_Sitemaps_Posts::get_max_num_pages + wp_sitemaps_posts_pre_max_num_pages
+            let posts_max_empty = posts_prov.get_max_num_pages(ctx, "").map_err(fe)?;
+            let posts_max_post = posts_prov.get_max_num_pages(ctx, "post").map_err(fe)?;
+            let posts_max_page = posts_prov.get_max_num_pages(ctx, "page").map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_posts_pre_max_num_pages",
+                "sp_pmax_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let pt = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if pt == "post" {
+                            Value::Int(9)
+                        } else {
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }
+                    }),
+                },
+            );
+            let posts_max_pre = posts_prov.get_max_num_pages(ctx, "post").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_pre_max_num_pages", "sp_pmax_cb", 10);
+
+            // 5. WP_Sitemaps_Users::__construct & get_users_query_args + wp_sitemaps_users_query_args
+            let users_prov = WpSitemapsUsers::new();
+            let mut users_ctor = PhpArray::new();
+            put(&mut users_ctor, "name", text(users_prov.name));
+            put(&mut users_ctor, "object_type", text(users_prov.object_type));
+
+            let users_qargs_default = users_prov.get_users_query_args(ctx).map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_users_query_args",
+                "sp_uqa_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        put(&mut arr, "number", Value::Int(5));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let users_qargs_filtered = users_prov.get_users_query_args(ctx).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_users_query_args", "sp_uqa_cb", 10);
+
+            // 6. WP_Sitemaps_Users::get_url_list + pre_url_list + users_entry
+            ctx.hooks().add(
+                "wp_sitemaps_users_pre_url_list",
+                "sp_upre_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let pg = args.get(1).map_or(0, Value::to_int);
+                        let mut e = PhpArray::new();
+                        put(
+                            &mut e,
+                            "loc",
+                            text(&format!("https://example.org/pre-user-{pg}")),
+                        );
+                        let mut list = PhpArray::new();
+                        list.insert(Key::Int(0), Value::Array(e));
+                        Value::Array(list)
+                    }),
+                },
+            );
+            let users_pre_urls = users_prov.get_url_list(ctx, 3, "").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_users_pre_url_list", "sp_upre_cb", 10);
+
+            ctx.hooks().add(
+                "wp_sitemaps_users_entry",
+                "sp_uentry_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let uid = match args.get(1) {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"ID".to_vec()))
+                                .map_or(0, Value::to_int),
+                            _ => 0,
+                        };
+                        put(&mut arr, "priority", text(&format!("0.5-{uid}")));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let users_urls = users_prov.get_url_list(ctx, 1, "").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_users_entry", "sp_uentry_cb", 10);
+
+            // 7. WP_Sitemaps_Users::get_max_num_pages + wp_sitemaps_users_pre_max_num_pages
+            let users_max_default = users_prov.get_max_num_pages(ctx, "").map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_users_pre_max_num_pages",
+                "sp_umax_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, _args| Value::Int(4)),
+                },
+            );
+            let users_max_pre = users_prov.get_max_num_pages(ctx, "").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_users_pre_max_num_pages", "sp_umax_cb", 10);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "posts_ctor", Value::Array(posts_ctor));
+            put(
+                &mut out,
+                "posts_subtypes_default",
+                str_vec(&posts_subtypes_default),
+            );
+            put(
+                &mut out,
+                "posts_subtypes_filtered",
+                str_vec(&posts_subtypes_filtered),
+            );
+            put(
+                &mut out,
+                "posts_url_list_excluded",
+                entries_val(&posts_url_list_excluded),
+            );
+            put(
+                &mut out,
+                "posts_qargs_default",
+                Value::Array(posts_qargs_default),
+            );
+            put(
+                &mut out,
+                "posts_qargs_filtered",
+                Value::Array(posts_qargs_filtered),
+            );
+            put(&mut out, "posts_pre_urls", entries_val(&posts_pre_urls));
+            put(&mut out, "posts_page_urls", entries_val(&posts_page_urls));
+            put(&mut out, "posts_post_urls", entries_val(&posts_post_urls));
+            put(&mut out, "posts_max_empty", Value::Int(posts_max_empty));
+            put(&mut out, "posts_max_post", Value::Int(posts_max_post));
+            put(&mut out, "posts_max_page", Value::Int(posts_max_page));
+            put(&mut out, "posts_max_pre", Value::Int(posts_max_pre));
+            put(&mut out, "users_ctor", Value::Array(users_ctor));
+            put(
+                &mut out,
+                "users_qargs_default",
+                Value::Array(users_qargs_default),
+            );
+            put(
+                &mut out,
+                "users_qargs_filtered",
+                Value::Array(users_qargs_filtered),
+            );
+            put(&mut out, "users_pre_urls", entries_val(&users_pre_urls));
+            put(&mut out, "users_urls", entries_val(&users_urls));
+            put(&mut out, "users_max_default", Value::Int(users_max_default));
+            put(&mut out, "users_max_pre", Value::Int(users_max_pre));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

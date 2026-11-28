@@ -1,6 +1,7 @@
 //! Public Sitemaps API (`wp-includes/sitemaps.php`) and core classes:
 //! `WP_Sitemaps`, `WP_Sitemaps_Index`, `WP_Sitemaps_Provider`,
 //! `WP_Sitemaps_Registry`, `WP_Sitemaps_Renderer`, and `WP_Sitemaps_Stylesheet`.
+use super::providers::{WpSitemapsPosts, WpSitemapsUsers};
 use super::{
     Entry, INDEX_XSL, Provider, SITEMAP_XSL, STYLESHEET_CSS, entry, esc_xml, filtered_entry,
     home_url, interpolate, key, language_attributes, option_bytes, require_english, simplexml_text,
@@ -116,11 +117,7 @@ impl SitemapProvider {
         ctx: &mut C,
     ) -> Result<Vec<String>, FeedError> {
         match self {
-            Self::Posts => Ok(Provider::Posts
-                .subtypes(ctx)?
-                .into_iter()
-                .map(str::to_owned)
-                .collect()),
+            Self::Posts => WpSitemapsPosts::new().get_object_subtype_names(ctx),
             Self::Taxonomies => Ok(Provider::Taxonomies
                 .subtypes(ctx)?
                 .into_iter()
@@ -138,9 +135,9 @@ impl SitemapProvider {
         object_subtype: &str,
     ) -> Result<i64, FeedError> {
         match self {
-            Self::Posts => Provider::Posts.max_num_pages(ctx, object_subtype),
+            Self::Posts => WpSitemapsPosts::new().get_max_num_pages(ctx, object_subtype),
             Self::Taxonomies => Provider::Taxonomies.max_num_pages(ctx, object_subtype),
-            Self::Users => Provider::Users.max_num_pages(ctx, object_subtype),
+            Self::Users => WpSitemapsUsers::new().get_max_num_pages(ctx, object_subtype),
             Self::Custom(c) => Ok(c
                 .pages_by_subtype
                 .iter()
@@ -157,9 +154,15 @@ impl SitemapProvider {
         object_subtype: &[u8],
     ) -> Result<Vec<Entry>, FeedError> {
         match self {
-            Self::Posts => Provider::Posts.url_list(ctx, page_num, object_subtype),
+            Self::Posts => {
+                let st = String::from_utf8_lossy(object_subtype);
+                WpSitemapsPosts::new().get_url_list(ctx, page_num, &st)
+            }
             Self::Taxonomies => Provider::Taxonomies.url_list(ctx, page_num, object_subtype),
-            Self::Users => Provider::Users.url_list(ctx, page_num, object_subtype),
+            Self::Users => {
+                let st = String::from_utf8_lossy(object_subtype);
+                WpSitemapsUsers::new().get_url_list(ctx, page_num, &st)
+            }
             Self::Custom(c) => {
                 let st = String::from_utf8_lossy(object_subtype);
                 Ok(c.urls_by_subtype_page
