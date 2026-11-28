@@ -2367,6 +2367,8 @@ dependencies = [
 name = "wprs-model"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "chrono-tz",
  "wprs-auth",
  "wprs-cache",
  "wprs-db",

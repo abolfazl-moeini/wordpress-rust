@@ -670,6 +670,171 @@ function wprs_customize_api($sc) {
             'caps_other' => $caps_other,
         ];
     }
+    if ($op === 'date_time_control') {
+        require_once ABSPATH . WPINC . '/class-wp-customize-control.php';
+        require_once ABSPATH . WPINC . '/customize/class-wp-customize-date-time-control.php';
+        $mgr = new WP_Customize_Manager();
+        $ctrl = new WP_Customize_Date_Time_Control($mgr, 'dt_ctrl', [
+            'min_year' => 2000, 'max_year' => 2050, 'allow_past_date' => false,
+            'include_time' => true, 'twelve_hour_format' => false,
+        ]);
+        $full = $ctrl->json();
+        $j = [
+            'type' => $full['type'], 'maxYear' => $full['maxYear'], 'minYear' => $full['minYear'],
+            'allowPastDate' => $full['allowPastDate'], 'twelveHourFormat' => $full['twelveHourFormat'],
+            'includeTime' => $full['includeTime'],
+        ];
+        $months = $ctrl->get_month_choices();
+        $offsets = array_map([$ctrl, 'format_gmt_offset'], [-5.5, -5.0, 0.0, 5.75, 9.25]);
+        $saved_tz = get_option('timezone_string');
+        $saved_off = get_option('gmt_offset');
+        try {
+            update_option('timezone_string', '');
+            update_option('gmt_offset', 0);
+            $tz_utc = $ctrl->get_timezone_info();
+            update_option('gmt_offset', -5);
+            $tz_off = $ctrl->get_timezone_info();
+            $bad_tz_cb = static fn() => 'Not/A_Zone';
+            add_filter('pre_option_timezone_string', $bad_tz_cb, 10, 1);
+            $tz_bad = $ctrl->get_timezone_info();
+            remove_filter('pre_option_timezone_string', $bad_tz_cb, 10);
+            update_option('timezone_string', 'UTC');
+            $tz_named = $ctrl->get_timezone_info();
+        } finally {
+            update_option('timezone_string', $saved_tz);
+            update_option('gmt_offset', $saved_off);
+        }
+        return [
+            'json' => $j, 'months' => $months, 'offsets' => $offsets,
+            'tz_utc' => $tz_utc, 'tz_off' => $tz_off, 'tz_bad' => $tz_bad, 'tz_named' => $tz_named,
+        ];
+    }
+    if ($op === 'controls_and_sections') {
+        require_once ABSPATH . WPINC . '/class-wp-customize-control.php';
+        require_once ABSPATH . WPINC . '/class-wp-customize-section.php';
+        require_once ABSPATH . WPINC . '/class-wp-customize-panel.php';
+        require_once ABSPATH . WPINC . '/class-wp-customize-widgets.php';
+        require_once ABSPATH . WPINC . '/customize/class-wp-customize-sidebar-section.php';
+        require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-location-control.php';
+        require_once ABSPATH . WPINC . '/customize/class-wp-sidebar-block-editor-control.php';
+        require_once ABSPATH . WPINC . '/customize/class-wp-widget-area-customize-control.php';
+        require_once ABSPATH . WPINC . '/customize/class-wp-widget-form-customize-control.php';
+        require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-control.php';
+        require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-item-control.php';
+        require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menus-panel.php';
+
+        $mgr = new WP_Customize_Manager();
+        if (empty($mgr->widgets)) { $mgr->widgets = new WP_Customize_Widgets($mgr); }
+        $sec = new WP_Customize_Sidebar_Section($mgr, 'sidebar-widgets-sidebar-1', ['sidebar_id' => 'sidebar-1']);
+        $sec_full = $sec->json();
+        $sec_json = ['type' => $sec_full['type'], 'sidebarId' => $sec_full['sidebarId']];
+        $sec_active_no = $sec->active_callback();
+        $rp_sb = new ReflectionProperty($mgr->widgets, 'rendered_sidebars');
+        $rp_sb->setAccessible(true);
+        $rp_sb->setValue($mgr->widgets, ['sidebar-1' => true]);
+        $sec_active_yes = $sec->active_callback();
+
+        $mgr->add_setting('nav_menu_locations[primary]', ['default' => '42']);
+        $loc = new WP_Customize_Nav_Menu_Location_Control($mgr, 'nav_menu_locations[primary]', [
+            'location_id' => 'primary',
+            'label' => 'Primary Menu',
+            'description' => 'Choose a menu.',
+            'choices' => ['0' => '— Select —', '42' => 'Main Nav'],
+            'settings' => 'nav_menu_locations[primary]',
+        ]);
+        $loc->to_json();
+        $loc_json = ['type' => $loc->json['type'], 'locationId' => $loc->json['locationId']];
+        // Clear settings on $loc? Keep value via setting default by re-building without link attr:
+        $loc->settings = [];
+        // Render with selected value '42' via anonymous setting stub:
+        $stub_val = '42';
+        $stub_setting = new class($stub_val) {
+            public $id = '';
+            private $v;
+            public function __construct(&$v) { $this->v = &$v; }
+            public function value() { return $this->v; }
+        };
+        $loc->settings = ['default' => $stub_setting];
+        ob_start(); $loc->render_content(); $loc_html_selected = trim(ob_get_clean());
+        $stub_val = '0';
+        ob_start(); $loc->render_content(); $loc_html_empty_val = trim(ob_get_clean());
+        $loc->choices = [];
+        ob_start(); $loc->render_content(); $loc_html_no_choices = ob_get_clean();
+
+        $dep_calls = [];
+        $cb_dep = static function ($fn, $rep, $ver) use (&$dep_calls) { $dep_calls[] = [$fn, $rep, $ver]; };
+        add_filter('deprecated_file_trigger_error', '__return_false');
+        require_once ABSPATH . WPINC . '/customize/class-wp-customize-new-menu-control.php';
+        add_action('deprecated_function_run', $cb_dep, 10, 3);
+        try {
+            $nmc = new WP_Customize_New_Menu_Control($mgr, 'new_menu_ctrl');
+            ob_start(); $nmc->render_content(); $nmc_html = trim(ob_get_clean());
+            $panel = new WP_Customize_Nav_Menus_Panel($mgr, 'nav_menus');
+            $cols = $panel->wp_nav_menu_manage_columns();
+        } finally {
+            remove_action('deprecated_function_run', $cb_dep, 10);
+        }
+
+        $sbec = new WP_Sidebar_Block_Editor_Control($mgr, 'sidebars_widgets[sidebar-1]');
+        ob_start(); $sbec->render_content(); $sbec_html = ob_get_clean();
+
+        $wac = new WP_Widget_Area_Customize_Control($mgr, 'sidebars_widgets[sidebar-1]', ['sidebar_id' => 'sidebar-1']);
+        $wac->to_json();
+        $wac_json = ['type' => $wac->json['type'], 'sidebar_id' => $wac->json['sidebar_id']];
+        ob_start(); $wac->render_content(); $wac_html = trim(ob_get_clean());
+
+        $wfc = new WP_Widget_Form_Customize_Control($mgr, 'widget_search[2]', [
+            'widget_id' => 'search-2', 'widget_id_base' => 'search', 'sidebar_id' => 'sidebar-1',
+            'width' => 250, 'height' => 200, 'is_wide' => false,
+        ]);
+        $wfc_json = [
+            'type' => $wfc->type, 'widget_id' => $wfc->widget_id, 'widget_id_base' => $wfc->widget_id_base,
+            'sidebar_id' => $wfc->sidebar_id, 'width' => $wfc->width, 'height' => $wfc->height, 'is_wide' => $wfc->is_wide,
+        ];
+        ob_start(); $wfc->render_content(); $wfc_html = ob_get_clean();
+        $rp_rw = new ReflectionProperty($mgr->widgets, 'rendered_widgets');
+        $rp_rw->setAccessible(true);
+        $rp_rw->setValue($mgr->widgets, ['search-2' => true]);
+        $wfc_active = $wfc->active_callback();
+
+        $nm_ctl = new WP_Customize_Nav_Menu_Control($mgr, 'nav_menu[77]');
+        $nm_ctl->setting = (object) ['term_id' => 77];
+        $nm_full = $nm_ctl->json();
+        $nav_menu_json = ['type' => $nm_full['type'], 'menu_id' => $nm_full['menu_id']];
+
+        $nmi_ctl = new WP_Customize_Nav_Menu_Item_Control($mgr, 'nav_menu_item[99]');
+        $nmi_ctl->setting = (object) ['post_id' => 99];
+        $nmi_full = $nmi_ctl->json();
+        $item_json = ['type' => $nmi_full['type'], 'menu_item_id' => $nmi_full['menu_item_id']];
+        $cf_fired = 0;
+        $cb_cf = static function () use (&$cf_fired) { $cf_fired++; };
+        add_action('wp_nav_menu_item_custom_fields_customize_template', $cb_cf, 10, 0);
+        ob_start(); $nmi_ctl->content_template(); ob_end_clean();
+        remove_action('wp_nav_menu_item_custom_fields_customize_template', $cb_cf, 10);
+
+        return [
+            'sec_json' => $sec_json,
+            'sec_active' => [$sec_active_yes, $sec_active_no],
+            'loc_json' => $loc_json,
+            'loc_html_selected' => $loc_html_selected,
+            'loc_html_empty_val' => $loc_html_empty_val,
+            'loc_html_no_choices' => $loc_html_no_choices,
+            'nmc_type' => $nmc->type,
+            'nmc_html' => $nmc_html,
+            'cols' => $cols,
+            'dep_calls' => $dep_calls,
+            'sbec_type' => $sbec->type,
+            'sbec_html' => $sbec_html,
+            'wac_json' => $wac_json,
+            'wac_html' => $wac_html,
+            'wfc_json' => $wfc_json,
+            'wfc_html' => $wfc_html,
+            'wfc_active' => $wfc_active,
+            'nav_menu_json' => $nav_menu_json,
+            'item_json' => $item_json,
+            'custom_fields_fired' => $cf_fired,
+        ];
+    }
     throw new RuntimeException('unknown customize_api op: ' . $op);
 }
 /** One _wp_batch_update_comment_type() / _wp_check_for_scheduled_update_comment_type() scenario (see comment_maintenance.rs). */

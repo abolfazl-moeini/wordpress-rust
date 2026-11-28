@@ -3,6 +3,11 @@
 use crate::Ctx;
 use serde_json::{Value as Json, json};
 use std::sync::{Arc, Mutex};
+use wprs_model::customize::controls::{
+    DateTimeControl, NavMenuItemControl, NavMenuLocationControl, NewMenuControl,
+    SidebarBlockEditorControl, SidebarSection, WidgetAreaCustomizeControl,
+    WidgetFormCustomizeControl, nav_menu_control_json, nav_menus_panel_manage_columns,
+};
 use wprs_model::customize::manager::{CustomizeManager, filter_setting_update};
 use wprs_model::customize::selective_refresh::{CustomizePartial, CustomizeSelectiveRefresh};
 use wprs_php::{Key, PhpArray, Value};
@@ -503,6 +508,154 @@ pub fn run(ctx: &mut Ctx, args: &[Json]) -> Result<Json, String> {
                 "stylesheet_root": mgr.get_stylesheet_root(),
                 "caps_cs": caps_cs,
                 "caps_other": caps_other,
+            }))
+        }
+        "date_time_control" => {
+            let ctrl = DateTimeControl {
+                min_year: 2000,
+                max_year: 2050,
+                allow_past_date: false,
+                include_time: true,
+                twelve_hour_format: false,
+                ..Default::default()
+            };
+            let j = ctrl.json(PhpArray::new());
+            let months = DateTimeControl::get_month_choices();
+            let offsets: Vec<String> = [-5.5, -5.0, 0.0, 5.75, 9.25]
+                .into_iter()
+                .map(DateTimeControl::format_gmt_offset)
+                .collect();
+            let tz_utc = DateTimeControl::get_timezone_info("", 0, 1_700_000_000);
+            let tz_off = DateTimeControl::get_timezone_info("", -5, 1_700_000_000);
+            let tz_bad = DateTimeControl::get_timezone_info("Not/A_Zone", 0, 1_700_000_000);
+            let tz_named = DateTimeControl::get_timezone_info("UTC", 0, 1_700_000_000);
+            Ok(json!({
+                "json": value_to_json(&Value::Array(j)),
+                "months": value_to_json(&Value::Array(months)),
+                "offsets": offsets,
+                "tz_utc": value_to_json(&Value::Array(tz_utc)),
+                "tz_off": value_to_json(&Value::Array(tz_off)),
+                "tz_bad": value_to_json(&Value::Array(tz_bad)),
+                "tz_named": value_to_json(&Value::Array(tz_named)),
+            }))
+        }
+        "controls_and_sections" => {
+            let sec = SidebarSection::new("sidebar-1");
+            let sec_json = sec.json(PhpArray::new());
+            let sec_active_yes = sec.active_callback(|id| id == "sidebar-1");
+            let sec_active_no = sec.active_callback(|_| false);
+
+            let mut loc = NavMenuLocationControl::new("primary");
+            loc.label = "Primary Menu".to_owned();
+            loc.description = "Choose a menu.".to_owned();
+            loc.choices = vec![
+                ("0".to_owned(), "— Select —".to_owned()),
+                ("42".to_owned(), "Main Nav".to_owned()),
+            ];
+            loc.value = "42".to_owned();
+            loc.link_attr = "data-customize-setting-key-link=\"default\"".to_owned();
+            let loc_json = loc.to_json(PhpArray::new());
+            let loc_html_selected = loc.render_content(ctx);
+            loc.value = "0".to_owned();
+            let loc_html_empty_val = loc.render_content(ctx);
+            loc.choices.clear();
+            let loc_html_no_choices = loc.render_content(ctx);
+
+            let dep_calls = Arc::new(Mutex::new(Vec::<Vec<String>>::new()));
+            let dref = Arc::clone(&dep_calls);
+            ctx.hooks.add(
+                "deprecated_function_run",
+                "wprs_ctl_dep",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, a| {
+                        let row: Vec<String> = a
+                            .iter()
+                            .take(3)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .collect();
+                        if let Ok(mut g) = dref.lock() {
+                            g.push(row);
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let nmc = NewMenuControl::new(ctx, "new_menu_ctrl");
+            let nmc_html = nmc.render_content(ctx);
+            let cols = nav_menus_panel_manage_columns(ctx);
+            ctx.hooks
+                .remove("deprecated_function_run", "wprs_ctl_dep", 10);
+
+            let sbec = SidebarBlockEditorControl::new("sidebars_widgets[sidebar-1]");
+            let sbec_html = sbec.render_content();
+
+            let wac = WidgetAreaCustomizeControl::new("sidebars_widgets[sidebar-1]", "sidebar-1");
+            let wac_json = wac.to_json(PhpArray::new());
+            let wac_html = wac.render_content(ctx);
+
+            let mut wfc = WidgetFormCustomizeControl::new(
+                "widget_search[2]",
+                "search-2",
+                "search",
+                "sidebar-1",
+            );
+            wfc.width = Some(250);
+            wfc.height = Some(200);
+            wfc.is_wide = false;
+            let wfc_json = wfc.to_json(PhpArray::new(), None, None);
+            let wfc_html = wfc.render_content();
+            let wfc_active = wfc.active_callback(|id| id == "search-2");
+
+            let nav_menu_json = nav_menu_control_json(PhpArray::new(), 77);
+
+            let item_ctl = NavMenuItemControl::new("nav_menu_item[99]", 99);
+            let item_json = item_ctl.json(PhpArray::new());
+            let custom_fields_fired = Arc::new(Mutex::new(0i64));
+            let cf_ref = Arc::clone(&custom_fields_fired);
+            ctx.hooks.add(
+                "wp_nav_menu_item_custom_fields_customize_template",
+                "wprs_nmi_cf",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, _| {
+                        if let Ok(mut g) = cf_ref.lock() {
+                            *g += 1;
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 0,
+                },
+            );
+            NavMenuItemControl::fire_custom_fields_template_action(ctx);
+            ctx.hooks.remove(
+                "wp_nav_menu_item_custom_fields_customize_template",
+                "wprs_nmi_cf",
+                10,
+            );
+
+            Ok(json!({
+                "sec_json": value_to_json(&Value::Array(sec_json)),
+                "sec_active": [sec_active_yes, sec_active_no],
+                "loc_json": value_to_json(&Value::Array(loc_json)),
+                "loc_html_selected": loc_html_selected.trim(),
+                "loc_html_empty_val": loc_html_empty_val.trim(),
+                "loc_html_no_choices": loc_html_no_choices,
+                "nmc_type": nmc.kind,
+                "nmc_html": nmc_html.trim(),
+                "cols": value_to_json(&Value::Array(cols)),
+                "dep_calls": dep_calls.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                "sbec_type": sbec.kind,
+                "sbec_html": sbec_html,
+                "wac_json": value_to_json(&Value::Array(wac_json)),
+                "wac_html": wac_html.trim(),
+                "wfc_json": value_to_json(&Value::Array(wfc_json)),
+                "wfc_html": wfc_html,
+                "wfc_active": wfc_active,
+                "nav_menu_json": value_to_json(&Value::Array(nav_menu_json)),
+                "item_json": value_to_json(&Value::Array(item_json)),
+                "custom_fields_fired": *custom_fields_fired.lock().unwrap_or_else(|e| e.into_inner()),
             }))
         }
         other => Err(format!("unknown customize_api op: {other}")),

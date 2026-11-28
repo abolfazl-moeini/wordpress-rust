@@ -782,6 +782,8 @@ CUSTOMIZE_OPS = [
     _op('wprs_customize_api', {'op': 'manager_registries'}),
     _op('wprs_customize_api', {'op': 'manager_post_values'}),
     _op('wprs_customize_api', {'op': 'manager_validity_and_urls'}),
+    _op('wprs_customize_api', {'op': 'date_time_control'}),
+    _op('wprs_customize_api', {'op': 'controls_and_sections'}),
 ]
 
 

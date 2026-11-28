@@ -2,5 +2,6 @@
 //! `WP_Customize_Selective_Refresh`, `WP_Customize_Filter_Setting`, and Customizer
 //! controls/sections/settings).
 
+pub mod controls;
 pub mod manager;
 pub mod selective_refresh;
