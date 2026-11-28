@@ -3692,6 +3692,12 @@ def link_template_hooks_calls():
     ]
 
 
+def links_widget_hooks_calls():
+    return [
+        {'fn': 'links_widget_hooks_test'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3750,6 +3756,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:rest-posts-tax-media', native, root, local, binary, config, selected, rest_posts_tax_media_calls())
         + run_suite('taxonomy-api:bookmarks', native, root, local, binary, config, selected, bookmarks_calls())
         + run_suite('taxonomy-api:link-template-hooks', native, root, local, binary, config, selected, link_template_hooks_calls())
+        + run_suite('taxonomy-api:links-widget-hooks', native, root, local, binary, config, selected, links_widget_hooks_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

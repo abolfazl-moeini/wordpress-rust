@@ -8335,6 +8335,258 @@ foreach ($input['calls'] as $case) {
             ];
             break;
         }
+        case 'links_widget_hooks_test': {
+            require_once ABSPATH . 'wp-admin/includes/bookmark.php';
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-links.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-links-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/screen.php';
+
+            // Create a link category and two bookmarks for widget & OPML tests.
+            $term = wp_insert_term('Blogroll Test', 'link_category');
+            $cat_id = is_array($term) ? (int) $term['term_id'] : (int) get_term_by('name', 'Blogroll Test', 'link_category')->term_id;
+
+            $link1_id = wp_insert_link([
+                'link_name' => 'Alpha Link',
+                'link_url' => 'https://alpha.example.com/',
+                'link_description' => 'First link',
+                'link_rating' => 5,
+                'link_rss' => 'https://alpha.example.com/feed/',
+                'link_category' => [$cat_id],
+                'link_visible' => 'Y',
+            ]);
+            $link2_id = wp_insert_link([
+                'link_name' => 'Beta Link',
+                'link_url' => 'https://beta.example.com/',
+                'link_description' => 'Second link',
+                'link_rating' => 9,
+                'link_rss' => '',
+                'link_category' => [$cat_id],
+                'link_visible' => 'Y',
+            ]);
+
+            // 1. WP_Widget_Links::update
+            $w = new WP_Widget_Links();
+            $w->_set(2);
+            $upd_full = $w->update([
+                'images' => 'on',
+                'name' => 'on',
+                'description' => 'on',
+                'rating' => 'on',
+                'orderby' => 'rating',
+                'category' => (string) $cat_id,
+                'limit' => '5',
+            ], []);
+            $upd_empty = $w->update([
+                'orderby' => 'invalid',
+                'category' => '',
+                'limit' => '0',
+            ], []);
+
+            // 2. WP_Widget_Links::form
+            ob_start();
+            $w->form([]);
+            $form_default = ob_get_clean();
+
+            ob_start();
+            $w->form([
+                'category' => $cat_id,
+                'orderby' => 'rating',
+                'images' => false,
+                'name' => true,
+                'description' => true,
+                'rating' => true,
+                'limit' => 5,
+            ]);
+            $form_custom = ob_get_clean();
+
+            ob_start();
+            $w->form(['limit' => 0]);
+            $form_zero_limit = ob_get_clean();
+
+            // 3. WP_Widget_Links::widget + widget_links_args hook
+            $captured_wla = null;
+            $cb_wla = function ($wargs, $inst) use (&$captured_wla) {
+                $captured_wla = [
+                    'category_before' => $wargs['category_before'],
+                    'order' => $wargs['order'],
+                    'class' => $wargs['class'],
+                    'limit' => $wargs['limit'],
+                    'inst_orderby' => $inst['orderby'] ?? null,
+                ];
+                $wargs['title_before'] = '<h3 class="hooked">';
+                $wargs['title_after'] = '</h3>';
+                return $wargs;
+            };
+            add_filter('widget_links_args', $cb_wla, 10, 2);
+            $widget_args = [
+                'before_widget' => '<li id="links-2" class="widget widget_links">',
+                'after_widget' => '</li>',
+                'before_title' => '<h2 class="widgettitle">',
+                'after_title' => '</h2>',
+            ];
+            $widget_inst = [
+                'name' => true,
+                'description' => true,
+                'rating' => true,
+                'images' => false,
+                'orderby' => 'rating',
+                'limit' => 2,
+            ];
+            ob_start();
+            $w->widget($widget_args, $widget_inst);
+            $widget_html = ob_get_clean();
+            remove_filter('widget_links_args', $cb_wla, 10);
+
+            // 4. wp-links-opml.php hooks: opml_head, link_category, link_title
+            $opml_log = [];
+            $cb_opml_head = function () use (&$opml_log) {
+                $opml_log[] = 'opml_head';
+            };
+            $cb_link_cat = function ($name) {
+                return $name . ' [CAT]';
+            };
+            $cb_link_title = function ($title) {
+                return $title . ' [LINK]';
+            };
+            add_action('opml_head', $cb_opml_head);
+            add_filter('link_category', $cb_link_cat);
+            add_filter('link_title', $cb_link_title);
+
+            $render_opml_php = function ($link_cat_param) {
+                $link_cat = '';
+                if (!empty($link_cat_param)) {
+                    $link_cat = $link_cat_param;
+                    if (!in_array($link_cat, ['all', '0'], true)) {
+                        $link_cat = absint(urldecode($link_cat));
+                    }
+                }
+                ob_start();
+                echo '<?xml version="1.0"?' . ">\n";
+                ?>
+<opml version="1.0">
+	<head>
+		<title>
+		<?php
+			printf(__('Links for %s'), esc_attr(get_bloginfo('name', 'display')));
+		?>
+		</title>
+		<dateCreated>DATE</dateCreated>
+		<?php
+		do_action('opml_head');
+		?>
+	</head>
+	<body>
+<?php
+if (empty($link_cat)) {
+	$cats = get_categories([
+		'taxonomy' => 'link_category',
+		'hierarchical' => 0,
+	]);
+} else {
+	$cats = get_categories([
+		'taxonomy' => 'link_category',
+		'hierarchical' => 0,
+		'include' => $link_cat,
+	]);
+}
+foreach ((array) $cats as $cat) :
+	$catname = apply_filters('link_category', $cat->name);
+	?>
+<outline type="category" title="<?php echo esc_attr($catname); ?>">
+	<?php
+	$bookmarks = get_bookmarks(['category' => $cat->term_id]);
+	foreach ((array) $bookmarks as $bookmark) :
+		$title = apply_filters('link_title', $bookmark->link_name);
+		?>
+<outline text="<?php echo esc_attr($title); ?>" type="link" xmlUrl="<?php echo esc_url($bookmark->link_rss); ?>" htmlUrl="<?php echo esc_url($bookmark->link_url); ?>" updated="
+							<?php
+							if ('0000-00-00 00:00:00' !== $bookmark->link_updated) {
+								echo $bookmark->link_updated;
+							}
+							?>
+" />
+		<?php
+	endforeach;
+	?>
+</outline>
+	<?php
+endforeach;
+?>
+</body>
+</opml>
+<?php
+                return preg_replace('/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/', 'UPDATED', ob_get_clean());
+            };
+            $opml_all = $render_opml_php('');
+            $opml_cat = $render_opml_php((string) $cat_id);
+            $opml_none = $render_opml_php('all');
+            remove_action('opml_head', $cb_opml_head);
+            remove_filter('link_category', $cb_link_cat);
+            remove_filter('link_title', $cb_link_title);
+
+            // 5. wp-admin/edit-link-form.php hooks: add_meta_boxes, add_meta_boxes_link, do_meta_boxes, submitlink_box
+            $form_hooks_log = [];
+            $link_obj = get_bookmark($link1_id);
+            $cb_amb = function ($post_type, $obj) use (&$form_hooks_log) {
+                $form_hooks_log[] = ['add_meta_boxes', $post_type, (int) $obj->link_id];
+            };
+            $cb_ambl = function ($obj) use (&$form_hooks_log) {
+                $form_hooks_log[] = ['add_meta_boxes_link', (int) $obj->link_id];
+            };
+            $cb_dmb = function ($screen, $context, $obj) use (&$form_hooks_log) {
+                $form_hooks_log[] = ['do_meta_boxes', $screen, $context, (int) $obj->link_id];
+            };
+            $cb_slb = function () use (&$form_hooks_log) {
+                $form_hooks_log[] = ['submitlink_box'];
+            };
+            add_action('add_meta_boxes', $cb_amb, 10, 2);
+            add_action('add_meta_boxes_link', $cb_ambl, 10, 1);
+            add_action('do_meta_boxes', $cb_dmb, 10, 3);
+            add_action('submitlink_box', $cb_slb, 10, 0);
+            do_action('add_meta_boxes', 'link', $link_obj);
+            do_action('add_meta_boxes_link', $link_obj);
+            do_action('do_meta_boxes', 'link', 'normal', $link_obj);
+            do_action('do_meta_boxes', 'link', 'advanced', $link_obj);
+            do_action('do_meta_boxes', 'link', 'side', $link_obj);
+            do_action('submitlink_box');
+            remove_action('add_meta_boxes', $cb_amb, 10);
+            remove_action('add_meta_boxes_link', $cb_ambl, 10);
+            remove_action('do_meta_boxes', $cb_dmb, 10);
+            remove_action('submitlink_box', $cb_slb, 10);
+
+            // 6. WP_Links_List_Table::column_default -> manage_link_custom_column
+            $col_log = [];
+            $cb_col = function ($col_name, $lid) use (&$col_log) {
+                $col_log[] = [$col_name, (int) $lid];
+            };
+            add_action('manage_link_custom_column', $cb_col, 10, 2);
+            $lt = new WP_Links_List_Table(['screen' => 'link-manager']);
+            $lt->column_default($link_obj, 'custom_col');
+            remove_action('manage_link_custom_column', $cb_col, 10);
+
+            // Clean up inserted links and term.
+            wp_delete_link($link1_id);
+            wp_delete_link($link2_id);
+            wp_delete_term($cat_id, 'link_category');
+
+            $val = [
+                'upd_full' => $upd_full,
+                'upd_empty' => $upd_empty,
+                'form_default' => $form_default,
+                'form_custom' => $form_custom,
+                'form_zero_limit' => $form_zero_limit,
+                'captured_wla' => $captured_wla,
+                'widget_html' => $widget_html,
+                'opml_log' => $opml_log,
+                'opml_all' => $opml_all,
+                'opml_cat' => $opml_cat,
+                'opml_none' => $opml_none,
+                'form_hooks_log' => $form_hooks_log,
+                'col_log' => $col_log,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

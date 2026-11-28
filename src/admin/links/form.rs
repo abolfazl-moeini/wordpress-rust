@@ -129,6 +129,62 @@ struct Link {
     rating: Option<i64>,
 }
 
+/// Fires the 4 hooks of `wp-admin/edit-link-form.php`:
+/// `add_meta_boxes`, `add_meta_boxes_link`, `do_meta_boxes` (`normal`,
+/// `advanced`, `side`), and `submitlink_box`.
+pub(crate) fn fire_edit_link_form_hooks(ctx: &mut Ctx, link: &Value) {
+    let link_type = Value::String(b"link".to_vec());
+    wprs_hooks::do_action_ref_array(ctx, "add_meta_boxes", &[link_type.clone(), link.clone()]);
+    wprs_hooks::do_action_ref_array(ctx, "add_meta_boxes_link", std::slice::from_ref(link));
+    for context in ["normal", "advanced", "side"] {
+        wprs_hooks::do_action_ref_array(
+            ctx,
+            "do_meta_boxes",
+            &[
+                link_type.clone(),
+                Value::String(context.as_bytes().to_vec()),
+                link.clone(),
+            ],
+        );
+    }
+    wprs_hooks::do_action_ref_array(ctx, "submitlink_box", &[]);
+}
+
+fn link_to_value(link: &Link) -> Value {
+    let mut props = wprs_php::PhpArray::new();
+    let mut ins = |k: &str, v: Value| {
+        props.insert(wprs_php::Key::from_bytes(k.as_bytes().to_vec()), v);
+    };
+    ins("link_id", Value::Int(link.id));
+    ins("link_name", Value::String(link.name.as_bytes().to_vec()));
+    ins("link_url", Value::String(link.url.as_bytes().to_vec()));
+    ins(
+        "link_description",
+        Value::String(link.description.as_bytes().to_vec()),
+    );
+    ins("link_rel", Value::String(link.rel.as_bytes().to_vec()));
+    ins("link_image", Value::String(link.image.as_bytes().to_vec()));
+    ins("link_rss", Value::String(link.rss.as_bytes().to_vec()));
+    ins("link_notes", Value::String(link.notes.as_bytes().to_vec()));
+    ins(
+        "link_target",
+        Value::String(link.target.unwrap_or("").as_bytes().to_vec()),
+    );
+    ins(
+        "link_visible",
+        Value::String(if link.private {
+            b"N".to_vec()
+        } else {
+            b"Y".to_vec()
+        }),
+    );
+    ins("link_rating", Value::Int(link.rating.unwrap_or(0)));
+    Value::Object {
+        class: "stdClass".to_string(),
+        properties: props,
+    }
+}
+
 fn screen(
     ctx: &mut Ctx,
     admin: &mut Admin,
@@ -137,13 +193,9 @@ fn screen(
     form_id: i64,
 ) -> Result<Response> {
     for hook in [
-        "add_meta_boxes",
-        "add_meta_boxes_link",
-        "do_meta_boxes",
         "screen_layout_columns",
         "hidden_meta_boxes",
         "default_hidden_meta_boxes",
-        "submitlink_box",
         "post_submitbox_start",
         "wp_is_mobile",
         "the_category",
@@ -151,6 +203,25 @@ fn screen(
         "get_object_terms",
     ] {
         require_unhooked(ctx, hook)?;
+    }
+    let link_val = link_to_value(link);
+    let link_type = Value::String(b"link".to_vec());
+    wprs_hooks::do_action_ref_array(
+        ctx,
+        "add_meta_boxes",
+        &[link_type.clone(), link_val.clone()],
+    );
+    wprs_hooks::do_action_ref_array(ctx, "add_meta_boxes_link", std::slice::from_ref(&link_val));
+    for context in ["normal", "advanced", "side"] {
+        wprs_hooks::do_action_ref_array(
+            ctx,
+            "do_meta_boxes",
+            &[
+                link_type.clone(),
+                Value::String(context.as_bytes().to_vec()),
+                link_val.clone(),
+            ],
+        );
     }
     admin.parent_file = "link-manager.php".into();
     admin.enqueue_script("link")?;
@@ -257,6 +328,7 @@ fn screen(
         write!(out, "<div id=\"{id}\" class=\"postbox\">\n<h2 class=\"postbox-header\"><label for=\"{field}\">{label}</label></h2>\n<div class=\"inside\">\n\t<input type=\"text\" name=\"{field}\" size=\"30\" maxlength=\"255\"{class} value=\"{val}\" id=\"{field}\" />\n\t<p>{help}</p>\n</div>\n</div>\n").unwrap();
     }
     out.push_str("</div><!-- /post-body-content -->\n\n<div id=\"postbox-container-1\" class=\"postbox-container\">\n");
+    wprs_hooks::do_action_ref_array(ctx, "submitlink_box", &[]);
     let mut boxes: Vec<_> = BOXES.iter().copied().map(Some).collect();
     let mut reordered = Vec::new();
     if let Value::Array(sorted) = sorted {

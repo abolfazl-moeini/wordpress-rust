@@ -73175,5 +73175,83 @@
     "cases": [
       "taxonomy-api:link-template-hooks"
     ]
+  },
+  "class:wp-includes/widgets/class-wp-widget-links.php:WP_Widget_Links": {
+    "rust": "src/admin/links/bookmark_api.rs::WpWidgetLinks",
+    "cases": [
+      "taxonomy-api:links-widget-hooks"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-links.php:widget_links_args": {
+    "rust": "src/admin/links/bookmark_api.rs::WpWidgetLinks::widget",
+    "cases": [
+      "taxonomy-api:links-widget-hooks"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-links.php:WP_Widget_Links::form": {
+    "rust": "src/admin/links/bookmark_api.rs::WpWidgetLinks::form",
+    "cases": [
+      "taxonomy-api:links-widget-hooks"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-links.php:WP_Widget_Links::update": {
+    "rust": "src/admin/links/bookmark_api.rs::WpWidgetLinks::update",
+    "cases": [
+      "taxonomy-api:links-widget-hooks"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-links.php:WP_Widget_Links::widget": {
+    "rust": "src/admin/links/bookmark_api.rs::WpWidgetLinks::widget",
+    "cases": [
+      "taxonomy-api:links-widget-hooks"
+    ]
+  },
+  "hook:wp-links-opml.php:link_category": {
+    "rust": "src/opml.rs::render",
+    "cases": [
+      "taxonomy-api:links-widget-hooks"
+    ]
+  },
+  "hook:wp-links-opml.php:link_title": {
+    "rust": "src/opml.rs::render",
+    "cases": [
+      "taxonomy-api:links-widget-hooks"
+    ]
+  },
+  "hook:wp-links-opml.php:opml_head": {
+    "rust": "src/opml.rs::render",
+    "cases": [
+      "taxonomy-api:links-widget-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-link-form.php:add_meta_boxes": {
+    "rust": "src/admin/links/form.rs::screen",
+    "cases": [
+      "taxonomy-api:links-widget-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-link-form.php:add_meta_boxes_link": {
+    "rust": "src/admin/links/form.rs::screen",
+    "cases": [
+      "taxonomy-api:links-widget-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-link-form.php:do_meta_boxes": {
+    "rust": "src/admin/links/form.rs::screen",
+    "cases": [
+      "taxonomy-api:links-widget-hooks"
+    ]
+  },
+  "hook:wp-admin/edit-link-form.php:submitlink_box": {
+    "rust": "src/admin/links/form.rs::screen",
+    "cases": [
+      "taxonomy-api:links-widget-hooks"
+    ]
+  },
+  "hook:wp-admin/includes/class-wp-links-list-table.php:manage_link_custom_column": {
+    "rust": "src/admin/links/manager.rs::column_default",
+    "cases": [
+      "taxonomy-api:links-widget-hooks"
+    ]
   }
 }

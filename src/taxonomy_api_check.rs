@@ -16090,6 +16090,428 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "links_widget_hooks_test" => {
+            use crate::admin::links::bookmark_api::{
+                WpWidgetLinks, get_bookmark, wp_delete_link, wp_insert_link,
+            };
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+
+            let text = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |arr: &mut PhpArray, k: &str, v: Value| {
+                arr.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let push = |arr: &mut PhpArray, v: Value| {
+                arr.insert(Key::Int(arr.iter().count() as i64), v);
+            };
+            let normalize_opml_date = |bytes: Vec<u8>| -> String {
+                let mut s = String::from_utf8_lossy(&bytes).into_owned();
+                if let (Some(a), Some(b)) = (s.find("<dateCreated>"), s.find("</dateCreated>")) {
+                    s = format!("{}<dateCreated>DATE{}", &s[..a], &s[b..]);
+                }
+                // Normalize YYYY-MM-DD HH:MM:SS link_updated timestamps.
+                let b = s.as_bytes();
+                let mut out = String::with_capacity(s.len());
+                let mut i = 0;
+                while i < b.len() {
+                    if i + 19 <= b.len()
+                        && b[i..i + 4].iter().all(u8::is_ascii_digit)
+                        && b[i + 4] == b'-'
+                        && b[i + 5..i + 7].iter().all(u8::is_ascii_digit)
+                        && b[i + 7] == b'-'
+                        && b[i + 8..i + 10].iter().all(u8::is_ascii_digit)
+                        && b[i + 10] == b' '
+                        && b[i + 11..i + 13].iter().all(u8::is_ascii_digit)
+                        && b[i + 13] == b':'
+                        && b[i + 14..i + 16].iter().all(u8::is_ascii_digit)
+                        && b[i + 16] == b':'
+                        && b[i + 17..i + 19].iter().all(u8::is_ascii_digit)
+                    {
+                        out.push_str("UPDATED");
+                        i += 19;
+                    } else {
+                        out.push(b[i] as char);
+                        i += 1;
+                    }
+                }
+                out
+            };
+
+            let inserted_term = tw::wp_insert_term(
+                ctx,
+                reg,
+                &text("Blogroll Test"),
+                b"link_category",
+                &Value::Array(PhpArray::new()),
+            )?;
+            let cat_id = match &inserted_term {
+                Value::Array(a) => a.get_bytes(b"term_id").map_or(0, Value::to_int),
+                _ => 0,
+            };
+
+            let make_link = |name: &str, url: &str, desc: &str, rating: i64, rss: &str| -> Value {
+                let mut a = PhpArray::new();
+                put(&mut a, "link_name", text(name));
+                put(&mut a, "link_url", text(url));
+                put(&mut a, "link_description", text(desc));
+                put(&mut a, "link_rating", Value::Int(rating));
+                put(&mut a, "link_rss", text(rss));
+                let mut cats = PhpArray::new();
+                push(&mut cats, Value::Int(cat_id));
+                put(&mut a, "link_category", Value::Array(cats));
+                put(&mut a, "link_visible", text("Y"));
+                Value::Array(a)
+            };
+            let link1_id = wp_insert_link(
+                ctx,
+                reg,
+                &make_link(
+                    "Alpha Link",
+                    "https://alpha.example.com/",
+                    "First link",
+                    5,
+                    "https://alpha.example.com/feed/",
+                ),
+                false,
+            )?;
+            let link2_id = wp_insert_link(
+                ctx,
+                reg,
+                &make_link(
+                    "Beta Link",
+                    "https://beta.example.com/",
+                    "Second link",
+                    9,
+                    "",
+                ),
+                false,
+            )?;
+
+            // 1. WP_Widget_Links::update
+            let mut new_full = PhpArray::new();
+            put(&mut new_full, "images", text("on"));
+            put(&mut new_full, "name", text("on"));
+            put(&mut new_full, "description", text("on"));
+            put(&mut new_full, "rating", text("on"));
+            put(&mut new_full, "orderby", text("rating"));
+            put(&mut new_full, "category", text(&cat_id.to_string()));
+            put(&mut new_full, "limit", text("5"));
+            let upd_full =
+                WpWidgetLinks::update(&Value::Array(new_full), &Value::Array(PhpArray::new()));
+
+            let mut new_empty = PhpArray::new();
+            put(&mut new_empty, "orderby", text("invalid"));
+            put(&mut new_empty, "category", text(""));
+            put(&mut new_empty, "limit", text("0"));
+            let upd_empty =
+                WpWidgetLinks::update(&Value::Array(new_empty), &Value::Array(PhpArray::new()));
+
+            // 2. WP_Widget_Links::form
+            let form_default = WpWidgetLinks::form(ctx, reg, "2", &Value::Array(PhpArray::new()))?;
+            let mut custom_inst = PhpArray::new();
+            put(&mut custom_inst, "category", Value::Int(cat_id));
+            put(&mut custom_inst, "orderby", text("rating"));
+            put(&mut custom_inst, "images", Value::Bool(false));
+            put(&mut custom_inst, "name", Value::Bool(true));
+            put(&mut custom_inst, "description", Value::Bool(true));
+            put(&mut custom_inst, "rating", Value::Bool(true));
+            put(&mut custom_inst, "limit", Value::Int(5));
+            let form_custom = WpWidgetLinks::form(ctx, reg, "2", &Value::Array(custom_inst))?;
+            let mut zero_inst = PhpArray::new();
+            put(&mut zero_inst, "limit", Value::Int(0));
+            let form_zero_limit = WpWidgetLinks::form(ctx, reg, "2", &Value::Array(zero_inst))?;
+
+            // 3. WP_Widget_Links::widget + widget_links_args hook
+            let captured_wla: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let cap_clone = Arc::clone(&captured_wla);
+            ctx.hooks().add(
+                "widget_links_args",
+                "lwh_wla",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut wargs = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let inst_orderby = match args.get(1) {
+                            Some(Value::Array(a)) => {
+                                a.get_bytes(b"orderby").cloned().unwrap_or(Value::Null)
+                            }
+                            _ => Value::Null,
+                        };
+                        let mut cap = PhpArray::new();
+                        for k in ["category_before", "order", "class", "limit"] {
+                            cap.insert(
+                                Key::from_bytes(k.as_bytes().to_vec()),
+                                wargs
+                                    .get_bytes(k.as_bytes())
+                                    .cloned()
+                                    .unwrap_or(Value::Null),
+                            );
+                        }
+                        cap.insert(Key::from_bytes(b"inst_orderby".to_vec()), inst_orderby);
+                        *cap_clone.lock().unwrap() = Value::Array(cap);
+                        wargs.insert(
+                            Key::from_bytes(b"title_before".to_vec()),
+                            Value::String(b"<h3 class=\"hooked\">".to_vec()),
+                        );
+                        wargs.insert(
+                            Key::from_bytes(b"title_after".to_vec()),
+                            Value::String(b"</h3>".to_vec()),
+                        );
+                        Value::Array(wargs)
+                    }),
+                },
+            );
+            let mut widget_args = PhpArray::new();
+            put(
+                &mut widget_args,
+                "before_widget",
+                text("<li id=\"links-2\" class=\"widget widget_links\">"),
+            );
+            put(&mut widget_args, "after_widget", text("</li>"));
+            put(
+                &mut widget_args,
+                "before_title",
+                text("<h2 class=\"widgettitle\">"),
+            );
+            put(&mut widget_args, "after_title", text("</h2>"));
+            let mut widget_inst = PhpArray::new();
+            put(&mut widget_inst, "name", Value::Bool(true));
+            put(&mut widget_inst, "description", Value::Bool(true));
+            put(&mut widget_inst, "rating", Value::Bool(true));
+            put(&mut widget_inst, "images", Value::Bool(false));
+            put(&mut widget_inst, "orderby", text("rating"));
+            put(&mut widget_inst, "limit", Value::Int(2));
+            let widget_html = WpWidgetLinks::widget(
+                ctx,
+                reg,
+                &Value::Array(widget_args),
+                &Value::Array(widget_inst),
+            )?;
+            ctx.hooks().remove("widget_links_args", "lwh_wla", 10);
+
+            // 4. wp-links-opml.php hooks: opml_head, link_category, link_title
+            let opml_log: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+            let ol_clone = Arc::clone(&opml_log);
+            ctx.hooks().add(
+                "opml_head",
+                "lwh_oh",
+                10,
+                Callback {
+                    accepted_args: 0,
+                    function: Arc::new(move |_ctx, _args| {
+                        ol_clone.lock().unwrap().push("opml_head".to_string());
+                        Value::Null
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "link_category",
+                "lwh_lc",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b" [CAT]");
+                        Value::String(b)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "link_title",
+                "lwh_lt",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b" [LINK]");
+                        Value::String(b)
+                    }),
+                },
+            );
+            let opml_all = normalize_opml_date(
+                crate::opml::render(ctx, reg, None)
+                    .map_err(|_| QueryError::Unsupported("opml render failed"))?,
+            );
+            let cat_str = cat_id.to_string();
+            let opml_cat = normalize_opml_date(
+                crate::opml::render(ctx, reg, Some(&cat_str))
+                    .map_err(|_| QueryError::Unsupported("opml render failed"))?,
+            );
+            let opml_none = normalize_opml_date(
+                crate::opml::render(ctx, reg, Some("all"))
+                    .map_err(|_| QueryError::Unsupported("opml render failed"))?,
+            );
+            ctx.hooks().remove("opml_head", "lwh_oh", 10);
+            ctx.hooks().remove("link_category", "lwh_lc", 10);
+            ctx.hooks().remove("link_title", "lwh_lt", 10);
+
+            // 5. wp-admin/edit-link-form.php hooks
+            let form_hooks_log: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let link_obj = get_bookmark(ctx, reg, &Value::Int(link1_id), "OBJECT", "raw")?;
+            let extract_link_id = |v: Option<&Value>| -> i64 {
+                match v {
+                    Some(Value::Array(properties) | Value::Object { properties, .. }) => {
+                        properties.get_bytes(b"link_id").map_or(0, Value::to_int)
+                    }
+                    _ => 0,
+                }
+            };
+            let fl1 = Arc::clone(&form_hooks_log);
+            ctx.hooks().add(
+                "add_meta_boxes",
+                "lwh_amb",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), Value::String(b"add_meta_boxes".to_vec()));
+                        entry.insert(Key::Int(1), args.first().cloned().unwrap_or(Value::Null));
+                        entry.insert(Key::Int(2), Value::Int(extract_link_id(args.get(1))));
+                        let mut log = fl1.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            let fl2 = Arc::clone(&form_hooks_log);
+            ctx.hooks().add(
+                "add_meta_boxes_link",
+                "lwh_ambl",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), Value::String(b"add_meta_boxes_link".to_vec()));
+                        entry.insert(Key::Int(1), Value::Int(extract_link_id(args.first())));
+                        let mut log = fl2.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            let fl3 = Arc::clone(&form_hooks_log);
+            ctx.hooks().add(
+                "do_meta_boxes",
+                "lwh_dmb",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), Value::String(b"do_meta_boxes".to_vec()));
+                        entry.insert(Key::Int(1), args.first().cloned().unwrap_or(Value::Null));
+                        entry.insert(Key::Int(2), args.get(1).cloned().unwrap_or(Value::Null));
+                        entry.insert(Key::Int(3), Value::Int(extract_link_id(args.get(2))));
+                        let mut log = fl3.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            let fl4 = Arc::clone(&form_hooks_log);
+            ctx.hooks().add(
+                "submitlink_box",
+                "lwh_slb",
+                10,
+                Callback {
+                    accepted_args: 0,
+                    function: Arc::new(move |_ctx, _args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), Value::String(b"submitlink_box".to_vec()));
+                        let mut log = fl4.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            crate::admin::links::form::fire_edit_link_form_hooks(ctx, &link_obj);
+            ctx.hooks().remove("add_meta_boxes", "lwh_amb", 10);
+            ctx.hooks().remove("add_meta_boxes_link", "lwh_ambl", 10);
+            ctx.hooks().remove("do_meta_boxes", "lwh_dmb", 10);
+            ctx.hooks().remove("submitlink_box", "lwh_slb", 10);
+
+            // 6. WP_Links_List_Table::column_default -> manage_link_custom_column
+            let col_log: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let cl_clone = Arc::clone(&col_log);
+            ctx.hooks().add(
+                "manage_link_custom_column",
+                "lwh_mlcc",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), args.first().cloned().unwrap_or(Value::Null));
+                        entry.insert(
+                            Key::Int(1),
+                            Value::Int(args.get(1).map_or(0, Value::to_int)),
+                        );
+                        let mut log = cl_clone.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            crate::admin::links::manager::column_default(ctx, link1_id, "custom_col");
+            ctx.hooks()
+                .remove("manage_link_custom_column", "lwh_mlcc", 10);
+
+            // Clean up
+            let _ = wp_delete_link(ctx, reg, link1_id)?;
+            let _ = wp_delete_link(ctx, reg, link2_id)?;
+            let _ = tw::wp_delete_term(
+                ctx,
+                reg,
+                cat_id,
+                b"link_category",
+                &Value::Array(PhpArray::new()),
+            )?;
+
+            let mut opml_log_arr = PhpArray::new();
+            for s in opml_log.lock().unwrap().iter() {
+                push(&mut opml_log_arr, text(s));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "upd_full", upd_full);
+            put(&mut out, "upd_empty", upd_empty);
+            put(&mut out, "form_default", text(&form_default));
+            put(&mut out, "form_custom", text(&form_custom));
+            put(&mut out, "form_zero_limit", text(&form_zero_limit));
+            put(
+                &mut out,
+                "captured_wla",
+                captured_wla.lock().unwrap().clone(),
+            );
+            put(&mut out, "widget_html", text(&widget_html));
+            put(&mut out, "opml_log", Value::Array(opml_log_arr));
+            put(&mut out, "opml_all", text(&opml_all));
+            put(&mut out, "opml_cat", text(&opml_cat));
+            put(&mut out, "opml_none", text(&opml_none));
+            put(
+                &mut out,
+                "form_hooks_log",
+                Value::Array(form_hooks_log.lock().unwrap().clone()),
+            );
+            put(
+                &mut out,
+                "col_log",
+                Value::Array(col_log.lock().unwrap().clone()),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
