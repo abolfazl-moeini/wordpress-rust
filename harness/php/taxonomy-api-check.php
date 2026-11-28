@@ -7589,6 +7589,201 @@ foreach ($input['calls'] as $case) {
             ];
             break;
         }
+        case 'theme_header_hooks_ops': {
+            add_theme_support('custom-header', [
+                'width' => 1200,
+                'height' => 400,
+                'default-image' => 'http://example.org/hdr.jpg',
+                'video' => true,
+                'video-active-callback' => false,
+            ]);
+
+            // 1. get_header_image filter
+            $ghi_override = function () { return 'http://example.org/filtered-header.jpg'; };
+            add_filter('get_header_image', $ghi_override);
+            $ghi_filtered = get_header_image();
+            remove_filter('get_header_image', $ghi_override);
+
+            add_filter('get_header_image', '__return_false');
+            $ghi_false = get_header_image();
+            remove_filter('get_header_image', '__return_false');
+
+            // 2. get_header_image_tag_attributes & get_header_image_tag filters
+            $saw_header_width = false;
+            $ghita_cb = function ($attr, $header) use (&$saw_header_width) {
+                if (is_object($header) && isset($header->width) && (int) $header->width === 1200) {
+                    $saw_header_width = true;
+                }
+                $attr['data-test'] = 'hdr';
+                return $attr;
+            };
+            $ghit_cb = function ($html, $header, $attr) {
+                $attr_val = isset($attr['data-test']) ? (string) $attr['data-test'] : '';
+                return '<figure data-attr="' . $attr_val . '">' . $html . '</figure>';
+            };
+            add_filter('get_header_image_tag_attributes', $ghita_cb, 10, 2);
+            add_filter('get_header_image_tag', $ghit_cb, 10, 3);
+            $header_tag = get_header_image_tag([
+                'decoding' => false,
+                'fetchpriority' => false,
+                'loading' => false,
+            ]);
+            remove_filter('get_header_image_tag_attributes', $ghita_cb, 10);
+            remove_filter('get_header_image_tag', $ghit_cb, 10);
+
+            // 3. get_header_video_url & header_video_settings filters
+            $ghvu_cb = function () { return 'https://example.org/video.mp4'; };
+            add_filter('get_header_video_url', $ghvu_cb);
+            $video_url = get_header_video_url();
+
+            $hvs_cb = function ($settings) {
+                $settings['minWidth'] = 640;
+                return $settings;
+            };
+            add_filter('header_video_settings', $hvs_cb);
+            $video_settings = get_header_video_settings();
+            remove_filter('header_video_settings', $hvs_cb);
+            remove_filter('get_header_video_url', $ghvu_cb);
+
+            // 4. is_header_video_active filter
+            $video_active_default = is_header_video_active();
+            add_filter('is_header_video_active', '__return_false');
+            $video_active_filtered = is_header_video_active();
+            remove_filter('is_header_video_active', '__return_false');
+
+            remove_theme_support('custom-header');
+
+            $val = [
+                'ghi_filtered' => $ghi_filtered,
+                'ghi_false' => $ghi_false,
+                'saw_header_width' => $saw_header_width,
+                'header_tag' => $header_tag,
+                'video_url' => $video_url,
+                'video_settings' => $video_settings,
+                'video_active_default' => $video_active_default,
+                'video_active_filtered' => $video_active_filtered,
+            ];
+            break;
+        }
+        case 'rest_posts_tax_media_ops': {
+            $post_ctrl = new WP_REST_Posts_Controller('post');
+            $page_ctrl = new WP_REST_Posts_Controller('page');
+
+            $m_schema = new ReflectionMethod($post_ctrl, 'prepare_taxonomy_limit_schema');
+            $m_schema->setAccessible(true);
+            $post_schema = $m_schema->invoke($post_ctrl, []);
+            $page_schema = $m_schema->invoke($page_ctrl, []);
+
+            $m_tq = new ReflectionMethod($post_ctrl, 'prepare_tax_query');
+            $m_tq->setAccessible(true);
+            $tq_req = new WP_REST_Request('GET', '/wp/v2/posts');
+            $tq_req->set_param('tax_relation', 'OR');
+            $tq_req->set_param('categories', [1, 2]);
+            $tq_req->set_param('categories_exclude', ['terms' => [3], 'include_children' => true]);
+            $tq_req->set_param('tags', ['terms' => [4, 5], 'operator' => 'AND']);
+            $tq_req->set_param('tags_exclude', [6]);
+            $tax_query_full = $m_tq->invoke($post_ctrl, [], $tq_req);
+            $tax_query_empty = $m_tq->invoke($post_ctrl, [], new WP_REST_Request('GET', '/wp/v2/posts'));
+
+            $m_perm = new ReflectionMethod($post_ctrl, 'check_assign_terms_permission');
+            $m_perm->setAccessible(true);
+            $perm_req_valid = new WP_REST_Request('POST', '/wp/v2/posts');
+            $perm_req_valid->set_param('categories', [1]);
+            $perm_req_missing = new WP_REST_Request('POST', '/wp/v2/posts');
+            $perm_req_missing->set_param('categories', [999999]);
+
+            wp_set_current_user(1);
+            $perm_admin = $m_perm->invoke($post_ctrl, $perm_req_valid);
+            wp_set_current_user(0);
+            $perm_anon = $m_perm->invoke($post_ctrl, $perm_req_valid);
+            $perm_anon_missing = $m_perm->invoke($post_ctrl, $perm_req_missing);
+            $perm_anon_empty = $m_perm->invoke($post_ctrl, new WP_REST_Request('POST', '/wp/v2/posts'));
+
+            $m_ht = new ReflectionMethod($post_ctrl, 'handle_terms');
+            $m_ht->setAccessible(true);
+            $orig_cats = wp_get_object_terms(1, 'category', ['fields' => 'ids']);
+            $orig_tags = wp_get_object_terms(1, 'post_tag', ['fields' => 'ids']);
+            $ht_req = new WP_REST_Request('POST', '/wp/v2/posts/1');
+            $ht_req->set_param('categories', [1]);
+            $ht_req->set_param('tags', ['rest-post-ctrl-tag']);
+            $handle_terms_res = $m_ht->invoke($post_ctrl, 1, $ht_req);
+            $after_tags = wp_get_object_terms(1, 'post_tag', ['fields' => 'names']);
+            wp_set_object_terms(1, $orig_cats, 'category', false);
+            wp_set_object_terms(1, $orig_tags, 'post_tag', false);
+            $tmp_tag = term_exists('rest-post-ctrl-tag', 'post_tag');
+            if (is_array($tmp_tag) && isset($tmp_tag['term_id'])) {
+                wp_delete_term((int) $tmp_tag['term_id'], 'post_tag');
+            }
+
+            $m_fm = new ReflectionMethod($post_ctrl, 'handle_featured_media');
+            $m_fm->setAccessible(true);
+            $fm_invalid = $m_fm->invoke($post_ctrl, 999999, 1);
+            $fm_delete_missing_post = $m_fm->invoke($post_ctrl, 0, 999999);
+            $fm_delete_none = $m_fm->invoke($post_ctrl, 0, 1);
+
+            global $wpdb;
+            $wpdb->insert($wpdb->posts, [
+                'post_author' => 1,
+                'post_date' => '2025-01-01 00:00:00',
+                'post_date_gmt' => '2025-01-01 00:00:00',
+                'post_content' => '',
+                'post_title' => 'Temp Thumb',
+                'post_excerpt' => '',
+                'post_status' => 'inherit',
+                'comment_status' => 'open',
+                'ping_status' => 'closed',
+                'post_password' => '',
+                'post_name' => 'temp-thumb-rest-posts',
+                'to_ping' => '',
+                'pinged' => '',
+                'post_modified' => '2025-01-01 00:00:00',
+                'post_modified_gmt' => '2025-01-01 00:00:00',
+                'post_content_filtered' => '',
+                'post_parent' => 0,
+                'guid' => 'http://example.org/wp-content/uploads/2025/01/temp.jpg',
+                'menu_order' => 0,
+                'post_type' => 'attachment',
+                'post_mime_type' => 'image/jpeg',
+                'comment_count' => 0,
+            ]);
+            $att_id = (int) $wpdb->insert_id;
+            update_post_meta($att_id, '_wp_attached_file', '2025/01/temp.jpg');
+            update_post_meta($att_id, '_wp_attachment_metadata', [
+                'width' => 100,
+                'height' => 100,
+                'file' => '2025/01/temp.jpg',
+            ]);
+            clean_post_cache($att_id);
+
+            $fm_set_ok = $m_fm->invoke($post_ctrl, $att_id, 1);
+            $fm_set_dup = $m_fm->invoke($post_ctrl, $att_id, 1);
+            $fm_del_ok = $m_fm->invoke($post_ctrl, 0, 1);
+
+            $wpdb->delete($wpdb->postmeta, ['post_id' => $att_id]);
+            $wpdb->delete($wpdb->posts, ['ID' => $att_id]);
+            clean_post_cache($att_id);
+            clean_post_cache(1);
+
+            $val = [
+                'post_schema' => $post_schema,
+                'page_schema' => $page_schema,
+                'tax_query_full' => $tax_query_full,
+                'tax_query_empty' => $tax_query_empty,
+                'perm_admin' => $perm_admin,
+                'perm_anon' => $perm_anon,
+                'perm_anon_missing' => $perm_anon_missing,
+                'perm_anon_empty' => $perm_anon_empty,
+                'handle_terms_res' => $handle_terms_res,
+                'after_tags' => $after_tags,
+                'fm_invalid' => $fm_invalid,
+                'fm_delete_missing_post' => $fm_delete_missing_post,
+                'fm_delete_none' => $fm_delete_none,
+                'fm_set_ok' => $fm_set_ok,
+                'fm_set_dup' => $fm_set_dup,
+                'fm_del_ok' => $fm_del_ok,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

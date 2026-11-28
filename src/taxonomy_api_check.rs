@@ -14015,6 +14015,436 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "theme_header_hooks_ops" => {
+            use std::sync::atomic::{AtomicBool, Ordering};
+            use wprs_hooks::Callback;
+
+            let mut hdr_args = PhpArray::new();
+            put(&mut hdr_args, "width", Value::Int(1200));
+            put(&mut hdr_args, "height", Value::Int(400));
+            put(
+                &mut hdr_args,
+                "default-image",
+                text("http://example.org/hdr.jpg"),
+            );
+            put(&mut hdr_args, "video", Value::Bool(true));
+            put(&mut hdr_args, "video-active-callback", Value::Bool(false));
+            let _ = wprs_theme::classic::supports::add_theme_support(
+                ctx,
+                "custom-header",
+                vec![Value::Array(hdr_args)],
+            );
+
+            // 1. get_header_image filter
+            ctx.hooks().add(
+                "get_header_image",
+                "th_ghi_override",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _| text("http://example.org/filtered-header.jpg")),
+                },
+            );
+            let ghi_filtered = crate::theme_functions::get_header_image(ctx)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks()
+                .remove("get_header_image", "th_ghi_override", 10);
+
+            ctx.hooks().add(
+                "get_header_image",
+                "th_ghi_false",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _| Value::Bool(false)),
+                },
+            );
+            let ghi_false = crate::theme_functions::get_header_image(ctx)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks().remove("get_header_image", "th_ghi_false", 10);
+
+            // 2. get_header_image_tag_attributes & get_header_image_tag filters
+            let saw_header_width = Arc::new(AtomicBool::new(false));
+            let saw_header_width_cb = Arc::clone(&saw_header_width);
+            ctx.hooks().add(
+                "get_header_image_tag_attributes",
+                "th_ghita",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut attr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        if let Some(Value::Object { properties, .. }) = args.get(1)
+                            && properties
+                                .get(&Key::from_bytes(b"width".to_vec()))
+                                .map(Value::to_int)
+                                == Some(1200)
+                        {
+                            saw_header_width_cb.store(true, Ordering::SeqCst);
+                        }
+                        put(&mut attr, "data-test", text("hdr"));
+                        Value::Array(attr)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "get_header_image_tag",
+                "th_ghit",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let html = match args.first() {
+                            Some(Value::String(s)) => String::from_utf8_lossy(s).into_owned(),
+                            _ => String::new(),
+                        };
+                        let attr_val = match args.get(2) {
+                            Some(Value::Array(a)) => a
+                                .get(&Key::from_bytes(b"data-test".to_vec()))
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default(),
+                            _ => String::new(),
+                        };
+                        text(&format!("<figure data-attr=\"{attr_val}\">{html}</figure>"))
+                    }),
+                },
+            );
+            let mut tag_in = PhpArray::new();
+            put(&mut tag_in, "decoding", Value::Bool(false));
+            put(&mut tag_in, "fetchpriority", Value::Bool(false));
+            put(&mut tag_in, "loading", Value::Bool(false));
+            let header_tag = crate::custom_header::get_header_image_tag(ctx, &tag_in)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks()
+                .remove("get_header_image_tag_attributes", "th_ghita", 10);
+            ctx.hooks().remove("get_header_image_tag", "th_ghit", 10);
+
+            // 3. get_header_video_url & header_video_settings filters
+            ctx.hooks().add(
+                "get_header_video_url",
+                "th_ghvu",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _| text("https://example.org/video.mp4")),
+                },
+            );
+            let video_url = crate::custom_header::get_header_video_url(ctx)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+
+            ctx.hooks().add(
+                "header_video_settings",
+                "th_hvs",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut s = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        put(&mut s, "minWidth", Value::Int(640));
+                        Value::Array(s)
+                    }),
+                },
+            );
+            let video_settings = crate::custom_header::get_header_video_settings(ctx)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks().remove("header_video_settings", "th_hvs", 10);
+            ctx.hooks().remove("get_header_video_url", "th_ghvu", 10);
+
+            // 4. is_header_video_active filter
+            let video_active_default = crate::custom_header::is_header_video_active(ctx)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks().add(
+                "is_header_video_active",
+                "th_ihva",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _| Value::Bool(false)),
+                },
+            );
+            let video_active_filtered = crate::custom_header::is_header_video_active(ctx)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.hooks().remove("is_header_video_active", "th_ihva", 10);
+
+            let _ = wprs_theme::classic::supports::remove_theme_support(ctx, "custom-header");
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "ghi_filtered",
+                ghi_filtered.map_or(Value::Bool(false), Value::String),
+            );
+            put(
+                &mut out,
+                "ghi_false",
+                ghi_false.map_or(Value::Bool(false), Value::String),
+            );
+            put(
+                &mut out,
+                "saw_header_width",
+                Value::Bool(saw_header_width.load(Ordering::SeqCst)),
+            );
+            put(&mut out, "header_tag", Value::String(header_tag));
+            put(
+                &mut out,
+                "video_url",
+                video_url.map_or(Value::Bool(false), Value::String),
+            );
+            put(&mut out, "video_settings", video_settings);
+            put(&mut out, "video_active_default", video_active_default);
+            put(&mut out, "video_active_filtered", video_active_filtered);
+            Value::Array(out)
+        }
+        "rest_posts_tax_media_ops" => {
+            use wprs_model::RowContext;
+            use wprs_query::QueryContext;
+            use wprs_rest::RestContext;
+            use wprs_rest::posts_tax_media::WpRestPostsController;
+
+            let post_ctrl = WpRestPostsController::new("post");
+            let page_ctrl = WpRestPostsController::new("page");
+
+            // 1. prepare_taxonomy_limit_schema
+            let post_schema = post_ctrl.prepare_taxonomy_limit_schema(reg, PhpArray::new());
+            let page_schema = page_ctrl.prepare_taxonomy_limit_schema(reg, PhpArray::new());
+
+            // 2. prepare_tax_query
+            let mut tq_req = PhpArray::new();
+            put(&mut tq_req, "tax_relation", text("OR"));
+            let mut cat_inc = PhpArray::new();
+            cat_inc.insert(Key::Int(0), Value::Int(1));
+            cat_inc.insert(Key::Int(1), Value::Int(2));
+            put(&mut tq_req, "categories", Value::Array(cat_inc));
+
+            let mut cat_exc = PhpArray::new();
+            let mut cat_exc_terms = PhpArray::new();
+            cat_exc_terms.insert(Key::Int(0), Value::Int(3));
+            put(&mut cat_exc, "terms", Value::Array(cat_exc_terms));
+            put(&mut cat_exc, "include_children", Value::Bool(true));
+            put(&mut tq_req, "categories_exclude", Value::Array(cat_exc));
+
+            let mut tag_inc = PhpArray::new();
+            let mut tag_inc_terms = PhpArray::new();
+            tag_inc_terms.insert(Key::Int(0), Value::Int(4));
+            tag_inc_terms.insert(Key::Int(1), Value::Int(5));
+            put(&mut tag_inc, "terms", Value::Array(tag_inc_terms));
+            put(&mut tag_inc, "operator", text("AND"));
+            put(&mut tq_req, "tags", Value::Array(tag_inc));
+
+            let mut tag_exc = PhpArray::new();
+            tag_exc.insert(Key::Int(0), Value::Int(6));
+            put(&mut tq_req, "tags_exclude", Value::Array(tag_exc));
+
+            let tax_query_full = post_ctrl.prepare_tax_query(reg, PhpArray::new(), &tq_req);
+            let tax_query_empty =
+                post_ctrl.prepare_tax_query(reg, PhpArray::new(), &PhpArray::new());
+
+            // 3. check_assign_terms_permission
+            let mut perm_req_valid = PhpArray::new();
+            let mut perm_cats = PhpArray::new();
+            perm_cats.insert(Key::Int(0), Value::Int(1));
+            put(&mut perm_req_valid, "categories", Value::Array(perm_cats));
+
+            let mut perm_req_missing = PhpArray::new();
+            let mut perm_missing = PhpArray::new();
+            perm_missing.insert(Key::Int(0), Value::Int(999_999));
+            put(
+                &mut perm_req_missing,
+                "categories",
+                Value::Array(perm_missing),
+            );
+
+            ctx.set_current_user(1);
+            let perm_admin = post_ctrl
+                .check_assign_terms_permission(ctx, reg, &perm_req_valid)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            ctx.set_current_user(0);
+            let perm_anon = post_ctrl
+                .check_assign_terms_permission(ctx, reg, &perm_req_valid)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            let perm_anon_missing = post_ctrl
+                .check_assign_terms_permission(ctx, reg, &perm_req_missing)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            let perm_anon_empty = post_ctrl
+                .check_assign_terms_permission(ctx, reg, &PhpArray::new())
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+
+            // 4. handle_terms (mutate post 1 categories + tags, read back, restore)
+            let orig_cats = tf::wp_get_object_terms(
+                ctx,
+                reg,
+                &Value::Int(1),
+                &text("category"),
+                &Value::Array({
+                    let mut a = PhpArray::new();
+                    put(&mut a, "fields", text("ids"));
+                    a
+                }),
+            )?;
+            let orig_tags = tf::wp_get_object_terms(
+                ctx,
+                reg,
+                &Value::Int(1),
+                &text("post_tag"),
+                &Value::Array({
+                    let mut a = PhpArray::new();
+                    put(&mut a, "fields", text("ids"));
+                    a
+                }),
+            )?;
+            let mut ht_req = PhpArray::new();
+            let mut ht_cats = PhpArray::new();
+            ht_cats.insert(Key::Int(0), Value::Int(1));
+            put(&mut ht_req, "categories", Value::Array(ht_cats));
+            let mut ht_tags = PhpArray::new();
+            ht_tags.insert(Key::Int(0), text("rest-post-ctrl-tag"));
+            put(&mut ht_req, "tags", Value::Array(ht_tags));
+
+            let handle_terms_res = post_ctrl
+                .handle_terms(ctx, reg, 1, &ht_req)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            let after_tags = tf::wp_get_object_terms(
+                ctx,
+                reg,
+                &Value::Int(1),
+                &text("post_tag"),
+                &Value::Array({
+                    let mut a = PhpArray::new();
+                    put(&mut a, "fields", text("names"));
+                    a
+                }),
+            )?;
+            // Restore original terms and delete the temporary tag
+            let _ = tw::wp_set_object_terms(ctx, reg, 1, &orig_cats, b"category", false)?;
+            let _ = tw::wp_set_object_terms(ctx, reg, 1, &orig_tags, b"post_tag", false)?;
+            if let Value::Array(found) = tf::term_exists(
+                ctx,
+                reg,
+                &text("rest-post-ctrl-tag"),
+                b"post_tag",
+                &Value::Null,
+            )? && let Some(tid) = found
+                .get(&Key::from_bytes(b"term_id".to_vec()))
+                .map(Value::to_int)
+            {
+                let _ =
+                    tw::wp_delete_term(ctx, reg, tid, b"post_tag", &Value::Array(PhpArray::new()))?;
+            }
+
+            // 5. handle_featured_media (invalid ID, delete nonexistent, set valid image, set same again -> error, delete valid)
+            let fm_invalid = post_ctrl
+                .handle_featured_media(ctx, 999_999, 1)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            let fm_delete_missing_post = post_ctrl
+                .handle_featured_media(ctx, 0, 999_999)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            let fm_delete_none = post_ctrl
+                .handle_featured_media(ctx, 0, 1)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+
+            // Insert a temporary image attachment post + meta, test set/dup/delete, then clean up
+            use wprs_db::Field;
+            let att_id = ctx
+                .insert_row(
+                    "posts",
+                    &[
+                        ("post_author", Field::Int(1)),
+                        ("post_date", Field::text("2025-01-01 00:00:00")),
+                        ("post_date_gmt", Field::text("2025-01-01 00:00:00")),
+                        ("post_content", Field::text("")),
+                        ("post_title", Field::text("Temp Thumb")),
+                        ("post_excerpt", Field::text("")),
+                        ("post_status", Field::text("inherit")),
+                        ("comment_status", Field::text("open")),
+                        ("ping_status", Field::text("closed")),
+                        ("post_password", Field::text("")),
+                        ("post_name", Field::text("temp-thumb-rest-posts")),
+                        ("to_ping", Field::text("")),
+                        ("pinged", Field::text("")),
+                        ("post_modified", Field::text("2025-01-01 00:00:00")),
+                        ("post_modified_gmt", Field::text("2025-01-01 00:00:00")),
+                        ("post_content_filtered", Field::text("")),
+                        ("post_parent", Field::Int(0)),
+                        (
+                            "guid",
+                            Field::text("http://example.org/wp-content/uploads/2025/01/temp.jpg"),
+                        ),
+                        ("menu_order", Field::Int(0)),
+                        ("post_type", Field::text("attachment")),
+                        ("post_mime_type", Field::text("image/jpeg")),
+                        ("comment_count", Field::Int(0)),
+                    ],
+                )
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?
+                as i64;
+            let _ = wprs_model::meta::update(
+                ctx,
+                wprs_model::meta::MetaType::Post,
+                att_id as u64,
+                b"_wp_attached_file",
+                text("2025/01/temp.jpg"),
+            );
+            let mut att_meta = PhpArray::new();
+            put(&mut att_meta, "width", Value::Int(100));
+            put(&mut att_meta, "height", Value::Int(100));
+            put(&mut att_meta, "file", text("2025/01/temp.jpg"));
+            let _ = wprs_model::meta::update(
+                ctx,
+                wprs_model::meta::MetaType::Post,
+                att_id as u64,
+                b"_wp_attachment_metadata",
+                Value::Array(att_meta),
+            );
+            wprs_query::cache::clean_meta_cache(ctx, wprs_query::cache::MetaGroup::Post, att_id);
+
+            let fm_set_ok = post_ctrl
+                .handle_featured_media(ctx, att_id, 1)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            let fm_set_dup = post_ctrl
+                .handle_featured_media(ctx, att_id, 1)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+            let fm_del_ok = post_ctrl
+                .handle_featured_media(ctx, 0, 1)
+                .map_err(|e| QueryError::Unsupported(Box::leak(e.to_string().into_boxed_str())))?;
+
+            // Clean up temp attachment
+            let prefix = ctx.table_prefix();
+            let _ = ctx.query_column(&format!(
+                "DELETE FROM {prefix}postmeta WHERE post_id = {att_id}"
+            ));
+            let _ = ctx.query_column(&format!("DELETE FROM {prefix}posts WHERE ID = {att_id}"));
+            wprs_query::cache::clean_meta_cache(ctx, wprs_query::cache::MetaGroup::Post, att_id);
+            wprs_query::cache::clean_meta_cache(ctx, wprs_query::cache::MetaGroup::Post, 1);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "post_schema", Value::Array(post_schema));
+            put(&mut out, "page_schema", Value::Array(page_schema));
+            put(&mut out, "tax_query_full", Value::Array(tax_query_full));
+            put(&mut out, "tax_query_empty", Value::Array(tax_query_empty));
+            put(&mut out, "perm_admin", Value::Bool(perm_admin));
+            put(&mut out, "perm_anon", Value::Bool(perm_anon));
+            put(
+                &mut out,
+                "perm_anon_missing",
+                Value::Bool(perm_anon_missing),
+            );
+            put(&mut out, "perm_anon_empty", Value::Bool(perm_anon_empty));
+            put(&mut out, "handle_terms_res", handle_terms_res);
+            put(&mut out, "after_tags", after_tags);
+            put(&mut out, "fm_invalid", fm_invalid);
+            put(&mut out, "fm_delete_missing_post", fm_delete_missing_post);
+            put(&mut out, "fm_delete_none", fm_delete_none);
+            put(&mut out, "fm_set_ok", fm_set_ok);
+            put(&mut out, "fm_set_dup", fm_set_dup);
+            put(&mut out, "fm_del_ok", fm_del_ok);
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

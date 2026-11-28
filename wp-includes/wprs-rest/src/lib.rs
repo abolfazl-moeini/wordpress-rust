@@ -85,6 +85,7 @@ mod post_save;
 mod post_updates;
 mod post_writes;
 mod posts;
+pub mod posts_tax_media;
 pub mod query_api;
 pub mod registries;
 mod revisions;
