@@ -1784,3 +1784,451 @@ fn parse_theme_style_headers(content: &str) -> PhpArray {
     }
     out
 }
+
+// ---------------------------------------------------------------------------
+// wp-admin/includes/class-wp-theme-install-list-table.php
+// ---------------------------------------------------------------------------
+
+/// Port of `wp-admin/includes/class-wp-theme-install-list-table.php::WP_Theme_Install_List_Table`.
+#[derive(Debug, Default)]
+pub(crate) struct WpThemeInstallListTable {
+    pub features: Vec<String>,
+    pub tabs: PhpArray,
+    pub tab: String,
+    pub search_type: String,
+    pub paged: i64,
+    pub per_page: i64,
+    pub total_items: i64,
+    pub items: Vec<Value>,
+}
+
+impl WpThemeInstallListTable {
+    pub(crate) fn new() -> Self {
+        Self {
+            paged: 1,
+            per_page: 36,
+            ..Default::default()
+        }
+    }
+
+    /// `WP_Theme_Install_List_Table::ajax_user_can()`.
+    pub(crate) fn ajax_user_can(can_install_themes: bool) -> bool {
+        can_install_themes
+    }
+
+    /// `WP_Theme_Install_List_Table::no_items()`.
+    pub(crate) fn no_items() -> &'static str {
+        "No themes match your request."
+    }
+
+    /// `WP_Theme_Install_List_Table::_get_theme_status( $theme )`.
+    pub(crate) fn _get_theme_status(ctx: &mut Ctx, theme: &Value) -> &'static str {
+        let slug = obj_prop_str(theme, "slug");
+        let version = obj_prop_str(theme, "version");
+        if let Ok(installed) = wp_get_theme(ctx, slug.as_bytes())
+            && installed.exists()
+        {
+            let inst_ver = installed
+                .get(ctx, "Version")
+                .ok()
+                .map(|v| v.to_string_bytes())
+                .unwrap_or_default();
+            let cmp = wprs_php::functions_php::php_version_compare(&inst_ver, version.as_bytes());
+            return match cmp {
+                std::cmp::Ordering::Equal => "latest_installed",
+                std::cmp::Ordering::Greater => "newer_installed",
+                std::cmp::Ordering::Less => "update_available",
+            };
+        }
+        "install"
+    }
+
+    /// `WP_Theme_Install_List_Table::prepare_items()`.
+    ///
+    /// Dispatches `install_themes_tabs`, `install_themes_nonmenu_tabs`, and
+    /// `install_themes_table_api_args_{$tab}`.
+    pub(crate) fn prepare_items(
+        &mut self,
+        ctx: &mut Ctx,
+        req_tab: Option<&str>,
+        req_s: Option<&str>,
+        req_type: Option<&str>,
+        req_features: &[String],
+    ) -> Result<(), String> {
+        let mut tab = req_tab.unwrap_or("").trim().to_string();
+        let search_string = req_s.unwrap_or("").to_lowercase();
+        let mut search_terms: Vec<String> = Vec::new();
+        for part in search_string.split(',') {
+            let trimmed = part.trim();
+            if !trimmed.is_empty() && !search_terms.iter().any(|x| x == trimmed) {
+                search_terms.push(trimmed.to_string());
+            }
+        }
+        if !req_features.is_empty() {
+            self.features = req_features.to_vec();
+        }
+        self.per_page = 36;
+
+        let mut tabs = PhpArray::new();
+        tabs.insert(key("dashboard"), sval("Search"));
+        if tab == "search" {
+            tabs.insert(key("search"), sval("Search Results"));
+        }
+        tabs.insert(key("upload"), sval("Upload"));
+        tabs.insert(key("featured"), sval("Featured"));
+        tabs.insert(key("new"), sval("Latest"));
+        tabs.insert(key("updated"), sval("Recently Updated"));
+
+        let mut nonmenu = PhpArray::new();
+        nonmenu.insert(Key::Int(0), sval("theme-information"));
+
+        let tabs =
+            match wprs_hooks::apply_filters(ctx, "install_themes_tabs", Value::Array(tabs), &[]) {
+                Value::Array(a) => a,
+                _ => PhpArray::new(),
+            };
+        let nonmenu = match wprs_hooks::apply_filters(
+            ctx,
+            "install_themes_nonmenu_tabs",
+            Value::Array(nonmenu),
+            &[],
+        ) {
+            Value::Array(a) => a,
+            _ => PhpArray::new(),
+        };
+
+        let in_nonmenu = nonmenu
+            .iter()
+            .any(|(_, v)| lossy(&v.to_string_bytes()) == tab);
+        if tab.is_empty() || (tabs.get(&key(&tab)).is_none() && !in_nonmenu) {
+            tab = tabs
+                .iter()
+                .next()
+                .map(|(k, _)| match k {
+                    Key::String(b) => lossy(b),
+                    Key::Int(n) => n.to_string(),
+                })
+                .unwrap_or_default();
+        }
+        self.tabs = tabs;
+        self.tab = tab.clone();
+
+        let mut args_map = PhpArray::new();
+        args_map.insert(key("page"), Value::Int(self.paged));
+        args_map.insert(key("per_page"), Value::Int(self.per_page));
+        let mut fields = PhpArray::new();
+        for (fk, fv) in [
+            ("description", true),
+            ("sections", false),
+            ("tested", true),
+            ("requires", true),
+            ("rating", true),
+            ("downloaded", true),
+            ("downloadlink", true),
+            ("last_updated", true),
+            ("homepage", true),
+            ("tags", true),
+            ("num_ratings", true),
+        ] {
+            fields.insert(key(fk), Value::Bool(fv));
+        }
+        args_map.insert(key("fields"), Value::Array(fields));
+
+        let args_val = match tab.as_str() {
+            "search" => {
+                let stype = req_type.unwrap_or("term").to_string();
+                self.search_type = stype.clone();
+                match stype.as_str() {
+                    "tag" => {
+                        let mut tags = PhpArray::new();
+                        for (i, t) in search_terms.iter().enumerate() {
+                            tags.insert(Key::Int(i as i64), sval(t));
+                        }
+                        args_map.insert(key("tag"), Value::Array(tags));
+                    }
+                    "term" => {
+                        args_map.insert(key("search"), sval(&search_string));
+                    }
+                    "author" => {
+                        args_map.insert(key("author"), sval(&search_string));
+                    }
+                    _ => {}
+                }
+                if !self.features.is_empty() {
+                    let mut tags = PhpArray::new();
+                    for (i, t) in self.features.iter().enumerate() {
+                        tags.insert(Key::Int(i as i64), sval(t));
+                    }
+                    args_map.insert(key("tag"), Value::Array(tags));
+                    self.search_type = "tag".to_string();
+                }
+                Value::Array(args_map)
+            }
+            "featured" | "new" | "updated" => {
+                args_map.insert(key("browse"), sval(&tab));
+                Value::Array(args_map)
+            }
+            _ => Value::Bool(false),
+        };
+
+        let hook_name = format!("install_themes_table_api_args_{tab}");
+        let args_val = wprs_hooks::apply_filters(ctx, &hook_name, args_val, &[]);
+        if !args_val.to_bool() {
+            return Ok(());
+        }
+
+        let api = themes_api(ctx, "query_themes", args_val)?;
+        if is_wp_error(&api) {
+            return Err("themes_api error".to_string());
+        }
+        self.items.clear();
+        if let Value::Object { properties, .. } | Value::Array(properties) = &api {
+            if let Some(Value::Array(themes)) = properties.get(&key("themes")) {
+                for (_, t) in themes.iter() {
+                    self.items.push(t.clone());
+                }
+            }
+            if let Some(Value::Array(info)) = properties.get(&key("info"))
+                && let Some(res) = info.get(&key("results"))
+            {
+                self.total_items = res.to_int();
+            }
+        }
+        Ok(())
+    }
+
+    /// `WP_Theme_Install_List_Table::get_views()`.
+    pub(crate) fn get_views(&self, ctx: &mut Ctx) -> Result<PhpArray, String> {
+        let mut out = PhpArray::new();
+        for (k, text_val) in self.tabs.iter() {
+            let action = match k {
+                Key::String(b) => lossy(b),
+                Key::Int(n) => n.to_string(),
+            };
+            let label = lossy(&text_val.to_string_bytes());
+            let url =
+                crate::login::admin_url(ctx, &format!("theme-install.php?tab={action}"), "admin")?;
+            let esc_u = esc_url(ctx, &url)?;
+            let current = if action == self.tab {
+                " class=\"current\" aria-current=\"page\""
+            } else {
+                ""
+            };
+            let link = format!("<a href=\"{esc_u}\"{current}>{label}</a>");
+            out.insert(key(&format!("theme-install-{action}")), sval(&link));
+        }
+        Ok(out)
+    }
+
+    /// `WP_Theme_Install_List_Table::theme_installer()`.
+    pub(crate) fn theme_installer() -> String {
+        "\t\t<div id=\"theme-installer\" class=\"wp-full-overlay expanded\">\n\t\t\t<div class=\"wp-full-overlay-sidebar\">\n\t\t\t\t<div class=\"wp-full-overlay-header\">\n\t\t\t\t\t<a href=\"#\" class=\"close-full-overlay button\">Close</a>\n\t\t\t\t\t<span class=\"theme-install\"></span>\n\t\t\t\t</div>\n\t\t\t\t<div class=\"wp-full-overlay-sidebar-content\">\n\t\t\t\t\t<div class=\"install-theme-info\"></div>\n\t\t\t\t</div>\n\t\t\t\t<div class=\"wp-full-overlay-footer\">\n\t\t\t\t\t<button type=\"button\" class=\"collapse-sidebar button\" aria-expanded=\"true\" aria-label=\"Collapse Sidebar\">\n\t\t\t\t\t\t<span class=\"collapse-sidebar-arrow\"></span>\n\t\t\t\t\t\t<span class=\"collapse-sidebar-label\">Collapse</span>\n\t\t\t\t\t</button>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t\t<div class=\"wp-full-overlay-main\"></div>\n\t\t</div>\n\t\t".to_string()
+    }
+
+    /// `WP_Theme_Install_List_Table::install_theme_info( $theme )`.
+    pub(crate) fn install_theme_info(
+        &self,
+        ctx: &mut Ctx,
+        theme: &Value,
+    ) -> Result<String, String> {
+        if !theme.to_bool() {
+            return Ok(String::new());
+        }
+        let name = obj_prop_str(theme, "name");
+        let slug = obj_prop_str(theme, "slug");
+        let version = obj_prop_str(theme, "version");
+        let author = obj_prop_str(theme, "author");
+        let preview_url = obj_prop_str(theme, "preview_url");
+        let screenshot_url = obj_prop_str(theme, "screenshot_url");
+        let description = obj_prop_str(theme, "description");
+        let rating = obj_prop_str(theme, "rating");
+        let num_ratings = obj_prop_i64(theme, "num_ratings");
+
+        let status = Self::_get_theme_status(ctx, theme);
+        let update_base = lossy(&crate::login::admin_url(ctx, "update.php", "admin")?);
+        let install_url = format!("{update_base}?action=install-theme&theme={slug}");
+        let update_url = format!("{update_base}?action=upgrade-theme&theme={slug}");
+
+        let btn = match status {
+            "update_available" => {
+                let esc_u = esc_url(ctx, update_url.as_bytes())?;
+                let esc_v = esc_attr(ctx, format!("Update to version {version}").as_bytes())?;
+                format!(
+                    "<a class=\"theme-install button button-primary\" href=\"{esc_u}\" aria-label=\"{esc_v}\">Update</a>"
+                )
+            }
+            "newer_installed" | "latest_installed" => {
+                "<span class=\"theme-install\">Installed</span>".to_string()
+            }
+            _ => {
+                let esc_u = esc_url(ctx, install_url.as_bytes())?;
+                format!(
+                    "<a class=\"theme-install button button-primary\" href=\"{esc_u}\">Install</a>"
+                )
+            }
+        };
+
+        let mut sr_args = PhpArray::new();
+        sr_args.insert(key("rating"), sval(&rating));
+        sr_args.insert(key("type"), sval("percent"));
+        sr_args.insert(key("number"), Value::Int(num_ratings));
+        let (stars, _) = crate::admin::template_misc_api::wp_star_rating(&sr_args);
+
+        let screenshot_html = if !screenshot_url.is_empty() {
+            let s_url = format!("{screenshot_url}?ver={version}");
+            let esc_s = esc_url(ctx, s_url.as_bytes())?;
+            format!("<img class=\"theme-screenshot\" src=\"{esc_s}\" alt=\"\" />")
+        } else {
+            String::new()
+        };
+        let esc_prev = esc_url(ctx, preview_url.as_bytes())?;
+        Ok(format!(
+            "<div class=\"install-theme-info\">{btn}<h3 class=\"theme-name\">{name}</h3><span class=\"theme-by\">By {author}</span>{screenshot_html}<div class=\"theme-details\">{stars}<div class=\"theme-version\"><strong>Version: </strong>{version}</div><div class=\"theme-description\">{description}</div></div><input class=\"theme-preview-url\" type=\"hidden\" value=\"{esc_prev}\" /></div>"
+        ))
+    }
+
+    /// `WP_Theme_Install_List_Table::theme_installer_single( $theme )`.
+    pub(crate) fn theme_installer_single(
+        &self,
+        ctx: &mut Ctx,
+        theme: &Value,
+    ) -> Result<String, String> {
+        let info = self.install_theme_info(ctx, theme)?;
+        let preview_raw = obj_prop_str(theme, "preview_url");
+        let preview_url = esc_url(ctx, preview_raw.as_bytes())?;
+        Ok(format!(
+            "<div id=\"theme-installer\" class=\"wp-full-overlay single-theme\"><div class=\"wp-full-overlay-sidebar\">{info}</div><div class=\"wp-full-overlay-main\"><iframe src=\"{preview_url}\"></iframe></div></div>"
+        ))
+    }
+
+    /// `WP_Theme_Install_List_Table::single_row( $theme )`.
+    ///
+    /// Dispatches `theme_install_actions`.
+    pub(crate) fn single_row(&self, ctx: &mut Ctx, theme: &Value) -> Result<String, String> {
+        if !theme.to_bool() {
+            return Ok(String::new());
+        }
+        let name = obj_prop_str(theme, "name");
+        let slug = obj_prop_str(theme, "slug");
+        let version = obj_prop_str(theme, "version");
+        let author = obj_prop_str(theme, "author");
+        let screenshot_url = obj_prop_str(theme, "screenshot_url");
+
+        let preview_title = format!("Preview &#8220;{name}&#8221;");
+        let ti_base = lossy(&crate::login::admin_url(ctx, "theme-install.php", "admin")?);
+        let preview_url = format!("{ti_base}?tab=theme-information&theme={slug}");
+        let update_base = lossy(&crate::login::admin_url(ctx, "update.php", "admin")?);
+        let install_url = format!("{update_base}?action=install-theme&theme={slug}");
+        let update_url = format!("{update_base}?action=upgrade-theme&theme={slug}");
+
+        let status = Self::_get_theme_status(ctx, theme);
+        let mut actions = PhpArray::new();
+        let first_action = match status {
+            "update_available" => {
+                let esc_u = esc_url(ctx, update_url.as_bytes())?;
+                let esc_l = esc_attr(ctx, format!("Update to version {version}").as_bytes())?;
+                format!(
+                    "<a class=\"install-now\" href=\"{esc_u}\" aria-label=\"{esc_l}\">Update</a>"
+                )
+            }
+            "newer_installed" | "latest_installed" => {
+                "<span class=\"install-now\">Installed</span>".to_string()
+            }
+            _ => {
+                let esc_u = esc_url(ctx, install_url.as_bytes())?;
+                let esc_l = esc_attr(ctx, format!("Install {name}").as_bytes())?;
+                format!(
+                    "<a class=\"install-now\" href=\"{esc_u}\" aria-label=\"{esc_l}\">Install Now</a>"
+                )
+            }
+        };
+        actions.insert(Key::Int(0), sval(&first_action));
+        let esc_prev = esc_url(ctx, preview_url.as_bytes())?;
+        let esc_pt = esc_attr(ctx, preview_title.as_bytes())?;
+        actions.insert(
+            Key::Int(1),
+            sval(&format!(
+                "<a class=\"install-theme-preview\" href=\"{esc_prev}\" aria-label=\"{esc_pt}\">Preview</a>"
+            )),
+        );
+
+        let filtered_actions = wprs_hooks::apply_filters(
+            ctx,
+            "theme_install_actions",
+            Value::Array(actions),
+            std::slice::from_ref(theme),
+        );
+        let mut action_lis = String::new();
+        if let Value::Array(arr) = filtered_actions {
+            for (_, a) in arr.iter() {
+                action_lis.push_str(&format!("<li>{}</li>", lossy(&a.to_string_bytes())));
+            }
+        }
+        let img_url = format!("{screenshot_url}?ver={version}");
+        let esc_img = esc_url(ctx, img_url.as_bytes())?;
+        let info = self.install_theme_info(ctx, theme)?;
+        Ok(format!(
+            "<a class=\"screenshot install-theme-preview\" href=\"{esc_prev}\" aria-label=\"{esc_pt}\"><img src=\"{esc_img}\" width=\"150\" alt=\"\" /></a><h3>{name}</h3><div class=\"theme-author\">By {author}</div><div class=\"action-links\"><ul>{action_lis}<li class=\"hide-if-no-js\"><a href=\"#\" class=\"theme-detail\">Details</a></li></ul></div>{info}"
+        ))
+    }
+
+    /// `WP_Theme_Install_List_Table::display_rows()`.
+    pub(crate) fn display_rows(&self, ctx: &mut Ctx) -> Result<String, String> {
+        let mut out = String::new();
+        for theme in &self.items {
+            out.push_str("<div class=\"available-theme installable-theme\">");
+            out.push_str(&self.single_row(ctx, theme)?);
+            out.push_str("</div>");
+        }
+        out.push_str(&Self::theme_installer());
+        Ok(out)
+    }
+
+    /// `WP_Theme_Install_List_Table::display()`.
+    ///
+    /// Dispatches `install_themes_table_header`.
+    pub(crate) fn display(&self, ctx: &mut Ctx) -> Result<String, String> {
+        wprs_hooks::do_action(ctx, "install_themes_table_header", &[]);
+        let body = if self.items.is_empty() {
+            format!("<p class=\"no-themes\">{}</p>", Self::no_items())
+        } else {
+            self.display_rows(ctx)?
+        };
+        Ok(format!(
+            "<div class=\"tablenav top themes\"><div class=\"alignleft actions\"></div><br class=\"clear\" /></div><div id=\"availablethemes\">{body}</div>"
+        ))
+    }
+
+    /// `WP_Theme_Install_List_Table::_js_vars( $extra_args = array() )`.
+    pub(crate) fn _js_vars(&self) -> String {
+        let payload = serde_json::json!({
+            "class": "WP_Theme_Install_List_Table",
+            "screen": {
+                "id": "theme-install",
+                "base": "theme-install"
+            },
+            "tab": self.tab,
+            "type": self.search_type,
+        });
+        format!("<script type='text/javascript'>list_args = {payload};</script>\n")
+    }
+}
+
+fn obj_prop_str(v: &Value, prop: &str) -> String {
+    match v {
+        Value::Object { properties, .. } | Value::Array(properties) => properties
+            .get(&key(prop))
+            .map(|x| lossy(&x.to_string_bytes()))
+            .unwrap_or_default(),
+        _ => String::new(),
+    }
+}
+
+fn obj_prop_i64(v: &Value, prop: &str) -> i64 {
+    match v {
+        Value::Object { properties, .. } | Value::Array(properties) => {
+            properties.get(&key(prop)).map_or(0, Value::to_int)
+        }
+        _ => 0,
+    }
+}

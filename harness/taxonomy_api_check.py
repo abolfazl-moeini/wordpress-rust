@@ -3764,6 +3764,12 @@ def theme_upgrader_calls():
     ]
 
 
+def theme_install_list_table_calls():
+    return [
+        {'fn': 'theme_install_list_table_ops'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3834,6 +3840,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:nav-menu-template', native, root, local, binary, config, selected, nav_menu_template_calls())
         + run_suite('taxonomy-api:admin-nav-menu-theme-install', native, root, local, binary, config, selected, admin_nav_menu_theme_install_calls())
         + run_suite('taxonomy-api:theme-upgrader', native, root, local, binary, config, selected, theme_upgrader_calls())
+        + run_suite('taxonomy-api:theme-install-list-table', native, root, local, binary, config, selected, theme_install_list_table_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

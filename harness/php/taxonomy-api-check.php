@@ -10431,6 +10431,126 @@ endforeach;
             ];
             break;
         }
+        case 'theme_install_list_table_ops': {
+            require_once ABSPATH . 'wp-admin/includes/screen.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-themes-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-theme-install-list-table.php';
+
+            $table = new WP_Theme_Install_List_Table(['screen' => 'theme-install']);
+            wp_set_current_user(1);
+            $can_admin = $table->ajax_user_can();
+            wp_set_current_user(0);
+            $can_anon = $table->ajax_user_can();
+            wp_set_current_user(1);
+
+            ob_start();
+            $table->no_items();
+            $no_items_str = ob_get_clean();
+
+            $tt5_ver = wp_get_theme('twentytwentyfive')->get('Version');
+            $ref_status = new ReflectionMethod($table, '_get_theme_status');
+            $ref_status->setAccessible(true);
+            $st_install = $ref_status->invoke($table, (object) ['slug' => 'no-such-theme-xyz', 'version' => '1.0']);
+            $st_latest = $ref_status->invoke($table, (object) ['slug' => 'twentytwentyfive', 'version' => $tt5_ver]);
+            $st_newer = $ref_status->invoke($table, (object) ['slug' => 'twentytwentyfive', 'version' => '0.1']);
+            $st_update = $ref_status->invoke($table, (object) ['slug' => 'twentytwentyfive', 'version' => '99.0']);
+
+            $mock_theme = (object) [
+                'name' => 'Demo Theme',
+                'slug' => 'demo-theme',
+                'version' => '1.5',
+                'author' => 'Jane Doe',
+                'preview_url' => 'https://example.org/preview',
+                'screenshot_url' => 'https://example.org/shot.png',
+                'rating' => 80,
+                'num_ratings' => 12,
+                'description' => 'A demo theme.',
+            ];
+
+            $seen = [];
+            $f_tabs = function ($t) use (&$seen) { $seen['install_themes_tabs'] = true; return $t; };
+            $f_non = function ($t) use (&$seen) { $seen['install_themes_nonmenu_tabs'] = true; return $t; };
+            $f_args = function ($a) use (&$seen) { $seen['install_themes_table_api_args_featured'] = true; return $a; };
+            $f_api = function ($res, $action) use ($mock_theme) {
+                if ($action === 'query_themes') {
+                    return (object) [
+                        'info' => ['results' => 1],
+                        'themes' => [$mock_theme],
+                    ];
+                }
+                return $res;
+            };
+            $f_hdr = function () use (&$seen) { $seen['install_themes_table_header'] = true; };
+            $f_act = function ($a) use (&$seen) { $seen['theme_install_actions'] = true; return $a; };
+
+            add_filter('install_themes_tabs', $f_tabs);
+            add_filter('install_themes_nonmenu_tabs', $f_non);
+            add_filter('install_themes_table_api_args_featured', $f_args);
+            add_filter('themes_api', $f_api, 10, 2);
+            add_action('install_themes_table_header', $f_hdr);
+            add_filter('theme_install_actions', $f_act, 10, 2);
+
+            $old_req = $_REQUEST;
+            $_REQUEST = ['tab' => 'featured'];
+            $table->prepare_items();
+            $_REQUEST = $old_req;
+
+            $ref_views = new ReflectionMethod($table, 'get_views');
+            $ref_views->setAccessible(true);
+            $views = $ref_views->invoke($table);
+            $view_keys = array_keys($views);
+            $featured_view_current = strpos($views['theme-install-featured'] ?? '', 'aria-current="page"') !== false;
+
+            ob_start();
+            $table->theme_installer();
+            $installer_html = ob_get_clean();
+
+            ob_start();
+            $table->theme_installer_single($mock_theme);
+            $single_inst = ob_get_clean();
+            $single_inst_ok = strpos($single_inst, 'single-theme') !== false
+                && strpos($single_inst, '<iframe src="https://example.org/preview">') !== false
+                && strpos($single_inst, 'class="install-theme-info"') !== false;
+
+            ob_start();
+            $table->display();
+            $disp_html = ob_get_clean();
+            $disp_ok = strpos($disp_html, 'id="availablethemes"') !== false
+                && strpos($disp_html, 'available-theme installable-theme') !== false
+                && strpos($disp_html, 'Demo Theme') !== false
+                && strpos($disp_html, 'id="theme-installer"') !== false;
+
+            ob_start();
+            $table->_js_vars();
+            $js_html = ob_get_clean();
+            $js_ok = strpos($js_html, 'list_args') !== false && strpos($js_html, '"featured"') !== false;
+
+            remove_filter('install_themes_tabs', $f_tabs);
+            remove_filter('install_themes_nonmenu_tabs', $f_non);
+            remove_filter('install_themes_table_api_args_featured', $f_args);
+            remove_filter('themes_api', $f_api, 10);
+            remove_action('install_themes_table_header', $f_hdr);
+            remove_filter('theme_install_actions', $f_act, 10);
+
+            ksort($seen);
+            $val = [
+                'can_admin' => $can_admin,
+                'can_anon' => $can_anon,
+                'no_items_str' => $no_items_str,
+                'statuses' => [$st_install, $st_latest, $st_newer, $st_update],
+                'items_count' => count($table->items),
+                'view_keys' => $view_keys,
+                'featured_view_current' => $featured_view_current,
+                'installer_html' => $installer_html,
+                'single_inst_ok' => $single_inst_ok,
+                'disp_ok' => $disp_ok,
+                'js_ok' => $js_ok,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

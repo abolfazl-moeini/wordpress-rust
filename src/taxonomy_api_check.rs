@@ -20729,6 +20729,206 @@ fn dispatch(
             put(&mut out, "inst_empty_code", s(&inst_empty_code));
             Value::Array(out)
         }
+        "theme_install_list_table_ops" => {
+            use crate::admin::theme_api::WpThemeInstallListTable;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+
+            let key = |x: &str| Key::from_bytes(x.as_bytes().to_vec());
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let make_theme = |slug: &str, ver: &str| -> Value {
+                let mut p = PhpArray::new();
+                p.insert(key("slug"), s(slug));
+                p.insert(key("version"), s(ver));
+                Value::Object {
+                    class: "stdClass".to_string(),
+                    properties: p,
+                }
+            };
+
+            let can_admin = WpThemeInstallListTable::ajax_user_can(true);
+            let can_anon = WpThemeInstallListTable::ajax_user_can(false);
+            let no_items_str = WpThemeInstallListTable::no_items();
+
+            let tt5_ver = crate::wp_theme::wp_get_theme(ctx, b"twentytwentyfive")
+                .ok()
+                .and_then(|t| t.get(ctx, "Version").ok())
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            let st_install = WpThemeInstallListTable::_get_theme_status(
+                ctx,
+                &make_theme("no-such-theme-xyz", "1.0"),
+            );
+            let st_latest = WpThemeInstallListTable::_get_theme_status(
+                ctx,
+                &make_theme("twentytwentyfive", &tt5_ver),
+            );
+            let st_newer = WpThemeInstallListTable::_get_theme_status(
+                ctx,
+                &make_theme("twentytwentyfive", "0.1"),
+            );
+            let st_update = WpThemeInstallListTable::_get_theme_status(
+                ctx,
+                &make_theme("twentytwentyfive", "99.0"),
+            );
+            let mut statuses = PhpArray::new();
+            for (i, st) in [st_install, st_latest, st_newer, st_update]
+                .iter()
+                .enumerate()
+            {
+                statuses.insert(Key::Int(i as i64), s(st));
+            }
+
+            let mut mp = PhpArray::new();
+            mp.insert(key("name"), s("Demo Theme"));
+            mp.insert(key("slug"), s("demo-theme"));
+            mp.insert(key("version"), s("1.5"));
+            mp.insert(key("author"), s("Jane Doe"));
+            mp.insert(key("preview_url"), s("https://example.org/preview"));
+            mp.insert(key("screenshot_url"), s("https://example.org/shot.png"));
+            mp.insert(key("rating"), Value::Int(80));
+            mp.insert(key("num_ratings"), Value::Int(12));
+            mp.insert(key("description"), s("A demo theme."));
+            let mock_theme = Value::Object {
+                class: "stdClass".to_string(),
+                properties: mp,
+            };
+
+            let seen = Arc::new(Mutex::new(BTreeMap::<String, bool>::new()));
+            let mut toks: Vec<(String, String)> = Vec::new();
+            macro_rules! rec_f {
+                ($hook:expr) => {{
+                    let seen_c = Arc::clone(&seen);
+                    let hn = $hook.to_string();
+                    let cid = format!("probe_tilt_{hn}");
+                    let hn2 = hn.clone();
+                    ctx.hooks.add(
+                        &hn,
+                        &cid,
+                        10,
+                        Callback {
+                            function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                                seen_c.lock().unwrap().insert(hn2.clone(), true);
+                                args.first().cloned().unwrap_or(Value::Null)
+                            }),
+                            accepted_args: 2,
+                        },
+                    );
+                    toks.push((hn, cid));
+                }};
+            }
+            rec_f!("install_themes_tabs");
+            rec_f!("install_themes_nonmenu_tabs");
+            rec_f!("install_themes_table_api_args_featured");
+            rec_f!("install_themes_table_header");
+            rec_f!("theme_install_actions");
+
+            let mock_theme_c = mock_theme.clone();
+            ctx.hooks.add(
+                "themes_api",
+                "probe_tilt_api",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if action == "query_themes" {
+                            let mut info = PhpArray::new();
+                            info.insert(Key::from_bytes(b"results".to_vec()), Value::Int(1));
+                            let mut themes = PhpArray::new();
+                            themes.insert(Key::Int(0), mock_theme_c.clone());
+                            let mut props = PhpArray::new();
+                            props.insert(Key::from_bytes(b"info".to_vec()), Value::Array(info));
+                            props.insert(Key::from_bytes(b"themes".to_vec()), Value::Array(themes));
+                            return Value::Object {
+                                class: "stdClass".to_string(),
+                                properties: props,
+                            };
+                        }
+                        args.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                    accepted_args: 2,
+                },
+            );
+
+            let mut table = WpThemeInstallListTable::new();
+            table
+                .prepare_items(ctx, Some("featured"), None, None, &[])
+                .map_err(|_| QueryError::Unsupported("prepare_items"))?;
+
+            let views = table
+                .get_views(ctx)
+                .map_err(|_| QueryError::Unsupported("get_views"))?;
+            let mut view_keys = PhpArray::new();
+            for (i, (k, _)) in views.iter().enumerate() {
+                let ks = match k {
+                    Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    Key::Int(n) => n.to_string(),
+                };
+                view_keys.insert(Key::Int(i as i64), s(&ks));
+            }
+            let featured_view_current =
+                views.get(&key("theme-install-featured")).is_some_and(|v| {
+                    String::from_utf8_lossy(&v.to_string_bytes()).contains("aria-current=\"page\"")
+                });
+
+            let installer_html = WpThemeInstallListTable::theme_installer();
+            let single_inst = table
+                .theme_installer_single(ctx, &mock_theme)
+                .map_err(|_| QueryError::Unsupported("theme_installer_single"))?;
+            let single_inst_ok = single_inst.contains("single-theme")
+                && single_inst.contains("<iframe src=\"https://example.org/preview\">")
+                && single_inst.contains("class=\"install-theme-info\"");
+
+            let disp_html = table
+                .display(ctx)
+                .map_err(|_| QueryError::Unsupported("display"))?;
+            let disp_ok = disp_html.contains("id=\"availablethemes\"")
+                && disp_html.contains("available-theme installable-theme")
+                && disp_html.contains("Demo Theme")
+                && disp_html.contains("id=\"theme-installer\"");
+
+            let js_html = table._js_vars();
+            let js_ok = js_html.contains("list_args") && js_html.contains("\"featured\"");
+
+            ctx.hooks.remove("themes_api", "probe_tilt_api", 10);
+            for (hn, cid) in toks {
+                ctx.hooks.remove(&hn, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "can_admin", Value::Bool(can_admin));
+            put(&mut out, "can_anon", Value::Bool(can_anon));
+            put(&mut out, "no_items_str", s(no_items_str));
+            put(&mut out, "statuses", Value::Array(statuses));
+            put(
+                &mut out,
+                "items_count",
+                Value::Int(table.items.len() as i64),
+            );
+            put(&mut out, "view_keys", Value::Array(view_keys));
+            put(
+                &mut out,
+                "featured_view_current",
+                Value::Bool(featured_view_current),
+            );
+            put(&mut out, "installer_html", s(&installer_html));
+            put(&mut out, "single_inst_ok", Value::Bool(single_inst_ok));
+            put(&mut out, "disp_ok", Value::Bool(disp_ok));
+            put(&mut out, "js_ok", Value::Bool(js_ok));
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
