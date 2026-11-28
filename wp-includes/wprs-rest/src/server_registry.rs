@@ -78,13 +78,18 @@ fn array_merge(a: &PhpArray, b: &PhpArray) -> PhpArray {
     out
 }
 
-/// `$endpoints`, `$namespaces`, `$route_options` and `$dispatching_requests`.
+/// `$endpoints`, `$namespaces`, `$route_options`, `$dispatching_requests`,
+/// plus recorded HTTP headers/status emitted by `send_header`/`send_headers`/
+/// `remove_header`/`set_status`.
 #[derive(Clone, Debug, Default)]
 pub struct RestServerRegistry {
     pub endpoints: PhpArray,
     pub namespaces: PhpArray,
     pub route_options: PhpArray,
     pub dispatching: i64,
+    pub emitted_headers: Vec<(Vec<u8>, Vec<u8>)>,
+    pub status_code: Option<i64>,
+    pub status_header_line: Option<Vec<u8>>,
 }
 
 impl RestServerRegistry {
@@ -179,6 +184,9 @@ impl RestServerRegistry {
             namespaces: PhpArray::new(),
             route_options: PhpArray::new(),
             dispatching: 0,
+            emitted_headers: Vec::new(),
+            status_code: None,
+            status_header_line: None,
         }
     }
 
@@ -849,4 +857,335 @@ pub fn rest_handle_options_request<C: EscapeContext>(
         data: Value::Array(PhpArray::new()),
         matched_route: text(""),
     })
+}
+
+fn pcre_quote(input: &[u8], delimiter: u8) -> Vec<u8> {
+    let mut out = Vec::with_capacity(input.len() + 8);
+    for &b in input {
+        if matches!(
+            b,
+            b'.' | b'\\'
+                | b'+'
+                | b'*'
+                | b'?'
+                | b'['
+                | b'^'
+                | b']'
+                | b'$'
+                | b'('
+                | b')'
+                | b'{'
+                | b'}'
+                | b'='
+                | b'!'
+                | b'<'
+                | b'>'
+                | b'|'
+                | b':'
+                | b'-'
+                | b'#'
+        ) || b == delimiter
+        {
+            out.push(b'\\');
+        }
+        out.push(b);
+    }
+    out
+}
+
+fn replace_subslice(haystack: &[u8], needle: &[u8], replacement: &[u8]) -> Vec<u8> {
+    if needle.is_empty() {
+        return haystack.to_vec();
+    }
+    let mut out = Vec::with_capacity(haystack.len());
+    let mut i = 0;
+    while i < haystack.len() {
+        if haystack[i..].starts_with(needle) {
+            out.extend_from_slice(replacement);
+            i += needle.len();
+        } else {
+            out.push(haystack[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+fn collapse_lws(value: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(value.len());
+    let mut in_ws = false;
+    for &b in value {
+        if matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0x0B | 0x0C) {
+            if !in_ws {
+                out.push(b' ');
+                in_ws = true;
+            }
+        } else {
+            out.push(b);
+            in_ws = false;
+        }
+    }
+    out
+}
+
+impl RestServerRegistry {
+    /// `WP_REST_Server::set_status( $code )`.
+    pub fn set_status<C: wprs_hooks::HookContext>(
+        &mut self,
+        ctx: &mut C,
+        code: &Value,
+        protocol: &str,
+        headers_sent: bool,
+    ) {
+        if let Some((header_line, status)) =
+            wprs_hooks::status_header(ctx, code, b"", protocol, headers_sent)
+        {
+            self.status_code = Some(status);
+            self.status_header_line = Some(header_line);
+        }
+    }
+
+    /// `WP_REST_Server::send_header( $key, $value )`.
+    /// Collapses linear whitespace (`/\s+/` -> `' '`) and replaces any existing
+    /// header matching `$key` case-insensitively (appending at the end like PHP `header()`).
+    pub fn send_header(&mut self, header_key: &[u8], value: &[u8]) {
+        let sanitized = collapse_lws(value);
+        self.emitted_headers
+            .retain(|(k, _)| !k.eq_ignore_ascii_case(header_key));
+        self.emitted_headers.push((header_key.to_vec(), sanitized));
+    }
+
+    /// `WP_REST_Server::send_headers( $headers )`.
+    pub fn send_headers(&mut self, headers: &PhpArray) {
+        for (k, v) in headers.iter() {
+            let key_bytes = match k {
+                Key::Int(n) => n.to_string().into_bytes(),
+                Key::String(s) => s.clone(),
+            };
+            self.send_header(&key_bytes, &v.to_string_bytes());
+        }
+    }
+
+    /// `WP_REST_Server::remove_header( $key )`.
+    /// Matches PHP `header_remove( $key )`: removes any header matching `$key`
+    /// case-insensitively; an empty string removes nothing.
+    pub fn remove_header(&mut self, header_key: &[u8]) {
+        if header_key.is_empty() {
+            return;
+        }
+        self.emitted_headers
+            .retain(|(k, _)| !k.eq_ignore_ascii_case(header_key));
+    }
+
+    /// Emitted headers formatted as `"Name: Value"`, matching PHP `headers_list()`.
+    pub fn emitted_headers_list(&self) -> Vec<Vec<u8>> {
+        self.emitted_headers
+            .iter()
+            .map(|(k, v)| [k.as_slice(), b": ", v.as_slice()].concat())
+            .collect()
+    }
+
+    /// `WP_REST_Server::json_error( $code, $message, $status = null )`.
+    pub fn json_error<C: wprs_hooks::HookContext>(
+        &mut self,
+        ctx: &mut C,
+        code: &Value,
+        message: &Value,
+        status: Option<&Value>,
+        protocol: &str,
+        headers_sent: bool,
+    ) -> Value {
+        if let Some(st) = status.filter(|v| truthy(v)) {
+            self.set_status(ctx, st, protocol, headers_sent);
+        }
+        let mut error = PhpArray::new();
+        error.insert(key("code"), code.clone());
+        error.insert(key("message"), message.clone());
+        match wprs_php::functions_php::wp_json_encode(&Value::Array(error), 0, 512) {
+            Some(bytes) => Value::String(bytes),
+            None => Value::Bool(false),
+        }
+    }
+
+    /// `WP_REST_Server::get_json_last_error()` given PHP's `json_last_error()` code.
+    pub fn get_json_last_error(json_error_code: i64) -> Value {
+        let msg = match json_error_code {
+            0 => return Value::Bool(false),
+            1 => "Maximum stack depth exceeded",
+            2 => "State mismatch (invalid or malformed JSON)",
+            3 => "Control character error, possibly incorrectly encoded",
+            4 => "Syntax error",
+            5 => "Malformed UTF-8 characters, possibly incorrectly encoded",
+            6 => "Recursion detected",
+            7 => "Inf and NaN cannot be JSON encoded",
+            8 => "Type is not supported",
+            9 => "The decoded property name is invalid",
+            10 => "Single unpaired UTF-16 surrogate in unicode escape",
+            _ => "Unknown error",
+        };
+        text(msg)
+    }
+
+    /// `WP_REST_Server::get_raw_data()`.
+    /// Uses cached `$HTTP_RAW_POST_DATA` if set, otherwise reads `php://input` and caches it.
+    pub fn get_raw_data(http_raw_post_data: &mut Option<Vec<u8>>, php_input: &[u8]) -> Vec<u8> {
+        if http_raw_post_data.is_none() {
+            *http_raw_post_data = Some(php_input.to_vec());
+        }
+        http_raw_post_data.clone().unwrap_or_default()
+    }
+
+    /// `WP_REST_Server::get_response_links( $response )` (without dynamic targetHints lookup).
+    pub fn get_response_links(response: &crate::response::WpRestResponse) -> PhpArray {
+        let links = response.get_links();
+        if links.iter().next().is_none() {
+            return PhpArray::new();
+        }
+        let mut data = PhpArray::new();
+        for (rel, items) in links.iter() {
+            let mut list_items = PhpArray::new();
+            let mut idx = 0i64;
+            if let Value::Array(group) = items {
+                for (_, item) in group.iter() {
+                    if let Value::Array(entry) = item {
+                        let mut attrs = match entry.get_bytes(b"attributes") {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let href = entry.get_bytes(b"href").cloned().unwrap_or(Value::Null);
+                        attrs.insert(key("href"), href);
+                        list_items.insert(Key::Int(idx), Value::Array(attrs));
+                        idx += 1;
+                    }
+                }
+            }
+            data.insert(rel.clone(), Value::Array(list_items));
+        }
+        data
+    }
+
+    /// `WP_REST_Server::get_compact_response_links( $response )`.
+    pub fn get_compact_response_links<C: wprs_hooks::HookContext>(
+        ctx: &mut C,
+        response: &crate::response::WpRestResponse,
+    ) -> PhpArray {
+        let mut links = Self::get_response_links(response);
+        if links.iter().next().is_none() {
+            return PhpArray::new();
+        }
+        let curies_val = response.get_curies(ctx);
+        let curies: Vec<PhpArray> = match curies_val {
+            Value::Array(a) => a
+                .iter()
+                .filter_map(|(_, v)| {
+                    if let Value::Array(c) = v {
+                        Some(c.clone())
+                    } else {
+                        None
+                    }
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let mut used_curies: Vec<(Vec<u8>, PhpArray)> = Vec::new();
+        let snapshot: Vec<(Key, Value)> =
+            links.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        for (rel_key, items) in snapshot {
+            let rel_bytes = match &rel_key {
+                Key::Int(n) => n.to_string().into_bytes(),
+                Key::String(s) => s.clone(),
+            };
+            for curie in &curies {
+                let Some(href_bytes) = curie.get_bytes(b"href").map(Value::to_string_bytes) else {
+                    continue;
+                };
+                let Some(name_bytes) = curie.get_bytes(b"name").map(Value::to_string_bytes) else {
+                    continue;
+                };
+                let prefix = match href_bytes.windows(5).position(|w| w == b"{rel}") {
+                    Some(pos) => &href_bytes[..pos],
+                    None => &[],
+                };
+                if !rel_bytes.starts_with(prefix) {
+                    continue;
+                }
+                let quoted = pcre_quote(&href_bytes, b'!');
+                let pattern_body = replace_subslice(&quoted, b"\\{rel\\}", b"(.+)");
+                let pattern = [b"!".as_slice(), &pattern_body, b"!"].concat();
+                if let Ok(regex) = wprs_php::pcre::compile(&pattern)
+                    && let Ok(Some(caps)) = regex.captures(&rel_bytes)
+                    && let Some(m) = caps.get(1)
+                {
+                    let new_rel = [name_bytes.as_slice(), b":", m.as_bytes()].concat();
+                    if let Some((_, existing)) =
+                        used_curies.iter_mut().find(|(n, _)| *n == name_bytes)
+                    {
+                        *existing = curie.clone();
+                    } else {
+                        used_curies.push((name_bytes, curie.clone()));
+                    }
+                    links.remove(&rel_key);
+                    links.insert(Key::from_bytes(new_rel), items);
+                    break;
+                }
+            }
+        }
+        if !used_curies.is_empty() {
+            let mut curie_list = PhpArray::new();
+            for (i, (_, c)) in used_curies.into_iter().enumerate() {
+                curie_list.insert(Key::Int(i as i64), Value::Array(c));
+            }
+            links.insert(key("curies"), Value::Array(curie_list));
+        }
+        links
+    }
+
+    /// `WP_REST_Server::response_to_data( $response, $embed )` (for non-embedded or empty-embed responses).
+    pub fn response_to_data<C: wprs_hooks::HookContext>(
+        &self,
+        ctx: &mut C,
+        response: &crate::response::WpRestResponse,
+        _embed: &Value,
+    ) -> Value {
+        let mut data = response.get_data().clone();
+        let links = Self::get_compact_response_links(ctx, response);
+        if links.iter().next().is_some() {
+            let mut arr = match data {
+                Value::Array(a) => a,
+                _ => PhpArray::new(),
+            };
+            arr.insert(key("_links"), Value::Array(links));
+            data = Value::Array(arr);
+        }
+        data
+    }
+
+    /// `WP_REST_Server::envelope_response( $response, $embed )`.
+    pub fn envelope_response<C: wprs_hooks::HookContext>(
+        &self,
+        ctx: &mut C,
+        response: &crate::response::WpRestResponse,
+        embed: &Value,
+    ) -> crate::response::WpRestResponse {
+        let mut envelope = PhpArray::new();
+        envelope.insert(key("body"), self.response_to_data(ctx, response, embed));
+        envelope.insert(key("status"), Value::Int(response.get_status()));
+        envelope.insert(key("headers"), response.get_headers().clone());
+
+        let filtered = apply_filters(
+            ctx,
+            "rest_envelope_response",
+            Value::Array(envelope),
+            &[Value::Object {
+                class: "WP_REST_Response".into(),
+                properties: PhpArray::new(),
+            }],
+        );
+
+        crate::response::WpRestResponse::new(
+            filtered,
+            &Value::Int(200),
+            Value::Array(PhpArray::new()),
+        )
+    }
 }

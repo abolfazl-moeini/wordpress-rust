@@ -23,7 +23,9 @@ pub use comment_deletes::{
 mod comment_note_meta;
 mod comment_writes;
 mod comments;
+pub mod controller;
 pub mod cron;
+pub mod meta_fields;
 pub mod post_formats;
 pub mod post_meta;
 pub mod request;
@@ -87,8 +89,10 @@ mod registries;
 mod revisions;
 pub mod routes;
 mod search;
+pub mod search_controller;
 mod settings;
 mod sidebars;
+pub mod sidebars_controller;
 pub mod user_api;
 pub use sidebars::{registered_sidebars, retrieve_widgets};
 mod site_health;
@@ -97,12 +101,14 @@ mod templates;
 mod term_writes;
 mod widget_media;
 mod widget_types;
+pub mod widget_types_controller;
 mod widget_update;
 pub use widget_update::{
     factory_has as widget_factory_has, factory_update as widget_factory_update,
 };
 mod widget_writes;
 mod widgets;
+pub mod widgets_controller;
 pub use term_writes::wp_get_nav_menu_object_id;
 pub use term_writes::{
     Deleted, TermError, TermUpdate, clean_term_cache, delete_menu_item_post, wp_delete_nav_menu,
