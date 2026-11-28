@@ -73231,5 +73231,65 @@
     "cases": [
       "cli:plugin:list"
     ]
+  },
+  "cli-command:WP-CLI:wp cli": {
+    "rust": "wp-includes/wprs-cli/mod.rs (wp cli usage and subcommand suggestions)",
+    "cases": [
+      "cli:cli:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cli version": {
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Command::version)",
+    "cases": [
+      "cli:cli:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cli param-dump": {
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Command::param_dump)",
+    "cases": [
+      "cli:cli:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cli has-command": {
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Command::has_command)",
+    "cases": [
+      "cli:cli:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cli completions": {
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Command::completions)",
+    "cases": [
+      "cli:cli:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cli alias": {
+    "rust": "wp-includes/wprs-cli/mod.rs (wp cli alias usage and subcommand suggestions)",
+    "cases": [
+      "cli:cli:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cli alias list": {
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Alias_Command::list_)",
+    "cases": [
+      "cli:cli:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cli alias get": {
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Alias_Command::get)",
+    "cases": [
+      "cli:cli:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cli alias is-group": {
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Alias_Command::is_group)",
+    "cases": [
+      "cli:cli:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cli cache": {
+    "rust": "wp-includes/wprs-cli/mod.rs (wp cli cache usage and subcommand suggestions)",
+    "cases": [
+      "cli:cli:commands"
+    ]
   }
 }

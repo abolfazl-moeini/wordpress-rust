@@ -7,6 +7,8 @@
 //! `COMMANDS` table; a new module adds one line to [`TABLES`].
 
 mod cache;
+mod cli_catalog;
+mod cli_cmd;
 mod comment;
 mod comment_list;
 mod comment_meta;
@@ -59,6 +61,7 @@ use wprs_php::{Key, PhpArray, Value};
 /// The command modules' tables.
 static TABLES: &[&[Command]] = &[
     cache::COMMANDS,
+    cli_cmd::COMMANDS,
     comment::COMMANDS,
     comment_meta::COMMANDS,
     core::COMMANDS,
@@ -427,7 +430,7 @@ fn boot(globals: &Globals) -> Result<(Ctx, wprs_db::DatabaseConfig), Halt> {
 }
 
 #[derive(Debug)]
-enum Kind {
+pub(super) enum Kind {
     Positional,
     Assoc,
     Flag,
@@ -436,15 +439,15 @@ enum Kind {
 
 /// One SynopsisParser token.
 #[derive(Debug)]
-struct Spec {
-    kind: Kind,
-    name: String,
-    optional: bool,
-    repeating: bool,
-    value_optional: bool,
+pub(super) struct Spec {
+    pub kind: Kind,
+    pub name: String,
+    pub optional: bool,
+    pub repeating: bool,
+    pub value_optional: bool,
 }
 
-fn parse_synopsis(synopsis: &str) -> Vec<Spec> {
+pub(super) fn parse_synopsis(synopsis: &str) -> Vec<Spec> {
     synopsis
         .split_whitespace()
         .map(|token| {
@@ -799,7 +802,7 @@ fn export_string(s: &[u8], out: &mut Vec<u8>) {
 }
 
 /// PHP's var_export( $value, true ) (php_var_export_ex).
-fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Result<(), Halt> {
+pub(super) fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Result<(), Halt> {
     match value {
         Value::Null => out.extend_from_slice(b"NULL"),
         Value::Bool(b) => out.extend_from_slice(if *b { b"true" } else { b"false" }),
