@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/press-this.php:wp-admin/press-this.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/misc.rs::press_this",
+    "rust": "src/admin/misc.rs::press_this",
     "cases": [
       "admin:core"
     ]

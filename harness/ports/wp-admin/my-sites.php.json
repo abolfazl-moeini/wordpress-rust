@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/my-sites.php:wp-admin/my-sites.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/misc.rs (my_sites; single-site multisite-disabled wp_die)",
+    "rust": "src/admin/misc.rs (my_sites; single-site multisite-disabled wp_die)",
     "cases": [
       "admin:core"
     ]

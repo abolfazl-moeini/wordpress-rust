@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/install.php:wp-admin/install.php": {
-    "rust": "wp-admin/wprs-admin/src/entry_points/install.rs",
+    "rust": "src/install.rs",
     "cases": [
       "installer:fresh-site"
     ]

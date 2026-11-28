@@ -216,7 +216,7 @@
     ]
   },
   "function:wp-includes/rest-api.php:rest_get_date_with_gmt": {
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_posts_controller/save.rs::rest_date",
+    "rust": "wp-includes/wprs-rest/src/post_save.rs::rest_date",
     "cases": [
       "http:rest-create-draft",
       "http:rest-publish-create"
@@ -362,13 +362,13 @@
     ]
   },
   "function:wp-includes/rest-api.php:rest_output_rsd": {
-    "rust": "wp-includes/wprs-xmlrpc/xmlrpc.rs rsd branch (rest_output_rsd on xmlrpc_rsd_apis)",
+    "rust": "src/xmlrpc.rs rsd branch (rest_output_rsd on xmlrpc_rsd_apis)",
     "cases": [
       "http:xmlrpc-rsd"
     ]
   },
   "function:wp-includes/rest-api.php:rest_parse_date": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::rest_date_shape",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::rest_date_shape",
     "cases": [
       "query:main"
     ]
@@ -429,7 +429,7 @@
     ]
   },
   "function:wp-includes/rest-api.php:rest_sanitize_value_from_schema": {
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_themes_controller.rs::sanitize_scalar",
+    "rust": "wp-includes/wprs-rest/src/themes.rs::sanitize_scalar",
     "cases": [
       "http:rest-themes-all",
       "http:rest-themes-active-item",

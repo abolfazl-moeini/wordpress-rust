@@ -1,6 +1,6 @@
 {
   "class:wp-includes/Text/Diff.php:Text_Diff": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff.rs",
+    "rust": "src/admin/text_diff.rs",
     "cases": [
       "admin:core",
       "admin:core-writes"

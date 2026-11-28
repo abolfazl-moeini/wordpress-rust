@@ -3,13 +3,13 @@
     "cases": [
       "admin:core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_nav_menus nav_menu[<id>] sections)"
+    "rust": "src/admin/customize.rs (register_nav_menus nav_menu[<id>] sections)"
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-section.php:WP_Customize_Nav_Menu_Section::json": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs::register_nav_menus (nav_menu section JSON)"
+    "rust": "src/admin/customize.rs::register_nav_menus (nav_menu section JSON)"
   }
 }

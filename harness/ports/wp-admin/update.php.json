@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/update.php:wp-admin/update.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/update.rs::serve",
+    "rust": "src/admin/update.rs::serve",
     "cases": [
       "admin:core",
       "admin:core-writes"

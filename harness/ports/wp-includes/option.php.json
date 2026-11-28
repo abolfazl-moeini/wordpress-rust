@@ -78,7 +78,7 @@
     ]
   },
   "function:wp-includes/option.php:form_option": {
-    "rust": "wp-admin/wprs-admin/src/screens/options_reading.rs::form_option",
+    "rust": "src/admin/settings.rs::form_option",
     "cases": [
       "admin:settings",
       "admin:settings-writes"
@@ -138,7 +138,7 @@
     ]
   },
   "function:wp-includes/option.php:get_user_setting": {
-    "rust": "wp-admin/wprs-admin/src/screens/edit_tags.rs::ajax_excerpt_mode",
+    "rust": "src/admin/terms.rs::ajax_excerpt_mode",
     "cases": [
       "admin:edit-tags",
       "admin:term-writes"
@@ -293,7 +293,7 @@
     ]
   },
   "function:wp-includes/option.php:wp_user_settings": {
-    "rust": "wp-admin/wprs-admin/src/screens/page.rs::wp_user_settings",
+    "rust": "src/admin/page.rs::wp_user_settings",
     "cases": [
       "admin:core",
       "admin:settings"
@@ -307,7 +307,7 @@
     ]
   },
   "hook:wp-includes/option.php:add_site_option": {
-    "rust": "wp-includes/wprs-options/src/option/site.rs (dispatches add_site_option)",
+    "rust": "wp-includes/wprs-options/src/site.rs (dispatches add_site_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
@@ -335,7 +335,7 @@
     ]
   },
   "hook:wp-includes/option.php:delete_site_option": {
-    "rust": "wp-includes/wprs-options/src/option/site.rs (dispatches delete_site_option)",
+    "rust": "wp-includes/wprs-options/src/site.rs (dispatches delete_site_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
@@ -349,14 +349,14 @@
     ]
   },
   "hook:wp-includes/option.php:deleted_site_transient": {
-    "rust": "wp-includes/wprs-options/src/option/site_transients.rs (dispatches deleted_site_transient)",
+    "rust": "wp-includes/wprs-options/src/site_transients.rs (dispatches deleted_site_transient)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:deleted_transient": {
-    "rust": "wp-includes/wprs-options/src/option/transients.rs (dispatches deleted_transient)",
+    "rust": "wp-includes/wprs-options/src/transients.rs (dispatches deleted_transient)",
     "cases": [
       "suite:transients",
       "transients:live-ctx"
@@ -377,7 +377,7 @@
     ]
   },
   "hook:wp-includes/option.php:pre_site_option": {
-    "rust": "wp-includes/wprs-options/src/option/site.rs (dispatches pre_site_option)",
+    "rust": "wp-includes/wprs-options/src/site.rs (dispatches pre_site_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
@@ -410,14 +410,14 @@
     ]
   },
   "hook:wp-includes/option.php:set_site_transient": {
-    "rust": "wp-includes/wprs-options/src/option/site_transients.rs (dispatches set_site_transient)",
+    "rust": "wp-includes/wprs-options/src/site_transients.rs (dispatches set_site_transient)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:set_transient": {
-    "rust": "wp-includes/wprs-options/src/option/transients.rs (dispatches set_transient)",
+    "rust": "wp-includes/wprs-options/src/transients.rs (dispatches set_transient)",
     "cases": [
       "suite:transients",
       "transients:live-ctx"
@@ -437,7 +437,7 @@
     ]
   },
   "hook:wp-includes/option.php:update_site_option": {
-    "rust": "wp-includes/wprs-options/src/option/site.rs (dispatches update_site_option)",
+    "rust": "wp-includes/wprs-options/src/site.rs (dispatches update_site_option)",
     "cases": [
       "options:live-reads",
       "suite:options"

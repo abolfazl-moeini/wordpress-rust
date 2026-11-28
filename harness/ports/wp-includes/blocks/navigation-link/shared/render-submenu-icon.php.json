@@ -1,6 +1,6 @@
 {
   "function:wp-includes/blocks/navigation-link/shared/render-submenu-icon.php:block_core_shared_navigation_render_submenu_icon": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::block_core_shared_navigation_render_submenu_icon",
+    "rust": "src/block_helpers.rs::block_core_shared_navigation_render_submenu_icon",
     "cases": [
       "suite:block_core_shared_navigation_render_submenu_icon"
     ]

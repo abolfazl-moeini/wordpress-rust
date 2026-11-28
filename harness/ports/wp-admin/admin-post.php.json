@@ -7,7 +7,7 @@
     ]
   },
   "hook:wp-admin/admin-post.php:admin_init": {
-    "rust": "wp-admin/wprs-admin/src/screens/screens.rs (dispatches admin_init)",
+    "rust": "src/admin/screens.rs (dispatches admin_init)",
     "cases": [
       "admin:core",
       "admin:settings"

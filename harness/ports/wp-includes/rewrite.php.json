@@ -36,7 +36,7 @@
     ]
   },
   "function:wp-includes/rewrite.php:flush_rewrite_rules": {
-    "rust": "wp-admin/wprs-admin/src/screens/options_permalink/screen.rs::require_flush_unhooked",
+    "rust": "src/admin/permalink.rs::require_flush_unhooked",
     "cases": [
       "admin:permalink:administrator:day-name",
       "admin:permalink:administrator:custom"

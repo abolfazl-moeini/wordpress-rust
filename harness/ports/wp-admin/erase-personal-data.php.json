@@ -3,6 +3,6 @@
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/privacy_requests.rs (erase_screen)"
+    "rust": "src/admin/privacy_requests.rs (erase_screen)"
   }
 }

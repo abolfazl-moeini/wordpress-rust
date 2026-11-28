@@ -1,6 +1,6 @@
 {
   "function:wp-login.php:login_footer": {
-    "rust": "src/entry_points/wp_login/mod.rs Login::footer (no language packs)",
+    "rust": "src/login.rs Login::footer (no language packs)",
     "cases": [
       "http:login",
       "http:login-lostpassword",
@@ -15,7 +15,7 @@
     ]
   },
   "function:wp-login.php:login_header": {
-    "rust": "src/entry_points/wp_login/mod.rs Login::header (default locale, no plugin login_head output)",
+    "rust": "src/login.rs Login::header (default locale, no plugin login_head output)",
     "cases": [
       "http:login",
       "http:login-lostpassword",
@@ -30,7 +30,7 @@
     ]
   },
   "function:wp-login.php:wp_login_viewport_meta": {
-    "rust": "src/entry_points/wp_login/mod.rs Login::header",
+    "rust": "src/login.rs Login::header",
     "cases": [
       "http:login",
       "http:login-lostpassword",

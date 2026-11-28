@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/about.php:wp-admin/about.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/about.rs::serve",
+    "rust": "src/admin/about.rs::serve",
     "cases": [
       "admin:core"
     ]

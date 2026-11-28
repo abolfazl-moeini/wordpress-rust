@@ -54,7 +54,7 @@
     ]
   },
   "method:wp-includes/class-wp-block-type.php:WP_Block_Type::prepare_attributes_for_render": {
-    "rust": "wp-includes/wprs-theme/src/blocks/loginout.rs::bool_attr",
+    "rust": "wp-includes/wprs-theme/src/loginout.rs::bool_attr",
     "cases": [
       "theme:dynamic-blocks"
     ]

@@ -4,80 +4,80 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_nav_menus, localize_nav_menus, render_available_menu_items)"
+    "rust": "src/admin/customize.rs (register_nav_menus, localize_nav_menus, render_available_menu_items)"
   },
   "hook:wp-includes/class-wp-customize-nav-menus.php:customize_nav_menu_available_item_types": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_ajax.rs (handle_load_available_menu_items)",
+    "rust": "src/admin/customize_ajax.rs (handle_load_available_menu_items)",
     "cases": [
       "admin_customize_ajax_check"
     ]
   },
   "hook:wp-includes/class-wp-customize-nav-menus.php:customize_nav_menu_available_items": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_ajax.rs (handle_load_available_menu_items)",
+    "rust": "src/admin/customize_ajax.rs (handle_load_available_menu_items)",
     "cases": [
       "admin_customize_ajax_check"
     ]
   },
   "hook:wp-includes/class-wp-customize-nav-menus.php:customize_nav_menu_searched_items": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_ajax.rs (handle_search_available_menu_items)",
+    "rust": "src/admin/customize_ajax.rs (handle_search_available_menu_items)",
     "cases": [
       "admin_customize_ajax_check"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_nav_menus)",
+    "rust": "src/admin/customize.rs (register_nav_menus)",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::available_item_types": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (localize_nav_menus, render_available_menu_items)",
+    "rust": "src/admin/customize.rs (localize_nav_menus, render_available_menu_items)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::available_items_template": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (render_available_menu_items)",
+    "rust": "src/admin/customize.rs (render_available_menu_items)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::customize_register": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_nav_menus)",
+    "rust": "src/admin/customize.rs (register_nav_menus)",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::enqueue_scripts": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (localize_nav_menus)",
+    "rust": "src/admin/customize.rs (localize_nav_menus)",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::filter_nonces": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (get_nonces)",
+    "rust": "src/admin/customize.rs (get_nonces)",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::print_custom_links_available_menu_item": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (render_available_menu_items)",
+    "rust": "src/admin/customize.rs (render_available_menu_items)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::print_post_type_container": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (render_available_menu_items)",
+    "rust": "src/admin/customize.rs (render_available_menu_items)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::print_templates": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (serve)",
+    "rust": "src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]

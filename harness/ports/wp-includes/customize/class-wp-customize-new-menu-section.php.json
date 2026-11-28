@@ -3,20 +3,20 @@
     "cases": [
       "admin:core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_nav_menus add_menu section)"
+    "rust": "src/admin/customize.rs (register_nav_menus add_menu section)"
   },
   "method:wp-includes/customize/class-wp-customize-new-menu-section.php:WP_Customize_New_Menu_Section::__construct": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs::register_nav_menus (new_menu section)"
+    "rust": "src/admin/customize.rs::register_nav_menus (new_menu section)"
   },
   "method:wp-includes/customize/class-wp-customize-new-menu-section.php:WP_Customize_New_Menu_Section::render": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs::register_nav_menus (new_menu section)"
+    "rust": "src/admin/customize.rs::register_nav_menus (new_menu section)"
   }
 }

@@ -1,12 +1,12 @@
 {
   "function:wp-includes/blocks/latest-posts.php:block_core_latest_posts_get_excerpt_length": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::block_core_latest_posts_get_excerpt_length",
+    "rust": "src/block_helpers.rs::block_core_latest_posts_get_excerpt_length",
     "cases": [
       "suite:block_core_latest_posts_get_excerpt_length"
     ]
   },
   "function:wp-includes/blocks/latest-posts.php:block_core_latest_posts_migrate_categories": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::block_core_latest_posts_migrate_categories",
+    "rust": "src/block_helpers.rs::block_core_latest_posts_migrate_categories",
     "cases": [
       "suite:block_core_latest_posts_migrate_categories"
     ]

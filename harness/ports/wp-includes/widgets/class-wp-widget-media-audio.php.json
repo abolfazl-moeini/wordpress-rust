@@ -1,30 +1,30 @@
 {
   "class:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ]
   },
   "hook:wp-includes/widgets/class-wp-widget-media-audio.php:wp_audio_shortcode_library": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::__construct": {
-    "rust": "wp-includes/wprs-model/src/server/media_widget_helpers.rs::construct_media_widget",
+    "rust": "src/media_widget_helpers.rs::construct_media_widget",
     "cases": [
       "suite:WP_Widget_Media::__construct"
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::enqueue_admin_scripts": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::enqueue_preview_scripts": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ]
@@ -38,13 +38,13 @@
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::render_control_template_scripts": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::render_media": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ]

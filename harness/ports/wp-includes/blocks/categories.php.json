@@ -1,6 +1,6 @@
 {
   "function:wp-includes/blocks/categories.php:build_dropdown_script_block_core_categories": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_states_editor.rs",
+    "rust": "src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
     ]

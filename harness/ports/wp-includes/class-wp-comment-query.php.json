@@ -30,7 +30,7 @@
     ]
   },
   "method:wp-includes/class-wp-comment-query.php:WP_Comment_Query::get_comment_ids": {
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_comments_controller/read.rs::comment_orderby",
+    "rust": "wp-includes/wprs-rest/src/comments.rs::comment_orderby",
     "cases": [
       "http:rest-comments"
     ]

@@ -1,30 +1,30 @@
 {
   "hook:wp-includes/theme-compat/embed-content.php:embed_content": {
-    "rust": "wp-includes/wprs-theme/src/server/embed/template.rs::render_embed_content",
+    "rust": "src/embed_template.rs::render_embed_content",
     "cases": [
       "taxonomy-api:term-data-embed-hooks"
     ]
   },
   "hook:wp-includes/theme-compat/embed-content.php:embed_content_meta": {
-    "rust": "wp-includes/wprs-theme/src/server/embed/template.rs::render_embed_content",
+    "rust": "src/embed_template.rs::render_embed_content",
     "cases": [
       "taxonomy-api:term-data-embed-hooks"
     ]
   },
   "hook:wp-includes/theme-compat/embed-content.php:embed_thumbnail_id": {
-    "rust": "wp-includes/wprs-theme/src/server/embed/template.rs::render_embed_content",
+    "rust": "src/embed_template.rs::render_embed_content",
     "cases": [
       "taxonomy-api:term-data-embed-hooks"
     ]
   },
   "hook:wp-includes/theme-compat/embed-content.php:embed_thumbnail_image_shape": {
-    "rust": "wp-includes/wprs-theme/src/server/embed/template.rs::render_embed_content",
+    "rust": "src/embed_template.rs::render_embed_content",
     "cases": [
       "taxonomy-api:term-data-embed-hooks"
     ]
   },
   "hook:wp-includes/theme-compat/embed-content.php:embed_thumbnail_image_size": {
-    "rust": "wp-includes/wprs-theme/src/server/embed/template.rs::render_embed_content",
+    "rust": "src/embed_template.rs::render_embed_content",
     "cases": [
       "taxonomy-api:term-data-embed-hooks"
     ]

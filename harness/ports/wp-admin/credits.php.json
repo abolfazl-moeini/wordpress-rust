@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/credits.php:wp-admin/credits.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/about.rs::serve",
+    "rust": "src/admin/about.rs::serve",
     "cases": [
       "admin:core"
     ]

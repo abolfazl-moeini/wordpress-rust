@@ -1,12 +1,12 @@
 {
   "class:wp-includes/class-walker-nav-menu.php:Walker_Nav_Menu": {
-    "rust": "wp-includes/wprs-theme/src/server/nav_menu_walker.rs::WalkerNavMenu",
+    "rust": "src/nav_menu_walker.rs::WalkerNavMenu",
     "cases": [
       "suite:Walker_Nav_Menu::start_el"
     ]
   },
   "hook:wp-includes/class-walker-nav-menu.php:the_title": {
-    "rust": "wp-admin/wprs-admin/src/screens/nav_menus.rs, wp-includes/wprs-rest/src/endpoints/wp_rest_templates_controller.rs (dispatches the_title)",
+    "rust": "src/admin/nav_menus.rs, wp-includes/wprs-rest/src/templates.rs (dispatches the_title)",
     "cases": [
       "admin:nav-menus:create-menu",
       "admin:nav-menus:save-existing-menu",
@@ -17,37 +17,37 @@
     ]
   },
   "method:wp-includes/class-walker-nav-menu.php:Walker_Nav_Menu::__construct": {
-    "rust": "wp-includes/wprs-theme/src/server/nav_menu_walker.rs::WalkerNavMenu::__construct",
+    "rust": "src/nav_menu_walker.rs::WalkerNavMenu::__construct",
     "cases": [
       "suite:Walker_Nav_Menu::start_el"
     ]
   },
   "method:wp-includes/class-walker-nav-menu.php:Walker_Nav_Menu::build_atts": {
-    "rust": "wp-includes/wprs-theme/src/server/nav_menu_walker.rs::WalkerNavMenu::build_atts",
+    "rust": "src/nav_menu_walker.rs::WalkerNavMenu::build_atts",
     "cases": [
       "suite:Walker_Nav_Menu::start_el"
     ]
   },
   "method:wp-includes/class-walker-nav-menu.php:Walker_Nav_Menu::end_el": {
-    "rust": "wp-includes/wprs-theme/src/server/nav_menu_walker.rs::WalkerNavMenu::end_el",
+    "rust": "src/nav_menu_walker.rs::WalkerNavMenu::end_el",
     "cases": [
       "suite:Walker_Nav_Menu::start_el"
     ]
   },
   "method:wp-includes/class-walker-nav-menu.php:Walker_Nav_Menu::end_lvl": {
-    "rust": "wp-includes/wprs-theme/src/server/nav_menu_walker.rs::WalkerNavMenu::end_lvl",
+    "rust": "src/nav_menu_walker.rs::WalkerNavMenu::end_lvl",
     "cases": [
       "suite:Walker_Nav_Menu::start_el"
     ]
   },
   "method:wp-includes/class-walker-nav-menu.php:Walker_Nav_Menu::start_el": {
-    "rust": "wp-includes/wprs-theme/src/server/nav_menu_walker.rs::WalkerNavMenu::start_el",
+    "rust": "src/nav_menu_walker.rs::WalkerNavMenu::start_el",
     "cases": [
       "suite:Walker_Nav_Menu::start_el"
     ]
   },
   "method:wp-includes/class-walker-nav-menu.php:Walker_Nav_Menu::start_lvl": {
-    "rust": "wp-includes/wprs-theme/src/server/nav_menu_walker.rs::WalkerNavMenu::start_lvl",
+    "rust": "src/nav_menu_walker.rs::WalkerNavMenu::start_lvl",
     "cases": [
       "suite:Walker_Nav_Menu::start_el"
     ]

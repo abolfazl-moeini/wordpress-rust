@@ -68,7 +68,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::get_context_param": {
-    "rust": "wp-includes/wprs-rest/src/wp_rest_server/index.rs::context_enum",
+    "rust": "wp-includes/wprs-rest/src/index.rs::context_enum",
     "cases": [
       "http:rest-index",
       "http:rest-namespace-wp"

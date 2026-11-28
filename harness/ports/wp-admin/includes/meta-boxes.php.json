@@ -1,12 +1,12 @@
 {
   "function:wp-admin/includes/meta-boxes.php:attachment_id3_data_meta_box": {
-    "rust": "src/admin/meta_boxes_tax_media.rs::attachment_id3_data_meta_box",
+    "rust": "wp-admin/wprs-admin/src/screens/meta_boxes_tax_media.rs::attachment_id3_data_meta_box",
     "cases": [
       "taxonomy-api:meta-boxes-tax-media"
     ]
   },
   "function:wp-admin/includes/meta-boxes.php:attachment_submit_meta_box": {
-    "rust": "src/admin/meta_boxes_tax_media.rs::attachment_submit_meta_box",
+    "rust": "wp-admin/wprs-admin/src/screens/meta_boxes_tax_media.rs::attachment_submit_meta_box",
     "cases": [
       "taxonomy-api:meta-boxes-tax-media"
     ]
@@ -42,19 +42,19 @@
     ]
   },
   "function:wp-admin/includes/meta-boxes.php:post_categories_meta_box": {
-    "rust": "src/admin/meta_boxes_tax_media.rs::post_categories_meta_box",
+    "rust": "wp-admin/wprs-admin/src/screens/meta_boxes_tax_media.rs::post_categories_meta_box",
     "cases": [
       "taxonomy-api:meta-boxes-tax-media"
     ]
   },
   "function:wp-admin/includes/meta-boxes.php:post_tags_meta_box": {
-    "rust": "src/admin/meta_boxes_tax_media.rs::post_tags_meta_box",
+    "rust": "wp-admin/wprs-admin/src/screens/meta_boxes_tax_media.rs::post_tags_meta_box",
     "cases": [
       "taxonomy-api:meta-boxes-tax-media"
     ]
   },
   "function:wp-admin/includes/meta-boxes.php:post_thumbnail_meta_box": {
-    "rust": "src/admin/meta_boxes_tax_media.rs::post_thumbnail_meta_box",
+    "rust": "wp-admin/wprs-admin/src/screens/meta_boxes_tax_media.rs::post_thumbnail_meta_box",
     "cases": [
       "taxonomy-api:meta-boxes-tax-media"
     ]
@@ -66,13 +66,13 @@
     ]
   },
   "hook:wp-admin/includes/meta-boxes.php:attachment_submitbox_misc_actions": {
-    "rust": "src/admin/meta_boxes_tax_media.rs::attachment_submit_meta_box",
+    "rust": "wp-admin/wprs-admin/src/screens/meta_boxes_tax_media.rs::attachment_submit_meta_box",
     "cases": [
       "taxonomy-api:meta-boxes-tax-media"
     ]
   },
   "hook:wp-admin/includes/meta-boxes.php:post_edit_category_parent_dropdown_args": {
-    "rust": "src/admin/meta_boxes_tax_media.rs::post_categories_meta_box",
+    "rust": "wp-admin/wprs-admin/src/screens/meta_boxes_tax_media.rs::post_categories_meta_box",
     "cases": [
       "taxonomy-api:meta-boxes-tax-media"
     ]

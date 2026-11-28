@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/custom-header.php:wp-admin/custom-header.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/pre_admin.rs (guarded direct-access check)",
+    "rust": "src/admin/pre_admin.rs (guarded direct-access check)",
     "cases": [
       "admin:core"
     ]

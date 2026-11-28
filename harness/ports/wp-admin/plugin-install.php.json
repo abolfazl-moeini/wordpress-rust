@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/plugin-install.php:wp-admin/plugin-install.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/plugin_install.rs::serve",
+    "rust": "src/admin/plugin_install.rs::serve",
     "cases": [
       "admin:core",
       "admin:core-writes"

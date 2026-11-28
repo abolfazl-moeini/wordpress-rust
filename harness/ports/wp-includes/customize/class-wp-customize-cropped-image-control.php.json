@@ -4,20 +4,20 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (cropped_image control)"
+    "rust": "src/admin/customize.rs (cropped_image control)"
   },
   "method:wp-includes/customize/class-wp-customize-cropped-image-control.php:WP_Customize_Cropped_Image_Control::enqueue": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (cropped_image control)"
+    "rust": "src/admin/customize.rs (cropped_image control)"
   },
   "method:wp-includes/customize/class-wp-customize-cropped-image-control.php:WP_Customize_Cropped_Image_Control::to_json": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (cropped_image control)"
+    "rust": "src/admin/customize.rs (cropped_image control)"
   }
 }

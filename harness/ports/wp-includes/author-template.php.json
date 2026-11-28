@@ -24,7 +24,7 @@
     ]
   },
   "function:wp-includes/author-template.php:get_the_author_meta": {
-    "rust": "wp-admin/wprs-admin/src/screens/revision.rs::display_name",
+    "rust": "src/admin/revision.rs::display_name",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -97,7 +97,7 @@
     ]
   },
   "hook:wp-includes/author-template.php:author_link": {
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_users_controller/read.rs (dispatches author_link)",
+    "rust": "wp-includes/wprs-rest/src/users.rs (dispatches author_link)",
     "cases": [
       "http:rest-comments",
       "http:rest-index",

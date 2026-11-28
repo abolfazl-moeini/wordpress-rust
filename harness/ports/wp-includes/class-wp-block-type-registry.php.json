@@ -24,7 +24,7 @@
     ]
   },
   "method:wp-includes/class-wp-block-type-registry.php:WP_Block_Type_Registry::get_registered": {
-    "rust": "wp-includes/wprs-blocks/src/wp_block_type_registry.rs::get_registered",
+    "rust": "wp-includes/wprs-blocks/src/registry.rs::get_registered",
     "cases": [
       "blocks:registry"
     ]

@@ -1,6 +1,6 @@
 {
   "hook:wp-includes/theme-compat/footer-embed.php:embed_footer": {
-    "rust": "wp-includes/wprs-theme/src/server/embed/template.rs::render_footer_embed",
+    "rust": "src/embed_template.rs::render_footer_embed",
     "cases": [
       "taxonomy-api:term-data-embed-hooks"
     ]

@@ -4,28 +4,28 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (image control)"
+    "rust": "src/admin/customize.rs (image control)"
   },
   "method:wp-includes/customize/class-wp-customize-image-control.php:WP_Customize_Image_Control::add_tab": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeImageControl::add_tab",
+    "rust": "src/admin/customize_image.rs::WpCustomizeImageControl::add_tab",
     "cases": [
       "taxonomy-api:imagick-customize-image"
     ]
   },
   "method:wp-includes/customize/class-wp-customize-image-control.php:WP_Customize_Image_Control::prepare_control": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeImageControl::prepare_control",
+    "rust": "src/admin/customize_image.rs::WpCustomizeImageControl::prepare_control",
     "cases": [
       "taxonomy-api:imagick-customize-image"
     ]
   },
   "method:wp-includes/customize/class-wp-customize-image-control.php:WP_Customize_Image_Control::print_tab_image": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeImageControl::print_tab_image",
+    "rust": "src/admin/customize_image.rs::WpCustomizeImageControl::print_tab_image",
     "cases": [
       "taxonomy-api:imagick-customize-image"
     ]
   },
   "method:wp-includes/customize/class-wp-customize-image-control.php:WP_Customize_Image_Control::remove_tab": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeImageControl::remove_tab",
+    "rust": "src/admin/customize_image.rs::WpCustomizeImageControl::remove_tab",
     "cases": [
       "taxonomy-api:imagick-customize-image"
     ]

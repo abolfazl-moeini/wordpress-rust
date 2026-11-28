@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/upgrade-functions.php:wp-admin/upgrade-functions.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/pre_admin.rs::upgrade_functions",
+    "rust": "src/admin/pre_admin.rs::upgrade_functions",
     "cases": [
       "admin:core"
     ]

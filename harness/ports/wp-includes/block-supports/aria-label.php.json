@@ -6,7 +6,7 @@
     ]
   },
   "function:wp-includes/block-supports/aria-label.php:wp_register_aria_label_support": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_supports_helpers.rs",
+    "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ]

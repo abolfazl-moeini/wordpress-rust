@@ -4,13 +4,13 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (upload control)"
+    "rust": "src/admin/customize.rs (upload control)"
   },
   "method:wp-includes/customize/class-wp-customize-upload-control.php:WP_Customize_Upload_Control::to_json": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (upload control)"
+    "rust": "src/admin/customize.rs (upload control)"
   }
 }

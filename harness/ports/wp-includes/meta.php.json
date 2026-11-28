@@ -144,14 +144,14 @@
     ]
   },
   "hook:wp-includes/meta.php:delete_postmeta": {
-    "rust": "wp-includes/wprs-model/src/meta/storage.rs (dispatches delete_postmeta)",
+    "rust": "wp-includes/wprs-model/src/meta.rs (dispatches delete_postmeta)",
     "cases": [
       "http:rest-create-draft",
       "http:rest-update-draft-post"
     ]
   },
   "hook:wp-includes/meta.php:deleted_postmeta": {
-    "rust": "wp-includes/wprs-model/src/meta/storage.rs (dispatches deleted_postmeta)",
+    "rust": "wp-includes/wprs-model/src/meta.rs (dispatches deleted_postmeta)",
     "cases": [
       "http:rest-create-draft",
       "http:rest-update-draft-post"

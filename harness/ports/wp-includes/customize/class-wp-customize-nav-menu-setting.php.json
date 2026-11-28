@@ -3,6 +3,6 @@
     "cases": [
       "admin:core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_nav_menus nav_menu[<id>] settings)"
+    "rust": "src/admin/customize.rs (register_nav_menus nav_menu[<id>] settings)"
   }
 }

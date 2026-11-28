@@ -1,24 +1,24 @@
 {
   "class:wp-includes/widgets/class-wp-widget-tag-cloud.php:WP_Widget_Tag_Cloud": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs::WpWidgetTagCloud",
+    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud",
     "cases": [
       "taxonomy-api:site-icon-tag-cloud"
     ]
   },
   "hook:wp-includes/widgets/class-wp-widget-tag-cloud.php:navigation_widgets_format": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
+    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
     "cases": [
       "taxonomy-api:site-icon-tag-cloud"
     ]
   },
   "hook:wp-includes/widgets/class-wp-widget-tag-cloud.php:widget_tag_cloud_args": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
+    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
     "cases": [
       "taxonomy-api:site-icon-tag-cloud"
     ]
   },
   "hook:wp-includes/widgets/class-wp-widget-tag-cloud.php:widget_title": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
+    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
     "cases": [
       "taxonomy-api:site-icon-tag-cloud"
     ]
@@ -30,7 +30,7 @@
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-tag-cloud.php:WP_Widget_Tag_Cloud::_get_current_taxonomy": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs::WpWidgetTagCloud::get_current_taxonomy",
+    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::get_current_taxonomy",
     "cases": [
       "taxonomy-api:site-icon-tag-cloud"
     ]

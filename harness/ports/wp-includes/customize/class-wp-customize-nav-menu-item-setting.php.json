@@ -1,6 +1,6 @@
 {
   "hook:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:the_title": {
-    "rust": "wp-admin/wprs-admin/src/screens/nav_menus.rs, wp-includes/wprs-rest/src/endpoints/wp_rest_templates_controller.rs (dispatches the_title)",
+    "rust": "src/admin/nav_menus.rs, wp-includes/wprs-rest/src/templates.rs (dispatches the_title)",
     "cases": [
       "admin:nav-menus:create-menu",
       "admin:nav-menus:save-existing-menu",

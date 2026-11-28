@@ -1,12 +1,12 @@
 {
   "function:wp-includes/theme-templates.php:wp_enable_block_templates": {
-    "rust": "wp-includes/wprs-blocks/src/server/core_block_helpers.rs",
+    "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
     ]
   },
   "function:wp-includes/theme-templates.php:wp_enqueue_block_template_skip_link": {
-    "rust": "wp-includes/wprs-blocks/src/server/core_block_helpers.rs",
+    "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
     ]

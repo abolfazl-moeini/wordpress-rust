@@ -37,7 +37,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::update_item": {
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_settings_controller.rs::update_item",
+    "rust": "wp-includes/wprs-rest/src/settings.rs::update_item",
     "cases": [
       "http:rest-settings-anonymous",
       "http:rest-settings-update-title"

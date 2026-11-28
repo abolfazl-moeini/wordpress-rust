@@ -55,7 +55,7 @@
     ]
   },
   "function:wp-includes/post-formats.php:get_post_format_strings": {
-    "rust": "wp-admin/wprs-admin/src/screens/export.rs::post_format_name",
+    "rust": "src/admin/export.rs::post_format_name",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -68,7 +68,7 @@
     ]
   },
   "function:wp-includes/post-formats.php:set_post_format": {
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_posts_controller/save.rs::set_post_format",
+    "rust": "wp-includes/wprs-rest/src/post_save.rs::set_post_format",
     "cases": [
       "http:rest-create-draft",
       "http:rest-publish-create"

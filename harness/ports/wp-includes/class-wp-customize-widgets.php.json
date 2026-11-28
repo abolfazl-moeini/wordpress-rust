@@ -171,6 +171,6 @@
     "cases": [
       "admin:nav-menus:ajax-update-widget"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/widgets_menus.rs::update_widget"
+    "rust": "src/admin/widgets_menus_ajax.rs::update_widget"
   }
 }

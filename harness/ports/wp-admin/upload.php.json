@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/upload.php:wp-admin/upload.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/upload.rs / wp-admin/wprs-admin/src/screens/media_list.rs",
+    "rust": "src/admin/upload.rs / src/admin/media_list.rs",
     "cases": [
       "admin:screen:administrator:/wp-admin/upload.php",
       "admin:screen:administrator:/wp-admin/upload.php?attachment-filter=mine",
@@ -9,7 +9,7 @@
     ]
   },
   "hook:wp-admin/upload.php:dynamic: \"handle_bulk_actions-{$screen}\", $location, $doaction, $post_ids ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores } wp_redirect( $location ); exit; } elseif ( ! empty( $_GET['_wp_http_referer'] ) ) { wp_redirect( remove_query_arg( array( '_wp_http_referer'": {
-    "rust": "wp-admin/wprs-admin/src/screens/upload.rs::apply_upload_bulk_actions_filter",
+    "rust": "src/admin/upload.rs::apply_upload_bulk_actions_filter",
     "cases": [
       "taxonomy-api:term-data-embed-hooks"
     ]

@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/index.php:wp-admin/index.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/dashboard.rs / wp-admin/wprs-admin/src/screens/screens.rs",
+    "rust": "src/admin/dashboard.rs / src/admin/screens.rs",
     "cases": [
       "admin:anonymous-entry",
       "admin:core",

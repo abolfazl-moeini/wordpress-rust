@@ -74,7 +74,7 @@
     ]
   },
   "method:wp-includes/class-wp.php:WP::send_headers": {
-    "rust": "wp-includes/wprs-feeds/src/feed_rss2.rs::feed_last_modified",
+    "rust": "wp-includes/wprs-feeds/src/rss2.rs::feed_last_modified",
     "cases": [
       "http:feed"
     ]

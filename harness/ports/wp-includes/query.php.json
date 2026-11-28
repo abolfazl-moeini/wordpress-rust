@@ -120,7 +120,7 @@
     ]
   },
   "function:wp-includes/query.php:is_front_page": {
-    "rust": "wp-includes/wprs-theme/src/template_canvas.rs::is_front_page",
+    "rust": "wp-includes/wprs-theme/src/page.rs::is_front_page",
     "cases": [
       "http:home"
     ]

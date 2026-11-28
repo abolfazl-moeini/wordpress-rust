@@ -19,7 +19,7 @@
     ]
   },
   "function:wp-admin/includes/comment.php:get_pending_comments_num": {
-    "rust": "wp-admin/wprs-admin/src/screens/edit_comments/list.rs::pending_counts",
+    "rust": "src/admin/comments_list.rs::pending_counts",
     "cases": [
       "admin:edit-comments",
       "admin:comment-moderation"

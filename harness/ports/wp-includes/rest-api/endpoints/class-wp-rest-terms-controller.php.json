@@ -85,7 +85,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::check_read_terms_permission_for_post": {
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_terms_controller/read.rs::check_read_terms_permission_for_post",
+    "rust": "wp-includes/wprs-rest/src/terms.rs::check_read_terms_permission_for_post",
     "cases": [
       "http:rest-categories",
       "http:rest-tags"

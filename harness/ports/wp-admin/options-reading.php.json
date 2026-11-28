@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/options-reading.php:wp-admin/options-reading.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/options_reading.rs (reading_prepare, reading_render), wp-admin/wprs-admin/src/screens/screens.rs (serve)",
+    "rust": "src/admin/settings.rs (reading_prepare, reading_render), src/admin/screens.rs (serve)",
     "cases": [
       "admin:settings",
       "admin:settings-writes"

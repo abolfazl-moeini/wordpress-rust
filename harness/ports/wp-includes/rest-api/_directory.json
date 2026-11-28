@@ -404,43 +404,43 @@
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_site_health_controller.rs"
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
   },
   "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1/tests/authorization-header": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_site_health_controller.rs"
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
   },
   "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1/tests/background-updates": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_site_health_controller.rs"
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
   },
   "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1/tests/dotorg-communication": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_site_health_controller.rs"
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
   },
   "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1/tests/https-status": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_site_health_controller.rs"
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
   },
   "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1/tests/loopback-requests": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_site_health_controller.rs"
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
   },
   "rest-route:wp-includes/rest-api/:GET /wp-site-health/v1/tests/page-cache": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_site_health_controller.rs"
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
   },
   "rest-route:wp-includes/rest-api/:GET /wp/v2": {
     "rust": "wprs-rest::index::get_namespace_index (anonymous, view context, en_US)",

@@ -103,7 +103,7 @@
     ]
   },
   "function:wp-includes/feed.php:the_permalink_rss": {
-    "rust": "wp-includes/wprs-feeds/src/feed_rss2.rs::the_permalink_rss",
+    "rust": "wp-includes/wprs-feeds/src/rss2.rs::the_permalink_rss",
     "cases": [
       "http:feed"
     ]

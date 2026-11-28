@@ -3,22 +3,22 @@
     "cases": [
       "admin:core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (Control)"
+    "rust": "src/admin/customize.rs (Control)"
   },
   "hook:wp-includes/class-wp-customize-control.php:customize_control_active": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_controls)",
+    "rust": "src/admin/customize.rs (register_controls)",
     "cases": [
       "admin:core"
     ]
   },
   "hook:wp-includes/class-wp-customize-control.php:customize_render_control": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_controls)",
+    "rust": "src/admin/customize.rs (register_controls)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-control.php:WP_Customize_Control::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (Control)",
+    "rust": "src/admin/customize.rs (Control)",
     "cases": [
       "admin:core"
     ]
@@ -28,23 +28,23 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (render_pane_settings)"
+    "rust": "src/admin/customize.rs (render_pane_settings)"
   },
   "method:wp-includes/class-wp-customize-control.php:WP_Customize_Control::active_callback": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (render_pane_settings)"
+    "rust": "src/admin/customize.rs (render_pane_settings)"
   },
   "method:wp-includes/class-wp-customize-control.php:WP_Customize_Control::check_capabilities": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (CustomizeManager::check_cap)",
+    "rust": "src/admin/customize.rs (CustomizeManager::check_cap)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-control.php:WP_Customize_Control::content_template": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (serve)",
+    "rust": "src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]
@@ -54,10 +54,10 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (enqueue_css_code_editor)"
+    "rust": "src/admin/customize.rs (enqueue_css_code_editor)"
   },
   "method:wp-includes/class-wp-customize-control.php:WP_Customize_Control::get_content": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_controls)",
+    "rust": "src/admin/customize.rs (register_controls)",
     "cases": [
       "admin:core"
     ]
@@ -67,17 +67,17 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_controls)"
+    "rust": "src/admin/customize.rs (register_controls)"
   },
   "method:wp-includes/class-wp-customize-control.php:WP_Customize_Control::input_attrs": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_controls)"
+    "rust": "src/admin/customize.rs (register_controls)"
   },
   "method:wp-includes/class-wp-customize-control.php:WP_Customize_Control::json": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (render_pane_settings)",
+    "rust": "src/admin/customize.rs (render_pane_settings)",
     "cases": [
       "admin:core"
     ]
@@ -87,17 +87,17 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_controls)"
+    "rust": "src/admin/customize.rs (register_controls)"
   },
   "method:wp-includes/class-wp-customize-control.php:WP_Customize_Control::maybe_render": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_controls)"
+    "rust": "src/admin/customize.rs (register_controls)"
   },
   "method:wp-includes/class-wp-customize-control.php:WP_Customize_Control::print_template": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (serve)",
+    "rust": "src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]
@@ -107,16 +107,16 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_controls)"
+    "rust": "src/admin/customize.rs (register_controls)"
   },
   "method:wp-includes/class-wp-customize-control.php:WP_Customize_Control::render_content": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_controls, render_dropdown_pages)",
+    "rust": "src/admin/customize.rs (register_controls, render_dropdown_pages)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-control.php:WP_Customize_Control::to_json": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (render_pane_settings)",
+    "rust": "src/admin/customize.rs (render_pane_settings)",
     "cases": [
       "admin:core"
     ]
@@ -126,6 +126,6 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (register_controls)"
+    "rust": "src/admin/customize.rs (register_controls)"
   }
 }

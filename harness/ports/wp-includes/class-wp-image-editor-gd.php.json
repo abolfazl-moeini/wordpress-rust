@@ -8,13 +8,13 @@
     ]
   },
   "hook:wp-includes/class-wp-image-editor-gd.php:image_make_intermediate_size": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
     ]
   },
   "hook:wp-includes/class-wp-image-editor-gd.php:image_save_progressive": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
     ]

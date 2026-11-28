@@ -1,6 +1,6 @@
 {
   "function:wp-includes/blocks/post-template.php:block_core_post_template_uses_featured_image": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::block_core_post_template_uses_featured_image",
+    "rust": "src/block_helpers.rs::block_core_post_template_uses_featured_image",
     "cases": [
       "suite:block_core_post_template_uses_featured_image"
     ]

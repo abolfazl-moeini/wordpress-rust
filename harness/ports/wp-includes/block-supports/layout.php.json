@@ -6,7 +6,7 @@
     ]
   },
   "function:wp-includes/block-supports/layout.php:wp_get_block_style_variation_name_from_registered_style": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_supports_helpers.rs",
+    "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ]
@@ -24,13 +24,13 @@
     ]
   },
   "function:wp-includes/block-supports/layout.php:wp_get_layout_container_values": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_supports_helpers.rs",
+    "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ]
   },
   "function:wp-includes/block-supports/layout.php:wp_get_layout_definitions": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_supports_helpers.rs",
+    "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ]
@@ -42,7 +42,7 @@
     ]
   },
   "function:wp-includes/block-supports/layout.php:wp_register_layout_support": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_supports_helpers.rs",
+    "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ]
@@ -54,19 +54,19 @@
     ]
   },
   "function:wp-includes/block-supports/layout.php:wp_restore_group_inner_container": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_supports_helpers.rs",
+    "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ]
   },
   "function:wp-includes/block-supports/layout.php:wp_restore_image_outer_container": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_supports_helpers.rs",
+    "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ]
   },
   "function:wp-includes/block-supports/layout.php:wp_sanitize_block_gap_value": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_supports_helpers.rs",
+    "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ]

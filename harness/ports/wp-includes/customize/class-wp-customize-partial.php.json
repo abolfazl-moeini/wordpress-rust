@@ -4,10 +4,10 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (selective refresh partials)"
+    "rust": "src/admin/customize.rs (selective refresh partials)"
   },
   "hook:wp-includes/customize/class-wp-customize-partial.php:customize_partial_render": {
-    "rust": "src/entry_points/index.rs (handle_customize_render_partials)",
+    "rust": "src/front.rs (handle_customize_render_partials)",
     "cases": [
       "admin_customize_ajax_check"
     ]

@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/async-upload.php:wp-admin/async-upload.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_new.rs (async_upload: plupload JSON, fetch=3 item markup, error paths)",
+    "rust": "src/admin/media.rs (async_upload: plupload JSON, fetch=3 item markup, error paths)",
     "cases": [
       "media:upload"
     ]

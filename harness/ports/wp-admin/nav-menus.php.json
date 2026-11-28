@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/nav-menus.php:wp-admin/nav-menus.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/nav_menus.rs",
+    "rust": "src/admin/nav_menus.rs",
     "cases": [
       "admin:nav-menus:create-menu",
       "admin:nav-menus:save-existing-menu",

@@ -1,24 +1,24 @@
 {
   "class:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ]
   },
   "hook:wp-includes/widgets/class-wp-widget-media-gallery.php:dynamic: \"widget_{$this->id_base}_instance_schema\", $schema, $this ); return $schema; } /** * Render the media on the frontend. * * @since 4.9.0 * * @param array $instance Widget instance props. */ public function render_media( $instance ) { $instance = array_merge( wp_list_pluck( $this->get_instance_schema()": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::__construct": {
-    "rust": "wp-includes/wprs-model/src/server/media_widget_helpers.rs::construct_media_widget",
+    "rust": "src/media_widget_helpers.rs::construct_media_widget",
     "cases": [
       "suite:WP_Widget_Media::__construct"
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::enqueue_admin_scripts": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ]
@@ -39,13 +39,13 @@
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::render_control_template_scripts": {
-    "rust": "wp-includes/wprs-model/src/server/media_widget_templates.rs::gallery_control_template",
+    "rust": "src/media_widget_templates.rs::gallery_control_template",
     "cases": [
       "suite:WP_Widget_Media::render_control_template_scripts"
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::render_media": {
-    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ]

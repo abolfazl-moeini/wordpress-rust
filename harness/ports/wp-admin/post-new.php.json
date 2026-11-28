@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/post-new.php:wp-admin/post-new.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/editor.rs / wp-admin/wprs-admin/src/screens/screens.rs::editor_screen",
+    "rust": "src/admin/editor.rs / src/admin/screens.rs::editor_screen",
     "cases": [
       "editor:administrator:screen-post-new"
     ]

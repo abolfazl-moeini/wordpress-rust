@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/upgrade.php:wp-admin/upgrade.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/pre_admin.rs / wp-admin/wprs-admin/src/screens/misc.rs::upgrade",
+    "rust": "src/admin/pre_admin.rs / src/admin/misc.rs::upgrade",
     "cases": [
       "admin:core"
     ]

@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/user-edit.php:wp-admin/user-edit.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_edit.rs::serve",
+    "rust": "src/admin/user_edit.rs::serve",
     "cases": [
       "admin:users",
       "admin:user-writes"

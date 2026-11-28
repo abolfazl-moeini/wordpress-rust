@@ -25,7 +25,7 @@
     ]
   },
   "hook:wp-includes/class-wp-rewrite.php:dynamic: \"{$permastructname}_rewrite_rules\", $rules ); if ( 'post_tag' === $permastructname ) { /** * Filters rewrite rules used specifically for Tags. * * @since 2.3.0 * @deprecated 3.1.0 Use {@see 'post_tag_rewrite_rules'} instead. * * @param string[] $rules Array of rewrite rules generated for tags, keyed by their regex pattern. */ $rules = apply_filters_deprecated( 'tag_rewrite_rules'": {
-    "rust": "wp-includes/wprs-query/src/wp_rewrite.rs::Rewrite::rewrite_rules_with",
+    "rust": "wp-includes/wprs-query/src/rewrite.rs::Rewrite::rewrite_rules_with",
     "cases": [
       "taxonomy-api:media-more"
     ]
@@ -145,7 +145,7 @@
     ]
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::flush_rules": {
-    "rust": "wp-admin/wprs-admin/src/screens/options_permalink/screen.rs::flush_rewrite_rules",
+    "rust": "src/admin/permalink.rs::flush_rewrite_rules",
     "cases": [
       "admin:permalink:administrator:day-name",
       "admin:permalink:administrator:custom"
@@ -158,7 +158,7 @@
     ]
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::generate_rewrite_rules": {
-    "rust": "wp-includes/wprs-query/src/wp_rewrite.rs::generate_rewrite_rules",
+    "rust": "wp-includes/wprs-query/src/rewrite.rs::generate_rewrite_rules",
     "cases": [
       "admin:permalink:administrator:day-name",
       "admin:permalink:administrator:custom",
@@ -244,7 +244,7 @@
     ]
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::init": {
-    "rust": "wp-includes/wprs-query/src/wp_rewrite.rs::load",
+    "rust": "wp-includes/wprs-query/src/rewrite.rs::load",
     "cases": [
       "admin:permalink:administrator:day-name",
       "admin:permalink:administrator:custom"
@@ -297,7 +297,7 @@
     ]
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::rewrite_rules": {
-    "rust": "wp-includes/wprs-query/src/wp_rewrite.rs::rewrite_rules",
+    "rust": "wp-includes/wprs-query/src/rewrite.rs::rewrite_rules",
     "cases": [
       "admin:permalink:administrator:day-name",
       "admin:permalink:administrator:custom",
@@ -341,7 +341,7 @@
     ]
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::wp_rewrite_rules": {
-    "rust": "wp-includes/wprs-query/src/wp_rewrite.rs::wp_rewrite_rules",
+    "rust": "wp-includes/wprs-query/src/rewrite.rs::wp_rewrite_rules",
     "cases": [
       "admin:permalink:administrator:day-name",
       "admin:permalink:administrator:custom"

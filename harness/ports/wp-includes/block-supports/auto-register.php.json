@@ -1,6 +1,6 @@
 {
   "function:wp-includes/block-supports/auto-register.php:wp_mark_auto_generate_control_attributes": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_supports_helpers.rs",
+    "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ]

@@ -4,10 +4,10 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (background_image setting)"
+    "rust": "src/admin/customize.rs (background_image setting)"
   },
   "method:wp-includes/customize/class-wp-customize-background-image-setting.php:WP_Customize_Background_Image_Setting::update": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeBackgroundImageSetting::update",
+    "rust": "src/admin/customize_image.rs::WpCustomizeBackgroundImageSetting::update",
     "cases": [
       "taxonomy-api:imagick-customize-image"
     ]

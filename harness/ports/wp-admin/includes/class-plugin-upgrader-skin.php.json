@@ -1,18 +1,18 @@
 {
   "class:wp-admin/includes/class-plugin-upgrader-skin.php:Plugin_Upgrader_Skin": {
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_skins_api.rs::PluginUpgraderSkin",
+    "rust": "src/admin/upgrader_skins_api.rs::PluginUpgraderSkin",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
     ]
   },
   "method:wp-admin/includes/class-plugin-upgrader-skin.php:Plugin_Upgrader_Skin::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_skins_api.rs::PluginUpgraderSkin::construct",
+    "rust": "src/admin/upgrader_skins_api.rs::PluginUpgraderSkin::construct",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
     ]
   },
   "method:wp-admin/includes/class-plugin-upgrader-skin.php:Plugin_Upgrader_Skin::after": {
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_skins_api.rs::PluginUpgraderSkin::after",
+    "rust": "src/admin/upgrader_skins_api.rs::PluginUpgraderSkin::after",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
     ]

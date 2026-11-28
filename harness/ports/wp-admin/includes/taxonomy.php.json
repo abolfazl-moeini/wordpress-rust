@@ -30,7 +30,7 @@
     ]
   },
   "function:wp-admin/includes/taxonomy.php:wp_create_categories": {
-    "rust": "wp-includes/wprs-query/src/admin_includes/taxonomy.rs::wp_create_categories",
+    "rust": "wp-includes/wprs-query/src/term_admin.rs::wp_create_categories",
     "cases": [
       "taxonomy-api:admin-taxonomy"
     ]

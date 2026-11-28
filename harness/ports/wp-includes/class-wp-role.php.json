@@ -18,7 +18,7 @@
     ]
   },
   "method:wp-includes/class-wp-role.php:WP_Role::add_cap": {
-    "rust": "wp-includes/wprs-cli/role.rs + wp-includes/wprs-auth/src/wp_roles.rs (add_cap)",
+    "rust": "src/cli/role.rs + wp-includes/wprs-auth/src/roles.rs (add_cap)",
     "cases": [
       "cli:role:manage"
     ]
@@ -30,7 +30,7 @@
     ]
   },
   "method:wp-includes/class-wp-role.php:WP_Role::remove_cap": {
-    "rust": "wp-includes/wprs-cli/role.rs + wp-includes/wprs-auth/src/wp_roles.rs (remove_cap)",
+    "rust": "src/cli/role.rs + wp-includes/wprs-auth/src/roles.rs (remove_cap)",
     "cases": [
       "cli:role:manage"
     ]

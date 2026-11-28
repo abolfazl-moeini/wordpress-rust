@@ -1,6 +1,6 @@
 {
   "function:wp-includes/blocks/post-terms.php:block_core_post_terms_build_variations": {
-    "rust": "wp-includes/wprs-blocks/src/server/core_block_helpers.rs",
+    "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
     ]

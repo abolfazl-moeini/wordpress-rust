@@ -26,7 +26,7 @@
     ]
   },
   "function:wp-includes/robots-template.php:wp_robots_sensitive_page": {
-    "rust": "src/entry_points/wp_login/mod.rs Login::robots",
+    "rust": "src/login.rs Login::robots",
     "cases": [
       "http:login",
       "http:login-lostpassword",

@@ -1,6 +1,6 @@
 {
   "function:wp-includes/blocks/avatar.php:get_block_core_avatar_border_attributes": {
-    "rust": "wp-includes/wprs-blocks/src/server/core_block_helpers.rs",
+    "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
     ]

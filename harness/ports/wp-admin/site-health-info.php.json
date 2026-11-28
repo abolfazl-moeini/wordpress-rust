@@ -3,6 +3,6 @@
     "cases": [
       "admin:core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/pre_admin.rs"
+    "rust": "src/admin/pre_admin.rs"
   }
 }

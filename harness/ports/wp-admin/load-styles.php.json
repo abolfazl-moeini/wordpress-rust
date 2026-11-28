@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/load-styles.php:wp-admin/load-styles.php": {
-    "rust": "src/server/assets.rs::combined (load[], dir=rtl, c, ETag/304, Expires)",
+    "rust": "src/assets.rs::combined (load[], dir=rtl, c, ETag/304, Expires)",
     "cases": [
       "assets:public"
     ]

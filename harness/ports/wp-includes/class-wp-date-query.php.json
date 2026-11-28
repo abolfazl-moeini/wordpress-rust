@@ -6,49 +6,49 @@
     ]
   },
   "hook:wp-includes/class-wp-date-query.php:date_query_valid_columns": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs (dispatches date_query_valid_columns)",
+    "rust": "wp-includes/wprs-query/src/date_query.rs (dispatches date_query_valid_columns)",
     "cases": [
       "query:main"
     ]
   },
   "hook:wp-includes/class-wp-date-query.php:get_date_sql": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs (dispatches get_date_sql)",
+    "rust": "wp-includes/wprs-query/src/date_query.rs (dispatches get_date_sql)",
     "cases": [
       "query:main"
     ]
   },
   "method:wp-includes/class-wp-date-query.php:WP_Date_Query::__construct": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::new",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::new",
     "cases": [
       "query:main"
     ]
   },
   "method:wp-includes/class-wp-date-query.php:WP_Date_Query::build_mysql_datetime": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::build_mysql_datetime",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::build_mysql_datetime",
     "cases": [
       "query:main"
     ]
   },
   "method:wp-includes/class-wp-date-query.php:WP_Date_Query::build_time_query": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::build_time_query",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::build_time_query",
     "cases": [
       "query:main"
     ]
   },
   "method:wp-includes/class-wp-date-query.php:WP_Date_Query::build_value": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::build_value",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::build_value",
     "cases": [
       "query:main"
     ]
   },
   "method:wp-includes/class-wp-date-query.php:WP_Date_Query::get_compare": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::get_compare",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::get_compare",
     "cases": [
       "query:main"
     ]
   },
   "method:wp-includes/class-wp-date-query.php:WP_Date_Query::get_sql": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::get_sql",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::get_sql",
     "cases": [
       "query:main"
     ]
@@ -60,13 +60,13 @@
     ]
   },
   "method:wp-includes/class-wp-date-query.php:WP_Date_Query::get_sql_for_clause": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::get_sql_for_clause",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::get_sql_for_clause",
     "cases": [
       "query:main"
     ]
   },
   "method:wp-includes/class-wp-date-query.php:WP_Date_Query::get_sql_for_query": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::get_sql_for_query",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::get_sql_for_query",
     "cases": [
       "query:main"
     ]
@@ -78,31 +78,31 @@
     ]
   },
   "method:wp-includes/class-wp-date-query.php:WP_Date_Query::is_first_order_clause": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::is_first_order_clause",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::is_first_order_clause",
     "cases": [
       "query:main"
     ]
   },
   "method:wp-includes/class-wp-date-query.php:WP_Date_Query::sanitize_query": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::sanitize_query",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::sanitize_query",
     "cases": [
       "query:main"
     ]
   },
   "method:wp-includes/class-wp-date-query.php:WP_Date_Query::sanitize_relation": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::sanitize_relation",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::sanitize_relation",
     "cases": [
       "query:main"
     ]
   },
   "method:wp-includes/class-wp-date-query.php:WP_Date_Query::validate_column": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::validate_column",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::validate_column",
     "cases": [
       "query:main"
     ]
   },
   "method:wp-includes/class-wp-date-query.php:WP_Date_Query::validate_date_values": {
-    "rust": "wp-includes/wprs-query/src/wp_date_query.rs::validate_date_values",
+    "rust": "wp-includes/wprs-query/src/date_query.rs::validate_date_values",
     "cases": [
       "query:main"
     ]

@@ -1,13 +1,13 @@
 {
   "function:wp-admin/includes/update.php:get_core_updates": {
-    "rust": "wp-admin/wprs-admin/src/screens/update_core.rs::require_no_offers",
+    "rust": "src/admin/update_core.rs::require_no_offers",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "function:wp-admin/includes/update.php:wp_get_auto_update_message": {
-    "rust": "wp-admin/wprs-admin/src/screens/themes.rs::auto_update_message",
+    "rust": "src/admin/themes.rs::auto_update_message",
     "cases": [
       "admin:core",
       "admin:core-writes"

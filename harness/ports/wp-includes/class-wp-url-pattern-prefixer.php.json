@@ -1,18 +1,18 @@
 {
   "class:wp-includes/class-wp-url-pattern-prefixer.php:WP_URL_Pattern_Prefixer": {
-    "rust": "wp-includes/wprs-theme/src/template_canvas.rs (WP_URL_Pattern_Prefixer)",
+    "rust": "wp-includes/wprs-theme/src/page.rs (WP_URL_Pattern_Prefixer)",
     "cases": [
       "http:home"
     ]
   },
   "method:wp-includes/class-wp-url-pattern-prefixer.php:WP_URL_Pattern_Prefixer::get_default_contexts": {
-    "rust": "wp-includes/wprs-theme/src/template_canvas.rs::context_path",
+    "rust": "wp-includes/wprs-theme/src/page.rs::context_path",
     "cases": [
       "http:home"
     ]
   },
   "method:wp-includes/class-wp-url-pattern-prefixer.php:WP_URL_Pattern_Prefixer::prefix_path_pattern": {
-    "rust": "wp-includes/wprs-theme/src/template_canvas.rs::prefix_path_pattern",
+    "rust": "wp-includes/wprs-theme/src/page.rs::prefix_path_pattern",
     "cases": [
       "http:home"
     ]

@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/options-permalink.php:wp-admin/options-permalink.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/options_permalink/screen.rs (serve, render)",
+    "rust": "src/admin/permalink.rs (serve, render)",
     "cases": [
       "admin:permalink:administrator:plain-screen",
       "admin:permalink:administrator:day-name",

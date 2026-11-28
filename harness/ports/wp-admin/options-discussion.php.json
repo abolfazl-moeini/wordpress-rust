@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/options-discussion.php:wp-admin/options-discussion.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/options_reading.rs (discussion_prepare, discussion_render), wp-admin/wprs-admin/src/screens/screens.rs (serve)",
+    "rust": "src/admin/settings.rs (discussion_prepare, discussion_render), src/admin/screens.rs (serve)",
     "cases": [
       "admin:settings",
       "admin:settings-writes"

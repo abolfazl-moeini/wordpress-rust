@@ -1,6 +1,6 @@
 {
   "function:wp-includes/capabilities.php:add_role": {
-    "rust": "wp-includes/wprs-auth/src/wp_roles.rs (add_role: wp_roles()->add_role)",
+    "rust": "wp-includes/wprs-auth/src/roles.rs (add_role: wp_roles()->add_role)",
     "cases": [
       "cli:role:manage"
     ]
@@ -54,7 +54,7 @@
     ]
   },
   "function:wp-includes/capabilities.php:remove_role": {
-    "rust": "wp-includes/wprs-auth/src/wp_roles.rs (remove_role: wp_roles()->remove_role)",
+    "rust": "wp-includes/wprs-auth/src/roles.rs (remove_role: wp_roles()->remove_role)",
     "cases": [
       "cli:role:manage"
     ]
@@ -96,7 +96,7 @@
     ]
   },
   "function:wp-includes/capabilities.php:wp_roles": {
-    "rust": "wp-admin/wprs-admin/src/screens/users.rs::roles",
+    "rust": "src/admin/users.rs::roles",
     "cases": [
       "admin:users",
       "admin:user-writes"

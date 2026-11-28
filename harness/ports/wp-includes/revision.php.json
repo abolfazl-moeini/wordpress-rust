@@ -1,6 +1,6 @@
 {
   "function:wp-includes/revision.php:_set_preview": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::_set_preview",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_set_preview",
     "cases": [
       "post-api:writes"
     ]
@@ -12,13 +12,13 @@
     ]
   },
   "function:wp-includes/revision.php:_wp_copy_post_meta": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::_wp_copy_post_meta",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_wp_copy_post_meta",
     "cases": [
       "post-api:writes"
     ]
   },
   "function:wp-includes/revision.php:_wp_get_post_revision_version": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::_wp_get_post_revision_version",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_wp_get_post_revision_version",
     "cases": [
       "post-api:writes"
     ]
@@ -39,19 +39,19 @@
     ]
   },
   "function:wp-includes/revision.php:_wp_preview_meta_filter": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::_wp_preview_meta_filter",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_wp_preview_meta_filter",
     "cases": [
       "post-api:writes"
     ]
   },
   "function:wp-includes/revision.php:_wp_preview_post_thumbnail_filter": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::_wp_preview_post_thumbnail_filter",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_wp_preview_post_thumbnail_filter",
     "cases": [
       "post-api:writes"
     ]
   },
   "function:wp-includes/revision.php:_wp_preview_terms_filter": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::_wp_preview_terms_filter",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_wp_preview_terms_filter",
     "cases": [
       "post-api:writes"
     ]
@@ -65,13 +65,13 @@
     ]
   },
   "function:wp-includes/revision.php:_wp_upgrade_revisions_of_post": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::_wp_upgrade_revisions_of_post",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_wp_upgrade_revisions_of_post",
     "cases": [
       "post-api:writes"
     ]
   },
   "function:wp-includes/revision.php:wp_check_revisioned_meta_fields_have_changed": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::wp_check_revisioned_meta_fields_have_changed",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_check_revisioned_meta_fields_have_changed",
     "cases": [
       "post-api:writes"
     ]
@@ -121,7 +121,7 @@
     ]
   },
   "function:wp-includes/revision.php:wp_get_post_revisions_url": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::wp_get_post_revisions_url",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_get_post_revisions_url",
     "cases": [
       "post-api:writes"
     ]
@@ -137,7 +137,7 @@
     ]
   },
   "function:wp-includes/revision.php:wp_is_post_revision": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::wp_is_post_revision",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_is_post_revision",
     "cases": [
       "post-api:writes"
     ]
@@ -152,13 +152,13 @@
     ]
   },
   "function:wp-includes/revision.php:wp_restore_post_revision": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::wp_restore_post_revision",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_restore_post_revision",
     "cases": [
       "post-api:writes"
     ]
   },
   "function:wp-includes/revision.php:wp_restore_post_revision_meta": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::wp_restore_post_revision_meta",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_restore_post_revision_meta",
     "cases": [
       "post-api:writes"
     ]
@@ -195,7 +195,7 @@
     ]
   },
   "function:wp-includes/revision.php:wp_save_revisioned_meta_fields": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::wp_save_revisioned_meta_fields",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_save_revisioned_meta_fields",
     "cases": [
       "post-api:writes"
     ]
@@ -229,7 +229,7 @@
     ]
   },
   "hook:wp-includes/revision.php:wp_restore_post_revision": {
-    "rust": "wp-includes/wprs-rest/src/revision/api.rs::wp_restore_post_revision",
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_restore_post_revision",
     "cases": [
       "post-api:writes"
     ]

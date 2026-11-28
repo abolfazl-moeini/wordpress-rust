@@ -6,7 +6,7 @@
     ]
   },
   "hook:wp-includes/class-wp-roles.php:wp_roles_init": {
-    "rust": "wp-includes/wprs-auth/src/wp_roles.rs (dispatches wp_roles_init)",
+    "rust": "wp-includes/wprs-auth/src/roles.rs (dispatches wp_roles_init)",
     "cases": [
       "suite:auth"
     ]
@@ -30,13 +30,13 @@
     ]
   },
   "method:wp-includes/class-wp-roles.php:WP_Roles::add_cap": {
-    "rust": "wp-includes/wprs-auth/src/wp_roles.rs (add_cap)",
+    "rust": "wp-includes/wprs-auth/src/roles.rs (add_cap)",
     "cases": [
       "cli:role:manage"
     ]
   },
   "method:wp-includes/class-wp-roles.php:WP_Roles::add_role": {
-    "rust": "wp-includes/wprs-auth/src/wp_roles.rs (add_role)",
+    "rust": "wp-includes/wprs-auth/src/roles.rs (add_role)",
     "cases": [
       "cli:role:manage"
     ]
@@ -90,13 +90,13 @@
     ]
   },
   "method:wp-includes/class-wp-roles.php:WP_Roles::remove_cap": {
-    "rust": "wp-includes/wprs-auth/src/wp_roles.rs (remove_cap)",
+    "rust": "wp-includes/wprs-auth/src/roles.rs (remove_cap)",
     "cases": [
       "cli:role:manage"
     ]
   },
   "method:wp-includes/class-wp-roles.php:WP_Roles::remove_role": {
-    "rust": "wp-includes/wprs-auth/src/wp_roles.rs (remove_role)",
+    "rust": "wp-includes/wprs-auth/src/roles.rs (remove_role)",
     "cases": [
       "cli:role:manage"
     ]

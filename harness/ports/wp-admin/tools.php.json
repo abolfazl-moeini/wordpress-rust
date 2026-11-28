@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/tools.php:wp-admin/tools.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/screens.rs (tools) and wp-admin/wprs-admin/src/screens/misc.rs (tools_redirect; pre-admin 301 redirects for wp-privacy-policy-guide, export_personal_data and remove_personal_data)",
+    "rust": "src/admin/screens.rs (tools) and src/admin/misc.rs (tools_redirect; pre-admin 301 redirects for wp-privacy-policy-guide, export_personal_data and remove_personal_data)",
     "cases": [
       "admin:screen:administrator:/wp-admin/tools.php",
       "admin:core"

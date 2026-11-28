@@ -14,7 +14,7 @@
     ]
   },
   "function:wp-includes/blocks/latest-comments.php:wp_latest_comments_draft_or_post_title": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::wp_latest_comments_draft_or_post_title",
+    "rust": "src/block_helpers.rs::wp_latest_comments_draft_or_post_title",
     "cases": [
       "suite:wp_latest_comments_draft_or_post_title"
     ]

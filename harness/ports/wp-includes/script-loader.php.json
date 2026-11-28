@@ -147,19 +147,19 @@
     ]
   },
   "function:wp-includes/script-loader.php:wp_enqueue_classic_theme_styles": {
-    "rust": "wp-includes/wprs-scripts/src/server/script_loader/helpers.rs::wp_enqueue_classic_theme_styles (over wprs_scripts::deps::WpDeps)",
+    "rust": "src/script_loader.rs::wp_enqueue_classic_theme_styles (over wprs_scripts::deps::WpDeps)",
     "cases": [
       "general-template:loader"
     ]
   },
   "function:wp-includes/script-loader.php:wp_enqueue_editor_block_directory_assets": {
-    "rust": "wp-includes/wprs-scripts/src/server/script_loader/helpers.rs::wp_enqueue_editor_block_directory_assets (over wprs_scripts::deps::WpDeps)",
+    "rust": "src/script_loader.rs::wp_enqueue_editor_block_directory_assets (over wprs_scripts::deps::WpDeps)",
     "cases": [
       "general-template:loader"
     ]
   },
   "function:wp-includes/script-loader.php:wp_enqueue_editor_format_library_assets": {
-    "rust": "wp-includes/wprs-scripts/src/server/script_loader/helpers.rs::wp_enqueue_editor_format_library_assets (over wprs_scripts::deps::WpDeps)",
+    "rust": "src/script_loader.rs::wp_enqueue_editor_format_library_assets (over wprs_scripts::deps::WpDeps)",
     "cases": [
       "general-template:loader"
     ]
@@ -251,13 +251,13 @@
     ]
   },
   "function:wp-includes/script-loader.php:wp_just_in_time_script_localization": {
-    "rust": "wp-includes/wprs-scripts/src/server/script_loader/helpers.rs::wp_just_in_time_script_localization (over wprs_scripts::deps::WpDeps)",
+    "rust": "src/script_loader.rs::wp_just_in_time_script_localization (over wprs_scripts::deps::WpDeps)",
     "cases": [
       "general-template:loader"
     ]
   },
   "function:wp-includes/script-loader.php:wp_localize_jquery_ui_datepicker": {
-    "rust": "wp-includes/wprs-scripts/src/server/script_loader/helpers.rs::wp_localize_jquery_ui_datepicker (over wprs_scripts::deps::WpDeps)",
+    "rust": "src/script_loader.rs::wp_localize_jquery_ui_datepicker (over wprs_scripts::deps::WpDeps)",
     "cases": [
       "general-template:loader"
     ]
@@ -317,13 +317,13 @@
     ]
   },
   "function:wp-includes/script-loader.php:wp_register_development_scripts": {
-    "rust": "wp-includes/wprs-scripts/src/server/tinymce_scripts.rs::wp_register_development_scripts",
+    "rust": "src/tinymce_scripts.rs::wp_register_development_scripts",
     "cases": [
       "suite:wp_register_development_scripts"
     ]
   },
   "function:wp-includes/script-loader.php:wp_register_tinymce_scripts": {
-    "rust": "wp-includes/wprs-scripts/src/server/tinymce_scripts.rs::wp_register_tinymce_scripts",
+    "rust": "src/tinymce_scripts.rs::wp_register_tinymce_scripts",
     "cases": [
       "suite:wp_register_tinymce_scripts"
     ]
@@ -349,7 +349,7 @@
     ]
   },
   "function:wp-includes/script-loader.php:wp_should_load_block_editor_scripts_and_styles": {
-    "rust": "wp-includes/wprs-scripts/src/server/script_loader/helpers.rs::wp_should_load_block_editor_scripts_and_styles (over wprs_scripts::deps::WpDeps)",
+    "rust": "src/script_loader.rs::wp_should_load_block_editor_scripts_and_styles (over wprs_scripts::deps::WpDeps)",
     "cases": [
       "general-template:loader"
     ]
@@ -361,67 +361,67 @@
     ]
   },
   "function:wp-includes/script-loader.php:wp_style_loader_src": {
-    "rust": "wp-includes/wprs-theme/src/server/general_template/helpers.rs::wp_style_loader_src (WP_INSTALLING undefined; the user option read needs a logged-in session)",
+    "rust": "src/general_template.rs::wp_style_loader_src (WP_INSTALLING undefined; the user option read needs a logged-in session)",
     "cases": [
       "general-template:funcs"
     ]
   },
   "function:wp-includes/script-loader.php:wp_tinymce_inline_scripts": {
-    "rust": "wp-includes/wprs-scripts/src/server/tinymce_scripts.rs::wp_tinymce_inline_scripts",
+    "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
     ]
   },
   "hook:wp-includes/script-loader.php:disable_captions": {
-    "rust": "wp-includes/wprs-scripts/src/server/tinymce_scripts.rs::wp_tinymce_inline_scripts",
+    "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
     ]
   },
   "hook:wp-includes/script-loader.php:mce_buttons": {
-    "rust": "wp-includes/wprs-scripts/src/server/tinymce_scripts.rs::wp_tinymce_inline_scripts",
+    "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
     ]
   },
   "hook:wp-includes/script-loader.php:mce_buttons_2": {
-    "rust": "wp-includes/wprs-scripts/src/server/tinymce_scripts.rs::wp_tinymce_inline_scripts",
+    "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
     ]
   },
   "hook:wp-includes/script-loader.php:mce_buttons_3": {
-    "rust": "wp-includes/wprs-scripts/src/server/tinymce_scripts.rs::wp_tinymce_inline_scripts",
+    "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
     ]
   },
   "hook:wp-includes/script-loader.php:mce_buttons_4": {
-    "rust": "wp-includes/wprs-scripts/src/server/tinymce_scripts.rs::wp_tinymce_inline_scripts",
+    "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
     ]
   },
   "hook:wp-includes/script-loader.php:mce_external_plugins": {
-    "rust": "wp-includes/wprs-scripts/src/server/tinymce_scripts.rs::wp_tinymce_inline_scripts",
+    "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
     ]
   },
   "hook:wp-includes/script-loader.php:tiny_mce_before_init": {
-    "rust": "wp-includes/wprs-scripts/src/server/tinymce_scripts.rs::wp_tinymce_inline_scripts",
+    "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
     ]
   },
   "hook:wp-includes/script-loader.php:tiny_mce_plugins": {
-    "rust": "wp-includes/wprs-scripts/src/server/tinymce_scripts.rs::wp_tinymce_inline_scripts",
+    "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
     ]
   },
   "hook:wp-includes/script-loader.php:wp_editor_settings": {
-    "rust": "wp-includes/wprs-scripts/src/server/tinymce_scripts.rs::wp_tinymce_inline_scripts",
+    "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
     ]

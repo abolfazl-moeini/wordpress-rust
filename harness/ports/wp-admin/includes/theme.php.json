@@ -4,6 +4,6 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (themes JS templates)"
+    "rust": "src/admin/customize.rs (themes JS templates)"
   }
 }

@@ -1,13 +1,13 @@
 {
   "admin-entry:wp-admin/export.php:wp-admin/export.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/export.rs::serve",
+    "rust": "src/admin/export.rs::serve",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "function:wp-admin/export.php:export_date_options": {
-    "rust": "wp-admin/wprs-admin/src/screens/export.rs::date_options",
+    "rust": "src/admin/export.rs::date_options",
     "cases": [
       "admin:core",
       "admin:core-writes"

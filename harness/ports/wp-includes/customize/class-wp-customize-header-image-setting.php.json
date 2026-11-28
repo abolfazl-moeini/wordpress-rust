@@ -4,22 +4,22 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (header_image setting)"
+    "rust": "src/admin/customize.rs (header_image setting)"
   },
   "method:wp-includes/customize/class-wp-customize-header-image-setting.php:WP_Customize_Header_Image_Setting::sanitize": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeHeaderImageSetting::sanitize",
+    "rust": "src/admin/customize_image.rs::WpCustomizeHeaderImageSetting::sanitize",
     "cases": [
       "taxonomy-api:imagick-customize-image"
     ]
   },
   "method:wp-includes/customize/class-wp-customize-header-image-setting.php:WP_Customize_Header_Image_Setting::sanitize_choice": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeHeaderImageSetting::sanitize_choice",
+    "rust": "src/admin/customize_image.rs::WpCustomizeHeaderImageSetting::sanitize_choice",
     "cases": [
       "taxonomy-api:imagick-customize-image"
     ]
   },
   "method:wp-includes/customize/class-wp-customize-header-image-setting.php:WP_Customize_Header_Image_Setting::update": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeHeaderImageSetting::update",
+    "rust": "src/admin/customize_image.rs::WpCustomizeHeaderImageSetting::update",
     "cases": [
       "taxonomy-api:imagick-customize-image"
     ]

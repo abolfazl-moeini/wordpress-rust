@@ -1,12 +1,12 @@
 {
   "function:wp-includes/blocks/navigation-submenu.php:block_core_navigation_submenu_get_submenu_visibility": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::block_core_navigation_submenu_get_submenu_visibility",
+    "rust": "src/block_helpers.rs::block_core_navigation_submenu_get_submenu_visibility",
     "cases": [
       "suite:block_core_navigation_submenu_get_submenu_visibility"
     ]
   },
   "function:wp-includes/blocks/navigation-submenu.php:block_core_navigation_submenu_render_submenu_icon": {
-    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::block_core_submenu_icon_deprecation",
+    "rust": "src/block_helpers.rs::block_core_submenu_icon_deprecation",
     "cases": [
       "suite:block_core_shared_navigation_render_submenu_icon"
     ]

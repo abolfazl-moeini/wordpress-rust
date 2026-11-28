@@ -1,168 +1,168 @@
 {
   "class:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::atime": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::atime",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::atime",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::chdir": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::chdir",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::chdir",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::chgrp": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::chgrp",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::chgrp",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::chmod": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::chmod",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::chmod",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::chown": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::chown",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::chown",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::copy": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::copy",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::copy",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::cwd": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::cwd",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::cwd",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::delete": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::delete",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::delete",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::dirlist": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::dirlist",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::dirlist",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::exists": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::exists",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::exists",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::get_contents": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::get_contents",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::get_contents",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::get_contents_array": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::get_contents_array",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::get_contents_array",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::getchmod": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::getchmod",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::getchmod",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::group": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::group",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::group",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::is_dir": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::is_dir",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::is_dir",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::is_file": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::is_file",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::is_file",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::is_readable": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::is_readable",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::is_readable",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::is_writable": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::is_writable",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::is_writable",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::mkdir": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::mkdir",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::mkdir",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::move": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::move_path",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::move_path",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::mtime": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::mtime",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::mtime",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::owner": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::owner",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::owner",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::put_contents": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::put_contents",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::put_contents",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::rmdir": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::rmdir",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::rmdir",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::size": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::size",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::size",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::touch": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::FsDirect::touch",
+    "rust": "src/admin/filesystem_direct.rs::FsDirect::touch",
     "cases": [
       "taxonomy-api:fs-direct"
     ]
