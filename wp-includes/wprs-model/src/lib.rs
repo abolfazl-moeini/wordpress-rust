@@ -28,8 +28,11 @@ pub mod widget_class;
 pub mod widget_factory;
 pub mod widget_runtime;
 pub mod widgets_api;
+#[path = "wpdb/api.rs"]
 pub mod wpdb_api;
+#[path = "wpdb/prepare.rs"]
 pub mod wpdb_prepare;
+#[path = "wpdb/query.rs"]
 pub mod wpdb_query;
 
 use std::fmt;
