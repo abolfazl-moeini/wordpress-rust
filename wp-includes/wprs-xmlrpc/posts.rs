@@ -173,11 +173,7 @@ fn revisions_enabled(ctx: &mut Ctx, post: &Row) -> Result<bool, String> {
     {
         return Err("wp_revisions_to_keep callbacks".into());
     }
-    Ok(types::post_type_supports_feature(
-        ctx,
-        &pt_str,
-        "revisions",
-    )?)
+    types::post_type_supports_feature(ctx, &pt_str, "revisions")
 }
 
 fn is_post_autosave(revision: &Row) -> bool {
