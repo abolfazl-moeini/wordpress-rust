@@ -264,10 +264,9 @@ pub fn block_core_social_link_get_color_styles(context: &Value) -> Vec<u8> {
 }
 
 fn services_table() -> PhpArray {
-    let parsed: serde_json::Value = serde_json::from_str(include_str!(
-        "../wp-includes/wprs-theme/src/social_services.json"
-    ))
-    .expect("pinned social services");
+    let parsed: serde_json::Value =
+        serde_json::from_str(include_str!("../../../wprs-theme/src/social_services.json"))
+            .expect("pinned social services");
     match Value::from_json(parsed) {
         Value::Array(a) => a,
         _ => PhpArray::new(),

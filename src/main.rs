@@ -3,98 +3,139 @@
 #[path = "../wp-admin/wprs-admin/src/screens/mod.rs"]
 mod admin;
 mod ai_obj_vectors;
+#[path = "server/assets.rs"]
 mod assets;
 mod author_template_vectors;
 mod autoload_vectors;
+#[path = "../wp-includes/wprs-blocks/src/server/block_bindings/term_data.rs"]
 mod block_bindings_term_data;
+#[path = "../wp-includes/wprs-blocks/src/server/block_helpers.rs"]
 mod block_helpers;
 mod block_helpers_vectors;
 mod block_objects_vectors;
 mod block_processor_vectors;
 mod block_registries_vectors;
+#[path = "../wp-includes/wprs-blocks/src/server/block_states_editor.rs"]
 mod block_states_editor;
 mod block_states_editor_vectors;
+#[path = "../wp-includes/wprs-blocks/src/server/block_supports_helpers.rs"]
 mod block_supports_helpers;
 mod block_supports_helpers_vectors;
+#[path = "../wp-includes/wprs-theme/src/server/block_template_defaults.rs"]
 mod block_template_defaults;
+#[path = "../wp-includes/wprs-theme/src/server/block_template_utils.rs"]
 mod block_template_helpers;
 mod block_template_helpers_vectors;
 mod block_vectors;
 mod blocks_pure_vectors;
 mod cache_vectors;
 mod cap_check;
+#[path = "../wp-includes/wprs-theme/src/server/category_template.rs"]
 mod category_template;
 mod category_template_check;
+#[path = "../wp-admin/wprs-admin/src/includes/checklist_walkers.rs"]
 mod checklist_walkers;
 mod checklist_walkers_vectors;
+#[path = "../wp-includes/wprs-cli/mod.rs"]
 mod cli;
+#[path = "../wp-includes/wprs-theme/src/server/general_template/code_editor.rs"]
 mod code_editor;
 mod comment_api_vectors;
+#[path = "../wp-includes/wprs-model/src/server/comment/maintenance.rs"]
 mod comment_maintenance;
+#[path = "../wp-includes/wprs-auth/src/server/pluggable.rs"]
 mod comment_notify;
 mod comment_object_vectors;
+#[path = "../wp-includes/wprs-model/src/server/comment/pings.rs"]
 mod comment_pings;
+#[path = "entry_points/wp_comments_post.rs"]
 mod comment_post;
 mod comment_query_vectors;
 pub mod config;
+#[path = "../wp-includes/wprs-blocks/src/server/core_block_helpers.rs"]
 mod core_block_helpers;
 mod core_block_helpers_vectors;
 mod core_widgets_vectors;
+#[path = "../wp-includes/wprs-cron/wp_cron.rs"]
 mod cron;
+#[path = "../wp-includes/wprs-cron/cron.rs"]
 mod cron_api;
 mod cron_check;
 mod ctx;
+#[path = "../wp-includes/wprs-theme/src/server/theme/custom_header.rs"]
 mod custom_header;
 mod customize_manager_vectors;
 mod customize_widgets_vectors;
 mod dashboard_screen_vectors;
+#[path = "../wp-includes/wprs-formatting/src/server/deprecated.rs"]
 mod deprecated_pure;
 mod deprecated_pure_vectors;
 mod deprecated_vectors;
 mod deps_check;
+#[path = "../wp-includes/wprs-scripts/src/server/wp_editor/core.rs"]
 mod editor;
+#[path = "../wp-includes/wprs-scripts/src/server/wp_editor/dialog.rs"]
 mod editor_dialog;
+#[path = "../wp-includes/wprs-scripts/src/server/wp_editor/translation.rs"]
 mod editor_translation;
 mod editor_vectors;
+#[path = "../wp-includes/wprs-theme/src/server/embed/helpers.rs"]
 mod embed_helpers;
 mod embed_helpers_vectors;
+#[path = "../wp-includes/wprs-theme/src/server/embed/template.rs"]
 mod embed_template;
 mod embed_template_vectors;
 mod escaping_vectors;
+#[path = "../wp-includes/wprs-theme/src/server/fonts.rs"]
 mod fonts;
 mod fonts_vectors;
+#[path = "entry_points/index.rs"]
 mod front;
 mod ftp_ext_vectors;
 mod ftp_vectors;
 mod functions_php_vectors;
+#[path = "../wp-includes/wprs-theme/src/server/general_template/helpers.rs"]
 mod general_template;
 mod hook_vectors;
 mod html_processor_vectors;
 mod html_vectors;
+#[path = "../wp-admin/wprs-admin/src/entry_points/install.rs"]
 mod install;
+#[path = "../wp-includes/wprs-blocks/src/server/interactivity_api/wp_interactivity_api.rs"]
 mod interactivity_api;
 mod interactivity_api_vectors;
+#[path = "../wp-includes/wprs-blocks/src/server/interactivity_api/wp_interactivity_api_directives_processor.rs"]
 mod interactivity_directives;
 mod interactivity_directives_vectors;
+#[path = "../wp-includes/wprs-blocks/src/server/interactivity_api/router_assets.rs"]
 mod interactivity_router_assets;
+#[path = "../wp-includes/wprs-theme/src/server/link_template.rs"]
 mod link_template;
 mod link_template_check;
 mod list_table_subclasses_vectors;
 mod list_table_vectors;
 mod load_env_vectors;
+#[path = "entry_points/wp_login/mod.rs"]
 mod login;
+#[path = "entry_points/wp_login/post.rs"]
 mod login_post;
+#[path = "../wp-includes/wprs-model/src/server/media_widget_helpers.rs"]
 mod media_widget_helpers;
 mod media_widget_helpers_vectors;
+#[path = "../wp-includes/wprs-model/src/server/media_widget_templates.rs"]
 mod media_widget_templates;
 mod media_widget_templates_vectors;
 mod meta_api_vectors;
+#[path = "../wp-includes/wprs-theme/src/server/nav_menu.rs"]
 mod nav_menu_registry;
 mod nav_menu_registry_vectors;
+#[path = "../wp-includes/wprs-theme/src/server/nav_menu_walker.rs"]
 mod nav_menu_walker;
+#[path = "entry_points/wp_links_opml.rs"]
 mod opml;
 mod option_api_vectors;
 mod option_vectors;
+#[path = "../wp-includes/wprs-theme/src/server/page_walkers.rs"]
 mod page_walkers;
 mod page_walkers_vectors;
 mod parity;
@@ -103,6 +144,7 @@ mod pclzip_ops_vectors;
 mod plugin_api_vectors;
 mod post_api_check;
 mod post_api_vectors;
+#[path = "../wp-includes/wprs-theme/src/server/post_template.rs"]
 mod post_template;
 mod post_type_vectors;
 mod posts_list_table_vectors;
@@ -120,13 +162,16 @@ mod rest_widgets_vectors;
 mod sanitize_option_vectors;
 mod screen_post_vectors;
 mod screen_vectors;
+#[path = "../wp-includes/wprs-scripts/src/server/script_loader/helpers.rs"]
 mod script_loader;
 mod scripts_functions_vectors;
 mod scripts_pure_vectors;
 mod scripts_wrappers_vectors;
+#[path = "../wp-admin/wprs-admin/src/entry_points/setup_config.rs"]
 mod setup_config;
 mod shortcodes_vectors;
 mod sodium_vectors;
+#[path = "../wp-includes/wprs-theme/src/server/theme/starter_content.rs"]
 mod starter_content;
 mod strings_vectors;
 mod tag_vectors;
@@ -136,11 +181,14 @@ mod template_misc_vectors;
 mod template_vectors;
 mod texturize_vectors;
 mod theme_api_check;
+#[path = "../wp-includes/wprs-theme/src/server/theme/paths.rs"]
 mod theme_functions;
+#[path = "../wp-includes/wprs-theme/src/server/wp_theme/patterns.rs"]
 mod theme_patterns;
 mod theme_patterns_vectors;
 mod theme_pure_vectors;
 mod theme_tags;
+#[path = "../wp-includes/wprs-scripts/src/server/tinymce_scripts.rs"]
 mod tinymce_scripts;
 mod tinymce_vectors;
 mod tooling;
@@ -148,25 +196,34 @@ mod transient_vectors;
 mod upgrader_skins_extra_vectors;
 mod upgrader_skins_vectors;
 mod url_vectors;
+#[path = "../wp-includes/wprs-auth/src/server/user.rs"]
 mod user_auth;
+#[path = "../wp-includes/wprs-model/src/server/user/privacy.rs"]
 mod user_privacy_api;
 mod user_rewrite_vectors;
+#[path = "../wp-includes/server/vars.rs"]
 mod vars;
 mod vars_check;
 mod vectors;
+#[path = "../wp-includes/wprs-theme/src/server/wp_walker.rs"]
 mod walker;
 mod widget_class_vectors;
 mod widget_factory_vectors;
 mod widget_runtime_vectors;
 mod widgets_api_vectors;
+#[path = "../wp-includes/wprs-theme/src/server/wp_theme/core.rs"]
 mod wp_theme;
+#[path = "../wp-includes/wprs-theme/src/server/wp_theme/files.rs"]
 mod wp_theme_files;
 mod wpdb_api_vectors;
 mod wpdb_check;
+#[path = "../wp-includes/wprs-db/src/server/wpdb/connection.rs"]
 mod wpdb_db;
 mod wpdb_query_vectors;
 mod wpdb_vectors;
+#[path = "../wp-admin/wprs-admin/src/wxr/mod.rs"]
 mod wxr;
+#[path = "../wp-includes/wprs-xmlrpc/xmlrpc.rs"]
 mod xmlrpc;
 
 use axum::{

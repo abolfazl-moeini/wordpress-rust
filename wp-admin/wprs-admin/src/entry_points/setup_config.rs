@@ -292,7 +292,7 @@ fn wp_die(lang: &[u8], message: &[u8], status: u16) -> Reply {
     body.extend_from_slice(b"<!DOCTYPE html>\n<html lang=\"");
     body.extend_from_slice(&htmlspecialchars(lang));
     body.extend_from_slice(b"\">\n<head>\n\t<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\t\t<meta name='robots' content='noindex, nofollow' />\n\t<title>WordPress &rsaquo; Error</title>\n");
-    body.extend_from_slice(include_str!("wp_die_style.html").as_bytes());
+    body.extend_from_slice(include_str!("../../../../src/wp_die_style.html").as_bytes());
     body.extend_from_slice(b"</head>\n<body id=\"error-page\">\n\t<div class=\"wp-die-message\">");
     body.extend_from_slice(message);
     body.extend_from_slice(b"</div></body>\n</html>\n\t");

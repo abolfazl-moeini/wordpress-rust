@@ -2617,7 +2617,7 @@ pub(crate) fn die_page(
     page.w("\t<title>");
     page.wb(title);
     page.w("</title>\n");
-    page.w(include_str!("wp_die_style.html"));
+    page.w(include_str!("../../wp_die_style.html"));
     page.w("</head>\n<body id=\"error-page\">\n\t");
     page.wb(body);
     page.w("</body>\n</html>\n\t");
