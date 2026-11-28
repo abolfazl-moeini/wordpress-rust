@@ -9,7 +9,9 @@ use super::ixr_server::{
     parse_request, text, unwrap_single_arg,
 };
 use super::options::{self, BlogOption};
+use super::terms;
 use super::types;
+use super::users;
 use crate::{Ctx, login};
 use wprs_auth::capabilities::current_user_can;
 use wprs_feeds::Response;
@@ -215,6 +217,29 @@ impl WpXmlrpcServer {
             "wp.getPostTypes" => types::wp_get_post_types(self, ctx, args),
             "wp.getTaxonomy" => types::wp_get_taxonomy(self, ctx, args),
             "wp.getTaxonomies" => types::wp_get_taxonomies(self, ctx, args),
+
+            // Users and profiles.
+            "wp.getUser" => users::wp_get_user(self, ctx, args),
+            "wp.getUsers" => users::wp_get_users(self, ctx, args),
+            "wp.getProfile" => users::wp_get_profile(self, ctx, args),
+            "wp.editProfile" => users::wp_edit_profile(self, ctx, args),
+            "wp.getAuthors" => users::wp_get_authors(self, ctx, args),
+            "blogger.getUserInfo" => users::blogger_get_user_info(self, ctx, args),
+
+            // Terms, tags, and categories.
+            "wp.getTerm" => terms::wp_get_term(self, ctx, args),
+            "wp.getTerms" => terms::wp_get_terms(self, ctx, args),
+            "wp.newTerm" => terms::wp_new_term(self, ctx, args),
+            "wp.editTerm" => terms::wp_edit_term(self, ctx, args),
+            "wp.deleteTerm" => terms::wp_delete_term_method(self, ctx, args),
+            "wp.getTags" => terms::wp_get_tags(self, ctx, args),
+            "wp.newCategory" => terms::wp_new_category(self, ctx, args),
+            "wp.deleteCategory" => terms::wp_delete_category(self, ctx, args),
+            "wp.suggestCategories" => terms::wp_suggest_categories(self, ctx, args),
+            "wp.getCategories" | "metaWeblog.getCategories" => {
+                terms::mw_get_categories(self, ctx, args)
+            }
+            "mt.getCategoryList" => terms::mt_get_category_list(self, ctx, args),
 
             other => CallOutcome::Unsupported(format!("unported XML-RPC method: {other}")),
         }

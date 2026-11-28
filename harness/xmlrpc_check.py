@@ -31,9 +31,19 @@ def programs(data):
     u = data['users']
     admin = u['administrator']['login']
     admin_email = u['administrator']['email']
+    admin_id = u['administrator']['id']
+    editor = u['editor']['login']
+    editor_id = u['editor']['id']
     author = u['author']['login']
     contributor = u['contributor']['login']
     sub = u['subscriber']['login']
+    sub_id = u['subscriber']['id']
+    t = data['terms']
+    cat_id = t['cat_id']
+    child_cat_id = t['child_cat_id']
+    tag_id = t['tag_id']
+    meta_id = t['meta_id']
+    delete_meta_id = t['delete_meta_id']
 
     # (name, raw_xml_bytes, mutates, options_override)
     return [
@@ -121,6 +131,131 @@ def programs(data):
         ('wp-getTaxonomy-denied-subscriber', call_xml('wp.getTaxonomy', 1, sub, pw, 'category'), False, {}),
         ('wp-getTaxonomies-default', call_xml('wp.getTaxonomies', 1, admin, pw), False, {}),
         ('wp-getTaxonomies-all-admin', call_xml('wp.getTaxonomies', 1, admin, pw, {}, ['labels', 'cap', 'menu', 'object_type']), False, {}),
+
+        # Users & profiles (Slice 2)
+        ('wp-getUser-admin', call_xml('wp.getUser', 1, admin, pw, editor_id), False, {}),
+        ('wp-getUser-basic-fields', call_xml('wp.getUser', 1, admin, pw, editor_id, ['basic']), False, {}),
+        ('wp-getUser-subset-fields', call_xml('wp.getUser', 1, admin, pw, editor_id, ['username', 'roles']), False, {}),
+        ('wp-getUser-invalid-id', call_xml('wp.getUser', 1, admin, pw, 999999), False, {}),
+        ('wp-getUser-denied-subscriber', call_xml('wp.getUser', 1, sub, pw, admin_id), False, {}),
+        ('wp-getUser-self-subscriber', call_xml('wp.getUser', 1, sub, pw, sub_id), False, {}),
+        ('wp-getUsers-admin-all', call_xml('wp.getUsers', 1, admin, pw), False, {}),
+        ('wp-getUsers-filter-role', call_xml('wp.getUsers', 1, admin, pw, {'role': 'editor'}), False, {}),
+        ('wp-getUsers-invalid-role', call_xml('wp.getUsers', 1, admin, pw, {'role': 'no_such_role'}), False, {}),
+        ('wp-getUsers-who-authors-paged', call_xml('wp.getUsers', 1, admin, pw, {
+            'who': 'authors',
+            'number': 2,
+            'offset': 1,
+            'orderby': 'ID',
+            'order': 'DESC',
+        }, ['basic', 'roles']), False, {}),
+        ('wp-getUsers-denied-editor', call_xml('wp.getUsers', 1, editor, pw), False, {}),
+        ('wp-getProfile-admin', call_xml('wp.getProfile', 1, admin, pw), False, {}),
+        ('wp-getProfile-subscriber-subset', call_xml('wp.getProfile', 1, sub, pw, ['basic', 'first_name']), False, {}),
+        ('wp-editProfile-update', call_xml('wp.editProfile', 1, editor, pw, {
+            'first_name': 'UpdatedFirst',
+            'last_name': 'UpdatedLast',
+            'url': 'https://example.org/updated-editor',
+            'display_name': 'Updated Editor Display',
+            'nickname': 'UpdatedNick',
+            'nicename': 'updated-editor-slug',
+            'bio': 'Updated bio via XML-RPC.',
+        }), True, {}),
+        ('wp-getAuthors-admin', call_xml('wp.getAuthors', 1, admin, pw), False, {}),
+        ('wp-getAuthors-denied-subscriber', call_xml('wp.getAuthors', 1, sub, pw), False, {}),
+        ('blogger-getUserInfo-editor', call_xml('blogger.getUserInfo', 'appkey', editor, pw), False, {}),
+        ('blogger-getUserInfo-denied-subscriber', call_xml('blogger.getUserInfo', 'appkey', sub, pw), False, {}),
+
+        # Terms, tags & categories (Slice 2)
+        ('wp-getTerm-category', call_xml('wp.getTerm', 1, admin, pw, 'category', cat_id), False, {}),
+        ('wp-getTerm-tag', call_xml('wp.getTerm', 1, admin, pw, 'post_tag', tag_id), False, {}),
+        ('wp-getTerm-invalid-taxonomy', call_xml('wp.getTerm', 1, admin, pw, 'no_such_tax', cat_id), False, {}),
+        ('wp-getTerm-invalid-id', call_xml('wp.getTerm', 1, admin, pw, 'category', 999999), False, {}),
+        ('wp-getTerm-denied-subscriber', call_xml('wp.getTerm', 1, sub, pw, 'category', cat_id), False, {}),
+        ('wp-getTerms-categories-all', call_xml('wp.getTerms', 1, admin, pw, 'category'), False, {}),
+        ('wp-getTerms-filtered', call_xml('wp.getTerms', 1, admin, pw, 'category', {
+            'number': 2,
+            'offset': 0,
+            'orderby': 'term_id',
+            'order': 'DESC',
+            'hide_empty': False,
+            'search': 'XML-RPC',
+        }), False, {}),
+        ('wp-getTerms-invalid-taxonomy', call_xml('wp.getTerms', 1, admin, pw, 'no_such_tax'), False, {}),
+        ('wp-getTerms-denied-subscriber', call_xml('wp.getTerms', 1, sub, pw, 'category'), False, {}),
+        ('wp-newTerm-category-with-meta', call_xml('wp.newTerm', 1, admin, pw, {
+            'taxonomy': 'category',
+            'name': 'XML-RPC Created Term',
+            'slug': 'xmlrpc-created-term',
+            'description': 'Created via wp.newTerm',
+            'parent': cat_id,
+            'custom_fields': [
+                {'key': 'xmlrpc_new_meta', 'value': 'hello-term-meta'},
+            ],
+        }), True, {}),
+        ('wp-newTerm-nonhierarchical-parent', call_xml('wp.newTerm', 1, admin, pw, {
+            'taxonomy': 'post_tag',
+            'name': 'Bad Tag Parent',
+            'parent': tag_id,
+        }), False, {}),
+        ('wp-newTerm-empty-name', call_xml('wp.newTerm', 1, admin, pw, {
+            'taxonomy': 'category',
+            'name': '   ',
+        }), False, {}),
+        ('wp-newTerm-missing-parent', call_xml('wp.newTerm', 1, admin, pw, {
+            'taxonomy': 'category',
+            'name': 'Orphan Cat',
+            'parent': 999999,
+        }), False, {}),
+        ('wp-newTerm-denied-author', call_xml('wp.newTerm', 1, author, pw, {
+            'taxonomy': 'category',
+            'name': 'Denied Cat',
+        }), False, {}),
+        ('wp-editTerm-category-and-meta', call_xml('wp.editTerm', 1, admin, pw, cat_id, {
+            'taxonomy': 'category',
+            'name': 'XML-RPC Renamed Cat',
+            'slug': 'xmlrpc-renamed-cat',
+            'description': 'Updated via wp.editTerm',
+            'custom_fields': [
+                {'id': meta_id, 'key': 'xmlrpc_meta_key', 'value': 'updated_value'},
+                {'id': delete_meta_id},
+                {'key': 'xmlrpc_added_on_edit', 'value': 'added_value'},
+            ],
+        }), True, {}),
+        ('wp-editTerm-invalid-id', call_xml('wp.editTerm', 1, admin, pw, 999999, {
+            'taxonomy': 'category',
+            'name': 'Nope',
+        }), False, {}),
+        ('wp-editTerm-denied-author', call_xml('wp.editTerm', 1, author, pw, cat_id, {
+            'taxonomy': 'category',
+            'name': 'Denied Rename',
+        }), False, {}),
+        ('wp-deleteTerm-category', call_xml('wp.deleteTerm', 1, admin, pw, 'category', child_cat_id), True, {}),
+        ('wp-deleteTerm-default-category', call_xml('wp.deleteTerm', 1, admin, pw, 'category', 1), False, {}),
+        ('wp-deleteTerm-invalid-id', call_xml('wp.deleteTerm', 1, admin, pw, 'category', 999999), False, {}),
+        ('wp-getTags-admin', call_xml('wp.getTags', 1, admin, pw), False, {}),
+        ('wp-getTags-denied-subscriber', call_xml('wp.getTags', 1, sub, pw), False, {}),
+        ('wp-newCategory-create', call_xml('wp.newCategory', 1, admin, pw, {
+            'name': 'XML-RPC Legacy Cat',
+            'slug': 'xmlrpc-legacy-cat',
+            'parent_id': cat_id,
+            'description': 'Created via wp.newCategory',
+        }), True, {}),
+        ('wp-newCategory-duplicate', call_xml('wp.newCategory', 1, admin, pw, {
+            'name': 'XML-RPC Fixture Cat',
+        }), False, {}),
+        ('wp-newCategory-denied-author', call_xml('wp.newCategory', 1, author, pw, {
+            'name': 'Denied Legacy Cat',
+        }), False, {}),
+        ('wp-deleteCategory-ok', call_xml('wp.deleteCategory', 1, admin, pw, child_cat_id), True, {}),
+        ('wp-deleteCategory-denied-author', call_xml('wp.deleteCategory', 1, author, pw, child_cat_id), False, {}),
+        ('wp-suggestCategories-match', call_xml('wp.suggestCategories', 1, admin, pw, 'XML-RPC', 5), False, {}),
+        ('wp-suggestCategories-denied-subscriber', call_xml('wp.suggestCategories', 1, sub, pw, 'XML-RPC', 5), False, {}),
+        ('wp-getCategories-admin', call_xml('wp.getCategories', 1, admin, pw), False, {}),
+        ('metaWeblog-getCategories-admin', call_xml('metaWeblog.getCategories', 1, admin, pw), False, {}),
+        ('metaWeblog-getCategories-denied-subscriber', call_xml('metaWeblog.getCategories', 1, sub, pw), False, {}),
+        ('mt-getCategoryList-admin', call_xml('mt.getCategoryList', 1, admin, pw), False, {}),
+        ('mt-getCategoryList-denied-subscriber', call_xml('mt.getCategoryList', 1, sub, pw), False, {}),
     ]
 
 

@@ -5,7 +5,9 @@
 mod ixr_server;
 mod options;
 mod server;
+mod terms;
 mod types;
+mod users;
 
 use crate::{Ctx, login};
 use wprs_feeds::Response;

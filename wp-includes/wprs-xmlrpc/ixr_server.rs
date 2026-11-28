@@ -3,8 +3,9 @@
 
 use crate::Ctx;
 use wprs_feeds::Response;
+use wprs_formatting::time::{SiteZone, get_gmt_from_date, mysql2date};
 use wprs_http_client::ixr_classes::{
-    Message, error_get_xml, htmlspecialchars, new_error, new_value, value_get_xml,
+    Message, error_get_xml, htmlspecialchars, new_date, new_error, new_value, value_get_xml,
 };
 use wprs_php::{Key, PhpArray, Value};
 
@@ -178,6 +179,102 @@ pub fn output(ctx: &mut Ctx, xml: &[u8], status: u16) -> Result<Response, String
         ],
         body,
     })
+}
+
+/// Build the site's [`SiteZone`] from `timezone_string` and `gmt_offset` options.
+pub fn site_zone(ctx: &mut Ctx) -> Result<SiteZone, String> {
+    let tz_string = wprs_options::get(ctx, "timezone_string", None)
+        .map_err(|e| e.to_string())?
+        .to_string_bytes();
+    let tz_str = String::from_utf8_lossy(&tz_string);
+    let offset = wprs_options::get(ctx, "gmt_offset", None)
+        .map_err(|e| e.to_string())?
+        .to_float();
+    Ok(SiteZone::from_wp_options(&tz_str, offset).unwrap_or(SiteZone::Fixed(0)))
+}
+
+/// `wp_xmlrpc_server::_convert_date( $date )`.
+pub fn convert_date(ctx: &mut Ctx, date: &[u8]) -> Result<Value, String> {
+    if date == b"0000-00-00 00:00:00" {
+        return new_date(&text("00000000T00:00:00Z"))
+            .map_err(|e| format!("{}: {}", e.class, e.message));
+    }
+    let zone = site_zone(ctx)?;
+    let formatted = mysql2date(ctx, b"Ymd\\TH:i:s", date, false, zone);
+    new_date(&formatted).map_err(|e| format!("{}: {}", e.class, e.message))
+}
+
+/// `wp_xmlrpc_server::_convert_date_gmt( $date_gmt, $date )`.
+#[allow(dead_code)]
+pub fn convert_date_gmt(ctx: &mut Ctx, date_gmt: &[u8], date: &[u8]) -> Result<Value, String> {
+    if date != b"0000-00-00 00:00:00" && date_gmt == b"0000-00-00 00:00:00" {
+        let zone = site_zone(ctx)?;
+        let mysql = mysql2date(ctx, b"Y-m-d H:i:s", date, false, zone).to_string_bytes();
+        let gmt = get_gmt_from_date(&mysql, "Ymd\\TH:i:s", zone).unwrap_or_default();
+        return new_date(&Value::String(gmt)).map_err(|e| format!("{}: {}", e.class, e.message));
+    }
+    convert_date(ctx, date_gmt)
+}
+
+/// Check whether a [`Value`] is a `WP_Error` object.
+pub fn is_wp_error(value: &Value) -> bool {
+    matches!(value, Value::Object { class, .. } if class == "WP_Error")
+}
+
+/// Extract the first error code from a `WP_Error` object (`WP_Error::get_error_code()`).
+pub fn wp_error_code(value: &Value) -> Option<Vec<u8>> {
+    let Value::Object {
+        class, properties, ..
+    } = value
+    else {
+        return None;
+    };
+    if class != "WP_Error" {
+        return None;
+    }
+    let Value::Array(errors) = properties.get(&key("errors"))? else {
+        return None;
+    };
+    errors.iter().next().map(|(k, _)| match k {
+        Key::String(s) => s.clone(),
+        Key::Int(i) => i.to_string().into_bytes(),
+    })
+}
+
+/// Extract the first error message from a `WP_Error` object (`WP_Error::get_error_message()`).
+pub fn wp_error_message(value: &Value) -> Vec<u8> {
+    let Value::Object {
+        class, properties, ..
+    } = value
+    else {
+        return Vec::new();
+    };
+    if class != "WP_Error" {
+        return Vec::new();
+    }
+    let Some(Value::Array(errors)) = properties.get(&key("errors")) else {
+        return Vec::new();
+    };
+    for (_, msgs) in errors.iter() {
+        if let Value::Array(list) = msgs
+            && let Some((_, msg)) = list.iter().next()
+        {
+            return msg.to_string_bytes();
+        }
+    }
+    Vec::new()
+}
+
+/// Extract the error data for the first error code (`WP_Error::get_error_data()`).
+pub fn wp_error_data(value: &Value) -> Option<Value> {
+    let code = wp_error_code(value)?;
+    let Value::Object { properties, .. } = value else {
+        return None;
+    };
+    let Value::Array(data) = properties.get(&key("error_data"))? else {
+        return None;
+    };
+    data.get(&Key::from_bytes(code)).cloned()
 }
 
 /// Helper used by tests / callers that construct an `IXR_Error` directly via `ixr_classes`.
