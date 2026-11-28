@@ -2,16 +2,22 @@
 //! Source-backed block serialization parser. HTML and offsets are byte-oriented;
 //! parsing does not render blocks or consult a PHP installation.
 mod bindings;
+#[path = "blocks/functions.rs"]
 pub mod block_functions;
 pub mod block_objects;
+#[path = "wp_block_processor.rs"]
 pub mod block_processor;
 mod core_blocks;
 pub mod editor_data;
+#[path = "blocks/hooked.rs"]
 pub mod hooked_blocks;
+#[path = "wp_block_parser.rs"]
 pub mod parser;
 pub mod registries;
+#[path = "wp_block_type_registry.rs"]
 pub mod registry;
 pub mod render;
+#[path = "blocks/serialize.rs"]
 pub mod serialize;
 pub use core_blocks::CORE_BLOCK_JSON;
 pub use parser::{Block, Frame, Parser, Token, TokenKind};

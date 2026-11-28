@@ -156,6 +156,11 @@ proves otherwise. Do not adjust an oracle script so that the two agree.
 
 ## Where to register things
 
+Put each new port in the folder or crate matching its WordPress source.
+Name the Rust file after the PHP file, or use a directory of that name
+for a split port. Put test adapters in `src/vectors/` and harness checks
+in `src/checks/`. Do not add top-level `.rs` files to `src/`.
+
 Central lists that every branch appended to were the main source of merge
 conflicts. Each one is now a per-module table. Add your entry in your own
 module, never as a new arm, field or branch in a central file:
@@ -172,12 +177,12 @@ module, never as a new arm, field or branch in a central file:
   `blocks::render`: its inline arms move out into modules.
 - wp-admin screen: a `SCREENS` table in the screen's module
   (`admin::routes::Screen`); a new module adds one line to `routes::TABLES`.
-  wp-admin files served before the admin bootstrap: `src/admin/pre_admin.rs`
+  wp-admin files served before the admin bootstrap: `wp-admin/wprs-admin/src/screens/pre_admin.rs`
   `ENTRIES`.
 - Root entry points (`wp-login.php`, `xmlrpc.php`, `wp-cron.php` and the
   like): `ENTRY_POINTS` in `src/main.rs`, with the body in its own module.
-  The index.php front controller lives in `src/front.rs`.
-- Tooling subcommands: a function in `src/tooling.rs`, with a single-call
+  The index.php front controller lives in `src/entry_points/index.rs`.
+- Tooling subcommands: a function in `src/checks/tooling.rs`, with a single-call
   arm in main.rs. `wprs vectors` functions: one line in `src/vectors.rs`
   `VECTORS`.
 - Per-request theme or block-render state (a PHP static or global): a

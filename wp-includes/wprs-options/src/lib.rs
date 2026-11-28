@@ -1,10 +1,15 @@
 #![forbid(unsafe_code)]
 //! Owned option reads and autoload policy from pinned wp-includes/option.php.
 pub mod deprecated;
+#[path = "option/settings.rs"]
 pub mod settings;
+#[path = "option/site.rs"]
 pub mod site;
+#[path = "option/site_transients.rs"]
 pub mod site_transients;
+#[path = "option/transients.rs"]
 pub mod transients;
+#[path = "option/user_settings.rs"]
 pub mod user_settings;
 
 use std::{borrow::Cow, error::Error, fmt};

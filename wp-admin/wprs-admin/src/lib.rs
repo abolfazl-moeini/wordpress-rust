@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Administration and installation. The fresh single-site installer is
 //! available; the admin HTTP entry points remain unfinished.
+// The server binary compiles the screens/ modules through its #[path] declaration.
 pub mod class_ftp;
 pub mod class_ftp_transports;
 pub mod install;
