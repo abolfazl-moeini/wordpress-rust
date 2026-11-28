@@ -6537,6 +6537,26 @@ const VECTORS: &[(&str, Replay)] = &[
         crate::rest_endpoints_batch_vectors::evaluate,
     ),
     (
+        "WP_REST_Abilities_V1_Run_Controller::execute_ability",
+        crate::rest_endpoints_batch2_vectors::evaluate,
+    ),
+    (
+        "WP_REST_Abilities_V1_List_Controller::get_items",
+        crate::rest_endpoints_batch2_vectors::evaluate,
+    ),
+    (
+        "WP_REST_Font_Collections_Controller::get_items",
+        crate::rest_endpoints_batch2_vectors::evaluate,
+    ),
+    (
+        "WP_REST_Icon_Collections_Controller::get_items",
+        crate::rest_endpoints_batch2_vectors::evaluate,
+    ),
+    (
+        "WP_REST_Icons_Controller::get_icon",
+        crate::rest_endpoints_batch2_vectors::evaluate,
+    ),
+    (
         "WP_Screen::render_screen_options",
         crate::screen_post_vectors::evaluate,
     ),
