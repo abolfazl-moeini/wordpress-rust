@@ -14,6 +14,7 @@ use wprs_model::{Field, RowContext as _};
 use wprs_php::{PhpArray, Value};
 use wprs_query::QueryContext as _;
 
+pub(crate) mod bookmark_api;
 mod form;
 mod manager;
 

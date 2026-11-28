@@ -14,7 +14,7 @@ def esc(s):
 def dataset():
     """Deterministic taxonomy hierarchy, tags, shared terms, link categories, and posts."""
     setup = []
-    for table in ('terms', 'term_taxonomy', 'term_relationships', 'termmeta', 'posts', 'postmeta', 'options'):
+    for table in ('terms', 'term_taxonomy', 'term_relationships', 'termmeta', 'posts', 'postmeta', 'options', 'links'):
         setup.append(f'CREATE TEMPORARY TABLE {{prefix}}tax_probe_{table} LIKE {{prefix}}{table}')
         if table == 'options':
             setup.append(f'INSERT INTO {{prefix}}tax_probe_{table} SELECT * FROM {{prefix}}{table}')
@@ -3668,6 +3668,24 @@ def general_template_hooks_calls():
     ]
 
 
+def theme_header_hooks_calls():
+    return [
+        {'fn': 'theme_header_hooks_ops'},
+    ]
+
+
+def rest_posts_tax_media_calls():
+    return [
+        {'fn': 'rest_posts_tax_media_ops'},
+    ]
+
+
+def bookmarks_calls():
+    return [
+        {'fn': 'bookmarks_suite'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3722,6 +3740,9 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:canonical-api', native, root, local, binary, config, selected, canonical_api_calls())
         + run_suite('taxonomy-api:link-template-rewrite-hooks', native, root, local, binary, config, selected, link_template_rewrite_hooks_calls())
         + run_suite('taxonomy-api:general-template-hooks', native, root, local, binary, config, selected, general_template_hooks_calls())
+        + run_suite('taxonomy-api:theme-header-hooks', native, root, local, binary, config, selected, theme_header_hooks_calls())
+        + run_suite('taxonomy-api:rest-posts-tax-media', native, root, local, binary, config, selected, rest_posts_tax_media_calls())
+        + run_suite('taxonomy-api:bookmarks', native, root, local, binary, config, selected, bookmarks_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

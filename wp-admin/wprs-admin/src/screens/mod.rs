@@ -48,7 +48,7 @@ mod iframe_assets;
 pub(crate) mod image_edit;
 #[path = "import.rs"]
 mod importers;
-mod links;
+pub(crate) mod links;
 #[path = "includes/wp_list_table/base.rs"]
 mod list_table;
 #[path = "includes/wp_list_table/api.rs"]
