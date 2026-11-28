@@ -2016,6 +2016,29 @@ CASES = [
         ['cli', 'cache', 'bogus'],
         ['cli', 'cache', 'cler'],
     ]),
+    ('db:export-import', [
+        ['db', 'export', '-', '--porcelain'],
+        ['db', 'export', '-', '--tables=wp_terms', '--skip-comments', '--skip-dump-date'],
+        ['db', 'dump', f'{EXPORT_DIR}/db-dump.sql'],
+        ['db', 'export', f'{EXPORT_DIR}/db-porcelain.sql', '--porcelain'],
+        ['db', 'export', f'{EXPORT_DIR}/db-subset.sql', '--tables=wp_terms,wp_term_taxonomy', '--exclude_tables=wp_term_taxonomy'],
+        ['db', 'export', f'{EXPORT_DIR}/db-quiet.sql', '--quiet'],
+        ['db', 'import', f'{EXPORT_DIR}/does-not-exist.sql'],
+        {'argv': ['db', 'import', '-'], 'stdin': "INSERT INTO wp_options (option_name, option_value, autoload) VALUES ('wprs_cli_db_imp', 'from_stdin', 'no');\n"},
+        ['option', 'get', 'wprs_cli_db_imp'],
+        ['db', 'clean', '--yes'],
+        ['db', 'query', 'SHOW TABLES', '--skip-column-names'],
+        ['db', 'import', f'{EXPORT_DIR}/db-dump.sql'],
+        ['option', 'get', 'wprs_cli_db_imp'],
+        ['db', 'reset', '--yes'],
+        ['db', 'query', 'SHOW TABLES', '--skip-column-names'],
+        ['db', 'import', f'{EXPORT_DIR}/db-dump.sql', '--skip-optimization'],
+        ['db', 'drop', '--yes'],
+        ['db', 'create'],
+        ['db', 'import', f'{EXPORT_DIR}/db-dump.sql'],
+        ['db', 'export', f'{EXPORT_DIR}/db-fail.sql', '--dbuser=wprs_bogus_user'],
+        ['db', 'import', f'{EXPORT_DIR}/db-dump.sql', '--dbuser=wprs_bogus_user'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -2037,6 +2060,11 @@ RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'media:impo
 # Cases that write uploaded files into wp-content/uploads: newly created files
 # are removed on both sides after the case so repeated runs stay deterministic.
 CLEAN_UPLOADS_AFTER = {'media:import', 'media:fix-orientation'}
+
+# Cases whose steps share a local SQL dump file between export and import:
+# reference stores PHP-serialized options while target stores JSON (ADR 0004),
+# so each side runs its full sequence against its own dump before comparing.
+PER_SIDE_RUN = {'db:export-import'}
 
 
 @contextlib.contextmanager
@@ -2107,16 +2135,23 @@ def cases(native, root, local, binary, config, selected, fetch):
                 if name in CLEAN_UPLOADS_AFTER else contextlib.nullcontext()
             )
             with aside, uploads_guard:
-                for step in steps:
-                    if isinstance(step, dict) and step.get('clock'):
-                        # Both programs stamp the same second (harness/fixed_clock.py).
-                        fixed_clock.step()
-                    want, got = invoke(reference, step), invoke(target, step)
-                    if want != got:
-                        differences.append({'invocation': step, 'reference': want, 'wprs': got})
-                    if name in MIRROR_PATTERN_CACHES:
-                        import admin_core_check
-                        admin_core_check.mirror_pattern_caches(native)
+                if name in PER_SIDE_RUN:
+                    ref_outs = [invoke(reference, step) for step in steps]
+                    tgt_outs = [invoke(target, step) for step in steps]
+                    for step, want, got in zip(steps, ref_outs, tgt_outs):
+                        if want != got:
+                            differences.append({'invocation': step, 'reference': want, 'wprs': got})
+                else:
+                    for step in steps:
+                        if isinstance(step, dict) and step.get('clock'):
+                            # Both programs stamp the same second (harness/fixed_clock.py).
+                            fixed_clock.step()
+                        want, got = invoke(reference, step), invoke(target, step)
+                        if want != got:
+                            differences.append({'invocation': step, 'reference': want, 'wprs': got})
+                        if name in MIRROR_PATTERN_CACHES:
+                            import admin_core_check
+                            admin_core_check.mirror_pattern_caches(native)
                 database = snapshot('compare')
                 if not database['passed']:
                     differences.append({'database': database})

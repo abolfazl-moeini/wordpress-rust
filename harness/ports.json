@@ -73291,5 +73291,41 @@
     "cases": [
       "cli:cli:commands"
     ]
+  },
+  "cli-command:WP-CLI:wp db export": {
+    "rust": "wp-includes/wprs-cli/db.rs (DB_Command::export)",
+    "cases": [
+      "cli:db:export-import"
+    ]
+  },
+  "cli-command:WP-CLI:wp db import": {
+    "rust": "wp-includes/wprs-cli/db.rs (DB_Command::import)",
+    "cases": [
+      "cli:db:export-import"
+    ]
+  },
+  "cli-command:WP-CLI:wp db clean": {
+    "rust": "wp-includes/wprs-cli/db.rs (DB_Command::clean)",
+    "cases": [
+      "cli:db:export-import"
+    ]
+  },
+  "cli-command:WP-CLI:wp db reset": {
+    "rust": "wp-includes/wprs-cli/db.rs (DB_Command::reset)",
+    "cases": [
+      "cli:db:export-import"
+    ]
+  },
+  "cli-command:WP-CLI:wp db create": {
+    "rust": "wp-includes/wprs-cli/db.rs (DB_Command::create)",
+    "cases": [
+      "cli:db:export-import"
+    ]
+  },
+  "cli-command:WP-CLI:wp db drop": {
+    "rust": "wp-includes/wprs-cli/db.rs (DB_Command::drop)",
+    "cases": [
+      "cli:db:export-import"
+    ]
   }
 }

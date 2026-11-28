@@ -1,8 +1,8 @@
 //! `wp db` (wp-cli/db-command DB_Command, WP-CLI 2.11.0).
 //!
 //! Ported: `prefix`, `tables`, `columns`, `size`, `search`, `query`, `check`,
-//! `optimize`, and `repair`. `create`, `drop`, `reset`, `clean`, `cli`,
-//! `export`, and `import` stay listed for exact usage and fail explicitly.
+//! `optimize`, `repair`, `export`, `import`, `clean`, `reset`, `create`, and
+//! `drop`. Interactive `cli` stays listed for exact usage and fails explicitly.
 
 use super::format::{Formatter, arg_string, out, truthy};
 use super::{Arg, Assoc, Cli, Command, Halt, Param, unsupported};
@@ -33,10 +33,13 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[],
         run: Some(check),
     },
-    unported(
-        "db clean",
-        "[--dbuser=<value>] [--dbpass=<value>] [--yes] [--defaults]",
-    ),
+    Command {
+        path: "db clean",
+        alias: None,
+        synopsis: "[--dbuser=<value>] [--dbpass=<value>] [--yes] [--defaults]",
+        params: &[],
+        run: Some(clean),
+    },
     Command {
         path: "db cli",
         alias: Some("connect"),
@@ -51,25 +54,34 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[],
         run: Some(columns),
     },
-    unported(
-        "db create",
-        "[--dbuser=<value>] [--dbpass=<value>] [--defaults]",
-    ),
-    unported(
-        "db drop",
-        "[--dbuser=<value>] [--dbpass=<value>] [--yes] [--defaults]",
-    ),
+    Command {
+        path: "db create",
+        alias: None,
+        synopsis: "[--dbuser=<value>] [--dbpass=<value>] [--defaults]",
+        params: &[],
+        run: Some(create_unreachable),
+    },
+    Command {
+        path: "db drop",
+        alias: None,
+        synopsis: "[--dbuser=<value>] [--dbpass=<value>] [--yes] [--defaults]",
+        params: &[],
+        run: Some(drop_unreachable),
+    },
     Command {
         path: "db export",
         alias: Some("dump"),
         synopsis: "[<file>] [--dbuser=<value>] [--dbpass=<value>] [--<field>=<value>] [--tables=<tables>] [--exclude_tables=<tables>] [--include-tablespaces] [--porcelain] [--defaults]",
         params: &[],
-        run: None,
+        run: Some(export),
     },
-    unported(
-        "db import",
-        "[<file>] [--dbuser=<value>] [--dbpass=<value>] [--<field>=<value>] [--skip-optimization] [--defaults]",
-    ),
+    Command {
+        path: "db import",
+        alias: None,
+        synopsis: "[<file>] [--dbuser=<value>] [--dbpass=<value>] [--<field>=<value>] [--skip-optimization] [--defaults]",
+        params: &[],
+        run: Some(import),
+    },
     Command {
         path: "db optimize",
         alias: None,
@@ -98,10 +110,13 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[],
         run: Some(repair),
     },
-    unported(
-        "db reset",
-        "[--dbuser=<value>] [--dbpass=<value>] [--yes] [--defaults]",
-    ),
+    Command {
+        path: "db reset",
+        alias: None,
+        synopsis: "[--dbuser=<value>] [--dbpass=<value>] [--yes] [--defaults]",
+        params: &[],
+        run: Some(reset),
+    },
     Command {
         path: "db search",
         alias: None,
@@ -170,16 +185,6 @@ pub(super) static COMMANDS: &[Command] = &[
         run: Some(tables),
     },
 ];
-
-const fn unported(path: &'static str, synopsis: &'static str) -> Command {
-    Command {
-        path,
-        alias: None,
-        synopsis,
-        params: &[],
-        run: None,
-    }
-}
 
 fn flag(assoc: &Assoc, name: &str, default: bool) -> bool {
     assoc.get(name).map_or(default, |a| truthy(&arg_string(a)))
@@ -276,49 +281,140 @@ fn columns(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
     formatter.display_items(cli, items)
 }
 
+/// Dispatches `@when after_wp_config_load` `wp db` subcommands before WordPress
+/// boots so they work even when tables or the database itself do not exist yet.
+pub(super) fn try_run_after_wp_config_load(
+    path: &str,
+    globals: &super::Globals,
+    args: &[String],
+    assoc: &Assoc,
+) -> Option<Result<(), Halt>> {
+    if !matches!(
+        path,
+        "db create"
+            | "db drop"
+            | "db reset"
+            | "db export"
+            | "db import"
+            | "db query"
+            | "db check"
+            | "db optimize"
+            | "db repair"
+    ) {
+        return None;
+    }
+    let db_config = match super::read_db_config(globals) {
+        Ok(cfg) => cfg,
+        Err(h) => return Some(Err(h)),
+    };
+    let quiet = globals.quiet;
+    let res = match path {
+        "db create" => create_cfg(&db_config, quiet, assoc),
+        "db drop" => drop_cfg(&db_config, quiet, assoc),
+        "db reset" => reset_cfg(&db_config, quiet, assoc),
+        "db export" => export_cfg(&db_config, quiet, args, assoc),
+        "db import" => import_cfg(&db_config, quiet, args, assoc),
+        "db query" => query_cfg(&db_config, args, assoc),
+        "db check" => check_cfg(&db_config, quiet, assoc),
+        "db optimize" => optimize_cfg(&db_config, quiet, assoc),
+        "db repair" => repair_cfg(&db_config, quiet, assoc),
+        _ => return None,
+    };
+    Some(res)
+}
+
+fn log_line(message: &[u8]) {
+    let mut out = std::io::stdout().lock();
+    let _ = out.write_all(message);
+    let _ = out.write_all(b"\n");
+}
+
+fn log_success(quiet: bool, message: &str) {
+    if !quiet {
+        log_line(format!("Success: {message}").as_bytes());
+    }
+}
+
+fn log_warning(quiet: bool, message: &str) {
+    if !quiet {
+        let _ = writeln!(std::io::stderr().lock(), "Warning: {message}");
+    }
+}
+
+fn create_unreachable(_cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    unreachable!("db create runs in try_run_after_wp_config_load")
+}
+
+fn drop_unreachable(_cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    unreachable!("db drop runs in try_run_after_wp_config_load")
+}
+
 /// DB_Command::check.
 fn check(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    check_cfg(&cli.db_config, cli.quiet, assoc)
+}
+
+fn check_cfg(db_config: &wprs_db::DatabaseConfig, quiet: bool, assoc: &Assoc) -> Result<(), Halt> {
     let mut assoc = assoc.clone();
     let no_defaults = take_no_defaults_flag(&mut assoc);
     assoc.set("check", Arg::Bool(true));
-    run_mysqlcheck(cli, no_defaults, &assoc)?;
-    cli.success("Database checked.");
+    run_mysqlcheck_cfg(db_config, no_defaults, &assoc)?;
+    log_success(quiet, "Database checked.");
     Ok(())
 }
 
 /// DB_Command::optimize.
 fn optimize(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    optimize_cfg(&cli.db_config, cli.quiet, assoc)
+}
+
+fn optimize_cfg(
+    db_config: &wprs_db::DatabaseConfig,
+    quiet: bool,
+    assoc: &Assoc,
+) -> Result<(), Halt> {
     let mut assoc = assoc.clone();
     let no_defaults = take_no_defaults_flag(&mut assoc);
     assoc.set("optimize", Arg::Bool(true));
-    run_mysqlcheck(cli, no_defaults, &assoc)?;
-    cli.success("Database optimized.");
+    run_mysqlcheck_cfg(db_config, no_defaults, &assoc)?;
+    log_success(quiet, "Database optimized.");
     Ok(())
 }
 
 /// DB_Command::repair.
 fn repair(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    repair_cfg(&cli.db_config, cli.quiet, assoc)
+}
+
+fn repair_cfg(db_config: &wprs_db::DatabaseConfig, quiet: bool, assoc: &Assoc) -> Result<(), Halt> {
     let mut assoc = assoc.clone();
     let no_defaults = take_no_defaults_flag(&mut assoc);
     assoc.set("repair", Arg::Bool(true));
-    run_mysqlcheck(cli, no_defaults, &assoc)?;
-    cli.success("Database repaired.");
+    run_mysqlcheck_cfg(db_config, no_defaults, &assoc)?;
+    log_success(quiet, "Database repaired.");
     Ok(())
 }
 
 /// DB_Command::query.
 fn query(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    query_cfg(&cli.db_config, args, assoc)
+}
+
+fn query_cfg(
+    db_config: &wprs_db::DatabaseConfig,
+    args: &[String],
+    assoc: &Assoc,
+) -> Result<(), Halt> {
     let mut assoc = assoc.clone();
     let no_defaults = take_no_defaults_flag(&mut assoc);
-    let db_name = cli.db_config.name.clone();
-    assoc.set("database", Arg::Str(db_name));
+    assoc.set("database", Arg::Str(db_config.name.clone()));
 
     if let Some(sql) = args.first() {
         assoc.set("execute", Arg::Str(sql.clone()));
     }
 
     if let Some(exec_arg) = assoc.get("execute").cloned() {
-        let mode_query = get_sql_mode_query(cli, no_defaults)?;
+        let mode_query = get_sql_mode_query_cfg(db_config, no_defaults)?;
         let sql = arg_string(&exec_arg);
         assoc.set("execute", Arg::Str(format!("{mode_query}{sql}")));
     }
@@ -329,17 +425,413 @@ fn query(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
     }
     base_args.push("--no-auto-rehash".to_string());
 
-    run_mysql_command(cli, "mysql", &base_args, &assoc, true)?;
+    run_mysql_command_cfg(db_config, "mysql", &base_args, &assoc, true)?;
     Ok(())
 }
 
-fn run_mysqlcheck(cli: &Cli, no_defaults: bool, assoc: &Assoc) -> Result<(), Halt> {
+/// Allowed mysql CLI options matching `DB_Command::get_mysql_args()`.
+const ALLOWED_MYSQL_OPTIONS: &[&str] = &[
+    "auto-rehash",
+    "auto-vertical-output",
+    "batch",
+    "binary-as-hex",
+    "binary-mode",
+    "bind-address",
+    "character-sets-dir",
+    "column-names",
+    "column-type-info",
+    "comments",
+    "compress",
+    "connect-expired-password",
+    "connect_timeout",
+    "database",
+    "debug",
+    "debug-check",
+    "debug-info",
+    "default-auth",
+    "default-character-set",
+    "defaults-extra-file",
+    "defaults-file",
+    "defaults-group-suffix",
+    "delimiter",
+    "enable-cleartext-plugin",
+    "execute",
+    "force",
+    "get-server-public-key",
+    "help",
+    "histignore",
+    "host",
+    "html",
+    "ignore-spaces",
+    "init-command",
+    "line-numbers",
+    "local-infile",
+    "login-path",
+    "max_allowed_packet",
+    "max_join_size",
+    "named-commands",
+    "net_buffer_length",
+    "no-beep",
+    "one-database",
+    "pager",
+    "pipe",
+    "plugin-dir",
+    "port",
+    "print-defaults",
+    "protocol",
+    "quick",
+    "raw",
+    "reconnect",
+    "i-am-a-dummy",
+    "safe-updates",
+    "secure-auth",
+    "select_limit",
+    "server-public-key-path",
+    "shared-memory-base-name",
+    "show-warnings",
+    "sigint-ignore",
+    "silent",
+    "skip-auto-rehash",
+    "skip-column-names",
+    "skip-line-numbers",
+    "skip-named-commands",
+    "skip-pager",
+    "skip-reconnect",
+    "socket",
+    "ssl-ca",
+    "ssl-capath",
+    "ssl-cert",
+    "ssl-cipher",
+    "ssl-crl",
+    "ssl-crlpath",
+    "ssl-fips-mode",
+    "ssl-key",
+    "ssl-mode",
+    "syslog",
+    "table",
+    "tee",
+    "tls-version",
+    "unbuffered",
+    "verbose",
+    "version",
+    "vertical",
+    "wait",
+    "xml",
+];
+
+fn filtered_mysql_args(assoc: &Assoc, include_database: bool, db_name: &str) -> Assoc {
+    let mut out = Assoc::default();
+    if include_database {
+        out.set("database", Arg::Str(db_name.to_string()));
+    }
+    if let Some(v) = assoc.get("dbuser") {
+        out.set("dbuser", v.clone());
+    }
+    if let Some(v) = assoc.get("dbpass") {
+        out.set("dbpass", v.clone());
+    }
+    for (k, v) in assoc.iter() {
+        if ALLOWED_MYSQL_OPTIONS.contains(&k.as_str()) && truthy(&arg_string(v)) {
+            out.set(k, v.clone());
+        }
+    }
+    out
+}
+
+/// DB_Command::get_create_query().
+fn get_create_query_cfg(db_config: &wprs_db::DatabaseConfig) -> String {
+    let mut query = format!("CREATE DATABASE {}", esc_sql_ident(&db_config.name));
+    if !db_config.charset.is_empty() {
+        query.push_str(&format!(
+            " DEFAULT CHARSET {}",
+            esc_sql_ident(&db_config.charset)
+        ));
+    }
+    if !db_config.collate.is_empty() {
+        query.push_str(&format!(
+            " DEFAULT COLLATE {}",
+            esc_sql_ident(&db_config.collate)
+        ));
+    }
+    query
+}
+
+/// DB_Command::run_query().
+fn run_query_cfg(
+    db_config: &wprs_db::DatabaseConfig,
+    sql: &str,
+    assoc: &Assoc,
+) -> Result<(), Halt> {
+    let mut assoc = assoc.clone();
+    let no_defaults = take_no_defaults_flag(&mut assoc);
+    let mode_query = get_sql_mode_query_cfg(db_config, no_defaults)?;
+    let mut mysql_args = filtered_mysql_args(&assoc, false, &db_config.name);
+    mysql_args.set("execute", Arg::Str(format!("{mode_query}{sql}")));
     let mut base_args = Vec::new();
     if no_defaults {
         base_args.push("--no-defaults".to_string());
     }
-    base_args.push(cli.db_config.name.clone());
-    run_mysql_command(cli, "mysqlcheck", &base_args, assoc, true)?;
+    base_args.push("--no-auto-rehash".to_string());
+    run_mysql_command_cfg(db_config, "mysql", &base_args, &mysql_args, true)?;
+    Ok(())
+}
+
+/// DB_Command::create.
+fn create_cfg(db_config: &wprs_db::DatabaseConfig, quiet: bool, assoc: &Assoc) -> Result<(), Halt> {
+    let create_sql = get_create_query_cfg(db_config);
+    run_query_cfg(db_config, &create_sql, assoc)?;
+    log_success(quiet, "Database created.");
+    Ok(())
+}
+
+/// DB_Command::drop.
+fn drop_cfg(db_config: &wprs_db::DatabaseConfig, quiet: bool, assoc: &Assoc) -> Result<(), Halt> {
+    if !flag(assoc, "yes", false) {
+        super::confirm(&format!(
+            "Are you sure you want to drop the '{}' database?",
+            db_config.name
+        ))?;
+    }
+    let drop_sql = format!("DROP DATABASE {}", esc_sql_ident(&db_config.name));
+    run_query_cfg(db_config, &drop_sql, assoc)?;
+    log_success(quiet, "Database dropped.");
+    Ok(())
+}
+
+/// DB_Command::reset.
+fn reset(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    reset_cfg(&cli.db_config, cli.quiet, assoc)
+}
+
+fn reset_cfg(db_config: &wprs_db::DatabaseConfig, quiet: bool, assoc: &Assoc) -> Result<(), Halt> {
+    if !flag(assoc, "yes", false) {
+        super::confirm(&format!(
+            "Are you sure you want to reset the '{}' database?",
+            db_config.name
+        ))?;
+    }
+    let drop_sql = format!("DROP DATABASE IF EXISTS {}", esc_sql_ident(&db_config.name));
+    run_query_cfg(db_config, &drop_sql, assoc)?;
+    let create_sql = get_create_query_cfg(db_config);
+    run_query_cfg(db_config, &create_sql, assoc)?;
+    log_success(quiet, "Database reset.");
+    Ok(())
+}
+
+/// DB_Command::clean.
+fn clean(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    if !flag(assoc, "yes", false) {
+        super::confirm(&format!(
+            "Are you sure you want to drop all the tables on '{}' that use the current site's database prefix ('{}')?",
+            cli.db_config.name, cli.db_config.prefix
+        ))?;
+    }
+    let mut list_assoc = Assoc::default();
+    list_assoc.set("all-tables-with-prefix", Arg::Bool(true));
+    let tables = super::search_replace::table_names(cli, &[], &list_assoc)?;
+    let db_ident = esc_sql_ident(&cli.db_config.name);
+    for table in tables {
+        let drop_sql = format!("DROP TABLE IF EXISTS {db_ident}.{}", esc_sql_ident(&table));
+        run_query_cfg(&cli.db_config, &drop_sql, assoc)?;
+    }
+    cli.success("Tables dropped.");
+    Ok(())
+}
+
+/// Check whether `mysqldump --help` advertises `column-statistics`.
+fn mysqldump_supports_column_statistics() -> bool {
+    let Ok(output) = ProcessCommand::new("/usr/bin/env")
+        .arg("mysqldump")
+        .arg("--help")
+        .stdin(Stdio::null())
+        .output()
+    else {
+        return false;
+    };
+    String::from_utf8_lossy(&output.stdout).contains("column-statistics")
+}
+
+/// DB_Command::get_posts_table_charset().
+fn get_posts_table_charset_cfg(
+    db_config: &wprs_db::DatabaseConfig,
+    quiet: bool,
+    no_defaults: bool,
+) -> Result<String, Halt> {
+    let query = format!(
+        "SELECT CCSA.character_set_name FROM information_schema.`TABLES` T, information_schema.`COLLATION_CHARACTER_SET_APPLICABILITY` CCSA WHERE CCSA.collation_name = T.table_collation AND T.table_schema = '{}' AND T.table_name LIKE '%\\_posts';",
+        db_config.name
+    );
+    let mut base_args = Vec::new();
+    if no_defaults {
+        base_args.push("--no-defaults".to_string());
+    }
+    base_args.push("--no-auto-rehash".to_string());
+    base_args.push("--batch".to_string());
+    base_args.push("--skip-column-names".to_string());
+    let mut assoc = Assoc::default();
+    assoc.set("execute", Arg::Str(query));
+    let (stdout, stderr, exit_code) =
+        run_mysql_command_cfg(db_config, "mysql", &base_args, &assoc, false)?;
+    if exit_code != 0 {
+        let mut msg = "Failed to get current character set of the posts table.".to_string();
+        if !stderr.is_empty() {
+            msg.push_str(&format!(" Reason: {stderr}"));
+        }
+        log_warning(quiet, &msg);
+        return Ok("utf8mb4".to_string());
+    }
+    Ok(stdout.trim().to_string())
+}
+
+/// DB_Command::export (alias `dump`).
+fn export(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    export_cfg(&cli.db_config, cli.quiet, args, assoc)
+}
+
+fn export_cfg(
+    db_config: &wprs_db::DatabaseConfig,
+    quiet: bool,
+    args: &[String],
+    assoc: &Assoc,
+) -> Result<(), Halt> {
+    let mut assoc = assoc.clone();
+    let result_file = match args.first().filter(|s| !s.is_empty()) {
+        Some(path) => path.clone(),
+        None => {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs()) as i64;
+            let date = &wprs_php::date::gmdate_mysql(now)[..10];
+            let hash = wprs_php::functions::md5_hex(&now.to_le_bytes());
+            format!("{}-{date}-{}.sql", db_config.name, &hash[..7])
+        }
+    };
+    let stdout = result_file == "-";
+    let porcelain = flag(&assoc, "porcelain", false);
+    if stdout && porcelain {
+        return Err(super::error(
+            "Porcelain is not allowed when output mode is STDOUT.",
+        ));
+    }
+    if !stdout {
+        assoc.set("result-file", Arg::Str(result_file.clone()));
+    }
+
+    let support_column_statistics = mysqldump_supports_column_statistics();
+    let no_defaults = take_no_defaults_flag(&mut assoc);
+
+    if assoc.get("default-character-set").is_none()
+        && db_config.charset == "utf8"
+        && get_posts_table_charset_cfg(db_config, quiet, no_defaults)? == "utf8mb4"
+    {
+        assoc.set("default-character-set", Arg::Str("utf8mb4".to_string()));
+    }
+
+    let mut base_args = Vec::new();
+    if no_defaults {
+        base_args.push("--no-defaults".to_string());
+    }
+    base_args.push(db_config.name.clone());
+    if support_column_statistics {
+        base_args.push("--skip-column-statistics".to_string());
+    }
+    if !flag(&assoc, "include-tablespaces", false) {
+        base_args.push("--no-tablespaces".to_string());
+    }
+    assoc.remove("include-tablespaces");
+
+    if let Some(tables_arg) = assoc.remove("tables") {
+        let raw = arg_string(&tables_arg);
+        base_args.push("--tables".to_string());
+        for table in raw.trim_matches(',').split(',') {
+            base_args.push(table.trim().to_string());
+        }
+    }
+
+    if let Some(exclude_arg) = assoc.remove("exclude_tables") {
+        let raw = arg_string(&exclude_arg);
+        for table in raw.trim_matches(',').split(',') {
+            base_args.push("--ignore-table".to_string());
+            base_args.push(format!("{}.{}", db_config.name, table.trim()));
+        }
+    }
+
+    assoc.remove("porcelain");
+    run_mysql_command_cfg(db_config, "mysqldump", &base_args, &assoc, true)?;
+
+    if porcelain {
+        log_line(result_file.as_bytes());
+    } else if !stdout {
+        log_success(quiet, &format!("Exported to '{result_file}'."));
+    }
+    Ok(())
+}
+
+/// DB_Command::import.
+fn import(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    import_cfg(&cli.db_config, cli.quiet, args, assoc)
+}
+
+fn import_cfg(
+    db_config: &wprs_db::DatabaseConfig,
+    quiet: bool,
+    args: &[String],
+    assoc: &Assoc,
+) -> Result<(), Halt> {
+    let mut assoc = assoc.clone();
+    let no_defaults = take_no_defaults_flag(&mut assoc);
+    let skip_optimization = assoc
+        .remove("skip-optimization")
+        .is_some_and(|a| truthy(&arg_string(&a)));
+
+    let mut result_file = match args.first().filter(|s| !s.is_empty()) {
+        Some(path) => path.clone(),
+        None => format!("{}.sql", db_config.name),
+    };
+
+    let mut mysql_args = filtered_mysql_args(&assoc, true, &db_config.name);
+
+    if result_file != "-" {
+        if std::fs::File::open(&result_file).is_err() {
+            return Err(super::error(&format!(
+                "Import file missing or not readable: {result_file}"
+            )));
+        }
+        let mode_query = get_sql_mode_query_cfg(db_config, no_defaults)?;
+        let import_query = if skip_optimization {
+            format!("SOURCE {result_file};")
+        } else {
+            format!(
+                "SET autocommit = 0; SET unique_checks = 0; SET foreign_key_checks = 0; SOURCE {result_file}; COMMIT;"
+            )
+        };
+        mysql_args.set("execute", Arg::Str(format!("{mode_query}{import_query}")));
+    } else {
+        result_file = "STDIN".to_string();
+    }
+
+    let mut base_args = Vec::new();
+    if no_defaults {
+        base_args.push("--no-defaults".to_string());
+    }
+    base_args.push("--no-auto-rehash".to_string());
+
+    run_mysql_command_cfg(db_config, "mysql", &base_args, &mysql_args, true)?;
+    log_success(quiet, &format!("Imported from '{result_file}'."));
+    Ok(())
+}
+
+fn run_mysqlcheck_cfg(
+    db_config: &wprs_db::DatabaseConfig,
+    no_defaults: bool,
+    assoc: &Assoc,
+) -> Result<(), Halt> {
+    let mut base_args = Vec::new();
+    if no_defaults {
+        base_args.push("--no-defaults".to_string());
+    }
+    base_args.push(db_config.name.clone());
+    run_mysql_command_cfg(db_config, "mysqlcheck", &base_args, assoc, true)?;
     Ok(())
 }
 
@@ -349,7 +841,10 @@ fn take_no_defaults_flag(assoc: &mut Assoc) -> bool {
 }
 
 /// DB_Command::get_sql_mode_query & DB_Command::get_current_sql_modes.
-fn get_sql_mode_query(cli: &Cli, no_defaults: bool) -> Result<String, Halt> {
+fn get_sql_mode_query_cfg(
+    db_config: &wprs_db::DatabaseConfig,
+    no_defaults: bool,
+) -> Result<String, Halt> {
     let mut base_args = Vec::new();
     if no_defaults {
         base_args.push("--no-defaults".to_string());
@@ -361,7 +856,8 @@ fn get_sql_mode_query(cli: &Cli, no_defaults: bool) -> Result<String, Halt> {
     let mut assoc = Assoc::default();
     assoc.set("execute", Arg::Str("SELECT @@SESSION.sql_mode".to_string()));
 
-    let (stdout, stderr, exit_code) = run_mysql_command(cli, "mysql", &base_args, &assoc, false)?;
+    let (stdout, stderr, exit_code) =
+        run_mysql_command_cfg(db_config, "mysql", &base_args, &assoc, false)?;
     if exit_code != 0 {
         let mut msg = "Failed to get current SQL modes.".to_string();
         if !stderr.is_empty() {
@@ -410,28 +906,25 @@ fn mysql_host_to_cli_args(raw_host: &str) -> Vec<(String, Arg)> {
 }
 
 /// DB_Command::run + Utils\run_mysql_command.
-fn run_mysql_command(
-    cli: &Cli,
+fn run_mysql_command_cfg(
+    db_config: &wprs_db::DatabaseConfig,
     binary: &str,
     base_args: &[String],
     assoc: &Assoc,
     send_to_shell: bool,
 ) -> Result<(String, String, i32), Halt> {
-    let db_host = match &cli.db_config.socket {
-        Some(sock) if !sock.is_empty() => format!("{}:{sock}", cli.db_config.host),
-        _ => format!("{}:{}", cli.db_config.host, cli.db_config.port),
+    let db_host = match &db_config.socket {
+        Some(sock) if !sock.is_empty() => format!("{}:{sock}", db_config.host),
+        _ => format!("{}:{}", db_config.host, db_config.port),
     };
 
     let mut required = Assoc::default();
     required.set("host", Arg::Str(db_host));
-    required.set("user", Arg::Str(cli.db_config.user.clone()));
-    required.set("pass", Arg::Str(cli.db_config.password.clone()));
+    required.set("user", Arg::Str(db_config.user.clone()));
+    required.set("pass", Arg::Str(db_config.password.clone()));
 
-    if assoc.get("default-character-set").is_none() && !cli.db_config.charset.is_empty() {
-        required.set(
-            "default-character-set",
-            Arg::Str(cli.db_config.charset.clone()),
-        );
+    if assoc.get("default-character-set").is_none() && !db_config.charset.is_empty() {
+        required.set("default-character-set", Arg::Str(db_config.charset.clone()));
     }
 
     let mut extra = assoc.clone();

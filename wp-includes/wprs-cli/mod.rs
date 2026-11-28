@@ -260,10 +260,10 @@ fn parse_args(argv: Vec<String>) -> (Vec<String>, Assoc) {
     (positional, assoc)
 }
 
-struct Globals {
+pub(super) struct Globals {
     config: Option<PathBuf>,
     path: Option<PathBuf>,
-    quiet: bool,
+    pub quiet: bool,
     /// Whether --url was given (WP_CLI::set_url sets REQUEST_URI).
     url: bool,
 }
@@ -372,6 +372,9 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     };
     let args = positional[depth..].to_vec();
     let (args, assoc) = validate(command, args, assoc)?;
+    if let Some(result) = db::try_run_after_wp_config_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
     let (ctx, db_config) = boot(&globals)?;
     let mut cli = Cli {
         ctx,
@@ -386,6 +389,19 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     run(&mut cli, &args, &assoc)
 }
 
+pub(super) fn read_db_config(globals: &Globals) -> Result<wprs_db::DatabaseConfig, Halt> {
+    let config = match (&globals.config, &globals.path) {
+        (Some(config), _) => config.clone(),
+        (None, Some(path)) => path.join("wprs.toml"),
+        (None, None) => std::env::var_os("WPRS_CONFIG")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("wprs.toml")),
+    };
+    Ok(crate::config::Config::read(Path::new(&config))
+        .map_err(|e| error(&format!("wprs: could not boot the site: {e}")))?
+        .database)
+}
+
 /// The booted site's request context (ADR 0016: a logged-out GET of `/`).
 fn boot(globals: &Globals) -> Result<(Ctx, wprs_db::DatabaseConfig), Halt> {
     let root = globals.path.clone().unwrap_or_else(|| PathBuf::from("."));
@@ -396,9 +412,7 @@ fn boot(globals: &Globals) -> Result<(Ctx, wprs_db::DatabaseConfig), Halt> {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("wprs.toml")),
     };
-    let db_config = crate::config::Config::read(Path::new(&config))
-        .map_err(|e| error(&format!("wprs: could not boot the site: {e}")))?
-        .database;
+    let db_config = read_db_config(globals)?;
     let boot = crate::boot(Path::new(&config), &root, 1)
         .map_err(|e| error(&format!("wprs: could not boot the site: {e}")))?;
     if boot.setup.is_some() {
