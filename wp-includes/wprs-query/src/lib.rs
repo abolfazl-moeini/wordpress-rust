@@ -34,8 +34,12 @@ pub mod user_functions;
 #[path = "wp_user_query.rs"]
 pub mod user_query;
 pub mod wp;
+pub mod wp_network;
+pub mod wp_network_query;
 #[path = "wp_query/core.rs"]
 pub mod wp_query;
+pub mod wp_site;
+pub mod wp_site_query;
 
 use std::fmt;
 use wprs_hooks::HookContext;

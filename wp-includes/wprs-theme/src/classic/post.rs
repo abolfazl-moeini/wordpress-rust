@@ -431,29 +431,219 @@ pub fn has_post_thumbnail<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeErr
     Ok(filtered.to_bool())
 }
 
+/// `get_post_thumbnail_id( $post )` for an explicit post ID (0 when missing).
+pub fn get_post_thumbnail_id_for<C: ThemeContext>(
+    ctx: &mut C,
+    post_id_val: i64,
+) -> Result<i64, ThemeError> {
+    let Some(post) = crate::comments::get_post(ctx, post_id_val)? else {
+        return Ok(0);
+    };
+    let id = post_id(&post);
+    let thumbnail = wprs_query::cache::get_meta_single(
+        ctx,
+        wprs_query::cache::MetaGroup::Post,
+        id,
+        b"_thumbnail_id",
+    )?
+    .map_or(0, |v| Value::String(v).to_int());
+    let filtered = apply_filters(
+        ctx,
+        "post_thumbnail_id",
+        Value::Int(thumbnail),
+        &[content::post_value(&post)],
+    );
+    take_hook_error(ctx)?;
+    Ok(filtered.to_int())
+}
+
+/// `update_post_thumbnail_cache( $wp_query )`: primes post cache for thumbnail
+/// IDs of the given post IDs (returns the list of primed thumbnail IDs).
+pub fn update_post_thumbnail_cache<C: ThemeContext>(
+    ctx: &mut C,
+    post_ids: &[i64],
+) -> Result<Vec<i64>, ThemeError> {
+    let mut thumb_ids = Vec::new();
+    for &pid in post_ids {
+        if let Some(raw) = wprs_query::cache::get_meta_single(
+            ctx,
+            wprs_query::cache::MetaGroup::Post,
+            pid,
+            b"_thumbnail_id",
+        )? {
+            let tid = Value::String(raw).to_int();
+            if tid > 0 {
+                thumb_ids.push(tid);
+            }
+        }
+    }
+    if !thumb_ids.is_empty() {
+        let _ = wprs_query::cache::prime_post_caches(ctx, &thumb_ids, true);
+    }
+    Ok(thumb_ids)
+}
+
+/// `get_the_post_thumbnail( $post, $size, $attr )` with full hook dispatch
+/// (`post_thumbnail_size`, `begin_fetch_post_thumbnail_html`,
+/// `end_fetch_post_thumbnail_html`, `post_thumbnail_html`).
+pub fn get_the_post_thumbnail_for<C: ThemeContext>(
+    ctx: &mut C,
+    post_id_val: i64,
+    size: &[u8],
+    attr: &[(Vec<u8>, Value)],
+) -> Result<Vec<u8>, ThemeError> {
+    let Some(post) = crate::comments::get_post(ctx, post_id_val)? else {
+        return Ok(Vec::new());
+    };
+    let id = post_id(&post);
+    let post_thumbnail_id = get_post_thumbnail_id_for(ctx, id)?;
+    let size_val = apply_filters(
+        ctx,
+        "post_thumbnail_size",
+        Value::String(size.to_vec()),
+        &[Value::Int(id)],
+    );
+    take_hook_error(ctx)?;
+    let size_bytes = size_val.to_string_bytes();
+    let html = if post_thumbnail_id != 0 {
+        wprs_hooks::do_action(
+            ctx,
+            "begin_fetch_post_thumbnail_html",
+            &[
+                Value::Int(id),
+                Value::Int(post_thumbnail_id),
+                size_val.clone(),
+            ],
+        );
+        take_hook_error(ctx)?;
+        let h = crate::attachment::wp_get_attachment_image_with(
+            ctx,
+            post_thumbnail_id,
+            &size_bytes,
+            attr,
+            true,
+        )?;
+        wprs_hooks::do_action(
+            ctx,
+            "end_fetch_post_thumbnail_html",
+            &[
+                Value::Int(id),
+                Value::Int(post_thumbnail_id),
+                size_val.clone(),
+            ],
+        );
+        take_hook_error(ctx)?;
+        h
+    } else {
+        Vec::new()
+    };
+    let mut attr_arr = PhpArray::new();
+    for (k, v) in attr {
+        attr_arr.insert(Key::from_bytes(k.clone()), v.clone());
+    }
+    let filtered = apply_filters(
+        ctx,
+        "post_thumbnail_html",
+        Value::String(html),
+        &[
+            Value::Int(id),
+            Value::Int(post_thumbnail_id),
+            size_val,
+            Value::Array(attr_arr),
+        ],
+    );
+    take_hook_error(ctx)?;
+    Ok(filtered.to_string_bytes())
+}
+
 /// the_post_thumbnail( $size, $attr ).
 pub fn the_post_thumbnail<C: ThemeContext>(
     ctx: &mut C,
     size: &[u8],
     attr: &[(Vec<u8>, Value)],
 ) -> Result<(), ThemeError> {
-    crate::comments::require_unhooked(
-        ctx,
-        &[
-            "post_thumbnail_size",
-            "begin_fetch_post_thumbnail_html",
-            "end_fetch_post_thumbnail_html",
-            "post_thumbnail_html",
-        ],
-    )?;
-    let thumbnail = get_post_thumbnail_id(ctx)?;
-    if thumbnail == 0 {
-        return Ok(());
-    }
-    // in_the_loop: update_post_thumbnail_cache(), cache warming only.
-    let html = crate::attachment::wp_get_attachment_image_with(ctx, thumbnail, size, attr, true)?;
+    let id = get_the_id(ctx)?;
+    let html = get_the_post_thumbnail_for(ctx, id, size, attr)?;
     echo(ctx, html);
     Ok(())
+}
+
+/// `get_the_post_thumbnail_url( $post, $size )` with `post_thumbnail_url` filter.
+pub fn get_the_post_thumbnail_url_for<C: ThemeContext>(
+    ctx: &mut C,
+    post_id_val: i64,
+    size: &[u8],
+) -> Result<Value, ThemeError> {
+    let post_thumbnail_id = get_post_thumbnail_id_for(ctx, post_id_val)?;
+    if post_thumbnail_id == 0 {
+        return Ok(Value::Bool(false));
+    }
+    let url = match crate::attachment::wp_get_attachment_image_url_value(
+        ctx,
+        post_thumbnail_id,
+        &Value::String(size.to_vec()),
+        false,
+    )? {
+        Some(bytes) => Value::String(bytes),
+        None => Value::Bool(false),
+    };
+    let filtered = apply_filters(
+        ctx,
+        "post_thumbnail_url",
+        url,
+        &[Value::Int(post_id_val), Value::String(size.to_vec())],
+    );
+    take_hook_error(ctx)?;
+    Ok(filtered)
+}
+
+/// `the_post_thumbnail_url( $size )` for an explicit post ID (returns echoed bytes).
+pub fn the_post_thumbnail_url_for<C: ThemeContext>(
+    ctx: &mut C,
+    post_id_val: i64,
+    size: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let url = get_the_post_thumbnail_url_for(ctx, post_id_val, size)?;
+    if url.to_bool() {
+        let escaped = wprs_formatting::url::esc_url(
+            ctx,
+            Value::String(url.to_string_bytes()),
+            Value::Null,
+            Value::String(b"display".to_vec()),
+        )
+        .map_err(|_| ThemeError::Unsupported("esc_url failed".to_string()))?;
+        Ok(escaped.to_string_bytes())
+    } else {
+        Ok(Vec::new())
+    }
+}
+
+/// `get_the_post_thumbnail_caption( $post )`.
+pub fn get_the_post_thumbnail_caption_for<C: ThemeContext>(
+    ctx: &mut C,
+    post_id_val: i64,
+) -> Result<Vec<u8>, ThemeError> {
+    let post_thumbnail_id = get_post_thumbnail_id_for(ctx, post_id_val)?;
+    if post_thumbnail_id == 0 {
+        return Ok(Vec::new());
+    }
+    Ok(wp_get_attachment_caption(ctx, post_thumbnail_id)?.unwrap_or_default())
+}
+
+/// `the_post_thumbnail_caption( $post )` with `the_post_thumbnail_caption` filter.
+pub fn the_post_thumbnail_caption_for<C: ThemeContext>(
+    ctx: &mut C,
+    post_id_val: i64,
+) -> Result<Vec<u8>, ThemeError> {
+    let caption = get_the_post_thumbnail_caption_for(ctx, post_id_val)?;
+    let filtered = apply_filters(
+        ctx,
+        "the_post_thumbnail_caption",
+        Value::String(caption),
+        &[],
+    );
+    take_hook_error(ctx)?;
+    Ok(filtered.to_string_bytes())
 }
 
 /// wp_get_attachment_caption( $id ): None is `false`.
