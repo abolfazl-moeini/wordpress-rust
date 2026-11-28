@@ -4,7 +4,7 @@
 //! `theme_not_found` error). Header translation is skipped: the site locale
 //! has no textdomain files for themes (en_US), so `load_textdomain()` is false.
 use crate::Ctx;
-use crate::admin::themes::{Installed, file_header, installed};
+use crate::admin::themes::{Installed, file_header, installed, installed_uncached};
 use crate::login::{esc_url, filter, sanitize_url};
 use crate::theme_functions as tf;
 use wprs_php::{Key, PhpArray, Value};
@@ -109,7 +109,9 @@ pub(crate) fn wp_get_theme(ctx: &mut Ctx, stylesheet: &[u8]) -> Result<WpTheme> 
 impl WpTheme {
     fn new(ctx: &mut Ctx, stylesheet: Vec<u8>, theme_root: Vec<u8>) -> Result<Self> {
         let name = String::from_utf8_lossy(&stylesheet).into_owned();
-        let found: Option<Installed> = installed(ctx)?
+        // Single-theme lookup (wp_get_theme) does not run search_theme_directories()
+        // when only one theme directory is registered, so it must not write theme_roots.
+        let found: Option<Installed> = installed_uncached(ctx)?
             .into_iter()
             .find(|theme| theme.stylesheet == name);
         let Some(theme) = found else {

@@ -1347,7 +1347,7 @@ STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check',
                 'admin_users_check', 'admin_settings_check', 'confirm_action_check', 'privacy_requests_check',
                 'admin_core_check', 'rest_user_create_check', 'rest_permission_matrix_check', 'admin_nav_menus_check', 'cli_check',
                 'media_blocks_check', 'synced_blocks_check', 'http_client_check', 'post_api_check', 'taxonomy_api_check',
-                'upgrade_api_check']
+                'xmlrpc_check', 'upgrade_api_check']
 # A complete quick gate runs them on helper instances of this checkout (their
 # own databases, reference server and ports, named <instance>s1..s4) while
 # this instance runs everything else. WPRS_SHARDS=0 runs them here instead.
@@ -1358,7 +1358,7 @@ STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check',
 SHARD_PLAN = [['site_editor_check', 'login_post_check', 'register_check', 'login_mail_check',
                'confirm_action_check', 'media_blocks_check', 'taxonomy_api_check'],
               ['media_upload_check', 'image_edit_check', 'cron_check', 'admin_settings_check', 'login_reset_check',
-                'preview_check', 'upgrade_api_check'],
+                'preview_check', 'xmlrpc_check', 'upgrade_api_check'],
               ['admin_core_check', 'admin_screens_check', 'comment_post_check', 'rest_user_create_check',
                'rest_permission_matrix_check', 'cli_check', 'synced_blocks_check'],
               ['admin_terms_check', 'editor_check', 'admin_users_check', 'privacy_requests_check',

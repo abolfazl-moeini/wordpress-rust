@@ -1,6 +1,16 @@
-//! xmlrpc.php without an XML-RPC method call: the RSD discovery document
-//! (`?rsd`) and IXR_Server::serve's refusal of non-POST requests. XML-RPC
-//! method dispatch itself is deferred (SPEC §2.4) and stays unported.
+//! `xmlrpc.php`: RSD discovery (`?rsd`), non-POST 405 refusal, and XML-RPC
+//! request dispatch through [`server::WpXmlrpcServer`] (`class-wp-xmlrpc-server.php`)
+//! and [`ixr_server`] (`wp-includes/IXR/class-IXR-server.php`).
+
+mod comments;
+mod ixr_server;
+mod options;
+mod posts;
+mod server;
+mod terms;
+mod types;
+mod users;
+
 use crate::{Ctx, login};
 use wprs_feeds::Response;
 use wprs_hooks::{HookContext, apply_filters};
@@ -21,31 +31,36 @@ fn string(value: Value, what: &str) -> Result<Vec<u8>> {
 }
 
 pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
+    // xmlrpc.php: `$_COOKIE = array();` discards cookies before bootstrap.
+    ctx.cookies.clear();
+    ctx.current_user = 0;
+
     let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) else {
         return Ok(None);
     };
     if get.get(&Key::from_bytes(b"rsd".to_vec())).is_some() {
         return rsd(ctx).map(Some);
     }
-    if ctx.method == "POST" {
-        // XML-RPC method calls are deferred.
-        return Ok(None);
-    }
     for hook in ["wp_xmlrpc_server_class", "xmlrpc_methods", "status_header"] {
         if ctx.hooks().has(hook, None, None).to_bool() {
             return Err(format!("{hook} callbacks"));
         }
     }
-    // status_header( 405 ); header( 'Allow: POST' ); header( 'Content-Type:
-    // text/plain' ), to which PHP appends its default_charset.
-    Ok(Some(Response {
-        status: 405,
-        headers: vec![
-            ("Allow".into(), "POST".into()),
-            ("Content-Type".into(), "text/plain;charset=UTF-8".into()),
-        ],
-        body: b"XML-RPC server accepts POST requests only.".to_vec(),
-    }))
+    if ctx.method != "POST" {
+        // IXR_Server::serve(): status_header( 405 ); header( 'Allow: POST' );
+        // header( 'Content-Type: text/plain' ), to which PHP appends its default_charset.
+        return Ok(Some(Response {
+            status: 405,
+            headers: vec![
+                ("Allow".into(), "POST".into()),
+                ("Content-Type".into(), "text/plain;charset=UTF-8".into()),
+            ],
+            body: b"XML-RPC server accepts POST requests only.".to_vec(),
+        }));
+    }
+
+    let raw_body = ctx.rest_body.0.clone();
+    server::serve_post(ctx, &raw_body).map(Some)
 }
 
 /// The `?rsd` branch of xmlrpc.php with rest_output_rsd on xmlrpc_rsd_apis.
