@@ -66,6 +66,7 @@ mod gated;
 mod global_styles;
 mod handlers;
 mod icons;
+pub mod icons_api;
 pub use global_styles::get_or_create_user_global_styles_post_id;
 #[path = "wp_rest_server/index.rs"]
 mod index;
@@ -117,7 +118,7 @@ mod post_writes;
 mod posts;
 #[path = "query.rs"]
 pub mod query_api;
-mod registries;
+pub mod registries;
 mod revisions;
 pub mod routes;
 mod search;

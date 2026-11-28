@@ -1972,7 +1972,7 @@ pub(crate) fn comments_pagenum_link<C: ThemeContext>(
 
 /// get_comments_pagenum_link( $pagenum, $max_page ) with `$post` as the
 /// global post.
-pub(crate) fn comments_pagenum_link_for<C: ThemeContext>(
+pub fn comments_pagenum_link_for<C: ThemeContext>(
     ctx: &mut C,
     post: &Row,
     pagenum: i64,

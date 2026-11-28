@@ -94,11 +94,11 @@ pub(crate) mod post_navigation;
 mod post_time_to_read;
 #[path = "link_template/posts_links.rs"]
 pub mod posts_links;
-pub(crate) mod query_loop;
+pub mod query_loop;
 #[path = "blocks/read_more.rs"]
 mod read_more;
 #[path = "canonical/redirect.rs"]
-mod redirect;
+pub mod redirect;
 #[path = "blocks/block.rs"]
 mod reusable_block;
 #[path = "blocks/rss.rs"]
