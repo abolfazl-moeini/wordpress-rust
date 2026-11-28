@@ -184,7 +184,7 @@ impl FsErrors {
 // ---------------------------------------------------------------------------
 
 struct FtpExtLink {
-    control: TcpStream,
+    control: BufReader<TcpStream>,
     timeout_secs: u64,
     passive: bool,
 }
@@ -201,7 +201,7 @@ impl FtpExtLink {
         let _ = stream.set_read_timeout(Some(dur));
         let _ = stream.set_write_timeout(Some(dur));
         let mut link = Self {
-            control: stream,
+            control: BufReader::new(stream),
             timeout_secs: timeout_secs.max(1),
             passive: false,
         };
@@ -212,14 +212,13 @@ impl FtpExtLink {
     fn set_timeout(&mut self, secs: u64) {
         self.timeout_secs = secs.max(1);
         let dur = Some(Duration::from_secs(self.timeout_secs));
-        let _ = self.control.set_read_timeout(dur);
-        let _ = self.control.set_write_timeout(dur);
+        let _ = self.control.get_ref().set_read_timeout(dur);
+        let _ = self.control.get_ref().set_write_timeout(dur);
     }
 
     fn read_reply(&mut self) -> Option<(i64, String)> {
-        let mut reader = BufReader::new(self.control.try_clone().ok()?);
         let mut first_line = String::new();
-        if reader.read_line(&mut first_line).ok()? == 0 {
+        if self.control.read_line(&mut first_line).ok()? == 0 {
             return None;
         }
         let code: i64 = first_line.get(0..3)?.parse().ok()?;
@@ -228,7 +227,7 @@ impl FtpExtLink {
             let prefix = format!("{code:03} ");
             loop {
                 let mut next = String::new();
-                if reader.read_line(&mut next).ok()? == 0 {
+                if self.control.read_line(&mut next).ok()? == 0 {
                     break;
                 }
                 full.push_str(&next);
@@ -241,10 +240,9 @@ impl FtpExtLink {
     }
 
     fn cmd(&mut self, line: &str) -> Option<(i64, String)> {
-        self.control
-            .write_all(format!("{line}\r\n").as_bytes())
-            .ok()?;
-        self.control.flush().ok()?;
+        let stream = self.control.get_mut();
+        stream.write_all(format!("{line}\r\n").as_bytes()).ok()?;
+        stream.flush().ok()?;
         self.read_reply()
     }
 
@@ -2370,6 +2368,34 @@ fn gmdate_parts(t: i64) -> (String, String) {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn ftpext_read_reply_buffers_pipelined_and_multiline_replies() {
+        use std::net::{Shutdown, TcpListener};
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut server, _) = listener.accept().unwrap();
+        server
+            .write_all(
+                b"150 Opening data connection\r\n226 Transfer complete\r\n\
+                  211-Features:\r\n MDTM\r\n SIZE\r\n211 End\r\n250 OK\r\n",
+            )
+            .unwrap();
+        server.shutdown(Shutdown::Write).unwrap();
+
+        let mut link = FtpExtLink {
+            control: BufReader::new(stream),
+            timeout_secs: 30,
+            passive: true,
+        };
+        assert_eq!(link.read_reply().unwrap().0, 150);
+        assert_eq!(link.read_reply().unwrap().0, 226);
+        let (code, feat) = link.read_reply().unwrap();
+        assert_eq!(code, 211);
+        assert!(feat.contains("MDTM") && feat.contains("211 End"));
+        assert_eq!(link.read_reply().unwrap().0, 250);
+    }
 
     #[test]
     fn parselisting_unix_and_windows() {
