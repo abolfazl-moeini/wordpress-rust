@@ -127,6 +127,7 @@ TRANSIENT_CASE_COUNT = 303
 GOLDENS = {
     'filter_block_content': ('wp-includes/blocks.php', BLOCK_FILTER_COUNT),
     'parse_blocks': ('wp-includes/blocks.php', BLOCK_COUNT),
+    '_xmlrpc_wp_die_handler': ('wp-includes/functions.php', 10),
     'wp_kses_data': ('wp-includes/kses.php', 1024),
     'wp_kses_hair': ('wp-includes/kses.php', 1024),
     HTML_FUNCTION: (HTML_SOURCE, HTML_COUNT),

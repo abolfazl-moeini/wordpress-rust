@@ -5,7 +5,9 @@
 mod comments;
 mod ixr_server;
 mod legacy;
+mod media;
 mod options;
+mod pingback;
 mod posts;
 mod server;
 mod terms;
@@ -129,4 +131,23 @@ fn rsd(ctx: &mut Ctx) -> Result<Response> {
         )],
         body,
     })
+}
+
+/// `xmlrpc.php::logIO( $io, $msg )` (deprecated since 3.4.0).
+///
+/// Fires `deprecated_function_run` via `_deprecated_function` and, when
+/// `xmlrpc_logging` is enabled, returns the formatted log line (`"{io} - {msg}"`)
+/// that PHP passes to `error_log()`.
+#[allow(dead_code)]
+pub fn log_io(ctx: &mut Ctx, io: &[u8], msg: &[u8], xmlrpc_logging: bool) -> Option<Vec<u8>> {
+    wprs_hooks::deprecated_function(ctx, b"logIO", b"3.4.0", b"error_log()", false);
+    if xmlrpc_logging {
+        let mut line = Vec::with_capacity(io.len() + 3 + msg.len());
+        line.extend_from_slice(io);
+        line.extend_from_slice(b" - ");
+        line.extend_from_slice(msg);
+        Some(line)
+    } else {
+        None
+    }
 }

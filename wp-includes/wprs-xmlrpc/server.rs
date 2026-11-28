@@ -10,7 +10,9 @@ use super::ixr_server::{
     parse_request, text, unwrap_single_arg,
 };
 use super::legacy;
+use super::media;
 use super::options::{self, BlogOption};
+use super::pingback;
 use super::posts;
 use super::terms;
 use super::types;
@@ -285,8 +287,32 @@ impl WpXmlrpcServer {
             "mt.getTrackbackPings" => legacy::mt_get_trackback_pings(self, ctx, args),
             "mt.publishPost" => legacy::mt_publish_post(self, ctx, args),
 
+            // Media.
+            "wp.getMediaItem" => media::wp_get_media_item(self, ctx, args),
+            "wp.getMediaLibrary" => media::wp_get_media_library(self, ctx, args),
+            "metaWeblog.newMediaObject" | "wp.uploadFile" => {
+                media::mw_new_media_object(self, ctx, args)
+            }
+
+            // Pingback.
+            "pingback.ping" => pingback::pingback_ping(self, ctx, args),
+            "pingback.extensions.getPingbacks" => {
+                pingback::pingback_extensions_get_pingbacks(self, ctx, args)
+            }
+
             other => CallOutcome::Unsupported(format!("unported XML-RPC method: {other}")),
         }
+    }
+
+    /// `wp_xmlrpc_server::__call( $name, $arguments )`: exposes
+    /// `_multisite_getUsersBlogs` (multisite-only, deferred) and returns `false`
+    /// for any other unknown method name.
+    #[allow(dead_code)]
+    pub fn magic_call(&self, name: &str) -> CallOutcome {
+        if name == "_multisite_getUsersBlogs" {
+            return CallOutcome::Unsupported("multisite _multisite_getUsersBlogs".into());
+        }
+        CallOutcome::Value(Value::Bool(false))
     }
 
     /// `IXR_Server::multiCall($methodcalls)`.

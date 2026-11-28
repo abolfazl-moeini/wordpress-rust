@@ -6,6 +6,7 @@ Mutating programs save and restore a per-program checkpoint and compare both
 the XML-RPC response and the full database state afterwards.
 All mutation is restricted to the named disposable fixture databases.
 """
+import base64
 import json
 import os
 import secrets
@@ -14,12 +15,18 @@ import subprocess
 import threading
 import time
 import xmlrpc.client
+from pathlib import Path
 
 import fixed_clock
 import instance
 from compare import differences, normalized
 
 SUITE = 'xmlrpc:core'
+
+# Valid 1x1 red PNG for XML-RPC image upload parity tests.
+TINY_PNG = base64.b64decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+)
 
 
 def call_xml(method, *params):
@@ -59,6 +66,16 @@ def programs(data):
     approved_comment_id = c['approved_id']
     hold_comment_id = c['hold_id']
     spam_comment_id = c['spam_id']
+    m = data['media']
+    unattached_att_id = m['unattached_id']
+    attached_att_id = m['attached_id']
+    pb = data['pingback']
+    pb_target_url = pb['target_url']
+    pb_source_url = pb['source_url']
+    pb_nolink_url = pb['nolink_url']
+    pb_closed_url = pb['closed_url']
+    pb_existing_url = pb['existing_url']
+    home = data['home']
 
     # (name, raw_xml_bytes, mutates, options_override)
     return [
@@ -652,6 +669,73 @@ def programs(data):
         ('mt-publishPost-ok', call_xml('mt.publishPost', draft_post_id, admin, pw), True, {}),
         ('mt-publishPost-invalid-id', call_xml('mt.publishPost', 999999, admin, pw), False, {}),
         ('mt-publishPost-denied-contributor', call_xml('mt.publishPost', draft_post_id, contributor, pw), False, {}),
+
+        # Media & Pingbacks (Slice 5)
+        ('wp-getMediaItem-attached', call_xml('wp.getMediaItem', 1, admin, pw, attached_att_id), False, {}),
+        ('wp-getMediaItem-unattached', call_xml('wp.getMediaItem', 1, admin, pw, unattached_att_id), False, {}),
+        ('wp-getMediaItem-invalid-id', call_xml('wp.getMediaItem', 1, admin, pw, 999999), False, {}),
+        ('wp-getMediaItem-not-attachment', call_xml('wp.getMediaItem', 1, admin, pw, post_id), False, {}),
+        ('wp-getMediaItem-denied-subscriber', call_xml('wp.getMediaItem', 1, sub, pw, attached_att_id), False, {}),
+        ('wp-getMediaLibrary-all', call_xml('wp.getMediaLibrary', 1, admin, pw), False, {}),
+        ('wp-getMediaLibrary-by-parent', call_xml('wp.getMediaLibrary', 1, admin, pw, {'parent_id': post_id}), False, {}),
+        ('wp-getMediaLibrary-unattached', call_xml('wp.getMediaLibrary', 1, admin, pw, {'parent_id': 0}), False, {}),
+        ('wp-getMediaLibrary-by-mime', call_xml('wp.getMediaLibrary', 1, admin, pw, {'mime_type': 'image/jpeg'}), False, {}),
+        ('wp-getMediaLibrary-paged', call_xml('wp.getMediaLibrary', 1, admin, pw, {'number': 1, 'offset': 0}), False, {}),
+        ('wp-getMediaLibrary-denied-subscriber', call_xml('wp.getMediaLibrary', 1, sub, pw), False, {}),
+        ('metaWeblog-newMediaObject-text', call_xml('metaWeblog.newMediaObject', 1, admin, pw, {
+            'name': 'xmlrpc-note.txt',
+            'type': 'text/plain',
+            'bits': xmlrpc.client.Binary(b'Hello from XML-RPC media upload!'),
+        }), True, {}),
+        ('wp-uploadFile-png-attached', call_xml('wp.uploadFile', 1, admin, pw, {
+            'name': 'xmlrpc-pixel.png',
+            'type': 'image/png',
+            'bits': xmlrpc.client.Binary(TINY_PNG),
+            'post_id': post_id,
+        }), True, {}),
+        ('metaWeblog-newMediaObject-insufficient-args', call_xml('metaWeblog.newMediaObject', 1, admin, pw), False, {}),
+        ('metaWeblog-newMediaObject-invalid-data-missing-name', call_xml('metaWeblog.newMediaObject', 1, admin, pw, {
+            'type': 'text/plain',
+            'bits': xmlrpc.client.Binary(b'abc'),
+        }), False, {}),
+        ('metaWeblog-newMediaObject-invalid-data-nonstring-bits', call_xml('metaWeblog.newMediaObject', 1, admin, pw, {
+            'name': 'bad-bits.txt',
+            'type': 'text/plain',
+            'bits': 12345,
+        }), False, {}),
+        ('metaWeblog-newMediaObject-invalid-data-empty-sanitized-name', call_xml('metaWeblog.newMediaObject', 1, admin, pw, {
+            'name': '///',
+            'type': 'text/plain',
+            'bits': xmlrpc.client.Binary(b'abc'),
+        }), False, {}),
+        ('metaWeblog-newMediaObject-disallowed-type', call_xml('metaWeblog.newMediaObject', 1, admin, pw, {
+            'name': 'disallowed.php',
+            'type': 'application/x-php',
+            'bits': xmlrpc.client.Binary(b'<?php echo 1;'),
+        }), False, {}),
+        ('metaWeblog-newMediaObject-denied-subscriber', call_xml('metaWeblog.newMediaObject', 1, sub, pw, {
+            'name': 'denied.txt',
+            'type': 'text/plain',
+            'bits': xmlrpc.client.Binary(b'denied'),
+        }), False, {}),
+        ('metaWeblog-newMediaObject-denied-parent-author', call_xml('metaWeblog.newMediaObject', 1, author, pw, {
+            'name': 'denied-parent.txt',
+            'type': 'text/plain',
+            'bits': xmlrpc.client.Binary(b'denied parent'),
+            'post_id': post_id,
+        }), True, {}),
+        ('pingback-getPingbacks-ok', call_xml('pingback.extensions.getPingbacks', pb_target_url), False, {}),
+        ('pingback-getPingbacks-none', call_xml('pingback.extensions.getPingbacks', pb_closed_url), False, {}),
+        ('pingback-getPingbacks-missing-post', call_xml('pingback.extensions.getPingbacks', f'{home}/?p=999999'), False, {}),
+        ('pingback-getPingbacks-external-url', call_xml('pingback.extensions.getPingbacks', 'https://other-site.example/post'), False, {}),
+        ('pingback-ping-invalid-source', call_xml('pingback.ping', 'not-a-valid-url', pb_target_url), False, {}),
+        ('pingback-ping-not-our-site', call_xml('pingback.ping', pb_source_url, 'https://other-site.example/?p=1'), False, {}),
+        ('pingback-ping-missing-target', call_xml('pingback.ping', pb_source_url, f'{home}/?p=999999'), False, {}),
+        ('pingback-ping-self-target', call_xml('pingback.ping', pb_target_url, pb_target_url), False, {}),
+        ('pingback-ping-pings-closed', call_xml('pingback.ping', pb_source_url, pb_closed_url), False, {}),
+        ('pingback-ping-duplicate-48', call_xml('pingback.ping', pb_existing_url, pb_target_url), False, {}),
+        ('pingback-ping-no-link-in-source', call_xml('pingback.ping', pb_nolink_url, pb_target_url), False, {}),
+        ('pingback-ping-register-ok', call_xml('pingback.ping', pb_source_url, pb_target_url), True, {}),
     ]
 
 
@@ -702,10 +786,18 @@ def cases(native, root, local, binary, config, selected, fetch):
         checked('transfer')
         data = json.loads(payload.read_text())
         native.wp('eval-file', checkpoint_php, 'save', str(setup_state))
+        target_root = local / 'xmlrpc-target'
+        uploads = {'reference': Path(data['uploads']), 'wprs': target_root / 'wp-content' / 'uploads'}
+        shutil.rmtree(target_root, ignore_errors=True)
+        uploads['wprs'].mkdir(parents=True)
+        for rel, src in snapshot_uploads(uploads['reference']).items():
+            dst = uploads['wprs'] / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
 
         with (local / 'xmlrpc-server.log').open('w') as log:
             server = subprocess.Popen(
-                [str(binary), 'serve', '--config', str(config), '--root', str(root),
+                [str(binary), 'serve', '--config', str(config), '--root', str(target_root),
                  '--listen', f'127.0.0.1:{port}'],
                 cwd=root, stdout=log, stderr=log,
                 env={**os.environ, **fixed_clock.env()},
@@ -726,6 +818,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 current[0] = name
                 if mutates or options:
                     prepare_program_checkpoint()
+                    before_uploads = {side: snapshot_uploads(path) for side, path in uploads.items()}
                     try:
                         if options:
                             data['case'] = {'options': options}
@@ -734,6 +827,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             checked('transfer')
                         errors = run_request(body, fetch, base)
                         if mutates:
+                            errors.extend(compare_uploads(uploads, before_uploads))
                             chain(
                                 [snapshot_php, 'compare', state],
                                 [checkpoint_php, 'restore', program_checkpoint],
@@ -749,6 +843,10 @@ def cases(native, root, local, binary, config, selected, fetch):
                             )
                             checked('transfer')
                     finally:
+                        for side, path in uploads.items():
+                            for rel, file in snapshot_uploads(path).items():
+                                if rel not in before_uploads[side]:
+                                    file.unlink(missing_ok=True)
                         if program_checkpoint.exists():
                             native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                             snapshot('transfer')
@@ -774,6 +872,35 @@ def cases(native, root, local, binary, config, selected, fetch):
 
     return [{'id': SUITE, 'kind': 'xmlrpc', 'passed': all(row['passed'] for row in rows),
              'programs': len(rows), 'differences': [row for row in rows if not row['passed']]}]
+
+
+def snapshot_uploads(root):
+    if not root.exists():
+        return {}
+    return {
+        str(path.relative_to(root)): path
+        for path in sorted(root.rglob('*'))
+        if path.is_file()
+    }
+
+
+def compare_uploads(uploads, before):
+    new = {
+        side: {rel: path for rel, path in snapshot_uploads(root).items() if rel not in before[side]}
+        for side, root in uploads.items()
+    }
+    errors = []
+    if sorted(new['reference']) != sorted(new['wprs']):
+        errors.append({
+            'field': 'uploads',
+            'reference': sorted(new['reference']),
+            'wprs': sorted(new['wprs']),
+        })
+        return errors
+    for rel, path in new['reference'].items():
+        if path.read_bytes() != new['wprs'][rel].read_bytes():
+            errors.append({'field': 'uploads', 'file': rel, 'diff': 'file contents differ'})
+    return errors
 
 
 def run_request(body, fetch, base):
