@@ -71468,5 +71468,79 @@
     "cases": [
       "suite:WP_REST_Icons_Controller::get_icon"
     ]
+  },
+  "cli-command:WP-CLI:wp embed": {
+    "rust": "wp-includes/wprs-cli/embed.rs (wp embed usage and subcommand suggestions)",
+    "cases": [
+      "cli:embed:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp embed cache": {
+    "rust": "wp-includes/wprs-cli/embed.rs (wp embed cache usage and subcommand suggestions)",
+    "cases": [
+      "cli:embed:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp embed cache clear": {
+    "rust": "wp-includes/wprs-cli/embed.rs (Cache_Command::clear)",
+    "cases": [
+      "cli:embed:usage",
+      "cli:embed:cache"
+    ]
+  },
+  "cli-command:WP-CLI:wp embed cache find": {
+    "rust": "wp-includes/wprs-cli/embed.rs (Cache_Command::find)",
+    "cases": [
+      "cli:embed:usage",
+      "cli:embed:fetch",
+      "cli:embed:cache"
+    ]
+  },
+  "cli-command:WP-CLI:wp embed cache trigger": {
+    "rust": "wp-includes/wprs-cli/embed.rs (Cache_Command::trigger)",
+    "cases": [
+      "cli:embed:usage",
+      "cli:embed:cache"
+    ]
+  },
+  "cli-command:WP-CLI:wp embed fetch": {
+    "rust": "wp-includes/wprs-cli/embed.rs (Fetch_Command::__invoke)",
+    "cases": [
+      "cli:embed:usage",
+      "cli:embed:fetch"
+    ]
+  },
+  "cli-command:WP-CLI:wp embed handler": {
+    "rust": "wp-includes/wprs-cli/embed.rs (wp embed handler usage and subcommand suggestions)",
+    "cases": [
+      "cli:embed:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp embed handler list": {
+    "rust": "wp-includes/wprs-cli/embed.rs (Handler_Command::list_handlers)",
+    "cases": [
+      "cli:embed:usage",
+      "cli:embed:handler"
+    ]
+  },
+  "cli-command:WP-CLI:wp embed provider": {
+    "rust": "wp-includes/wprs-cli/embed.rs (wp embed provider usage and subcommand suggestions)",
+    "cases": [
+      "cli:embed:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp embed provider list": {
+    "rust": "wp-includes/wprs-cli/embed.rs (Provider_Command::list_providers)",
+    "cases": [
+      "cli:embed:usage",
+      "cli:embed:provider"
+    ]
+  },
+  "cli-command:WP-CLI:wp embed provider match": {
+    "rust": "wp-includes/wprs-cli/embed.rs (Provider_Command::match_provider)",
+    "cases": [
+      "cli:embed:usage",
+      "cli:embed:provider"
+    ]
   }
 }
