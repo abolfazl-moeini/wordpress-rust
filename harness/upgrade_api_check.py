@@ -571,6 +571,77 @@ def auto_updater_payload(abspath):
     return {'abspath': abspath, 'setup': setup, 'calls': calls, 'teardown': []}
 
 
+def upgrader_payload(existing_file):
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}upgr_options LIKE {prefix}options',
+        'INSERT INTO {prefix}upgr_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}upgr_options RENAME TO {prefix}options',
+    ]
+    nested_dirlist = {
+        'root.txt': {'name': 'root.txt', 'type': 'f'},
+        'sub': {
+            'name': 'sub',
+            'type': 'd',
+            'files': {
+                'a.php': {'name': 'a.php', 'type': 'f'},
+                'deep': {
+                    'name': 'deep',
+                    'type': 'd',
+                    'files': {
+                        'b.php': {'name': 'b.php', 'type': 'f'},
+                    },
+                },
+            },
+        },
+    }
+    calls = [
+        # generic_strings + Core_Upgrader::upgrade_strings
+        {'fn': 'upg_generic_strings', 'args': []},
+        {'fn': 'upg_core_strings', 'args': []},
+        # create_lock + contention + release_lock + expired lock reclaim
+        {'fn': 'upg_create_lock', 'args': ['wprs_test', 3600]},
+        {'fn': 'upg_create_lock', 'args': ['wprs_test', 3600]},
+        {'fn': 'upg_release_lock', 'args': ['wprs_test']},
+        {'fn': 'upg_release_lock', 'args': ['wprs_test']},
+        {'fn': 'update_option', 'args': ['wprs_exp.lock', 1000]},
+        {'fn': 'upg_create_lock', 'args': ['wprs_exp', 60]},
+        {'fn': 'upg_release_lock', 'args': ['wprs_exp']},
+        # flatten_dirlist
+        {'fn': 'upg_flatten_dirlist', 'args': [nested_dirlist, '']},
+        {'fn': 'upg_flatten_dirlist', 'args': [nested_dirlist, 'pkg/']},
+        # get_working_dir_name
+        {'fn': 'upg_working_dir_name', 'args': ['/tmp/my-plugin.1.2.zip']},
+        {'fn': 'upg_working_dir_name', 'args': ['/var/tmp/archive.zip.tmp']},
+        # download_package (pre_download filter, existing local file, empty package error)
+        {'fn': 'upg_download_package', 'args': ['https://example.org/demo.zip', 'pre_string']},
+        {'fn': 'upg_download_package', 'args': [existing_file, 'none']},
+        {'fn': 'upg_download_package', 'args': ['', 'none']},
+        # schedule_temp_backup_cleanup
+        {'fn': 'update_option', 'args': ['cron', {'version': 2}]},
+        {'fn': 'upg_schedule_temp_backup_cleanup', 'args': []},
+        {'fn': 'cron_has_hook', 'args': ['wp_delete_temp_updater_backups']},
+        # Core_Upgrader::should_update_to_version + minor/major filters + failure_data gates
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.4', 'allow_minor']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.3', 'allow_minor']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.5', 'allow_minor']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.5', 'block_minor']},
+        {'fn': 'update_option', 'args': ['auto_update_core_major', 'unset']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.2.0', 'none']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.2.0', 'allow_major']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.2.0', 'block_major']},
+        # auto_core_update_failed gates: non-retry same attempt, retry=true, .1.next.minor, critical
+        {'fn': 'update_option', 'args': ['auto_core_update_failed', {'current': '7.1.4', 'attempted': '7.1.5', 'retry': False}]},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.5', 'allow_minor']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.6', 'allow_minor']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.1.next.minor', 'allow_minor']},
+        {'fn': 'update_option', 'args': ['auto_core_update_failed', {'current': '7.1.4', 'attempted': '7.1.5', 'retry': True}]},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.5', 'allow_minor']},
+        {'fn': 'update_option', 'args': ['auto_core_update_failed', {'current': '7.1.4', 'attempted': '7.1.5', 'critical': True}]},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.6', 'allow_minor']},
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -578,4 +649,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:pipeline', native, root, local, binary, config, selected, pipeline_payload()))
     out.extend(run_suite('upgrade-api:update-api', native, root, local, binary, config, selected, update_api_payload()))
     out.extend(run_suite('upgrade-api:auto-updater', native, root, local, binary, config, selected, auto_updater_payload(str(local / 'wordpress') + '/')))
+    out.extend(run_suite('upgrade-api:upgrader', native, root, local, binary, config, selected, upgrader_payload(str(root / 'harness/php/upgrade-api-check.php'))))
     return out

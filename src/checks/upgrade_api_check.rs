@@ -10,6 +10,7 @@ use std::{
 use wprs_admin::update as upd;
 use wprs_admin::upgrade_helpers as upg;
 use wprs_admin::wp_automatic_updater::{UpdateError, UpdateResultEntry, WpAutomaticUpdater};
+use wprs_admin::wp_upgrader::{CoreUpgrader, WpUpgrader};
 use wprs_hooks::{Callback, Registry};
 use wprs_php::{Key, PhpArray, Value};
 
@@ -1558,6 +1559,138 @@ fn run(
                 let mut out = PhpArray::new();
                 out.insert(Key::from_bytes(b"sent".to_vec()), Value::Array(sent_arr));
                 Value::Array(out)
+            }
+            "upg_generic_strings" => {
+                let mut u = WpUpgrader::new();
+                Value::Array(u.generic_strings().clone())
+            }
+            "upg_core_strings" => {
+                let mut cu = CoreUpgrader::new();
+                Value::Array(cu.upgrade_strings().clone())
+            }
+            "upg_create_lock" => {
+                let name = args.first().and_then(Json::as_str).unwrap_or("test");
+                let timeout = args.get(1).and_then(Json::as_i64);
+                Value::Bool(WpUpgrader::create_lock(&mut ctx, name, timeout)?)
+            }
+            "upg_release_lock" => {
+                let name = args.first().and_then(Json::as_str).unwrap_or("test");
+                Value::Bool(WpUpgrader::release_lock(&mut ctx, name)?)
+            }
+            "upg_flatten_dirlist" => {
+                let nested = match args.first().map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                let path = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                Value::Array(WpUpgrader::flatten_dirlist(&nested, path))
+            }
+            "upg_working_dir_name" => {
+                let pkg = args.first().and_then(Json::as_str).unwrap_or_default();
+                let raw = WpUpgrader::get_working_dir_name(pkg)?;
+                let (pref, suf) = match raw.rfind('-') {
+                    Some(pos) => (&raw[..pos], &raw[pos + 1..]),
+                    None => (raw.as_str(), ""),
+                };
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"prefix".to_vec()),
+                    Value::String(pref.as_bytes().to_vec()),
+                );
+                out.insert(
+                    Key::from_bytes(b"suffix_len".to_vec()),
+                    Value::Int(suf.len() as i64),
+                );
+                out.insert(
+                    Key::from_bytes(b"alnum".to_vec()),
+                    Value::Bool(!suf.is_empty() && suf.bytes().all(|b| b.is_ascii_alphanumeric())),
+                );
+                Value::Array(out)
+            }
+            "upg_download_package" => {
+                let mut u = WpUpgrader::new();
+                u.generic_strings();
+                let pkg = args.first().and_then(Json::as_str).unwrap_or_default();
+                let mode = args.get(1).and_then(Json::as_str).unwrap_or("none");
+                let mut reg = Registry::<Ctx>::default();
+                if mode == "pre_string" {
+                    reg.add(
+                        "upgrader_pre_download",
+                        "pre",
+                        10,
+                        Callback {
+                            accepted_args: 4,
+                            function: Arc::new(|_ctx, fargs| {
+                                let p = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                let base = p.rsplit('/').next().unwrap_or(&p);
+                                Value::String(format!("/shortcircuit/{base}").into_bytes())
+                            }),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = u.download_package(&mut ctx, pkg, &PhpArray::new())?;
+                ctx.hooks = prev;
+                res
+            }
+            "upg_schedule_temp_backup_cleanup" => {
+                WpUpgrader::schedule_temp_backup_cleanup(&mut ctx)?;
+                Value::Bool(true)
+            }
+            "core_should_update_to_version" => {
+                let offered = args.first().and_then(Json::as_str).unwrap_or_default();
+                let mode = args.get(1).and_then(Json::as_str).unwrap_or("none");
+                let mut reg = Registry::<Ctx>::default();
+                if mode == "allow_minor" {
+                    reg.add(
+                        "allow_minor_auto_core_updates",
+                        "amn",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                } else if mode == "block_minor" {
+                    reg.add(
+                        "allow_minor_auto_core_updates",
+                        "bm",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                } else if mode == "allow_major" {
+                    reg.add(
+                        "allow_major_auto_core_updates",
+                        "am",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                } else if mode == "block_major" {
+                    reg.add(
+                        "allow_major_auto_core_updates",
+                        "bmj",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = CoreUpgrader::should_update_to_version(&mut ctx, offered)?;
+                ctx.hooks = prev;
+                Value::Bool(res)
             }
             "sql" => {
                 let raw = args.first().and_then(Json::as_str).unwrap_or_default();

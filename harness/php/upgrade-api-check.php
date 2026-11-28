@@ -4,7 +4,17 @@
 
 require_once __DIR__ . '/golden-output.php';
 require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 require_once ABSPATH . 'wp-admin/includes/class-wp-automatic-updater.php';
+
+class Wprs_Test_Upgrader extends WP_Upgrader {
+    public function call_flatten(array $nested, string $path = ''): array {
+        return $this->flatten_dirlist($nested, $path);
+    }
+    public function call_schedule_cleanup(): void {
+        $this->schedule_temp_backup_cleanup();
+    }
+}
 
 class Wprs_Test_Automatic_Updater extends WP_Automatic_Updater {
     public function set_results(array $results): void {
@@ -821,6 +831,93 @@ try {
                     remove_filter($tag, $cb, 10);
                 }
                 $val = ['sent' => $sent];
+                break;
+            case 'upg_generic_strings':
+                $u = new Wprs_Test_Upgrader();
+                $u->generic_strings();
+                $val = $u->strings;
+                break;
+            case 'upg_core_strings':
+                $cu = new Core_Upgrader();
+                $cu->upgrade_strings();
+                $val = $cu->strings;
+                break;
+            case 'upg_create_lock':
+                $name = (string) ($cargs[0] ?? 'test');
+                $timeout = isset($cargs[1]) && $cargs[1] !== null ? (int) $cargs[1] : null;
+                $val = (bool) WP_Upgrader::create_lock($name, $timeout);
+                break;
+            case 'upg_release_lock':
+                $name = (string) ($cargs[0] ?? 'test');
+                $val = (bool) WP_Upgrader::release_lock($name);
+                break;
+            case 'upg_flatten_dirlist':
+                $u = new Wprs_Test_Upgrader();
+                $nested = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+                $path = (string) ($cargs[1] ?? '');
+                $val = $u->call_flatten($nested, $path);
+                break;
+            case 'upg_working_dir_name':
+                $u = new Wprs_Test_Upgrader();
+                $ref = new ReflectionMethod(WP_Upgrader::class, 'get_working_dir_name');
+                $ref->setAccessible(true);
+                $raw = (string) $ref->invoke($u, (string) ($cargs[0] ?? ''));
+                $pos = strrpos($raw, '-');
+                $pref = $pos !== false ? substr($raw, 0, $pos) : $raw;
+                $suf = $pos !== false ? substr($raw, $pos + 1) : '';
+                $val = ['prefix' => $pref, 'suffix_len' => strlen($suf), 'alnum' => ctype_alnum($suf)];
+                break;
+            case 'upg_download_package':
+                $u = new Wprs_Test_Upgrader();
+                $u->generic_strings();
+                $pkg = (string) ($cargs[0] ?? '');
+                $mode = (string) ($cargs[1] ?? 'none');
+                $cb = null;
+                if ($mode === 'pre_string') {
+                    $cb = static fn($reply, $p) => '/shortcircuit/' . basename($p);
+                    add_filter('upgrader_pre_download', $cb, 10, 4);
+                }
+                $res = $u->download_package($pkg, false, []);
+                if ($cb !== null) {
+                    remove_filter('upgrader_pre_download', $cb, 10);
+                }
+                if (is_wp_error($res)) {
+                    $val = ['error_code' => $res->get_error_code(), 'error_message' => $res->get_error_message()];
+                } else {
+                    $val = $res;
+                }
+                break;
+            case 'upg_schedule_temp_backup_cleanup':
+                $u = new Wprs_Test_Upgrader();
+                $u->call_schedule_cleanup();
+                $val = true;
+                break;
+            case 'core_should_update_to_version':
+                $offered = (string) ($cargs[0] ?? '');
+                $mode = (string) ($cargs[1] ?? 'none');
+                $cbs = [];
+                if ($mode === 'allow_minor') {
+                    $cb = static fn() => true;
+                    add_filter('allow_minor_auto_core_updates', $cb, 10, 1);
+                    $cbs[] = ['allow_minor_auto_core_updates', $cb];
+                } elseif ($mode === 'block_minor') {
+                    $cb = static fn() => false;
+                    add_filter('allow_minor_auto_core_updates', $cb, 10, 1);
+                    $cbs[] = ['allow_minor_auto_core_updates', $cb];
+                } elseif ($mode === 'allow_major') {
+                    $cb = static fn() => true;
+                    add_filter('allow_major_auto_core_updates', $cb, 10, 1);
+                    $cbs[] = ['allow_major_auto_core_updates', $cb];
+                } elseif ($mode === 'block_major') {
+                    $cb = static fn() => false;
+                    add_filter('allow_major_auto_core_updates', $cb, 10, 1);
+                    $cbs[] = ['allow_major_auto_core_updates', $cb];
+                }
+                $res = (bool) Core_Upgrader::should_update_to_version($offered);
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = $res;
                 break;
             case 'sql':
                 $sql = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
