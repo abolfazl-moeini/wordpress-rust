@@ -200,6 +200,12 @@ fn call(
             .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_weblog_ping" => crate::comment_pings::scenario_weblog_ping(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_pingback" => crate::comment_pings::scenario_pingback(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_ixr_client" => crate::comment_pings::scenario_ixr_client(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_ixr_introspection" => crate::comment_pings::scenario_ixr_introspection(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_wp_comment_magic" => crate::comment_maintenance::wp_comment_magic(ctx, args)

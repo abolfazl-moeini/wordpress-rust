@@ -74388,5 +74388,167 @@
     "cases": [
       "xmlrpc:core"
     ]
+  },
+  "class:wp-includes/IXR/class-IXR-client.php:IXR_Client": {
+    "rust": "wprs_http_client::ixr_client::IxrClient",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-client.php:IXR_Client::__construct": {
+    "rust": "wprs_http_client::ixr_client::IxrClient::new",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-client.php:IXR_Client::IXR_Client": {
+    "rust": "wprs_http_client::ixr_client::IxrClient::IXR_Client",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-client.php:IXR_Client::query": {
+    "rust": "wprs_http_client::ixr_client::IxrClient::query",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-client.php:IXR_Client::getResponse": {
+    "rust": "wprs_http_client::ixr_client::IxrClient::get_response",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-client.php:IXR_Client::isError": {
+    "rust": "wprs_http_client::ixr_client::IxrClient::is_error",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-client.php:IXR_Client::getErrorCode": {
+    "rust": "wprs_http_client::ixr_client::IxrClient::get_error_code",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-client.php:IXR_Client::getErrorMessage": {
+    "rust": "wprs_http_client::ixr_client::IxrClient::get_error_message",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "class:wp-includes/IXR/class-IXR-clientmulticall.php:IXR_ClientMulticall": {
+    "rust": "wprs_http_client::ixr_client::IxrClientMulticall",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-clientmulticall.php:IXR_ClientMulticall::__construct": {
+    "rust": "wprs_http_client::ixr_client::IxrClientMulticall::new",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-clientmulticall.php:IXR_ClientMulticall::IXR_ClientMulticall": {
+    "rust": "wprs_http_client::ixr_client::IxrClientMulticall::IXR_ClientMulticall",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-clientmulticall.php:IXR_ClientMulticall::addCall": {
+    "rust": "wprs_http_client::ixr_client::IxrClientMulticall::add_call",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-clientmulticall.php:IXR_ClientMulticall::query": {
+    "rust": "wprs_http_client::ixr_client::IxrClientMulticall::query",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "class:wp-includes/class-wp-http-ixr-client.php:WP_HTTP_IXR_Client": {
+    "rust": "wprs_http_client::ixr_client::WpHttpIxrClient",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/class-wp-http-ixr-client.php:WP_HTTP_IXR_Client::__construct": {
+    "rust": "wprs_http_client::ixr_client::WpHttpIxrClient::new",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/class-wp-http-ixr-client.php:WP_HTTP_IXR_Client::query": {
+    "rust": "wprs_http_client::ixr_client::WpHttpIxrClient::query",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "hook:wp-includes/class-wp-http-ixr-client.php:wp_http_ixr_client_headers": {
+    "rust": "wprs_http_client::ixr_client::WpHttpIxrClient::query",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "class:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::__construct": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::new",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::IXR_IntrospectionServer": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::IXR_IntrospectionServer",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::addCallback": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::add_callback",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::call": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::call",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::methodSignature": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::method_signature",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::methodHelp": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::method_help",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "function:wp-includes/comment.php:pingback": {
+    "rust": "wp-includes/wprs-model/src/server/comment/pings.rs::pingback",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "hook:wp-includes/comment.php:pingback_useragent": {
+    "rust": "wp-includes/wprs-model/src/server/comment/pings.rs::pingback",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "hook:wp-includes/comment.php:pre_ping": {
+    "rust": "wp-includes/wprs-model/src/server/comment/pings.rs::pingback",
+    "cases": [
+      "theme:tags-pings"
+    ]
   }
 }

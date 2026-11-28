@@ -92,6 +92,158 @@ function wprs_do_trackbacks($sc) {
     $r = do_trackbacks(!empty($sc['missing']) ? 99999999 : $sc['post']);
     return ['ret' => is_bool($r) ? $r : null, 'state' => wprs_ping_state($sc['post'])];
 }
+function wprs_ixr_val_in($v) {
+    if (is_array($v)) {
+        if (array_key_exists('__ixr_date', $v)) { return new IXR_Date($v['ts'] ?? 0); }
+        $out = [];
+        foreach ($v as $k => $item) { $out[$k] = wprs_ixr_val_in($item); }
+        return $out;
+    }
+    return $v;
+}
+function wprs_ixr_val_out($v) {
+    if (is_object($v)) {
+        $out = ['__class' => get_class($v)];
+        foreach (get_object_vars($v) as $k => $val) { $out[$k] = wprs_ixr_val_out($val); }
+        return $out;
+    }
+    if (is_array($v)) {
+        $out = [];
+        foreach ($v as $k => $val) { $out[$k] = wprs_ixr_val_out($val); }
+        return $out;
+    }
+    return $v;
+}
+function wprs_pingback($sc) {
+    wprs_ping_reset($sc);
+    $post = !empty($sc['missing']) ? 99999999 : $sc['post'];
+    $ua_cb = null;
+    if (isset($sc['ua_suffix'])) {
+        $suffix = $sc['ua_suffix'];
+        $ua_cb = static fn($ua) => $ua . $suffix;
+        add_filter('pingback_useragent', $ua_cb, 10, 5);
+    }
+    $pre_ping_fired = 0;
+    $pre_cb = static function () use (&$pre_ping_fired) { $pre_ping_fired++; };
+    add_action('pre_ping', $pre_cb, 10, 3);
+    try {
+        $ret = pingback($sc['content'] ?? '', $post);
+    } finally {
+        if ($ua_cb) { remove_filter('pingback_useragent', $ua_cb, 10); }
+        remove_action('pre_ping', $pre_cb, 10);
+    }
+    return ['ret' => $ret, 'state' => wprs_ping_state($sc['post']), 'pre_ping_fired' => $pre_ping_fired];
+}
+function wprs_ixr_client($sc) {
+    require_once ABSPATH . WPINC . '/class-IXR.php';
+    require_once ABSPATH . WPINC . '/class-wp-http-ixr-client.php';
+    $kind = $sc['kind'] ?? 'http';
+    $server = $sc['server'] ?? '';
+    $path = $sc['path'] ?? false;
+    $port = array_key_exists('port', $sc) ? $sc['port'] : ($kind === 'http' ? false : 80);
+    $timeout = $sc['timeout'] ?? 15;
+    $php4 = !empty($sc['php4']);
+    $debug = !empty($sc['debug']);
+    $hdr_cb = null;
+    if (isset($sc['filter_header'])) {
+        $fh = $sc['filter_header'];
+        $hdr_cb = static function ($h) use ($fh) { $h['X-Ixr-Custom'] = $fh; return $h; };
+        add_filter('wp_http_ixr_client_headers', $hdr_cb, 10, 1);
+    }
+    try {
+        if ($kind === 'client') {
+            $c = new IXR_Client($server, $path, $port, $timeout);
+            if ($php4) { $c->IXR_Client($server, $path, $port, $timeout); }
+            if (isset($sc['header'])) { $c->headers['X-Ixr-Custom'] = $sc['header']; }
+            $c->debug = $debug;
+            ob_start();
+            $q = isset($sc['query']) ? $c->query(...array_map('wprs_ixr_val_in', $sc['query'])) : null;
+            $debug_out = ob_get_clean();
+            return [
+                'server' => $c->server, 'port' => $c->port, 'path' => $c->path,
+                'useragent' => $c->useragent, 'timeout' => $c->timeout, 'query' => $q,
+                'is_error' => $c->isError(),
+                'error_code' => $c->isError() ? $c->getErrorCode() : null,
+                'error_msg' => $c->isError() ? $c->getErrorMessage() : null,
+                'response' => $q === true ? wprs_ixr_val_out($c->getResponse()) : null,
+                'debug_out' => $debug_out,
+            ];
+        }
+        if ($kind === 'multicall') {
+            $c = new IXR_ClientMulticall($server, $path, $port);
+            if ($php4) { $c->IXR_ClientMulticall($server, $path, $port); }
+            foreach ($sc['calls'] ?? [] as $call) {
+                $c->addCall(...array_map('wprs_ixr_val_in', $call));
+            }
+            if (isset($sc['header'])) { $c->headers['X-Ixr-Custom'] = $sc['header']; }
+            $q = !empty($sc['run_query']) ? $c->query() : null;
+            return [
+                'server' => $c->server, 'port' => $c->port, 'path' => $c->path,
+                'useragent' => $c->useragent, 'calls' => $c->calls, 'query' => $q,
+                'is_error' => $c->isError(),
+                'error_code' => $c->isError() ? $c->getErrorCode() : null,
+                'error_msg' => $c->isError() ? $c->getErrorMessage() : null,
+                'response' => $q === true ? wprs_ixr_val_out($c->getResponse()) : null,
+            ];
+        }
+        $c = new WP_HTTP_IXR_Client($server, $path, $port, $timeout);
+        if (isset($sc['header'])) { $c->headers['X-Ixr-Custom'] = $sc['header']; }
+        $c->debug = $debug;
+        ob_start();
+        $q = isset($sc['query']) ? $c->query(...array_map('wprs_ixr_val_in', $sc['query'])) : null;
+        $debug_out = ob_get_clean();
+        $err_msg = $c->isError() ? $c->getErrorMessage() : null;
+        if (!empty($sc['normalize_transport']) && is_string($err_msg) && str_starts_with($err_msg, 'transport error: http_request_failed ')) {
+            $err_msg = 'transport error: http_request_failed <detail>';
+        }
+        return [
+            'scheme' => $c->scheme, 'server' => $c->server, 'port' => $c->port,
+            'path' => $c->path, 'useragent' => $c->useragent, 'timeout' => $c->timeout,
+            'query' => $q, 'is_error' => $c->isError(),
+            'error_code' => $c->isError() ? $c->getErrorCode() : null,
+            'error_msg' => $err_msg,
+            'response' => $q === true ? wprs_ixr_val_out($c->getResponse()) : null,
+            'debug_out' => $debug_out,
+        ];
+    } finally {
+        if ($hdr_cb) { remove_filter('wp_http_ixr_client_headers', $hdr_cb, 10); }
+    }
+}
+function wprs_ixr_cb_add($args) { return (int) ($args[0] ?? 0) + (int) ($args[1] ?? 0); }
+function wprs_ixr_cb_echo($args) { return $args; }
+function wprs_ixr_introspection($sc) {
+    require_once ABSPATH . WPINC . '/class-IXR.php';
+    $s = new IXR_IntrospectionServer();
+    if (!empty($sc['php4'])) { $s->IXR_IntrospectionServer(); }
+    foreach ($sc['add'] ?? [] as $item) {
+        $s->addCallback($item['method'], $item['callback'], $item['sig'], $item['help']);
+    }
+    $op = $sc['op'] ?? 'info';
+    if ($op === 'info') {
+        return [
+            'callbacks' => $s->callbacks, 'capabilities' => $s->capabilities,
+            'signatures' => $s->signatures, 'help' => $s->help,
+            'listMethods' => $s->listMethods([]),
+        ];
+    }
+    if ($op === 'methodHelp') { return $s->methodHelp($sc['method']); }
+    if ($op === 'methodSignature') {
+        $sig = $s->methodSignature($sc['method']);
+        if (is_array($sig)) {
+            foreach ($sig as $i => $item) {
+                if ($item instanceof IXR_Date) { $sig[$i] = '<IXR_Date>'; }
+            }
+        }
+        return wprs_ixr_val_out($sig);
+    }
+    if ($op === 'call') {
+        $m = $sc['method'] ?? '';
+        $s->message = new stdClass();
+        $s->message->methodName = $sc['msg_method'] ?? $m;
+        return wprs_ixr_val_out($s->call($m, wprs_ixr_val_in($sc['args'] ?? [])));
+    }
+    throw new RuntimeException('unknown introspection op: ' . $op);
+}
 /** One _wp_batch_update_comment_type() / _wp_check_for_scheduled_update_comment_type() scenario (see comment_maintenance.rs). */
 function wprs_comment_type_batch($sc) {
     global $wpdb;

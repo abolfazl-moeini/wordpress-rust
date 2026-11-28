@@ -9,6 +9,7 @@ pub mod ai_client;
 pub mod cookie;
 pub mod ixr;
 pub mod ixr_classes;
+pub mod ixr_client;
 pub mod oembed;
 pub mod proxy;
 pub mod psr7_extra;

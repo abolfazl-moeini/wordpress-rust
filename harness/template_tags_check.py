@@ -534,6 +534,10 @@ XMLRPC_REPLIES = {
     '/xr-decl-late': (200, b'\n\n<?xml version="1.0"?><methodResponse/>'),
     '/xr-decl-not-first': (200, b'<!-- c --><?xml version="1.0"?><methodResponse/>'),
     '/xr-bom': (200, b'\xef\xbb\xbf<methodResponse/>'),
+    '/xr-pb-ok': (200, b'<?xml version="1.0"?><methodResponse><params><param><value><string>Pingback registered</string></value></param></params></methodResponse>'),
+    '/xr-pb-48': (200, b'<?xml version="1.0"?><methodResponse><fault><value><struct><member><name>faultCode</name><value><int>48</int></value></member><member><name>faultString</name><value><string>The pingback has already been registered.</string></value></member></struct></value></fault></methodResponse>'),
+    '/xr-pb-33': (200, b'<?xml version="1.0"?><methodResponse><fault><value><struct><member><name>faultCode</name><value><int>33</int></value></member><member><name>faultString</name><value><string>The specified target URL cannot be used as a target.</string></value></member></struct></value></fault></methodResponse>'),
+    '/xr-multicall-ok': (200, b'<?xml version="1.0"?><methodResponse><params><param><value><array><data><value><array><data><value><string>Hello!</string></value></data></array></value><value><array><data><value><int>42</int></value></data></array></value></data></array></value></param></params></methodResponse>'),
 }
 
 
@@ -564,12 +568,19 @@ class _PingServer:
 
             def _record(self, body=b''):
                 outer.log.append([self.command, self.path, self.headers.get('User-Agent', ''),
-                                  self.headers.get('Content-Type', ''), body.decode('utf-8', 'replace')])
+                                  self.headers.get('Content-Type', ''), self.headers.get('X-Ixr-Custom', ''),
+                                  body.decode('utf-8', 'replace')])
 
             def _page(self):
                 path = self.path
                 if path == '/pb-header':
                     return 200, b'<html></html>', [('X-Pingback', 'http://pb.example/xmlrpc.php'), ('Content-Type', 'text/html')]
+                if path == '/pb-live-ok':
+                    return 200, b'<html></html>', [('X-Pingback', outer.base + '/xr-pb-ok'), ('Content-Type', 'text/html')]
+                if path == '/pb-live-48':
+                    return 200, b'<html><head><link rel="pingback" href="' + (outer.base + '/xr-pb-48').encode() + b'" /></head></html>', [('Content-Type', 'text/html')]
+                if path == '/pb-live-33':
+                    return 200, b'<html></html>', [('X-Pingback', outer.base + '/xr-pb-33'), ('Content-Type', 'text/html')]
                 if path == '/pb-image':
                     return 200, b'GIF89a', [('Content-Type', 'image/gif')]
                 pages = {
@@ -667,6 +678,76 @@ def _ping_ops(base, uploads):
                         (xr('xr-ok') + '\r\n' + xr('xr-ok'), 8), ('http://127.0.0.1:9/closed\n' + xr('xr-ok'), 10),
                         ('0\n' + xr('xr-ok'), 11), ('not a url\n' + xr('xr-ok'), 12)):
         ops.append(_op('wprs_weblog_ping', {'generic': True, 'sites': sites, 'post': post, 'blogname': 'Generic blog'}))
+
+    # pingback() + pingback_useragent + pre_ping
+    pb_ok = base + '/pb-live-ok'
+    pb_48 = base + '/pb-live-48'
+    pb_33 = base + '/pb-live-33'
+    pb_none = base + '/pb-none'
+    pb_root = base + '/'
+    for sc in (
+        {'post': 9201, 'content': f'<a href="{pb_ok}">ok</a> <a href="{pb_ok}">dup</a> <a href="{pb_root}">root</a> <a href="{pb_none}">none</a>', 'pinged': ''},
+        {'post': 9201, 'content': f'<a href="{pb_48}">dup48</a> <a href="{pb_33}">err33</a>', 'pinged': ''},
+        {'post': 9201, 'content': f'<a href="{pb_ok}">already</a> <a href="{pb_48}">new48</a>', 'pinged': pb_ok},
+        {'post': 9201, 'content': f'<a href="{pb_ok}">filtered-ua</a>', 'pinged': '', 'ua_suffix': ' CustomPB/1.0'},
+        {'post': 9201, 'content': '', 'pinged': ''},
+        {'post': 9201, 'content': f'<a href="{pb_ok}">missing-post</a>', 'pinged': '', 'missing': True},
+    ):
+        ops.append(_op('wprs_pingback', sc))
+
+    # IXR_Client, IXR_ClientMulticall, WP_HTTP_IXR_Client (incl. wp_http_ixr_client_headers)
+    port_num = int(base.rsplit(':', 1)[1])
+    for sc in (
+        {'kind': 'client', 'server': base + '/xr-pb-ok'},
+        {'kind': 'client', 'server': '127.0.0.1', 'path': '/xr-pb-ok', 'port': port_num, 'timeout': 5, 'php4': True},
+        {'kind': 'client', 'server': base + '/xr-pb-ok', 'query': ['pingback.ping', 'http://src.example/a', 'http://dst.example/b'], 'header': 'cli-hdr'},
+        {'kind': 'client', 'server': base + '/xr-pb-48', 'query': ['pingback.ping', 'http://src.example/a', 'http://dst.example/b']},
+        {'kind': 'client', 'server': base + '/xr-500', 'query': ['demo.sayHello']},
+        {'kind': 'client', 'server': base + '/xr-root-other', 'query': ['demo.sayHello']},
+        {'kind': 'client', 'server': 'http://127.0.0.1:9/closed', 'query': ['demo.sayHello'], 'debug': True},
+        {'kind': 'multicall', 'server': base + '/xr-multicall-ok', 'php4': True,
+         'calls': [['demo.sayHello'], ['demo.addTwoNumbers', 10, 32]], 'run_query': True, 'header': 'mc-hdr'},
+        {'kind': 'multicall', 'server': base + '/xr-pb-33', 'calls': [['demo.sayHello']], 'run_query': True},
+        {'kind': 'http', 'server': base + '/xr-pb-ok?x=1'},
+        {'kind': 'http', 'server': '127.0.0.1', 'path': '/xr-pb-ok', 'port': port_num, 'timeout': 3},
+        {'kind': 'http', 'server': base + '/xr-pb-ok', 'query': ['demo.sayHello'], 'header': 'orig-hdr', 'filter_header': 'filtered-hdr', 'debug': True},
+        {'kind': 'http', 'server': base + '/xr-pb-48', 'query': ['pingback.ping', 'a', 'b']},
+        {'kind': 'http', 'server': base + '/xr-500', 'query': ['demo.sayHello']},
+        {'kind': 'http', 'server': base + '/xr-root-other', 'query': ['demo.sayHello']},
+        {'kind': 'http', 'server': 'http://127.0.0.1:9/closed', 'query': ['demo.sayHello'], 'normalize_transport': True},
+    ):
+        ops.append(_op('wprs_ixr_client', sc))
+
+    # IXR_IntrospectionServer
+    custom_adds = [
+        {'method': 'demo.add', 'callback': 'wprs_ixr_cb_add', 'sig': ['int', 'int', 'int'], 'help': 'Adds two integers'},
+        {'method': 'demo.echoStr', 'callback': 'wprs_ixr_cb_echo', 'sig': ['string', 'string'], 'help': 'Echoes a string'},
+        {'method': 'demo.allTypes', 'callback': 'wprs_ixr_cb_echo',
+         'sig': ['string', 'int', 'i4', 'double', 'boolean', 'base64', 'array', 'struct', 'dateTime.iso8601'],
+         'help': 'All signature types'},
+    ]
+    for sc in (
+        {'op': 'info'},
+        {'op': 'info', 'php4': True, 'add': custom_adds},
+        {'op': 'methodHelp', 'add': custom_adds, 'method': 'system.listMethods'},
+        {'op': 'methodHelp', 'add': custom_adds, 'method': 'demo.add'},
+        {'op': 'methodSignature', 'add': custom_adds, 'method': 'system.listMethods'},
+        {'op': 'methodSignature', 'add': custom_adds, 'method': 'demo.allTypes'},
+        {'op': 'methodSignature', 'add': custom_adds, 'method': 'no.such'},
+        {'op': 'call', 'add': custom_adds, 'method': 'system.listMethods', 'args': []},
+        {'op': 'call', 'add': custom_adds, 'method': 'system.getCapabilities', 'args': []},
+        {'op': 'call', 'add': custom_adds, 'method': 'system.methodHelp', 'args': ['demo.add']},
+        {'op': 'call', 'add': custom_adds, 'method': 'system.methodSignature', 'args': ['demo.add']},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.add', 'args': [10, 32]},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.add', 'args': [10]},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.add', 'args': ['10', 32]},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.echoStr', 'args': 'scalar-wrapped'},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.echoStr', 'args': [True]},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.allTypes', 'args': [1, 2, 3.5, True, 'b64', [1], {'k': 'v'}, {'__ixr_date': True, 'ts': 1700000000}]},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.allTypes', 'args': [1, 2, 3.5, True, 'b64', [1], {'k': 'v'}, 'not-a-date']},
+        {'op': 'call', 'add': custom_adds, 'method': 'no.such', 'msg_method': 'no.such', 'args': []},
+    ):
+        ops.append(_op('wprs_ixr_introspection', sc))
     return ops
 
 
