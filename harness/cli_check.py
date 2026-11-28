@@ -2018,7 +2018,7 @@ CASES = [
     ]),
     ('db:export-import', [
         ['db', 'export', '-', '--porcelain'],
-        ['db', 'export', '-', '--tables=wp_terms', '--skip-comments', '--skip-dump-date'],
+        ['db', 'export', '-', '--tables=wp_terms', '--no-create-info', '--skip-comments', '--skip-dump-date'],
         ['db', 'dump', f'{EXPORT_DIR}/db-dump.sql'],
         ['db', 'export', f'{EXPORT_DIR}/db-porcelain.sql', '--porcelain'],
         ['db', 'export', f'{EXPORT_DIR}/db-subset.sql', '--tables=wp_terms,wp_term_taxonomy', '--exclude_tables=wp_term_taxonomy'],
