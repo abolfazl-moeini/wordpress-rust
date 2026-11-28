@@ -800,10 +800,7 @@ pub(crate) fn pagenum_url<C: ThemeContext>(
 }
 
 /// get_pagenum_link($pagenum) (escaped).
-pub(crate) fn pagenum_link<C: ThemeContext>(
-    ctx: &mut C,
-    pagenum: i64,
-) -> Result<Vec<u8>, ThemeError> {
+pub fn pagenum_link<C: ThemeContext>(ctx: &mut C, pagenum: i64) -> Result<Vec<u8>, ThemeError> {
     let url = pagenum_url(ctx, pagenum)?;
     Ok(content::esc_url(ctx, &url)?)
 }
@@ -860,16 +857,16 @@ fn escape_label(label: &[u8]) -> Result<Vec<u8>, ThemeError> {
 /// two pages.
 /// paginate_links() arguments beyond the block defaults.
 #[derive(Default)]
-pub(crate) struct Paginate<'a> {
+pub struct Paginate<'a> {
     /// `prev_next` with its `prev_text` and `next_text`.
-    pub(crate) prev_next: Option<(&'a [u8], &'a [u8])>,
-    pub(crate) before_page_number: &'a [u8],
-    pub(crate) after_page_number: &'a [u8],
-    pub(crate) add_fragment: &'a [u8],
+    pub prev_next: Option<(&'a [u8], &'a [u8])>,
+    pub before_page_number: &'a [u8],
+    pub after_page_number: &'a [u8],
+    pub add_fragment: &'a [u8],
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn paginate_links<C: ThemeContext>(
+pub fn paginate_links<C: ThemeContext>(
     ctx: &mut C,
     base: &[u8],
     format: &[u8],
@@ -879,8 +876,6 @@ pub(crate) fn paginate_links<C: ThemeContext>(
     mut add_args: Vec<(Vec<u8>, Value)>,
     extra: &Paginate,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    require_unhooked(ctx, "paginate_links")?;
-    require_unhooked(ctx, "paginate_links_output")?;
     let pagenum_link = decode_esc_url(&pagenum_link(ctx, 1)?)?;
     let mut url_parts = pagenum_link.split(|c| *c == b'?');
     url_parts.next();
@@ -938,6 +933,7 @@ pub(crate) fn paginate_links<C: ThemeContext>(
             add_query_arg(ctx, &add_args, &link)?
         };
         link.extend_from_slice(extra.add_fragment);
+        let link = apply_filters(ctx, "paginate_links", Value::String(link), &[]).to_string_bytes();
         Ok(content::esc_url(ctx, &link)?)
     };
     let number = |n: i64| -> Vec<u8> {
@@ -1012,7 +1008,76 @@ pub(crate) fn paginate_links<C: ThemeContext>(
             .concat(),
         );
     }
-    Ok(Some(links.join(&b'\n')))
+    let mut args_arr = PhpArray::new();
+    args_arr.insert(
+        Key::from_bytes(b"base".to_vec()),
+        Value::String(base.to_vec()),
+    );
+    args_arr.insert(
+        Key::from_bytes(b"format".to_vec()),
+        Value::String(format.to_vec()),
+    );
+    args_arr.insert(Key::from_bytes(b"total".to_vec()), Value::Int(total));
+    args_arr.insert(Key::from_bytes(b"current".to_vec()), Value::Int(current));
+    args_arr.insert(
+        Key::from_bytes(b"aria_current".to_vec()),
+        Value::String(b"page".to_vec()),
+    );
+    args_arr.insert(Key::from_bytes(b"show_all".to_vec()), Value::Bool(false));
+    let (prev_next_flag, prev_text, next_text) = match extra.prev_next {
+        Some((p, n)) => (true, p, n),
+        None => (
+            false,
+            b"&laquo; Previous".as_slice(),
+            b"Next &raquo;".as_slice(),
+        ),
+    };
+    args_arr.insert(
+        Key::from_bytes(b"prev_next".to_vec()),
+        Value::Bool(prev_next_flag),
+    );
+    args_arr.insert(
+        Key::from_bytes(b"prev_text".to_vec()),
+        Value::String(prev_text.to_vec()),
+    );
+    args_arr.insert(
+        Key::from_bytes(b"next_text".to_vec()),
+        Value::String(next_text.to_vec()),
+    );
+    args_arr.insert(Key::from_bytes(b"end_size".to_vec()), Value::Int(end));
+    args_arr.insert(Key::from_bytes(b"mid_size".to_vec()), Value::Int(mid));
+    args_arr.insert(
+        Key::from_bytes(b"type".to_vec()),
+        Value::String(b"plain".to_vec()),
+    );
+    let mut add_args_arr = PhpArray::new();
+    for (k, v) in add_args {
+        add_args_arr.insert(Key::String(k), v);
+    }
+    args_arr.insert(
+        Key::from_bytes(b"add_args".to_vec()),
+        Value::Array(add_args_arr),
+    );
+    args_arr.insert(
+        Key::from_bytes(b"add_fragment".to_vec()),
+        Value::String(extra.add_fragment.to_vec()),
+    );
+    args_arr.insert(
+        Key::from_bytes(b"before_page_number".to_vec()),
+        Value::String(extra.before_page_number.to_vec()),
+    );
+    args_arr.insert(
+        Key::from_bytes(b"after_page_number".to_vec()),
+        Value::String(extra.after_page_number.to_vec()),
+    );
+    let r = apply_filters(
+        ctx,
+        "paginate_links_output",
+        Value::String(links.join(&b'\n')),
+        &[Value::Array(args_arr)],
+    )
+    .to_string_bytes();
+    Ok(Some(r))
 }
 
 /// paginate_links()'s default `base` and `format` for the current request.
