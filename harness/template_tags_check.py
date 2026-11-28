@@ -788,6 +788,9 @@ CUSTOMIZE_OPS = [
     _op('wprs_customize_api', {'op': 'nav_menu_item_setting'}),
     _op('wprs_customize_api', {'op': 'nav_menus_manager'}),
     _op('wprs_customize_api', {'op': 'nav_menus_queries_and_ajax'}),
+    _op('wprs_customize_api', {'op': 'setting_multidimensional'}),
+    _op('wprs_customize_api', {'op': 'manager_lifecycle_and_changeset'}),
+    _op('wprs_customize_api', {'op': 'manager_starter_and_misc'}),
 ]
 
 

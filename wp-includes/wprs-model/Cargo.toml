@@ -15,3 +15,4 @@ wprs-db = { path = "../wprs-db" }
 wprs-media = { path = "../wprs-media" }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = "0.10"
+serde_json.workspace = true

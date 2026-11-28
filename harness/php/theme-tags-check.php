@@ -1377,6 +1377,401 @@ function wprs_customize_api($sc) {
             wp_set_current_user($prev_user);
         }
     }
+    if ($op === 'setting_multidimensional') {
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        $mgr = new WP_Customize_Manager();
+        WP_Customize_Setting::reset_aggregated_multidimensionals();
+        try {
+            $s1 = new WP_Customize_Setting($mgr, 'wprs_md_opt[a][b]', ['type' => 'option', 'default' => 'def_b']);
+            $s2 = new WP_Customize_Setting($mgr, 'wprs_md_opt[a][c]', ['type' => 'option', 'default' => 'def_c']);
+
+            $m_get = new ReflectionMethod($s1, 'multidimensional_get');
+            $m_get->setAccessible(true);
+            $m_isset = new ReflectionMethod($s1, 'multidimensional_isset');
+            $m_isset->setAccessible(true);
+            $m_rep = new ReflectionMethod($s1, 'multidimensional_replace');
+            $m_rep->setAccessible(true);
+            $m_md = new ReflectionMethod($s1, 'multidimensional');
+            $m_md->setAccessible(true);
+
+            $root = ['a' => ['b' => 'hello', 'n' => null]];
+            $get_hit = $m_get->invoke($s1, $root, ['a', 'b'], 'fallback');
+            $get_miss = $m_get->invoke($s1, $root, ['a', 'missing'], 'fallback');
+            $get_empty_keys = $m_get->invoke($s1, $root, [], 'fallback');
+            $get_null_root = $m_get->invoke($s1, null, [], 'fallback');
+            $isset_hit = $m_isset->invoke($s1, $root, ['a', 'b']);
+            $isset_null = $m_isset->invoke($s1, $root, ['a', 'n']);
+            $isset_miss = $m_isset->invoke($s1, $root, ['x', 'y']);
+
+            $rep_nested = $m_rep->invoke($s1, $root, ['a', 'c'], 'world');
+            $rep_new_branch = $m_rep->invoke($s1, [], ['x', 'y', 'z'], 42);
+            $rep_override_scalar = $m_rep->invoke($s1, ['a' => 'str'], ['a', 'sub'], 'ok');
+            $rep_null_noop = $m_rep->invoke($s1, $root, ['a', 'b'], null);
+            $rep_root = $m_rep->invoke($s1, $root, [], 'replaced_root');
+
+            $md_root = [];
+            $md_miss_nocreate = $m_md->invokeArgs($s1, [&$md_root, ['p', 'q'], false]);
+            $md_created = $m_md->invokeArgs($s1, [&$md_root, ['p', 'q'], true]);
+            $md_created_key = $md_created['key'] ?? null;
+
+            // Aggregated multidimensional preview + clear flag + reset
+            $mgr->set_post_value('wprs_md_opt[a][b]', 'post_b');
+            $s1->preview();
+            $s2->preview();
+            $filtered1 = $s1->_multidimensional_preview_filter([]);
+            // Update post_value and clear applied flag
+            $mgr->set_post_value('wprs_md_opt[a][b]', 'post_b2');
+            $s1->_clear_aggregated_multidimensional_preview_applied_flag();
+            $filtered2 = $s1->_multidimensional_preview_filter([]);
+
+            WP_Customize_Setting::reset_aggregated_multidimensionals();
+            $after_reset = $s1->_multidimensional_preview_filter(['orig' => 1]);
+
+            return [
+                'get' => [$get_hit, $get_miss, $get_empty_keys, $get_null_root],
+                'isset' => [$isset_hit, $isset_null, $isset_miss],
+                'rep_nested' => $rep_nested,
+                'rep_new_branch' => $rep_new_branch,
+                'rep_override_scalar' => $rep_override_scalar,
+                'rep_null_noop' => $rep_null_noop,
+                'rep_root' => $rep_root,
+                'md_miss_nocreate' => $md_miss_nocreate,
+                'md_created_key' => $md_created_key,
+                'md_root_after' => $md_root,
+                'filtered1' => $filtered1,
+                'filtered2' => $filtered2,
+                'after_reset' => $after_reset,
+            ];
+        } finally {
+            WP_Customize_Setting::reset_aggregated_multidimensionals();
+            remove_all_filters('option_wprs_md_opt');
+            remove_all_filters('default_option_wprs_md_opt');
+            wp_set_current_user($prev_user);
+        }
+    }
+    if ($op === 'manager_lifecycle_and_changeset') {
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        $created_posts = [];
+        $saved_stashed = get_option('customize_stashed_theme_mods');
+        try {
+            $mgr = new WP_Customize_Manager(['changeset_uuid' => '11111111-2222-4333-8444-555555555555']);
+
+            // wp_die_handler (deprecated 4.7.0)
+            $dep_calls = [];
+            $dep_cb = static function ($fn, $repl, $ver) use (&$dep_calls) { $dep_calls[] = [$fn, $repl, $ver]; };
+            add_action('deprecated_function_run', $dep_cb, 10, 3);
+            $die_h_default = $mgr->wp_die_handler();
+            $_POST['customized'] = '{}';
+            $die_h_post = $mgr->wp_die_handler();
+            unset($_POST['customized']);
+            remove_action('deprecated_function_run', $dep_cb, 10);
+
+            // wp_die via wp_die_handler override
+            $die_m = new ReflectionMethod($mgr, 'wp_die');
+            $die_m->setAccessible(true);
+            $die_captured = null;
+            $die_override = static function () use (&$die_captured) {
+                return static function ($msg) use (&$die_captured) {
+                    $die_captured = $msg;
+                    throw new Exception('WPRS_DIE');
+                };
+            };
+            add_filter('wp_die_handler', $die_override, PHP_INT_MAX);
+            try { $die_m->invoke($mgr, -1, null); } catch (Exception $e) { if ($e->getMessage() !== 'WPRS_DIE') { throw $e; } }
+            $die_default_msg = $die_captured;
+            try { $die_m->invoke($mgr, -1, 'Custom err'); } catch (Exception $e) { if ($e->getMessage() !== 'WPRS_DIE') { throw $e; } }
+            $die_custom_msg = $die_captured;
+            remove_filter('wp_die_handler', $die_override, PHP_INT_MAX);
+
+            // start_previewing_theme / stop_previewing_theme
+            $preview_events = [];
+            $ev_start = static function () use (&$preview_events) { $preview_events[] = 'start'; };
+            $ev_stop = static function () use (&$preview_events) { $preview_events[] = 'stop'; };
+            add_action('start_previewing_theme', $ev_start, 10);
+            add_action('stop_previewing_theme', $ev_stop, 10);
+            $mgr->start_previewing_theme();
+            $is_prev_after_start = $mgr->is_preview();
+            $mgr->start_previewing_theme(); // idempotent
+            $mgr->stop_previewing_theme();
+            $is_prev_after_stop = $mgr->is_preview();
+            $mgr->stop_previewing_theme(); // idempotent
+            remove_action('start_previewing_theme', $ev_start, 10);
+            remove_action('stop_previewing_theme', $ev_stop, 10);
+
+            // establish_loaded_changeset (preserves valid existing UUID, generates UUID when empty)
+            $mgr->establish_loaded_changeset();
+            $uuid_kept = $mgr->changeset_uuid();
+            $mgr_fresh = new WP_Customize_Manager(['changeset_uuid' => false]);
+            $mgr_fresh->establish_loaded_changeset();
+            $uuid_gen_valid = wp_is_uuid($mgr_fresh->changeset_uuid());
+
+            // wp_loaded (registers all 2 panel, 3 section, 11 control types and fires customize_register)
+            remove_all_actions('customize_register');
+            $reg_fired = 0;
+            $reg_cb = static function () use (&$reg_fired) { $reg_fired++; };
+            $mgr_wl = new WP_Customize_Manager();
+            remove_all_actions('customize_register');
+            add_action('customize_register', $reg_cb, 10);
+            $mgr_wl->wp_loaded();
+            remove_action('customize_register', $reg_cb, 10);
+            $rp_p = new ReflectionProperty($mgr_wl, 'registered_panel_types'); $rp_p->setAccessible(true);
+            $rp_s = new ReflectionProperty($mgr_wl, 'registered_section_types'); $rp_s->setAccessible(true);
+            $rp_c = new ReflectionProperty($mgr_wl, 'registered_control_types'); $rp_c->setAccessible(true);
+
+            // register_dynamic_settings
+            $dyn_cb = static fn($args, $id) => $id === 'dyn_mgr_test' ? ['type' => 'option', 'default' => 'v'] : $args;
+            add_filter('customize_dynamic_setting_args', $dyn_cb, 10, 2);
+            $mgr->set_post_value('dyn_mgr_test', 'hello');
+            $mgr->register_dynamic_settings();
+            remove_filter('customize_dynamic_setting_args', $dyn_cb, 10);
+            $dyn_registered = null !== $mgr->get_setting('dyn_mgr_test');
+
+            // get_changeset_post_data error codes & valid JSON
+            $gpd_m = new ReflectionMethod($mgr, 'get_changeset_post_data');
+            $gpd_m->setAccessible(true);
+            $gpd_empty = $gpd_m->invoke($mgr, 0)->get_error_code();
+            $gpd_missing = $gpd_m->invoke($mgr, 9999999)->get_error_code();
+            $gpd_wrong = $gpd_m->invoke($mgr, 5)->get_error_code();
+
+            $cs_id = wp_insert_post([
+                'post_type' => 'customize_changeset',
+                'post_status' => 'auto-draft',
+                'post_name' => '22222222-3333-4444-8555-666666666666',
+                'post_content' => '{"blogname":{"value":"TestSite"}}',
+            ]);
+            $created_posts[] = $cs_id;
+            $gpd_ok = $gpd_m->invoke($mgr, $cs_id);
+
+            $cs_bad_json = wp_insert_post([
+                'post_type' => 'customize_changeset',
+                'post_status' => 'auto-draft',
+                'post_name' => '33333333-3333-4444-8555-666666666666',
+                'post_content' => '{invalid',
+            ]);
+            $created_posts[] = $cs_bad_json;
+            $gpd_bad_json = $gpd_m->invoke($mgr, $cs_bad_json)->get_error_code();
+
+            // preserve_insert_changeset_post_content
+            $pres_cs = $mgr->preserve_insert_changeset_post_content(
+                ['post_type' => 'customize_changeset', 'post_content' => 'sanitized'],
+                [],
+                ['post_content' => '{"raw":"<script>"}']
+            );
+            $pres_other = $mgr->preserve_insert_changeset_post_content(
+                ['post_type' => 'post', 'post_content' => 'sanitized'],
+                [],
+                ['post_content' => 'raw']
+            );
+
+            // refresh_changeset_lock & check_changeset_lock_with_heartbeat
+            update_post_meta($cs_id, '_edit_lock', '1000:1');
+            $mgr->refresh_changeset_lock($cs_id);
+            $refreshed_lock = get_post_meta($cs_id, '_edit_lock', true);
+            $lock_parts = explode(':', $refreshed_lock);
+            $lock_refreshed_ok = count($lock_parts) === 2 && ((int)$lock_parts[0]) > 1000 && $lock_parts[1] === '1';
+
+            // check_changeset_lock_with_heartbeat: wrong screen -> untouched; owned by user 1 -> no lock user
+            $hb_wrong_screen = $mgr->check_changeset_lock_with_heartbeat([], ['check_changeset_lock' => true, 'changeset_uuid' => '22222222-3333-4444-8555-666666666666'], 'dashboard');
+            $hb_own_lock = $mgr->check_changeset_lock_with_heartbeat([], ['check_changeset_lock' => true, 'changeset_uuid' => '22222222-3333-4444-8555-666666666666'], 'customize');
+
+            // get_changeset_posts & dismiss_user_auto_draft_changesets
+            $gcp_m = new ReflectionMethod($mgr, 'get_changeset_posts');
+            $gcp_m->setAccessible(true);
+            $found_before = count($gcp_m->invoke($mgr, []));
+            $dis_m = new ReflectionMethod($mgr, 'dismiss_user_auto_draft_changesets');
+            $dis_m->setAccessible(true);
+            $dismissed_cnt = $dis_m->invoke($mgr);
+            $found_after = count($gcp_m->invoke($mgr, []));
+
+            // trash_changeset_post hooks (pre_trash_post, wp_trash_post, edit_post, save_post, wp_insert_post, trashed_post)
+            $trash_hooks = [];
+            $h_pre = static function ($c) use (&$trash_hooks) { $trash_hooks[] = 'pre_trash_post'; return $c; };
+            $h_wp = static function () use (&$trash_hooks) { $trash_hooks[] = 'wp_trash_post'; };
+            $h_ed = static function () use (&$trash_hooks) { $trash_hooks[] = 'edit_post'; };
+            $h_sv = static function () use (&$trash_hooks) { $trash_hooks[] = 'save_post'; };
+            $h_in = static function () use (&$trash_hooks) { $trash_hooks[] = 'wp_insert_post'; };
+            $h_tr = static function () use (&$trash_hooks) { $trash_hooks[] = 'trashed_post'; };
+            add_filter('pre_trash_post', $h_pre, 10, 3);
+            add_action('wp_trash_post', $h_wp, 10, 2);
+            add_action('edit_post', $h_ed, 10, 2);
+            add_action('save_post', $h_sv, 10, 3);
+            add_action('wp_insert_post', $h_in, 10, 3);
+            add_action('trashed_post', $h_tr, 10, 2);
+            $trashed = $mgr->trash_changeset_post($cs_id);
+            remove_filter('pre_trash_post', $h_pre, 10);
+            remove_action('wp_trash_post', $h_wp, 10);
+            remove_action('edit_post', $h_ed, 10);
+            remove_action('save_post', $h_sv, 10);
+            remove_action('wp_insert_post', $h_in, 10);
+            remove_action('trashed_post', $h_tr, 10);
+
+            // update_stashed_theme_mod_settings
+            $stash_m = new ReflectionMethod($mgr, 'update_stashed_theme_mod_settings');
+            $stash_m->setAccessible(true);
+            update_option('customize_stashed_theme_mods', [
+                $mgr->get_stylesheet() => ['old_active' => 1],
+                'other-theme' => ['a' => 1],
+            ], false);
+            $stashed_out = $stash_m->invoke($mgr, ['other-theme' => ['b' => 2], 'third-theme' => ['c' => 3]]);
+
+            return [
+                'dep_calls' => $dep_calls,
+                'die_handlers' => [$die_h_default, $die_h_post],
+                'die_msgs' => [$die_default_msg, $die_custom_msg],
+                'preview_events' => $preview_events,
+                'preview_flags' => [$is_prev_after_start, $is_prev_after_stop],
+                'uuid_kept' => $uuid_kept,
+                'uuid_gen_valid' => $uuid_gen_valid,
+                'wl_reg_fired' => $reg_fired,
+                'wl_panels' => $rp_p->getValue($mgr_wl),
+                'wl_sections' => $rp_s->getValue($mgr_wl),
+                'wl_controls' => $rp_c->getValue($mgr_wl),
+                'dyn_registered' => $dyn_registered,
+                'gpd_errs' => [$gpd_empty, $gpd_missing, $gpd_wrong, $gpd_bad_json],
+                'gpd_ok' => $gpd_ok,
+                'pres_cs' => $pres_cs['post_content'],
+                'pres_other' => $pres_other['post_content'],
+                'lock_refreshed_ok' => $lock_refreshed_ok,
+                'hb_wrong_screen' => $hb_wrong_screen,
+                'hb_own_lock' => $hb_own_lock,
+                'dismissed_ok' => $found_before >= 2 && $dismissed_cnt === $found_before && $found_after === 0,
+                'trash_hooks' => $trash_hooks,
+                'trashed_status' => $trashed instanceof WP_Post ? $trashed->post_status : null,
+                'stashed_out' => $stashed_out,
+            ];
+        } finally {
+            foreach ($created_posts as $pid) { wp_delete_post($pid, true); }
+            if (false === $saved_stashed) { delete_option('customize_stashed_theme_mods'); } else { update_option('customize_stashed_theme_mods', $saved_stashed, false); }
+            wp_set_current_user($prev_user);
+        }
+    }
+    if ($op === 'manager_starter_and_misc') {
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        $tmp_bad = tempnam(sys_get_temp_dir(), 'wprs_vid_') . '.avi';
+        $tmp_unk = tempnam(sys_get_temp_dir(), 'wprs_vid_') . '.xyzunk';
+        $tmp_ok = tempnam(sys_get_temp_dir(), 'wprs_vid_') . '.mp4';
+        file_put_contents($tmp_bad, 'x');
+        file_put_contents($tmp_unk, 'x');
+        file_put_contents($tmp_ok, 'x');
+        $att_bad = wp_insert_attachment(['post_title' => 'bad', 'post_mime_type' => 'video/avi'], $tmp_bad);
+        $att_ok = wp_insert_attachment(['post_title' => 'ok', 'post_mime_type' => 'video/mp4'], $tmp_ok);
+        try {
+            $mgr = new WP_Customize_Manager();
+
+            // _validate_header_video
+            $v_bad = $mgr->_validate_header_video(new WP_Error(), $att_bad);
+            $v_ok = $mgr->_validate_header_video(new WP_Error(), $att_ok);
+            $v_none = $mgr->_validate_header_video(new WP_Error(), 0);
+
+            // export_header_video_settings
+            $ehv_miss = $mgr->export_header_video_settings(['a' => 1], $mgr->selective_refresh, []);
+            $ehv_hit = $mgr->export_header_video_settings(['a' => 1], $mgr->selective_refresh, ['custom_header' => true]);
+
+            // _render_custom_logo_partial
+            $logo_partial = $mgr->_render_custom_logo_partial();
+
+            // prepare_starter_content_attachments
+            $psa_m = new ReflectionMethod($mgr, 'prepare_starter_content_attachments');
+            $psa_m->setAccessible(true);
+            $psa_empty = $psa_m->invoke($mgr, []);
+            $psa_res = $psa_m->invoke($mgr, [
+                'bad_url' => ['file' => 'https://'],
+                'missing' => ['file' => '/nonexistent/path/img.png'],
+                'bad_ext' => ['file' => $tmp_unk],
+                'good_mp4' => ['file' => $tmp_ok, 'post_title' => 'Hero Video!'],
+            ]);
+            if (isset($psa_res['good_mp4'])) {
+                $psa_res['good_mp4']['file_name_ends_mp4'] = str_ends_with($psa_res['good_mp4']['file_name'], '.mp4');
+                $psa_res['good_mp4']['file_path_matches'] = ($psa_res['good_mp4']['file_path'] === $tmp_ok);
+                unset($psa_res['good_mp4']['file'], $psa_res['good_mp4']['file_name'], $psa_res['good_mp4']['file_path']);
+            }
+
+            // import_theme_starter_content + _save_starter_content_changeset (no-op when empty)
+            $mgr_sc = new WP_Customize_Manager();
+            $mgr_sc->import_theme_starter_content([
+                'options' => ['blogdescription' => 'Starter Tagline'],
+                'theme_mods' => ['custom_mod' => 'starter_val'],
+            ]);
+            $sc_vals = [
+                'blogdescription' => $mgr_sc->unsanitized_post_values()['blogdescription'] ?? null,
+                'custom_mod' => $mgr_sc->unsanitized_post_values()['custom_mod'] ?? null,
+            ];
+            $mgr_empty_sc = new WP_Customize_Manager();
+            $mgr_empty_sc->_save_starter_content_changeset();
+            $rp_saved = new ReflectionProperty($mgr_empty_sc, 'saved_starter_content_changeset');
+            $rp_saved->setAccessible(true);
+            $empty_sc_saved = $rp_saved->getValue($mgr_empty_sc);
+
+            // after_setup_theme (no redirect when valid theme or doing_ajax)
+            $mgr->after_setup_theme();
+
+            // setup_theme (active theme + logged-in admin -> starts previewing)
+            $mgr_st = new WP_Customize_Manager();
+            $mgr_st->setup_theme();
+            $st_previewing = $mgr_st->is_preview();
+            $mgr_st->stop_previewing_theme();
+
+            // handle_load_themes_request (missing_theme_action + installed)
+            $run_ajax = static function (callable $fn, array $post_data) {
+                $prev_post = $_POST; $prev_req = $_REQUEST;
+                $_POST = $post_data; $_REQUEST = $post_data;
+                $die_cb = static fn() => static function ($msg = '') { if ($msg !== '') { echo $msg; } throw new Exception('WPRS_AJAX_DONE'); };
+                add_filter('wp_die_ajax_handler', $die_cb, 999);
+                add_filter('wp_doing_ajax', '__return_true', 999);
+                ob_start();
+                try { $fn(); } catch (Exception $e) { if ($e->getMessage() !== 'WPRS_AJAX_DONE') { throw $e; } }
+                finally {
+                    $out = ob_get_clean();
+                    remove_filter('wp_die_ajax_handler', $die_cb, 999);
+                    remove_filter('wp_doing_ajax', '__return_true', 999);
+                    $_POST = $prev_post; $_REQUEST = $prev_req;
+                }
+                return $out;
+            };
+            $t_nonce = wp_create_nonce('switch_themes');
+            $load_missing = json_decode($run_ajax([$mgr, 'handle_load_themes_request'], ['nonce' => $t_nonce]), true);
+            $load_inst = json_decode($run_ajax([$mgr, 'handle_load_themes_request'], [
+                'nonce' => $t_nonce,
+                'theme_action' => 'installed',
+                'customized_theme' => get_stylesheet(),
+            ]), true);
+            $load_inst_summary = [
+                'success' => $load_inst['success'] ?? false,
+                'has_themes' => !empty($load_inst['data']['themes']),
+                'all_installed' => !empty($load_inst['data']['themes']) && array_reduce($load_inst['data']['themes'], static fn($c, $t) => $c && ($t['type'] ?? '') === 'installed', true),
+                'active_count' => count(array_filter($load_inst['data']['themes'] ?? [], static fn($t) => !empty($t['active']))),
+            ];
+
+            return [
+                'v_bad_codes' => $v_bad->get_error_codes(),
+                'v_bad_msg' => $v_bad->get_error_message('invalid_file_type'),
+                'v_ok_codes' => $v_ok->get_error_codes(),
+                'v_none_codes' => $v_none->get_error_codes(),
+                'ehv_miss' => $ehv_miss,
+                'ehv_hit_has_key' => isset($ehv_hit['custom_header_settings']),
+                'logo_partial' => $logo_partial,
+                'psa_empty' => $psa_empty,
+                'psa_res' => $psa_res,
+                'sc_vals' => $sc_vals,
+                'empty_sc_saved' => $empty_sc_saved,
+                'st_previewing' => $st_previewing,
+                'load_missing' => $load_missing,
+                'load_inst_summary' => $load_inst_summary,
+            ];
+        } finally {
+            wp_delete_attachment($att_bad, true);
+            wp_delete_attachment($att_ok, true);
+            @unlink($tmp_bad);
+            @unlink($tmp_unk);
+            @unlink($tmp_ok);
+            remove_all_actions('after_setup_theme');
+            remove_all_actions('customize_register');
+            wp_set_current_user($prev_user);
+        }
+    }
     throw new RuntimeException('unknown customize_api op: ' . $op);
 }
 /** One _wp_batch_update_comment_type() / _wp_check_for_scheduled_update_comment_type() scenario (see comment_maintenance.rs). */

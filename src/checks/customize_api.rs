@@ -14,6 +14,7 @@ use wprs_model::customize::nav_menus::{
     NavMenuQueryTerm, NavMenuSetting,
 };
 use wprs_model::customize::selective_refresh::{CustomizePartial, CustomizeSelectiveRefresh};
+use wprs_model::customize::setting::{AggregatedMultidimensionals, MultidimensionalSetting};
 use wprs_php::{Key, PhpArray, Value};
 
 fn key(name: &str) -> Key {
@@ -1782,6 +1783,634 @@ pub fn run(ctx: &mut Ctx, args: &[Json]) -> Result<Json, String> {
                 "ajax_ins_missing": ajax_ins_missing,
                 "ajax_ins_illegal": ajax_ins_illegal,
                 "ajax_ins_empty_title": ajax_ins_empty_title,
+            }))
+        }
+        "setting_multidimensional" => {
+            let mut agg = AggregatedMultidimensionals::default();
+            agg.reset();
+
+            let mut s1 = MultidimensionalSetting::new("wprs_md_opt[a][b]", "option", text("def_b"));
+            let mut s2 = MultidimensionalSetting::new("wprs_md_opt[a][c]", "option", text("def_c"));
+            s1.aggregate_multidimensional(&mut agg, || Value::Array(PhpArray::new()));
+            s2.aggregate_multidimensional(&mut agg, || Value::Array(PhpArray::new()));
+
+            let mut inner = PhpArray::new();
+            inner.insert(key("b"), text("hello"));
+            inner.insert(key("n"), Value::Null);
+            let mut root_arr = PhpArray::new();
+            root_arr.insert(key("a"), Value::Array(inner));
+            let root = Value::Array(root_arr);
+
+            let ks = |xs: &[&str]| xs.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+            let get_hit = MultidimensionalSetting::multidimensional_get(
+                &root,
+                &ks(&["a", "b"]),
+                text("fallback"),
+            );
+            let get_miss = MultidimensionalSetting::multidimensional_get(
+                &root,
+                &ks(&["a", "missing"]),
+                text("fallback"),
+            );
+            let get_empty_keys =
+                MultidimensionalSetting::multidimensional_get(&root, &ks(&[]), text("fallback"));
+            let get_null_root = MultidimensionalSetting::multidimensional_get(
+                &Value::Null,
+                &ks(&[]),
+                text("fallback"),
+            );
+
+            let isset_hit =
+                MultidimensionalSetting::multidimensional_isset(&root, &ks(&["a", "b"]));
+            let isset_null =
+                MultidimensionalSetting::multidimensional_isset(&root, &ks(&["a", "n"]));
+            let isset_miss =
+                MultidimensionalSetting::multidimensional_isset(&root, &ks(&["x", "y"]));
+
+            let rep_nested = MultidimensionalSetting::multidimensional_replace(
+                root.clone(),
+                &ks(&["a", "c"]),
+                &text("world"),
+            );
+            let rep_new_branch = MultidimensionalSetting::multidimensional_replace(
+                Value::Array(PhpArray::new()),
+                &ks(&["x", "y", "z"]),
+                &Value::Int(42),
+            );
+            let mut scalar_root = PhpArray::new();
+            scalar_root.insert(key("a"), text("str"));
+            let rep_override_scalar = MultidimensionalSetting::multidimensional_replace(
+                Value::Array(scalar_root),
+                &ks(&["a", "sub"]),
+                &text("ok"),
+            );
+            let rep_null_noop = MultidimensionalSetting::multidimensional_replace(
+                root.clone(),
+                &ks(&["a", "b"]),
+                &Value::Null,
+            );
+            let rep_root = MultidimensionalSetting::multidimensional_replace(
+                root,
+                &ks(&[]),
+                &text("replaced_root"),
+            );
+
+            let mut md_root = Value::Array(PhpArray::new());
+            let md_miss_nocreate =
+                MultidimensionalSetting::multidimensional(&mut md_root, &ks(&["p", "q"]), false);
+            let md_created =
+                MultidimensionalSetting::multidimensional(&mut md_root, &ks(&["p", "q"]), true);
+            let md_created_key = md_created.map(|(_, k)| k);
+
+            s1.post_value = Some(text("post_b"));
+            s1.register_previewed_instance(&mut agg, 1);
+            s2.register_previewed_instance(&mut agg, 1);
+            let filtered1 =
+                s1.multidimensional_preview_filter(&mut agg, Value::Array(PhpArray::new()), 1);
+
+            s1.post_value = Some(text("post_b2"));
+            s1.register_previewed_instance(&mut agg, 1);
+            s1.clear_aggregated_multidimensional_preview_applied_flag(&mut agg);
+            let filtered2 =
+                s1.multidimensional_preview_filter(&mut agg, Value::Array(PhpArray::new()), 1);
+
+            agg.reset();
+            let mut orig = PhpArray::new();
+            orig.insert(key("orig"), Value::Int(1));
+            let after_reset = s1.multidimensional_preview_filter(&mut agg, Value::Array(orig), 1);
+
+            Ok(json!({
+                "get": [
+                    value_to_json(&get_hit),
+                    value_to_json(&get_miss),
+                    value_to_json(&get_empty_keys),
+                    value_to_json(&get_null_root),
+                ],
+                "isset": [isset_hit, isset_null, isset_miss],
+                "rep_nested": value_to_json(&rep_nested),
+                "rep_new_branch": value_to_json(&rep_new_branch),
+                "rep_override_scalar": value_to_json(&rep_override_scalar),
+                "rep_null_noop": value_to_json(&rep_null_noop),
+                "rep_root": value_to_json(&rep_root),
+                "md_miss_nocreate": md_miss_nocreate.is_some().then_some(true),
+                "md_created_key": md_created_key,
+                "md_root_after": value_to_json(&md_root),
+                "filtered1": value_to_json(&filtered1),
+                "filtered2": value_to_json(&filtered2),
+                "after_reset": value_to_json(&after_reset),
+            }))
+        }
+        "manager_lifecycle_and_changeset" => {
+            let mut mgr =
+                CustomizeManager::new("twentytwentyfive", "twentytwentyfive", "Twenty Twenty-Five");
+            mgr.changeset_uuid = "11111111-2222-4333-8444-555555555555".to_owned();
+
+            let dep_calls = Arc::new(Mutex::new(Vec::<Vec<String>>::new()));
+            let dref = Arc::clone(&dep_calls);
+            ctx.hooks.add(
+                "deprecated_function_run",
+                "wprs_mgr_dep",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, a| {
+                        let row: Vec<String> = a
+                            .iter()
+                            .take(3)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .collect();
+                        if let Ok(mut g) = dref.lock() {
+                            g.push(row);
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let die_h_default = CustomizeManager::wp_die_handler(ctx, false, false);
+            let die_h_post = CustomizeManager::wp_die_handler(ctx, false, true);
+            ctx.hooks
+                .remove("deprecated_function_run", "wprs_mgr_dep", 10);
+
+            let die_default_msg = mgr.wp_die_message(&Value::Int(-1), None, false, "");
+            let die_custom_msg = mgr.wp_die_message(&Value::Int(-1), Some("Custom err"), false, "");
+
+            let preview_events = Arc::new(Mutex::new(Vec::<String>::new()));
+            let pe1 = Arc::clone(&preview_events);
+            let pe2 = Arc::clone(&preview_events);
+            ctx.hooks.add(
+                "start_previewing_theme",
+                "wprs_p_start",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, _| {
+                        if let Ok(mut g) = pe1.lock() {
+                            g.push("start".to_owned());
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 0,
+                },
+            );
+            ctx.hooks.add(
+                "stop_previewing_theme",
+                "wprs_p_stop",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, _| {
+                        if let Ok(mut g) = pe2.lock() {
+                            g.push("stop".to_owned());
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 0,
+                },
+            );
+            mgr.start_previewing_theme(ctx);
+            let is_prev_after_start = mgr.is_preview();
+            mgr.start_previewing_theme(ctx);
+            mgr.stop_previewing_theme(ctx);
+            let is_prev_after_stop = mgr.is_preview();
+            mgr.stop_previewing_theme(ctx);
+            ctx.hooks
+                .remove("start_previewing_theme", "wprs_p_start", 10);
+            ctx.hooks.remove("stop_previewing_theme", "wprs_p_stop", 10);
+
+            let uuid_kept = mgr.establish_loaded_changeset(
+                "index.php",
+                false,
+                true,
+                || None,
+                || "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee".to_owned(),
+                |_| {},
+            );
+            let mut mgr_fresh =
+                CustomizeManager::new("twentytwentyfive", "twentytwentyfive", "Twenty Twenty-Five");
+            let gen_uuid = mgr_fresh.establish_loaded_changeset(
+                "index.php",
+                false,
+                true,
+                || None,
+                || "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee".to_owned(),
+                |_| {},
+            );
+            let uuid_gen_valid = gen_uuid.len() == 36;
+
+            let reg_fired = Arc::new(Mutex::new(0i64));
+            let rf = Arc::clone(&reg_fired);
+            ctx.hooks.add(
+                "customize_register",
+                "wprs_wl_reg",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, _| {
+                        if let Ok(mut g) = rf.lock() {
+                            *g += 1;
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 0,
+                },
+            );
+            let mut mgr_wl =
+                CustomizeManager::new("twentytwentyfive", "twentytwentyfive", "Twenty Twenty-Five");
+            mgr_wl.wp_loaded(ctx, false);
+            ctx.hooks.remove("customize_register", "wprs_wl_reg", 10);
+
+            ctx.hooks.add(
+                "customize_dynamic_setting_args",
+                "wprs_dyn_mgr",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(|_, a| {
+                        let id = a
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if id == "dyn_mgr_test" {
+                            let mut out = PhpArray::new();
+                            out.insert(key("type"), text("option"));
+                            out.insert(key("default"), text("v"));
+                            Value::Array(out)
+                        } else {
+                            a.first().cloned().unwrap_or(Value::Bool(false))
+                        }
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            mgr.set_post_value(ctx, "dyn_mgr_test", text("hello"));
+            mgr.register_dynamic_settings(ctx, true);
+            ctx.hooks
+                .remove("customize_dynamic_setting_args", "wprs_dyn_mgr", 10);
+            let dyn_registered = mgr.get_setting("dyn_mgr_test").is_some();
+
+            let gpd_empty =
+                CustomizeManager::get_changeset_post_data(0, |_| None, |_| None).unwrap_err();
+            let gpd_missing =
+                CustomizeManager::get_changeset_post_data(9999999, |_| None, |_| None).unwrap_err();
+            let gpd_wrong = CustomizeManager::get_changeset_post_data(
+                5,
+                |_| Some(("post".to_owned(), 0, "{}".to_owned())),
+                |_| None,
+            )
+            .unwrap_err();
+            let gpd_bad_json = CustomizeManager::get_changeset_post_data(
+                1002,
+                |_| Some(("customize_changeset".to_owned(), 0, "{invalid".to_owned())),
+                |_| None,
+            )
+            .unwrap_err();
+            let gpd_ok = CustomizeManager::get_changeset_post_data(
+                1001,
+                |_| {
+                    Some((
+                        "customize_changeset".to_owned(),
+                        0,
+                        "{\"blogname\":{\"value\":\"TestSite\"}}".to_owned(),
+                    ))
+                },
+                |_| None,
+            )
+            .unwrap();
+
+            let mut d_cs = PhpArray::new();
+            d_cs.insert(key("post_type"), text("customize_changeset"));
+            d_cs.insert(key("post_content"), text("sanitized"));
+            let mut u_cs = PhpArray::new();
+            u_cs.insert(key("post_content"), text("{\"raw\":\"<script>\"}"));
+            let pres_cs =
+                CustomizeManager::preserve_insert_changeset_post_content(d_cs, &u_cs, |_| None);
+
+            let mut d_oth = PhpArray::new();
+            d_oth.insert(key("post_type"), text("post"));
+            d_oth.insert(key("post_content"), text("sanitized"));
+            let mut u_oth = PhpArray::new();
+            u_oth.insert(key("post_content"), text("raw"));
+            let pres_other =
+                CustomizeManager::preserve_insert_changeset_post_content(d_oth, &u_oth, |_| None);
+
+            let stored_lock = std::cell::RefCell::new("1000:1".to_owned());
+            CustomizeManager::refresh_changeset_lock(
+                1001,
+                1,
+                1_700_000_000,
+                |_| stored_lock.borrow().clone(),
+                |_, nl| *stored_lock.borrow_mut() = nl.to_owned(),
+            );
+            let stored_lock = stored_lock.into_inner();
+            let lock_parts: Vec<&str> = stored_lock.split(':').collect();
+            let lock_refreshed_ok = lock_parts.len() == 2
+                && lock_parts[0].parse::<i64>().unwrap_or(0) > 1000
+                && lock_parts[1] == "1";
+
+            let mut hb_data = PhpArray::new();
+            hb_data.insert(key("check_changeset_lock"), Value::Bool(true));
+            hb_data.insert(
+                key("changeset_uuid"),
+                text("22222222-3333-4444-8555-666666666666"),
+            );
+            let hb_wrong_screen = mgr.check_changeset_lock_with_heartbeat(
+                PhpArray::new(),
+                &hb_data,
+                "dashboard",
+                |_| Some(1001),
+                |_| true,
+                |_| None,
+                |_| None,
+                |_| {},
+            );
+            let hb_own_lock = mgr.check_changeset_lock_with_heartbeat(
+                PhpArray::new(),
+                &hb_data,
+                "customize",
+                |_| Some(1001),
+                |_| true,
+                |_| None,
+                |_| None,
+                |_| {},
+            );
+
+            let _gcp_args = CustomizeManager::build_get_changeset_posts_args(&PhpArray::new(), 1);
+            let mut dismissed_set = std::collections::BTreeSet::new();
+            let ids = vec![1001i64, 1002i64];
+            let dismissed_cnt =
+                mgr.dismiss_user_auto_draft_changesets(&ids, |id| dismissed_set.insert(id));
+            let dismissed_ok = dismissed_cnt == 2 && dismissed_set.len() == 2;
+
+            let trash_hooks = Arc::new(Mutex::new(Vec::<String>::new()));
+            let add_th = |ctx: &mut Ctx, hook: &str, id: &str, is_filter: bool| {
+                let tr = Arc::clone(&trash_hooks);
+                let hn = hook.to_owned();
+                ctx.hooks.add(
+                    hook,
+                    id,
+                    10,
+                    wprs_hooks::Callback {
+                        function: Arc::new(move |_, a| {
+                            if let Ok(mut g) = tr.lock() {
+                                g.push(hn.clone());
+                            }
+                            if is_filter {
+                                a.first().cloned().unwrap_or(Value::Null)
+                            } else {
+                                Value::Null
+                            }
+                        }),
+                        accepted_args: 3,
+                    },
+                );
+            };
+            add_th(ctx, "pre_trash_post", "wprs_th_pre", true);
+            add_th(ctx, "wp_trash_post", "wprs_th_wp", false);
+            add_th(ctx, "edit_post", "wprs_th_ed", false);
+            add_th(ctx, "save_post", "wprs_th_sv", false);
+            add_th(ctx, "wp_insert_post", "wprs_th_in", false);
+            add_th(ctx, "trashed_post", "wprs_th_tr", false);
+            let trashed = CustomizeManager::trash_changeset_post_with_hooks(
+                ctx,
+                1001,
+                "customize_changeset",
+                "auto-draft",
+                30,
+                |_| {},
+            );
+            ctx.hooks.remove("pre_trash_post", "wprs_th_pre", 10);
+            ctx.hooks.remove("wp_trash_post", "wprs_th_wp", 10);
+            ctx.hooks.remove("edit_post", "wprs_th_ed", 10);
+            ctx.hooks.remove("save_post", "wprs_th_sv", 10);
+            ctx.hooks.remove("wp_insert_post", "wprs_th_in", 10);
+            ctx.hooks.remove("trashed_post", "wprs_th_tr", 10);
+            let trashed_status = match trashed {
+                Value::Array(ref a) => a
+                    .get(&key("post_status"))
+                    .map(value_to_json)
+                    .unwrap_or(Json::Null),
+                _ => Json::Null,
+            };
+
+            let mut existing_stash = PhpArray::new();
+            let mut active_mods = PhpArray::new();
+            active_mods.insert(key("old_active"), Value::Int(1));
+            existing_stash.insert(key("twentytwentyfive"), Value::Array(active_mods));
+            let mut other_mods = PhpArray::new();
+            other_mods.insert(key("a"), Value::Int(1));
+            existing_stash.insert(key("other-theme"), Value::Array(other_mods));
+
+            let mut incoming_stash = PhpArray::new();
+            let mut inc_other = PhpArray::new();
+            inc_other.insert(key("b"), Value::Int(2));
+            incoming_stash.insert(key("other-theme"), Value::Array(inc_other));
+            let mut inc_third = PhpArray::new();
+            inc_third.insert(key("c"), Value::Int(3));
+            incoming_stash.insert(key("third-theme"), Value::Array(inc_third));
+            let stashed_out = mgr.update_stashed_theme_mod_settings(
+                &incoming_stash,
+                || Value::Array(existing_stash),
+                |_| true,
+            );
+
+            Ok(json!({
+                "dep_calls": dep_calls.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                "die_handlers": [die_h_default, die_h_post],
+                "die_msgs": [value_to_json(&die_default_msg), value_to_json(&die_custom_msg)],
+                "preview_events": preview_events.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                "preview_flags": [is_prev_after_start, is_prev_after_stop],
+                "uuid_kept": uuid_kept,
+                "uuid_gen_valid": uuid_gen_valid,
+                "wl_reg_fired": *reg_fired.lock().unwrap_or_else(|e| e.into_inner()),
+                "wl_panels": mgr_wl.registered_panel_types,
+                "wl_sections": mgr_wl.registered_section_types,
+                "wl_controls": mgr_wl.registered_control_types,
+                "dyn_registered": dyn_registered,
+                "gpd_errs": [gpd_empty, gpd_missing, gpd_wrong, gpd_bad_json],
+                "gpd_ok": value_to_json(&Value::Array(gpd_ok)),
+                "pres_cs": pres_cs.get(&key("post_content")).map(value_to_json).unwrap_or(Json::Null),
+                "pres_other": pres_other.get(&key("post_content")).map(value_to_json).unwrap_or(Json::Null),
+                "lock_refreshed_ok": lock_refreshed_ok,
+                "hb_wrong_screen": value_to_json(&Value::Array(hb_wrong_screen)),
+                "hb_own_lock": value_to_json(&Value::Array(hb_own_lock)),
+                "dismissed_ok": dismissed_ok,
+                "trash_hooks": trash_hooks.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                "trashed_status": trashed_status,
+                "stashed_out": value_to_json(&stashed_out),
+            }))
+        }
+        "manager_starter_and_misc" => {
+            let v_bad = CustomizeManager::validate_header_video(Some("/tmp/x.avi"), Some(1));
+            let v_ok = CustomizeManager::validate_header_video(Some("/tmp/x.mp4"), Some(1));
+            let v_none = CustomizeManager::validate_header_video(None, None);
+
+            let mut base_ehv = PhpArray::new();
+            base_ehv.insert(key("a"), Value::Int(1));
+            let ehv_miss = CustomizeManager::export_header_video_settings(
+                base_ehv.clone(),
+                &PhpArray::new(),
+                PhpArray::new,
+            );
+            let mut part_ch = PhpArray::new();
+            part_ch.insert(key("custom_header"), Value::Bool(true));
+            let ehv_hit =
+                CustomizeManager::export_header_video_settings(base_ehv, &part_ch, PhpArray::new);
+
+            let logo_partial = CustomizeManager::render_custom_logo_partial(String::new);
+
+            let psa_empty = CustomizeManager::prepare_starter_content_attachments(
+                ctx,
+                &PhpArray::new(),
+                |_| None,
+                |_| None,
+            );
+            let mut psa_in = PhpArray::new();
+            let mut a1 = PhpArray::new();
+            a1.insert(key("file"), text("https://"));
+            psa_in.insert(key("bad_url"), Value::Array(a1));
+            let mut a2 = PhpArray::new();
+            a2.insert(key("file"), text("/nonexistent/path/img.png"));
+            psa_in.insert(key("missing"), Value::Array(a2));
+            let mut a3 = PhpArray::new();
+            a3.insert(key("file"), text("/tmp/bad.avi"));
+            psa_in.insert(key("bad_ext"), Value::Array(a3));
+            let mut a4 = PhpArray::new();
+            a4.insert(key("file"), text("/tmp/ok.mp4"));
+            a4.insert(key("post_title"), text("Hero Video!"));
+            psa_in.insert(key("good_mp4"), Value::Array(a4));
+
+            let mut psa_res = CustomizeManager::prepare_starter_content_attachments(
+                ctx,
+                &psa_in,
+                |f| {
+                    if f == "/tmp/ok.mp4" || f == "/tmp/bad.avi" {
+                        Some(f.to_owned())
+                    } else {
+                        None
+                    }
+                },
+                |name| name.ends_with(".mp4").then(|| "video/mp4".to_owned()),
+            );
+            if let Some(Value::Array(good)) = psa_res.get_mut(&key("good_mp4")) {
+                let fn_ok = good.get(&key("file_name")).is_some_and(|v| {
+                    String::from_utf8_lossy(&v.to_string_bytes()).ends_with(".mp4")
+                });
+                let fp_ok = good.get(&key("file_path")).is_some_and(|v| {
+                    String::from_utf8_lossy(&v.to_string_bytes()) == "/tmp/ok.mp4"
+                });
+                good.remove(&key("file"));
+                good.remove(&key("file_name"));
+                good.remove(&key("file_path"));
+                good.insert(key("file_name_ends_mp4"), Value::Bool(fn_ok));
+                good.insert(key("file_path_matches"), Value::Bool(fp_ok));
+            }
+
+            let mut mgr_sc =
+                CustomizeManager::new("twentytwentyfive", "twentytwentyfive", "Twenty Twenty-Five");
+            let mut sc = PhpArray::new();
+            let mut sc_opts = PhpArray::new();
+            sc_opts.insert(key("blogdescription"), text("Starter Tagline"));
+            let mut sc_mods = PhpArray::new();
+            sc_mods.insert(key("custom_mod"), text("starter_val"));
+            sc.insert(key("options"), Value::Array(sc_opts));
+            sc.insert(key("theme_mods"), Value::Array(sc_mods));
+            mgr_sc.import_theme_starter_content(ctx, &sc, None, &std::collections::BTreeMap::new());
+            let sc_pv = mgr_sc.unsanitized_post_values(false, false);
+            let sc_vals = json!({
+                "blogdescription": sc_pv.get(&key("blogdescription")).map(value_to_json).unwrap_or(Json::Null),
+                "custom_mod": sc_pv.get(&key("custom_mod")).map(value_to_json).unwrap_or(Json::Null),
+            });
+
+            let mut mgr_empty_sc =
+                CustomizeManager::new("twentytwentyfive", "twentytwentyfive", "Twenty Twenty-Five");
+            mgr_empty_sc.save_starter_content_changeset(|_| {});
+            let empty_sc_saved = mgr_empty_sc.saved_starter_content_changeset;
+
+            let _after = CustomizeManager::after_setup_theme(false, false, true);
+
+            let mut mgr_st =
+                CustomizeManager::new("twentytwentyfive", "twentytwentyfive", "Twenty Twenty-Five");
+            mgr_st
+                .setup_theme(ctx, "index.php", true, true, true, true, None, true, false)
+                .map_err(|e| e.1)?;
+            let st_previewing = mgr_st.is_preview();
+            mgr_st.stop_previewing_theme(ctx);
+
+            let (lm_ok, lm_data) = CustomizeManager::handle_load_themes_request(
+                ctx,
+                true,
+                true,
+                true,
+                &PhpArray::new(),
+                Vec::new,
+            );
+            let load_missing = json!({
+                "success": lm_ok.unwrap_or(false),
+                "data": value_to_json(&lm_data),
+            });
+
+            let mut post_inst = PhpArray::new();
+            post_inst.insert(key("theme_action"), text("installed"));
+            post_inst.insert(key("customized_theme"), text("twentytwentyfive"));
+            let (li_ok, li_data) = CustomizeManager::handle_load_themes_request(
+                ctx,
+                true,
+                true,
+                true,
+                &post_inst,
+                || {
+                    let mut t1 = PhpArray::new();
+                    t1.insert(key("id"), text("twentytwentyfive"));
+                    let mut t2 = PhpArray::new();
+                    t2.insert(key("id"), text("twentytwentyfour"));
+                    vec![t1, t2]
+                },
+            );
+            let (has_themes, all_installed, active_count) = match li_data {
+                Value::Array(ref d) => match d.get(&key("themes")) {
+                    Some(Value::Array(ts)) => {
+                        let items: Vec<&PhpArray> = ts
+                            .iter()
+                            .filter_map(|(_, v)| match v {
+                                Value::Array(a) => Some(a),
+                                _ => None,
+                            })
+                            .collect();
+                        let has = !items.is_empty();
+                        let all_i = has
+                            && items.iter().all(|t| {
+                                t.get(&key("type")).is_some_and(|v| {
+                                    String::from_utf8_lossy(&v.to_string_bytes()) == "installed"
+                                })
+                            });
+                        let act = items
+                            .iter()
+                            .filter(|t| matches!(t.get(&key("active")), Some(Value::Bool(true))))
+                            .count();
+                        (has, all_i, act)
+                    }
+                    _ => (false, false, 0),
+                },
+                _ => (false, false, 0),
+            };
+            let load_inst_summary = json!({
+                "success": li_ok.unwrap_or(false),
+                "has_themes": has_themes,
+                "all_installed": all_installed,
+                "active_count": active_count,
+            });
+
+            Ok(json!({
+                "v_bad_codes": v_bad.iter().map(|(c, _)| *c).collect::<Vec<_>>(),
+                "v_bad_msg": v_bad.first().map(|(_, m)| *m).unwrap_or(""),
+                "v_ok_codes": v_ok.iter().map(|(c, _)| *c).collect::<Vec<_>>(),
+                "v_none_codes": v_none.iter().map(|(c, _)| *c).collect::<Vec<_>>(),
+                "ehv_miss": value_to_json(&Value::Array(ehv_miss)),
+                "ehv_hit_has_key": ehv_hit.get(&key("custom_header_settings")).is_some(),
+                "logo_partial": logo_partial,
+                "psa_empty": value_to_json(&Value::Array(psa_empty)),
+                "psa_res": value_to_json(&Value::Array(psa_res)),
+                "sc_vals": sc_vals,
+                "empty_sc_saved": empty_sc_saved,
+                "st_previewing": st_previewing,
+                "load_missing": load_missing,
+                "load_inst_summary": load_inst_summary,
             }))
         }
         other => Err(format!("unknown customize_api op: {other}")),
